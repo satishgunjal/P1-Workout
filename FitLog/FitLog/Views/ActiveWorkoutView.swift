@@ -134,7 +134,7 @@ struct ActiveWorkoutView: View {
     }
 
     private var contextCard: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
             // Last set this session
             VStack(alignment: .leading, spacing: 4) {
                 Text("Last (this session)")
@@ -146,7 +146,7 @@ struct ActiveWorkoutView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Divider().frame(height: 36)
+            Divider()
 
             // Previous workout
             VStack(alignment: .trailing, spacing: 4) {
