@@ -2,7 +2,7 @@ import UserNotifications
 
 enum NotificationService {
     private static let staleWorkoutID = "com.fitlog.stale_workout"
-    private static let staleInterval: TimeInterval = 2 * 60 * 60  // 2 hours
+    private static let staleInterval: TimeInterval = 30 // 2 hours
 
     // MARK: - Permission
 
