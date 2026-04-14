@@ -175,10 +175,10 @@ struct ActiveWorkoutView: View {
             .pickerStyle(.segmented)
 
             // Weight row
-            HStack {
+            HStack(spacing: 12) {
                 Text("Weight (\(displayUnit))")
                     .foregroundStyle(.secondary)
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button { adjustWeight(by: -weightStep) }
                     label: { Image(systemName: "minus.circle.fill").font(.title2) }
                     .buttonStyle(.plain)
@@ -190,7 +190,7 @@ struct ActiveWorkoutView: View {
                     .font(.title3)
                     .fontWeight(.semibold)
                     .multilineTextAlignment(.center)
-                    .frame(minWidth: 80)
+                    .frame(width: 80)
                     .onSubmit { commitWeightText() }
 
                 Button { adjustWeight(by: weightStep) }
@@ -208,10 +208,10 @@ struct ActiveWorkoutView: View {
             }
 
             // Reps row
-            HStack {
+            HStack(spacing: 12) {
                 Text("Reps")
                     .foregroundStyle(.secondary)
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button { inputReps = max(1, inputReps - 1) }
                     label: { Image(systemName: "minus.circle.fill").font(.title2) }
                     .buttonStyle(.plain)
@@ -220,7 +220,7 @@ struct ActiveWorkoutView: View {
                 Text("\(inputReps)")
                     .font(.title3)
                     .fontWeight(.semibold)
-                    .frame(minWidth: 80, alignment: .center)
+                    .frame(width: 80, alignment: .center)
 
                 Button { inputReps += 1 }
                     label: { Image(systemName: "plus.circle.fill").font(.title2) }
@@ -515,23 +515,41 @@ private struct LoggedSetRow: View {
 
     private var variationShorthand: String {
         guard let exercise = ExerciseCatalog.exercise(id: set.exerciseID) else { return "" }
-        var parts: [String] = []
-        if let angle = set.angle, (exercise.attributes["angle"]?.options.count ?? 0) > 1 {
-            let label = angle == "Incline" ? "Inc" : angle == "Decline" ? "Dec" : angle
-            parts.append(label)
+        let hasMultiOption = exercise.attributes.values.contains { $0.options.count > 1 }
+
+        if hasMultiOption {
+            // Show only the attributes that have multiple options (the distinguishing ones)
+            var parts: [String] = []
+            if let angle = set.angle, (exercise.attributes["angle"]?.options.count ?? 0) > 1 {
+                parts.append(angle == "Incline" ? "Inc" : angle == "Decline" ? "Dec" : angle)
+            }
+            if let equip = set.equipment, (exercise.attributes["equipment"]?.options.count ?? 0) > 1 {
+                parts.append(equip == "Barbell" ? "BB" : "DB")
+            }
+            if let variation = set.variation, (exercise.attributes["variation"]?.options.count ?? 0) > 1 {
+                parts.append(variation)
+            }
+            if let grip = set.grip, (exercise.attributes["grip"]?.options.count ?? 0) > 1 {
+                parts.append(grip)
+            }
+            if let position = set.position, (exercise.attributes["position"]?.options.count ?? 0) > 1 {
+                parts.append(position)
+            }
+            return parts.joined(separator: "/")
+        } else {
+            // Single-variation exercise: show the most meaningful single label
+            if let equip = set.equipment { return equip == "Barbell" ? "BB" : "DB" }
+            if let grip = set.grip { return grip }
+            if let variation = set.variation {
+                switch variation {
+                case "Parallel Bar": return "Parallel"
+                case "Conventional": return "Conv"
+                case "Back Squat": return "Back"
+                default: return variation
+                }
+            }
+            if let position = set.position { return position }
+            return ""
         }
-        if let equip = set.equipment, (exercise.attributes["equipment"]?.options.count ?? 0) > 1 {
-            parts.append(equip == "Barbell" ? "BB" : "DB")
-        }
-        if let variation = set.variation, (exercise.attributes["variation"]?.options.count ?? 0) > 1 {
-            parts.append(variation)
-        }
-        if let grip = set.grip, (exercise.attributes["grip"]?.options.count ?? 0) > 1 {
-            parts.append(grip)
-        }
-        if let position = set.position, (exercise.attributes["position"]?.options.count ?? 0) > 1 {
-            parts.append(position)
-        }
-        return parts.joined(separator: "/")
     }
 }
