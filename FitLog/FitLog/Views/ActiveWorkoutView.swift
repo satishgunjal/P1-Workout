@@ -354,12 +354,13 @@ struct ActiveWorkoutView: View {
 
     private var previousWorkoutSummary: String {
         guard !contextSets.isEmpty else { return "First time" }
-        return contextSets.compactMap { set -> String? in
+        let parts = contextSets.compactMap { set -> String? in
             guard let load = set.externalLoadKg else { return nil }
             let display = UnitConversion.toDisplay(load, unit: displayUnit)
-            return "\(formatDisplayWeight(display))×\(set.reps)"
+            return "\(UnitConversion.formatValue(display))×\(set.reps)"
         }
-        .joined(separator: ", ")
+        guard !parts.isEmpty else { return "First time" }
+        return parts.joined(separator: ", ") + " \(displayUnit)"
     }
 
     private func formatDisplayWeight(_ display: Double) -> String {
@@ -410,6 +411,7 @@ struct ActiveWorkoutView: View {
     }
 
     private func logSet() {
+        commitWeightText()
         let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
 
         if let existing = editingSet {
@@ -512,11 +514,24 @@ private struct LoggedSetRow: View {
     }
 
     private var variationShorthand: String {
+        guard let exercise = ExerciseCatalog.exercise(id: set.exerciseID) else { return "" }
         var parts: [String] = []
-        if let angle = set.angle { parts.append(String(angle.prefix(3))) }
-        if let equip = set.equipment { parts.append(equip == "Barbell" ? "BB" : "DB") }
-        if let variation = set.variation { parts.append(String(variation.prefix(4))) }
-        if let grip = set.grip { parts.append(String(grip.prefix(4))) }
+        if let angle = set.angle, (exercise.attributes["angle"]?.options.count ?? 0) > 1 {
+            let label = angle == "Incline" ? "Inc" : angle == "Decline" ? "Dec" : angle
+            parts.append(label)
+        }
+        if let equip = set.equipment, (exercise.attributes["equipment"]?.options.count ?? 0) > 1 {
+            parts.append(equip == "Barbell" ? "BB" : "DB")
+        }
+        if let variation = set.variation, (exercise.attributes["variation"]?.options.count ?? 0) > 1 {
+            parts.append(variation)
+        }
+        if let grip = set.grip, (exercise.attributes["grip"]?.options.count ?? 0) > 1 {
+            parts.append(grip)
+        }
+        if let position = set.position, (exercise.attributes["position"]?.options.count ?? 0) > 1 {
+            parts.append(position)
+        }
         return parts.joined(separator: "/")
     }
 }

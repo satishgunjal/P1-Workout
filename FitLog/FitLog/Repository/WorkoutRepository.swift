@@ -22,9 +22,10 @@ struct WorkoutRepository {
         )
         let candidateSets = try context.fetch(setDescriptor)
 
-        // Fetch finished sessions before the given dayKey
+        // Fetch finished sessions up to and including the given dayKey
+        // (current session is "active" so status=="finished" already excludes it)
         let sessionDescriptor = FetchDescriptor<WorkoutSession>(
-            predicate: #Predicate { $0.status == "finished" && $0.dayKey < bdk }
+            predicate: #Predicate { $0.status == "finished" && $0.dayKey <= bdk }
         )
         let eligibleSessions = try context.fetch(sessionDescriptor)
         guard !eligibleSessions.isEmpty else { return [] }
