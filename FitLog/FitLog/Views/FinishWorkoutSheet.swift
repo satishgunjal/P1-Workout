@@ -173,12 +173,14 @@ struct FinishWorkoutSheet: View {
         session.status = "finished"
         session.note = note.isEmpty ? nil : note
         try? modelContext.save()
+        NotificationService.cancelStaleWorkoutAlert()
         dismiss()
     }
 
     private func discardWorkout() {
         session.status = "discarded"
         try? modelContext.save()
+        NotificationService.cancelStaleWorkoutAlert()
         dismiss()
     }
 }

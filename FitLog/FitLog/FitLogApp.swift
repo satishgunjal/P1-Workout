@@ -27,6 +27,9 @@ struct FitLogApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onAppear {
+                    NotificationService.requestPermission()
+                }
         }
         .modelContainer(sharedModelContainer)
     }

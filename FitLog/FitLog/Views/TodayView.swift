@@ -215,6 +215,7 @@ struct TodayView: View {
         )
         modelContext.insert(session)
         try? modelContext.save()
+        NotificationService.scheduleStaleWorkoutAlert()
         showActiveWorkout = true
     }
 }

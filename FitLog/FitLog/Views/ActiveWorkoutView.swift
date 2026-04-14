@@ -422,6 +422,7 @@ struct ActiveWorkoutView: View {
             existing.loggedAt = Date()
             session.lastInteractionAt = Date()
             try? modelContext.save()
+            NotificationService.scheduleStaleWorkoutAlert()
             cancelEditing()
         } else {
             // Log a new set
@@ -442,6 +443,7 @@ struct ActiveWorkoutView: View {
             modelContext.insert(set)
             session.lastInteractionAt = Date()
             try? modelContext.save()
+            NotificationService.scheduleStaleWorkoutAlert()
         }
     }
 
