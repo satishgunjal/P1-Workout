@@ -107,10 +107,34 @@ final class WorkoutRepositoryTests: XCTestCase {
         XCTAssertTrue(sets.isEmpty)
     }
 
-    func testQ1_sameDayExcluded() throws {
-        // beforeDayKey == session's dayKey — strict < means the session is excluded
+    func testQ1_sameDayIncluded() throws {
+        // beforeDayKey == session's dayKey — <= means same-day finished sessions ARE included
+        // This supports the use case: two sessions on the same day, second should see first as context
         let sets = try repo.previousWorkoutSets(variationKey: flatBench, beforeDayKey: "2026-03-30")
+        XCTAssertEqual(sets.count, 3, "Same-day finished session should appear as previous workout context")
+    }
+
+    func testQ1_strictlyBeforeDayExcluded() throws {
+        // beforeDayKey is before any session — should return empty
+        let sets = try repo.previousWorkoutSets(variationKey: flatBench, beforeDayKey: "2026-03-29")
         XCTAssertTrue(sets.isEmpty)
+    }
+
+    func testQ1_activeSameDaySessionExcluded() throws {
+        // Active session on the same day should NOT appear as previous workout
+        // (it's excluded by status == "finished" filter, not by dayKey)
+        let activeSameDayID = UUID()
+        let activeSession = WorkoutSession(id: activeSameDayID, dayKey: "2026-03-30", status: "active")
+        context.insert(activeSession)
+        context.insert(WorkoutSet(
+            sessionID: activeSameDayID, exerciseID: "bench_press",
+            variationKey: flatBench, externalLoadKg: 99.0, reps: 1, orderIndex: 1
+        ))
+        try context.save()
+
+        let sets = try repo.previousWorkoutSets(variationKey: flatBench, beforeDayKey: "2026-03-30")
+        XCTAssertEqual(sets.count, 3, "Active session sets must not appear — only finished sessions count")
+        XCTAssertFalse(sets.contains { $0.externalLoadKg == 99.0 })
     }
 
     func testQ1_discardedSessionExcluded() throws {
