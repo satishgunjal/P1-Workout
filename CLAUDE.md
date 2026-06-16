@@ -4,155 +4,140 @@
 
 FitLog is a native iOS app that tracks 6 weighted gym exercises. Offline-first, no backend server. SwiftUI + SwiftData. Single user, single device.
 
-The 6 exercises: Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip.
-Push-ups are excluded (warmup only).
+The 6 exercises: Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip. Push-ups excluded (warmup only).
+
+> This file supersedes the original v2.0 CLAUDE.md. It reflects the reconciled design (post-redesign). Where it differs from `docs/SYSTEM_DESIGN.md`, this file wins until that doc is updated to match.
 
 ## Architecture decisions (frozen — do not deviate)
 
-1. **Bundled catalog, not SwiftData.** `ExerciseDefinition` is a `Codable` struct. It lives in `Data/ExerciseCatalog.swift` as static data. It is NOT a SwiftData `@Model`. It does not participate in backup, restore, or migration.
+1. **Bundled catalog, not SwiftData.** `ExerciseDefinition` is a `Codable` struct in `Data/ExerciseCatalog.swift`. Not a `@Model`. Not in backup/migration.
+2. **exerciseID string, not relationship.** `WorkoutSet.exerciseID: String` keys into the catalog.
+3. **Canonical variation key is the source of truth for matching.** Every set stores `variationKey` (e.g. `bench_press|angle=flat|equipment=barbell`): all attributes expanded, sorted, lowercased, pipe-separated. All history/defaults/progress queries match on this key.
+4. **Internal unit is kg.** `externalLoadKg: Double?` always kg. Display→lbs at the view layer only.
+5. **Smart defaults from history.** No cached weights/combos in UserDefaults. Last performed working set matching the key wins.
+6. **v1 = open workout only.** No routines/templates/planner.
+7. **One active session max** (app-layer enforced). Multiple finished sessions per day allowed.
 
-2. **exerciseID string, not relationship.** `WorkoutSet.exerciseID` is a `String` that keys into the bundled catalog. No SwiftData relationship to an Exercise entity.
+## Extensibility principles (build to these)
 
-3. **Canonical variation key.** Every `WorkoutSet` stores a `variationKey` string computed at log time: `bench_press|angle=flat|equipment=barbell` (sorted, lowercased, pipe-separated). All queries match on this key.
-
-4. **Internal unit is kg.** `externalLoadKg: Double?` stores weight in kilograms always. Display conversion to lbs happens at the view layer only. Never store lbs in the database.
-
-5. **Smart defaults from history.** No cached weights or attribute combos in UserDefaults. Query the last working set matching the variationKey. Last performed set wins.
-
-6. **v1 = open workout only.** No routines, no templates, no workout planner. User taps Start, picks exercises freely, logs sets, finishes.
-
-7. **One active session max.** Enforced at the app layer (UI prevents starting a new session if one exists with status == "active"). Not a DB constraint. Multiple finished sessions on the same day are allowed.
+- **Catalog vs schema rule:** what *varies* between exercises/variations lives in the **catalog (data)**; what is *universal to a logged set* lives in the **schema (columns)**. Adding an exercise or a variation must be a **catalog change, not a schema migration**.
+- **Attributes are data, not columns.** Variation dimensions live in a generic per-set attribute store (see model) keyed by the catalog's dimension list — never hardcoded columns. This is why squat/OHP/pull-up dimensions are "just data."
+- **Schema versioning is deliberate.** Stamp a schema version; set up SwiftData migrations intentionally from here (the columns→attributes change is the first one). More will come.
+- **Do NOT model these yet** (speculative weight): routines/templates/supersets, iCloud/multi-device sync fields, a generic "any input type" engine. The session-as-container model extends to them later without cornering us.
+- **Noted future consideration (not v1):** make load *type* explicit (e.g. external / added / assisted / banded / stack) instead of an overloaded signed Double. For v1 the single signed `externalLoadKg` is sufficient; record this flag so it isn't forgotten.
 
 ## Tech stack
 
-- Swift 5.9+, SwiftUI, SwiftData, Swift Charts
-- iOS 18+ target
-- No third-party dependencies in v1
-- Xcode 16+
+Swift 5.9+, SwiftUI, SwiftData, Swift Charts. iOS 18+, Xcode 16+. No third-party deps in v1.
 
-## SwiftData models (2 entities only)
+## SwiftData models
 
-### WorkoutSession
+### WorkoutSession (@Model) — unchanged
 ```
-id: UUID
-startedAt: Date
-finishedAt: Date?
-dayKey: String              // "2026-03-31" local date
-status: String              // "active", "finished", "discarded"
-lastInteractionAt: Date     // updated on each logged set
-note: String?
-bodyweightKg: Double?       // optional, from Settings
+id: UUID; startedAt: Date; finishedAt: Date?
+dayKey: String                  // local "yyyy-MM-dd"
+status: String                  // "active" | "finished" | "discarded"
+lastInteractionAt: Date
+note: String?                   // session-level note (optional)
+bodyweightKg: Double?           // from Settings; REQUIRED for bodyweight-lift volume/e1RM to be meaningful
 ```
 
-### WorkoutSet
+### WorkoutSet (@Model) — CHANGED
 ```
-id: UUID
-sessionID: UUID
-exerciseID: String          // key into ExerciseCatalog
-variationKey: String        // canonical: bench_press|angle=flat|equipment=barbell
-angle: String?              // bench press only
-equipment: String?          // bench/squat/deadlift/OHP
-variation: String?          // squat/deadlift/dip
-grip: String?               // pull-up only
-position: String?           // OHP only
-externalLoadKg: Double?     // always kg internally
+id: UUID; sessionID: UUID; exerciseID: String
+variationKey: String            // canonical match key (source of truth)
+attributesData: Data            // Codable [String:String] of resolved dimensions  ← REPLACES the 5 columns
+                                //   (angle/equipment/variation/grip/position columns are REMOVED)
+externalLoadKg: Double?         // SIGNED for bodyweight lifts: 0 = BW, >0 = added, <0 = assisted.
+                                //   For barbell lifts = total bar weight. nil reserved for future repsOnly.
 reps: Int
-orderIndex: Int             // ordinal within session (1, 2, 3...)
-setKind: String             // "warmup" or "working"
+rir: Int?                       // reps in reserve, per set  ← NEW
+orderIndex: Int
+setKind: String                 // "warmup" | "working"
 loggedAt: Date
 ```
 
-## Bundled catalog struct
+### ExerciseNote (@Model) — NEW (small, gives notes room)
+```
+id: UUID; sessionID: UUID; exerciseID: String   // a note attaches to a (session, exercise) pair
+text: String
+createdAt: Date
+// v2 (do not build now): audioPath: String?, durationSec: Double?, transcript: String?
+```
+
+## Bundled catalog
 
 ### ExerciseDefinition
 ```
-id: String
-name: String
-category: String            // upper_push, upper_pull, lower
-attributes: [String: AttributeDefinition]
-inputMode: String           // "loadAndReps" (all 6 in v1)
-loadKind: String            // "external" (bar weight) or "externalAdded" (belt weight)
-defaultIncrement: Double    // 2.5 for barbell, 1.0 for dumbbell
-sortOrder: Int              // display order 1-6
+id, name, category
+dimensions: [Dimension]         // ORDERED list (replaces the old attributes dict semantics)
+loadType: String                // "barbell" | "dumbbell-capable" | "bodyweight"
+loadKind: String                // "external" (total bar wt) | "externalAdded" (BW±)
+defaultIncrementKg: Double       // equipment-aware (barbell 2.5; dumbbell/bodyweight ~2.5kg ≈ 5lb)
+defaultRestSeconds: Int          // bench ~120; squat/deadlift ~180; adjustable in UI   ← NEW
+sortOrder: Int
 ```
+`Dimension { key: String; label: String; options: [String]; defaultValue: String }`
 
-## 4 core queries (WorkoutRepository)
-
-These define the behavioral contract. They must have unit tests.
-
-1. **Previous workout context card:** Most recent finished session with working sets matching variationKey. Return sets ordered by orderIndex. Display: `70x7, 80x6, 90x5`.
-
-2. **Smart default (auto-fill):** Last working set matching variationKey. Within current session: most recent match. Across sessions: last set from most recent session. Last performed set wins (not first set).
-
-3. **Filtered logged sets:** All sets in current session where exerciseID matches. Includes all variations. Each card shows variation shorthand.
-
-4. **Progress chart:** All working sets matching a specific variationKey across finished sessions. Grouped by dayKey. Warmup sets excluded.
-
-## UserDefaults (preferences only)
-
-- `displayUnit`: "lbs" or "kg"
-- `lastSelectedExerciseID`: for session continuity
-- `defaultBodyweightKg`: optional, auto-populates into new sessions
-- `backupEnabled`, `backupFrequency`, `lastBackupDate` (v1.1)
-- `faceIDEnabled` (v1.1)
-
-NO cached weights, NO cached attribute combos. History is the source of truth.
-
-## Project structure
-
+### The 6 exercises (dimension lists) — CHANGED
 ```
-FitLog/
-├── FitLogApp.swift
-├── Models/
-│   ├── WorkoutSession.swift       # SwiftData @Model
-│   └── WorkoutSet.swift           # SwiftData @Model
-├── Data/
-│   ├── ExerciseDefinition.swift   # Codable struct
-│   └── ExerciseCatalog.swift      # Static catalog (6 exercises)
-├── Repository/
-│   ├── WorkoutRepository.swift    # 4 core queries
-│   ├── VariationKeyGenerator.swift
-│   └── BackupService.swift        # JSON export/import
-├── Views/
-│   ├── TodayView.swift            # Home (idle + active states)
-│   ├── ActiveWorkoutView.swift    # Core logging screen
-│   ├── FinishWorkoutSheet.swift   # Summary bottom sheet
-│   ├── HistoryView.swift          # Past sessions
-│   ├── ProgressView.swift         # Per-variation charts
-│   └── SettingsView.swift         # Preferences, export/import
-├── Tests/
-│   └── WorkoutRepositoryTests.swift
-└── docs/
-    └── SYSTEM_DESIGN.md           # Full system design reference
+bench_press   : [angle (Flat/Incline/Decline), equipment (Barbell/Dumbbell)]
+squat         : [bar_position (Low bar/High bar/Front)]
+deadlift      : [bar_type (Standard/Trap bar)]
+overhead_press: [position (Standing/Seated), equipment (Barbell/Dumbbell)]
+pull_up       : [grip_width (Wide/Standard/Narrow), grip_direction (Overhand/Neutral/Underhand)]
+dip           : []                                  // no dimensions → no chip, no variation sheet
 ```
+- A zero-dimension exercise (dip) renders no variation chip and no sheet; show the last-time recap inline on the logger.
+- `variationKey` is built from whatever dimensions the exercise declares (dip → bare `dip`).
 
-## Implementation phases
+## Load model (bodyweight lifts)
 
-### Phase 1: Data layer (current)
-- ExerciseDefinition + ExerciseCatalog
-- WorkoutSession and WorkoutSet SwiftData models
-- VariationKeyGenerator utility
-- WorkoutRepository with 4 core queries
-- Unit tests for all 4 queries
+Single continuous signed scale; bodyweight is the zero point.
+- `externalLoadKg == 0` → "BW"; `> 0` → "+N"; `< 0` → "−N" (assisted).
+- Notation `BW × 8 · +25 × 5 · −20 × 6` everywhere sets appear (logger, Today, recap, History, Progress).
 
-### Phase 2: Core UI
-- TodayView (idle + active states)
-- ActiveWorkoutView (inline picker, segmented controls, context card, input, logged sets)
-- FinishWorkoutSheet (save/discard)
-- HistoryView + ProgressView + SettingsView
-- Empty states for all screens
+## Metrics (v1)
 
-### Phase 3: Polish + v1.1
-- Google Drive backup/restore (appDataFolder scope)
-- Face ID / Touch ID
-- Stale session local notifications (2h idle)
-- Background backup (BGTaskScheduler)
+- **Volume:** one convention — `Σ (load moved × reps)`. Bodyweight lifts count `(bodyweightKg + externalLoadKg) × reps`. **Dumbbell volume counts both dumbbells** (per-hand × reps × 2). If `bodyweightKg` is nil, flag/fall back to reps-only; never compute against 0.
+- **e1RM:** Epley `weight × (1 + reps/30)`, **loaded lifts only**, per `variationKey`, never compared across variations. **Not shown for pull-up/dip** — use top added-load set / reps progression instead.
+- **PRs:** best e1RM, heaviest, best volume, most reps — per variation. (Promoted from v2 → v1.)
+- **Plateau/stall** (optional): "flat N weeks," reused on logger nudge + Progress chart.
+
+## Repository (WorkoutRepository)
+
+Keep the 4 existing queries (update for `attributesData` + signed load); ADD: session volume, e1RM (loaded-only), PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). All behavioral contracts get unit tests before UI.
+
+Existing 4 (unchanged contracts): previousWorkoutSets, smartDefault, loggedSets, progressSets.
+
+## UI notes (v1)
+
+- 3 tabs (Today/History/Progress) + gear (Settings).
+- Rest timer auto-starts on log (`defaultRestSeconds`), adjustable.
+- Plate-math hint from a **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg): per side = (total − bar) / 2. Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.
+- Session title is **derived** at display time from contents + day ("Bench, Deadlift · Wed", cap 2 names + "+N more"). Not stored, not a routine name.
+- Readiness card stays in v1 as a **"Connect Apple Health"** prompt placeholder (no data until v2).
+- Per-exercise **text** note in v1 (voice deferred).
+
+## Scope
+
+**v1:** full logging loop, all 6 exercises (generic dimensions), signed bodyweight load, volume/e1RM/PRs, rest timer, plate math, per-exercise text notes, local JSON export/import.
+
+**Deferred (v1.1 / v2):** voice notes; Apple Health / HealthKit (readiness data); Google Drive backup; Face ID / Touch ID; routines/templates; explicit load-type model.
+
+## Implementation order
+
+**Phase 1 — data layer (do first, tests green before any UI):**
+1. Update catalog to new dimension lists (+ `defaultRestSeconds`, equipment-aware increment).
+2. Schema migration: `WorkoutSet` columns → `attributesData`; add `rir`; allow signed `externalLoadKg`. Add `ExerciseNote`. Stamp schema version.
+3. Confirm `VariationKeyGenerator` produces the new keys; update tests.
+4. Repository: update 4 queries; add volume/e1RM/PR/progress-series.
+5. Update existing tests + add tests for new metrics and the signed bodyweight load model. **All green before Phase 2.**
+
+**Phase 2 — UI:** logger → session hub → Home → History → Progress (reconcile against design files). Empty states.
+
+**Phase 3 — v1.1/v2:** voice notes, HealthKit, Google Drive, Face ID, routines.
 
 ## Code style
 
-- Swift naming conventions: camelCase properties, PascalCase types
-- One model or view per file
-- Use @Query for data-bound views, @State for local view state
-- Prefer computed properties over stored duplicates
-- Keep functions short and testable
-- No force unwraps in production code
+camelCase props / PascalCase types; one model/view per file; `@Query` for data-bound views, `@State` for local; computed over stored duplicates; short testable functions; no force-unwraps in production.

@@ -7,15 +7,19 @@ final class WorkoutSet {
     var sessionID: UUID
     var exerciseID: String
     var variationKey: String
-    var angle: String?
-    var equipment: String?
-    var variation: String?
-    var grip: String?
-    var position: String?
+
+    /// Resolved variation dimensions, keyed by the catalog's dimension keys
+    /// (e.g. ["angle": "Flat", "equipment": "Barbell"]). Replaces the old
+    /// angle/equipment/variation/grip/position columns. Stored natively (D5).
+    var attributes: [String: String]
+
+    /// SIGNED for bodyweight lifts: 0 = BW, > 0 = added, < 0 = assisted.
+    /// For barbell lifts = total bar weight (kg). nil reserved for future repsOnly.
     var externalLoadKg: Double?
     var reps: Int
+    var rir: Int?               // reps in reserve, per set
     var orderIndex: Int
-    var setKind: String
+    var setKind: String         // "warmup" | "working"
     var loggedAt: Date
 
     init(
@@ -23,13 +27,10 @@ final class WorkoutSet {
         sessionID: UUID,
         exerciseID: String,
         variationKey: String,
-        angle: String? = nil,
-        equipment: String? = nil,
-        variation: String? = nil,
-        grip: String? = nil,
-        position: String? = nil,
+        attributes: [String: String] = [:],
         externalLoadKg: Double? = nil,
         reps: Int,
+        rir: Int? = nil,
         orderIndex: Int,
         setKind: String = "working",
         loggedAt: Date = Date()
@@ -38,15 +39,24 @@ final class WorkoutSet {
         self.sessionID = sessionID
         self.exerciseID = exerciseID
         self.variationKey = variationKey
-        self.angle = angle
-        self.equipment = equipment
-        self.variation = variation
-        self.grip = grip
-        self.position = position
+        self.attributes = attributes
         self.externalLoadKg = externalLoadKg
         self.reps = reps
+        self.rir = rir
         self.orderIndex = orderIndex
         self.setKind = setKind
         self.loggedAt = loggedAt
     }
+}
+
+// MARK: - View-layer compatibility bridge (temporary, Phase 2 reconciles views)
+
+/// Read-only accessors mirroring the removed columns, derived from `attributes`.
+/// Existing views read these; remove once views consume `attributes` directly.
+extension WorkoutSet {
+    var angle: String? { attributes["angle"] }
+    var equipment: String? { attributes["equipment"] }
+    var variation: String? { attributes["variation"] }
+    var grip: String? { attributes["grip"] }
+    var position: String? { attributes["position"] }
 }

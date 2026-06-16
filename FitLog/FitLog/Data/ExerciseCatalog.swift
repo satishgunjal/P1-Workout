@@ -20,21 +20,16 @@ enum ExerciseCatalog {
         id: "bench_press",
         name: "Bench Press",
         category: "upper_push",
-        attributes: [
-            "angle": AttributeDefinition(
-                label: "Angle",
-                options: ["Flat", "Incline", "Decline"],
-                defaultValue: "Flat"
-            ),
-            "equipment": AttributeDefinition(
-                label: "Equipment",
-                options: ["Barbell", "Dumbbell"],
-                defaultValue: "Barbell"
-            )
+        dimensions: [
+            Dimension(key: "angle", label: "Angle",
+                      options: ["Flat", "Incline", "Decline"], defaultValue: "Flat"),
+            Dimension(key: "equipment", label: "Equipment",
+                      options: ["Barbell", "Dumbbell"], defaultValue: "Barbell")
         ],
-        inputMode: "loadAndReps",
+        loadType: "dumbbell-capable",
         loadKind: "external",
-        defaultIncrement: 2.5,
+        defaultIncrementKg: 2.5,
+        defaultRestSeconds: 120,
         sortOrder: 1
     )
 
@@ -42,21 +37,14 @@ enum ExerciseCatalog {
         id: "squat",
         name: "Squat",
         category: "lower",
-        attributes: [
-            "variation": AttributeDefinition(
-                label: "Variation",
-                options: ["Back Squat"],
-                defaultValue: "Back Squat"
-            ),
-            "equipment": AttributeDefinition(
-                label: "Equipment",
-                options: ["Barbell"],
-                defaultValue: "Barbell"
-            )
+        dimensions: [
+            Dimension(key: "bar_position", label: "Bar Position",
+                      options: ["Low bar", "High bar", "Front"], defaultValue: "Low bar")
         ],
-        inputMode: "loadAndReps",
+        loadType: "barbell",
         loadKind: "external",
-        defaultIncrement: 2.5,
+        defaultIncrementKg: 2.5,
+        defaultRestSeconds: 180,
         sortOrder: 2
     )
 
@@ -64,21 +52,14 @@ enum ExerciseCatalog {
         id: "deadlift",
         name: "Deadlift",
         category: "lower",
-        attributes: [
-            "variation": AttributeDefinition(
-                label: "Variation",
-                options: ["Conventional"],
-                defaultValue: "Conventional"
-            ),
-            "equipment": AttributeDefinition(
-                label: "Equipment",
-                options: ["Barbell"],
-                defaultValue: "Barbell"
-            )
+        dimensions: [
+            Dimension(key: "bar_type", label: "Bar Type",
+                      options: ["Standard", "Trap bar"], defaultValue: "Standard")
         ],
-        inputMode: "loadAndReps",
+        loadType: "barbell",
         loadKind: "external",
-        defaultIncrement: 2.5,
+        defaultIncrementKg: 2.5,
+        defaultRestSeconds: 180,
         sortOrder: 3
     )
 
@@ -86,21 +67,16 @@ enum ExerciseCatalog {
         id: "overhead_press",
         name: "Overhead Press",
         category: "upper_push",
-        attributes: [
-            "position": AttributeDefinition(
-                label: "Position",
-                options: ["Standing"],
-                defaultValue: "Standing"
-            ),
-            "equipment": AttributeDefinition(
-                label: "Equipment",
-                options: ["Barbell"],
-                defaultValue: "Barbell"
-            )
+        dimensions: [
+            Dimension(key: "position", label: "Position",
+                      options: ["Standing", "Seated"], defaultValue: "Standing"),
+            Dimension(key: "equipment", label: "Equipment",
+                      options: ["Barbell", "Dumbbell"], defaultValue: "Barbell")
         ],
-        inputMode: "loadAndReps",
+        loadType: "dumbbell-capable",
         loadKind: "external",
-        defaultIncrement: 2.5,
+        defaultIncrementKg: 2.5,
+        defaultRestSeconds: 120,
         sortOrder: 4
     )
 
@@ -108,16 +84,16 @@ enum ExerciseCatalog {
         id: "pull_up",
         name: "Pull-up",
         category: "upper_pull",
-        attributes: [
-            "grip": AttributeDefinition(
-                label: "Grip",
-                options: ["Neutral"],
-                defaultValue: "Neutral"
-            )
+        dimensions: [
+            Dimension(key: "grip_width", label: "Grip Width",
+                      options: ["Wide", "Standard", "Narrow"], defaultValue: "Standard"),
+            Dimension(key: "grip_direction", label: "Grip Direction",
+                      options: ["Overhand", "Neutral", "Underhand"], defaultValue: "Neutral")
         ],
-        inputMode: "loadAndReps",
+        loadType: "bodyweight",
         loadKind: "externalAdded",
-        defaultIncrement: 2.5,
+        defaultIncrementKg: 2.5,
+        defaultRestSeconds: 120,
         sortOrder: 5
     )
 
@@ -125,16 +101,11 @@ enum ExerciseCatalog {
         id: "dip",
         name: "Dip",
         category: "upper_push",
-        attributes: [
-            "variation": AttributeDefinition(
-                label: "Variation",
-                options: ["Parallel Bar"],
-                defaultValue: "Parallel Bar"
-            )
-        ],
-        inputMode: "loadAndReps",
+        dimensions: [],
+        loadType: "bodyweight",
         loadKind: "externalAdded",
-        defaultIncrement: 2.5,
+        defaultIncrementKg: 2.5,
+        defaultRestSeconds: 120,
         sortOrder: 6
     )
 }

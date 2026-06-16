@@ -14,16 +14,33 @@ struct FitLogApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            WorkoutSession.self,
-            WorkoutSet.self
-        ])
+        let schema = Schema(versionedSchema: FitLogSchemaV2.self)
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            return try ModelContainer(
+                for: schema,
+                migrationPlan: FitLogMigrationPlan.self,
+                configurations: [modelConfiguration]
+            )
         } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+            // Clean reset (D4): no real data exists pre-redesign. If an old/incompatible
+            // store is on disk, drop it and start SchemaV2 fresh rather than crashing.
+            if let url = modelConfiguration.url as URL?,
+               FileManager.default.fileExists(atPath: url.path) {
+                try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("store-shm"))
+                try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("store-wal"))
+            }
+            do {
+                return try ModelContainer(
+                    for: schema,
+                    migrationPlan: FitLogMigrationPlan.self,
+                    configurations: [modelConfiguration]
+                )
+            } catch {
+                fatalError("Could not create ModelContainer after clean reset: \(error)")
+            }
         }
     }()
 

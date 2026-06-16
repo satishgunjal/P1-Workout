@@ -139,4 +139,242 @@ struct WorkoutRepository {
             }
             .sorted { $0.dayKey < $1.dayKey }
     }
+
+    // MARK: - Load model helper
+
+    /// The kg of load actually "moved" for one set, accounting for the load model:
+    /// - barbell / single-implement external: the entered load.
+    /// - dumbbell (equipment == "Dumbbell"): per-hand load × 2 (counts both dumbbells).
+    /// - bodyweight: bodyweightKg + signed externalLoadKg (0 = BW, + added, − assisted).
+    /// Returns nil when it cannot be computed (bodyweight lift with no bodyweight, or
+    /// a loaded set with nil load) — callers must never substitute 0.
+    func movedLoadKg(for set: WorkoutSet, bodyweightKg: Double?) -> Double? {
+        let loadType = ExerciseCatalog.exercise(id: set.exerciseID)?.loadType
+        if loadType == "bodyweight" {
+            guard let bw = bodyweightKg else { return nil }
+            return bw + (set.externalLoadKg ?? 0)
+        }
+        guard let load = set.externalLoadKg else { return nil }
+        let isDumbbell = set.attributes["equipment"] == "Dumbbell"
+        return isDumbbell ? load * 2 : load
+    }
+
+    // MARK: - Session volume
+
+    /// Total working-set volume for a session: Σ (movedLoad × reps).
+    /// `usedRepsOnlyFallback` is true if any working set could not be weighted
+    /// (bodyweight lift with no `bodyweightKg`) — those sets are excluded from
+    /// `volumeKg` rather than counted against 0.
+    func sessionVolume(sessionID: UUID) throws -> (volumeKg: Double, usedRepsOnlyFallback: Bool) {
+        let sid = sessionID
+        let session = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == sid })
+        ).first
+        let bodyweight = session?.bodyweightKg
+
+        let sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.sessionID == sid && $0.setKind == "working" }
+            )
+        )
+
+        var volume = 0.0
+        var fallback = false
+        for set in sets {
+            if let moved = movedLoadKg(for: set, bodyweightKg: bodyweight) {
+                volume += moved * Double(set.reps)
+            } else {
+                fallback = true
+            }
+        }
+        return (volume, fallback)
+    }
+
+    // MARK: - e1RM (loaded lifts only)
+
+    /// Epley estimated 1RM `weight × (1 + reps/30)`. Loaded lifts only — returns nil
+    /// for bodyweight lifts (pull-up/dip) and for non-positive load/reps. Dumbbell uses
+    /// per-hand weight (D7), never doubled.
+    func e1RM(for set: WorkoutSet) -> Double? {
+        guard ExerciseCatalog.exercise(id: set.exerciseID)?.loadType != "bodyweight" else { return nil }
+        guard let w = set.externalLoadKg, w > 0, set.reps > 0 else { return nil }
+        return w * (1 + Double(set.reps) / 30.0)
+    }
+
+    /// Best (max) e1RM across finished-session working sets matching `variationKey`.
+    func bestE1RM(variationKey: String) throws -> Double? {
+        try finishedWorkingSets(variationKey: variationKey)
+            .compactMap { e1RM(for: $0) }
+            .max()
+    }
+
+    // MARK: - Personal records
+
+    /// PR summary for a variation, computed over finished-session working sets.
+    /// Pass `excludingSetID` to compute the records that existed *before* a given set
+    /// (used by `newPRs`).
+    func personalRecords(variationKey: String, excludingSetID: UUID? = nil) throws -> PRSummary {
+        let map = try finishedSessionsMap()
+        var sets = try finishedWorkingSets(variationKey: variationKey)
+        if let exclude = excludingSetID {
+            sets = sets.filter { $0.id != exclude }
+        }
+
+        var bestE1RM: PRRecord?
+        var heaviest: PRRecord?
+        var bestVolume: PRRecord?
+        var mostReps: PRRecord?
+
+        for set in sets {
+            let dayKey = map[set.sessionID]?.dayKey ?? ""
+            let bw = map[set.sessionID]?.bodyweightKg
+
+            if let e = e1RM(for: set), e > (bestE1RM?.value ?? -.infinity) {
+                bestE1RM = PRRecord(value: e, set: set, dayKey: dayKey)
+            }
+            if let load = set.externalLoadKg, load > (heaviest?.value ?? -.infinity) {
+                heaviest = PRRecord(value: load, set: set, dayKey: dayKey)
+            }
+            if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
+                let vol = moved * Double(set.reps)
+                if vol > (bestVolume?.value ?? -.infinity) {
+                    bestVolume = PRRecord(value: vol, set: set, dayKey: dayKey)
+                }
+            }
+            if Double(set.reps) > (mostReps?.value ?? -.infinity) {
+                mostReps = PRRecord(value: Double(set.reps), set: set, dayKey: dayKey)
+            }
+        }
+
+        return PRSummary(bestE1RM: bestE1RM, heaviest: heaviest, bestVolume: bestVolume, mostReps: mostReps)
+    }
+
+    /// Which PR categories `set` newly establishes versus the finished-session history
+    /// (excluding the set itself). Used for the logger nudge.
+    func newPRs(for set: WorkoutSet) throws -> Set<PRKind> {
+        let prior = try personalRecords(variationKey: set.variationKey, excludingSetID: set.id)
+        var result: Set<PRKind> = []
+
+        if let e = e1RM(for: set), e > (prior.bestE1RM?.value ?? -.infinity) {
+            result.insert(.e1RM)
+        }
+        if let load = set.externalLoadKg, load > (prior.heaviest?.value ?? -.infinity) {
+            result.insert(.heaviest)
+        }
+        let bw = sessionBodyweight(set.sessionID)
+        if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
+            let vol = moved * Double(set.reps)
+            if vol > (prior.bestVolume?.value ?? -.infinity) { result.insert(.volume) }
+        }
+        if Double(set.reps) > (prior.mostReps?.value ?? -.infinity) {
+            result.insert(.reps)
+        }
+        return result
+    }
+
+    // MARK: - Progress metric series
+
+    /// Per-day metric values across finished sessions matching `variationKey`, sorted
+    /// chronologically. `range` filters by `loggedAt`. e1RM yields an empty series for
+    /// bodyweight variations — callers use `.addedLoad` / `.topReps` instead.
+    func progressSeries(
+        variationKey: String,
+        metric: ProgressMetric,
+        range: DateInterval? = nil
+    ) throws -> [(dayKey: String, value: Double)] {
+        let map = try finishedSessionsMap()
+        var sets = try finishedWorkingSets(variationKey: variationKey)
+        if let range = range {
+            sets = sets.filter { range.contains($0.loggedAt) }
+        }
+        guard !sets.isEmpty else { return [] }
+
+        let grouped = Dictionary(grouping: sets) { map[$0.sessionID]?.dayKey ?? "" }
+
+        var series: [(dayKey: String, value: Double)] = []
+        for (dayKey, daySets) in grouped {
+            let bw = daySets.first.flatMap { map[$0.sessionID]?.bodyweightKg }
+            let value: Double?
+            switch metric {
+            case .e1RM:
+                value = daySets.compactMap { e1RM(for: $0) }.max()
+            case .topSet, .addedLoad:
+                value = daySets.compactMap { $0.externalLoadKg }.max()
+            case .topReps:
+                value = daySets.map { Double($0.reps) }.max()
+            case .volume:
+                let vols = daySets.compactMap { set -> Double? in
+                    movedLoadKg(for: set, bodyweightKg: bw).map { $0 * Double(set.reps) }
+                }
+                value = vols.isEmpty ? nil : vols.reduce(0, +)
+            }
+            if let value = value {
+                series.append((dayKey: dayKey, value: value))
+            }
+        }
+        return series.sorted { $0.dayKey < $1.dayKey }
+    }
+
+    // MARK: - Private helpers
+
+    /// All finished sessions keyed by id → (dayKey, bodyweightKg).
+    private func finishedSessionsMap() throws -> [UUID: (dayKey: String, bodyweightKg: Double?)] {
+        let sessions = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        )
+        return Dictionary(uniqueKeysWithValues: sessions.map {
+            ($0.id, (dayKey: $0.dayKey, bodyweightKg: $0.bodyweightKg))
+        })
+    }
+
+    /// Working sets matching `variationKey` that belong to finished sessions.
+    private func finishedWorkingSets(variationKey: String) throws -> [WorkoutSet] {
+        let vk = variationKey
+        let sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.variationKey == vk && $0.setKind == "working" }
+            )
+        )
+        let finishedIDs = Set(try finishedSessionsMap().keys)
+        return sets.filter { finishedIDs.contains($0.sessionID) }
+    }
+
+    /// Bodyweight of any session by id (finished or active) — used by newPRs for a
+    /// set still in an active session.
+    private func sessionBodyweight(_ sessionID: UUID) -> Double? {
+        let sid = sessionID
+        return (try? context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == sid })
+        ))?.first?.bodyweightKg
+    }
+}
+
+// MARK: - Metric value types
+
+enum ProgressMetric {
+    case e1RM       // loaded lifts only
+    case topSet     // heaviest working-set load that day
+    case volume     // Σ movedLoad × reps that day
+    case addedLoad  // heaviest added load (bodyweight lifts)
+    case topReps    // most reps in a working set that day
+}
+
+enum PRKind: String, CaseIterable {
+    case e1RM
+    case heaviest
+    case volume
+    case reps
+}
+
+struct PRRecord {
+    let value: Double
+    let set: WorkoutSet
+    let dayKey: String
+}
+
+struct PRSummary {
+    let bestE1RM: PRRecord?
+    let heaviest: PRRecord?
+    let bestVolume: PRRecord?
+    let mostReps: PRRecord?
 }

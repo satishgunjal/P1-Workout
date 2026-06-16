@@ -15,7 +15,7 @@ final class WorkoutRepositoryTests: XCTestCase {
     // Canonical variation keys
     let flatBench    = "bench_press|angle=flat|equipment=barbell"
     let inclineBench = "bench_press|angle=incline|equipment=barbell"
-    let dipKey       = "dip|variation=parallel_bar"
+    let dipKey       = "dip"
 
     // MARK: - Setup / Teardown
 
@@ -374,7 +374,7 @@ final class WorkoutRepositoryTests: XCTestCase {
     }
 
     func testQ4_noData_returnsEmpty() throws {
-        let groups = try repo.progressSets(variationKey: "squat|equipment=barbell|variation=back_squat")
+        let groups = try repo.progressSets(variationKey: "squat|bar_position=low_bar")
         XCTAssertTrue(groups.isEmpty)
     }
 }
@@ -408,19 +408,37 @@ final class VariationKeyGeneratorTests: XCTestCase {
     }
 
     func testKey_squat() {
+        // New: single bar_position dimension; "Low bar" → "low_bar" (space normalized)
         let key = VariationKeyGenerator.key(
             exerciseID: "squat",
-            attributes: ["variation": "Back Squat", "equipment": "Barbell"]
+            attributes: ["bar_position": "Low bar"]
         )
-        XCTAssertEqual(key, "squat|equipment=barbell|variation=back_squat")
+        XCTAssertEqual(key, "squat|bar_position=low_bar")
+    }
+
+    func testKey_squatHighBarSpaceNormalization() {
+        let key = VariationKeyGenerator.key(
+            exerciseID: "squat",
+            attributes: ["bar_position": "High bar"]
+        )
+        XCTAssertEqual(key, "squat|bar_position=high_bar")
     }
 
     func testKey_deadlift() {
+        // New: single bar_type dimension
         let key = VariationKeyGenerator.key(
             exerciseID: "deadlift",
-            attributes: ["variation": "Conventional", "equipment": "Barbell"]
+            attributes: ["bar_type": "Standard"]
         )
-        XCTAssertEqual(key, "deadlift|equipment=barbell|variation=conventional")
+        XCTAssertEqual(key, "deadlift|bar_type=standard")
+    }
+
+    func testKey_deadliftTrapBarSpaceNormalization() {
+        let key = VariationKeyGenerator.key(
+            exerciseID: "deadlift",
+            attributes: ["bar_type": "Trap bar"]
+        )
+        XCTAssertEqual(key, "deadlift|bar_type=trap_bar")
     }
 
     func testKey_overheadPress() {
@@ -432,19 +450,40 @@ final class VariationKeyGeneratorTests: XCTestCase {
     }
 
     func testKey_pullUp() {
+        // New: two dimensions; sorted alphabetically → grip_direction before grip_width
         let key = VariationKeyGenerator.key(
             exerciseID: "pull_up",
-            attributes: ["grip": "Neutral"]
+            attributes: ["grip_width": "Standard", "grip_direction": "Neutral"]
         )
-        XCTAssertEqual(key, "pull_up|grip=neutral")
+        XCTAssertEqual(key, "pull_up|grip_direction=neutral|grip_width=standard")
+    }
+
+    func testKey_pullUpWideOverhand() {
+        let key = VariationKeyGenerator.key(
+            exerciseID: "pull_up",
+            attributes: ["grip_width": "Wide", "grip_direction": "Overhand"]
+        )
+        XCTAssertEqual(key, "pull_up|grip_direction=overhand|grip_width=wide")
+    }
+
+    func testKey_pullUpMultiDimSortIndependent() {
+        // Supply the two dimensions in both orders — output must be identical & sorted
+        let a = VariationKeyGenerator.key(
+            exerciseID: "pull_up",
+            attributes: ["grip_direction": "Underhand", "grip_width": "Narrow"]
+        )
+        let b = VariationKeyGenerator.key(
+            exerciseID: "pull_up",
+            attributes: ["grip_width": "Narrow", "grip_direction": "Underhand"]
+        )
+        XCTAssertEqual(a, "pull_up|grip_direction=underhand|grip_width=narrow")
+        XCTAssertEqual(a, b)
     }
 
     func testKey_dip() {
-        let key = VariationKeyGenerator.key(
-            exerciseID: "dip",
-            attributes: ["variation": "Parallel Bar"]
-        )
-        XCTAssertEqual(key, "dip|variation=parallel_bar")
+        // New: zero dimensions → bare exerciseID
+        let key = VariationKeyGenerator.key(exerciseID: "dip", attributes: [:])
+        XCTAssertEqual(key, "dip")
     }
 
     func testKey_sortOrderIndependent() {
@@ -459,6 +498,387 @@ final class VariationKeyGeneratorTests: XCTestCase {
     func testKey_noAttributes() {
         let key = VariationKeyGenerator.key(exerciseID: "bench_press", attributes: [:])
         XCTAssertEqual(key, "bench_press")
+    }
+}
+
+// MARK: - Catalog Tests
+
+final class ExerciseCatalogTests: XCTestCase {
+
+    func testCatalog_sixExercisesInSortOrder() {
+        XCTAssertEqual(ExerciseCatalog.all.count, 6)
+        XCTAssertEqual(ExerciseCatalog.all.map { $0.sortOrder }, [1, 2, 3, 4, 5, 6])
+    }
+
+    func testCatalog_dipHasNoDimensions() {
+        let dip = ExerciseCatalog.exercise(id: "dip")
+        XCTAssertEqual(dip?.dimensions.count, 0, "Dip is a zero-dimension exercise")
+    }
+
+    func testCatalog_benchDimensionsAndDefaults() {
+        let bench = ExerciseCatalog.exercise(id: "bench_press")!
+        XCTAssertEqual(bench.dimensions.map { $0.key }, ["angle", "equipment"])
+        XCTAssertEqual(bench.dimensions.first { $0.key == "angle" }?.defaultValue, "Flat")
+        XCTAssertEqual(bench.dimensions.first { $0.key == "equipment" }?.defaultValue, "Barbell")
+    }
+
+    func testCatalog_squatDefaultBarPosition() {
+        let squat = ExerciseCatalog.exercise(id: "squat")!
+        XCTAssertEqual(squat.dimensions.map { $0.key }, ["bar_position"])
+        XCTAssertEqual(squat.dimensions.first?.defaultValue, "Low bar")
+    }
+
+    func testCatalog_pullUpDefaults() {
+        let pullUp = ExerciseCatalog.exercise(id: "pull_up")!
+        XCTAssertEqual(pullUp.dimensions.first { $0.key == "grip_width" }?.defaultValue, "Standard")
+        XCTAssertEqual(pullUp.dimensions.first { $0.key == "grip_direction" }?.defaultValue, "Neutral")
+    }
+
+    func testCatalog_loadTypes() {
+        XCTAssertEqual(ExerciseCatalog.exercise(id: "bench_press")?.loadType, "dumbbell-capable")
+        XCTAssertEqual(ExerciseCatalog.exercise(id: "squat")?.loadType, "barbell")
+        XCTAssertEqual(ExerciseCatalog.exercise(id: "pull_up")?.loadType, "bodyweight")
+        XCTAssertEqual(ExerciseCatalog.exercise(id: "dip")?.loadType, "bodyweight")
+    }
+
+    func testCatalog_restSeconds() {
+        XCTAssertEqual(ExerciseCatalog.exercise(id: "bench_press")?.defaultRestSeconds, 120)
+        XCTAssertEqual(ExerciseCatalog.exercise(id: "squat")?.defaultRestSeconds, 180)
+        XCTAssertEqual(ExerciseCatalog.exercise(id: "deadlift")?.defaultRestSeconds, 180)
+    }
+
+    func testCatalog_incrementScalarForAll() {
+        for ex in ExerciseCatalog.all {
+            XCTAssertEqual(ex.defaultIncrementKg, 2.5, "\(ex.id) increment")
+        }
+    }
+
+    func testCatalog_defaultVariationKeysMatchGenerator() {
+        // Build each exercise's default variationKey from its declared dimensions.
+        func defaultKey(_ id: String) -> String {
+            let ex = ExerciseCatalog.exercise(id: id)!
+            let attrs = Dictionary(uniqueKeysWithValues: ex.dimensions.map { ($0.key, $0.defaultValue) })
+            return VariationKeyGenerator.key(exerciseID: id, attributes: attrs)
+        }
+        XCTAssertEqual(defaultKey("bench_press"), "bench_press|angle=flat|equipment=barbell")
+        XCTAssertEqual(defaultKey("squat"), "squat|bar_position=low_bar")
+        XCTAssertEqual(defaultKey("deadlift"), "deadlift|bar_type=standard")
+        XCTAssertEqual(defaultKey("overhead_press"), "overhead_press|equipment=barbell|position=standing")
+        XCTAssertEqual(defaultKey("pull_up"), "pull_up|grip_direction=neutral|grip_width=standard")
+        XCTAssertEqual(defaultKey("dip"), "dip")
+    }
+}
+
+// MARK: - WorkoutSet attributes round-trip
+
+final class WorkoutSetAttributesTests: XCTestCase {
+
+    func testAttributesRoundTripThroughStore() throws {
+        let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let context = ModelContext(container)
+
+        let set = WorkoutSet(
+            sessionID: UUID(),
+            exerciseID: "bench_press",
+            variationKey: "bench_press|angle=flat|equipment=barbell",
+            attributes: ["angle": "Flat", "equipment": "Barbell"],
+            externalLoadKg: 100, reps: 5, orderIndex: 1
+        )
+        context.insert(set)
+        try context.save()
+
+        let fetched = try context.fetch(FetchDescriptor<WorkoutSet>()).first!
+        XCTAssertEqual(fetched.attributes, ["angle": "Flat", "equipment": "Barbell"])
+        // Compatibility accessors derive from attributes
+        XCTAssertEqual(fetched.angle, "Flat")
+        XCTAssertEqual(fetched.equipment, "Barbell")
+        XCTAssertNil(fetched.grip)
+        XCTAssertNil(fetched.position)
+        XCTAssertNil(fetched.variation)
+    }
+
+    func testRirRoundTrip() throws {
+        let set = WorkoutSet(
+            sessionID: UUID(), exerciseID: "squat",
+            variationKey: "squat|bar_position=low_bar",
+            externalLoadKg: 140, reps: 3, rir: 2, orderIndex: 1
+        )
+        XCTAssertEqual(set.rir, 2)
+    }
+}
+
+// MARK: - Metrics Tests (load model, volume, e1RM, PRs, progress series)
+
+final class WorkoutMetricsTests: XCTestCase {
+
+    var container: ModelContainer!
+    var context: ModelContext!
+    var repo: WorkoutRepository!
+
+    let flatBarbell  = "bench_press|angle=flat|equipment=barbell"
+    let flatDumbbell = "bench_press|angle=flat|equipment=dumbbell"
+    let pullUpKey    = "pull_up|grip_direction=neutral|grip_width=standard"
+
+    override func setUpWithError() throws {
+        let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        container = try ModelContainer(for: schema, configurations: [config])
+        context = ModelContext(container)
+        repo = WorkoutRepository(context: context)
+    }
+
+    override func tearDownWithError() throws {
+        container = nil; context = nil; repo = nil
+    }
+
+    // MARK: helpers
+
+    @discardableResult
+    private func session(_ dayKey: String, status: String = "finished", bodyweightKg: Double? = nil) -> UUID {
+        let id = UUID()
+        context.insert(WorkoutSession(id: id, dayKey: dayKey, status: status, bodyweightKg: bodyweightKg))
+        return id
+    }
+
+    private func insert(
+        session: UUID, exerciseID: String, variationKey: String,
+        attributes: [String: String] = [:], load: Double?, reps: Int, order: Int,
+        kind: String = "working", loggedAt: Date = makeDate("2026-05-01 10:00")
+    ) {
+        context.insert(WorkoutSet(
+            sessionID: session, exerciseID: exerciseID, variationKey: variationKey,
+            attributes: attributes, externalLoadKg: load, reps: reps,
+            orderIndex: order, setKind: kind, loggedAt: loggedAt
+        ))
+    }
+
+    // MARK: movedLoadKg (signed bodyweight load model + dumbbell ×2)
+
+    func testMovedLoad_barbellIsLoadAsEntered() {
+        let set = WorkoutSet(sessionID: UUID(), exerciseID: "squat",
+                             variationKey: "squat|bar_position=low_bar",
+                             attributes: ["bar_position": "Low bar"],
+                             externalLoadKg: 140, reps: 3, orderIndex: 1)
+        XCTAssertEqual(repo.movedLoadKg(for: set, bodyweightKg: 80), 140)
+    }
+
+    func testMovedLoad_dumbbellDoubles() {
+        let set = WorkoutSet(sessionID: UUID(), exerciseID: "bench_press",
+                             variationKey: flatDumbbell,
+                             attributes: ["angle": "Flat", "equipment": "Dumbbell"],
+                             externalLoadKg: 30, reps: 10, orderIndex: 1)
+        XCTAssertEqual(repo.movedLoadKg(for: set, bodyweightKg: nil), 60, "Both dumbbells counted")
+    }
+
+    func testMovedLoad_bodyweightZeroIsBodyweight() {
+        let set = bwSet(load: 0)
+        XCTAssertEqual(repo.movedLoadKg(for: set, bodyweightKg: 70), 70)
+    }
+
+    func testMovedLoad_bodyweightAddedPositive() {
+        let set = bwSet(load: 10)
+        XCTAssertEqual(repo.movedLoadKg(for: set, bodyweightKg: 70), 80)
+    }
+
+    func testMovedLoad_bodyweightAssistedNegative() {
+        let set = bwSet(load: -15)
+        XCTAssertEqual(repo.movedLoadKg(for: set, bodyweightKg: 70), 55)
+    }
+
+    func testMovedLoad_bodyweightNoBodyweightReturnsNil() {
+        let set = bwSet(load: 0)
+        XCTAssertNil(repo.movedLoadKg(for: set, bodyweightKg: nil), "Never compute against 0")
+    }
+
+    private func bwSet(load: Double) -> WorkoutSet {
+        WorkoutSet(sessionID: UUID(), exerciseID: "pull_up", variationKey: pullUpKey,
+                   attributes: ["grip_width": "Standard", "grip_direction": "Neutral"],
+                   externalLoadKg: load, reps: 5, orderIndex: 1)
+    }
+
+    // MARK: sessionVolume
+
+    func testSessionVolume_barbellPlusDumbbell() throws {
+        let s = session("2026-05-01", bodyweightKg: 70)
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell,
+               attributes: ["angle": "Flat", "equipment": "Barbell"], load: 100, reps: 5, order: 1)
+        insert(session: s, exerciseID: "bench_press", variationKey: flatDumbbell,
+               attributes: ["angle": "Flat", "equipment": "Dumbbell"], load: 30, reps: 10, order: 2)
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell,
+               attributes: ["angle": "Flat", "equipment": "Barbell"], load: 40, reps: 12, order: 3, kind: "warmup")
+        try context.save()
+
+        let result = try repo.sessionVolume(sessionID: s)
+        // 100×5 + (30×2)×10 = 500 + 600 = 1100; warmup excluded
+        XCTAssertEqual(result.volumeKg, 1100, accuracy: 0.001)
+        XCTAssertFalse(result.usedRepsOnlyFallback)
+    }
+
+    func testSessionVolume_bodyweightUsesBodyweight() throws {
+        let s = session("2026-05-01", bodyweightKg: 80)
+        insert(session: s, exerciseID: "pull_up", variationKey: pullUpKey, load: 10, reps: 5, order: 1)
+        insert(session: s, exerciseID: "pull_up", variationKey: pullUpKey, load: 0, reps: 8, order: 2)
+        try context.save()
+
+        let result = try repo.sessionVolume(sessionID: s)
+        // (80+10)×5 + (80+0)×8 = 450 + 640 = 1090
+        XCTAssertEqual(result.volumeKg, 1090, accuracy: 0.001)
+        XCTAssertFalse(result.usedRepsOnlyFallback)
+    }
+
+    func testSessionVolume_missingBodyweightFlagsFallback() throws {
+        let s = session("2026-05-01", bodyweightKg: nil)
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell,
+               attributes: ["angle": "Flat", "equipment": "Barbell"], load: 100, reps: 5, order: 1)
+        insert(session: s, exerciseID: "pull_up", variationKey: pullUpKey, load: 0, reps: 8, order: 2)
+        try context.save()
+
+        let result = try repo.sessionVolume(sessionID: s)
+        XCTAssertEqual(result.volumeKg, 500, accuracy: 0.001, "Only the barbell set is computable")
+        XCTAssertTrue(result.usedRepsOnlyFallback, "Bodyweight set with no bodyweight flags fallback")
+    }
+
+    // MARK: e1RM
+
+    func testE1RM_loadedEpley() {
+        let set = WorkoutSet(sessionID: UUID(), exerciseID: "bench_press", variationKey: flatBarbell,
+                             attributes: ["angle": "Flat", "equipment": "Barbell"],
+                             externalLoadKg: 100, reps: 5, orderIndex: 1)
+        XCTAssertEqual(repo.e1RM(for: set)!, 116.6667, accuracy: 0.001)
+    }
+
+    func testE1RM_dumbbellUsesPerHand() {
+        let set = WorkoutSet(sessionID: UUID(), exerciseID: "bench_press", variationKey: flatDumbbell,
+                             attributes: ["angle": "Flat", "equipment": "Dumbbell"],
+                             externalLoadKg: 30, reps: 10, orderIndex: 1)
+        XCTAssertEqual(repo.e1RM(for: set)!, 40.0, accuracy: 0.001, "Per-hand, never doubled")
+    }
+
+    func testE1RM_bodyweightReturnsNil() {
+        XCTAssertNil(repo.e1RM(for: bwSet(load: 20)))
+    }
+
+    func testBestE1RM_excludesActiveSession() throws {
+        let f = session("2026-05-01", bodyweightKg: 70)
+        insert(session: f, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1) // 116.67
+        insert(session: f, exerciseID: "bench_press", variationKey: flatBarbell, load: 90, reps: 8, order: 2)  // 114
+        let active = session("2026-05-08", status: "active", bodyweightKg: 70)
+        insert(session: active, exerciseID: "bench_press", variationKey: flatBarbell, load: 120, reps: 5, order: 1) // 140
+        try context.save()
+
+        XCTAssertEqual(try repo.bestE1RM(variationKey: flatBarbell)!, 116.6667, accuracy: 0.001)
+    }
+
+    // MARK: PR detection
+
+    func testPersonalRecords_perCategory() throws {
+        let s = session("2026-05-01", bodyweightKg: 70)
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1) // e1RM 116.67, vol 500
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 90, reps: 8, order: 2)  // e1RM 114, vol 720
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 110, reps: 3, order: 3) // e1RM 121, heaviest, vol 330
+        try context.save()
+
+        let prs = try repo.personalRecords(variationKey: flatBarbell)
+        XCTAssertEqual(prs.bestE1RM?.value ?? 0, 121.0, accuracy: 0.001)
+        XCTAssertEqual(prs.heaviest?.value, 110)
+        XCTAssertEqual(prs.bestVolume?.value, 720)        // 90×8
+        XCTAssertEqual(prs.mostReps?.value, 8)
+    }
+
+    func testNewPRs_heavierSetSetsHeaviestAndE1RM() throws {
+        let f = session("2026-05-01", bodyweightKg: 70)
+        insert(session: f, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1)
+        try context.save()
+
+        // New set in an active session: 120×3 → heaviest & e1RM PR; not reps (3<5), not volume (360<500)
+        let active = session("2026-05-08", status: "active", bodyweightKg: 70)
+        let newSet = WorkoutSet(sessionID: active, exerciseID: "bench_press", variationKey: flatBarbell,
+                                attributes: ["angle": "Flat", "equipment": "Barbell"],
+                                externalLoadKg: 120, reps: 3, orderIndex: 1)
+        context.insert(newSet)
+        try context.save()
+
+        let prs = try repo.newPRs(for: newSet)
+        XCTAssertTrue(prs.contains(.heaviest))
+        XCTAssertTrue(prs.contains(.e1RM))
+        XCTAssertFalse(prs.contains(.reps))
+        XCTAssertFalse(prs.contains(.volume))
+    }
+
+    func testNewPRs_firstEverLoadedSetIsAllPRs() throws {
+        let active = session("2026-05-08", status: "active", bodyweightKg: 70)
+        let newSet = WorkoutSet(sessionID: active, exerciseID: "bench_press", variationKey: flatBarbell,
+                                attributes: ["angle": "Flat", "equipment": "Barbell"],
+                                externalLoadKg: 100, reps: 5, orderIndex: 1)
+        context.insert(newSet)
+        try context.save()
+
+        let prs = try repo.newPRs(for: newSet)
+        XCTAssertEqual(prs, [.e1RM, .heaviest, .volume, .reps])
+    }
+
+    // MARK: progress series
+
+    func testProgressSeries_e1RMPerDay() throws {
+        let d1 = session("2026-05-01", bodyweightKg: 70)
+        insert(session: d1, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1,
+               loggedAt: makeDate("2026-05-01 10:00")) // 116.67
+        let d2 = session("2026-05-08", bodyweightKg: 70)
+        insert(session: d2, exerciseID: "bench_press", variationKey: flatBarbell, load: 110, reps: 3, order: 1,
+               loggedAt: makeDate("2026-05-08 10:00")) // 121
+        insert(session: d2, exerciseID: "bench_press", variationKey: flatBarbell, load: 90, reps: 5, order: 2,
+               loggedAt: makeDate("2026-05-08 10:05")) // 105
+        try context.save()
+
+        let series = try repo.progressSeries(variationKey: flatBarbell, metric: .e1RM)
+        XCTAssertEqual(series.map { $0.dayKey }, ["2026-05-01", "2026-05-08"])
+        XCTAssertEqual(series[0].value, 116.6667, accuracy: 0.001)
+        XCTAssertEqual(series[1].value, 121.0, accuracy: 0.001, "Best e1RM that day")
+    }
+
+    func testProgressSeries_topSetAndVolume() throws {
+        let d = session("2026-05-01", bodyweightKg: 70)
+        insert(session: d, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1)
+        insert(session: d, exerciseID: "bench_press", variationKey: flatBarbell, load: 110, reps: 3, order: 2)
+        try context.save()
+
+        let top = try repo.progressSeries(variationKey: flatBarbell, metric: .topSet)
+        XCTAssertEqual(top.first?.value, 110)
+
+        let vol = try repo.progressSeries(variationKey: flatBarbell, metric: .volume)
+        XCTAssertEqual(vol.first?.value ?? 0, 100 * 5 + 110 * 3, accuracy: 0.001) // 830
+    }
+
+    func testProgressSeries_bodyweightHasNoE1RMButHasAddedLoad() throws {
+        let d = session("2026-05-01", bodyweightKg: 80)
+        insert(session: d, exerciseID: "pull_up", variationKey: pullUpKey, load: 10, reps: 5, order: 1)
+        insert(session: d, exerciseID: "pull_up", variationKey: pullUpKey, load: 20, reps: 3, order: 2)
+        try context.save()
+
+        let e1rm = try repo.progressSeries(variationKey: pullUpKey, metric: .e1RM)
+        XCTAssertTrue(e1rm.isEmpty, "e1RM not applicable to bodyweight lifts")
+
+        let added = try repo.progressSeries(variationKey: pullUpKey, metric: .addedLoad)
+        XCTAssertEqual(added.first?.value, 20, "Heaviest added load")
+
+        let reps = try repo.progressSeries(variationKey: pullUpKey, metric: .topReps)
+        XCTAssertEqual(reps.first?.value, 5)
+    }
+
+    func testProgressSeries_rangeFilter() throws {
+        let d1 = session("2026-01-01", bodyweightKg: 70)
+        insert(session: d1, exerciseID: "bench_press", variationKey: flatBarbell, load: 80, reps: 5, order: 1,
+               loggedAt: makeDate("2026-01-01 10:00"))
+        let d2 = session("2026-05-08", bodyweightKg: 70)
+        insert(session: d2, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1,
+               loggedAt: makeDate("2026-05-08 10:00"))
+        try context.save()
+
+        let range = DateInterval(start: makeDate("2026-04-01 00:00"), end: makeDate("2026-06-01 00:00"))
+        let series = try repo.progressSeries(variationKey: flatBarbell, metric: .topSet, range: range)
+        XCTAssertEqual(series.map { $0.dayKey }, ["2026-05-08"], "January day filtered out by range")
     }
 }
 

@@ -19,13 +19,10 @@ struct SetBackup: Codable {
     let sessionID: UUID
     let exerciseID: String
     let variationKey: String
-    let angle: String?
-    let equipment: String?
-    let variation: String?
-    let grip: String?
-    let position: String?
+    let attributes: [String: String]
     let externalLoadKg: Double?
     let reps: Int
+    let rir: Int?
     let orderIndex: Int
     let setKind: String
     let loggedAt: Date
@@ -48,7 +45,7 @@ struct BackupService {
         let sets = try context.fetch(FetchDescriptor<WorkoutSet>())
 
         let payload = BackupPayload(
-            schemaVersion: "1.0",
+            schemaVersion: "2.0",
             exportedAt: Date(),
             sessions: sessions.map {
                 SessionBackup(
@@ -68,13 +65,10 @@ struct BackupService {
                     sessionID: $0.sessionID,
                     exerciseID: $0.exerciseID,
                     variationKey: $0.variationKey,
-                    angle: $0.angle,
-                    equipment: $0.equipment,
-                    variation: $0.variation,
-                    grip: $0.grip,
-                    position: $0.position,
+                    attributes: $0.attributes,
                     externalLoadKg: $0.externalLoadKg,
                     reps: $0.reps,
+                    rir: $0.rir,
                     orderIndex: $0.orderIndex,
                     setKind: $0.setKind,
                     loggedAt: $0.loggedAt
@@ -119,13 +113,10 @@ struct BackupService {
                 sessionID: s.sessionID,
                 exerciseID: s.exerciseID,
                 variationKey: s.variationKey,
-                angle: s.angle,
-                equipment: s.equipment,
-                variation: s.variation,
-                grip: s.grip,
-                position: s.position,
+                attributes: s.attributes,
                 externalLoadKg: s.externalLoadKg,
                 reps: s.reps,
+                rir: s.rir,
                 orderIndex: s.orderIndex,
                 setKind: s.setKind,
                 loggedAt: s.loggedAt
