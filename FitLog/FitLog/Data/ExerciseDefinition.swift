@@ -36,6 +36,7 @@ struct AttributeDefinition: Codable, Equatable {
 extension ExerciseDefinition {
     /// Legacy dict-keyed view of `dimensions`. Phase-2 views read this; remove once
     /// the logger/history/progress screens are reconciled to consume `dimensions` directly.
+    // TODO: remove in Phase 2 — temporary schema bridge
     var attributes: [String: AttributeDefinition] {
         Dictionary(uniqueKeysWithValues: dimensions.map {
             ($0.key, AttributeDefinition(label: $0.label, options: $0.options, defaultValue: $0.defaultValue))

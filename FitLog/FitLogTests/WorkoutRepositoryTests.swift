@@ -819,6 +819,58 @@ final class WorkoutMetricsTests: XCTestCase {
         XCTAssertEqual(prs, [.e1RM, .heaviest, .volume, .reps])
     }
 
+    func testNewPRs_intraSessionLivePR_noFinishedHistory() throws {
+        // Live PR within the current active session, before it is finished.
+        let active = session("2026-05-08", status: "active", bodyweightKg: 70)
+        insert(session: active, exerciseID: "bench_press", variationKey: flatBarbell,
+               attributes: ["angle": "Flat", "equipment": "Barbell"], load: 100, reps: 5, order: 1)
+        let heavier = WorkoutSet(sessionID: active, exerciseID: "bench_press", variationKey: flatBarbell,
+                                 attributes: ["angle": "Flat", "equipment": "Barbell"],
+                                 externalLoadKg: 110, reps: 3, orderIndex: 2)
+        context.insert(heavier)
+        try context.save()
+
+        // vs the earlier same-session 100×5: heavier load & e1RM, but fewer reps and less volume
+        let prs = try repo.newPRs(for: heavier)
+        XCTAssertTrue(prs.contains(.heaviest))
+        XCTAssertTrue(prs.contains(.e1RM))
+        XCTAssertFalse(prs.contains(.reps), "3 < 5 reps")
+        XCTAssertFalse(prs.contains(.volume), "330 < 500")
+    }
+
+    func testNewPRs_equalValueDoesNotRetrigger() throws {
+        // A second identical set in the same session must not re-trigger any PR.
+        let active = session("2026-05-08", status: "active", bodyweightKg: 70)
+        insert(session: active, exerciseID: "bench_press", variationKey: flatBarbell,
+               attributes: ["angle": "Flat", "equipment": "Barbell"], load: 110, reps: 3, order: 1)
+        let duplicate = WorkoutSet(sessionID: active, exerciseID: "bench_press", variationKey: flatBarbell,
+                                   attributes: ["angle": "Flat", "equipment": "Barbell"],
+                                   externalLoadKg: 110, reps: 3, orderIndex: 2)
+        context.insert(duplicate)
+        try context.save()
+
+        XCTAssertTrue(try repo.newPRs(for: duplicate).isEmpty, "Strictly-greater: equal set is not a PR")
+    }
+
+    func testNewPRs_intraSessionBeatsFinishedHistoryToo() throws {
+        // Prior comparison spans BOTH finished history and earlier same-session sets.
+        let finished = session("2026-05-01", bodyweightKg: 70)
+        insert(session: finished, exerciseID: "bench_press", variationKey: flatBarbell,
+               attributes: ["angle": "Flat", "equipment": "Barbell"], load: 105, reps: 3, order: 1) // e1RM 115.5
+        let active = session("2026-05-08", status: "active", bodyweightKg: 70)
+        insert(session: active, exerciseID: "bench_press", variationKey: flatBarbell,
+               attributes: ["angle": "Flat", "equipment": "Barbell"], load: 100, reps: 5, order: 1) // e1RM 116.67
+        let top = WorkoutSet(sessionID: active, exerciseID: "bench_press", variationKey: flatBarbell,
+                             attributes: ["angle": "Flat", "equipment": "Barbell"],
+                             externalLoadKg: 120, reps: 3, orderIndex: 2) // e1RM 132, heaviest
+        context.insert(top)
+        try context.save()
+
+        let prs = try repo.newPRs(for: top)
+        XCTAssertTrue(prs.contains(.heaviest), "120 > 105 (finished) and 100 (same session)")
+        XCTAssertTrue(prs.contains(.e1RM), "132 > both 116.67 (same session) and 115.5 (finished)")
+    }
+
     // MARK: progress series
 
     func testProgressSeries_e1RMPerDay() throws {

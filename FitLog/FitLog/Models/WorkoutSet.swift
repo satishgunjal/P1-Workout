@@ -54,9 +54,14 @@ final class WorkoutSet {
 /// Read-only accessors mirroring the removed columns, derived from `attributes`.
 /// Existing views read these; remove once views consume `attributes` directly.
 extension WorkoutSet {
+    // TODO: remove in Phase 2 — temporary schema bridge
     var angle: String? { attributes["angle"] }
+    // TODO: remove in Phase 2 — temporary schema bridge
     var equipment: String? { attributes["equipment"] }
+    // TODO: remove in Phase 2 — temporary schema bridge
     var variation: String? { attributes["variation"] }
+    // TODO: remove in Phase 2 — temporary schema bridge
     var grip: String? { attributes["grip"] }
+    // TODO: remove in Phase 2 — temporary schema bridge
     var position: String? { attributes["position"] }
 }

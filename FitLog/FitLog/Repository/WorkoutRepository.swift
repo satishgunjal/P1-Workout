@@ -249,24 +249,56 @@ struct WorkoutRepository {
         return PRSummary(bestE1RM: bestE1RM, heaviest: heaviest, bestVolume: bestVolume, mostReps: mostReps)
     }
 
-    /// Which PR categories `set` newly establishes versus the finished-session history
-    /// (excluding the set itself). Used for the logger nudge.
+    /// Which PR categories `set` newly establishes. Prior performances to beat are the
+    /// finished-session working sets for this variation PLUS earlier working sets within
+    /// `set`'s own (possibly active) session, so a PR registers live during the workout.
+    /// The set is never compared against itself; detection is strictly-greater, so an
+    /// equal-value set does not re-trigger. A first-ever loaded set returns all four kinds.
     func newPRs(for set: WorkoutSet) throws -> Set<PRKind> {
-        let prior = try personalRecords(variationKey: set.variationKey, excludingSetID: set.id)
-        var result: Set<PRKind> = []
+        let vk = set.variationKey
+        let allMatching = try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.variationKey == vk && $0.setKind == "working" }
+            )
+        )
+        let finishedMap = try finishedSessionsMap()
+        let finishedIDs = Set(finishedMap.keys)
+        let ownSessionID = set.sessionID
+        let ownOrderIndex = set.orderIndex
+        let setID = set.id
+        let ownBodyweight = sessionBodyweight(ownSessionID)
 
-        if let e = e1RM(for: set), e > (prior.bestE1RM?.value ?? -.infinity) {
+        // Prior sets: finished history, or strictly-earlier sets in the same session.
+        let prior = allMatching.filter { candidate in
+            guard candidate.id != setID else { return false }
+            if finishedIDs.contains(candidate.sessionID) { return true }
+            return candidate.sessionID == ownSessionID && candidate.orderIndex < ownOrderIndex
+        }
+
+        func bodyweight(for sessionID: UUID) -> Double? {
+            finishedMap[sessionID]?.bodyweightKg ?? (sessionID == ownSessionID ? ownBodyweight : nil)
+        }
+
+        let priorBestE1RM = prior.compactMap { e1RM(for: $0) }.max()
+        let priorHeaviest = prior.compactMap { $0.externalLoadKg }.max()
+        let priorBestVolume = prior.compactMap { candidate -> Double? in
+            movedLoadKg(for: candidate, bodyweightKg: bodyweight(for: candidate.sessionID))
+                .map { $0 * Double(candidate.reps) }
+        }.max()
+        let priorMostReps = prior.map { $0.reps }.max()
+
+        var result: Set<PRKind> = []
+        if let e = e1RM(for: set), e > (priorBestE1RM ?? -.infinity) {
             result.insert(.e1RM)
         }
-        if let load = set.externalLoadKg, load > (prior.heaviest?.value ?? -.infinity) {
+        if let load = set.externalLoadKg, load > (priorHeaviest ?? -.infinity) {
             result.insert(.heaviest)
         }
-        let bw = sessionBodyweight(set.sessionID)
-        if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
+        if let moved = movedLoadKg(for: set, bodyweightKg: ownBodyweight) {
             let vol = moved * Double(set.reps)
-            if vol > (prior.bestVolume?.value ?? -.infinity) { result.insert(.volume) }
+            if vol > (priorBestVolume ?? -.infinity) { result.insert(.volume) }
         }
-        if Double(set.reps) > (prior.mostReps?.value ?? -.infinity) {
+        if set.reps > (priorMostReps ?? Int.min) {
             result.insert(.reps)
         }
         return result
