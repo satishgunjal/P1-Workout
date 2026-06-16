@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var bodyweightText: String = ""
+    @State private var barWeightText: String = ""
     @State private var exportData: Data? = nil
     @State private var showShareSheet = false
     @State private var showImportPicker = false
@@ -35,6 +36,23 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    HStack {
+                        Text("Bar Weight")
+                        Spacer()
+                        TextField("20.41", text: $barWeightText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 80)
+                        Text(displayUnit)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Plate Math")
+                } footer: {
+                    Text("Used for the per-side plate hint on barbell lifts. You always log the total bar weight.")
+                }
+
                 Section("Data") {
                     Button("Export Workout Data") {
                         exportWorkouts()
@@ -49,7 +67,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { saveBodyweight(); dismiss() }
+                    Button("Done") { saveBodyweight(); saveBarWeight(); dismiss() }
                 }
             }
             .sheet(isPresented: $showShareSheet) {
@@ -72,7 +90,7 @@ struct SettingsView: View {
             .alert("Import Successful", isPresented: $importSuccess) {
                 Button("OK", role: .cancel) {}
             }
-            .onAppear { loadBodyweight() }
+            .onAppear { loadBodyweight(); loadBarWeight() }
         }
     }
 
@@ -91,6 +109,20 @@ struct SettingsView: View {
             UserDefaults.standard.set(kg, forKey: UserDefaultsKeys.defaultBodyweightKg)
         } else if bodyweightText.isEmpty {
             UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.defaultBodyweightKg)
+        }
+    }
+
+    private func loadBarWeight() {
+        let kg = (UserDefaults.standard.object(forKey: UserDefaultsKeys.barWeightKg) as? Double)
+            ?? UserDefaultsKeys.defaultBarWeightKg
+        let display = UnitConversion.toDisplay(kg, unit: displayUnit)
+        barWeightText = UnitConversion.formatValue(display)
+    }
+
+    private func saveBarWeight() {
+        if let display = Double(barWeightText), display > 0 {
+            let kg = UnitConversion.fromDisplay(display, unit: displayUnit)
+            UserDefaults.standard.set(kg, forKey: UserDefaultsKeys.barWeightKg)
         }
     }
 

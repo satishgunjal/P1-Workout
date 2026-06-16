@@ -4,6 +4,10 @@ enum UserDefaultsKeys {
     static let displayUnit = "displayUnit"
     static let lastSelectedExerciseID = "lastSelectedExerciseID"
     static let defaultBodyweightKg = "defaultBodyweightKg"
+    static let barWeightKg = "barWeightKg"
+
+    /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
+    static let defaultBarWeightKg = 20.41
 }
 
 extension DateFormatter {

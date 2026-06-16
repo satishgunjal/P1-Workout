@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Combine
 
 struct ActiveWorkoutView: View {
     let session: WorkoutSession
@@ -8,6 +9,7 @@ struct ActiveWorkoutView: View {
 
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
     @AppStorage(UserDefaultsKeys.lastSelectedExerciseID) private var lastExerciseID: String = "bench_press"
+    @AppStorage(UserDefaultsKeys.barWeightKg) private var barWeightKg: Double = UserDefaultsKeys.defaultBarWeightKg
 
     @State private var selectedExerciseID: String = "bench_press"
     @State private var selectedAttributes: [String: String] = [:]
@@ -17,15 +19,32 @@ struct ActiveWorkoutView: View {
     @State private var inputSetKind: String = "working"
     @State private var contextSets: [WorkoutSet] = []
     @State private var editingSet: WorkoutSet? = nil
+
+    @State private var targetLoadKg: Double? = nil
+    @State private var targetReps: Int? = nil
+
+    // Rest timer + RIR capture for the just-logged set
+    @State private var restRemaining: Int? = nil
+    @State private var restTotal: Int = 0
+    @State private var restSet: WorkoutSet? = nil
+
+    // Per-exercise note
+    @State private var noteText: String = ""
+    @State private var noteEntity: ExerciseNote? = nil
+
     @State private var showFinishSheet = false
     @State private var showExercisePicker = false
+    @State private var showVariationSheet = false
     @State private var setToDelete: WorkoutSet? = nil
     @State private var showDeleteConfirm = false
 
     @FocusState private var isWeightFocused: Bool
+    @FocusState private var isNoteFocused: Bool
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+
+    private let restTicker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     init(session: WorkoutSession) {
         self.session = session
@@ -41,9 +60,13 @@ struct ActiveWorkoutView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     exercisePickerRow
-                    if hasMultiOptionAttributes { attributeControls }
-                    contextCard
+                    if hasDimensions { variationChip }
+                    targetBanner
+                    recapCard
+                    sessionCard
+                    if restRemaining != nil { restCard }
                     inputCard
+                    noteCard
                     loggedSetsCard
                 }
                 .padding()
@@ -65,6 +88,7 @@ struct ActiveWorkoutView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             }
+            .sheet(isPresented: $showVariationSheet) { variationSheet }
             .sheet(isPresented: $showFinishSheet) {
                 FinishWorkoutSheet(session: session)
                     .onDisappear {
@@ -84,6 +108,9 @@ struct ActiveWorkoutView: View {
             .task(id: currentVariationKey) {
                 await refreshDefaults()
             }
+            .onReceive(restTicker) { _ in
+                if let r = restRemaining, r > 0 { restRemaining = r - 1 }
+            }
             .onAppear {
                 let id = lastExerciseID.isEmpty ? "bench_press" : lastExerciseID
                 if let exercise = ExerciseCatalog.exercise(id: id) {
@@ -95,7 +122,7 @@ struct ActiveWorkoutView: View {
         }
     }
 
-    // MARK: - Sub-views
+    // MARK: - Exercise picker
 
     private var exercisePickerRow: some View {
         Button { showExercisePicker = true } label: {
@@ -115,27 +142,80 @@ struct ActiveWorkoutView: View {
         .buttonStyle(.plain)
     }
 
-    private var attributeControls: some View {
-        VStack(spacing: 10) {
-            ForEach(sortedAttributes, id: \.key) { key, def in
-                if def.options.count > 1 {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(def.label)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Picker(def.label, selection: attributeBinding(for: key, default: def.defaultValue)) {
-                            ForEach(def.options, id: \.self) { Text($0).tag($0) }
+    // MARK: - Variation chip + sheet
+
+    private var variationChip: some View {
+        Button { showVariationSheet = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.subheadline)
+                Text(variationSummary)
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                Spacer()
+                Text("Change")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var variationSheet: some View {
+        NavigationStack {
+            Form {
+                ForEach(dimensions) { dim in
+                    Section(dim.label) {
+                        Picker(dim.label, selection: attributeBinding(for: dim.key, default: dim.defaultValue)) {
+                            ForEach(dim.options, id: \.self) { Text($0).tag($0) }
                         }
                         .pickerStyle(.segmented)
                     }
                 }
             }
+            .navigationTitle("Change Variation")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { showVariationSheet = false }.fontWeight(.semibold)
+                }
+            }
         }
+        .presentationDetents([.medium])
     }
 
-    private var contextCard: some View {
+    // MARK: - Target banner
+
+    private var targetBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "target")
+                .foregroundStyle(.blue)
+            if let reps = targetReps {
+                Text("Target")
+                    .foregroundStyle(.secondary)
+                Text("\(targetLabel(loadKg: targetLoadKg ?? 0, reps: reps))")
+                    .fontWeight(.semibold)
+            } else {
+                Text("First time — set your baseline")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.blue.opacity(0.08))
+        .cornerRadius(10)
+    }
+
+    // MARK: - Recap card (last time + this session)
+
+    private var recapCard: some View {
         HStack(alignment: .top, spacing: 0) {
-            // Last set this session
             VStack(alignment: .leading, spacing: 4) {
                 Text("Last (this session)")
                     .font(.caption)
@@ -148,9 +228,8 @@ struct ActiveWorkoutView: View {
 
             Divider()
 
-            // Previous workout
             VStack(alignment: .trailing, spacing: 4) {
-                Text("Previous workout")
+                Text("Last time")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(previousWorkoutSummary)
@@ -165,47 +244,99 @@ struct ActiveWorkoutView: View {
         .cornerRadius(12)
     }
 
+    // MARK: - Session card (volume + e1RM)
+
+    private var sessionCard: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 4) {
+                Text("Session volume")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(sessionVolumeLabel)
+                    .font(.headline)
+            }
+            .frame(maxWidth: .infinity)
+
+            if !isBodyweight {
+                Divider()
+                VStack(spacing: 4) {
+                    Text("Best e1RM")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(sessionE1RMLabel)
+                        .font(.headline)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding()
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(12)
+    }
+
+    // MARK: - Rest timer + RIR
+
+    private var restCard: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Image(systemName: "timer")
+                Text("Rest")
+                    .fontWeight(.semibold)
+                Spacer()
+                Text(timeLabel(restRemaining ?? 0))
+                    .font(.title2.monospacedDigit())
+                    .fontWeight(.bold)
+                    .foregroundStyle((restRemaining ?? 0) == 0 ? .green : .primary)
+            }
+
+            HStack(spacing: 10) {
+                Button("−15s") { adjustRest(by: -15) }
+                    .buttonStyle(.bordered)
+                Button("+15s") { adjustRest(by: 15) }
+                    .buttonStyle(.bordered)
+                Spacer()
+                Button("Skip") { endRest() }
+                    .buttonStyle(.bordered)
+                    .tint(.secondary)
+            }
+
+            if let restSet {
+                HStack(spacing: 8) {
+                    Text("RIR")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(0..<5) { value in
+                        Button {
+                            setRIR(value)
+                        } label: {
+                            Text(value == 4 ? "4+" : "\(value)")
+                                .font(.subheadline)
+                                .frame(width: 36, height: 32)
+                                .background(restSet.rir == value ? Color.blue : Color(.tertiarySystemBackground))
+                                .foregroundStyle(restSet.rir == value ? .white : .primary)
+                                .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(Color.blue.opacity(0.08))
+        .cornerRadius(12)
+    }
+
+    // MARK: - Input card
+
     private var inputCard: some View {
         VStack(spacing: 14) {
-            // Set kind toggle
             Picker("Set Kind", selection: $inputSetKind) {
                 Text("Working").tag("working")
                 Text("Warmup").tag("warmup")
             }
             .pickerStyle(.segmented)
 
-            // Weight row
-            HStack(spacing: 12) {
-                Text("Weight (\(displayUnit))")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button { adjustWeight(by: -weightStep) }
-                    label: { Image(systemName: "minus.circle.fill").font(.title2) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.blue)
-
-                TextField("0", text: $weightText)
-                    .keyboardType(.decimalPad)
-                    .focused($isWeightFocused)
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .multilineTextAlignment(.center)
-                    .frame(width: 80)
-                    .onSubmit { commitWeightText() }
-
-                Button { adjustWeight(by: weightStep) }
-                    label: { Image(systemName: "plus.circle.fill").font(.title2) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.blue)
-            }
-            .onChange(of: inputWeightDisplay) {
-                if !isWeightFocused {
-                    weightText = UnitConversion.formatValue(inputWeightDisplay)
-                }
-            }
-            .onChange(of: isWeightFocused) { _, focused in
-                if !focused { commitWeightText() }
-            }
+            loadCard
 
             // Reps row
             HStack(spacing: 12) {
@@ -268,6 +399,103 @@ struct ActiveWorkoutView: View {
         .cornerRadius(12)
     }
 
+    // Load card driven by loadType / resolved equipment
+    @ViewBuilder
+    private var loadCard: some View {
+        switch loadMode {
+        case .bodyweight:
+            VStack(spacing: 8) {
+                HStack {
+                    Text("Load")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { adjustWeight(by: -weightStep) }
+                        label: { Image(systemName: "minus.circle.fill").font(.title2) }
+                        .buttonStyle(.plain).foregroundStyle(.blue)
+
+                    Text(bodyweightInputLabel)
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                        .frame(width: 110, alignment: .center)
+
+                    Button { adjustWeight(by: weightStep) }
+                        label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                        .buttonStyle(.plain).foregroundStyle(.blue)
+                }
+                Text("BW = bodyweight · + added · − assisted")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+        case .barbell, .dumbbell:
+            VStack(spacing: 8) {
+                HStack(spacing: 12) {
+                    Text(loadMode == .dumbbell ? "Per hand (\(displayUnit))" : "Weight (\(displayUnit))")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button { adjustWeight(by: -weightStep) }
+                        label: { Image(systemName: "minus.circle.fill").font(.title2) }
+                        .buttonStyle(.plain).foregroundStyle(.blue)
+
+                    TextField("0", text: $weightText)
+                        .keyboardType(.decimalPad)
+                        .focused($isWeightFocused)
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                        .multilineTextAlignment(.center)
+                        .frame(width: 80)
+                        .onSubmit { commitWeightText() }
+
+                    Button { adjustWeight(by: weightStep) }
+                        label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                        .buttonStyle(.plain).foregroundStyle(.blue)
+                }
+                .onChange(of: inputWeightDisplay) {
+                    if !isWeightFocused {
+                        weightText = UnitConversion.formatValue(inputWeightDisplay)
+                    }
+                }
+                .onChange(of: isWeightFocused) { _, focused in
+                    if !focused { commitWeightText() }
+                }
+
+                if loadMode == .dumbbell {
+                    Text("Counts both dumbbells in volume")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if let hint = plateHintText {
+                    Text(hint)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    // MARK: - Per-exercise note
+
+    private var noteCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Note")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+            TextField("Add a note for \(currentExercise?.name ?? "this exercise")…", text: $noteText, axis: .vertical)
+                .lineLimit(1...4)
+                .focused($isNoteFocused)
+                .onChange(of: isNoteFocused) { _, focused in
+                    if !focused { saveNote() }
+                }
+        }
+        .padding()
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(12)
+    }
+
+    // MARK: - Logged sets
+
     private var loggedSetsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -313,15 +541,44 @@ struct ActiveWorkoutView: View {
         .cornerRadius(12)
     }
 
-    // MARK: - Computed
+    // MARK: - Computed: catalog / variation
 
     private var currentExercise: ExerciseDefinition? {
         ExerciseCatalog.exercise(id: selectedExerciseID)
     }
 
+    private var dimensions: [Dimension] {
+        currentExercise?.dimensions ?? []
+    }
+
+    private var hasDimensions: Bool { !dimensions.isEmpty }
+
     private var currentVariationKey: String {
         VariationKeyGenerator.key(exerciseID: selectedExerciseID, attributes: selectedAttributes)
     }
+
+    private var variationSummary: String {
+        dimensions
+            .map { selectedAttributes[$0.key] ?? $0.defaultValue }
+            .joined(separator: " · ")
+    }
+
+    private var isBodyweight: Bool {
+        currentExercise?.loadType == "bodyweight"
+    }
+
+    private enum LoadMode { case barbell, dumbbell, bodyweight }
+
+    private var loadMode: LoadMode {
+        guard let ex = currentExercise else { return .barbell }
+        if ex.loadType == "bodyweight" { return .bodyweight }
+        if ex.loadType == "dumbbell-capable" && selectedAttributes["equipment"] == "Dumbbell" { return .dumbbell }
+        return .barbell
+    }
+
+    // MARK: - Computed: sets / metrics
+
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     private var loggedSetsForExercise: [WorkoutSet] {
         allSessionSets.filter { $0.exerciseID == selectedExerciseID }
@@ -331,44 +588,82 @@ struct ActiveWorkoutView: View {
         (allSessionSets.map { $0.orderIndex }.max() ?? 0) + 1
     }
 
-    private var sortedAttributes: [(key: String, value: AttributeDefinition)] {
-        (currentExercise?.attributes ?? [:])
-            .sorted { $0.key < $1.key }
-            .map { (key: $0.key, value: $0.value) }
-    }
-
-    private var hasMultiOptionAttributes: Bool {
-        sortedAttributes.contains { $0.value.options.count > 1 }
-    }
-
     private var weightStep: Double {
         displayUnit == "lbs" ? 0.5 : 0.25
     }
 
-    private var lastSetThisSession: String {
-        guard let set = loggedSetsForExercise.last, let load = set.externalLoadKg else {
-            return "None yet"
+    private var sessionVolume: (kg: Double, fallback: Bool) {
+        var volume = 0.0
+        var fallback = false
+        for set in allSessionSets where set.setKind == "working" {
+            if let moved = repo.movedLoadKg(for: set, bodyweightKg: session.bodyweightKg) {
+                volume += moved * Double(set.reps)
+            } else {
+                fallback = true
+            }
         }
-        return "\(formatDisplayWeight(UnitConversion.toDisplay(load, unit: displayUnit))) × \(set.reps)"
+        return (volume, fallback)
+    }
+
+    private var sessionVolumeLabel: String {
+        let v = sessionVolume
+        if v.kg == 0 && v.fallback { return "—" }
+        let value = UnitConversion.formatValue(UnitConversion.toDisplay(v.kg, unit: displayUnit))
+        return "\(value) \(displayUnit)\(v.fallback ? "*" : "")"
+    }
+
+    private var sessionBestE1RM: Double? {
+        loggedSetsForExercise
+            .filter { $0.variationKey == currentVariationKey && $0.setKind == "working" }
+            .compactMap { repo.e1RM(for: $0) }
+            .max()
+    }
+
+    private var sessionE1RMLabel: String {
+        guard let e = sessionBestE1RM else { return "—" }
+        return "\(UnitConversion.formatValue(UnitConversion.toDisplay(e, unit: displayUnit))) \(displayUnit)"
+    }
+
+    private var lastSetThisSession: String {
+        guard let set = loggedSetsForExercise.last else { return "None yet" }
+        return SetFormatting.notation(for: set, displayUnit: displayUnit)
     }
 
     private var previousWorkoutSummary: String {
         guard !contextSets.isEmpty else { return "First time" }
-        let parts = contextSets.compactMap { set -> String? in
-            guard let load = set.externalLoadKg else { return nil }
-            let display = UnitConversion.toDisplay(load, unit: displayUnit)
-            return "\(UnitConversion.formatValue(display))×\(set.reps)"
-        }
-        guard !parts.isEmpty else { return "First time" }
-        return parts.joined(separator: ", ") + " \(displayUnit)"
+        return SetFormatting.recap(contextSets, displayUnit: displayUnit)
     }
 
-    private func formatDisplayWeight(_ display: Double) -> String {
-        "\(UnitConversion.formatValue(display)) \(displayUnit)"
+    private var bodyweightInputLabel: String {
+        if inputWeightDisplay == 0 { return "BW" }
+        let magnitude = UnitConversion.formatValue(abs(inputWeightDisplay))
+        return inputWeightDisplay > 0 ? "+\(magnitude) \(displayUnit)" : "−\(magnitude) \(displayUnit)"
+    }
+
+    private var plateHintText: String? {
+        guard loadMode == .barbell else { return nil }
+        let totalKg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
+        guard totalKg > barWeightKg else { return nil }
+        let perSide = UnitConversion.formatValue(UnitConversion.toDisplay((totalKg - barWeightKg) / 2, unit: displayUnit))
+        let bar = UnitConversion.formatValue(UnitConversion.toDisplay(barWeightKg, unit: displayUnit))
+        return "\(perSide) \(displayUnit)/side + \(bar) \(displayUnit) bar"
+    }
+
+    private func targetLabel(loadKg: Double, reps: Int) -> String {
+        let label = SetFormatting.loadLabel(kg: loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
+        let suffix = isBodyweight ? "" : " \(displayUnit)"
+        return "\(label)\(suffix) × \(reps)"
+    }
+
+    // MARK: - Formatting helpers
+
+    private func timeLabel(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     private func adjustWeight(by delta: Double) {
-        inputWeightDisplay = max(0, inputWeightDisplay + delta)
+        let newValue = inputWeightDisplay + delta
+        inputWeightDisplay = (loadMode == .bodyweight) ? newValue : max(0, newValue)
         weightText = UnitConversion.formatValue(inputWeightDisplay)
     }
 
@@ -383,9 +678,15 @@ struct ActiveWorkoutView: View {
     // MARK: - Actions
 
     private func selectExercise(_ exercise: ExerciseDefinition) {
+        if isNoteFocused { isNoteFocused = false }
         selectedExerciseID = exercise.id
         lastExerciseID = exercise.id
-        selectedAttributes = exercise.attributes.mapValues { $0.defaultValue }
+        selectedAttributes = Dictionary(uniqueKeysWithValues: exercise.dimensions.map { ($0.key, $0.defaultValue) })
+        endRest()
+        cancelEditing()
+        inputWeightDisplay = 0
+        weightText = "0"
+        inputReps = 5
     }
 
     private func attributeBinding(for key: String, default defaultValue: String) -> Binding<String> {
@@ -396,17 +697,23 @@ struct ActiveWorkoutView: View {
     }
 
     private func refreshDefaults() async {
-        guard editingSet == nil else { return }
-        let repo = WorkoutRepository(context: modelContext)
         let vk = currentVariationKey
         let dayKey = session.dayKey
 
         contextSets = (try? repo.previousWorkoutSets(variationKey: vk, beforeDayKey: dayKey)) ?? []
+        loadNote()
+
+        guard editingSet == nil else { return }
 
         if let def = try? repo.smartDefault(variationKey: vk, currentSessionID: session.id) {
             inputWeightDisplay = UnitConversion.toDisplay(def.externalLoadKg, unit: displayUnit)
             inputReps = def.reps
             weightText = UnitConversion.formatValue(inputWeightDisplay)
+            targetLoadKg = def.externalLoadKg
+            targetReps = def.reps
+        } else {
+            targetLoadKg = nil
+            targetReps = nil
         }
     }
 
@@ -415,7 +722,6 @@ struct ActiveWorkoutView: View {
         let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
 
         if let existing = editingSet {
-            // Update existing set in place
             existing.externalLoadKg = kg
             existing.reps = inputReps
             existing.setKind = inputSetKind
@@ -425,7 +731,6 @@ struct ActiveWorkoutView: View {
             NotificationService.scheduleStaleWorkoutAlert()
             cancelEditing()
         } else {
-            // Log a new set
             let set = WorkoutSet(
                 sessionID: session.id,
                 exerciseID: selectedExerciseID,
@@ -440,15 +745,14 @@ struct ActiveWorkoutView: View {
             session.lastInteractionAt = Date()
             try? modelContext.save()
             NotificationService.scheduleStaleWorkoutAlert()
+            startRest(for: set)
         }
     }
 
     private func beginEditing(_ set: WorkoutSet) {
         editingSet = set
-        if let load = set.externalLoadKg {
-            inputWeightDisplay = UnitConversion.toDisplay(load, unit: displayUnit)
-            weightText = UnitConversion.formatValue(inputWeightDisplay)
-        }
+        inputWeightDisplay = UnitConversion.toDisplay(set.externalLoadKg ?? 0, unit: displayUnit)
+        weightText = UnitConversion.formatValue(inputWeightDisplay)
         inputReps = set.reps
         inputSetKind = set.setKind
     }
@@ -460,7 +764,61 @@ struct ActiveWorkoutView: View {
 
     private func deleteSet(_ set: WorkoutSet) {
         if editingSet?.id == set.id { cancelEditing() }
+        if restSet?.id == set.id { endRest() }
         modelContext.delete(set)
+        try? modelContext.save()
+    }
+
+    // MARK: - Rest timer
+
+    private func startRest(for set: WorkoutSet) {
+        guard set.setKind == "working" else { return }
+        restSet = set
+        restTotal = currentExercise?.defaultRestSeconds ?? 120
+        restRemaining = restTotal
+    }
+
+    private func adjustRest(by delta: Int) {
+        guard let r = restRemaining else { return }
+        restRemaining = max(0, r + delta)
+    }
+
+    private func endRest() {
+        restRemaining = nil
+        restSet = nil
+    }
+
+    private func setRIR(_ value: Int) {
+        restSet?.rir = value
+        try? modelContext.save()
+    }
+
+    // MARK: - Per-exercise note
+
+    private func loadNote() {
+        let sid = session.id
+        let eid = selectedExerciseID
+        let descriptor = FetchDescriptor<ExerciseNote>(
+            predicate: #Predicate { $0.sessionID == sid && $0.exerciseID == eid }
+        )
+        noteEntity = try? modelContext.fetch(descriptor).first
+        noteText = noteEntity?.text ?? ""
+    }
+
+    private func saveNote() {
+        let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            if let existing = noteEntity {
+                modelContext.delete(existing)
+                noteEntity = nil
+            }
+        } else if let existing = noteEntity {
+            existing.text = trimmed
+        } else {
+            let note = ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID, text: trimmed)
+            modelContext.insert(note)
+            noteEntity = note
+        }
         try? modelContext.save()
     }
 }
@@ -481,12 +839,13 @@ private struct LoggedSetRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    if let load = set.externalLoadKg {
-                        Text(formatWeight(load))
-                            .fontWeight(.medium)
+                    Text(SetFormatting.notation(for: set, displayUnit: displayUnit))
+                        .fontWeight(.medium)
+                    if let rir = set.rir {
+                        Text("RIR \(rir)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
-                    Text("× \(set.reps) reps")
-                        .foregroundStyle(.secondary)
                 }
                 if set.setKind == "warmup" {
                     Text("Warmup")
@@ -507,47 +866,13 @@ private struct LoggedSetRow: View {
         .cornerRadius(8)
     }
 
-    private func formatWeight(_ kg: Double) -> String {
-        UnitConversion.formatWeight(kg, unit: displayUnit)
-    }
-
+    /// Distinguishing dimension values (those with more than one option), read straight
+    /// from `set.attributes` + the catalog — no schema bridge.
     private var variationShorthand: String {
         guard let exercise = ExerciseCatalog.exercise(id: set.exerciseID) else { return "" }
-        let hasMultiOption = exercise.attributes.values.contains { $0.options.count > 1 }
-
-        if hasMultiOption {
-            // Show only the attributes that have multiple options (the distinguishing ones)
-            var parts: [String] = []
-            if let angle = set.angle, (exercise.attributes["angle"]?.options.count ?? 0) > 1 {
-                parts.append(angle == "Incline" ? "Inc" : angle == "Decline" ? "Dec" : angle)
-            }
-            if let equip = set.equipment, (exercise.attributes["equipment"]?.options.count ?? 0) > 1 {
-                parts.append(equip == "Barbell" ? "BB" : "DB")
-            }
-            if let variation = set.variation, (exercise.attributes["variation"]?.options.count ?? 0) > 1 {
-                parts.append(variation)
-            }
-            if let grip = set.grip, (exercise.attributes["grip"]?.options.count ?? 0) > 1 {
-                parts.append(grip)
-            }
-            if let position = set.position, (exercise.attributes["position"]?.options.count ?? 0) > 1 {
-                parts.append(position)
-            }
-            return parts.joined(separator: "/")
-        } else {
-            // Single-variation exercise: show the most meaningful single label
-            if let equip = set.equipment { return equip == "Barbell" ? "BB" : "DB" }
-            if let grip = set.grip { return grip }
-            if let variation = set.variation {
-                switch variation {
-                case "Parallel Bar": return "Parallel"
-                case "Conventional": return "Conv"
-                case "Back Squat": return "Back"
-                default: return variation
-                }
-            }
-            if let position = set.position { return position }
-            return ""
-        }
+        return exercise.dimensions
+            .filter { $0.options.count > 1 }
+            .compactMap { set.attributes[$0.key] }
+            .joined(separator: " · ")
     }
 }

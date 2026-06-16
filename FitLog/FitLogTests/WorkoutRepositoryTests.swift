@@ -934,6 +934,51 @@ final class WorkoutMetricsTests: XCTestCase {
     }
 }
 
+// MARK: - SetFormatting Tests
+
+final class SetFormattingTests: XCTestCase {
+
+    private func bench(_ kg: Double, reps: Int) -> WorkoutSet {
+        WorkoutSet(sessionID: UUID(), exerciseID: "bench_press",
+                   variationKey: "bench_press|angle=flat|equipment=barbell",
+                   externalLoadKg: kg, reps: reps, orderIndex: 1)
+    }
+
+    private func pullUp(_ kg: Double, reps: Int) -> WorkoutSet {
+        WorkoutSet(sessionID: UUID(), exerciseID: "pull_up",
+                   variationKey: "pull_up|grip_direction=neutral|grip_width=standard",
+                   externalLoadKg: kg, reps: reps, orderIndex: 1)
+    }
+
+    func testNotation_loadedShowsWeight() {
+        XCTAssertEqual(SetFormatting.notation(for: bench(70, reps: 5), displayUnit: "kg"), "70 × 5")
+    }
+
+    func testNotation_bodyweightZeroIsBW() {
+        XCTAssertEqual(SetFormatting.notation(for: pullUp(0, reps: 8), displayUnit: "kg"), "BW × 8")
+    }
+
+    func testNotation_bodyweightAddedIsPlus() {
+        XCTAssertEqual(SetFormatting.notation(for: pullUp(25, reps: 5), displayUnit: "kg"), "+25 × 5")
+    }
+
+    func testNotation_bodyweightAssistedIsMinus() {
+        // Uses the U+2212 minus sign
+        XCTAssertEqual(SetFormatting.notation(for: pullUp(-20, reps: 6), displayUnit: "kg"), "\u{2212}20 × 6")
+    }
+
+    func testRecap_joinsWithMiddot() {
+        let sets = [pullUp(0, reps: 8), pullUp(25, reps: 5), pullUp(-20, reps: 6)]
+        XCTAssertEqual(SetFormatting.recap(sets, displayUnit: "kg"), "BW × 8 · +25 × 5 · \u{2212}20 × 6")
+    }
+
+    func testLoadLabel_rawBodyweightValue() {
+        XCTAssertEqual(SetFormatting.loadLabel(kg: 0, isBodyweight: true, displayUnit: "kg"), "BW")
+        XCTAssertEqual(SetFormatting.loadLabel(kg: 25, isBodyweight: true, displayUnit: "kg"), "+25")
+        XCTAssertEqual(SetFormatting.loadLabel(kg: nil, isBodyweight: false, displayUnit: "kg"), "—")
+    }
+}
+
 // MARK: - Helpers
 
 private func makeDate(_ string: String) -> Date {
