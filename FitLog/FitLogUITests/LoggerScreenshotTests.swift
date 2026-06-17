@@ -43,6 +43,7 @@ final class LoggerScreenshotTests: XCTestCase {
         usleep(300_000)
         let repsAdd = app.buttons.matching(identifier: "plus.circle.fill").element(boundBy: 1)   // reps stepper (load is index 0)
         for _ in 0..<3 { repsAdd.tap() }                       // 5 → 8
+        scrollToTop()
         shot("02-dumbbell-perhand")
 
         // 6) Rest timer + RIR after logging the 60 × 8 dumbbell set (volume = 60×8×2 = 960 lb)
@@ -81,10 +82,16 @@ final class LoggerScreenshotTests: XCTestCase {
     }
 
     @MainActor private func selectExercise(to target: String, from current: String) {
+        scrollToTop()   // the picker row can be scrolled off after keyboard/log interactions
         let row = app.buttons[current].firstMatch
         if row.waitForExistence(timeout: 3) { row.tap() }
         if app.buttons[target].waitForExistence(timeout: 3) { app.buttons[target].tap() }
         _ = app.buttons["Log Set"].waitForExistence(timeout: 3)
+    }
+
+    @MainActor private func scrollToTop() {
+        let sv = app.scrollViews.firstMatch
+        for _ in 0..<3 { sv.swipeDown() }
     }
 
     @MainActor private func shot(_ name: String) {
