@@ -26,12 +26,12 @@ final class LoggerScreenshotTests: XCTestCase {
 
         // 5a) Change Variation sheet for a TWO-dimension lift (bench)
         tapChip()
-        shot("05a-sheet-bench-2dim")
+        shot("logger-05a-sheet-bench-2dim")
         app.buttons["Done"].tap()      // sheet Done
         usleep(300_000)
 
         // 1) Barbell (bench, Flat · Barbell) with plate-math hint
-        shot("01-barbell-platehint")
+        shot("logger-01-barbell-platehint")
 
         // 2) Dumbbell — realistic 60 lb per hand × 8 reps
         tapChip()
@@ -44,33 +44,33 @@ final class LoggerScreenshotTests: XCTestCase {
         let repsAdd = app.buttons.matching(identifier: "plus.circle.fill").element(boundBy: 1)   // reps stepper (load is index 0)
         for _ in 0..<3 { repsAdd.tap() }                       // 5 → 8
         scrollToTop()
-        shot("02-dumbbell-perhand")
+        shot("logger-02-dumbbell-perhand")
 
         // 6) Rest timer + RIR after logging the 60 × 8 dumbbell set (volume = 60×8×2 = 960 lb)
         app.buttons["Log Set"].tap()
         _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
         if app.buttons["2"].exists { app.buttons["2"].tap() }   // RIR = 2
-        shot("06-rest-timer-rir")
+        shot("logger-06-rest-timer-rir")
         if app.buttons["Skip"].exists { app.buttons["Skip"].tap() }
 
         // 3) Bodyweight (pull-up): BW → +added → −assisted
         selectExercise(to: "Pull-up", from: "Bench Press")
-        shot("03a-bodyweight-BW")
+        shot("logger-03a-bodyweight-BW")
         let add = app.buttons["Add"].firstMatch        // load stepper (first Add)
         for _ in 0..<6 { add.tap() }
-        shot("03b-bodyweight-added")
+        shot("logger-03b-bodyweight-added")
         let remove = app.buttons["Remove"].firstMatch  // load stepper (first Remove)
         for _ in 0..<12 { remove.tap() }
-        shot("03c-bodyweight-assisted")
+        shot("logger-03c-bodyweight-assisted")
 
         // 4) Dip — no variation chip, recap inline
         selectExercise(to: "Dip", from: "Pull-up")
-        shot("04-dip-no-chip")
+        shot("logger-04-dip-no-chip")
 
         // 5b) Change Variation sheet for a ONE-dimension lift (deadlift)
         selectExercise(to: "Deadlift", from: "Dip")
         tapChip()
-        shot("05b-sheet-deadlift-1dim")
+        shot("logger-05b-sheet-deadlift-1dim")
         if app.buttons["Done"].exists { app.buttons["Done"].tap() }
     }
 
