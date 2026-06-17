@@ -37,6 +37,7 @@ struct ActiveWorkoutView: View {
     @State private var showVariationSheet = false
     @State private var setToDelete: WorkoutSet? = nil
     @State private var showDeleteConfirm = false
+    @State private var headerExpanded = false
 
     @FocusState private var isWeightFocused: Bool
     @FocusState private var isNoteFocused: Bool
@@ -61,9 +62,7 @@ struct ActiveWorkoutView: View {
                 VStack(spacing: 14) {
                     exercisePickerRow
                     if hasDimensions { variationChip }
-                    targetBanner
-                    recapCard
-                    sessionCard
+                    summaryCard
                     if restRemaining != nil { restCard }
                     inputCard
                     noteCard
@@ -196,90 +195,81 @@ struct ActiveWorkoutView: View {
         .presentationDetents([.medium])
     }
 
-    // MARK: - Target banner
+    // MARK: - Summary card (slim target line + glanceable session line, expandable recap)
 
-    private var targetBanner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "target")
-                .foregroundStyle(.blue)
-            if let reps = targetReps {
-                Text("Target")
-                    .foregroundStyle(.secondary)
-                Text("\(targetLabel(loadKg: targetLoadKg ?? 0, reps: reps))")
-                    .fontWeight(.semibold)
-            } else {
-                Text("First time — set your baseline")
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .font(.subheadline)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color.blue.opacity(0.08))
-        .cornerRadius(10)
-    }
-
-    // MARK: - Recap card (last time + this session)
-
-    private var recapCard: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Last (this session)")
+    private var summaryCard: some View {
+        VStack(spacing: 8) {
+            // Target — one slim line
+            HStack(spacing: 6) {
+                Image(systemName: "target")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(lastSetThisSession)
+                    .foregroundStyle(.blue)
+                Text(targetSummary)
                     .font(.subheadline)
-                    .fontWeight(.medium)
+                Spacer()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
             Divider()
 
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("Last time")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(previousWorkoutSummary)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .multilineTextAlignment(.trailing)
+            // Session summary — one glanceable line; tap to expand the recap detail
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { headerExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(sessionSummaryLine)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: headerExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .buttonStyle(.plain)
+
+            if headerExpanded {
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Last (this session)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(lastSetThisSession)
+                            .font(.footnote)
+                            .fontWeight(.medium)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Divider()
+
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Last time")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text(previousWorkoutSummary)
+                            .font(.footnote)
+                            .fontWeight(.medium)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
         }
-        .padding()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(Color(.secondarySystemBackground))
         .cornerRadius(12)
     }
 
-    // MARK: - Session card (volume + e1RM)
+    private var targetSummary: String {
+        guard let reps = targetReps else { return "First time — set your baseline" }
+        return "Target  \(targetLabel(loadKg: targetLoadKg ?? 0, reps: reps))"
+    }
 
-    private var sessionCard: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text("Session volume")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(sessionVolumeLabel)
-                    .font(.headline)
-            }
-            .frame(maxWidth: .infinity)
-
-            if !isBodyweight {
-                Divider()
-                VStack(spacing: 4) {
-                    Text("Best e1RM")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(sessionE1RMLabel)
-                        .font(.headline)
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
+    private var sessionSummaryLine: String {
+        var parts = ["Volume \(sessionVolumeLabel)"]
+        if !isBodyweight { parts.append("e1RM \(sessionE1RMLabel)") }
+        return parts.joined(separator: "   ·   ")
     }
 
     // MARK: - Rest timer + RIR
@@ -337,149 +327,161 @@ struct ActiveWorkoutView: View {
     // MARK: - Input card
 
     private var inputCard: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             Picker("Set Kind", selection: $inputSetKind) {
                 Text("Working").tag("working")
                 Text("Warmup").tag("warmup")
             }
             .pickerStyle(.segmented)
 
-            loadCard
-
-            // Reps row
+            // Load + Reps sit side by side as two equal-height half-width cards.
             HStack(spacing: 12) {
-                Text("Reps")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button { inputReps = max(1, inputReps - 1) }
-                    label: { Image(systemName: "minus.circle.fill").font(.title2) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.blue)
-
-                Text("\(inputReps)")
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .frame(width: 80, alignment: .center)
-
-                Button { inputReps += 1 }
-                    label: { Image(systemName: "plus.circle.fill").font(.title2) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.blue)
+                loadCard
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                repsCard
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .fixedSize(horizontal: false, vertical: true)
 
-            if let editing = editingSet {
-                HStack(spacing: 12) {
-                    Button("Cancel") { cancelEditing() }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .frame(maxWidth: .infinity)
+            logButtons
+        }
+    }
 
-                    Button(action: logSet) {
-                        Text("Update Set #\(editing.orderIndex)")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
+    @ViewBuilder
+    private var logButtons: some View {
+        if let editing = editingSet {
+            HStack(spacing: 12) {
+                Button("Cancel") { cancelEditing() }
+                    .buttonStyle(.bordered)
                     .controlSize(.large)
-                    .tint(.orange)
-                }
+                    .frame(maxWidth: .infinity)
 
-                Button(role: .destructive) {
-                    setToDelete = editing
-                    showDeleteConfirm = true
-                } label: {
-                    Label("Delete Set #\(editing.orderIndex)", systemImage: "trash")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .tint(.red)
-            } else {
                 Button(action: logSet) {
-                    Text("Log Set")
+                    Text("Update Set #\(editing.orderIndex)")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .tint(.orange)
             }
+
+            Button(role: .destructive) {
+                setToDelete = editing
+                showDeleteConfirm = true
+            } label: {
+                Label("Delete Set #\(editing.orderIndex)", systemImage: "trash")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .tint(.red)
+        } else {
+            Button(action: logSet) {
+                Text("Log Set")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
         }
-        .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
     }
 
-    // Load card driven by loadType / resolved equipment
-    @ViewBuilder
+    // Half-width load card driven by loadType / resolved equipment.
     private var loadCard: some View {
-        switch loadMode {
-        case .bodyweight:
-            VStack(spacing: 8) {
-                HStack {
-                    Text("Load")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { adjustWeight(by: -weightStep) }
-                        label: { Image(systemName: "minus.circle.fill").font(.title2) }
-                        .buttonStyle(.plain).foregroundStyle(.blue)
+        VStack(spacing: 6) {
+            Text(loadTitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
+            HStack(spacing: 4) {
+                Button { adjustWeight(by: -weightStep) }
+                    label: { Image(systemName: "minus.circle.fill").font(.title2) }
+                    .buttonStyle(.plain).foregroundStyle(.blue)
+
+                if loadMode == .bodyweight {
                     Text(bodyweightInputLabel)
                         .font(.title3)
                         .fontWeight(.semibold)
-                        .frame(width: 110, alignment: .center)
-
-                    Button { adjustWeight(by: weightStep) }
-                        label: { Image(systemName: "plus.circle.fill").font(.title2) }
-                        .buttonStyle(.plain).foregroundStyle(.blue)
-                }
-                Text("BW = bodyweight · + added · − assisted")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-        case .barbell, .dumbbell:
-            VStack(spacing: 8) {
-                HStack(spacing: 12) {
-                    Text(loadMode == .dumbbell ? "Per hand (\(displayUnit))" : "Weight (\(displayUnit))")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { adjustWeight(by: -weightStep) }
-                        label: { Image(systemName: "minus.circle.fill").font(.title2) }
-                        .buttonStyle(.plain).foregroundStyle(.blue)
-
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity)
+                } else {
                     TextField("0", text: $weightText)
                         .keyboardType(.decimalPad)
                         .focused($isWeightFocused)
                         .font(.title3)
                         .fontWeight(.semibold)
                         .multilineTextAlignment(.center)
-                        .frame(width: 80)
+                        .frame(maxWidth: .infinity)
                         .onSubmit { commitWeightText() }
-
-                    Button { adjustWeight(by: weightStep) }
-                        label: { Image(systemName: "plus.circle.fill").font(.title2) }
-                        .buttonStyle(.plain).foregroundStyle(.blue)
-                }
-                .onChange(of: inputWeightDisplay) {
-                    if !isWeightFocused {
-                        weightText = UnitConversion.formatValue(inputWeightDisplay)
-                    }
-                }
-                .onChange(of: isWeightFocused) { _, focused in
-                    if !focused { commitWeightText() }
                 }
 
-                if loadMode == .dumbbell {
-                    Text("Counts both dumbbells in volume")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else if let hint = plateHintText {
-                    Text(hint)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                Button { adjustWeight(by: weightStep) }
+                    label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                    .buttonStyle(.plain).foregroundStyle(.blue)
             }
+
+            if let caption = loadCaption {
+                Text(caption)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onChange(of: inputWeightDisplay) {
+            if !isWeightFocused { weightText = UnitConversion.formatValue(inputWeightDisplay) }
+        }
+        .onChange(of: isWeightFocused) { _, focused in
+            if !focused { commitWeightText() }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(12)
+    }
+
+    private var repsCard: some View {
+        VStack(spacing: 6) {
+            Text("Reps")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 4) {
+                Button { inputReps = max(1, inputReps - 1) }
+                    label: { Image(systemName: "minus.circle.fill").font(.title2) }
+                    .buttonStyle(.plain).foregroundStyle(.blue)
+
+                Text("\(inputReps)")
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
+
+                Button { inputReps += 1 }
+                    label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                    .buttonStyle(.plain).foregroundStyle(.blue)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(12)
+    }
+
+    private var loadTitle: String {
+        switch loadMode {
+        case .bodyweight: return "Load"
+        case .dumbbell:   return "Per hand (\(displayUnit))"
+        case .barbell:    return "Weight (\(displayUnit))"
+        }
+    }
+
+    private var loadCaption: String? {
+        switch loadMode {
+        case .bodyweight: return "BW = bodyweight · + added · − assisted"
+        case .dumbbell:   return "Counts both dumbbells"
+        case .barbell:    return plateHintText
         }
     }
 
