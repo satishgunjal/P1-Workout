@@ -71,6 +71,7 @@ struct ActiveWorkoutView: View {
                 }
                 .padding()
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(currentExercise?.name ?? "Workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -80,6 +81,13 @@ struct ActiveWorkoutView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Finish") { showFinishSheet = true }
                         .fontWeight(.semibold)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        isWeightFocused = false
+                        isNoteFocused = false
+                    }
                 }
             }
             .confirmationDialog("Select Exercise", isPresented: $showExercisePicker, titleVisibility: .visible) {

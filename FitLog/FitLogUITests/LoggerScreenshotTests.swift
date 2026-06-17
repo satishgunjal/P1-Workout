@@ -1,0 +1,96 @@
+import XCTest
+
+/// Temporary screenshot driver for Phase-2 logger review. Not a behavioral test.
+final class LoggerScreenshotTests: XCTestCase {
+
+    let app = XCUIApplication()
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+    }
+
+    @MainActor
+    func testCaptureStates() throws {
+        app.launch()
+
+        let start = app.buttons["Start Workout"]
+        if start.waitForExistence(timeout: 5) { start.tap() }
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
+
+        // Enter a realistic barbell weight; the keyboard toolbar "Done" commits + dismisses.
+        let weight = app.textFields.element(boundBy: 0)
+        weight.doubleTap()             // select existing "0"
+        weight.typeText("135")         // 135 lbs
+        app.buttons["Done"].tap()      // keyboard toolbar Done
+        usleep(300_000)
+
+        // 5a) Change Variation sheet for a TWO-dimension lift (bench)
+        tapChip()
+        shot("05a-sheet-bench-2dim")
+        app.buttons["Done"].tap()      // sheet Done
+        usleep(300_000)
+
+        // 1) Barbell (bench, Flat · Barbell) with plate-math hint
+        shot("01-barbell-platehint")
+
+        // 2) Dumbbell — realistic 60 lb per hand × 8 reps
+        tapChip()
+        if app.buttons["Dumbbell"].waitForExistence(timeout: 2) { app.buttons["Dumbbell"].tap() }
+        app.buttons["Done"].tap()      // sheet Done
+        usleep(300_000)
+        weight.doubleTap(); weight.typeText("60")
+        app.buttons["Done"].tap()      // keyboard toolbar Done
+        usleep(300_000)
+        let repsAdd = app.buttons.matching(identifier: "plus.circle.fill").element(boundBy: 1)   // reps stepper (load is index 0)
+        for _ in 0..<3 { repsAdd.tap() }                       // 5 → 8
+        shot("02-dumbbell-perhand")
+
+        // 6) Rest timer + RIR after logging the 60 × 8 dumbbell set (volume = 60×8×2 = 960 lb)
+        app.buttons["Log Set"].tap()
+        _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
+        if app.buttons["2"].exists { app.buttons["2"].tap() }   // RIR = 2
+        shot("06-rest-timer-rir")
+        if app.buttons["Skip"].exists { app.buttons["Skip"].tap() }
+
+        // 3) Bodyweight (pull-up): BW → +added → −assisted
+        selectExercise(to: "Pull-up", from: "Bench Press")
+        shot("03a-bodyweight-BW")
+        let add = app.buttons["Add"].firstMatch        // load stepper (first Add)
+        for _ in 0..<6 { add.tap() }
+        shot("03b-bodyweight-added")
+        let remove = app.buttons["Remove"].firstMatch  // load stepper (first Remove)
+        for _ in 0..<12 { remove.tap() }
+        shot("03c-bodyweight-assisted")
+
+        // 4) Dip — no variation chip, recap inline
+        selectExercise(to: "Dip", from: "Pull-up")
+        shot("04-dip-no-chip")
+
+        // 5b) Change Variation sheet for a ONE-dimension lift (deadlift)
+        selectExercise(to: "Deadlift", from: "Dip")
+        tapChip()
+        shot("05b-sheet-deadlift-1dim")
+        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+    }
+
+    // MARK: - Helpers
+
+    @MainActor private func tapChip() {
+        let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Change'")).firstMatch
+        if chip.waitForExistence(timeout: 3) { chip.tap() }
+    }
+
+    @MainActor private func selectExercise(to target: String, from current: String) {
+        let row = app.buttons[current].firstMatch
+        if row.waitForExistence(timeout: 3) { row.tap() }
+        if app.buttons[target].waitForExistence(timeout: 3) { app.buttons[target].tap() }
+        _ = app.buttons["Log Set"].waitForExistence(timeout: 3)
+    }
+
+    @MainActor private func shot(_ name: String) {
+        let s = XCTAttachment(screenshot: app.screenshot())
+        s.name = name
+        s.lifetime = .keepAlways
+        add(s)
+    }
+}
