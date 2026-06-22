@@ -704,7 +704,7 @@ struct ActiveWorkoutView: View {
     private var sessionVolume: (kg: Double, fallback: Bool) {
         var volume = 0.0
         var fallback = false
-        for set in allSessionSets where set.setKind == "working" {
+        for set in loggedSetsForExercise where set.setKind == "working" {
             if let moved = repo.movedLoadKg(for: set, bodyweightKg: session.bodyweightKg) {
                 volume += moved * Double(set.reps)
             } else {
