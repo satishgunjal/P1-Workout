@@ -74,7 +74,81 @@ final class LoggerScreenshotTests: XCTestCase {
         if app.buttons["Done"].exists { app.buttons["Done"].tap() }
     }
 
+    /// Bench-only states with real prior history (so the target line and the variation
+    /// recap render with data, not empty placeholders). Seeds a finished bench session
+    /// via the real UI, then captures default / variation sheet / rest+RIR.
+    @MainActor
+    func testBenchStates() throws {
+        app.launch()
+
+        // --- Session 1: seed bench history (135 × 8, 135 × 7) + a note, then Save ---
+        startOrResume()
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
+
+        setWeight("135")
+        bumpReps(by: 3)            // 5 → 8
+        app.buttons["Log Set"].tap()
+        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
+
+        bumpReps(by: -1)           // 8 → 7
+        app.buttons["Log Set"].tap()
+        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
+
+        // Note (now at the bottom) — scroll to reveal, type, dismiss keyboard.
+        scrollDown()
+        let note = app.textFields.element(boundBy: 1)
+        if note.waitForExistence(timeout: 3) {
+            note.tap()
+            note.typeText("Felt strong — paused reps")
+            if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        }
+
+        app.buttons["Finish"].tap()
+        if app.buttons["Save Workout"].waitForExistence(timeout: 3) { app.buttons["Save Workout"].tap() }
+
+        // --- Session 2: bench now has history ---
+        startOrResume()
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
+        scrollToTop()
+        shot("logger-bench-default")
+
+        tapChip()
+        shot("logger-bench-variation-sheet")
+        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+
+        app.buttons["Log Set"].tap()
+        _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
+        if app.buttons["2"].exists { app.buttons["2"].tap() }   // RIR = 2
+        shot("logger-bench-rest-rir")
+    }
+
     // MARK: - Helpers
+
+    @MainActor private func startOrResume() {
+        let start = app.buttons["Start Workout"]
+        let resume = app.buttons["Resume Workout"]
+        if start.waitForExistence(timeout: 5) { start.tap() }
+        else if resume.exists { resume.tap() }
+    }
+
+    @MainActor private func setWeight(_ value: String) {
+        let weight = app.textFields.element(boundBy: 0)
+        weight.doubleTap()
+        weight.typeText(value)
+        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        usleep(200_000)
+    }
+
+    @MainActor private func bumpReps(by delta: Int) {
+        let id = delta >= 0 ? "plus.circle.fill" : "minus.circle.fill"
+        let stepper = app.buttons.matching(identifier: id).element(boundBy: 1)  // reps is the 2nd stepper
+        for _ in 0..<abs(delta) { stepper.tap() }
+    }
+
+    @MainActor private func scrollDown() {
+        let sv = app.scrollViews.firstMatch
+        for _ in 0..<3 { sv.swipeUp() }
+    }
 
     @MainActor private func tapChip() {
         let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Change'")).firstMatch

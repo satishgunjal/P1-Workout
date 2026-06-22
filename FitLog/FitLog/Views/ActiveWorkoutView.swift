@@ -18,10 +18,14 @@ struct ActiveWorkoutView: View {
     @State private var inputReps: Int = 5
     @State private var inputSetKind: String = "working"
     @State private var contextSets: [WorkoutSet] = []
+    @State private var contextDate: Date? = nil       // date of the last-time session (variation recap)
+    @State private var contextNote: String? = nil     // its per-exercise text note, if any
     @State private var editingSet: WorkoutSet? = nil
 
     @State private var targetLoadKg: Double? = nil
     @State private var targetReps: Int? = nil
+
+    @State private var now = Date()                   // drives the top-bar session clock
 
     // Rest timer + RIR capture for the just-logged set
     @State private var restRemaining: Int? = nil
@@ -62,20 +66,25 @@ struct ActiveWorkoutView: View {
                 VStack(spacing: 14) {
                     exercisePickerRow
                     if hasDimensions { variationChip }
-                    summaryCard
+                    targetLineView
                     if restRemaining != nil { restCard }
                     inputCard
-                    noteCard
                     loggedSetsCard
+                    sessionLineCard
+                    noteCard
                 }
                 .padding()
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(currentExercise?.name ?? "Workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .principal) {
+                    Text(sessionElapsedLabel)
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(.primary)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Finish") { showFinishSheet = true }
@@ -115,7 +124,8 @@ struct ActiveWorkoutView: View {
             .task(id: currentVariationKey) {
                 await refreshDefaults()
             }
-            .onReceive(restTicker) { _ in
+            .onReceive(restTicker) { tick in
+                now = tick
                 if let r = restRemaining, r > 0 { restRemaining = r - 1 }
             }
             .onAppear {
@@ -174,49 +184,140 @@ struct ActiveWorkoutView: View {
 
     private var variationSheet: some View {
         NavigationStack {
-            Form {
-                ForEach(dimensions) { dim in
-                    Section(dim.label) {
-                        Picker(dim.label, selection: attributeBinding(for: dim.key, default: dim.defaultValue)) {
-                            ForEach(dim.options, id: \.self) { Text($0).tag($0) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(dimensions) { dim in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(dim.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Picker(dim.label, selection: attributeBinding(for: dim.key, default: dim.defaultValue)) {
+                                ForEach(dim.options, id: \.self) { Text($0).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
+                    }
+
+                    Divider()
+
+                    variationRecap
+                }
+                .padding()
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 2) {
+                        Text("Change Variation")
+                            .font(.headline)
+                        Text(variationSheetSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
-            .navigationTitle("Change Variation")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { showVariationSheet = false }.fontWeight(.semibold)
+            .safeAreaInset(edge: .bottom) {
+                Button { showVariationSheet = false } label: {
+                    Text("Done").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding()
+                .background(.bar)
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private var variationSheetSubtitle: String {
+        let name = currentExercise?.name ?? "Exercise"
+        let dims = dimensions.map { $0.label.lowercased() }.joined(separator: " and ")
+        return dims.isEmpty ? name : "\(name) · pick \(dims)"
+    }
+
+    // Last-time recap for the currently selected variation (refreshed with currentVariationKey).
+    private var variationRecap: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("LAST TIME · \(variationComboUppercased)")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+
+            if contextSets.isEmpty {
+                Text("No history for this variation yet")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 18)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [6]))
+                            .foregroundStyle(.tertiary)
+                    )
+            } else {
+                if let date = contextDate {
+                    Text(relativeDateLabel(date))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(SetFormatting.recap(contextSets, displayUnit: displayUnit))
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                if let note = contextNote, !note.isEmpty {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .italic()
                 }
             }
         }
-        .presentationDetents([.medium])
     }
 
-    // MARK: - Summary card (slim target line + glanceable session line, expandable recap)
+    private var variationComboUppercased: String {
+        dimensions
+            .map { (selectedAttributes[$0.key] ?? $0.defaultValue) }
+            .joined(separator: " ")
+            .uppercased()
+    }
 
-    private var summaryCard: some View {
-        VStack(spacing: 8) {
-            // Target — one slim line
-            HStack(spacing: 6) {
-                Image(systemName: "target")
-                    .font(.caption)
-                    .foregroundStyle(.blue)
-                Text(targetSummary)
-                    .font(.subheadline)
-                Spacer()
-            }
+    // MARK: - Target line (slim, one line, no metrics)
 
-            Divider()
+    private var targetLineView: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "target")
+                .font(.caption)
+                .foregroundStyle(.blue)
+            Text(targetSummary)
+                .font(.subheadline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.blue.opacity(0.08))
+        .cornerRadius(10)
+    }
 
-            // Session summary — one glanceable line; tap to expand the recap detail
+    private var targetSummary: String {
+        guard let reps = targetReps, let loadKg = targetLoadKg else {
+            return "First time — set your baseline"
+        }
+        let setN = workingSetsThisVariation.count + 1
+        let target = compactSet(loadKg: loadKg, reps: reps + 1)
+        let last = compactSet(loadKg: loadKg, reps: reps)
+        return "Set \(setN) target · \(target) · beat \(last) last set"
+    }
+
+    // MARK: - Session line (collapsible; metrics live here, lower in the screen)
+
+    private var sessionLineCard: some View {
+        VStack(spacing: 10) {
             Button {
                 withAnimation(.easeInOut(duration: 0.15)) { headerExpanded.toggle() }
             } label: {
                 HStack(spacing: 6) {
-                    Text(sessionSummaryLine)
+                    Text(sessionLineSummary)
                         .font(.subheadline)
                         .fontWeight(.medium)
                         .foregroundStyle(.primary)
@@ -229,29 +330,27 @@ struct ActiveWorkoutView: View {
             .buttonStyle(.plain)
 
             if headerExpanded {
-                HStack(alignment: .top, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Last (this session)")
+                HStack(spacing: 0) {
+                    VStack(spacing: 2) {
+                        Text("Session volume")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        Text(lastSetThisSession)
-                            .font(.footnote)
-                            .fontWeight(.medium)
+                        Text(sessionVolumeLabel)
+                            .font(.headline)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity)
 
-                    Divider()
-
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("Last time")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text(previousWorkoutSummary)
-                            .font(.footnote)
-                            .fontWeight(.medium)
-                            .multilineTextAlignment(.trailing)
+                    if !isBodyweight {
+                        Divider()
+                        VStack(spacing: 2) {
+                            Text("Best e1RM")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(sessionE1RMLabel)
+                                .font(.headline)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
         }
@@ -261,13 +360,8 @@ struct ActiveWorkoutView: View {
         .cornerRadius(12)
     }
 
-    private var targetSummary: String {
-        guard let reps = targetReps else { return "First time — set your baseline" }
-        return "Target  \(targetLabel(loadKg: targetLoadKg ?? 0, reps: reps))"
-    }
-
-    private var sessionSummaryLine: String {
-        var parts = ["Volume \(sessionVolumeLabel)"]
+    private var sessionLineSummary: String {
+        var parts = ["\(sessionVolumeLabel) vol"]
         if !isBodyweight { parts.append("e1RM \(sessionE1RMLabel)") }
         return parts.joined(separator: "   ·   ")
     }
@@ -650,25 +744,41 @@ struct ActiveWorkoutView: View {
         return inputWeightDisplay > 0 ? "+\(magnitude) \(displayUnit)" : "−\(magnitude) \(displayUnit)"
     }
 
+    // Plate count varies, so the design shows just the bar weight (not a per-side breakdown).
     private var plateHintText: String? {
         guard loadMode == .barbell else { return nil }
-        let totalKg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
-        guard totalKg > barWeightKg else { return nil }
-        let perSide = UnitConversion.formatValue(UnitConversion.toDisplay((totalKg - barWeightKg) / 2, unit: displayUnit))
         let bar = UnitConversion.formatValue(UnitConversion.toDisplay(barWeightKg, unit: displayUnit))
-        return "\(perSide) \(displayUnit)/side + \(bar) \(displayUnit) bar"
+        return "\(bar) \(displayUnit) bar"
     }
 
-    private func targetLabel(loadKg: Double, reps: Int) -> String {
-        let label = SetFormatting.loadLabel(kg: loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
-        let suffix = isBodyweight ? "" : " \(displayUnit)"
-        return "\(label)\(suffix) × \(reps)"
+    /// Compact "load × reps" with no trailing unit (e.g. "185 × 8", "BW × 8") for the target line.
+    private func compactSet(loadKg: Double, reps: Int) -> String {
+        let load = SetFormatting.loadLabel(kg: loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
+        return "\(load) × \(reps)"
+    }
+
+    private var workingSetsThisVariation: [WorkoutSet] {
+        loggedSetsForExercise.filter { $0.variationKey == currentVariationKey && $0.setKind == "working" }
     }
 
     // MARK: - Formatting helpers
 
     private func timeLabel(_ seconds: Int) -> String {
         String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private var sessionElapsedLabel: String {
+        let total = Int(max(0, now.timeIntervalSince(session.startedAt)))
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0
+            ? String(format: "%d:%02d:%02d", h, m, s)
+            : String(format: "%d:%02d", m, s)
+    }
+
+    private func relativeDateLabel(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: now).capitalized
     }
 
     private func adjustWeight(by delta: Double) {
@@ -711,6 +821,7 @@ struct ActiveWorkoutView: View {
         let dayKey = session.dayKey
 
         contextSets = (try? repo.previousWorkoutSets(variationKey: vk, beforeDayKey: dayKey)) ?? []
+        loadContextRecap()
         loadNote()
 
         guard editingSet == nil else { return }
@@ -804,6 +915,25 @@ struct ActiveWorkoutView: View {
     }
 
     // MARK: - Per-exercise note
+
+    /// Date + text note of the session behind the variation recap (`contextSets`).
+    private func loadContextRecap() {
+        guard let first = contextSets.first else {
+            contextDate = nil
+            contextNote = nil
+            return
+        }
+        let psid = first.sessionID
+        let eid = selectedExerciseID
+        let session = try? modelContext.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == psid })
+        ).first
+        contextDate = session?.finishedAt ?? session?.startedAt
+        let note = try? modelContext.fetch(
+            FetchDescriptor<ExerciseNote>(predicate: #Predicate { $0.sessionID == psid && $0.exerciseID == eid })
+        ).first
+        contextNote = note?.text
+    }
 
     private func loadNote() {
         let sid = session.id
