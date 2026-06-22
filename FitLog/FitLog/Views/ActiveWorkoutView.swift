@@ -17,6 +17,7 @@ struct ActiveWorkoutView: View {
     @State private var weightText: String = "0"
     @State private var inputReps: Int = 5
     @State private var inputSetKind: String = "working"
+    @State private var inputRIR: Int? = nil           // edit-only; nil = "not recorded" (≠ 0)
     @State private var contextSets: [WorkoutSet] = []
     @State private var contextDate: Date? = nil       // date of the last-time session (variation recap)
     @State private var contextNote: String? = nil     // its per-exercise text note, if any
@@ -442,7 +443,33 @@ struct ActiveWorkoutView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
+            if editingSet != nil { editRIRRow }
+
             logButtons
+        }
+    }
+
+    // RIR correction in the edit flow. Mirrors the rest-box chips but adds nil handling:
+    // nil shows nothing selected, and tapping the selected chip clears it back to nil.
+    private var editRIRRow: some View {
+        HStack(spacing: 8) {
+            Text("RIR")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(0..<5) { value in
+                Button {
+                    inputRIR = (inputRIR == value) ? nil : value
+                } label: {
+                    Text(value == 4 ? "4+" : "\(value)")
+                        .font(.subheadline)
+                        .frame(width: 36, height: 32)
+                        .background(inputRIR == value ? Color.blue : Color(.tertiarySystemBackground))
+                        .foregroundStyle(inputRIR == value ? .white : .primary)
+                        .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer()
         }
     }
 
@@ -858,6 +885,7 @@ struct ActiveWorkoutView: View {
             existing.externalLoadKg = kg
             existing.reps = inputReps
             existing.setKind = inputSetKind
+            existing.rir = inputRIR
             existing.loggedAt = Date()
             session.lastInteractionAt = Date()
             try? modelContext.save()
@@ -888,11 +916,13 @@ struct ActiveWorkoutView: View {
         weightText = UnitConversion.formatValue(inputWeightDisplay)
         inputReps = set.reps
         inputSetKind = set.setKind
+        inputRIR = set.rir
     }
 
     private func cancelEditing() {
         editingSet = nil
         inputSetKind = "working"
+        inputRIR = nil
     }
 
     private func deleteSet(_ set: WorkoutSet) {
