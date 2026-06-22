@@ -17,12 +17,17 @@ struct FitLogApp: App {
         let schema = Schema(versionedSchema: FitLogSchemaV2.self)
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
-        do {
-            return try ModelContainer(
+        func makeContainer() throws -> ModelContainer {
+            try ModelContainer(
                 for: schema,
                 migrationPlan: FitLogMigrationPlan.self,
                 configurations: [modelConfiguration]
             )
+        }
+
+        let container: ModelContainer
+        do {
+            container = try makeContainer()
         } catch {
             // Clean reset (D4): no real data exists pre-redesign. If an old/incompatible
             // store is on disk, drop it and start SchemaV2 fresh rather than crashing.
@@ -33,15 +38,16 @@ struct FitLogApp: App {
                 try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("store-wal"))
             }
             do {
-                return try ModelContainer(
-                    for: schema,
-                    migrationPlan: FitLogMigrationPlan.self,
-                    configurations: [modelConfiguration]
-                )
+                container = try makeContainer()
             } catch {
                 fatalError("Could not create ModelContainer after clean reset: \(error)")
             }
         }
+
+        #if DEBUG
+        UITestSeed.seedIfRequested(into: container)
+        #endif
+        return container
     }()
 
     var body: some Scene {

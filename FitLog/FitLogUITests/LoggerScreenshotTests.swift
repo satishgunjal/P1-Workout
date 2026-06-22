@@ -122,7 +122,82 @@ final class LoggerScreenshotTests: XCTestCase {
         shot("logger-bench-rest-rir")
     }
 
+    /// Verification capture across all six exercises with seeded bench history.
+    @MainActor
+    func testAllExerciseStates() throws {
+        app.launchArguments = ["-uitestSeedBench"]
+        app.launch()
+
+        startOrResume()
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
+
+        // --- Bench (seeded history) ---
+        scrollToTop()
+        shot("logger-bench-default")
+        openSheet(); shot("logger-bench-variation-sheet"); closeSheet()
+
+        // Bench dumbbell (per-hand)
+        openSheet()
+        if app.buttons["Dumbbell"].waitForExistence(timeout: 2) { app.buttons["Dumbbell"].tap() }
+        closeSheet()
+        shot("logger-bench-dumbbell")
+        openSheet()
+        if app.buttons["Barbell"].waitForExistence(timeout: 2) { app.buttons["Barbell"].tap() }
+        closeSheet()
+
+        // Bench rest + RIR
+        app.buttons["Log Set"].tap()
+        _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
+        if app.buttons["2"].exists { app.buttons["2"].tap() }
+        shot("logger-bench-rest-rir")
+        if app.buttons["Skip"].exists { app.buttons["Skip"].tap() }
+
+        // --- Squat ---
+        selectExercise(to: "Squat", from: "Bench Press")
+        scrollToTop(); shot("logger-squat-default")
+        openSheet(); shot("logger-squat-variation-sheet"); closeSheet()
+
+        // --- Deadlift ---
+        selectExercise(to: "Deadlift", from: "Squat")
+        scrollToTop(); shot("logger-deadlift-default")
+        openSheet(); shot("logger-deadlift-variation-sheet"); closeSheet()
+
+        // --- Overhead Press ---
+        selectExercise(to: "Overhead Press", from: "Deadlift")
+        scrollToTop(); shot("logger-ohp-default")
+        openSheet(); shot("logger-ohp-variation-sheet"); closeSheet()
+
+        // --- Pull-up (bodyweight: BW / +added / −assisted) ---
+        selectExercise(to: "Pull-up", from: "Overhead Press")
+        scrollToTop(); shot("logger-pullup-default")
+        openSheet(); shot("logger-pullup-variation-sheet"); closeSheet()
+        bumpLoad(by: 10)   // +5 lbs (0.5 step)
+        shot("logger-pullup-added")
+        bumpLoad(by: -20)  // → −5 lbs
+        shot("logger-pullup-assisted")
+
+        // --- Dip (no variation chip) ---
+        selectExercise(to: "Dip", from: "Pull-up")
+        scrollToTop(); shot("logger-dip-default")
+    }
+
     // MARK: - Helpers
+
+    @MainActor private func openSheet() {
+        tapChip()
+        usleep(600_000)   // let the fitted-height detent settle before capture
+    }
+
+    @MainActor private func closeSheet() {
+        if app.buttons["Done"].waitForExistence(timeout: 2) { app.buttons["Done"].tap() }
+        usleep(300_000)
+    }
+
+    @MainActor private func bumpLoad(by delta: Int) {
+        let id = delta >= 0 ? "plus.circle.fill" : "minus.circle.fill"
+        let stepper = app.buttons.matching(identifier: id).element(boundBy: 0)  // load is the 1st stepper
+        for _ in 0..<abs(delta) { stepper.tap() }
+    }
 
     @MainActor private func startOrResume() {
         let start = app.buttons["Start Workout"]

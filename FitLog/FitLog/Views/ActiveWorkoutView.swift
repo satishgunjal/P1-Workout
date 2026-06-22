@@ -42,6 +42,7 @@ struct ActiveWorkoutView: View {
     @State private var setToDelete: WorkoutSet? = nil
     @State private var showDeleteConfirm = false
     @State private var headerExpanded = false
+    @State private var variationSheetContentHeight: CGFloat = 320
 
     @FocusState private var isWeightFocused: Bool
     @FocusState private var isNoteFocused: Bool
@@ -184,26 +185,36 @@ struct ActiveWorkoutView: View {
 
     private var variationSheet: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(dimensions) { dim in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(dim.label)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Picker(dim.label, selection: attributeBinding(for: dim.key, default: dim.defaultValue)) {
-                                ForEach(dim.options, id: \.self) { Text($0).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(dimensions) { dim in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(dim.label)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Picker(dim.label, selection: attributeBinding(for: dim.key, default: dim.defaultValue)) {
+                            ForEach(dim.options, id: \.self) { Text($0).tag($0) }
                         }
+                        .pickerStyle(.segmented)
                     }
-
-                    Divider()
-
-                    variationRecap
                 }
-                .padding()
+
+                Divider()
+
+                variationRecap
+
+                Button { showVariationSheet = false } label: {
+                    Text("Done").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.top, 4)
             }
+            .padding()
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(key: SheetHeightKey.self, value: proxy.size.height)
+                }
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -216,17 +227,11 @@ struct ActiveWorkoutView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                Button { showVariationSheet = false } label: {
-                    Text("Done").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .padding()
-                .background(.bar)
-            }
         }
-        .presentationDetents([.large])
+        .onPreferenceChange(SheetHeightKey.self) { variationSheetContentHeight = $0 }
+        // Fitted height: content + nav bar, so Done sits just below the recap.
+        .presentationDetents([.height(variationSheetContentHeight + 56)])
+        .presentationDragIndicator(.visible)
     }
 
     private var variationSheetSubtitle: String {
@@ -256,7 +261,7 @@ struct ActiveWorkoutView: View {
                     )
             } else {
                 if let date = contextDate {
-                    Text(relativeDateLabel(date))
+                    Text(recapDateLabel(date))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -607,7 +612,7 @@ struct ActiveWorkoutView: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()
-                Text("\(loggedSetsForExercise.count) sets")
+                Text(loggedSetsCountLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -761,6 +766,11 @@ struct ActiveWorkoutView: View {
         loggedSetsForExercise.filter { $0.variationKey == currentVariationKey && $0.setKind == "working" }
     }
 
+    private var loggedSetsCountLabel: String {
+        let count = loggedSetsForExercise.count
+        return count == 1 ? "1 set" : "\(count) sets"
+    }
+
     // MARK: - Formatting helpers
 
     private func timeLabel(_ seconds: Int) -> String {
@@ -775,10 +785,12 @@ struct ActiveWorkoutView: View {
             : String(format: "%d:%02d", m, s)
     }
 
-    private func relativeDateLabel(_ date: Date) -> String {
+    private func recapDateLabel(_ date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: now).capitalized
+        let relative = formatter.localizedString(for: date, relativeTo: now).capitalized
+        let absolute = date.formatted(.dateTime.month(.abbreviated).day())
+        return "\(relative) · \(absolute)"
     }
 
     private func adjustWeight(by delta: Double) {
@@ -960,6 +972,15 @@ struct ActiveWorkoutView: View {
             noteEntity = note
         }
         try? modelContext.save()
+    }
+}
+
+// MARK: - Variation sheet height measurement
+
+private struct SheetHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 
