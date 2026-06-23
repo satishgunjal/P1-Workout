@@ -181,6 +181,46 @@ final class LoggerScreenshotTests: XCTestCase {
         scrollToTop(); shot("logger-dip-default")
     }
 
+    /// Task A: recapture on current HEAD — one clean session, per-exercise volume.
+    @MainActor
+    func testRecaptureLogger() throws {
+        app.launch()   // no -uitestSeedBench
+        startOrResume()
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
+
+        // Bench: one working set 145 × 5 with RIR 2 → its own volume (725)
+        setWeight("145")
+        app.buttons["Log Set"].tap()
+        _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
+        app.buttons["2"].tap()
+        app.buttons["Skip"].tap()
+        scrollToTop(); shot("logger-bench-1set")
+
+        // Switch through the others WITHOUT logging → each must read 0 lbs vol
+        selectExercise(to: "Squat", from: "Bench Press"); scrollToTop(); shot("logger-squat-empty")
+        selectExercise(to: "Deadlift", from: "Squat"); scrollToTop(); shot("logger-deadlift-empty")
+        selectExercise(to: "Overhead Press", from: "Deadlift"); scrollToTop(); shot("logger-ohp-empty")
+        selectExercise(to: "Pull-up", from: "Overhead Press"); scrollToTop(); shot("logger-pullup-empty")
+        selectExercise(to: "Dip", from: "Pull-up"); scrollToTop(); shot("logger-dip-empty")
+
+        // Edit sheet with RIR visible (set has RIR 2)
+        selectExercise(to: "Bench Press", from: "Dip")
+        scrollDown(); app.staticTexts["145 × 5"].tap()
+        XCTAssertTrue(app.buttons["Update Set #1"].waitForExistence(timeout: 3))
+        scrollToTop(); shot("logger-edit-sheet-rir")
+        app.buttons["Cancel"].tap()
+
+        // Edit sheet nil state (a set that never got an RIR)
+        scrollToTop()
+        setWeight("135")
+        app.buttons["Log Set"].tap()
+        _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
+        app.buttons["Skip"].tap()
+        scrollDown(); app.staticTexts["135 × 5"].tap()
+        XCTAssertTrue(app.buttons["Update Set #2"].waitForExistence(timeout: 3))
+        scrollToTop(); shot("logger-edit-sheet-rir-nil")
+    }
+
     // MARK: - Helpers
 
     @MainActor private func openSheet() {
