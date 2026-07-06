@@ -979,6 +979,188 @@ final class SetFormattingTests: XCTestCase {
     }
 }
 
+// MARK: - History Derivations Tests
+
+final class HistoryDerivationsTests: XCTestCase {
+
+    var container: ModelContainer!
+    var context: ModelContext!
+    var repo: WorkoutRepository!
+
+    let flatBarbell  = "bench_press|angle=flat|equipment=barbell"
+    let inclineBarbell = "bench_press|angle=incline|equipment=barbell"
+    let squatLowBar  = "squat|bar_position=low_bar"
+    let pullUpKey    = "pull_up|grip_direction=neutral|grip_width=standard"
+    let dipKey       = "dip"
+
+    override func setUpWithError() throws {
+        let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        container = try ModelContainer(for: schema, configurations: [config])
+        context = ModelContext(container)
+        repo = WorkoutRepository(context: context)
+    }
+
+    override func tearDownWithError() throws {
+        container = nil; context = nil; repo = nil
+    }
+
+    @discardableResult
+    private func session(
+        _ dayKey: String, status: String = "finished", bodyweightKg: Double? = nil,
+        startedAt: Date = makeDate("2026-03-30 10:05"), finishedAt: Date? = makeDate("2026-03-30 11:12")
+    ) -> UUID {
+        let id = UUID()
+        context.insert(WorkoutSession(
+            id: id, startedAt: startedAt, finishedAt: status == "finished" ? finishedAt : nil,
+            dayKey: dayKey, status: status, bodyweightKg: bodyweightKg
+        ))
+        return id
+    }
+
+    private func insert(
+        session: UUID, exerciseID: String, variationKey: String,
+        attributes: [String: String] = [:], load: Double?, reps: Int, order: Int, kind: String = "working"
+    ) {
+        context.insert(WorkoutSet(
+            sessionID: session, exerciseID: exerciseID, variationKey: variationKey,
+            attributes: attributes, externalLoadKg: load, reps: reps, orderIndex: order, setKind: kind
+        ))
+    }
+
+    // MARK: month scoping
+
+    func testFinishedSessionsAndTrainedDays_scopedToMonth() throws {
+        session("2026-03-30")
+        session("2026-03-31")
+        session("2026-04-07")
+        try context.save()
+
+        XCTAssertEqual(try repo.finishedSessions(year: 2026, month: 3).count, 2)
+        XCTAssertEqual(try repo.trainedDays(year: 2026, month: 3), [30, 31])
+        XCTAssertEqual(try repo.trainedDays(year: 2026, month: 4), [7])
+        XCTAssertTrue(try repo.trainedDays(year: 2026, month: 5).isEmpty)
+    }
+
+    func testTrainedDays_excludesActiveAndDiscarded() throws {
+        session("2026-03-30", status: "finished")
+        session("2026-03-15", status: "active")
+        session("2026-03-20", status: "discarded")
+        try context.save()
+
+        XCTAssertEqual(try repo.trainedDays(year: 2026, month: 3), [30], "Only finished sessions get a dot")
+    }
+
+    // MARK: per-session derivations
+
+    func testWorkingSetCount_excludesWarmups() throws {
+        let s = session("2026-03-30")
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 60, reps: 5, order: 1, kind: "warmup")
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 2)
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 4, order: 3)
+        try context.save()
+
+        XCTAssertEqual(try repo.workingSetCount(sessionID: s), 2)
+    }
+
+    func testDurationMinutes() throws {
+        let finished = WorkoutSession(
+            startedAt: makeDate("2026-03-30 10:05"), finishedAt: makeDate("2026-03-30 11:12"),
+            dayKey: "2026-03-30", status: "finished"
+        )
+        XCTAssertEqual(repo.durationMinutes(for: finished), 67)
+
+        let active = WorkoutSession(dayKey: "2026-03-30", status: "active")
+        XCTAssertNil(repo.durationMinutes(for: active))
+    }
+
+    func testExerciseNames_distinctInFirstAppearanceOrder() throws {
+        let s = session("2026-03-30")
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1)
+        insert(session: s, exerciseID: "dip", variationKey: dipKey, load: 0, reps: 8, order: 2)
+        insert(session: s, exerciseID: "bench_press", variationKey: inclineBarbell, load: 80, reps: 6, order: 3)
+        try context.save()
+
+        XCTAssertEqual(try repo.exerciseNames(sessionID: s), ["Bench Press", "Dip"])
+        XCTAssertEqual(try repo.distinctLiftCount(sessionID: s), 2)
+    }
+
+    // MARK: per-variation-in-a-session
+
+    func testBestE1RM_scopedToSessionAndVariation() throws {
+        let s = session("2026-03-30")
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1) // 116.67
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 110, reps: 3, order: 2) // 121
+        insert(session: s, exerciseID: "bench_press", variationKey: inclineBarbell, load: 200, reps: 1, order: 3) // other variation
+        // A different session with a higher flat-barbell e1RM must not leak in.
+        let other = session("2026-04-01")
+        insert(session: other, exerciseID: "bench_press", variationKey: flatBarbell, load: 200, reps: 3, order: 1)
+        try context.save()
+
+        XCTAssertEqual(try repo.bestE1RM(variationKey: flatBarbell, sessionID: s)!, 121.0, accuracy: 0.001)
+    }
+
+    func testBestE1RM_bodyweightVariationIsNil() throws {
+        let s = session("2026-03-30", bodyweightKg: 80)
+        insert(session: s, exerciseID: "pull_up", variationKey: pullUpKey, load: 20, reps: 5, order: 1)
+        try context.save()
+
+        XCTAssertNil(try repo.bestE1RM(variationKey: pullUpKey, sessionID: s))
+    }
+
+    func testVariationVolume_scopedAndExcludesWarmups() throws {
+        let s = session("2026-03-30", bodyweightKg: 80)
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 100, reps: 5, order: 1) // 500
+        insert(session: s, exerciseID: "bench_press", variationKey: flatBarbell, load: 40, reps: 12, order: 2, kind: "warmup") // excluded
+        insert(session: s, exerciseID: "bench_press", variationKey: inclineBarbell, load: 80, reps: 6, order: 3) // other variation
+        try context.save()
+
+        let result = try repo.variationVolume(variationKey: flatBarbell, sessionID: s)
+        XCTAssertEqual(result.volumeKg, 500, accuracy: 0.001)
+        XCTAssertFalse(result.usedRepsOnlyFallback)
+    }
+
+    func testVariationVolume_bodyweightNilFlagsFallback() throws {
+        let s = session("2026-03-30", bodyweightKg: nil)
+        insert(session: s, exerciseID: "pull_up", variationKey: pullUpKey, load: 0, reps: 8, order: 1)
+        try context.save()
+
+        let result = try repo.variationVolume(variationKey: pullUpKey, sessionID: s)
+        XCTAssertEqual(result.volumeKg, 0, accuracy: 0.001, "No bodyweight → set excluded, not counted against 0")
+        XCTAssertTrue(result.usedRepsOnlyFallback)
+    }
+
+    // MARK: variation subtitle (generic, ordered by catalog dimensions)
+
+    func testVariationSubtitle_ordersByCatalogDimensions() {
+        let bench = WorkoutSet(sessionID: UUID(), exerciseID: "bench_press", variationKey: flatBarbell,
+                               attributes: ["equipment": "Barbell", "angle": "Flat"], // supplied out of order
+                               externalLoadKg: 100, reps: 5, orderIndex: 1)
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: bench), "Flat / Barbell")
+    }
+
+    func testVariationSubtitle_squatDeadliftPullup_notBlank() {
+        let squat = WorkoutSet(sessionID: UUID(), exerciseID: "squat", variationKey: squatLowBar,
+                               attributes: ["bar_position": "Low bar"], externalLoadKg: 140, reps: 3, orderIndex: 1)
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: squat), "Low bar")
+
+        let deadlift = WorkoutSet(sessionID: UUID(), exerciseID: "deadlift", variationKey: "deadlift|bar_type=trap_bar",
+                                  attributes: ["bar_type": "Trap bar"], externalLoadKg: 180, reps: 3, orderIndex: 1)
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: deadlift), "Trap bar")
+
+        let pullUp = WorkoutSet(sessionID: UUID(), exerciseID: "pull_up", variationKey: pullUpKey,
+                                attributes: ["grip_width": "Standard", "grip_direction": "Neutral"],
+                                externalLoadKg: 0, reps: 8, orderIndex: 1)
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: pullUp), "Standard / Neutral")
+    }
+
+    func testVariationSubtitle_dipIsEmpty() {
+        let dip = WorkoutSet(sessionID: UUID(), exerciseID: "dip", variationKey: dipKey,
+                             externalLoadKg: 0, reps: 8, orderIndex: 1)
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: dip), "")
+    }
+}
+
 // MARK: - Helpers
 
 private func makeDate(_ string: String) -> Date {

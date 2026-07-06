@@ -1,7 +1,11 @@
 import SwiftUI
 import SwiftData
 
+// MARK: - History overview (Screen 1)
+
 struct HistoryView: View {
+    /// All finished sessions, newest first. The list below the calendar is driven by
+    /// this and is independent of the calendar's viewed month.
     @Query(
         filter: #Predicate<WorkoutSession> { $0.status == "finished" },
         sort: \WorkoutSession.startedAt,
@@ -9,24 +13,88 @@ struct HistoryView: View {
     )
     private var sessions: [WorkoutSession]
 
+    @Environment(\.modelContext) private var modelContext
+
+    /// First-of-month for the calendar's currently-viewed month. Paged independently
+    /// with the chevrons; paging does NOT re-scope the session list.
+    @State private var viewedMonth: Date = HistoryView.startOfMonth(Date())
+
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+
     var body: some View {
         NavigationStack {
             Group {
                 if sessions.isEmpty {
                     emptyState
                 } else {
-                    List(sessions) { session in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            MonthCalendarView(
+                                viewedMonth: $viewedMonth,
+                                trainedDays: trainedDays,
+                                workoutCount: monthWorkoutCount
+                            )
+                            .padding(.horizontal)
+
+                            sessionList
+                        }
+                        .padding(.vertical)
+                    }
+                }
+            }
+            .navigationTitle("History")
+        }
+    }
+
+    // MARK: Calendar data (via repository derivations, scoped to the viewed month)
+
+    private var viewedComps: DateComponents {
+        Calendar.current.dateComponents([.year, .month], from: viewedMonth)
+    }
+
+    private var trainedDays: Set<Int> {
+        guard let y = viewedComps.year, let m = viewedComps.month else { return [] }
+        return (try? repo.trainedDays(year: y, month: m)) ?? []
+    }
+
+    private var monthWorkoutCount: Int {
+        guard let y = viewedComps.year, let m = viewedComps.month else { return 0 }
+        return (try? repo.finishedSessions(year: y, month: m).count) ?? 0
+    }
+
+    // MARK: Session list, grouped by week
+
+    private var sessionList: some View {
+        LazyVStack(alignment: .leading, spacing: 16, pinnedViews: []) {
+            ForEach(groupedSessions, id: \.title) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(group.title)
+                        .font(.subheadline).fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+
+                    ForEach(group.sessions) { session in
                         NavigationLink {
                             SessionDetailView(session: session)
                         } label: {
                             HistorySessionRow(session: session)
                         }
+                        .buttonStyle(.plain)
                     }
-                    .listStyle(.plain)
                 }
             }
-            .navigationTitle("History")
         }
+    }
+
+    private var groupedSessions: [(title: String, sessions: [WorkoutSession])] {
+        var order: [String] = []
+        var map: [String: [WorkoutSession]] = [:]
+        for session in sessions {
+            let title = Self.weekBucketTitle(for: session.startedAt)
+            if map[title] == nil { order.append(title); map[title] = [] }
+            map[title]?.append(session)
+        }
+        return order.map { ($0, map[$0] ?? []) }
     }
 
     private var emptyState: some View {
@@ -35,8 +103,7 @@ struct HistoryView: View {
                 .font(.system(size: 56))
                 .foregroundStyle(.secondary)
             Text("No Workouts Yet")
-                .font(.title3)
-                .fontWeight(.semibold)
+                .font(.title3).fontWeight(.semibold)
             Text("Finished workouts will appear here.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -45,60 +112,219 @@ struct HistoryView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    // MARK: Date helpers
+
+    static func startOfMonth(_ date: Date) -> Date {
+        let cal = Calendar.current
+        return cal.date(from: cal.dateComponents([.year, .month], from: date)) ?? date
+    }
+
+    /// "This Week" / "Last Week" for recent sessions; "LLLL yyyy" (e.g. "June 2026")
+    /// for older ones. Recent + readable, and preserves most-recent-first ordering.
+    static func weekBucketTitle(for date: Date) -> String {
+        let cal = Calendar.current
+        let now = Date()
+        let (w, y) = (cal.component(.weekOfYear, from: date), cal.component(.yearForWeekOfYear, from: date))
+        let (nowW, nowY) = (cal.component(.weekOfYear, from: now), cal.component(.yearForWeekOfYear, from: now))
+        if w == nowW && y == nowY { return "This Week" }
+        if let lastWeek = cal.date(byAdding: .weekOfYear, value: -1, to: now),
+           cal.component(.weekOfYear, from: lastWeek) == w,
+           cal.component(.yearForWeekOfYear, from: lastWeek) == y {
+            return "Last Week"
+        }
+        let f = DateFormatter()
+        f.dateFormat = "LLLL yyyy"
+        return f.string(from: date)
+    }
 }
 
-// MARK: - HistorySessionRow
+// MARK: - Month calendar
+
+private struct MonthCalendarView: View {
+    @Binding var viewedMonth: Date
+    let trainedDays: Set<Int>
+    let workoutCount: Int
+
+    private let calendar = Calendar.current
+    private let columns = Array(repeating: GridItem(.flexible()), count: 7)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            eyebrow
+            weekdayHeader
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
+                    dayCell(day)
+                }
+            }
+        }
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+    }
+
+    private var header: some View {
+        HStack {
+            Text(monthTitle)
+                .font(.headline)
+            Spacer()
+            Button { page(-1) } label: { Image(systemName: "chevron.left") }
+                .accessibilityLabel("Previous month")
+            Button { page(1) } label: { Image(systemName: "chevron.right") }
+                .accessibilityLabel("Next month")
+                .padding(.leading, 12)
+        }
+    }
+
+    private var eyebrow: some View {
+        Text("\(workoutCount) \(workoutCount == 1 ? "workout" : "workouts") in \(monthNameOnly)")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+    }
+
+    private var weekdayHeader: some View {
+        HStack {
+            ForEach(weekdaySymbols, id: \.self) { symbol in
+                Text(symbol)
+                    .font(.caption2).fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func dayCell(_ day: Int?) -> some View {
+        if let day {
+            let trained = trainedDays.contains(day)
+            let today = isToday(day)
+            Text("\(day)")
+                .font(.callout)
+                .fontWeight(trained ? .semibold : .regular)
+                .foregroundStyle(trained ? Color.white : Color.primary)
+                .frame(width: 34, height: 34)
+                .background(
+                    Circle().fill(trained ? Color.accentColor : Color.clear)
+                )
+                .overlay(
+                    Circle().strokeBorder(Color.accentColor, lineWidth: today ? 1.5 : 0)
+                )
+                .frame(maxWidth: .infinity)
+        } else {
+            Color.clear.frame(height: 34).frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: derivations
+
+    /// Weekday symbols rotated to the locale's first weekday.
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let first = calendar.firstWeekday - 1
+        return Array(symbols[first...] + symbols[..<first])
+    }
+
+    /// Leading nil padding + day numbers for the viewed month.
+    private var cells: [Int?] {
+        guard let range = calendar.range(of: .day, in: .month, for: viewedMonth),
+              let firstOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: viewedMonth))
+        else { return [] }
+        let leading = (calendar.component(.weekday, from: firstOfMonth) - calendar.firstWeekday + 7) % 7
+        return Array(repeating: nil, count: leading) + range.map { Optional($0) }
+    }
+
+    private func isToday(_ day: Int) -> Bool {
+        let now = Date()
+        let comps = calendar.dateComponents([.year, .month], from: viewedMonth)
+        let nowComps = calendar.dateComponents([.year, .month, .day], from: now)
+        return comps.year == nowComps.year && comps.month == nowComps.month && nowComps.day == day
+    }
+
+    private func page(_ delta: Int) {
+        if let next = calendar.date(byAdding: .month, value: delta, to: viewedMonth) {
+            viewedMonth = next
+        }
+    }
+
+    private var monthTitle: String {
+        let f = DateFormatter(); f.dateFormat = "LLLL yyyy"
+        return f.string(from: viewedMonth)
+    }
+
+    private var monthNameOnly: String {
+        let f = DateFormatter(); f.dateFormat = "LLLL"
+        return f.string(from: viewedMonth)
+    }
+}
+
+// MARK: - Session row
 
 private struct HistorySessionRow: View {
     let session: WorkoutSession
 
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
+
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(formattedDate)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-            HStack(spacing: 12) {
-                Text(formattedDuration)
-                if let note = session.note, !note.isEmpty {
-                    Text("·")
-                    Text(note)
-                        .lineLimit(1)
-                }
+            Text(dateString)
+                .font(.subheadline).fontWeight(.semibold)
+                .foregroundStyle(.primary)
+            if !exerciseList.isEmpty {
+                Text(exerciseList)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text(statLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+        .padding(.horizontal)
+        .contentShape(Rectangle())
     }
 
-    private var formattedDate: String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .full
-        formatter.timeStyle = .none
-        return formatter.string(from: session.startedAt)
+    private var dateString: String {
+        let f = DateFormatter(); f.dateStyle = .full; f.timeStyle = .none
+        return f.string(from: session.startedAt)
     }
 
-    private var formattedDuration: String {
-        guard let end = session.finishedAt else { return "" }
-        let s = Int(end.timeIntervalSince(session.startedAt))
-        let h = s / 3600
-        let m = (s % 3600) / 60
-        if h > 0 { return "\(h)h \(m)m" }
-        return "\(m) min"
+    private var exerciseList: String {
+        ((try? repo.exerciseNames(sessionID: session.id)) ?? []).joined(separator: ", ")
+    }
+
+    private var statLine: String {
+        let count = (try? repo.workingSetCount(sessionID: session.id)) ?? 0
+        let vol = (try? repo.sessionVolume(sessionID: session.id))
+        let volText: String
+        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
+            volText = UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit)
+        } else {
+            volText = "—"
+        }
+        var parts = ["\(count) \(count == 1 ? "set" : "sets")", volText]
+        if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
+        return parts.joined(separator: " · ")
     }
 }
 
-// MARK: - SessionDetailView
+// MARK: - Session detail (Screen 2)
 
 struct SessionDetailView: View {
     let session: WorkoutSession
 
     @Query private var sets: [WorkoutSet]
+    @Query private var notes: [ExerciseNote]
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
-    @State private var isEditingNote = false
-    @State private var noteText = ""
 
     @Environment(\.modelContext) private var modelContext
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     init(session: WorkoutSession) {
         self.session = session
@@ -107,165 +333,229 @@ struct SessionDetailView: View {
             filter: #Predicate<WorkoutSet> { $0.sessionID == sid },
             sort: [SortDescriptor(\.orderIndex)]
         )
+        _notes = Query(filter: #Predicate<ExerciseNote> { $0.sessionID == sid })
     }
 
     var body: some View {
-        List {
-            Section("Summary") {
-                LabeledContent("Date", value: formattedDate)
-                LabeledContent("Duration", value: formattedDuration)
-                LabeledContent("Working Sets", value: "\(sets.filter { $0.setKind == "working" }.count)")
-                noteRow
-            }
-
-            ForEach(groupedByVariation, id: \.variationKey) { group in
-                Section(group.sectionTitle) {
-                    ForEach(group.sets) { set in
-                        HStack {
-                            Text("#\(set.orderIndex)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 28, alignment: .leading)
-
-                            if let load = set.externalLoadKg {
-                                Text(formatWeight(load))
-                                    .fontWeight(.medium)
-                            }
-                            Text("× \(set.reps) reps")
-                                .foregroundStyle(.secondary)
-
-                            Spacer()
-
-                            if set.setKind == "warmup" {
-                                Text("W")
-                                    .font(.caption)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.orange.opacity(0.2))
-                                    .cornerRadius(4)
-                            }
-                        }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                ForEach(variationGroups, id: \.variationKey) { group in
+                    VariationCard(
+                        group: group,
+                        bodyweightKg: session.bodyweightKg,
+                        e1RMKg: (try? repo.bestE1RM(variationKey: group.variationKey, sessionID: session.id)) ?? nil,
+                        volume: (try? repo.variationVolume(variationKey: group.variationKey, sessionID: session.id)),
+                        note: noteForFirstCard(of: group),
+                        displayUnit: displayUnit
+                    )
                 }
             }
+            .padding()
         }
-        .navigationTitle(formattedDate)
+        .navigationTitle(shortDate)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if isEditingNote {
-                    Button("Save") { saveNote() }
-                        .fontWeight(.semibold)
-                } else {
-                    Button("Edit Note") { beginEditingNote() }
-                }
-            }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(exerciseNames.joined(separator: ", "))
+                .font(.caption).fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            Text(longDate)
+                .font(.title2).fontWeight(.bold)
+            totalsStrip
+            Text("Volume = load moved × reps, one convention across all lifts — bodyweight counted for pull-up & dip")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
         }
-        .sheet(isPresented: $isEditingNote) {
-            NavigationStack {
-                Form {
-                    Section("Workout Note") {
-                        TextField("Add a note…", text: $noteText, axis: .vertical)
-                            .lineLimit(4...8)
-                    }
-                }
-                .navigationTitle("Edit Note")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Cancel") { isEditingNote = false }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Save") { saveNote() }
-                            .fontWeight(.semibold)
-                    }
-                }
-            }
-            .presentationDetents([.medium])
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var totalsStrip: some View {
+        let vol = (try? repo.sessionVolume(sessionID: session.id))
+        let volText: String
+        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
+            volText = UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit)
+        } else {
+            volText = "—"
         }
+        let workingCount = sets.filter { $0.setKind == "working" }.count
+        let lifts = Set(sets.map { $0.exerciseID }).count
+        var parts = [volText, "\(workingCount) sets", "\(lifts) \(lifts == 1 ? "lift" : "lifts")"]
+        if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
+        return Text(parts.joined(separator: "  ·  "))
+            .font(.subheadline)
+            .foregroundStyle(.primary)
     }
 
-    private var noteRow: some View {
-        HStack {
-            Text("Notes")
-                .foregroundStyle(.primary)
-            Spacer()
-            if let note = session.note, !note.isEmpty {
-                Text(note)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.trailing)
-            } else {
-                Text("Add a note")
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { beginEditingNote() }
-    }
+    // MARK: Grouping (per variation, first-appearance order)
 
-    private func beginEditingNote() {
-        noteText = session.note ?? ""
-        isEditingNote = true
-    }
-
-    private func saveNote() {
-        session.note = noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : noteText
-        try? modelContext.save()
-        isEditingNote = false
-    }
-
-    // MARK: - Computed
-
-    private struct VariationGroup {
+    struct VariationGroup {
         let variationKey: String
-        let sectionTitle: String
+        let exerciseID: String
         let sets: [WorkoutSet]
     }
 
-    private var groupedByVariation: [VariationGroup] {
-        // Preserve the order variations first appeared (by lowest orderIndex)
+    private var variationGroups: [VariationGroup] {
         var seen = Set<String>()
-        let uniqueKeys = sets
-            .map { $0.variationKey }
-            .filter { seen.insert($0).inserted }
-
-        return uniqueKeys.map { vk in
-            let groupSets = sets.filter { $0.variationKey == vk }
-            let first = groupSets.first
-            let exerciseName = ExerciseCatalog.exercise(id: first?.exerciseID ?? "")?.name ?? (first?.exerciseID ?? vk)
-            let subtitle = variationSubtitle(for: first)
-            let title = subtitle.isEmpty ? exerciseName : "\(exerciseName) — \(subtitle)"
-            return VariationGroup(variationKey: vk, sectionTitle: title, sets: groupSets)
+        let orderedKeys = sets.map { $0.variationKey }.filter { seen.insert($0).inserted }
+        return orderedKeys.map { key in
+            let groupSets = sets.filter { $0.variationKey == key }
+            return VariationGroup(
+                variationKey: key,
+                exerciseID: groupSets.first?.exerciseID ?? "",
+                sets: groupSets
+            )
         }
     }
 
-    private func variationSubtitle(for set: WorkoutSet?) -> String {
-        guard let set else { return "" }
-        var parts: [String] = []
-        if let angle = set.angle { parts.append(angle) }
-        if let variation = set.variation { parts.append(variation) }
-        if let position = set.position { parts.append(position) }
-        if let grip = set.grip { parts.append(grip) }
-        if let equipment = set.equipment { parts.append(equipment) }
-        return parts.joined(separator: " / ")
+    /// The per-exercise note is attached to the FIRST variation card for that exercise
+    /// and omitted from later cards of the same exercise.
+    private func noteForFirstCard(of group: VariationGroup) -> String? {
+        guard let firstKeyForExercise = variationGroups.first(where: { $0.exerciseID == group.exerciseID })?.variationKey,
+              firstKeyForExercise == group.variationKey else {
+            return nil
+        }
+        let text = notes.first { $0.exerciseID == group.exerciseID }?.text
+        return (text?.isEmpty == false) ? text : nil
     }
 
-    private var formattedDate: String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        return formatter.string(from: session.startedAt)
+    private var exerciseNames: [String] {
+        (try? repo.exerciseNames(sessionID: session.id)) ?? []
     }
 
-    private var formattedDuration: String {
-        guard let end = session.finishedAt else { return "—" }
-        let s = Int(end.timeIntervalSince(session.startedAt))
-        let h = s / 3600
-        let m = (s % 3600) / 60
-        if h > 0 { return "\(h)h \(m)m" }
-        return "\(m) min"
+    private var shortDate: String {
+        let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .none
+        return f.string(from: session.startedAt)
     }
 
-    private func formatWeight(_ kg: Double) -> String {
-        UnitConversion.formatWeight(kg, unit: displayUnit)
+    private var longDate: String {
+        let f = DateFormatter(); f.dateStyle = .full; f.timeStyle = .none
+        return f.string(from: session.startedAt)
+    }
+}
+
+// MARK: - Variation card
+
+private struct VariationCard: View {
+    let group: SessionDetailView.VariationGroup
+    let bodyweightKg: Double?
+    let e1RMKg: Double?
+    let volume: (volumeKg: Double, usedRepsOnlyFallback: Bool)?
+    let note: String?
+    let displayUnit: String
+
+    private var isBodyweight: Bool {
+        ExerciseCatalog.exercise(id: group.exerciseID)?.loadType == "bodyweight"
+    }
+
+    private var exerciseName: String {
+        ExerciseCatalog.exercise(id: group.exerciseID)?.name ?? group.exerciseID
+    }
+
+    private var subtitle: String {
+        group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? ""
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Head
+            VStack(alignment: .leading, spacing: 2) {
+                Text(exerciseName)
+                    .font(.headline)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            metricsRow
+
+            Divider()
+
+            // Set list — rendered via SetFormatting (no hand-rolled load rendering)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(group.sets) { set in
+                    HStack(spacing: 10) {
+                        Text("#\(set.orderIndex)")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(width: 30, alignment: .leading)
+                        Text(SetFormatting.notation(for: set, displayUnit: displayUnit))
+                            .font(.body).fontWeight(.medium)
+                        if set.setKind == "warmup" { warmupTag }
+                        Spacer()
+                        if let rir = set.rir { rirTag(rir) }
+                    }
+                }
+            }
+
+            if let note {
+                Divider()
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "note.text")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+    }
+
+    // MARK: metrics
+
+    private var metricsRow: some View {
+        HStack(spacing: 20) {
+            if isBodyweight {
+                metric(label: "BW", value: bodyweightKg.map { UnitConversion.formatWeight($0, unit: displayUnit) } ?? "—")
+                if bodyweightKg != nil, let volume, !(volume.usedRepsOnlyFallback && volume.volumeKg == 0) {
+                    metric(label: "Volume", value: UnitConversion.formatWeight(volume.volumeKg, unit: displayUnit))
+                }
+            } else {
+                if let volume {
+                    metric(label: "Volume", value: UnitConversion.formatWeight(volume.volumeKg, unit: displayUnit))
+                }
+                if let e1RMKg {
+                    metric(label: "e1RM", value: UnitConversion.formatWeight(e1RMKg, unit: displayUnit))
+                }
+            }
+        }
+    }
+
+    private func metric(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label.uppercased())
+                .font(.caption2).fontWeight(.semibold)
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.subheadline).fontWeight(.semibold)
+        }
+    }
+
+    private var warmupTag: some View {
+        Text("W")
+            .font(.caption2).fontWeight(.semibold)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Color.orange.opacity(0.2))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+    }
+
+    /// RIR 0 or 1 → amber (near-max effort); 2+ → neutral; nil → no tag (handled by caller).
+    private func rirTag(_ rir: Int) -> some View {
+        let nearMax = rir <= 1
+        return Text("RIR \(rir)")
+            .font(.caption2).fontWeight(.medium)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background((nearMax ? Color.orange : Color.gray).opacity(0.18))
+            .foregroundStyle(nearMax ? Color.orange : Color.secondary)
+            .clipShape(Capsule())
     }
 }

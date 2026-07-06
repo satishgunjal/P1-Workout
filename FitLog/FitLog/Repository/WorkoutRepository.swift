@@ -347,6 +347,115 @@ struct WorkoutRepository {
         return series.sorted { $0.dayKey < $1.dayKey }
     }
 
+    // MARK: - History: month scoping
+
+    /// Finished sessions whose local `dayKey` falls in the given year/month,
+    /// newest first. Powers the History calendar + eyebrow count for a viewed month.
+    /// dayKey is stored as local "yyyy-MM-dd", so a string prefix is timezone-safe.
+    func finishedSessions(year: Int, month: Int) throws -> [WorkoutSession] {
+        let prefix = String(format: "%04d-%02d", year, month)
+        let sessions = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        )
+        return sessions
+            .filter { $0.dayKey.hasPrefix(prefix) }
+            .sorted { $0.startedAt > $1.startedAt }
+    }
+
+    /// Day-of-month numbers with at least one finished session in the given month
+    /// (for the calendar's "trained" dots).
+    func trainedDays(year: Int, month: Int) throws -> Set<Int> {
+        Set(try finishedSessions(year: year, month: month).compactMap { Int($0.dayKey.suffix(2)) })
+    }
+
+    // MARK: - History: per-session derivations
+
+    /// Count of working sets in a session (warmups excluded). Centralized so views
+    /// don't re-derive it inline.
+    func workingSetCount(sessionID: UUID) throws -> Int {
+        let sid = sessionID
+        return try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.sessionID == sid && $0.setKind == "working" }
+            )
+        ).count
+    }
+
+    /// Whole-minute duration of a finished session (finishedAt − startedAt); nil while
+    /// unfinished. Centralized so views don't re-derive it inline.
+    func durationMinutes(for session: WorkoutSession) -> Int? {
+        guard let end = session.finishedAt else { return nil }
+        return Int(end.timeIntervalSince(session.startedAt)) / 60
+    }
+
+    /// Distinct exercise display names in a session, ordered by first appearance
+    /// (lowest orderIndex). Drives the derived exercise list ("Bench Press, Dip").
+    func exerciseNames(sessionID: UUID) throws -> [String] {
+        let sid = sessionID
+        let sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.sessionID == sid },
+                sortBy: [SortDescriptor(\.orderIndex)]
+            )
+        )
+        var seen = Set<String>()
+        var names: [String] = []
+        for set in sets where seen.insert(set.exerciseID).inserted {
+            names.append(ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID)
+        }
+        return names
+    }
+
+    /// Number of distinct exercises trained in a session.
+    func distinctLiftCount(sessionID: UUID) throws -> Int {
+        let sid = sessionID
+        let sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.sessionID == sid })
+        )
+        return Set(sets.map { $0.exerciseID }).count
+    }
+
+    // MARK: - History: per-variation-in-a-session derivations
+
+    /// Best (max) e1RM among a single session's working sets for `variationKey`.
+    /// nil for bodyweight variations (e1RM not applicable) or when none qualify —
+    /// so the session-detail card omits e1RM for pull-up/dip automatically.
+    func bestE1RM(variationKey: String, sessionID: UUID) throws -> Double? {
+        let vk = variationKey
+        let sid = sessionID
+        let sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.variationKey == vk && $0.sessionID == sid && $0.setKind == "working" }
+            )
+        )
+        return sets.compactMap { e1RM(for: $0) }.max()
+    }
+
+    /// Working-set volume for one variation within a session: Σ (movedLoad × reps).
+    /// Reads the session's own `bodyweightKg` (historically correct). `usedRepsOnlyFallback`
+    /// is true if any qualifying set could not be weighted (bodyweight lift with no
+    /// session bodyweight) — those sets are excluded rather than counted against 0.
+    func variationVolume(variationKey: String, sessionID: UUID) throws -> (volumeKg: Double, usedRepsOnlyFallback: Bool) {
+        let vk = variationKey
+        let sid = sessionID
+        let bodyweight = sessionBodyweight(sid)
+        let sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.variationKey == vk && $0.sessionID == sid && $0.setKind == "working" }
+            )
+        )
+        var volume = 0.0
+        var fallback = false
+        for set in sets {
+            if let moved = movedLoadKg(for: set, bodyweightKg: bodyweight) {
+                volume += moved * Double(set.reps)
+            } else {
+                fallback = true
+            }
+        }
+        return (volume, fallback)
+    }
+
     // MARK: - Private helpers
 
     /// All finished sessions keyed by id → (dayKey, bodyweightKg).
