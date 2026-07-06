@@ -2,219 +2,592 @@ import SwiftUI
 import SwiftData
 import Charts
 
-struct ProgressChartView: View {
-    @State private var selectedExerciseID: String = "bench_press"
-    @State private var selectedAttributes: [String: String] = [:]
-    @State private var chartData: [(dayKey: String, sets: [WorkoutSet])] = []
+// MARK: - Range control (scopes the whole screen)
 
+enum ProgressRange: String, CaseIterable, Identifiable {
+    case oneMonth = "1M"
+    case threeMonths = "3M"
+    case sixMonths = "6M"
+    case oneYear = "1Y"
+    case all = "All"
+
+    var id: String { rawValue }
+    var label: String { rawValue }
+
+    var eyebrow: String {
+        switch self {
+        case .oneMonth: return "LAST MONTH"
+        case .threeMonths: return "LAST 3 MONTHS"
+        case .sixMonths: return "LAST 6 MONTHS"
+        case .oneYear: return "LAST YEAR"
+        case .all: return "ALL TIME"
+        }
+    }
+
+    /// Window ending now; nil for `.all` (no lower bound).
+    func interval(now: Date = Date()) -> DateInterval? {
+        let cal = Calendar.current
+        let start: Date?
+        switch self {
+        case .oneMonth: start = cal.date(byAdding: .month, value: -1, to: now)
+        case .threeMonths: start = cal.date(byAdding: .month, value: -3, to: now)
+        case .sixMonths: start = cal.date(byAdding: .month, value: -6, to: now)
+        case .oneYear: start = cal.date(byAdding: .year, value: -1, to: now)
+        case .all: return nil
+        }
+        guard let start else { return nil }
+        return DateInterval(start: start, end: now)
+    }
+}
+
+// MARK: - Shared Progress helpers (generic — read exercise.dimensions, not the bridge)
+
+enum ProgressUI {
+    static func isBodyweight(_ ex: ExerciseDefinition) -> Bool { ex.loadType == "bodyweight" }
+
+    /// Metric toggle options per lift. Bodyweight lifts never expose Est. 1RM.
+    static func metricOptions(for ex: ExerciseDefinition) -> [ProgressMetric] {
+        isBodyweight(ex) ? [.addedLoad, .volume] : [.e1RM, .volume]
+    }
+
+    static func metricLabel(_ metric: ProgressMetric) -> String {
+        switch metric {
+        case .e1RM: return "Est. 1RM"
+        case .volume: return "Volume"
+        case .addedLoad: return "Added load"
+        case .topReps: return "Reps"
+        case .topSet: return "Top set"
+        }
+    }
+
+    /// Default variationKey from the catalog's declared dimensions (generic).
+    static func defaultVariationKey(_ ex: ExerciseDefinition) -> String {
+        VariationKeyGenerator.key(exerciseID: ex.id, attributes: defaultAttributes(ex))
+    }
+
+    static func defaultAttributes(_ ex: ExerciseDefinition) -> [String: String] {
+        Dictionary(uniqueKeysWithValues: ex.dimensions.map { ($0.key, $0.defaultValue) })
+    }
+
+    /// "Flat · Barbell" — ordered by catalog dimensions, middle-dot to match the logger.
+    static func variationSubtitle(exercise: ExerciseDefinition, attributes: [String: String]) -> String {
+        exercise.dimensions
+            .map { attributes[$0.key] ?? $0.defaultValue }
+            .joined(separator: " · ")
+    }
+
+    /// Signed delta rendered for a chip: ("+19 lb", up) / ("−195 lb", down); nil when it
+    /// rounds to zero at display precision (no "+0" chip).
+    static func deltaText(_ kg: Double?, unit: String) -> (text: String, up: Bool)? {
+        guard let kg else { return nil }
+        let disp = UnitConversion.toDisplay(abs(kg), unit: unit)
+        if disp == 0 { return nil }
+        let sign = kg > 0 ? "+" : "−"
+        return ("\(sign)\(UnitConversion.formatValue(disp)) \(unit)", kg > 0)
+    }
+}
+
+// MARK: - Screen 1: Progress overview
+
+struct ProgressChartView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
+    @State private var range: ProgressRange = .threeMonths
+
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+    private var interval: DateInterval? { range.interval() }
+
+    private var lifts: [ExerciseDefinition] {
+        ExerciseCatalog.all.sorted { $0.sortOrder < $1.sortOrder }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    // Exercise picker
-                    Picker("Exercise", selection: $selectedExerciseID) {
-                        ForEach(ExerciseCatalog.all.sorted { $0.sortOrder < $1.sortOrder }) { ex in
-                            Text(ex.name).tag(ex.id)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                    .onChange(of: selectedExerciseID) { resetAttributes() }
-
-                    // Variation pickers (only for multi-option attributes)
-                    if let exercise = currentExercise {
-                        ForEach(exercise.attributes.sorted { $0.key < $1.key }, id: \.key) { key, def in
-                            if def.options.count > 1 {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(def.label)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Picker(def.label, selection: attributeBinding(for: key, default: def.defaultValue)) {
-                                        ForEach(def.options, id: \.self) { Text($0).tag($0) }
-                                    }
-                                    .pickerStyle(.segmented)
-                                }
-                                .padding(.horizontal)
-                            }
-                        }
-                    }
-
-                    // Chart or empty state
-                    if chartData.isEmpty {
-                        emptyState
-                    } else {
-                        chartSection
-                    }
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    rangeControl
+                    summaryStrip
+                    liftsList
                 }
-                .padding(.top)
+                .padding(.vertical)
             }
             .navigationTitle("Progress")
-            .task(id: currentVariationKey) {
-                await loadChartData()
-            }
-            .onAppear { resetAttributes() }
         }
     }
 
-    // MARK: - Sub-views
+    // MARK: header + range
 
-    private var chartSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(currentExercise?.name ?? "")
+    private var header: some View {
+        Text(range.eyebrow)
+            .font(.caption).fontWeight(.semibold)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal)
+    }
+
+    private var rangeControl: some View {
+        Picker("Range", selection: $range) {
+            ForEach(ProgressRange.allCases) { r in Text(r.label).tag(r) }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
+    }
+
+    // MARK: summary strip (range-scoped)
+
+    private var summaryStrip: some View {
+        let vol = (try? repo.totalVolume(range: interval))
+        let volText: String
+        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
+            volText = UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit)
+        } else {
+            volText = "—"
+        }
+        let workouts = (try? repo.finishedSessionCount(range: interval)) ?? 0
+        let prs = (try? repo.newPRCount(range: interval)) ?? 0
+
+        return HStack(spacing: 12) {
+            summaryCell(value: volText, label: "Volume")
+            summaryCell(value: "\(workouts)", label: workouts == 1 ? "Workout" : "Workouts")
+            summaryCell(value: "\(prs)", label: prs == 1 ? "New PR" : "New PRs")
+        }
+        .padding(.horizontal)
+    }
+
+    private func summaryCell(value: String, label: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.headline)
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+    }
+
+    // MARK: lifts list (fixed catalog order)
+
+    private var liftsList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Lifts")
                 .font(.headline)
                 .padding(.horizontal)
 
-            Chart {
-                // Individual set dots
-                ForEach(chartData, id: \.dayKey) { group in
-                    ForEach(group.sets) { set in
-                        if let load = set.externalLoadKg {
-                            let displayLoad = UnitConversion.toDisplay(load, unit: displayUnit)
-                            PointMark(
-                                x: .value("Date", group.dayKey),
-                                y: .value("Weight", displayLoad)
-                            )
-                            .foregroundStyle(set.setKind == "working" ? Color.blue.opacity(0.7) : Color.orange.opacity(0.7))
-                            .symbolSize(60)
+            ForEach(lifts) { lift in
+                NavigationLink {
+                    ProgressDeepView(exerciseID: lift.id, initialRange: range)
+                } label: {
+                    LiftOverviewRow(lift: lift, range: range)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+// MARK: - Overview row
+
+private struct LiftOverviewRow: View {
+    let lift: ExerciseDefinition
+    let range: ProgressRange
+
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
+
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+    private var interval: DateInterval? { range.interval() }
+    private var variationKey: String { ProgressUI.defaultVariationKey(lift) }
+    private var primaryMetric: ProgressMetric { ProgressUI.metricOptions(for: lift)[0] }
+    private var subtitle: String {
+        ProgressUI.variationSubtitle(exercise: lift, attributes: ProgressUI.defaultAttributes(lift))
+    }
+
+    private var series: [Double] {
+        ((try? repo.progressSeries(variationKey: variationKey, metric: primaryMetric, range: interval)) ?? [])
+            .map { UnitConversion.toDisplay($0.value, unit: displayUnit) }
+    }
+
+    private var delta: Double? {
+        try? repo.windowDelta(variationKey: variationKey, metric: primaryMetric, range: interval)
+    }
+
+    /// Loaded: current Est. 1RM formatted. Bodyweight: heaviest added-load set as "+45 × 6".
+    private var headline: (label: String, value: String)? {
+        if ProgressUI.isBodyweight(lift) {
+            guard let set = try? repo.topAddedLoadSet(variationKey: variationKey, range: interval) else { return nil }
+            return ("TOP ADDED", SetFormatting.notation(for: set, displayUnit: displayUnit))
+        } else {
+            guard let v = (try? repo.currentValue(variationKey: variationKey, metric: .e1RM, range: interval)) ?? nil else { return nil }
+            return ("EST. 1RM", UnitConversion.formatWeight(v, unit: displayUnit))
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(lift.name).font(.headline)
+                if !subtitle.isEmpty {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                }
+                if let headline {
+                    HStack(spacing: 4) {
+                        Text(headline.label).font(.caption2).foregroundStyle(.tertiary)
+                        Text(headline.value).font(.subheadline).fontWeight(.semibold)
+                    }
+                } else {
+                    Text("No data in range").font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 6) {
+                Sparkline(values: series)
+                if let d = ProgressUI.deltaText(delta, unit: displayUnit) {
+                    DeltaChip(text: d.text, up: d.up)
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+        .padding(.horizontal)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Sparkline + delta chip
+
+private struct Sparkline: View {
+    let values: [Double]
+    var body: some View {
+        Group {
+            if values.count >= 2 {
+                Chart(Array(values.enumerated()), id: \.offset) { index, value in
+                    LineMark(x: .value("i", index), y: .value("v", value))
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(Color.accentColor)
+                }
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
+                .chartYScale(domain: .automatic(includesZero: false))
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: 84, height: 34)
+    }
+}
+
+private struct DeltaChip: View {
+    let text: String
+    let up: Bool
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: up ? "arrow.up.right" : "arrow.down.right")
+                .font(.caption2)
+            Text(text).font(.caption2).fontWeight(.semibold)
+        }
+        .foregroundStyle(up ? Color.green : Color.red)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background((up ? Color.green : Color.red).opacity(0.15))
+        .clipShape(Capsule())
+    }
+}
+
+// MARK: - Screen 2: Deep view
+
+struct ProgressDeepView: View {
+    let exerciseID: String
+
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
+
+    @State private var selectedAttributes: [String: String] = [:]
+    @State private var metric: ProgressMetric = .e1RM
+    @State private var range: ProgressRange
+
+    init(exerciseID: String, initialRange: ProgressRange) {
+        self.exerciseID = exerciseID
+        _range = State(initialValue: initialRange)
+    }
+
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+    private var interval: DateInterval? { range.interval() }
+    private var exercise: ExerciseDefinition? { ExerciseCatalog.exercise(id: exerciseID) }
+    private var isBodyweight: Bool { exercise.map(ProgressUI.isBodyweight) ?? false }
+
+    private var variationKey: String {
+        VariationKeyGenerator.key(exerciseID: exerciseID, attributes: selectedAttributes)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                variationControl
+                readout
+                rangeControl
+                chartSection
+                prSection
+                historySection
+            }
+            .padding(.vertical)
+        }
+        .navigationTitle(exercise?.name ?? "Progress")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if selectedAttributes.isEmpty, let exercise {
+                selectedAttributes = ProgressUI.defaultAttributes(exercise)
+            }
+            // Ensure metric is valid for this lift (never e1RM for bodyweight).
+            if let exercise, !ProgressUI.metricOptions(for: exercise).contains(metric) {
+                metric = ProgressUI.metricOptions(for: exercise)[0]
+            }
+        }
+    }
+
+    // MARK: variation control (generic, from dimensions)
+
+    @ViewBuilder
+    private var variationControl: some View {
+        if let exercise {
+            VStack(alignment: .leading, spacing: 10) {
+                if !exercise.dimensions.isEmpty {
+                    Text(ProgressUI.variationSubtitle(exercise: exercise, attributes: selectedAttributes))
+                        .font(.subheadline).fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(exercise.dimensions) { dim in
+                    if dim.options.count > 1 {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(dim.label).font(.caption).foregroundStyle(.secondary)
+                            Picker(dim.label, selection: attributeBinding(dim.key, default: dim.defaultValue)) {
+                                ForEach(dim.options, id: \.self) { Text($0).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
                         }
                     }
                 }
-                // Trend line: max weight per session
-                ForEach(maxPerSession, id: \.dayKey) { point in
-                    LineMark(
-                        x: .value("Date", point.dayKey),
-                        y: .value("Top Weight", point.maxLoad)
-                    )
-                    .foregroundStyle(Color.blue)
-                    .lineStyle(StrokeStyle(lineWidth: 2))
-                    .interpolationMethod(.catmullRom)
-
-                    PointMark(
-                        x: .value("Date", point.dayKey),
-                        y: .value("Top Weight", point.maxLoad)
-                    )
-                    .foregroundStyle(Color.blue)
-                    .symbolSize(100)
-                }
             }
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartYAxisLabel(displayUnit)
-            .chartXAxis {
-                AxisMarks { _ in
-                    AxisValueLabel()
-                        .font(.caption2)
-                }
-            }
-            .frame(height: 260)
             .padding(.horizontal)
-
-            // Top sets per session
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Session History")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                    .padding(.horizontal)
-
-                ForEach(chartData.reversed(), id: \.dayKey) { group in
-                    sessionHistoryRow(dayKey: group.dayKey, sets: group.sets)
-                }
-            }
-            .padding(.bottom)
         }
     }
 
-    private func sessionHistoryRow(dayKey: String, sets: [WorkoutSet]) -> some View {
-        HStack(alignment: .top) {
-            Text(formattedDayKey(dayKey))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 90, alignment: .leading)
-
-            Text(compactSets(sets))
-                .font(.subheadline)
-
-            Spacer()
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 3)
-    }
-
-    private func formattedDayKey(_ dayKey: String) -> String {
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let date = parser.date(from: dayKey) else { return dayKey }
-        let display = DateFormatter()
-        display.dateStyle = .medium
-        display.timeStyle = .none
-        return display.string(from: date)
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "chart.line.uptrend.xyaxis")
-                .font(.system(size: 56))
-                .foregroundStyle(.secondary)
-            Text("No Data Yet")
-                .font(.title3)
-                .fontWeight(.semibold)
-            Text("Log some sets to see your progress here.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.vertical, 60)
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: - Computed
-
-    private struct MaxPoint { let dayKey: String; let maxLoad: Double }
-
-    private var maxPerSession: [MaxPoint] {
-        chartData.compactMap { group in
-            guard let maxKg = group.sets.compactMap({ $0.externalLoadKg }).max() else { return nil }
-            return MaxPoint(dayKey: group.dayKey, maxLoad: UnitConversion.toDisplay(maxKg, unit: displayUnit))
-        }
-    }
-
-    private var currentExercise: ExerciseDefinition? {
-        ExerciseCatalog.exercise(id: selectedExerciseID)
-    }
-
-    private var currentVariationKey: String {
-        VariationKeyGenerator.key(exerciseID: selectedExerciseID, attributes: selectedAttributes)
-    }
-
-    private func attributeBinding(for key: String, default defaultValue: String) -> Binding<String> {
+    private func attributeBinding(_ key: String, default def: String) -> Binding<String> {
         Binding(
-            get: { selectedAttributes[key] ?? defaultValue },
+            get: { selectedAttributes[key] ?? def },
             set: { selectedAttributes[key] = $0 }
         )
     }
 
-    private func compactSets(_ sets: [WorkoutSet]) -> String {
-        sets.compactMap { set -> String? in
-            guard let load = set.externalLoadKg else { return nil }
-            let display = UnitConversion.toDisplay(load, unit: displayUnit)
-            let weight = display == display.rounded() ? "\(Int(display))" : "\(display)"
-            return "\(weight)×\(set.reps)"
+    // MARK: big readout + delta
+
+    private var readout: some View {
+        let current = (try? repo.currentValue(variationKey: variationKey, metric: metric, range: interval)) ?? nil
+        let delta = (try? repo.windowDelta(variationKey: variationKey, metric: metric, range: interval)) ?? nil
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(ProgressUI.metricLabel(metric).uppercased())
+                .font(.caption).fontWeight(.semibold).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(current.map { UnitConversion.formatWeight($0, unit: displayUnit) } ?? "—")
+                    .font(.largeTitle).fontWeight(.bold)
+                if let d = ProgressUI.deltaText(delta, unit: displayUnit) {
+                    DeltaChip(text: d.text, up: d.up)
+                }
+            }
         }
-        .joined(separator: ", ")
+        .padding(.horizontal)
     }
 
-    // MARK: - Actions
-
-    private func resetAttributes() {
-        guard let exercise = currentExercise else { return }
-        selectedAttributes = exercise.attributes.mapValues { $0.defaultValue }
+    private var rangeControl: some View {
+        Picker("Range", selection: $range) {
+            ForEach(ProgressRange.allCases) { r in Text(r.label).tag(r) }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal)
     }
 
-    private func loadChartData() async {
-        let repo = WorkoutRepository(context: modelContext)
-        chartData = (try? repo.progressSets(variationKey: currentVariationKey)) ?? []
+    // MARK: chart (from progressSeries)
+
+    private struct PlotPoint: Identifiable { let id = UUID(); let date: Date; let value: Double }
+
+    private var plotPoints: [PlotPoint] {
+        let series = (try? repo.progressSeries(variationKey: variationKey, metric: metric, range: interval)) ?? []
+        return series.compactMap { point in
+            guard let date = Self.parseDayKey(point.dayKey) else { return nil }
+            return PlotPoint(date: date, value: UnitConversion.toDisplay(point.value, unit: displayUnit))
+        }
+    }
+
+    @ViewBuilder
+    private var chartSection: some View {
+        let points = plotPoints
+        VStack(alignment: .leading, spacing: 8) {
+            // Metric toggle (2 options; never Est. 1RM for bodyweight)
+            if let exercise {
+                Picker("Metric", selection: $metric) {
+                    ForEach(ProgressUI.metricOptions(for: exercise), id: \.self) { m in
+                        Text(ProgressUI.metricLabel(m)).tag(m)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+            }
+
+            if points.count >= 2 {
+                Chart(points) { p in
+                    LineMark(x: .value("Date", p.date), y: .value(ProgressUI.metricLabel(metric), p.value))
+                        .foregroundStyle(Color.accentColor)
+                        .interpolationMethod(.catmullRom)
+                    PointMark(x: .value("Date", p.date), y: .value(ProgressUI.metricLabel(metric), p.value))
+                        .foregroundStyle(Color.accentColor)
+                        .symbolSize(60)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .chartYAxisLabel(displayUnit)
+                .frame(height: 240)
+                .padding(.horizontal)
+            } else {
+                Text("Not enough data in this range to chart.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .padding(.horizontal)
+            }
+        }
+    }
+
+    // MARK: personal records (live, all-time)
+
+    @ViewBuilder
+    private var prSection: some View {
+        let prs = (try? repo.personalRecords(variationKey: variationKey)) ?? PRSummary(bestE1RM: nil, heaviest: nil, bestVolume: nil, mostReps: nil)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Personal Records")
+                .font(.headline)
+                .padding(.horizontal)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                ForEach(tiles(from: prs), id: \.label) { tile in
+                    PRTile(label: tile.label, value: tile.value, date: tile.date)
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    private struct TileData { let label: String; let value: String; let date: String? }
+
+    private func tiles(from prs: PRSummary) -> [TileData] {
+        func dateStr(_ r: PRRecord?) -> String? { r.map { formatDayKey($0.dayKey) } }
+        if isBodyweight {
+            // e1RM N/A → replaced by the added-load PR (heaviest signed load, shown as notation).
+            return [
+                TileData(label: "Best Added Load",
+                         value: prs.heaviest.map { SetFormatting.notation(for: $0.set, displayUnit: displayUnit) } ?? "—",
+                         date: dateStr(prs.heaviest)),
+                TileData(label: "Best Volume",
+                         value: prs.bestVolume.map { UnitConversion.formatWeight($0.value, unit: displayUnit) } ?? "—",
+                         date: dateStr(prs.bestVolume)),
+                TileData(label: "Most Reps",
+                         value: prs.mostReps.map { "\(Int($0.value))" } ?? "—",
+                         date: dateStr(prs.mostReps))
+            ]
+        } else {
+            return [
+                TileData(label: "Best Est. 1RM",
+                         value: prs.bestE1RM.map { UnitConversion.formatWeight($0.value, unit: displayUnit) } ?? "—",
+                         date: dateStr(prs.bestE1RM)),
+                TileData(label: "Heaviest",
+                         value: prs.heaviest.map { SetFormatting.notation(for: $0.set, displayUnit: displayUnit) } ?? "—",
+                         date: dateStr(prs.heaviest)),
+                TileData(label: "Best Volume",
+                         value: prs.bestVolume.map { UnitConversion.formatWeight($0.value, unit: displayUnit) } ?? "—",
+                         date: dateStr(prs.bestVolume)),
+                TileData(label: "Most Reps",
+                         value: prs.mostReps.map { "\(Int($0.value))" } ?? "—",
+                         date: dateStr(prs.mostReps))
+            ]
+        }
+    }
+
+    // MARK: per-session history (selected variation, range-scoped)
+
+    @ViewBuilder
+    private var historySection: some View {
+        let groups = historyGroups
+        if !groups.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("History")
+                    .font(.headline)
+                    .padding(.horizontal)
+                ForEach(groups, id: \.dayKey) { group in
+                    HStack(alignment: .top, spacing: 10) {
+                        Text(formatDayKey(group.dayKey))
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(width: 92, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(SetFormatting.recap(group.sets, displayUnit: displayUnit))
+                                .font(.subheadline)
+                            Text(group.metricLine).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 3)
+                }
+            }
+        }
+    }
+
+    private struct HistoryGroup { let dayKey: String; let sets: [WorkoutSet]; let metricLine: String }
+
+    private var historyGroups: [HistoryGroup] {
+        let raw = (try? repo.progressSets(variationKey: variationKey)) ?? []
+        return raw.reversed().compactMap { group -> HistoryGroup? in
+            let inRange = group.sets.filter { interval?.contains($0.loggedAt) ?? true }
+            guard !inRange.isEmpty else { return nil }
+            let line: String
+            if isBodyweight {
+                if let top = inRange.max(by: { ($0.externalLoadKg ?? 0) < ($1.externalLoadKg ?? 0) }) {
+                    line = "top \(SetFormatting.notation(for: top, displayUnit: displayUnit))"
+                } else { line = "" }
+            } else if let bestE = inRange.compactMap({ repo.e1RM(for: $0) }).max() {
+                line = "e1RM \(UnitConversion.formatWeight(bestE, unit: displayUnit))"
+            } else {
+                line = ""
+            }
+            return HistoryGroup(dayKey: group.dayKey, sets: inRange, metricLine: line)
+        }
+    }
+
+    // MARK: date helpers
+
+    private func formatDayKey(_ dayKey: String) -> String {
+        guard let date = Self.parseDayKey(dayKey) else { return dayKey }
+        let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .none
+        return f.string(from: date)
+    }
+
+    static func parseDayKey(_ dayKey: String) -> Date? {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f.date(from: dayKey)
+    }
+}
+
+// MARK: - PR tile
+
+private struct PRTile: View {
+    let label: String
+    let value: String
+    let date: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label.uppercased())
+                .font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
+            Text(value).font(.title3).fontWeight(.bold)
+            Text(date ?? " ").font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
     }
 }

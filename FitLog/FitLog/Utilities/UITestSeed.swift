@@ -6,6 +6,10 @@ import SwiftData
 /// Triggered by launch argument `-uitestSeedBench`. Never compiled into release.
 enum UITestSeed {
     static func seedIfRequested(into container: ModelContainer) {
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedProgress") {
+            seedProgress(into: container)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitestSeedHistory") {
             seedHistory(into: container)
             return
@@ -126,6 +130,84 @@ enum UITestSeed {
 
         try? context.save()
         UserDefaults.standard.set(80.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
+    }
+
+    // MARK: - Progress seed (`-uitestSeedProgress`)
+
+    /// Finished sessions spread across ~10 months so range windows differ (3M vs 1Y
+    /// produce different deltas). Covers: bench Flat (4 points) + Incline (2 points),
+    /// squat (1 point in the last 3M — no-delta edge), OHP (2 points), pull-up
+    /// (bodyweight, 3 points, rising added load), plus single deadlift & dip rows.
+    static func seedProgress(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+        for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+        for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+
+        let lb = { (x: Double) in x / 2.20462 }
+
+        func bench(_ daysAgo: Int, _ variationKey: String, _ attrs: [String: String], _ load: Double, _ reps: Int, rir: Int) {
+            let s = makeSession(context, daysAgo: daysAgo, durationMin: 60, bodyweightKg: 82)
+            addSets(context, session: s, exerciseID: "bench_press", variationKey: variationKey,
+                    attributes: attrs, entries: [(lb(load), reps, rir)], startOrder: 1)
+        }
+        let flat = "bench_press|angle=flat|equipment=barbell"
+        let flatAttrs = ["angle": "Flat", "equipment": "Barbell"]
+        // Flat bench rising e1RM across ~10 months (3M sees last 2; 1Y sees all 4).
+        bench(300, flat, flatAttrs, 135, 5, rir: 2)
+        bench(150, flat, flatAttrs, 145, 5, rir: 2)
+        bench(60,  flat, flatAttrs, 155, 5, rir: 1)
+        bench(10,  flat, flatAttrs, 165, 5, rir: 1)
+        // Incline (for the variation-chip rescope) — both within 3M.
+        let incline = "bench_press|angle=incline|equipment=barbell"
+        let inclineAttrs = ["angle": "Incline", "equipment": "Barbell"]
+        bench(40, incline, inclineAttrs, 105, 8, rir: 2)
+        bench(12, incline, inclineAttrs, 115, 6, rir: 1)
+
+        // Squat — one point in the last 3M (no-delta edge), one older (visible at 1Y).
+        func squat(_ daysAgo: Int, _ load: Double, _ reps: Int, rir: Int) {
+            let s = makeSession(context, daysAgo: daysAgo, durationMin: 70, bodyweightKg: 82)
+            addSets(context, session: s, exerciseID: "squat", variationKey: "squat|bar_position=low_bar",
+                    attributes: ["bar_position": "Low bar"], entries: [(lb(load), reps, rir)], startOrder: 1)
+        }
+        squat(240, 225, 5, rir: 2)
+        squat(20, 245, 5, rir: 1)
+
+        // Deadlift — single session (row with data, no delta).
+        let dl = makeSession(context, daysAgo: 30, durationMin: 55, bodyweightKg: 82)
+        addSets(context, session: dl, exerciseID: "deadlift", variationKey: "deadlift|bar_type=standard",
+                attributes: ["bar_type": "Standard"], entries: [(lb(315), 3, 1)], startOrder: 1)
+
+        // OHP — two points within 3M.
+        func ohp(_ daysAgo: Int, _ load: Double, _ reps: Int, rir: Int) {
+            let s = makeSession(context, daysAgo: daysAgo, durationMin: 45, bodyweightKg: 82)
+            addSets(context, session: s, exerciseID: "overhead_press",
+                    variationKey: "overhead_press|equipment=barbell|position=standing",
+                    attributes: ["position": "Standing", "equipment": "Barbell"],
+                    entries: [(lb(load), reps, rir)], startOrder: 1)
+        }
+        ohp(25, 95, 5, rir: 2)
+        ohp(5, 100, 5, rir: 1)
+
+        // Pull-up (bodyweight) — rising added load across ~3+ months.
+        let pk = "pull_up|grip_direction=neutral|grip_width=standard"
+        let pAttrs = ["grip_width": "Standard", "grip_direction": "Neutral"]
+        func pull(_ daysAgo: Int, _ entries: [(Double, Int, Int)]) {
+            let s = makeSession(context, daysAgo: daysAgo, durationMin: 40, bodyweightKg: 82)
+            addSets(context, session: s, exerciseID: "pull_up", variationKey: pk, attributes: pAttrs,
+                    entries: entries.map { (lb($0.0), $0.1, $0.2) }, startOrder: 1)
+        }
+        pull(100, [(0, 8, 2), (10, 5, 1)])
+        pull(40,  [(0, 8, 2), (20, 5, 1)])
+        pull(10,  [(0, 8, 2), (30, 5, 0), (-5, 8, 2)])
+
+        // Dip (bodyweight) — single session.
+        let dip = makeSession(context, daysAgo: 15, durationMin: 30, bodyweightKg: 82)
+        addSets(context, session: dip, exerciseID: "dip", variationKey: "dip", attributes: [:],
+                entries: [(0, 10, 2), (lb(45), 6, 1)], startOrder: 1)
+
+        try? context.save()
+        UserDefaults.standard.set(82.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
     }
 
     private static func makeSession(

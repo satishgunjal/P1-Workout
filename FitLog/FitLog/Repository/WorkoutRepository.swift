@@ -347,6 +347,115 @@ struct WorkoutRepository {
         return series.sorted { $0.dayKey < $1.dayKey }
     }
 
+    // MARK: - Progress: window delta, range summary, headline
+
+    /// Change in a metric over a window: last-in-window value − first-in-window value
+    /// (chronological), for one `variationKey`. Returns nil when the window has fewer
+    /// than 2 data points — callers show no delta chip. The delta reflects the passed
+    /// `range` (in-window), not all-time, so it changes as the range changes.
+    func windowDelta(
+        variationKey: String,
+        metric: ProgressMetric,
+        range: DateInterval? = nil
+    ) throws -> Double? {
+        let series = try progressSeries(variationKey: variationKey, metric: metric, range: range)
+        guard series.count >= 2, let first = series.first, let last = series.last else { return nil }
+        return last.value - first.value
+    }
+
+    /// The most recent day's value for a metric within the window (the "current"
+    /// headline number). nil when the window has no qualifying data.
+    func currentValue(
+        variationKey: String,
+        metric: ProgressMetric,
+        range: DateInterval? = nil
+    ) throws -> Double? {
+        try progressSeries(variationKey: variationKey, metric: metric, range: range).last?.value
+    }
+
+    /// The heaviest added-load working set for `variationKey` within the window — the
+    /// source of a bodyweight lift's headline (e.g. "+45 × 6"). Ties broken by most
+    /// recent. nil when there are no qualifying sets.
+    func topAddedLoadSet(variationKey: String, range: DateInterval? = nil) throws -> WorkoutSet? {
+        var sets = try finishedWorkingSets(variationKey: variationKey)
+        if let range = range { sets = sets.filter { range.contains($0.loggedAt) } }
+        return sets
+            .filter { $0.externalLoadKg != nil }
+            .max { a, b in
+                let (la, lb) = (a.externalLoadKg ?? 0, b.externalLoadKg ?? 0)
+                return la == lb ? a.loggedAt < b.loggedAt : la < lb
+            }
+    }
+
+    /// Total working-set volume across all variations within the window: Σ movedLoad×reps.
+    /// `usedRepsOnlyFallback` true if any set couldn't be weighted (bodyweight lift with
+    /// no session bodyweight) — excluded, never counted against 0.
+    func totalVolume(range: DateInterval? = nil) throws -> (volumeKg: Double, usedRepsOnlyFallback: Bool) {
+        let map = try finishedSessionsMap()
+        let finishedIDs = Set(map.keys)
+        var sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
+        ).filter { finishedIDs.contains($0.sessionID) }
+        if let range = range { sets = sets.filter { range.contains($0.loggedAt) } }
+
+        var volume = 0.0
+        var fallback = false
+        for set in sets {
+            if let moved = movedLoadKg(for: set, bodyweightKg: map[set.sessionID]?.bodyweightKg) {
+                volume += moved * Double(set.reps)
+            } else {
+                fallback = true
+            }
+        }
+        return (volume, fallback)
+    }
+
+    /// Count of finished sessions whose `startedAt` falls within the window.
+    func finishedSessionCount(range: DateInterval? = nil) throws -> Int {
+        let sessions = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        )
+        guard let range = range else { return sessions.count }
+        return sessions.filter { range.contains($0.startedAt) }.count
+    }
+
+    /// Number of PR events achieved within the window, across all variations. A set is a
+    /// PR when it strictly beats the running best of its category (computed over ALL prior
+    /// history, so records are relative to everything before, not just the window); it is
+    /// counted only when its `loggedAt` falls inside `range`. e1RM is skipped for
+    /// bodyweight lifts. A first-ever set in a category counts (it beats -infinity).
+    func newPRCount(range: DateInterval? = nil) throws -> Int {
+        let map = try finishedSessionsMap()
+        let finishedIDs = Set(map.keys)
+        let finishedSets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
+        ).filter { finishedIDs.contains($0.sessionID) }
+
+        let byVariation = Dictionary(grouping: finishedSets) { $0.variationKey }
+        var count = 0
+        for (_, sets) in byVariation {
+            let ordered = sets.sorted {
+                $0.loggedAt == $1.loggedAt ? $0.orderIndex < $1.orderIndex : $0.loggedAt < $1.loggedAt
+            }
+            var bestE1RM = -Double.infinity
+            var bestHeaviest = -Double.infinity
+            var bestVolume = -Double.infinity
+            var bestReps = Int.min
+            for set in ordered {
+                let inWindow = range?.contains(set.loggedAt) ?? true
+                let bw = map[set.sessionID]?.bodyweightKg
+                if let e = e1RM(for: set), e > bestE1RM { if inWindow { count += 1 }; bestE1RM = e }
+                if let load = set.externalLoadKg, load > bestHeaviest { if inWindow { count += 1 }; bestHeaviest = load }
+                if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
+                    let vol = moved * Double(set.reps)
+                    if vol > bestVolume { if inWindow { count += 1 }; bestVolume = vol }
+                }
+                if set.reps > bestReps { if inWindow { count += 1 }; bestReps = set.reps }
+            }
+        }
+        return count
+    }
+
     // MARK: - History: month scoping
 
     /// Finished sessions whose local `dayKey` falls in the given year/month,

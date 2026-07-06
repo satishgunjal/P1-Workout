@@ -1161,6 +1161,159 @@ final class HistoryDerivationsTests: XCTestCase {
     }
 }
 
+// MARK: - Progress Helpers Tests
+
+final class ProgressHelpersTests: XCTestCase {
+
+    var container: ModelContainer!
+    var context: ModelContext!
+    var repo: WorkoutRepository!
+
+    let flatBarbell = "bench_press|angle=flat|equipment=barbell"
+    let pullUpKey   = "pull_up|grip_direction=neutral|grip_width=standard"
+
+    override func setUpWithError() throws {
+        let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        container = try ModelContainer(for: schema, configurations: [config])
+        context = ModelContext(container)
+        repo = WorkoutRepository(context: context)
+    }
+
+    override func tearDownWithError() throws {
+        container = nil; context = nil; repo = nil
+    }
+
+    @discardableResult
+    private func session(_ dayKey: String, startedAt: Date, bodyweightKg: Double? = nil) -> UUID {
+        let id = UUID()
+        context.insert(WorkoutSession(
+            id: id, startedAt: startedAt, finishedAt: startedAt.addingTimeInterval(3600),
+            dayKey: dayKey, status: "finished", bodyweightKg: bodyweightKg
+        ))
+        return id
+    }
+
+    private func insert(session: UUID, exerciseID: String, variationKey: String,
+                        load: Double?, reps: Int, order: Int, loggedAt: Date) {
+        context.insert(WorkoutSet(
+            sessionID: session, exerciseID: exerciseID, variationKey: variationKey,
+            externalLoadKg: load, reps: reps, orderIndex: order, setKind: "working", loggedAt: loggedAt
+        ))
+    }
+
+    /// Three flat-barbell bench days: Jan 100×5, Mar 110×3, May 120×5.
+    private func seedThreeBenchDays() {
+        let d1 = session("2026-01-05", startedAt: makeDate("2026-01-05 10:00"))
+        insert(session: d1, exerciseID: "bench_press", variationKey: flatBarbell,
+               load: 100, reps: 5, order: 1, loggedAt: makeDate("2026-01-05 10:00"))
+        let d2 = session("2026-03-05", startedAt: makeDate("2026-03-05 10:00"))
+        insert(session: d2, exerciseID: "bench_press", variationKey: flatBarbell,
+               load: 110, reps: 3, order: 1, loggedAt: makeDate("2026-03-05 10:00"))
+        let d3 = session("2026-05-05", startedAt: makeDate("2026-05-05 10:00"))
+        insert(session: d3, exerciseID: "bench_press", variationKey: flatBarbell,
+               load: 120, reps: 5, order: 1, loggedAt: makeDate("2026-05-05 10:00"))
+    }
+
+    // MARK: windowDelta
+
+    func testWindowDelta_allTimeVsWindow_differ() throws {
+        seedThreeBenchDays()
+        try context.save()
+
+        // e1RM: Jan 100×5 → 116.667, Mar 110×3 → 121, May 120×5 → 140
+        let all = try repo.windowDelta(variationKey: flatBarbell, metric: .e1RM)
+        XCTAssertEqual(all!, 140 - 116.6667, accuracy: 0.001, "All-time last − first")
+
+        let window = DateInterval(start: makeDate("2026-02-01 00:00"), end: makeDate("2026-06-01 00:00"))
+        let scoped = try repo.windowDelta(variationKey: flatBarbell, metric: .e1RM, range: window)
+        XCTAssertEqual(scoped!, 140 - 121, accuracy: 0.001, "In-window (Mar→May), NOT all-time")
+    }
+
+    func testWindowDelta_singlePointIsNil() throws {
+        let d = session("2026-05-05", startedAt: makeDate("2026-05-05 10:00"))
+        insert(session: d, exerciseID: "bench_press", variationKey: flatBarbell,
+               load: 100, reps: 5, order: 1, loggedAt: makeDate("2026-05-05 10:00"))
+        try context.save()
+
+        XCTAssertNil(try repo.windowDelta(variationKey: flatBarbell, metric: .e1RM),
+                     "One data point → no delta chip")
+    }
+
+    func testWindowDelta_emptyIsNil() throws {
+        XCTAssertNil(try repo.windowDelta(variationKey: flatBarbell, metric: .volume))
+    }
+
+    // MARK: currentValue
+
+    func testCurrentValue_isMostRecentInWindow() throws {
+        seedThreeBenchDays()
+        try context.save()
+
+        XCTAssertEqual(try repo.currentValue(variationKey: flatBarbell, metric: .e1RM)!, 140, accuracy: 0.001)
+        let janOnly = DateInterval(start: makeDate("2026-01-01 00:00"), end: makeDate("2026-02-01 00:00"))
+        XCTAssertEqual(try repo.currentValue(variationKey: flatBarbell, metric: .e1RM, range: janOnly)!,
+                       116.6667, accuracy: 0.001)
+    }
+
+    // MARK: topAddedLoadSet
+
+    func testTopAddedLoadSet_heaviestAddedInWindow() throws {
+        let d = session("2026-05-05", startedAt: makeDate("2026-05-05 10:00"), bodyweightKg: 80)
+        insert(session: d, exerciseID: "pull_up", variationKey: pullUpKey, load: 0, reps: 8, order: 1, loggedAt: makeDate("2026-05-05 10:00"))
+        insert(session: d, exerciseID: "pull_up", variationKey: pullUpKey, load: 20, reps: 5, order: 2, loggedAt: makeDate("2026-05-05 10:00"))
+        insert(session: d, exerciseID: "pull_up", variationKey: pullUpKey, load: -10, reps: 6, order: 3, loggedAt: makeDate("2026-05-05 10:00"))
+        try context.save()
+
+        let top = try repo.topAddedLoadSet(variationKey: pullUpKey)
+        XCTAssertEqual(top?.externalLoadKg, 20)
+        XCTAssertEqual(top?.reps, 5)
+    }
+
+    // MARK: totalVolume + finishedSessionCount (range)
+
+    func testTotalVolumeAndCount_respectRange() throws {
+        seedThreeBenchDays()
+        try context.save()
+
+        // volumes: Jan 500, Mar 330, May 600 → all-time 1430
+        XCTAssertEqual(try repo.totalVolume().volumeKg, 1430, accuracy: 0.001)
+        XCTAssertEqual(try repo.finishedSessionCount(), 3)
+
+        let window = DateInterval(start: makeDate("2026-04-01 00:00"), end: makeDate("2026-06-01 00:00"))
+        XCTAssertEqual(try repo.totalVolume(range: window).volumeKg, 600, accuracy: 0.001, "Only May")
+        XCTAssertEqual(try repo.finishedSessionCount(range: window), 1)
+    }
+
+    // MARK: newPRCount
+
+    func testNewPRCount_allTimeAndWindowed() throws {
+        seedThreeBenchDays()
+        try context.save()
+
+        // Jan 100×5 (first-ever) → 4; Mar 110×3 → e1RM+heaviest = 2;
+        // May 120×5 → e1RM+heaviest+volume = 3 (reps 5 not > 5). Total 9.
+        XCTAssertEqual(try repo.newPRCount(), 9)
+
+        // Window Feb→Jun counts only Mar (2) + May (3) = 5, running bests still seeded by Jan.
+        let window = DateInterval(start: makeDate("2026-02-01 00:00"), end: makeDate("2026-06-01 00:00"))
+        XCTAssertEqual(try repo.newPRCount(range: window), 5)
+
+        // Window Apr→Jun counts only May = 3.
+        let mayWindow = DateInterval(start: makeDate("2026-04-01 00:00"), end: makeDate("2026-06-01 00:00"))
+        XCTAssertEqual(try repo.newPRCount(range: mayWindow), 3)
+    }
+
+    func testNewPRCount_bodyweightSkipsE1RM() throws {
+        let d = session("2026-05-05", startedAt: makeDate("2026-05-05 10:00"), bodyweightKg: 80)
+        insert(session: d, exerciseID: "pull_up", variationKey: pullUpKey, load: 0, reps: 8, order: 1, loggedAt: makeDate("2026-05-05 10:00"))
+        try context.save()
+
+        // First-ever bodyweight set: heaviest + volume + reps = 3 (e1RM N/A for bodyweight).
+        XCTAssertEqual(try repo.newPRCount(), 3)
+    }
+}
+
 // MARK: - Helpers
 
 private func makeDate(_ string: String) -> Date {
