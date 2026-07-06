@@ -22,24 +22,3 @@ struct ExerciseDefinition: Codable, Identifiable, Equatable {
     let defaultRestSeconds: Int
     let sortOrder: Int
 }
-
-// MARK: - View-layer compatibility bridge (temporary, Phase 2 reconciles views)
-
-/// Mirrors the pre-redesign `AttributeDefinition` shape so existing views compile
-/// unchanged against the new `dimensions` model. Not persisted, not the source of truth.
-struct AttributeDefinition: Codable, Equatable {
-    let label: String
-    let options: [String]
-    let defaultValue: String
-}
-
-extension ExerciseDefinition {
-    /// Legacy dict-keyed view of `dimensions`. Phase-2 views read this; remove once
-    /// the logger/history/progress screens are reconciled to consume `dimensions` directly.
-    // TODO: remove in Phase 2 — temporary schema bridge
-    var attributes: [String: AttributeDefinition] {
-        Dictionary(uniqueKeysWithValues: dimensions.map {
-            ($0.key, AttributeDefinition(label: $0.label, options: $0.options, defaultValue: $0.defaultValue))
-        })
-    }
-}

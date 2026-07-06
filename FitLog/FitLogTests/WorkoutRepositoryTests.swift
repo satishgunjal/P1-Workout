@@ -591,12 +591,6 @@ final class WorkoutSetAttributesTests: XCTestCase {
 
         let fetched = try context.fetch(FetchDescriptor<WorkoutSet>()).first!
         XCTAssertEqual(fetched.attributes, ["angle": "Flat", "equipment": "Barbell"])
-        // Compatibility accessors derive from attributes
-        XCTAssertEqual(fetched.angle, "Flat")
-        XCTAssertEqual(fetched.equipment, "Barbell")
-        XCTAssertNil(fetched.grip)
-        XCTAssertNil(fetched.position)
-        XCTAssertNil(fetched.variation)
     }
 
     func testRirRoundTrip() throws {
