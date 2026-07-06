@@ -77,8 +77,10 @@ enum UITestSeed {
 
         let lb = { (x: Double) in x / 2.20462 }
 
-        // S1 — bench with TWO variations (Flat + Incline) + a bench note. (2 days ago)
+        // S1 — bench with TWO variations (Flat + Incline) + a per-exercise bench note
+        // AND a whole-session finish-time note (distinct things). (2 days ago)
         let s1 = makeSession(context, daysAgo: 2, durationMin: 62, bodyweightKg: 80)
+        s1.note = "Great energy today — slept well, warmup felt smooth."
         addSets(context, session: s1, exerciseID: "bench_press",
                 variationKey: "bench_press|angle=flat|equipment=barbell",
                 attributes: ["angle": "Flat", "equipment": "Barbell"],

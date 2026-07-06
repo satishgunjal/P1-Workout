@@ -371,6 +371,18 @@ struct SessionDetailView: View {
             Text("Volume = load moved × reps, one convention across all lifts — bodyweight counted for pull-up & dip")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+
+            // Whole-session note (written at finish time). Read-only; omitted when empty.
+            if let note = session.note, !note.isEmpty {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "note.text")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
