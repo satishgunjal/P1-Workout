@@ -34,14 +34,15 @@ enum SetFormatting {
     }
 
     /// Variation subtitle built generically from `set.attributes`, ordered by the
-    /// exercise's catalog dimensions — e.g. "Flat / Barbell", "Low bar",
-    /// "Standard / Neutral". Empty for zero-dimension exercises (dip). This is the
+    /// exercise's catalog dimensions — e.g. "Flat · Barbell", "Low bar",
+    /// "Standard · Neutral". Empty for zero-dimension exercises (dip). This is the
     /// generic replacement for the removed `.angle/.equipment/.grip/.position` reads,
-    /// so it renders correctly for squat, deadlift, and pull-up.
+    /// so it renders correctly for squat, deadlift, and pull-up. The " · " separator
+    /// matches the logger's `variationSummary` so the two screens read the same.
     static func variationSubtitle(for set: WorkoutSet) -> String {
         guard let exercise = ExerciseCatalog.exercise(id: set.exerciseID) else { return "" }
         return exercise.dimensions
             .compactMap { set.attributes[$0.key] }
-            .joined(separator: " / ")
+            .joined(separator: " · ")
     }
 }

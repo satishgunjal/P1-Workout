@@ -1136,7 +1136,7 @@ final class HistoryDerivationsTests: XCTestCase {
         let bench = WorkoutSet(sessionID: UUID(), exerciseID: "bench_press", variationKey: flatBarbell,
                                attributes: ["equipment": "Barbell", "angle": "Flat"], // supplied out of order
                                externalLoadKg: 100, reps: 5, orderIndex: 1)
-        XCTAssertEqual(SetFormatting.variationSubtitle(for: bench), "Flat / Barbell")
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: bench), "Flat · Barbell")
     }
 
     func testVariationSubtitle_squatDeadliftPullup_notBlank() {
@@ -1151,7 +1151,7 @@ final class HistoryDerivationsTests: XCTestCase {
         let pullUp = WorkoutSet(sessionID: UUID(), exerciseID: "pull_up", variationKey: pullUpKey,
                                 attributes: ["grip_width": "Standard", "grip_direction": "Neutral"],
                                 externalLoadKg: 0, reps: 8, orderIndex: 1)
-        XCTAssertEqual(SetFormatting.variationSubtitle(for: pullUp), "Standard / Neutral")
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: pullUp), "Standard · Neutral")
     }
 
     func testVariationSubtitle_dipIsEmpty() {
