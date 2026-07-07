@@ -606,7 +606,7 @@ struct ActiveWorkoutView: View {
     private var loadCaption: String? {
         switch loadMode {
         case .bodyweight: return "BW = bodyweight · + added · − assisted"
-        case .dumbbell:   return "Counts both dumbbells"
+        case .dumbbell:   return "Per hand · both arms count toward volume"
         case .barbell:    return plateHintText
         }
     }
@@ -872,6 +872,12 @@ struct ActiveWorkoutView: View {
             targetLoadKg = def.externalLoadKg
             targetReps = def.reps
         } else {
+            // No history for this variation — reset to a fresh state so a variation/equipment
+            // switch never carries the prior variation's weight into a nonsensical field
+            // (e.g. 135 barbell → 135 per-hand dumbbell). Same as landing on it fresh.
+            inputWeightDisplay = 0
+            weightText = "0"
+            inputReps = 5
             targetLoadKg = nil
             targetReps = nil
         }
