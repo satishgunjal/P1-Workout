@@ -548,8 +548,8 @@ struct WorkoutRepository {
         return workingSets.filter { weekSessionIDs.contains($0.sessionID) }.count
     }
 
-    /// Threshold (seconds) after which an active session with no recent interaction is
-    /// "stale". Mirrors `NotificationService.staleInterval` (2h since last logged set).
+    /// Single source of truth for the stale-session threshold.
+    /// `NotificationService` references this directly — change here to change both.
     static let staleActiveSessionThreshold: TimeInterval = 2 * 60 * 60
 
     /// Whether an active session has gone stale — 2h+ since its last interaction.
