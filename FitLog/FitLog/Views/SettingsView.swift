@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
+    @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 

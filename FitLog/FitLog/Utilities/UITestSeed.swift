@@ -14,6 +14,14 @@ enum UITestSeed {
             seedHistory(into: container)
             return
         }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedActiveHome") {
+            seedActiveHome(into: container, stale: false)
+            return
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedStaleHome") {
+            seedActiveHome(into: container, stale: true)
+            return
+        }
         guard ProcessInfo.processInfo.arguments.contains("-uitestSeedBench") else { return }
         let context = ModelContext(container)
 
@@ -222,6 +230,69 @@ enum UITestSeed {
         )
         context.insert(session)
         return session
+    }
+
+    // MARK: - Home active/stale seeds (`-uitestSeedActiveHome` / `-uitestSeedStaleHome`)
+
+    private static func seedActiveHome(into container: ModelContainer, stale: Bool) {
+        let context = ModelContext(container)
+        for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+        for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+        for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+
+        UserDefaults.standard.set(80.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
+
+        // One finished session 2 days ago for streak/dots context.
+        let twoDaysAgo = Calendar.current.date(byAdding: .day, value: -2, to: Date()) ?? Date()
+        let pastSession = WorkoutSession(
+            startedAt: twoDaysAgo.addingTimeInterval(-3600),
+            finishedAt: twoDaysAgo,
+            dayKey: DateFormatter.localDayKey(from: twoDaysAgo),
+            status: "finished",
+            lastInteractionAt: twoDaysAgo,
+            bodyweightKg: 80
+        )
+        context.insert(pastSession)
+        let flatBarbell = "bench_press|angle=flat|equipment=barbell"
+        let attrs = ["angle": "Flat", "equipment": "Barbell"]
+        for (i, entry) in [(60.0, 8), (65.0, 6), (70.0, 5)].enumerated() {
+            context.insert(WorkoutSet(
+                sessionID: pastSession.id, exerciseID: "bench_press",
+                variationKey: flatBarbell, attributes: attrs,
+                externalLoadKg: entry.0, reps: entry.1, rir: nil,
+                orderIndex: i + 1, setKind: "working", loggedAt: twoDaysAgo
+            ))
+        }
+
+        // The active session.
+        let sessionStart: Date
+        let lastInteraction: Date
+        if stale {
+            sessionStart = Date().addingTimeInterval(-3 * 3600)
+            lastInteraction = Date().addingTimeInterval(-2.5 * 3600)
+        } else {
+            sessionStart = Date().addingTimeInterval(-1800)
+            lastInteraction = Date().addingTimeInterval(-60)
+        }
+        let activeSession = WorkoutSession(
+            startedAt: sessionStart,
+            finishedAt: nil,
+            dayKey: DateFormatter.localDayKey(from: Date()),
+            status: "active",
+            lastInteractionAt: lastInteraction,
+            bodyweightKg: 80
+        )
+        context.insert(activeSession)
+        // Two working sets already logged so the banner shows set count.
+        for (i, entry) in [(60.0, 8), (65.0, 6)].enumerated() {
+            context.insert(WorkoutSet(
+                sessionID: activeSession.id, exerciseID: "bench_press",
+                variationKey: flatBarbell, attributes: attrs,
+                externalLoadKg: entry.0, reps: entry.1, rir: nil,
+                orderIndex: i + 1, setKind: "working", loggedAt: sessionStart.addingTimeInterval(Double(i) * 300)
+            ))
+        }
+        try? context.save()
     }
 
     /// entries: (externalLoadKg, reps, rir)

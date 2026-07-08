@@ -77,9 +77,10 @@ struct HistoryView: View {
                         NavigationLink {
                             SessionDetailView(session: session)
                         } label: {
-                            HistorySessionRow(session: session)
+                            SessionRow(session: session)
                         }
                         .buttonStyle(.plain)
+                        .padding(.horizontal)
                     }
                 }
             }
@@ -255,62 +256,6 @@ private struct MonthCalendarView: View {
     private var monthNameOnly: String {
         let f = DateFormatter(); f.dateFormat = "LLLL"
         return f.string(from: viewedMonth)
-    }
-}
-
-// MARK: - Session row
-
-private struct HistorySessionRow: View {
-    let session: WorkoutSession
-
-    @Environment(\.modelContext) private var modelContext
-    @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
-
-    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(dateString)
-                .font(.subheadline).fontWeight(.semibold)
-                .foregroundStyle(.primary)
-            if !exerciseList.isEmpty {
-                Text(exerciseList)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-            }
-            Text(statLine)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
-        .padding(.horizontal)
-        .contentShape(Rectangle())
-    }
-
-    private var dateString: String {
-        let f = DateFormatter(); f.dateStyle = .full; f.timeStyle = .none
-        return f.string(from: session.startedAt)
-    }
-
-    private var exerciseList: String {
-        ((try? repo.exerciseNames(sessionID: session.id)) ?? []).joined(separator: ", ")
-    }
-
-    private var statLine: String {
-        let count = (try? repo.workingSetCount(sessionID: session.id)) ?? 0
-        let vol = (try? repo.sessionVolume(sessionID: session.id))
-        let volText: String
-        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
-            volText = UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit)
-        } else {
-            volText = "—"
-        }
-        var parts = ["\(count) \(count == 1 ? "set" : "sets")", volText]
-        if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
-        return parts.joined(separator: " · ")
     }
 }
 

@@ -1,13 +1,16 @@
-//
-//  ContentView.swift
-//  FitLog
-//
-//  Created by Satish Gunjal on 4/11/26.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
+
+    private var preferredColorScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
+
     var body: some View {
         TabView {
             TodayView()
@@ -17,5 +20,6 @@ struct ContentView: View {
             ProgressChartView()
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
         }
+        .preferredColorScheme(preferredColorScheme)
     }
 }
