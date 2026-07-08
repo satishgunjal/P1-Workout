@@ -19,50 +19,13 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Display") {
-                    Picker("Weight Unit", selection: $displayUnit) {
-                        Text("lbs").tag("lbs")
-                        Text("kg").tag("kg")
-                    }
-                    .pickerStyle(.segmented)
+            ScrollView {
+                VStack(spacing: 20) {
+                    displaySection
+                    profileSection
+                    dataSection
                 }
-
-                Section("Body Weight") {
-                    HStack {
-                        TextField("Optional", text: $bodyweightText)
-                            .keyboardType(.decimalPad)
-                        Text(displayUnit)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section {
-                    HStack {
-                        Text("Bar Weight")
-                        Spacer()
-                        TextField("20.41", text: $barWeightText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
-                        Text(displayUnit)
-                            .foregroundStyle(.secondary)
-                    }
-                } header: {
-                    Text("Plate Math")
-                } footer: {
-                    Text("Used for the per-side plate hint on barbell lifts. You always log the total bar weight.")
-                }
-
-                Section("Data") {
-                    Button("Export Workout Data") {
-                        exportWorkouts()
-                    }
-
-                    Button("Import Workout Data") {
-                        showImportPicker = true
-                    }
-                }
+                .padding()
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -72,15 +35,11 @@ struct SettingsView: View {
                 }
             }
             .sheet(isPresented: $showShareSheet) {
-                if let data = exportData,
-                   let url = writeExportFile(data: data) {
+                if let data = exportData, let url = writeExportFile(data: data) {
                     ShareSheet(url: url)
                 }
             }
-            .fileImporter(
-                isPresented: $showImportPicker,
-                allowedContentTypes: [.json]
-            ) { result in
+            .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
                 handleImport(result: result)
             }
             .alert("Import Failed", isPresented: $showImportError) {
@@ -95,7 +54,143 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Helpers
+    // MARK: - Sections
+
+    private var displaySection: some View {
+        settingsCard(header: "Display") {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Weight Unit")
+                    .font(.subheadline)
+                Picker("Weight Unit", selection: $displayUnit) {
+                    Text("lbs").tag("lbs")
+                    Text("kg").tag("kg")
+                }
+                .pickerStyle(.segmented)
+            }
+            .padding()
+
+            Divider().padding(.leading)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Appearance")
+                    .font(.subheadline)
+                Picker("Appearance", selection: $appearance) {
+                    Text("System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.segmented)
+            }
+            .padding()
+        }
+    }
+
+    private var profileSection: some View {
+        settingsCard(header: "Profile") {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Body Weight")
+                        .font(.subheadline)
+                    Text("Snapshotted into new sessions")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                TextField("Optional", text: $bodyweightText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 72)
+                Text(displayUnit)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+
+            Divider().padding(.leading)
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Bar Weight")
+                        .font(.subheadline)
+                    Text("Per-side plate hints on barbell lifts")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                TextField("20.41", text: $barWeightText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 72)
+                Text(displayUnit)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+        }
+    }
+
+    private var dataSection: some View {
+        settingsCard(header: "Data") {
+            Button(action: exportWorkouts) {
+                HStack {
+                    Image(systemName: "square.and.arrow.up")
+                        .foregroundStyle(.blue)
+                    Text("Export Workout Data")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Divider().padding(.leading)
+
+            Button(action: { showImportPicker = true }) {
+                HStack {
+                    Image(systemName: "square.and.arrow.down")
+                        .foregroundStyle(.blue)
+                    Text("Import Workout Data")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Card layout helper
+
+    private func settingsCard<Content: View>(
+        header: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(header)
+                .font(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+
+            VStack(spacing: 0) {
+                content()
+            }
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(14)
+        }
+    }
+
+    // MARK: - Data helpers (logic unchanged)
 
     private func loadBodyweight() {
         if let kg = UserDefaults.standard.object(forKey: UserDefaultsKeys.defaultBodyweightKg) as? Double, kg > 0 {

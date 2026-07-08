@@ -62,6 +62,7 @@ struct TodayView: View {
                     Button { showSettings = true } label: {
                         Image(systemName: "gearshape.fill")
                     }
+                    .accessibilityLabel("Settings")
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -359,6 +360,7 @@ struct TodayView: View {
                         .clipShape(Circle())
                         .shadow(radius: 4, y: 2)
                 }
+                .accessibilityLabel("Start Workout")
             } else {
                 Button { showActiveWorkout = true } label: {
                     Label("Resume", systemImage: "arrow.right")

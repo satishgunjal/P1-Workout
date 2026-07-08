@@ -1,0 +1,169 @@
+import XCTest
+
+/// Screenshot driver for Settings sheet + dark-mode spot-check across all tabs.
+final class SettingsScreenshotTests: XCTestCase {
+
+    let app = XCUIApplication()
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        // Always start with light so dark-mode shots are deliberate.
+        XCUIDevice.shared.appearance = .light
+    }
+
+    override func tearDownWithError() throws {
+        XCUIDevice.shared.appearance = .light
+    }
+
+    // MARK: - 1. Settings light-mode layout
+
+    @MainActor
+    func testSettingsLayout() throws {
+        app.launchArguments = ["-uitestSeedHistory"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+
+        openSettings()
+
+        // Full settings sheet
+        shot("settings-01-light")
+
+        // Scroll if anything is below the fold
+        app.scrollViews.firstMatch.swipeUp()
+        shot("settings-01b-light-scrolled")
+
+        closeSettings()
+    }
+
+    // MARK: - 2. Appearance picker: switch to Dark, confirm, relaunch
+
+    @MainActor
+    func testDarkModePersistence() throws {
+        app.launchArguments = ["-uitestSeedHistory"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+
+        openSettings()
+        // Tap "Dark" in the Appearance segmented picker
+        tapSegment(label: "Dark")
+        sleep(1)
+        shot("settings-02-dark-selected")
+        closeSettings()
+
+        // Home should now render dark
+        shot("settings-02-home-dark")
+
+        // History tab
+        app.tabBars.buttons["History"].tap()
+        _ = app.staticTexts["History"].waitForExistence(timeout: 3)
+        shot("settings-02-history-dark")
+
+        // Progress tab
+        app.tabBars.buttons["Progress"].tap()
+        _ = app.staticTexts["Progress"].waitForExistence(timeout: 3)
+        shot("settings-02-progress-dark")
+
+        // Back to Today then open a workout to spot-check the logger
+        app.tabBars.buttons["Today"].tap()
+        _ = app.staticTexts["FitLog"].waitForExistence(timeout: 3)
+        openWorkout()
+        shot("settings-02-logger-dark")
+        dismissWorkout()
+
+        // Relaunch without seed to confirm persistence
+        app.terminate()
+        let app2 = XCUIApplication()
+        app2.launch()
+        _ = app2.staticTexts["FitLog"].waitForExistence(timeout: 5)
+        shot("settings-02-home-dark-after-relaunch")
+
+        // Reset to system for subsequent tests
+        openSettingsIn(app2)
+        tapSegmentIn(app2, label: "System")
+        closeSettingsIn(app2)
+    }
+
+    // MARK: - 3. Light mode: Settings sheet with System/Light/Dark labels visible
+
+    @MainActor
+    func testSettingsAllTabs() throws {
+        app.launchArguments = ["-uitestSeedHistory"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+
+        // Home light
+        shot("settings-03-home-light")
+
+        // History light
+        app.tabBars.buttons["History"].tap()
+        _ = app.staticTexts["History"].waitForExistence(timeout: 3)
+        shot("settings-03-history-light")
+
+        // Progress light
+        app.tabBars.buttons["Progress"].tap()
+        _ = app.staticTexts["Progress"].waitForExistence(timeout: 3)
+        shot("settings-03-progress-light")
+
+        // Today: open logger
+        app.tabBars.buttons["Today"].tap()
+        _ = app.staticTexts["FitLog"].waitForExistence(timeout: 3)
+        openWorkout()
+        shot("settings-03-logger-light")
+        dismissWorkout()
+    }
+
+    // MARK: - Helpers
+
+    @MainActor private func openSettings() {
+        openSettingsIn(app)
+    }
+    @MainActor private func openSettingsIn(_ a: XCUIApplication) {
+        let gear = a.buttons["Settings"]
+        if gear.waitForExistence(timeout: 3) { gear.tap() }
+        _ = a.staticTexts["Settings"].waitForExistence(timeout: 4)
+    }
+
+    @MainActor private func closeSettings() {
+        closeSettingsIn(app)
+    }
+    @MainActor private func closeSettingsIn(_ a: XCUIApplication) {
+        let done = a.buttons["Done"]
+        if done.waitForExistence(timeout: 2) { done.tap() }
+        _ = a.staticTexts["FitLog"].waitForExistence(timeout: 3)
+    }
+
+    @MainActor private func tapSegment(label: String) {
+        tapSegmentIn(app, label: label)
+    }
+    @MainActor private func tapSegmentIn(_ a: XCUIApplication, label: String) {
+        let seg = a.segmentedControls.firstMatch
+        if seg.waitForExistence(timeout: 2) {
+            // Try buttons within segmented controls
+            let btn = seg.buttons[label]
+            if btn.exists { btn.tap(); return }
+        }
+        // Fallback: find any button with this label
+        let btn = a.buttons[label]
+        if btn.waitForExistence(timeout: 2) { btn.tap() }
+    }
+
+    @MainActor private func openWorkout() {
+        let fab = app.buttons["Start Workout"]
+        if fab.waitForExistence(timeout: 3) { fab.tap() }
+        // Wait for the logger to appear (exercise picker or set input)
+        _ = app.navigationBars.firstMatch.waitForExistence(timeout: 4)
+    }
+
+    @MainActor private func dismissWorkout() {
+        // Swipe down to dismiss fullScreenCover
+        app.swipeDown()
+        _ = app.staticTexts["FitLog"].waitForExistence(timeout: 3)
+    }
+
+    @MainActor private func shot(_ name: String) {
+        let s = XCTAttachment(screenshot: app.screenshot())
+        s.name = name
+        s.lifetime = .keepAlways
+        add(s)
+    }
+}
