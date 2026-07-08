@@ -1308,6 +1308,234 @@ final class ProgressHelpersTests: XCTestCase {
     }
 }
 
+// MARK: - Home Derivations Tests
+
+final class HomeDerivationsTests: XCTestCase {
+
+    var container: ModelContainer!
+    var context: ModelContext!
+    var repo: WorkoutRepository!
+
+    let flat = "bench_press|angle=flat|equipment=barbell"
+
+    override func setUpWithError() throws {
+        let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        container = try ModelContainer(for: schema, configurations: [config])
+        context = ModelContext(container)
+        repo = WorkoutRepository(context: context)
+    }
+
+    override func tearDownWithError() throws {
+        container = nil; context = nil; repo = nil
+    }
+
+    private func dayKey(_ offset: Int, from now: Date) -> String {
+        DateFormatter.localDayKey(from: Calendar.current.date(byAdding: .day, value: offset, to: now)!)
+    }
+
+    @discardableResult
+    private func finished(dayKey: String, startedAt: Date, status: String = "finished") -> UUID {
+        let id = UUID()
+        context.insert(WorkoutSession(id: id, startedAt: startedAt, dayKey: dayKey, status: status))
+        return id
+    }
+
+    private func addWorking(_ sessionID: UUID, count: Int, warmups: Int = 0) {
+        for i in 0..<count {
+            context.insert(WorkoutSet(sessionID: sessionID, exerciseID: "bench_press", variationKey: flat,
+                                      externalLoadKg: 100, reps: 5, orderIndex: i + 1, setKind: "working"))
+        }
+        for i in 0..<warmups {
+            context.insert(WorkoutSet(sessionID: sessionID, exerciseID: "bench_press", variationKey: flat,
+                                      externalLoadKg: 40, reps: 10, orderIndex: 100 + i, setKind: "warmup"))
+        }
+    }
+
+    // MARK: streak
+
+    func testStreak_todayAnchor_threeConsecutive() throws {
+        let now = makeDate("2026-06-15 12:00")
+        finished(dayKey: dayKey(0, from: now), startedAt: now)
+        finished(dayKey: dayKey(-1, from: now), startedAt: now)
+        finished(dayKey: dayKey(-2, from: now), startedAt: now)
+        try context.save()
+        XCTAssertEqual(try repo.currentStreak(now: now), 3)
+    }
+
+    func testStreak_yesterdayAnchor_todayNotYetTrained() throws {
+        let now = makeDate("2026-06-15 12:00")
+        // No session today; yesterday + day-before → streak anchors on yesterday.
+        finished(dayKey: dayKey(-1, from: now), startedAt: now)
+        finished(dayKey: dayKey(-2, from: now), startedAt: now)
+        try context.save()
+        XCTAssertEqual(try repo.currentStreak(now: now), 2, "Untrained today must not break the streak")
+    }
+
+    func testStreak_broken_gapYesterday() throws {
+        let now = makeDate("2026-06-15 12:00")
+        finished(dayKey: dayKey(0, from: now), startedAt: now)   // today
+        finished(dayKey: dayKey(-2, from: now), startedAt: now)  // gap at -1
+        try context.save()
+        XCTAssertEqual(try repo.currentStreak(now: now), 1, "Gap yesterday stops the run at today")
+    }
+
+    func testStreak_none() throws {
+        let now = makeDate("2026-06-15 12:00")
+        XCTAssertEqual(try repo.currentStreak(now: now), 0)
+        // A session two days ago with nothing today/yesterday → 0.
+        finished(dayKey: dayKey(-2, from: now), startedAt: now)
+        try context.save()
+        XCTAssertEqual(try repo.currentStreak(now: now), 0)
+    }
+
+    func testStreak_ignoresActiveSession() throws {
+        let now = makeDate("2026-06-15 12:00")
+        finished(dayKey: dayKey(0, from: now), startedAt: now, status: "active")
+        try context.save()
+        XCTAssertEqual(try repo.currentStreak(now: now), 0, "Active session doesn't count toward streak")
+    }
+
+    // MARK: trainedDaysThisWeek
+
+    func testTrainedDaysThisWeek_scopesToWeekAndFinished() throws {
+        let now = makeDate("2026-06-17 12:00")   // mid-week (Wed)
+        let today = dayKey(0, from: now)
+        let yesterday = dayKey(-1, from: now)
+        finished(dayKey: today, startedAt: now)
+        finished(dayKey: yesterday, startedAt: Calendar.current.date(byAdding: .day, value: -1, to: now)!)
+        // Last week (10 days ago) — excluded.
+        finished(dayKey: dayKey(-10, from: now), startedAt: Calendar.current.date(byAdding: .day, value: -10, to: now)!)
+        // Active today — excluded (not finished).
+        finished(dayKey: dayKey(-2, from: now), startedAt: Calendar.current.date(byAdding: .day, value: -2, to: now)!, status: "active")
+        try context.save()
+
+        XCTAssertEqual(try repo.trainedDaysThisWeek(now: now), [today, yesterday])
+    }
+
+    // MARK: workingSetsThisWeek
+
+    func testWorkingSetsThisWeek_sumsThisWeekFinishedWorkingSets() throws {
+        let now = makeDate("2026-06-17 12:00")
+        let thisWeek = finished(dayKey: dayKey(0, from: now), startedAt: now)
+        addWorking(thisWeek, count: 2, warmups: 1)   // warmup excluded
+        let lastWeek = finished(dayKey: dayKey(-10, from: now), startedAt: Calendar.current.date(byAdding: .day, value: -10, to: now)!)
+        addWorking(lastWeek, count: 3)               // excluded (last week)
+        let active = finished(dayKey: dayKey(0, from: now), startedAt: now, status: "active")
+        addWorking(active, count: 4)                 // excluded (not finished)
+        try context.save()
+
+        XCTAssertEqual(try repo.workingSetsThisWeek(now: now), 2)
+    }
+
+    // MARK: stale helper
+
+    func testIsSessionStale_usesLastInteraction() throws {
+        let now = makeDate("2026-06-17 12:00")
+        let s = WorkoutSession(dayKey: "2026-06-17", status: "active")
+
+        s.lastInteractionAt = now.addingTimeInterval(-3600)   // 1h ago
+        XCTAssertFalse(repo.isSessionStale(s, now: now))
+
+        s.lastInteractionAt = now.addingTimeInterval(-7200)   // exactly 2h ago
+        XCTAssertTrue(repo.isSessionStale(s, now: now), ">= 2h is stale")
+
+        s.lastInteractionAt = now.addingTimeInterval(-9000)   // 2.5h ago
+        XCTAssertTrue(repo.isSessionStale(s, now: now))
+    }
+}
+
+// MARK: - Backup Round-Trip Tests
+
+final class BackupServiceTests: XCTestCase {
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        return ModelContext(container)
+    }
+
+    func testRoundTrip_preservesExerciseNotes() throws {
+        // Source context with a session, a set, and an ExerciseNote.
+        let src = try makeContext()
+        let sessionID = UUID()
+        src.insert(WorkoutSession(id: sessionID, dayKey: "2026-06-01", status: "finished", bodyweightKg: 80))
+        src.insert(WorkoutSet(sessionID: sessionID, exerciseID: "bench_press",
+                              variationKey: "bench_press|angle=flat|equipment=barbell",
+                              attributes: ["angle": "Flat", "equipment": "Barbell"],
+                              externalLoadKg: 100, reps: 5, orderIndex: 1))
+        let noteID = UUID()
+        src.insert(ExerciseNote(id: noteID, sessionID: sessionID, exerciseID: "bench_press",
+                                text: "Paused reps felt strong", createdAt: makeDate("2026-06-01 11:00")))
+        try src.save()
+
+        let data = try BackupService(context: src).export()
+
+        // Import into a fresh context.
+        let dst = try makeContext()
+        try BackupService(context: dst).importData(from: data)
+
+        let notes = try dst.fetch(FetchDescriptor<ExerciseNote>())
+        XCTAssertEqual(notes.count, 1, "ExerciseNote preserved across export→import")
+        XCTAssertEqual(notes.first?.id, noteID)
+        XCTAssertEqual(notes.first?.text, "Paused reps felt strong")
+        XCTAssertEqual(notes.first?.exerciseID, "bench_press")
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1)
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSet>()).count, 1)
+    }
+
+    func testRoundTrip_skipsDuplicateNotes() throws {
+        let src = try makeContext()
+        let sessionID = UUID()
+        src.insert(WorkoutSession(id: sessionID, dayKey: "2026-06-01", status: "finished"))
+        let noteID = UUID()
+        src.insert(ExerciseNote(id: noteID, sessionID: sessionID, exerciseID: "squat", text: "beltless", createdAt: Date()))
+        try src.save()
+        let data = try BackupService(context: src).export()
+
+        // Import twice into the same context — second import must not duplicate.
+        let dst = try makeContext()
+        try BackupService(context: dst).importData(from: data)
+        try BackupService(context: dst).importData(from: data)
+
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<ExerciseNote>()).count, 1, "Duplicate note IDs skipped")
+    }
+
+    func testImport_oldPayloadWithoutNotesArray() throws {
+        // Encode a schema-2.0 style payload with NO notes key.
+        struct OldPayload: Codable {
+            let schemaVersion: String
+            let exportedAt: Date
+            let sessions: [SessionBackup]
+            let sets: [SetBackup]
+        }
+        let sessionID = UUID()
+        let old = OldPayload(
+            schemaVersion: "2.0",
+            exportedAt: Date(),
+            sessions: [SessionBackup(id: sessionID, startedAt: makeDate("2026-05-01 10:00"),
+                                     finishedAt: makeDate("2026-05-01 11:00"), dayKey: "2026-05-01",
+                                     status: "finished", lastInteractionAt: makeDate("2026-05-01 11:00"),
+                                     note: nil, bodyweightKg: 75)],
+            sets: [SetBackup(id: UUID(), sessionID: sessionID, exerciseID: "squat",
+                             variationKey: "squat|bar_position=low_bar", attributes: ["bar_position": "Low bar"],
+                             externalLoadKg: 140, reps: 3, rir: 1, orderIndex: 1, setKind: "working",
+                             loggedAt: makeDate("2026-05-01 10:30"))]
+        )
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let data = try encoder.encode(old)
+
+        // Must import cleanly (missing notes array treated as empty).
+        let dst = try makeContext()
+        XCTAssertNoThrow(try BackupService(context: dst).importData(from: data))
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1)
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSet>()).count, 1)
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<ExerciseNote>()).count, 0, "No notes in an old backup")
+    }
+}
+
 // MARK: - Helpers
 
 private func makeDate(_ string: String) -> Date {

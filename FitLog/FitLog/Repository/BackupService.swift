@@ -28,11 +28,21 @@ struct SetBackup: Codable {
     let loggedAt: Date
 }
 
+struct NoteBackup: Codable {
+    let id: UUID
+    let sessionID: UUID
+    let exerciseID: String
+    let text: String
+    let createdAt: Date
+}
+
 struct BackupPayload: Codable {
     let schemaVersion: String
     let exportedAt: Date
     let sessions: [SessionBackup]
     let sets: [SetBackup]
+    /// Optional so older backups (schema 2.0, no notes key) decode cleanly as nil.
+    let notes: [NoteBackup]?
 }
 
 // MARK: - BackupService
@@ -43,9 +53,10 @@ struct BackupService {
     func export() throws -> Data {
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         let sets = try context.fetch(FetchDescriptor<WorkoutSet>())
+        let notes = try context.fetch(FetchDescriptor<ExerciseNote>())
 
         let payload = BackupPayload(
-            schemaVersion: "2.0",
+            schemaVersion: "2.1",
             exportedAt: Date(),
             sessions: sessions.map {
                 SessionBackup(
@@ -73,6 +84,15 @@ struct BackupService {
                     setKind: $0.setKind,
                     loggedAt: $0.loggedAt
                 )
+            },
+            notes: notes.map {
+                NoteBackup(
+                    id: $0.id,
+                    sessionID: $0.sessionID,
+                    exerciseID: $0.exerciseID,
+                    text: $0.text,
+                    createdAt: $0.createdAt
+                )
             }
         )
 
@@ -93,6 +113,9 @@ struct BackupService {
 
         let existingSets = try context.fetch(FetchDescriptor<WorkoutSet>())
         let existingSetIDs = Set(existingSets.map { $0.id })
+
+        let existingNotes = try context.fetch(FetchDescriptor<ExerciseNote>())
+        let existingNoteIDs = Set(existingNotes.map { $0.id })
 
         for s in payload.sessions where !existingSessionIDs.contains(s.id) {
             context.insert(WorkoutSession(
@@ -120,6 +143,17 @@ struct BackupService {
                 orderIndex: s.orderIndex,
                 setKind: s.setKind,
                 loggedAt: s.loggedAt
+            ))
+        }
+
+        // Older backups (schema 2.0) have no notes key → treat as empty.
+        for n in (payload.notes ?? []) where !existingNoteIDs.contains(n.id) {
+            context.insert(ExerciseNote(
+                id: n.id,
+                sessionID: n.sessionID,
+                exerciseID: n.exerciseID,
+                text: n.text,
+                createdAt: n.createdAt
             ))
         }
 

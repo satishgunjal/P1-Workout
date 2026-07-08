@@ -477,6 +477,87 @@ struct WorkoutRepository {
         Set(try finishedSessions(year: year, month: month).compactMap { Int($0.dayKey.suffix(2)) })
     }
 
+    // MARK: - Home: streak, current week, stale active session
+
+    /// Consecutive-day training streak over FINISHED sessions. Anchors on today if a
+    /// session exists today, otherwise on yesterday (so a not-yet-trained today doesn't
+    /// break a run), then walks back through finished `dayKey`s. `now` is injectable for
+    /// testing. Ported verbatim from TodayView.
+    func currentStreak(now: Date = Date()) throws -> Int {
+        let finished = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        )
+        let dayKeys = Set(finished.map { $0.dayKey })
+        var streak = 0
+        var date = now
+        let todayKey = DateFormatter.localDayKey(from: date)
+
+        if !dayKeys.contains(todayKey) {
+            guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: date) else {
+                return 0
+            }
+            date = yesterday
+        }
+
+        while true {
+            let key = DateFormatter.localDayKey(from: date)
+            if dayKeys.contains(key) {
+                streak += 1
+                guard let prev = Calendar.current.date(byAdding: .day, value: -1, to: date) else { break }
+                date = prev
+            } else {
+                break
+            }
+        }
+        return streak
+    }
+
+    /// dayKeys within the current week (per the calendar's first weekday) that have a
+    /// finished session — drives Home's week dots. Week-scoped mirror of `trainedDays`.
+    func trainedDaysThisWeek(now: Date = Date()) throws -> Set<String> {
+        let cal = Calendar.current
+        guard let weekStart = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)) else {
+            return []
+        }
+        let weekDayKeys = Set((0..<7).compactMap { offset -> String? in
+            cal.date(byAdding: .day, value: offset, to: weekStart).map { DateFormatter.localDayKey(from: $0) }
+        })
+        let finished = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        )
+        return weekDayKeys.intersection(Set(finished.map { $0.dayKey }))
+    }
+
+    /// Total working-set count across this week's FINISHED sessions (warmups excluded).
+    /// Sessions are scoped by `startedAt` in [weekStart, weekStart+7), matching Home's
+    /// week-workout count.
+    func workingSetsThisWeek(now: Date = Date()) throws -> Int {
+        let cal = Calendar.current
+        guard let weekStart = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)),
+              let weekEnd = cal.date(byAdding: .day, value: 7, to: weekStart) else { return 0 }
+        let finished = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        )
+        let weekSessionIDs = Set(
+            finished.filter { $0.startedAt >= weekStart && $0.startedAt < weekEnd }.map { $0.id }
+        )
+        guard !weekSessionIDs.isEmpty else { return 0 }
+        let workingSets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
+        )
+        return workingSets.filter { weekSessionIDs.contains($0.sessionID) }.count
+    }
+
+    /// Threshold (seconds) after which an active session with no recent interaction is
+    /// "stale". Mirrors `NotificationService.staleInterval` (2h since last logged set).
+    static let staleActiveSessionThreshold: TimeInterval = 2 * 60 * 60
+
+    /// Whether an active session has gone stale — 2h+ since its last interaction.
+    /// Uses `lastInteractionAt` (bumped on each logSet), NOT `startedAt`.
+    func isSessionStale(_ session: WorkoutSession, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(session.lastInteractionAt) >= Self.staleActiveSessionThreshold
+    }
+
     // MARK: - History: per-session derivations
 
     /// Count of working sets in a session (warmups excluded). Centralized so views

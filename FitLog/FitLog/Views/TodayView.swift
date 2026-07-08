@@ -142,29 +142,10 @@ struct TodayView: View {
     // MARK: - Computed
 
     private var currentStreak: Int {
-        let dayKeys = Set(finishedSessions.map { $0.dayKey })
-        var streak = 0
-        var date = Date()
-        let todayKey = DateFormatter.localDayKey(from: date)
-
-        if !dayKeys.contains(todayKey) {
-            guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: date) else {
-                return 0
-            }
-            date = yesterday
-        }
-
-        while true {
-            let key = DateFormatter.localDayKey(from: date)
-            if dayKeys.contains(key) {
-                streak += 1
-                guard let prev = Calendar.current.date(byAdding: .day, value: -1, to: date) else { break }
-                date = prev
-            } else {
-                break
-            }
-        }
-        return streak
+        // Depend on the @Query so the streak re-renders as sessions change, but derive
+        // via the repository (single source of truth, unit-tested).
+        _ = finishedSessions
+        return (try? WorkoutRepository(context: modelContext).currentStreak()) ?? 0
     }
 
     private var weekWorkouts: Int {
