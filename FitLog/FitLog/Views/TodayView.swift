@@ -173,13 +173,16 @@ struct TodayView: View {
                 Button("Resume") { showActiveWorkout = true }
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
+                    .accessibilityLabel("Resume Workout")
                 Button("Finish") { finishSession() }
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
+                    .accessibilityLabel("Finish Workout")
                 Button("Discard") { showDiscardAlert = true }
                     .foregroundStyle(.red)
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
+                    .accessibilityLabel("Discard Workout")
             }
         }
         .padding()
@@ -272,6 +275,7 @@ struct TodayView: View {
                 .font(.subheadline)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .accessibilityLabel("Connect Apple Health")
         }
         .padding()
         .background(Color(.secondarySystemBackground))
@@ -372,6 +376,7 @@ struct TodayView: View {
                         .clipShape(Capsule())
                         .shadow(radius: 4, y: 2)
                 }
+                .accessibilityLabel("Resume Workout")
             }
         }
     }

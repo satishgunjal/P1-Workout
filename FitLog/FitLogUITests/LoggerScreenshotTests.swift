@@ -1,6 +1,8 @@
 import XCTest
 
-/// Temporary screenshot driver for Phase-2 logger review. Not a behavioral test.
+/// Screenshot suite for the logger — all six exercises, variation sheets, bodyweight load,
+/// rest timer, and edit-set-with-RIR. Each test is order-independent: the tearDown
+/// launches with -uitestClean to discard any orphaned active session after every run.
 final class LoggerScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
@@ -9,120 +11,16 @@ final class LoggerScreenshotTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    @MainActor
-    func testCaptureStates() throws {
-        app.launch()
-
-        let start = app.buttons["Start Workout"]
-        if start.waitForExistence(timeout: 5) { start.tap() }
-        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
-
-        // Enter a realistic barbell weight; the keyboard toolbar "Done" commits + dismisses.
-        let weight = app.textFields.element(boundBy: 0)
-        weight.doubleTap()             // select existing "0"
-        weight.typeText("135")         // 135 lbs
-        app.buttons["Done"].tap()      // keyboard toolbar Done
-        usleep(300_000)
-
-        // 5a) Change Variation sheet for a TWO-dimension lift (bench)
-        tapChip()
-        shot("logger-05a-sheet-bench-2dim")
-        app.buttons["Done"].tap()      // sheet Done
-        usleep(300_000)
-
-        // 1) Barbell (bench, Flat · Barbell) with plate-math hint
-        shot("logger-01-barbell-platehint")
-
-        // 2) Dumbbell — realistic 60 lb per hand × 8 reps
-        tapChip()
-        if app.buttons["Dumbbell"].waitForExistence(timeout: 2) { app.buttons["Dumbbell"].tap() }
-        app.buttons["Done"].tap()      // sheet Done
-        usleep(300_000)
-        weight.doubleTap(); weight.typeText("60")
-        app.buttons["Done"].tap()      // keyboard toolbar Done
-        usleep(300_000)
-        let repsAdd = app.buttons.matching(identifier: "plus.circle.fill").element(boundBy: 1)   // reps stepper (load is index 0)
-        for _ in 0..<3 { repsAdd.tap() }                       // 5 → 8
-        scrollToTop()
-        shot("logger-02-dumbbell-perhand")
-
-        // 6) Rest timer + RIR after logging the 60 × 8 dumbbell set (volume = 60×8×2 = 960 lb)
-        app.buttons["Log Set"].tap()
-        _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
-        if app.buttons["2"].exists { app.buttons["2"].tap() }   // RIR = 2
-        shot("logger-06-rest-timer-rir")
-        if app.buttons["Skip"].exists { app.buttons["Skip"].tap() }
-
-        // 3) Bodyweight (pull-up): BW → +added → −assisted
-        selectExercise(to: "Pull-up", from: "Bench Press")
-        shot("logger-03a-bodyweight-BW")
-        let add = app.buttons["Add"].firstMatch        // load stepper (first Add)
-        for _ in 0..<6 { add.tap() }
-        shot("logger-03b-bodyweight-added")
-        let remove = app.buttons["Remove"].firstMatch  // load stepper (first Remove)
-        for _ in 0..<12 { remove.tap() }
-        shot("logger-03c-bodyweight-assisted")
-
-        // 4) Dip — no variation chip, recap inline
-        selectExercise(to: "Dip", from: "Pull-up")
-        shot("logger-04-dip-no-chip")
-
-        // 5b) Change Variation sheet for a ONE-dimension lift (deadlift)
-        selectExercise(to: "Deadlift", from: "Dip")
-        tapChip()
-        shot("logger-05b-sheet-deadlift-1dim")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+    override func tearDownWithError() throws {
+        // Discard any active session left by the test so subsequent tests start clean.
+        let clean = XCUIApplication()
+        clean.launchArguments = ["-uitestClean"]
+        clean.launch()
+        clean.terminate()
     }
 
-    /// Bench-only states with real prior history (so the target line and the variation
-    /// recap render with data, not empty placeholders). Seeds a finished bench session
-    /// via the real UI, then captures default / variation sheet / rest+RIR.
-    @MainActor
-    func testBenchStates() throws {
-        app.launch()
-
-        // --- Session 1: seed bench history (135 × 8, 135 × 7) + a note, then Save ---
-        startOrResume()
-        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
-
-        setWeight("135")
-        bumpReps(by: 3)            // 5 → 8
-        app.buttons["Log Set"].tap()
-        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
-
-        bumpReps(by: -1)           // 8 → 7
-        app.buttons["Log Set"].tap()
-        if app.buttons["Skip"].waitForExistence(timeout: 3) { app.buttons["Skip"].tap() }
-
-        // Note (now at the bottom) — scroll to reveal, type, dismiss keyboard.
-        scrollDown()
-        let note = app.textFields.element(boundBy: 1)
-        if note.waitForExistence(timeout: 3) {
-            note.tap()
-            note.typeText("Felt strong — paused reps")
-            if app.buttons["Done"].exists { app.buttons["Done"].tap() }
-        }
-
-        app.buttons["Finish"].tap()
-        if app.buttons["Save Workout"].waitForExistence(timeout: 3) { app.buttons["Save Workout"].tap() }
-
-        // --- Session 2: bench now has history ---
-        startOrResume()
-        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
-        scrollToTop()
-        shot("logger-bench-default")
-
-        tapChip()
-        shot("logger-bench-variation-sheet")
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
-
-        app.buttons["Log Set"].tap()
-        _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
-        if app.buttons["2"].exists { app.buttons["2"].tap() }   // RIR = 2
-        shot("logger-bench-rest-rir")
-    }
-
-    /// Verification capture across all six exercises with seeded bench history.
+    /// All six exercises with seeded bench history: default state, variation sheet,
+    /// bodyweight load range (BW / +added / −assisted), rest timer + RIR, dumbbell per-hand.
     @MainActor
     func testAllExerciseStates() throws {
         app.launchArguments = ["-uitestSeedBench"]
@@ -181,10 +79,14 @@ final class LoggerScreenshotTests: XCTestCase {
         scrollToTop(); shot("logger-dip-default")
     }
 
-    /// Task A: recapture on current HEAD — one clean session, per-exercise volume.
+    /// Edit-sheet-with-RIR states not covered by testAllExerciseStates:
+    /// the edit sheet showing a set that has RIR logged, and one where RIR is nil.
+    /// Also captures per-exercise empty state (0 lbs vol) across all six exercises.
     @MainActor
     func testRecaptureLogger() throws {
-        app.launch()   // no -uitestSeedBench
+        app.launchArguments = ["-uitestClean"]   // guarantee no orphaned active session
+        app.launch()
+
         startOrResume()
         XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: 5))
 
@@ -243,7 +145,7 @@ final class LoggerScreenshotTests: XCTestCase {
         let start = app.buttons["Start Workout"]
         let resume = app.buttons["Resume Workout"]
         if start.waitForExistence(timeout: 5) { start.tap() }
-        else if resume.exists { resume.tap() }
+        else if resume.waitForExistence(timeout: 3) { resume.tap() }
     }
 
     @MainActor private func setWeight(_ value: String) {
@@ -274,7 +176,10 @@ final class LoggerScreenshotTests: XCTestCase {
         scrollToTop()   // the picker row can be scrolled off after keyboard/log interactions
         let row = app.buttons[current].firstMatch
         if row.waitForExistence(timeout: 3) { row.tap() }
-        if app.buttons[target].waitForExistence(timeout: 3) { app.buttons[target].tap() }
+        // Scope to app.sheets so we hit the action-sheet button, not any same-named
+        // exercise chip in the background (which is non-hittable behind the dim overlay).
+        let btn = app.sheets.buttons[target]
+        if btn.waitForExistence(timeout: 5) { btn.tap() }
         _ = app.buttons["Log Set"].waitForExistence(timeout: 3)
     }
 

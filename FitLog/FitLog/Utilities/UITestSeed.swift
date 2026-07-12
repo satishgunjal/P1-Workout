@@ -6,6 +6,18 @@ import SwiftData
 /// Triggered by launch argument `-uitestSeedBench`. Never compiled into release.
 enum UITestSeed {
     static func seedIfRequested(into container: ModelContainer) {
+        if ProcessInfo.processInfo.arguments.contains("-uitestClean") {
+            let context = ModelContext(container)
+            for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+            for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+            for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+            try? context.save()
+            // Reset UserDefaults keys written by seeds/navigation so tests start from the
+            // same defaults regardless of what a prior test seeded or navigated to.
+            UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastSelectedExerciseID)
+            UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.defaultBodyweightKg)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitestSeedProgress") {
             seedProgress(into: container)
             return
