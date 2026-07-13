@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import Combine
 
 struct ActiveWorkoutView: View {
     let session: WorkoutSession
@@ -26,11 +25,8 @@ struct ActiveWorkoutView: View {
     @State private var targetLoadKg: Double? = nil
     @State private var targetReps: Int? = nil
 
-    @State private var now = Date()                   // drives the top-bar session clock
-
     // Rest timer + RIR capture for the just-logged set
-    @State private var restRemaining: Int? = nil
-    @State private var restTotal: Int = 0
+    @State private var restEndsAt: Date? = nil        // nil = no active rest
     @State private var restSet: WorkoutSet? = nil
 
     // Per-exercise note
@@ -51,8 +47,6 @@ struct ActiveWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    private let restTicker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     init(session: WorkoutSession) {
         self.session = session
         let sid = session.id
@@ -69,7 +63,7 @@ struct ActiveWorkoutView: View {
                     exercisePickerRow
                     if hasDimensions { variationChip }
                     targetLineView
-                    if restRemaining != nil { restCard }
+                    if restEndsAt != nil { restCard }
                     inputCard
                     loggedSetsCard
                     sessionLineCard
@@ -84,9 +78,11 @@ struct ActiveWorkoutView: View {
                     Button("Close") { dismiss() }
                 }
                 ToolbarItem(placement: .principal) {
-                    Text(sessionElapsedLabel)
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(.primary)
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(sessionElapsedString(at: context.date))
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(.primary)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Finish") { showFinishSheet = true }
@@ -125,10 +121,6 @@ struct ActiveWorkoutView: View {
             }
             .task(id: currentVariationKey) {
                 await refreshDefaults()
-            }
-            .onReceive(restTicker) { tick in
-                now = tick
-                if let r = restRemaining, r > 0 { restRemaining = r - 1 }
             }
             .onAppear {
                 let id = lastExerciseID.isEmpty ? "bench_press" : lastExerciseID
@@ -375,46 +367,51 @@ struct ActiveWorkoutView: View {
     // MARK: - Rest timer + RIR
 
     private var restCard: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "timer")
-                Text("Rest")
-                    .fontWeight(.semibold)
-                Spacer()
-                Text(timeLabel(restRemaining ?? 0))
-                    .font(.title2.monospacedDigit())
-                    .fontWeight(.bold)
-                    .foregroundStyle((restRemaining ?? 0) == 0 ? .green : .primary)
-            }
+        // TimelineView drives the countdown independently of view re-renders —
+        // the tick is scheduled by SwiftUI's rendering system, not a Combine publisher.
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = restEndsAt.map { max(0, Int($0.timeIntervalSince(context.date))) } ?? 0
+            VStack(spacing: 12) {
+                HStack {
+                    Image(systemName: "timer")
+                    Text("Rest")
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Text(timeLabel(remaining))
+                        .font(.title2.monospacedDigit())
+                        .fontWeight(.bold)
+                        .foregroundStyle(remaining == 0 ? .green : .primary)
+                }
 
-            HStack(spacing: 10) {
-                Button("−15s") { adjustRest(by: -15) }
-                    .buttonStyle(.bordered)
-                Button("+15s") { adjustRest(by: 15) }
-                    .buttonStyle(.bordered)
-                Spacer()
-                Button("Skip") { endRest() }
-                    .buttonStyle(.bordered)
-                    .tint(.secondary)
-            }
+                HStack(spacing: 10) {
+                    Button("−15s") { adjustRest(by: -15) }
+                        .buttonStyle(.bordered)
+                    Button("+15s") { adjustRest(by: 15) }
+                        .buttonStyle(.bordered)
+                    Spacer()
+                    Button("Skip") { endRest() }
+                        .buttonStyle(.bordered)
+                        .tint(.secondary)
+                }
 
-            if let restSet {
-                HStack(spacing: 8) {
-                    Text("RIR")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    ForEach(0..<5) { value in
-                        Button {
-                            setRIR(value)
-                        } label: {
-                            Text(value == 4 ? "4+" : "\(value)")
-                                .font(.subheadline)
-                                .frame(width: 36, height: 32)
-                                .background(restSet.rir == value ? Color.blue : Color(.tertiarySystemBackground))
-                                .foregroundStyle(restSet.rir == value ? .white : .primary)
-                                .cornerRadius(8)
+                if let restSet {
+                    HStack(spacing: 8) {
+                        Text("RIR")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(0..<5) { value in
+                            Button {
+                                setRIR(value)
+                            } label: {
+                                Text(value == 4 ? "4+" : "\(value)")
+                                    .font(.subheadline)
+                                    .frame(width: 36, height: 32)
+                                    .background(restSet.rir == value ? Color.blue : Color(.tertiarySystemBackground))
+                                    .foregroundStyle(restSet.rir == value ? .white : .primary)
+                                    .cornerRadius(8)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -804,8 +801,8 @@ struct ActiveWorkoutView: View {
         String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
-    private var sessionElapsedLabel: String {
-        let total = Int(max(0, now.timeIntervalSince(session.startedAt)))
+    private func sessionElapsedString(at date: Date) -> String {
+        let total = Int(max(0, date.timeIntervalSince(session.startedAt)))
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
         return h > 0
             ? String(format: "%d:%02d:%02d", h, m, s)
@@ -815,7 +812,7 @@ struct ActiveWorkoutView: View {
     private func recapDateLabel(_ date: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
-        let relative = formatter.localizedString(for: date, relativeTo: now).capitalized
+        let relative = formatter.localizedString(for: date, relativeTo: Date()).capitalized
         let absolute = date.formatted(.dateTime.month(.abbreviated).day())
         return "\(relative) · \(absolute)"
     }
@@ -943,17 +940,17 @@ struct ActiveWorkoutView: View {
     private func startRest(for set: WorkoutSet) {
         guard set.setKind == "working" else { return }
         restSet = set
-        restTotal = currentExercise?.defaultRestSeconds ?? 120
-        restRemaining = restTotal
+        let seconds = currentExercise?.defaultRestSeconds ?? 120
+        restEndsAt = Date().addingTimeInterval(Double(seconds))
     }
 
     private func adjustRest(by delta: Int) {
-        guard let r = restRemaining else { return }
-        restRemaining = max(0, r + delta)
+        guard let end = restEndsAt else { return }
+        restEndsAt = end.addingTimeInterval(Double(delta))
     }
 
     private func endRest() {
-        restRemaining = nil
+        restEndsAt = nil
         restSet = nil
     }
 
