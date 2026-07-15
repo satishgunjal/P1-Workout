@@ -115,31 +115,36 @@ struct TodayView: View {
     // MARK: - Active session card (normal)
 
     private func activeSessionCard(session: WorkoutSession) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Workout in Progress")
-                    .font(.headline)
-                Spacer()
-                Text("\(activeSetCount(session: session)) sets")
+        Button { showActiveWorkout = true } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Workout in Progress")
+                        .font(.headline)
+                    Spacer()
+                    Text("\(activeSetCount(session: session)) sets")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                let names = activeExerciseNames(session: session)
+                if !names.isEmpty {
+                    Text(names)
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                Text(formattedElapsed + " elapsed")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            let names = activeExerciseNames(session: session)
-            if !names.isEmpty {
-                Text(names)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-            }
-            Text(formattedElapsed + " elapsed")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.blue.opacity(0.08))
+            .cornerRadius(14)
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.blue.opacity(0.3), lineWidth: 1))
         }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.blue.opacity(0.08))
-        .cornerRadius(14)
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.blue.opacity(0.3), lineWidth: 1))
+        .buttonStyle(.plain)
+        .accessibilityLabel("Resume workout")
+        .accessibilityHint("Opens the active workout")
     }
 
     // MARK: - Stale session card
