@@ -14,7 +14,7 @@ struct FitLogApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema(versionedSchema: FitLogSchemaV2.self)
+        let schema = Schema(versionedSchema: FitLogSchemaV3.self)
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
         func makeContainer() throws -> ModelContainer {

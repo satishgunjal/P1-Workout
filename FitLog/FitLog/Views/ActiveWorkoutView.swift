@@ -25,9 +25,13 @@ struct ActiveWorkoutView: View {
     @State private var targetLoadKg: Double? = nil
     @State private var targetReps: Int? = nil
 
-    // Rest timer + RIR capture for the just-logged set
-    @State private var restEndsAt: Date? = nil        // nil = no active rest
-    @State private var restSet: WorkoutSet? = nil
+    // Rest timer — persisted on the session so Close/Resume preserves it.
+    // currentRestSet is derived: last working set in this session while restEndsAt != nil.
+
+    private var currentRestSet: WorkoutSet? {
+        guard session.restEndsAt != nil else { return nil }
+        return allSessionSets.filter { $0.setKind == "working" }.last
+    }
 
     // Per-exercise note
     @State private var noteText: String = ""
@@ -63,7 +67,7 @@ struct ActiveWorkoutView: View {
                     exercisePickerRow
                     if hasDimensions { variationChip }
                     targetLineView
-                    if restEndsAt != nil { restCard }
+                    if session.restEndsAt != nil { restCard }
                     inputCard
                     loggedSetsCard
                     sessionLineCard
@@ -125,9 +129,9 @@ struct ActiveWorkoutView: View {
             .onAppear {
                 let id = lastExerciseID.isEmpty ? "bench_press" : lastExerciseID
                 if let exercise = ExerciseCatalog.exercise(id: id) {
-                    selectExercise(exercise)
+                    selectExercise(exercise, clearRest: false)
                 } else if let first = ExerciseCatalog.all.min(by: { $0.sortOrder < $1.sortOrder }) {
-                    selectExercise(first)
+                    selectExercise(first, clearRest: false)
                 }
             }
         }
@@ -370,7 +374,7 @@ struct ActiveWorkoutView: View {
         // TimelineView drives the countdown independently of view re-renders —
         // the tick is scheduled by SwiftUI's rendering system, not a Combine publisher.
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = restEndsAt.map { max(0, Int($0.timeIntervalSince(context.date))) } ?? 0
+            let remaining = session.restEndsAt.map { max(0, Int($0.timeIntervalSince(context.date))) } ?? 0
             VStack(spacing: 12) {
                 HStack {
                     Image(systemName: "timer")
@@ -394,7 +398,7 @@ struct ActiveWorkoutView: View {
                         .tint(.secondary)
                 }
 
-                if let restSet {
+                if let set = currentRestSet {
                     HStack(spacing: 8) {
                         Text("RIR")
                             .font(.caption)
@@ -406,8 +410,8 @@ struct ActiveWorkoutView: View {
                                 Text(value == 4 ? "4+" : "\(value)")
                                     .font(.subheadline)
                                     .frame(width: 36, height: 32)
-                                    .background(restSet.rir == value ? Color.blue : Color(.tertiarySystemBackground))
-                                    .foregroundStyle(restSet.rir == value ? .white : .primary)
+                                    .background(set.rir == value ? Color.blue : Color(.tertiarySystemBackground))
+                                    .foregroundStyle(set.rir == value ? .white : .primary)
                                     .cornerRadius(8)
                             }
                             .buttonStyle(.plain)
@@ -833,12 +837,14 @@ struct ActiveWorkoutView: View {
 
     // MARK: - Actions
 
-    private func selectExercise(_ exercise: ExerciseDefinition) {
+    // clearRest: false on initial onAppear load so persisted restEndsAt survives Close/Resume.
+    // true (default) for user-initiated exercise switches, which should dismiss an active rest.
+    private func selectExercise(_ exercise: ExerciseDefinition, clearRest: Bool = true) {
         if isNoteFocused { isNoteFocused = false }
         selectedExerciseID = exercise.id
         lastExerciseID = exercise.id
         selectedAttributes = Dictionary(uniqueKeysWithValues: exercise.dimensions.map { ($0.key, $0.defaultValue) })
-        endRest()
+        if clearRest { endRest() }
         cancelEditing()
         inputWeightDisplay = 0
         weightText = "0"
@@ -930,7 +936,7 @@ struct ActiveWorkoutView: View {
 
     private func deleteSet(_ set: WorkoutSet) {
         if editingSet?.id == set.id { cancelEditing() }
-        if restSet?.id == set.id { endRest() }
+        if currentRestSet?.id == set.id { endRest() }
         modelContext.delete(set)
         try? modelContext.save()
     }
@@ -939,23 +945,24 @@ struct ActiveWorkoutView: View {
 
     private func startRest(for set: WorkoutSet) {
         guard set.setKind == "working" else { return }
-        restSet = set
         let seconds = currentExercise?.defaultRestSeconds ?? 120
-        restEndsAt = Date().addingTimeInterval(Double(seconds))
+        session.restEndsAt = Date().addingTimeInterval(Double(seconds))
+        try? modelContext.save()
     }
 
     private func adjustRest(by delta: Int) {
-        guard let end = restEndsAt else { return }
-        restEndsAt = end.addingTimeInterval(Double(delta))
+        guard let end = session.restEndsAt else { return }
+        session.restEndsAt = end.addingTimeInterval(Double(delta))
+        try? modelContext.save()
     }
 
     private func endRest() {
-        restEndsAt = nil
-        restSet = nil
+        session.restEndsAt = nil
+        try? modelContext.save()
     }
 
     private func setRIR(_ value: Int) {
-        restSet?.rir = value
+        currentRestSet?.rir = value
         try? modelContext.save()
     }
 

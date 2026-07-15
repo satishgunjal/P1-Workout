@@ -11,6 +11,7 @@ final class WorkoutSession {
     var lastInteractionAt: Date
     var note: String?
     var bodyweightKg: Double?
+    var restEndsAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -20,7 +21,8 @@ final class WorkoutSession {
         status: String = "active",
         lastInteractionAt: Date = Date(),
         note: String? = nil,
-        bodyweightKg: Double? = nil
+        bodyweightKg: Double? = nil,
+        restEndsAt: Date? = nil
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -30,5 +32,6 @@ final class WorkoutSession {
         self.lastInteractionAt = lastInteractionAt
         self.note = note
         self.bodyweightKg = bodyweightKg
+        self.restEndsAt = restEndsAt
     }
 }
