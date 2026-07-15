@@ -67,7 +67,7 @@ struct ActiveWorkoutView: View {
                     exercisePickerRow
                     if hasDimensions { variationChip }
                     targetLineView
-                    if session.restEndsAt != nil { restCard }
+                    if session.restEndsAt != nil && editingSet == nil { restCard }
                     inputCard
                     loggedSetsCard
                     sessionLineCard
