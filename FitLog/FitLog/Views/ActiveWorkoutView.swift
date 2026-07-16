@@ -421,31 +421,35 @@ struct ActiveWorkoutView: View {
     @ViewBuilder
     private var logButtons: some View {
         if let editing = editingSet {
+            // Single balanced row: [trash] [Cancel] [Update]
+            // Trash is far-left, icon-only with padded tap target.
+            // Cancel sits between trash and Update so an errant swipe toward
+            // Update lands on harmless Cancel, not Delete.
             HStack(spacing: 12) {
+                Button {
+                    setToDelete = editing
+                    showDeleteConfirm = true
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.body)
+                        .foregroundStyle(.red)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+
                 Button("Cancel") { cancelEditing() }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity)
 
                 Button(action: logSet) {
-                    Text("Update Set #\(editing.orderIndex)")
+                    Text("Update #\(editing.orderIndex)")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .tint(.orange)
+                .tint(.blue)
             }
-
-            Button(role: .destructive) {
-                setToDelete = editing
-                showDeleteConfirm = true
-            } label: {
-                Label("Delete Set #\(editing.orderIndex)", systemImage: "trash")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .tint(.red)
         } else {
             Button(action: logSet) {
                 Text("Log Set")
