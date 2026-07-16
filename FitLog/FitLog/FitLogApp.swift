@@ -25,17 +25,18 @@ struct FitLogApp: App {
         do {
             container = try makeContainer()
         } catch {
-            // Clean reset: if the store is incompatible, delete and start fresh.
-            if let url = modelConfiguration.url as URL?,
-               FileManager.default.fileExists(atPath: url.path) {
-                try? FileManager.default.removeItem(at: url)
-                try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("store-shm"))
-                try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("store-wal"))
+            // Migration or store-load failure.
+            // PRESERVE the existing store by renaming its files aside — never delete user data.
+            // After preserving, open a fresh store so the app can still launch.
+            if let storeURL = modelConfiguration.url as URL?,
+               let ts = FitLogApp.preserveCorruptStore(at: storeURL) {
+                UserDefaults.standard.set(true, forKey: UserDefaultsKeys.storeRecoveryOccurred)
+                print("[FitLog] ⚠️ Store load failed — files renamed to *.corrupt-\(ts). Error: \(error)")
             }
             do {
                 container = try makeContainer()
             } catch {
-                fatalError("Could not create ModelContainer after clean reset: \(error)")
+                fatalError("[FitLog] Could not create fresh store after preservation: \(error)")
             }
         }
 
@@ -44,6 +45,26 @@ struct FitLogApp: App {
         #endif
         return container
     }()
+
+    /// Renames the three SQLite store files (main, -wal, -shm) to timestamped
+    /// `.corrupt-<ts>` names so they are preserved for recovery but no longer
+    /// block a fresh store from opening. Returns the timestamp used, or nil if
+    /// the main store file did not exist (nothing to preserve).
+    @discardableResult
+    static func preserveCorruptStore(
+        at storeURL: URL,
+        timestamp: Int = Int(Date().timeIntervalSince1970)
+    ) -> Int? {
+        guard FileManager.default.fileExists(atPath: storeURL.path) else { return nil }
+        let dir  = storeURL.deletingLastPathComponent()
+        let base = storeURL.lastPathComponent
+        for name in [base, base + "-wal", base + "-shm"] {
+            let src = dir.appendingPathComponent(name)
+            let dst = dir.appendingPathComponent(name + ".corrupt-\(timestamp)")
+            try? FileManager.default.moveItem(at: src, to: dst)
+        }
+        return timestamp
+    }
 
     var body: some Scene {
         WindowGroup {

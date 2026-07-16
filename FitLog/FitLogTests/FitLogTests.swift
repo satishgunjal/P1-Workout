@@ -1,38 +1,91 @@
-//
-//  FitLogTests.swift
-//  FitLogTests
-//
-//  Created by Satish Gunjal on 4/11/26.
-//
-
 import XCTest
 @testable import FitLog
 
-final class FitLogTests: XCTestCase {
+// MARK: - StorePreservationTests
+
+/// Verifies the non-destructive migration-failure path: FitLogApp.preserveCorruptStore
+/// renames the three SQLite files aside and returns the timestamp; it does NOT delete them.
+final class StorePreservationTests: XCTestCase {
+
+    private var tempDir: URL!
 
     override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+        try? FileManager.default.removeItem(at: tempDir)
     }
 
-    func testExample() throws {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // Any test you write for XCTest can be annotated as throws and async.
-        // Mark your test throws to produce an unexpected failure when your test encounters an uncaught error.
-        // Mark your test async to allow awaiting for asynchronous code to complete. Check the results with assertions afterwards.
-        // XCTest Documentation
-        // https://developer.apple.com/documentation/xctest
+    // MARK: - Core preservation
+
+    func testPreserve_renamesAllThreeFiles() throws {
+        let storeURL = tempDir.appendingPathComponent("default.sqlite")
+        let walURL   = tempDir.appendingPathComponent("default.sqlite-wal")
+        let shmURL   = tempDir.appendingPathComponent("default.sqlite-shm")
+        FileManager.default.createFile(atPath: storeURL.path, contents: Data([0x53, 0x51, 0x4C, 0x69]))
+        FileManager.default.createFile(atPath: walURL.path,   contents: Data([0x01]))
+        FileManager.default.createFile(atPath: shmURL.path,   contents: Data([0x02]))
+
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 9999)
+
+        XCTAssertEqual(ts, 9999, "Should return the timestamp used")
+
+        // Originals must be gone
+        XCTAssertFalse(FileManager.default.fileExists(atPath: storeURL.path), "Original .sqlite must be moved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: walURL.path),   "Original -wal must be moved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shmURL.path),   "Original -shm must be moved")
+
+        // Renamed copies must exist
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("default.sqlite.corrupt-9999").path),     ".sqlite.corrupt-9999 must exist")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("default.sqlite-wal.corrupt-9999").path), ".sqlite-wal.corrupt-9999 must exist")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("default.sqlite-shm.corrupt-9999").path), ".sqlite-shm.corrupt-9999 must exist")
     }
 
-    func testPerformanceExample() throws {
-        // This is an example of a performance test case.
-        self.measure {
-            // Put the code you want to measure the time of here.
-        }
+    func testPreserve_missingWalAndShm_stillRenamesMain() throws {
+        let storeURL = tempDir.appendingPathComponent("mystore.sqlite")
+        FileManager.default.createFile(atPath: storeURL.path, contents: Data([0x01]))
+        // WAL/SHM intentionally absent (common: WAL only exists after writes)
+
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 1234)
+
+        XCTAssertEqual(ts, 1234)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: storeURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: tempDir.appendingPathComponent("mystore.sqlite.corrupt-1234").path))
     }
 
+    func testPreserve_noStoreFile_returnsNil() throws {
+        let storeURL = tempDir.appendingPathComponent("nonexistent.sqlite")
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 5678)
+        XCTAssertNil(ts, "Should return nil when the store file doesn't exist — nothing to preserve")
+    }
+
+    func testPreserve_contentIsIntact() throws {
+        let storeURL = tempDir.appendingPathComponent("data.sqlite")
+        let originalBytes = Data([0xDE, 0xAD, 0xBE, 0xEF])
+        FileManager.default.createFile(atPath: storeURL.path, contents: originalBytes)
+
+        FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 42)
+
+        let preservedURL = tempDir.appendingPathComponent("data.sqlite.corrupt-42")
+        let restoredBytes = try Data(contentsOf: preservedURL)
+        XCTAssertEqual(restoredBytes, originalBytes, "Preserved file must have identical contents")
+    }
+
+    // MARK: - Normal-launch unaffected
+
+    func testPreserve_normalLaunch_noFilesCreated() throws {
+        // Simulates normal launch: store file doesn't exist (fresh install) — nothing is touched.
+        let storeURL = tempDir.appendingPathComponent("default.sqlite")
+        // Do NOT create the file.
+
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 7777)
+
+        XCTAssertNil(ts)
+        let contents = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
+        XCTAssertTrue(contents.isEmpty, "No files should be created when there is no store to preserve")
+    }
 }

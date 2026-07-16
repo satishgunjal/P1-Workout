@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
+    @AppStorage(UserDefaultsKeys.storeRecoveryOccurred) private var storeRecoveryOccurred = false
 
     private var preferredColorScheme: ColorScheme? {
         switch appearance {
@@ -21,5 +22,10 @@ struct ContentView: View {
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
         }
         .preferredColorScheme(preferredColorScheme)
+        .alert("Database Recovery", isPresented: $storeRecoveryOccurred) {
+            Button("OK") { storeRecoveryOccurred = false }
+        } message: {
+            Text("A database error occurred on the previous launch. Your original data files were preserved on device and were not deleted. Contact support if you need help recovering them.")
+        }
     }
 }
