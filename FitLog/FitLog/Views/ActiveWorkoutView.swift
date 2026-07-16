@@ -410,7 +410,7 @@ struct ActiveWorkoutView: View {
                         .controlSize(.large)
 
                         Button(action: logSet) {
-                            Text("Update #\(editing.orderIndex)")
+                            Text("Update")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
