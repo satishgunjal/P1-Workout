@@ -388,15 +388,53 @@ struct ActiveWorkoutView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            if editingSet != nil { editRIRRow }
+            // RIR + action buttons wrapped in a card — shown in BOTH modes.
+            VStack(spacing: 12) {
+                rirRow
+                if let editing = editingSet {
+                    HStack(spacing: 12) {
+                        Button("Cancel") { cancelEditing() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(maxWidth: .infinity)
 
-            logButtons
+                        Button {
+                            setToDelete = editing
+                            showDeleteConfirm = true
+                        } label: {
+                            Text("Delete")
+                                .frame(maxWidth: .infinity)
+                                .foregroundStyle(.red)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+
+                        Button(action: logSet) {
+                            Text("Update #\(editing.orderIndex)")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .tint(.blue)
+                    }
+                } else {
+                    Button(action: logSet) {
+                        Text("Log Set")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+            }
+            .padding()
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(12)
         }
     }
 
-    // RIR correction in the edit flow. Mirrors the rest-box chips but adds nil handling:
-    // nil shows nothing selected, and tapping the selected chip clears it back to nil.
-    private var editRIRRow: some View {
+    // RIR chips — shown in both normal logging and edit mode.
+    // nil = nothing selected; tapping the active chip clears to nil (toggle).
+    private var rirRow: some View {
         HStack(spacing: 8) {
             Text("RIR")
                 .font(.caption)
@@ -415,48 +453,6 @@ struct ActiveWorkoutView: View {
                 .buttonStyle(.plain)
             }
             Spacer()
-        }
-    }
-
-    @ViewBuilder
-    private var logButtons: some View {
-        if let editing = editingSet {
-            // Single balanced row: [trash] [Cancel] [Update]
-            // Trash is far-left, icon-only with padded tap target.
-            // Cancel sits between trash and Update so an errant swipe toward
-            // Update lands on harmless Cancel, not Delete.
-            HStack(spacing: 12) {
-                Button {
-                    setToDelete = editing
-                    showDeleteConfirm = true
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.body)
-                        .foregroundStyle(.red)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-
-                Button("Cancel") { cancelEditing() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-
-                Button(action: logSet) {
-                    Text("Update #\(editing.orderIndex)")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(.blue)
-            }
-        } else {
-            Button(action: logSet) {
-                Text("Log Set")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
         }
     }
 
@@ -791,6 +787,7 @@ struct ActiveWorkoutView: View {
                 attributes: selectedAttributes,
                 externalLoadKg: kg,
                 reps: inputReps,
+                rir: inputRIR,
                 orderIndex: nextOrderIndex,
                 setKind: inputSetKind
             )
@@ -798,6 +795,7 @@ struct ActiveWorkoutView: View {
             session.lastInteractionAt = Date()
             try? modelContext.save()
             NotificationService.scheduleStaleWorkoutAlert()
+            inputRIR = nil
             startRest(for: set)
         }
     }
