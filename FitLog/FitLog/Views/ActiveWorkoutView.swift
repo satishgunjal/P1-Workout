@@ -25,14 +25,6 @@ struct ActiveWorkoutView: View {
     @State private var targetLoadKg: Double? = nil
     @State private var targetReps: Int? = nil
 
-    // Rest timer — persisted on the session so Close/Resume preserves it.
-    // currentRestSet is derived: last working set in this session while restEndsAt != nil.
-
-    private var currentRestSet: WorkoutSet? {
-        guard session.restEndsAt != nil else { return nil }
-        return allSessionSets.filter { $0.setKind == "working" }.last
-    }
-
     // Per-variation note dictionaries (keyed by variationKey)
     @State private var noteTexts: [String: String] = [:]
     @State private var noteEntities: [String: ExerciseNote] = [:]
@@ -344,59 +336,35 @@ struct ActiveWorkoutView: View {
             .padding(.horizontal, 4)
     }
 
-    // MARK: - Rest timer + RIR
+    // MARK: - Rest timer
 
     private var restCard: some View {
-        // TimelineView drives the countdown independently of view re-renders —
-        // the tick is scheduled by SwiftUI's rendering system, not a Combine publisher.
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = session.restEndsAt.map { max(0, Int($0.timeIntervalSince(context.date))) } ?? 0
-            VStack(spacing: 12) {
-                HStack {
-                    Image(systemName: "timer")
-                    Text("Rest")
-                        .fontWeight(.semibold)
-                    Spacer()
-                    Text(timeLabel(remaining))
-                        .font(.title2.monospacedDigit())
-                        .fontWeight(.bold)
-                        .foregroundStyle(remaining == 0 ? .green : .primary)
-                }
-
-                HStack(spacing: 10) {
-                    Button("−15s") { adjustRest(by: -15) }
-                        .buttonStyle(.bordered)
-                    Button("+15s") { adjustRest(by: 15) }
-                        .buttonStyle(.bordered)
-                    Spacer()
-                    Button("Skip") { endRest() }
-                        .buttonStyle(.bordered)
-                        .tint(.secondary)
-                }
-
-                if let set = currentRestSet {
-                    HStack(spacing: 8) {
-                        Text("RIR")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(0..<5) { value in
-                            Button {
-                                setRIR(value)
-                            } label: {
-                                Text(value == 4 ? "4+" : "\(value)")
-                                    .font(.subheadline)
-                                    .frame(width: 36, height: 32)
-                                    .background(set.rir == value ? Color.blue : Color(.tertiarySystemBackground))
-                                    .foregroundStyle(set.rir == value ? .white : .primary)
-                                    .cornerRadius(8)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
+            HStack(spacing: 10) {
+                Image(systemName: "timer")
+                    .foregroundStyle(.blue)
+                Text("Rest")
+                    .fontWeight(.semibold)
+                Spacer()
+                Text(timeLabel(remaining))
+                    .font(.body.monospacedDigit())
+                    .fontWeight(.bold)
+                    .foregroundStyle(remaining == 0 ? .green : .primary)
+                Button("−15s") { adjustRest(by: -15) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("+15s") { adjustRest(by: 15) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Skip") { endRest() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .tint(.secondary)
             }
         }
-        .padding()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
         .background(Color.blue.opacity(0.08))
         .cornerRadius(12)
     }
@@ -847,7 +815,11 @@ struct ActiveWorkoutView: View {
 
     private func deleteSet(_ set: WorkoutSet) {
         if editingSet?.id == set.id { cancelEditing() }
-        if currentRestSet?.id == set.id { endRest() }
+        // End rest if the deleted set is the last working set (the one we're resting on).
+        if session.restEndsAt != nil && set.setKind == "working" &&
+           allSessionSets.filter({ $0.setKind == "working" }).last?.id == set.id {
+            endRest()
+        }
         modelContext.delete(set)
         try? modelContext.save()
     }
@@ -869,11 +841,6 @@ struct ActiveWorkoutView: View {
 
     private func endRest() {
         session.restEndsAt = nil
-        try? modelContext.save()
-    }
-
-    private func setRIR(_ value: Int) {
-        currentRestSet?.rir = value
         try? modelContext.save()
     }
 
@@ -978,6 +945,8 @@ private struct LoggerVariationCard: View {
     let onTapSet: (WorkoutSet) -> Void
     let onDeleteSet: (WorkoutSet) -> Void
 
+    @State private var expandedRIRSetID: UUID?
+
     @Environment(\.modelContext) private var modelContext
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
@@ -1053,7 +1022,11 @@ private struct LoggerVariationCard: View {
                     LoggedSetRow(
                         set: set,
                         displayUnit: displayUnit,
-                        isEditing: editingSetID == set.id
+                        isEditing: editingSetID == set.id,
+                        isExpanded: expandedRIRSetID == set.id,
+                        onToggleRIR: {
+                            expandedRIRSetID = expandedRIRSetID == set.id ? nil : set.id
+                        }
                     )
                     .contentShape(Rectangle())
                     .onTapGesture { onTapSet(set) }
@@ -1086,36 +1059,57 @@ private struct LoggedSetRow: View {
     let set: WorkoutSet
     let displayUnit: String
     var isEditing: Bool = false
+    let isExpanded: Bool
+    let onToggleRIR: () -> Void
+
+    @Environment(\.modelContext) private var modelContext
 
     var body: some View {
-        HStack {
-            Text("\(set.orderIndex)")
-                .font(.caption)
-                .foregroundStyle(isEditing ? .orange : .secondary)
-                .frame(width: 24, alignment: .leading)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("\(set.orderIndex)")
+                    .font(.caption)
+                    .foregroundStyle(isEditing ? .orange : .secondary)
+                    .frame(width: 24, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(SetFormatting.notation(for: set, displayUnit: displayUnit))
                         .fontWeight(.medium)
-                    if let rir = set.rir {
-                        Text("RIR \(rir)")
+                    if set.setKind == "warmup" {
+                        Text("Warmup")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.orange)
                     }
                 }
-                if set.setKind == "warmup" {
-                    Text("Warmup")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                }
+
+                Spacer()
+
+                Button { onToggleRIR() } label: { rirTagView }
+                    .buttonStyle(.plain)
             }
 
-            Spacer()
-
-            Text(variationShorthand)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if isExpanded {
+                HStack(spacing: 8) {
+                    ForEach(0..<5) { value in
+                        Button {
+                            set.rir = (set.rir == value) ? nil : value
+                            try? modelContext.save()
+                            onToggleRIR()
+                        } label: {
+                            Text(value == 4 ? "4+" : "\(value)")
+                                .font(.subheadline)
+                                .frame(width: 36, height: 32)
+                                .background(set.rir == value ? Color.blue : Color(.tertiarySystemBackground))
+                                .foregroundStyle(set.rir == value ? .white : .primary)
+                                .cornerRadius(8)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                .padding(.top, 8)
+                .padding(.leading, 30)
+            }
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 6)
@@ -1123,13 +1117,23 @@ private struct LoggedSetRow: View {
         .cornerRadius(8)
     }
 
-    /// Distinguishing dimension values (those with more than one option), read straight
-    /// from `set.attributes` + the catalog — no schema bridge.
-    private var variationShorthand: String {
-        guard let exercise = ExerciseCatalog.exercise(id: set.exerciseID) else { return "" }
-        return exercise.dimensions
-            .filter { $0.options.count > 1 }
-            .compactMap { set.attributes[$0.key] }
-            .joined(separator: " · ")
+    @ViewBuilder
+    private var rirTagView: some View {
+        if let rir = set.rir {
+            let nearMax = rir <= 1
+            Text("RIR \(rir)")
+                .font(.caption2).fontWeight(.medium)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background((nearMax ? Color.orange : Color.gray).opacity(0.18))
+                .foregroundStyle(nearMax ? Color.orange : Color.secondary)
+                .clipShape(Capsule())
+        } else {
+            Text("+ RIR")
+                .font(.caption2)
+                .foregroundStyle(Color.secondary.opacity(0.5))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3]))
+                    .foregroundStyle(Color.secondary.opacity(0.3)))
+        }
     }
 }
