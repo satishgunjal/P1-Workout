@@ -18,6 +18,8 @@ struct HistoryView: View {
     /// First-of-month for the calendar's currently-viewed month. Paged independently
     /// with the chevrons; paging does NOT re-scope the session list.
     @State private var viewedMonth: Date = HistoryView.startOfMonth(Date())
+    @State private var sessionToDelete: WorkoutSession? = nil
+    @State private var sessionSetCount: Int = 0
 
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
@@ -43,6 +45,22 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
+        }
+        .confirmationDialog(
+            "Delete Workout?",
+            isPresented: Binding(
+                get: { sessionToDelete != nil },
+                set: { if !$0 { sessionToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let s = sessionToDelete { try? repo.deleteSession(s) }
+                sessionToDelete = nil
+            }
+            Button("Cancel", role: .cancel) { sessionToDelete = nil }
+        } message: {
+            Text("This removes all \(sessionSetCount) sets and can't be undone.")
         }
     }
 
@@ -74,12 +92,28 @@ struct HistoryView: View {
                         .padding(.horizontal)
 
                     ForEach(group.sessions) { session in
-                        NavigationLink {
-                            SessionDetailView(session: session)
-                        } label: {
-                            SessionRow(session: session)
+                        HStack(spacing: 0) {
+                            NavigationLink {
+                                SessionDetailView(session: session)
+                            } label: {
+                                SessionRow(session: session)
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                let sid = session.id
+                                sessionSetCount = (try? modelContext.fetch(
+                                    FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.sessionID == sid })
+                                ))?.count ?? 0
+                                sessionToDelete = session
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.tertiary)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                         .padding(.horizontal)
                     }
                 }
@@ -269,7 +303,11 @@ struct SessionDetailView: View {
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+
+    @State private var variationToDelete: VariationGroup? = nil
+    @State private var isLastVariationDelete = false
 
     init(session: WorkoutSession) {
         self.session = session
@@ -292,7 +330,11 @@ struct SessionDetailView: View {
                         e1RMKg: (try? repo.bestE1RM(variationKey: group.variationKey, sessionID: session.id)) ?? nil,
                         volume: (try? repo.variationVolume(variationKey: group.variationKey, sessionID: session.id)),
                         note: noteForVariation(of: group),
-                        displayUnit: displayUnit
+                        displayUnit: displayUnit,
+                        onDelete: {
+                            isLastVariationDelete = variationGroups.count == 1
+                            variationToDelete = group
+                        }
                     )
                 }
             }
@@ -300,6 +342,42 @@ struct SessionDetailView: View {
         }
         .navigationTitle(shortDate)
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            isLastVariationDelete ? "Delete Workout?" : "Delete Exercise?",
+            isPresented: Binding(
+                get: { variationToDelete != nil },
+                set: { if !$0 { variationToDelete = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if isLastVariationDelete {
+                Button("Delete Workout", role: .destructive) {
+                    try? repo.deleteSession(session)
+                    variationToDelete = nil
+                    dismiss()
+                }
+            } else {
+                Button("Delete", role: .destructive) {
+                    if let group = variationToDelete {
+                        let gone = (try? repo.deleteVariation(variationKey: group.variationKey, from: session)) ?? false
+                        variationToDelete = nil
+                        if gone { dismiss() }
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) { variationToDelete = nil }
+        } message: {
+            if let group = variationToDelete {
+                if isLastVariationDelete {
+                    Text("This is the only exercise in this workout — deleting it removes the entire workout.")
+                } else {
+                    let label = group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? ""
+                    Text(label.isEmpty
+                         ? "This removes \(group.sets.count) sets."
+                         : "Delete \(label)? This removes its \(group.sets.count) sets.")
+                }
+            }
+        }
     }
 
     // MARK: Header
@@ -400,6 +478,7 @@ private struct VariationCard: View {
     let volume: (volumeKg: Double, usedRepsOnlyFallback: Bool)?
     let note: String?
     let displayUnit: String
+    let onDelete: () -> Void
 
     private var isBodyweight: Bool {
         ExerciseCatalog.exercise(id: group.exerciseID)?.loadType == "bodyweight"
@@ -416,14 +495,23 @@ private struct VariationCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Head
-            VStack(alignment: .leading, spacing: 2) {
-                Text(exerciseName)
-                    .font(.headline)
-                if !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(exerciseName)
+                        .font(.headline)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                Spacer()
+                Button(action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
             }
 
             metricsRow

@@ -646,6 +646,46 @@ struct WorkoutRepository {
         return (volume, fallback)
     }
 
+    // MARK: - Delete operations
+
+    /// Deletes all sets, all notes, and the session itself. No cascade — explicit cleanup.
+    func deleteSession(_ session: WorkoutSession) throws {
+        let sid = session.id
+        try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid }
+        )).forEach { context.delete($0) }
+        try context.fetch(FetchDescriptor<ExerciseNote>(
+            predicate: #Predicate { $0.sessionID == sid }
+        )).forEach { context.delete($0) }
+        context.delete(session)
+        try context.save()
+    }
+
+    /// Deletes sets and the note for one variation in `session`.
+    /// If no sets remain afterwards, also deletes the session (+ any orphan notes)
+    /// and returns true — callers should dismiss their view when true is returned.
+    @discardableResult
+    func deleteVariation(variationKey vk: String, from session: WorkoutSession) throws -> Bool {
+        let sid = session.id
+        try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid && $0.variationKey == vk }
+        )).forEach { context.delete($0) }
+        try context.fetch(FetchDescriptor<ExerciseNote>(
+            predicate: #Predicate { $0.sessionID == sid && $0.variationKey == vk }
+        )).forEach { context.delete($0) }
+        try context.save()
+        let remaining = try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid }
+        ))
+        guard remaining.isEmpty else { return false }
+        try context.fetch(FetchDescriptor<ExerciseNote>(
+            predicate: #Predicate { $0.sessionID == sid }
+        )).forEach { context.delete($0) }
+        context.delete(session)
+        try context.save()
+        return true
+    }
+
     // MARK: - Private helpers
 
     /// All finished sessions keyed by id → (dayKey, bodyweightKg).

@@ -1536,6 +1536,98 @@ final class BackupServiceTests: XCTestCase {
     }
 }
 
+// MARK: - Delete operation tests
+
+final class WorkoutDeleteTests: XCTestCase {
+
+    var container: ModelContainer!
+    var context: ModelContext!
+    var repo: WorkoutRepository!
+
+    override func setUpWithError() throws {
+        let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        container = try ModelContainer(for: schema, configurations: [config])
+        context = ModelContext(container)
+        repo = WorkoutRepository(context: context)
+    }
+
+    override func tearDownWithError() throws {
+        container = nil
+        context = nil
+        repo = nil
+    }
+
+    func testDeleteSession_removesAllSetsAndNotes() throws {
+        let session = WorkoutSession(dayKey: "2026-01-01", status: "finished")
+        context.insert(session)
+        let sid = session.id
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: "bench_press",
+                                  variationKey: "bench_press|angle=flat|equipment=barbell",
+                                  externalLoadKg: 60, reps: 5, orderIndex: 1))
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: "squat",
+                                  variationKey: "squat|bar_position=low bar",
+                                  externalLoadKg: 80, reps: 5, orderIndex: 2))
+        context.insert(ExerciseNote(sessionID: sid, exerciseID: "bench_press",
+                                    variationKey: "bench_press|angle=flat|equipment=barbell",
+                                    text: "felt good"))
+        try context.save()
+
+        try repo.deleteSession(session)
+
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutSet>()).isEmpty, "All sets must be deleted with session")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ExerciseNote>()).isEmpty, "All notes must be deleted with session")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutSession>()).isEmpty, "Session must be deleted")
+    }
+
+    func testDeleteVariation_removesSetsAndNoteLeavesSiblings() throws {
+        let session = WorkoutSession(dayKey: "2026-01-02", status: "finished")
+        context.insert(session)
+        let sid = session.id
+        let flatVK = "bench_press|angle=flat|equipment=barbell"
+        let inclineVK = "bench_press|angle=incline|equipment=barbell"
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: "bench_press",
+                                  variationKey: flatVK, externalLoadKg: 60, reps: 5, orderIndex: 1))
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: "bench_press",
+                                  variationKey: inclineVK, externalLoadKg: 50, reps: 6, orderIndex: 2))
+        context.insert(ExerciseNote(sessionID: sid, exerciseID: "bench_press",
+                                    variationKey: flatVK, text: "flat note"))
+        context.insert(ExerciseNote(sessionID: sid, exerciseID: "bench_press",
+                                    variationKey: inclineVK, text: "incline note"))
+        try context.save()
+
+        let sessionDeleted = try repo.deleteVariation(variationKey: flatVK, from: session)
+
+        XCTAssertFalse(sessionDeleted, "Session should NOT be deleted when another variation remains")
+        let remainingSets = try context.fetch(FetchDescriptor<WorkoutSet>())
+        XCTAssertEqual(remainingSets.count, 1, "Only the sibling variation's set should remain")
+        XCTAssertEqual(remainingSets.first?.variationKey, inclineVK)
+        let remainingNotes = try context.fetch(FetchDescriptor<ExerciseNote>())
+        XCTAssertEqual(remainingNotes.count, 1, "Only the sibling variation's note should remain")
+        XCTAssertEqual(remainingNotes.first?.variationKey, inclineVK)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "Session must still exist")
+    }
+
+    func testDeleteLastVariation_removesSession() throws {
+        let session = WorkoutSession(dayKey: "2026-01-03", status: "finished")
+        context.insert(session)
+        let sid = session.id
+        let vk = "squat|bar_position=low bar"
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: "squat",
+                                  variationKey: vk, externalLoadKg: 80, reps: 5, orderIndex: 1))
+        context.insert(ExerciseNote(sessionID: sid, exerciseID: "squat",
+                                    variationKey: vk, text: "only exercise"))
+        try context.save()
+
+        let sessionDeleted = try repo.deleteVariation(variationKey: vk, from: session)
+
+        XCTAssertTrue(sessionDeleted, "Session must be deleted when last variation is removed")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutSet>()).isEmpty, "All sets must be deleted")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ExerciseNote>()).isEmpty, "All notes must be deleted")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutSession>()).isEmpty, "Session must be deleted")
+    }
+}
+
 // MARK: - Helpers
 
 private func makeDate(_ string: String) -> Date {
