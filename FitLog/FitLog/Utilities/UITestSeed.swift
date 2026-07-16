@@ -74,6 +74,7 @@ enum UITestSeed {
         context.insert(ExerciseNote(
             sessionID: session.id,
             exerciseID: "bench_press",
+            variationKey: flatBarbell,
             text: "Paused reps — felt strong, add weight next time.",
             createdAt: fiveDaysAgo
         ))
@@ -114,6 +115,7 @@ enum UITestSeed {
                 attributes: ["angle": "Incline", "equipment": "Barbell"],
                 entries: [(lb(95), 10, 3), (lb(105), 8, 2)], startOrder: 3)
         context.insert(ExerciseNote(sessionID: s1.id, exerciseID: "bench_press",
+                                    variationKey: "bench_press|angle=flat|equipment=barbell",
                                     text: "Paused reps — felt strong, add weight next time.",
                                     createdAt: s1.startedAt))
 

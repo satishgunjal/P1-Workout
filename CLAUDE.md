@@ -59,7 +59,8 @@ loggedAt: Date
 
 ### ExerciseNote (@Model) — NEW (small, gives notes room)
 ```
-id: UUID; sessionID: UUID; exerciseID: String   // a note attaches to a (session, exercise) pair
+id: UUID; sessionID: UUID; exerciseID: String; variationKey: String
+                                // a note attaches to a (session, exercise, variation) triple
 text: String
 createdAt: Date
 // v2 (do not build now): audioPath: String?, durationSec: Double?, transcript: String?
@@ -117,11 +118,11 @@ Existing 4 (unchanged contracts): previousWorkoutSets, smartDefault, loggedSets,
 - Plate-math hint from a **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg): per side = (total − bar) / 2. Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.
 - Session title is **derived** at display time from contents + day ("Bench, Deadlift · Wed", cap 2 names + "+N more"). Not stored, not a routine name.
 - Readiness card stays in v1 as a **"Connect Apple Health"** prompt placeholder (no data until v2).
-- Per-exercise **text** note in v1 (voice deferred).
+- Per-variation **text** note in v1 (voice deferred). Each variation holds its own note; switching the variation chip loads that variation's note. Logger Logged Sets list groups BY VARIATION (matches History's cards); session volume is per-variation.
 
 ## Scope
 
-**v1:** full logging loop, all 6 exercises (generic dimensions), signed bodyweight load, volume/e1RM/PRs, rest timer, plate math, per-exercise text notes, local JSON export/import.
+**v1:** full logging loop, all 6 exercises (generic dimensions), signed bodyweight load, volume/e1RM/PRs, rest timer, plate math, per-variation text notes, local JSON export/import.
 
 **Deferred (v1.1 / v2):** voice notes; Apple Health / HealthKit (readiness data); Google Drive backup; Face ID / Touch ID; routines/templates; explicit load-type model.
 

@@ -32,6 +32,7 @@ struct NoteBackup: Codable {
     let id: UUID
     let sessionID: UUID
     let exerciseID: String
+    let variationKey: String?   // nil in schema 2.x backups; those notes are skipped on import
     let text: String
     let createdAt: Date
 }
@@ -56,7 +57,7 @@ struct BackupService {
         let notes = try context.fetch(FetchDescriptor<ExerciseNote>())
 
         let payload = BackupPayload(
-            schemaVersion: "2.1",
+            schemaVersion: "3.0",
             exportedAt: Date(),
             sessions: sessions.map {
                 SessionBackup(
@@ -90,6 +91,7 @@ struct BackupService {
                     id: $0.id,
                     sessionID: $0.sessionID,
                     exerciseID: $0.exerciseID,
+                    variationKey: $0.variationKey,
                     text: $0.text,
                     createdAt: $0.createdAt
                 )
@@ -146,12 +148,15 @@ struct BackupService {
             ))
         }
 
-        // Older backups (schema 2.0) have no notes key → treat as empty.
+        // Older backups (schema 2.x) have no variationKey → skip those notes entirely.
+        // Schema 3.0+ notes carry a variationKey and import normally.
         for n in (payload.notes ?? []) where !existingNoteIDs.contains(n.id) {
+            guard let vk = n.variationKey else { continue }
             context.insert(ExerciseNote(
                 id: n.id,
                 sessionID: n.sessionID,
                 exerciseID: n.exerciseID,
+                variationKey: vk,
                 text: n.text,
                 createdAt: n.createdAt
             ))

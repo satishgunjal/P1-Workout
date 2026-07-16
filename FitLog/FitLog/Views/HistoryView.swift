@@ -291,7 +291,7 @@ struct SessionDetailView: View {
                         bodyweightKg: session.bodyweightKg,
                         e1RMKg: (try? repo.bestE1RM(variationKey: group.variationKey, sessionID: session.id)) ?? nil,
                         volume: (try? repo.variationVolume(variationKey: group.variationKey, sessionID: session.id)),
-                        note: noteForFirstCard(of: group),
+                        note: noteForVariation(of: group),
                         displayUnit: displayUnit
                     )
                 }
@@ -370,14 +370,9 @@ struct SessionDetailView: View {
         }
     }
 
-    /// The per-exercise note is attached to the FIRST variation card for that exercise
-    /// and omitted from later cards of the same exercise.
-    private func noteForFirstCard(of group: VariationGroup) -> String? {
-        guard let firstKeyForExercise = variationGroups.first(where: { $0.exerciseID == group.exerciseID })?.variationKey,
-              firstKeyForExercise == group.variationKey else {
-            return nil
-        }
-        let text = notes.first { $0.exerciseID == group.exerciseID }?.text
+    /// Each variation card shows its own note, looked up by (exerciseID, variationKey).
+    private func noteForVariation(of group: VariationGroup) -> String? {
+        let text = notes.first { $0.exerciseID == group.exerciseID && $0.variationKey == group.variationKey }?.text
         return (text?.isEmpty == false) ? text : nil
     }
 

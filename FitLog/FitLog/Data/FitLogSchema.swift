@@ -8,6 +8,7 @@ import SwiftData
 /// History:
 ///   v2.0 — WorkoutSet.attributesData, rir, ExerciseNote
 ///   v3.0 — WorkoutSession.restEndsAt: Date?
+///   v4.0 — ExerciseNote.variationKey: String (note identity is now per-variation triple)
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,

@@ -652,18 +652,30 @@ struct ActiveWorkoutView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 12)
             } else {
-                ForEach(loggedSetsForExercise) { set in
-                    LoggedSetRow(
-                        set: set,
-                        displayUnit: displayUnit,
-                        isEditing: editingSet?.id == set.id
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture { beginEditing(set) }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Delete", role: .destructive) {
-                            setToDelete = set
-                            showDeleteConfirm = true
+                ForEach(loggedVariationGroups, id: \.variationKey) { group in
+                    if loggedVariationGroups.count > 1 {
+                        let subtitle = group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? ""
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .font(.caption)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 4)
+                        }
+                    }
+                    ForEach(group.sets) { set in
+                        LoggedSetRow(
+                            set: set,
+                            displayUnit: displayUnit,
+                            isEditing: editingSet?.id == set.id
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture { beginEditing(set) }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("Delete", role: .destructive) {
+                                setToDelete = set
+                                showDeleteConfirm = true
+                            }
                         }
                     }
                 }
@@ -721,6 +733,14 @@ struct ActiveWorkoutView: View {
         allSessionSets.filter { $0.exerciseID == selectedExerciseID }
     }
 
+    private var loggedVariationGroups: [(variationKey: String, sets: [WorkoutSet])] {
+        var seen = Set<String>()
+        let orderedKeys = loggedSetsForExercise.map { $0.variationKey }.filter { seen.insert($0).inserted }
+        return orderedKeys.map { key in
+            (variationKey: key, sets: loggedSetsForExercise.filter { $0.variationKey == key })
+        }
+    }
+
     private var nextOrderIndex: Int {
         (allSessionSets.map { $0.orderIndex }.max() ?? 0) + 1
     }
@@ -732,7 +752,7 @@ struct ActiveWorkoutView: View {
     private var sessionVolume: (kg: Double, fallback: Bool) {
         var volume = 0.0
         var fallback = false
-        for set in loggedSetsForExercise where set.setKind == "working" {
+        for set in loggedSetsForExercise where set.setKind == "working" && set.variationKey == currentVariationKey {
             if let moved = repo.movedLoadKg(for: set, bodyweightKg: session.bodyweightKg) {
                 volume += moved * Double(set.reps)
             } else {
@@ -990,8 +1010,9 @@ struct ActiveWorkoutView: View {
     private func loadNote() {
         let sid = session.id
         let eid = selectedExerciseID
+        let vk = currentVariationKey
         let descriptor = FetchDescriptor<ExerciseNote>(
-            predicate: #Predicate { $0.sessionID == sid && $0.exerciseID == eid }
+            predicate: #Predicate { $0.sessionID == sid && $0.exerciseID == eid && $0.variationKey == vk }
         )
         noteEntity = try? modelContext.fetch(descriptor).first
         noteText = noteEntity?.text ?? ""
@@ -1007,7 +1028,7 @@ struct ActiveWorkoutView: View {
         } else if let existing = noteEntity {
             existing.text = trimmed
         } else {
-            let note = ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID, text: trimmed)
+            let note = ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID, variationKey: currentVariationKey, text: trimmed)
             modelContext.insert(note)
             noteEntity = note
         }
