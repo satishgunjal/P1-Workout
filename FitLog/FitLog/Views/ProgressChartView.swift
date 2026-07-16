@@ -169,7 +169,7 @@ struct ProgressChartView: View {
 
     private var liftsList: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Lifts")
+            Text("Exercises")
                 .font(.headline)
                 .padding(.horizontal)
 

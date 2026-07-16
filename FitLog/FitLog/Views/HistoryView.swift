@@ -313,7 +313,7 @@ struct SessionDetailView: View {
             Text(longDate)
                 .font(.title2).fontWeight(.bold)
             totalsStrip
-            Text("Volume = load moved × reps, one convention across all lifts — bodyweight counted for pull-up & dip")
+            Text("Volume = load moved × reps, one convention across all exercises — bodyweight counted for pull-up & dip")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
 
@@ -342,7 +342,7 @@ struct SessionDetailView: View {
         }
         let workingCount = sets.filter { $0.setKind == "working" }.count
         let lifts = Set(sets.map { $0.exerciseID }).count
-        var parts = [volText, "\(workingCount) sets", "\(lifts) \(lifts == 1 ? "lift" : "lifts")"]
+        var parts = [volText, "\(workingCount) sets", "\(lifts) \(lifts == 1 ? "exercise" : "exercises")"]
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
         return Text(parts.joined(separator: "  ·  "))
             .font(.subheadline)
