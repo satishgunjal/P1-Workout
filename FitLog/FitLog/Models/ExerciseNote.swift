@@ -8,7 +8,7 @@ final class ExerciseNote {
     var id: UUID
     var sessionID: UUID
     var exerciseID: String
-    var variationKey: String
+    var variationKey: String = ""
     var text: String
     var createdAt: Date
 
