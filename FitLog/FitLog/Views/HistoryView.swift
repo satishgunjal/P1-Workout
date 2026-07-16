@@ -18,8 +18,6 @@ struct HistoryView: View {
     /// First-of-month for the calendar's currently-viewed month. Paged independently
     /// with the chevrons; paging does NOT re-scope the session list.
     @State private var viewedMonth: Date = HistoryView.startOfMonth(Date())
-    @State private var sessionToDelete: WorkoutSession? = nil
-    @State private var sessionSetCount: Int = 0
 
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
@@ -45,22 +43,6 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
-        }
-        .confirmationDialog(
-            "Delete Workout?",
-            isPresented: Binding(
-                get: { sessionToDelete != nil },
-                set: { if !$0 { sessionToDelete = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            Button("Delete", role: .destructive) {
-                if let s = sessionToDelete { try? repo.deleteSession(s) }
-                sessionToDelete = nil
-            }
-            Button("Cancel", role: .cancel) { sessionToDelete = nil }
-        } message: {
-            Text("This removes all \(sessionSetCount) sets and can't be undone.")
         }
     }
 
@@ -92,28 +74,12 @@ struct HistoryView: View {
                         .padding(.horizontal)
 
                     ForEach(group.sessions) { session in
-                        HStack(spacing: 0) {
-                            NavigationLink {
-                                SessionDetailView(session: session)
-                            } label: {
-                                SessionRow(session: session)
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                let sid = session.id
-                                sessionSetCount = (try? modelContext.fetch(
-                                    FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.sessionID == sid })
-                                ))?.count ?? 0
-                                sessionToDelete = session
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.tertiary)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.plain)
+                        NavigationLink {
+                            SessionDetailView(session: session)
+                        } label: {
+                            SessionRow(session: session)
                         }
+                        .buttonStyle(.plain)
                         .padding(.horizontal)
                     }
                 }
