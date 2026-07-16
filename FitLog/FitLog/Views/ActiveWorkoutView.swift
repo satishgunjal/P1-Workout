@@ -37,8 +37,6 @@ struct ActiveWorkoutView: View {
     @State private var noteTexts: [String: String] = [:]
     @State private var noteEntities: [String: ExerciseNote] = [:]
     @FocusState private var focusedNoteKey: String?
-    @State private var lastLoggedVariationKey: String? = nil
-
     @State private var showFinishSheet = false
     @State private var showExercisePicker = false
     @State private var showVariationSheet = false
@@ -67,38 +65,31 @@ struct ActiveWorkoutView: View {
                     restCard
                         .padding([.horizontal, .top])
                 }
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(spacing: 14) {
-                            exercisePickerRow
-                            if hasDimensions { variationChip }
-                            targetLineView
-                            inputCard
-                            if !loggedVariationGroups.isEmpty { exerciseTotalsStrip }
-                            ForEach(loggedVariationGroups, id: \.variationKey) { group in
-                                LoggerVariationCard(
-                                    variationKey: group.variationKey,
-                                    sets: group.sets,
-                                    bodyweightKg: session.bodyweightKg,
-                                    displayUnit: displayUnit,
-                                    editingSetID: editingSet?.id,
-                                    noteText: noteBinding(for: group.variationKey),
-                                    focusedNoteKey: $focusedNoteKey,
-                                    onTapSet: beginEditing,
-                                    onDeleteSet: { s in setToDelete = s; showDeleteConfirm = true }
-                                )
-                                .id(group.variationKey)
-                            }
+                ScrollView {
+                    VStack(spacing: 14) {
+                        exercisePickerRow
+                        if hasDimensions { variationChip }
+                        targetLineView
+                        inputCard
+                        if !loggedVariationGroups.isEmpty { exerciseTotalsStrip }
+                        ForEach(loggedVariationGroups, id: \.variationKey) { group in
+                            LoggerVariationCard(
+                                variationKey: group.variationKey,
+                                sets: group.sets,
+                                bodyweightKg: session.bodyweightKg,
+                                displayUnit: displayUnit,
+                                editingSetID: editingSet?.id,
+                                noteText: noteBinding(for: group.variationKey),
+                                focusedNoteKey: $focusedNoteKey,
+                                onTapSet: beginEditing,
+                                onDeleteSet: { s in setToDelete = s; showDeleteConfirm = true }
+                            )
+                            .id(group.variationKey)
                         }
-                        .padding()
                     }
-                    .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: lastLoggedVariationKey) { _, vk in
-                        guard let vk else { return }
-                        withAnimation { proxy.scrollTo(vk, anchor: .top) }
-                        lastLoggedVariationKey = nil
-                    }
+                    .padding()
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -835,7 +826,6 @@ struct ActiveWorkoutView: View {
             session.lastInteractionAt = Date()
             try? modelContext.save()
             NotificationService.scheduleStaleWorkoutAlert()
-            lastLoggedVariationKey = currentVariationKey
             startRest(for: set)
         }
     }
