@@ -33,20 +33,20 @@ struct ActiveWorkoutView: View {
         return allSessionSets.filter { $0.setKind == "working" }.last
     }
 
-    // Per-exercise note
-    @State private var noteText: String = ""
-    @State private var noteEntity: ExerciseNote? = nil
+    // Per-variation note dictionaries (keyed by variationKey)
+    @State private var noteTexts: [String: String] = [:]
+    @State private var noteEntities: [String: ExerciseNote] = [:]
+    @FocusState private var focusedNoteKey: String?
+    @State private var lastLoggedVariationKey: String? = nil
 
     @State private var showFinishSheet = false
     @State private var showExercisePicker = false
     @State private var showVariationSheet = false
     @State private var setToDelete: WorkoutSet? = nil
     @State private var showDeleteConfirm = false
-    @State private var headerExpanded = false
     @State private var variationSheetContentHeight: CGFloat = 320
 
     @FocusState private var isWeightFocused: Bool
-    @FocusState private var isNoteFocused: Bool
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -62,24 +62,48 @@ struct ActiveWorkoutView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    exercisePickerRow
-                    if hasDimensions { variationChip }
-                    targetLineView
-                    if session.restEndsAt != nil && editingSet == nil { restCard }
-                    inputCard
-                    loggedSetsCard
-                    sessionLineCard
-                    noteCard
+            VStack(spacing: 0) {
+                if session.restEndsAt != nil && editingSet == nil {
+                    restCard
+                        .padding([.horizontal, .top])
                 }
-                .padding()
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            exercisePickerRow
+                            if hasDimensions { variationChip }
+                            targetLineView
+                            inputCard
+                            if !loggedVariationGroups.isEmpty { exerciseTotalsStrip }
+                            ForEach(loggedVariationGroups, id: \.variationKey) { group in
+                                LoggerVariationCard(
+                                    variationKey: group.variationKey,
+                                    sets: group.sets,
+                                    bodyweightKg: session.bodyweightKg,
+                                    displayUnit: displayUnit,
+                                    editingSetID: editingSet?.id,
+                                    noteText: noteBinding(for: group.variationKey),
+                                    focusedNoteKey: $focusedNoteKey,
+                                    onTapSet: beginEditing,
+                                    onDeleteSet: { s in setToDelete = s; showDeleteConfirm = true }
+                                )
+                                .id(group.variationKey)
+                            }
+                        }
+                        .padding()
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: lastLoggedVariationKey) { _, vk in
+                        guard let vk else { return }
+                        withAnimation { proxy.scrollTo(vk, anchor: .top) }
+                        lastLoggedVariationKey = nil
+                    }
+                }
             }
-            .scrollDismissesKeyboard(.interactively)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { dismiss() }
+                    Button("Close") { flushAllNotes(); dismiss() }
                 }
                 ToolbarItem(placement: .principal) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -89,14 +113,14 @@ struct ActiveWorkoutView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Finish") { showFinishSheet = true }
+                    Button("Finish") { flushAllNotes(); showFinishSheet = true }
                         .fontWeight(.semibold)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") {
                         isWeightFocused = false
-                        isNoteFocused = false
+                        focusedNoteKey = nil
                     }
                 }
             }
@@ -125,6 +149,12 @@ struct ActiveWorkoutView: View {
             }
             .task(id: currentVariationKey) {
                 await refreshDefaults()
+            }
+            .task(id: selectedExerciseID) {
+                loadAllNotes()
+            }
+            .onChange(of: focusedNoteKey) { oldKey, _ in
+                if let old = oldKey { saveNote(for: old) }
             }
             .onAppear {
                 let id = lastExerciseID.isEmpty ? "bench_press" : lastExerciseID
@@ -311,61 +341,16 @@ struct ActiveWorkoutView: View {
         return "Set \(setN) target · \(target) · beat \(last) last set"
     }
 
-    // MARK: - Session line (collapsible; metrics live here, lower in the screen)
+    // MARK: - Exercise totals strip
 
-    private var sessionLineCard: some View {
-        VStack(spacing: 10) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.15)) { headerExpanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(sessionLineSummary)
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Image(systemName: headerExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-
-            if headerExpanded {
-                HStack(spacing: 0) {
-                    VStack(spacing: 2) {
-                        Text("Session volume")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        Text(sessionVolumeLabel)
-                            .font(.headline)
-                    }
-                    .frame(maxWidth: .infinity)
-
-                    if !isBodyweight {
-                        Divider()
-                        VStack(spacing: 2) {
-                            Text("Best e1RM")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text(sessionE1RMLabel)
-                                .font(.headline)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
-    }
-
-    private var sessionLineSummary: String {
-        var parts = ["\(sessionVolumeLabel) vol"]
-        if !isBodyweight { parts.append("e1RM \(sessionE1RMLabel)") }
-        return parts.joined(separator: "   ·   ")
+    private var exerciseTotalsStrip: some View {
+        let t = exerciseTotals
+        let setLabel = t.setCount == 1 ? "1 set" : "\(t.setCount) sets"
+        return Text("\(currentExercise?.name ?? "Exercise")  ·  \(setLabel)  ·  \(t.volumeLabel)")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
     }
 
     // MARK: - Rest timer + RIR
@@ -612,84 +597,6 @@ struct ActiveWorkoutView: View {
         }
     }
 
-    // MARK: - Per-exercise note
-
-    private var noteCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Note")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-            TextField("Add a note for \(currentExercise?.name ?? "this exercise")…", text: $noteText, axis: .vertical)
-                .lineLimit(1...4)
-                .focused($isNoteFocused)
-                .onChange(of: isNoteFocused) { _, focused in
-                    if !focused { saveNote() }
-                }
-        }
-        .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
-    }
-
-    // MARK: - Logged sets
-
-    private var loggedSetsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Logged Sets")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                Spacer()
-                Text(loggedSetsCountLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if loggedSetsForExercise.isEmpty {
-                Text("No sets logged yet")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 12)
-            } else {
-                ForEach(loggedVariationGroups, id: \.variationKey) { group in
-                    if loggedVariationGroups.count > 1 {
-                        let subtitle = group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? ""
-                        if !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(.caption)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 4)
-                        }
-                    }
-                    ForEach(group.sets) { set in
-                        LoggedSetRow(
-                            set: set,
-                            displayUnit: displayUnit,
-                            isEditing: editingSet?.id == set.id
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture { beginEditing(set) }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button("Delete", role: .destructive) {
-                                setToDelete = set
-                                showDeleteConfirm = true
-                            }
-                        }
-                    }
-                }
-                Text("Tap a set to edit it")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-            }
-        }
-        .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(12)
-    }
-
     // MARK: - Computed: catalog / variation
 
     private var currentExercise: ExerciseDefinition? {
@@ -733,11 +640,17 @@ struct ActiveWorkoutView: View {
         allSessionSets.filter { $0.exerciseID == selectedExerciseID }
     }
 
+    // Card order: recency-first by max(orderIndex) over ALL set kinds (working + warmup).
     private var loggedVariationGroups: [(variationKey: String, sets: [WorkoutSet])] {
         var seen = Set<String>()
-        let orderedKeys = loggedSetsForExercise.map { $0.variationKey }.filter { seen.insert($0).inserted }
-        return orderedKeys.map { key in
+        let allKeys = loggedSetsForExercise.map { $0.variationKey }.filter { seen.insert($0).inserted }
+        let groups = allKeys.map { key in
             (variationKey: key, sets: loggedSetsForExercise.filter { $0.variationKey == key })
+        }
+        return groups.sorted { a, b in
+            let aMax = a.sets.map(\.orderIndex).max() ?? 0
+            let bMax = b.sets.map(\.orderIndex).max() ?? 0
+            return aMax > bMax
         }
     }
 
@@ -749,36 +662,28 @@ struct ActiveWorkoutView: View {
         displayUnit == "lbs" ? 0.5 : 0.25
     }
 
-    private var sessionVolume: (kg: Double, fallback: Bool) {
-        var volume = 0.0
+    // Exercise-level totals (all variations, working sets only) for the totals strip.
+    private var exerciseTotals: (setCount: Int, volumeLabel: String) {
+        let working = loggedSetsForExercise.filter { $0.setKind == "working" }
+        var volumeKg = 0.0
         var fallback = false
-        for set in loggedSetsForExercise where set.setKind == "working" && set.variationKey == currentVariationKey {
+        for set in working {
             if let moved = repo.movedLoadKg(for: set, bodyweightKg: session.bodyweightKg) {
-                volume += moved * Double(set.reps)
+                volumeKg += moved * Double(set.reps)
             } else {
                 fallback = true
             }
         }
-        return (volume, fallback)
-    }
-
-    private var sessionVolumeLabel: String {
-        let v = sessionVolume
-        if v.kg == 0 && v.fallback { return "—" }
-        let value = UnitConversion.formatValue(UnitConversion.toDisplay(v.kg, unit: displayUnit))
-        return "\(value) \(displayUnit)\(v.fallback ? "*" : "")"
-    }
-
-    private var sessionBestE1RM: Double? {
-        loggedSetsForExercise
-            .filter { $0.variationKey == currentVariationKey && $0.setKind == "working" }
-            .compactMap { repo.e1RM(for: $0) }
-            .max()
-    }
-
-    private var sessionE1RMLabel: String {
-        guard let e = sessionBestE1RM else { return "—" }
-        return "\(UnitConversion.formatValue(UnitConversion.toDisplay(e, unit: displayUnit))) \(displayUnit)"
+        let label: String
+        if working.isEmpty {
+            label = "—"
+        } else if volumeKg == 0 && fallback {
+            label = "—"
+        } else {
+            let v = UnitConversion.formatValue(UnitConversion.toDisplay(volumeKg, unit: displayUnit))
+            label = "\(v) \(displayUnit)\(fallback ? "*" : "")"
+        }
+        return (working.count, label)
     }
 
     private var lastSetThisSession: String {
@@ -812,11 +717,6 @@ struct ActiveWorkoutView: View {
 
     private var workingSetsThisVariation: [WorkoutSet] {
         loggedSetsForExercise.filter { $0.variationKey == currentVariationKey && $0.setKind == "working" }
-    }
-
-    private var loggedSetsCountLabel: String {
-        let count = loggedSetsForExercise.count
-        return count == 1 ? "1 set" : "\(count) sets"
     }
 
     // MARK: - Formatting helpers
@@ -860,7 +760,8 @@ struct ActiveWorkoutView: View {
     // clearRest: false on initial onAppear load so persisted restEndsAt survives Close/Resume.
     // true (default) for user-initiated exercise switches, which should dismiss an active rest.
     private func selectExercise(_ exercise: ExerciseDefinition, clearRest: Bool = true) {
-        if isNoteFocused { isNoteFocused = false }
+        flushAllNotes()
+        focusedNoteKey = nil
         selectedExerciseID = exercise.id
         lastExerciseID = exercise.id
         selectedAttributes = Dictionary(uniqueKeysWithValues: exercise.dimensions.map { ($0.key, $0.defaultValue) })
@@ -884,7 +785,6 @@ struct ActiveWorkoutView: View {
 
         contextSets = (try? repo.previousWorkoutSets(variationKey: vk, beforeDayKey: dayKey)) ?? []
         loadContextRecap()
-        loadNote()
 
         guard editingSet == nil else { return }
 
@@ -935,6 +835,7 @@ struct ActiveWorkoutView: View {
             session.lastInteractionAt = Date()
             try? modelContext.save()
             NotificationService.scheduleStaleWorkoutAlert()
+            lastLoggedVariationKey = currentVariationKey
             startRest(for: set)
         }
     }
@@ -986,7 +887,7 @@ struct ActiveWorkoutView: View {
         try? modelContext.save()
     }
 
-    // MARK: - Per-exercise note
+    // MARK: - Notes
 
     /// Date + text note of the session behind the variation recap (`contextSets`).
     private func loadContextRecap() {
@@ -1007,32 +908,61 @@ struct ActiveWorkoutView: View {
         contextNote = note?.text
     }
 
-    private func loadNote() {
+    /// Load all ExerciseNotes for (session, exercise) into the per-variation dictionaries.
+    /// Called when exercise changes; overwrites dicts from disk.
+    private func loadAllNotes() {
         let sid = session.id
         let eid = selectedExerciseID
-        let vk = currentVariationKey
         let descriptor = FetchDescriptor<ExerciseNote>(
-            predicate: #Predicate { $0.sessionID == sid && $0.exerciseID == eid && $0.variationKey == vk }
+            predicate: #Predicate { $0.sessionID == sid && $0.exerciseID == eid }
         )
-        noteEntity = try? modelContext.fetch(descriptor).first
-        noteText = noteEntity?.text ?? ""
+        let fetched = (try? modelContext.fetch(descriptor)) ?? []
+        var texts: [String: String] = [:]
+        var entities: [String: ExerciseNote] = [:]
+        for note in fetched {
+            texts[note.variationKey] = note.text
+            entities[note.variationKey] = note
+        }
+        noteTexts = texts
+        noteEntities = entities
     }
 
-    private func saveNote() {
-        let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Save (or delete) the note for a specific variationKey.
+    /// Always takes the card's own fixed vk — never reads currentVariationKey.
+    private func saveNote(for vk: String) {
+        let trimmed = (noteTexts[vk] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            if let existing = noteEntity {
+            if let existing = noteEntities[vk] {
                 modelContext.delete(existing)
-                noteEntity = nil
+                noteEntities[vk] = nil
+                try? modelContext.save()
             }
-        } else if let existing = noteEntity {
+        } else if let existing = noteEntities[vk] {
             existing.text = trimmed
+            try? modelContext.save()
         } else {
-            let note = ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID, variationKey: currentVariationKey, text: trimmed)
+            let note = ExerciseNote(
+                sessionID: session.id,
+                exerciseID: selectedExerciseID,
+                variationKey: vk,
+                text: trimmed
+            )
             modelContext.insert(note)
-            noteEntity = note
+            noteEntities[vk] = note
+            try? modelContext.save()
         }
-        try? modelContext.save()
+    }
+
+    /// Flush all unsaved notes before switching exercise, finishing, or closing.
+    private func flushAllNotes() {
+        for vk in noteTexts.keys { saveNote(for: vk) }
+    }
+
+    private func noteBinding(for vk: String) -> Binding<String> {
+        Binding(
+            get: { noteTexts[vk] ?? "" },
+            set: { noteTexts[vk] = $0 }
+        )
     }
 }
 
@@ -1042,6 +972,121 @@ private struct SheetHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
+    }
+}
+
+// MARK: - LoggerVariationCard
+
+private struct LoggerVariationCard: View {
+    let variationKey: String
+    let sets: [WorkoutSet]        // all kinds, orderIndex-ascending
+    let bodyweightKg: Double?
+    let displayUnit: String
+    let editingSetID: UUID?
+    @Binding var noteText: String
+    @FocusState.Binding var focusedNoteKey: String?
+    let onTapSet: (WorkoutSet) -> Void
+    let onDeleteSet: (WorkoutSet) -> Void
+
+    @Environment(\.modelContext) private var modelContext
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+
+    private var exerciseID: String { sets.first?.exerciseID ?? "" }
+
+    private var isBodyweight: Bool {
+        ExerciseCatalog.exercise(id: exerciseID)?.loadType == "bodyweight"
+    }
+
+    private var subtitle: String {
+        sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? ""
+    }
+
+    private var workingSets: [WorkoutSet] { sets.filter { $0.setKind == "working" } }
+
+    private var volumeLabel: String {
+        var kg = 0.0; var fallback = false
+        for s in workingSets {
+            if let m = repo.movedLoadKg(for: s, bodyweightKg: bodyweightKg) { kg += m * Double(s.reps) }
+            else { fallback = true }
+        }
+        if workingSets.isEmpty { return "—" }
+        if kg == 0 && fallback { return "—" }
+        let v = UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit: displayUnit))
+        return "\(v) \(displayUnit)\(fallback ? "*" : "")"
+    }
+
+    private var e1RMLabel: String? {
+        guard !isBodyweight else { return nil }
+        guard let best = workingSets.compactMap({ repo.e1RM(for: $0) }).max() else { return "—" }
+        return "\(UnitConversion.formatValue(UnitConversion.toDisplay(best, unit: displayUnit))) \(displayUnit)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Header
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+            }
+
+            // Metrics row (working sets only)
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Volume")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(volumeLabel)
+                        .font(.subheadline).fontWeight(.semibold)
+                }
+                if let e1rm = e1RMLabel {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Best e1RM")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Text(e1rm)
+                            .font(.subheadline).fontWeight(.semibold)
+                    }
+                }
+                Spacer()
+            }
+
+            Divider()
+
+            // Set list (all kinds, oldest-first)
+            if sets.isEmpty {
+                Text("No sets yet")
+                    .font(.subheadline).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(sets) { set in
+                    LoggedSetRow(
+                        set: set,
+                        displayUnit: displayUnit,
+                        isEditing: editingSetID == set.id
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture { onTapSet(set) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button("Delete", role: .destructive) { onDeleteSet(set) }
+                    }
+                }
+                Text("Tap a set to edit it")
+                    .font(.caption2).foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+
+            Divider()
+
+            // Inline editable note — bound to this card's own variationKey
+            TextField("Add a note for this variation…", text: $noteText, axis: .vertical)
+                .lineLimit(1...4)
+                .font(.subheadline)
+                .focused($focusedNoteKey, equals: variationKey)
+        }
+        .padding()
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(12)
     }
 }
 
