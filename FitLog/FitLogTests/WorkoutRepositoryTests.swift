@@ -1601,6 +1601,52 @@ final class WorkoutDeleteTests: XCTestCase {
         repo = nil
     }
 
+    func testDiscard_deletesSetsAndNotes() throws {
+        // Active session as it is when the user taps Discard (Part 1 fix: calls repo.deleteSession)
+        let active = WorkoutSession(dayKey: "2026-04-01", status: "active")
+        context.insert(active)
+        let aid = active.id
+        context.insert(WorkoutSet(sessionID: aid, exerciseID: "bench_press",
+                                  variationKey: "bench_press|angle=flat|equipment=barbell",
+                                  externalLoadKg: 60, reps: 5, orderIndex: 1))
+        context.insert(ExerciseNote(sessionID: aid, exerciseID: "bench_press",
+                                    variationKey: "bench_press|angle=flat|equipment=barbell",
+                                    text: "discard me"))
+
+        // Finished session — must be completely untouched by the discard
+        let finished = WorkoutSession(dayKey: "2026-04-02", status: "finished")
+        context.insert(finished)
+        let fid = finished.id
+        context.insert(WorkoutSet(sessionID: fid, exerciseID: "squat",
+                                  variationKey: "squat|bar_position=low bar",
+                                  externalLoadKg: 80, reps: 5, orderIndex: 1))
+        context.insert(ExerciseNote(sessionID: fid, exerciseID: "squat",
+                                    variationKey: "squat|bar_position=low bar",
+                                    text: "keep this"))
+        try context.save()
+
+        try repo.deleteSession(active)
+
+        // Discarded session: completely gone
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == aid }
+        )).isEmpty, "Discard must delete all sets for the discarded session")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<ExerciseNote>(
+            predicate: #Predicate { $0.sessionID == aid }
+        )).isEmpty, "Discard must delete all notes for the discarded session")
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.id == aid }
+        )).isEmpty, "Discard must delete the session itself")
+
+        // Finished session: sets and notes completely untouched
+        XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == fid }
+        )).count, 1, "Finished session's set must survive discard of a different session")
+        XCTAssertEqual(try context.fetch(FetchDescriptor<ExerciseNote>(
+            predicate: #Predicate { $0.sessionID == fid }
+        )).count, 1, "Finished session's note must survive discard of a different session")
+    }
+
     func testDeleteSession_removesAllSetsAndNotes() throws {
         let session = WorkoutSession(dayKey: "2026-01-01", status: "finished")
         context.insert(session)
