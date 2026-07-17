@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
@@ -10,8 +11,6 @@ struct SettingsView: View {
 
     @State private var bodyweightText: String = ""
     @State private var barWeightText: String = ""
-    @State private var exportData: Data? = nil
-    @State private var showShareSheet = false
     @State private var showImportPicker = false
     @State private var importError: String? = nil
     @State private var showImportError = false
@@ -32,11 +31,6 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { saveBodyweight(); saveBarWeight(); dismiss() }
-                }
-            }
-            .sheet(isPresented: $showShareSheet) {
-                if let data = exportData, let url = writeExportFile(data: data) {
-                    ShareSheet(url: url)
                 }
             }
             .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
@@ -224,9 +218,15 @@ struct SettingsView: View {
 
     private func exportWorkouts() {
         let service = BackupService(context: modelContext)
-        guard let data = try? service.export() else { return }
-        exportData = data
-        showShareSheet = true
+        guard let data = try? service.export(),
+              let url = writeExportFile(data: data) else { return }
+        let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        guard let scene = UIApplication.shared.connectedScenes
+            .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+              let root = scene.keyWindow?.rootViewController else { return }
+        var presenter = root
+        while let presented = presenter.presentedViewController { presenter = presented }
+        presenter.present(av, animated: true)
     }
 
     private func writeExportFile(data: Data) -> URL? {
@@ -259,14 +259,3 @@ struct SettingsView: View {
     }
 }
 
-// MARK: - ShareSheet
-
-struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
-}
