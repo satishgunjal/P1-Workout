@@ -1,4 +1,5 @@
 //
+//
 //  FitLogApp.swift
 //  FitLog
 //
@@ -71,9 +72,26 @@ struct FitLogApp: App {
             ContentView()
                 .onAppear {
                     NotificationService.requestPermission()
+                    runGhostCleanupIfNeeded()
                 }
         }
         .modelContainer(sharedModelContainer)
+    }
+
+    /// One-time cleanup: delete all sessions that were discarded before the discard path
+    /// was fixed to delete immediately. Guarded by a UserDefaults flag so it never repeats.
+    private func runGhostCleanupIfNeeded() {
+        let key = UserDefaultsKeys.ghostCleanupV1Done
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let ctx = ModelContext(sharedModelContainer)
+        let repo = WorkoutRepository(context: ctx)
+        guard let discarded = try? ctx.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "discarded" })
+        ) else { return }
+        for session in discarded {
+            try? repo.deleteSession(session)
+        }
+        UserDefaults.standard.set(true, forKey: key)
     }
 }
 

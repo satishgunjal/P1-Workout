@@ -9,6 +9,8 @@ enum UserDefaultsKeys {
     /// Set to true when a store migration failure occurred and files were preserved.
     /// ContentView reads this to show a one-time recovery notice; cleared on dismiss.
     static let storeRecoveryOccurred = "storeRecoveryOccurred"
+    /// Set to true once the one-time ghost-data cleanup (discarded-session rows) has run.
+    static let ghostCleanupV1Done = "ghostCleanup_v1_done"
 
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41

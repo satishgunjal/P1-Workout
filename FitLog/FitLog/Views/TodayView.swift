@@ -508,8 +508,7 @@ struct TodayView: View {
 
     private func discardSession() {
         guard let session = activeSessions.first else { return }
-        session.status = "discarded"
-        try? modelContext.save()
+        try? repo.deleteSession(session)
         NotificationService.cancelStaleWorkoutAlert()
     }
 }

@@ -1502,6 +1502,49 @@ final class BackupServiceTests: XCTestCase {
         XCTAssertEqual(try dst.fetch(FetchDescriptor<ExerciseNote>()).count, 1, "Duplicate note IDs skipped")
     }
 
+    func testExport_excludesDiscardedSessions() throws {
+        let ctx = try makeContext()
+        let finished = WorkoutSession(dayKey: "2026-03-01", status: "finished")
+        finished.finishedAt = makeDate("2026-03-01 11:00")
+        ctx.insert(finished)
+        ctx.insert(WorkoutSet(sessionID: finished.id, exerciseID: "bench_press",
+                              variationKey: "bench_press|angle=flat|equipment=barbell",
+                              externalLoadKg: 60, reps: 5, orderIndex: 1))
+
+        let discarded = WorkoutSession(dayKey: "2026-03-02", status: "discarded")
+        ctx.insert(discarded)
+        ctx.insert(WorkoutSet(sessionID: discarded.id, exerciseID: "squat",
+                              variationKey: "squat|bar_position=low bar",
+                              externalLoadKg: 80, reps: 5, orderIndex: 1))
+        try ctx.save()
+
+        let data = try BackupService(context: ctx).export()
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let payload = try decoder.decode(BackupPayload.self, from: data)
+
+        XCTAssertEqual(payload.sessions.count, 1, "Export must exclude discarded sessions")
+        XCTAssertEqual(payload.sessions.first?.status, "finished")
+        XCTAssertEqual(payload.sets.count, 1, "Export must exclude sets from discarded sessions")
+        XCTAssertEqual(payload.sets.first?.sessionID, finished.id)
+    }
+
+    func testExport_excludesActiveSessions() throws {
+        let ctx = try makeContext()
+        let active = WorkoutSession(dayKey: "2026-03-03", status: "active")
+        ctx.insert(active)
+        ctx.insert(WorkoutSet(sessionID: active.id, exerciseID: "deadlift",
+                              variationKey: "deadlift|bar_type=standard",
+                              externalLoadKg: 100, reps: 5, orderIndex: 1))
+        try ctx.save()
+
+        let data = try BackupService(context: ctx).export()
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let payload = try decoder.decode(BackupPayload.self, from: data)
+
+        XCTAssertTrue(payload.sessions.isEmpty, "Active sessions must not appear in export")
+        XCTAssertTrue(payload.sets.isEmpty, "Sets from active sessions must not appear in export")
+    }
+
     func testImport_oldPayloadWithoutNotesArray() throws {
         // Encode a schema-2.0 style payload with NO notes key.
         struct OldPayload: Codable {
@@ -1606,6 +1649,39 @@ final class WorkoutDeleteTests: XCTestCase {
         XCTAssertEqual(remainingNotes.count, 1, "Only the sibling variation's note should remain")
         XCTAssertEqual(remainingNotes.first?.variationKey, inclineVK)
         XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "Session must still exist")
+    }
+
+    func testGhostCleanup_removesDiscardedLeavesFinished() throws {
+        let discarded = WorkoutSession(dayKey: "2026-02-01", status: "discarded")
+        context.insert(discarded)
+        context.insert(WorkoutSet(sessionID: discarded.id, exerciseID: "bench_press",
+                                  variationKey: "bench_press|angle=flat|equipment=barbell",
+                                  externalLoadKg: 50, reps: 5, orderIndex: 1))
+        context.insert(ExerciseNote(sessionID: discarded.id, exerciseID: "bench_press",
+                                    variationKey: "bench_press|angle=flat|equipment=barbell",
+                                    text: "ghost note"))
+
+        let finished = WorkoutSession(dayKey: "2026-02-02", status: "finished")
+        context.insert(finished)
+        context.insert(WorkoutSet(sessionID: finished.id, exerciseID: "squat",
+                                  variationKey: "squat|bar_position=low bar",
+                                  externalLoadKg: 80, reps: 5, orderIndex: 1))
+        try context.save()
+
+        // Simulate runGhostCleanupIfNeeded
+        let discardedSessions = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "discarded" })
+        )
+        for s in discardedSessions { try repo.deleteSession(s) }
+
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        XCTAssertEqual(sessions.count, 1, "Discarded session must be removed")
+        XCTAssertEqual(sessions.first?.status, "finished", "Finished session must survive")
+        let sets = try context.fetch(FetchDescriptor<WorkoutSet>())
+        XCTAssertEqual(sets.count, 1, "Finished session's set must survive")
+        XCTAssertEqual(sets.first?.sessionID, finished.id)
+        let notes = try context.fetch(FetchDescriptor<ExerciseNote>())
+        XCTAssertTrue(notes.isEmpty, "Ghost note from discarded session must be removed")
     }
 
     func testDeleteLastVariation_removesSession() throws {

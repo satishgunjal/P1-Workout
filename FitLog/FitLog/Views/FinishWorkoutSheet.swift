@@ -9,6 +9,7 @@ struct FinishWorkoutSheet: View {
     @State private var showDiscardConfirm = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     init(session: WorkoutSession) {
         self.session = session
@@ -178,8 +179,7 @@ struct FinishWorkoutSheet: View {
     }
 
     private func discardWorkout() {
-        session.status = "discarded"
-        try? modelContext.save()
+        try? repo.deleteSession(session)
         NotificationService.cancelStaleWorkoutAlert()
         dismiss()
     }

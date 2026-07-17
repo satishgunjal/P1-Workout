@@ -52,9 +52,14 @@ struct BackupService {
     let context: ModelContext
 
     func export() throws -> Data {
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.status == "finished" }
+        ))
+        let finishedIDs = Set(sessions.map { $0.id })
         let sets = try context.fetch(FetchDescriptor<WorkoutSet>())
+            .filter { finishedIDs.contains($0.sessionID) }
         let notes = try context.fetch(FetchDescriptor<ExerciseNote>())
+            .filter { finishedIDs.contains($0.sessionID) }
 
         let payload = BackupPayload(
             schemaVersion: "3.0",
