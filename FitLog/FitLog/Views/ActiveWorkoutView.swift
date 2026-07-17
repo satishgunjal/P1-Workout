@@ -1020,10 +1020,11 @@ private struct LoggerVariationCard: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 8)
             } else {
-                ForEach(sets) { set in
+                ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
                     LoggedSetRow(
                         set: set,
                         displayUnit: displayUnit,
+                        position: index + 1,
                         isEditing: editingSetID == set.id,
                         isExpanded: expandedRIRSetID == set.id,
                         onToggleRIR: {
@@ -1060,6 +1061,7 @@ private struct LoggerVariationCard: View {
 private struct LoggedSetRow: View {
     let set: WorkoutSet
     let displayUnit: String
+    let position: Int
     var isEditing: Bool = false
     let isExpanded: Bool
     let onToggleRIR: () -> Void
@@ -1069,7 +1071,7 @@ private struct LoggedSetRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("\(set.orderIndex)")
+                Text("\(position)")
                     .font(.caption)
                     .foregroundStyle(isEditing ? .orange : .secondary)
                     .frame(width: 24, alignment: .leading)

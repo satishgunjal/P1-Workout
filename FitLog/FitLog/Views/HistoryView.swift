@@ -486,9 +486,9 @@ private struct VariationCard: View {
 
             // Set list — rendered via SetFormatting (no hand-rolled load rendering)
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(group.sets) { set in
+                ForEach(Array(group.sets.enumerated()), id: \.element.id) { index, set in
                     HStack(spacing: 10) {
-                        Text("#\(set.orderIndex)")
+                        Text("#\(index + 1)")
                             .font(.caption).foregroundStyle(.secondary)
                             .frame(width: 30, alignment: .leading)
                         Text(SetFormatting.notation(for: set, displayUnit: displayUnit))
