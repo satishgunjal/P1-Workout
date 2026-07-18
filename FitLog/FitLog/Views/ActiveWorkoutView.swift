@@ -665,7 +665,7 @@ struct ActiveWorkoutView: View {
     private var plateHintText: String? {
         guard loadMode == .barbell else { return nil }
         let bar = UnitConversion.formatValue(UnitConversion.toDisplay(barWeightKg, unit: displayUnit))
-        return "\(bar) \(displayUnit) bar"
+        return "Enter total incl. \(bar) \(displayUnit) bar"
     }
 
     /// Compact "load × reps" with no trailing unit (e.g. "185 × 8", "BW × 8") for the target line.
