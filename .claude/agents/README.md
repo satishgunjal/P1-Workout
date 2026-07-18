@@ -1,0 +1,93 @@
+# FitLog agents & loop harness
+
+Phase 0 (Foundations) deliverables. These are the reusable checking tools the
+rest of v2 leans on. Nothing here changes app behavior — they **verify** and
+**review**.
+
+## The two agents
+
+| Agent | File | What it does | Edits code? |
+|-------|------|--------------|-------------|
+| `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean → 119 unit tests → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
+| `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + rendered screenshots against CLAUDE.md's "v1 Locked Decisions" (notation, ordering, set numbering, RIR, logger layout, terminology). Reports violations with `file:line`. | No |
+
+Both are read-only reviewers. Fixing anything they find is a separate, explicit
+step done by you or the main session — never by these agents.
+
+### Invoking them
+
+In a Claude Code session, launch via the Agent tool / subagent, e.g.:
+
+- "Run the **verify-fitlog** agent." (fast: build + unit tests + guards)
+- "Run **verify-fitlog** with `--full`." (adds the UI screenshot smoke suite)
+- "Run the **ui-reviewer** agent on the logger." (code + screenshots for Logger)
+
+### Confirmed-working commands (baseline)
+
+From `FitLog/` (where `FitLog.xcodeproj` lives), destination = any available
+iPhone sim (`xcrun simctl list devices available | grep -i iphone`):
+
+```bash
+# Unit tests — baseline 119, currently green (TEST SUCCEEDED)
+xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -only-testing:FitLogTests test
+
+# UI screenshot suites (slow — boots a sim)
+xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -only-testing:FitLogUITests test -resultBundlePath "$TMPDIR/fitlog-ui.xcresult"
+
+# Export screenshots (attachments live inside the .xcresult, not on disk)
+xcrun xcresulttool export attachments \
+  --path "$TMPDIR/fitlog-ui.xcresult" --output-path "$TMPDIR/fitlog-shots"
+```
+
+UI-test seed launch args (DEBUG-only, see `Utilities/UITestSeed.swift`):
+`-uitestSeedBench`, `-uitestSeedProgress`, `-uitestSeedHistory`,
+`-uitestSeedActiveHome`, `-uitestSeedStaleHome`, `-uitestClean`.
+
+## The loop harness
+
+iOS builds need local Xcode + a simulator, so the loop runs **locally** via the
+`/loop` skill (not a cloud CronCreate routine — those can't run `xcodebuild`).
+`/loop` keeps a prompt running on an interval, or self-paced, within an active
+Claude Code session on this Mac.
+
+### Recipes
+
+**Periodic health check while you work** (fixed interval):
+```
+/loop 30m Run the verify-fitlog agent. Report ONLY regressions from the last
+run (new build warnings, test failures, invariant hits). If everything is
+green, reply "still healthy" in one line. If something breaks, describe the
+failure and stop the loop.
+```
+
+**Guard a refactor session** (self-paced — model decides cadence):
+```
+/loop Use verify-fitlog after each meaningful change I make; if the build
+breaks or a test fails, tell me immediately and pause.
+```
+
+**UI drift sweep after a batch of view edits:**
+```
+/loop 1h Run the ui-reviewer agent across all four screens. Only surface NEW
+violations of the Locked Decisions; stay quiet when consistent.
+```
+
+### Notes
+
+- The loop only runs while a session is open on this machine — it is a
+  developer aid, not unattended CI. Stop it with the loop's stop control (or
+  ask to end the loop) when you're done.
+- Keep loop intervals sensible: a full `--full` verify boots a simulator and
+  takes minutes; don't schedule it tighter than the run takes.
+- These agents **report**; they never commit. Committing the *fixes* they
+  prompt follows the normal project git flow (add/commit/push after a change).
+
+## Relationship to CLAUDE.md
+
+CLAUDE.md is the source of truth. Both agents read it first and treat the "v1
+Locked Decisions & Intentional Divergences" section as invariants — they flag
+*departures from* those rules, never the rules themselves. When a Locked
+Decision genuinely needs to change, that's a human decision recorded in
+CLAUDE.md, not something an agent "fixes."
