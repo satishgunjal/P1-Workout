@@ -110,11 +110,14 @@ rm -rf "$TMPDIR/fitlog-shots" && mkdir -p "$TMPDIR/fitlog-shots"
 xcrun xcresulttool export attachments \
   --path "$TMPDIR/fitlog-ui.xcresult" \
   --output-path "$TMPDIR/fitlog-shots" 2>&1 | tail -5
-ls "$TMPDIR/fitlog-shots"
+# Files are named by UUID, NOT by attachment name. The generated manifest.json
+# maps each screenshot's .name (e.g. "logger-bench-default") to its filename.
+cat "$TMPDIR/fitlog-shots/manifest.json"
 ```
 
-Then `Read` the relevant PNGs (named like `logger-bench-default`,
-`logger-bench-rest-rir`, `history-*`, `progress-*`, `settings-*`) and check them
+Use `manifest.json` to find the file for a given screenshot name, then `Read`
+that PNG. The named shots include `logger-bench-default`, `logger-bench-rest-rir`,
+`logger-bench-dumbbell`, `history-*`, `progress-*`, `settings-*`. Check them
 against A–G above — especially notation rendering, the amber RIR pill, the
 pinned one-line rest card, and the totals strip. If the simulator/build isn't
 available, do a **code-only** review and say screenshots were skipped.
