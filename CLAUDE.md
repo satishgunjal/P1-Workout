@@ -18,7 +18,7 @@ FitLog is a native iOS app that tracks 6 weighted gym exercises. Offline-first, 
 
 The 6 exercises: Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip. Push-ups excluded (warmup only).
 
-> This file supersedes the original v2.0 CLAUDE.md. It reflects the reconciled design (post-redesign). Where it differs from `docs/SYSTEM_DESIGN.md`, this file wins until that doc is updated to match.
+> This file is the SINGLE SOURCE OF TRUTH for FitLog's design. It reflects the reconciled, shipped design (post-redesign) and supersedes all earlier design docs (the former `docs/SYSTEM_DESIGN.md` v2.0 was stale — it described the pre-redesign 5-column schema — and has been removed; git history retains it).
 
 ## Architecture decisions (frozen — do not deviate)
 
@@ -158,7 +158,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 - Smart defaults are derived from history AT QUERY TIME — never cached in UserDefaults (see Architecture #5).
 - Icons: never use an SF Symbol that implies a feature the app lacks; max two visual elements per icon.
 - Asset catalog: an icon is only registered when mapped in its `Contents.json` — adding the file alone does NOT register it.
-- File locations: CLAUDE.md lives at repo ROOT; SYSTEM_DESIGN.md lives in `/docs`. CLAUDE.md wins on any conflict (see the SYSTEM_DESIGN note near the top).
+- File locations: CLAUDE.md lives at repo ROOT and is the single source of truth. Anything under `/docs` is historical/reference only — never authoritative.
 
 ## v1 Locked Decisions & Intentional Divergences
 (Do NOT "fix" these — they are deliberate. Recorded to survive session/agent boundaries.)
