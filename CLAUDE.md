@@ -22,7 +22,7 @@ The 6 exercises: Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip. Pus
 
 - **Catalog vs schema rule:** what *varies* between exercises/variations lives in the **catalog (data)**; what is *universal to a logged set* lives in the **schema (columns)**. Adding an exercise or a variation must be a **catalog change, not a schema migration**.
 - **Attributes are data, not columns.** Variation dimensions live in a generic per-set attribute store (see model) keyed by the catalog's dimension list — never hardcoded columns. This is why squat/OHP/pull-up dimensions are "just data."
-- **Schema versioning is deliberate.** Stamp a schema version; set up SwiftData migrations intentionally from here (the columns→attributes change is the first one). More will come.
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v4 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey). All future schema changes follow the same pattern — stamp, migrate, test against real data.
 - **Do NOT model these yet** (speculative weight): routines/templates/supersets, iCloud/multi-device sync fields, a generic "any input type" engine. The session-as-container model extends to them later without cornering us.
 - **Noted future consideration (not v1):** make load *type* explicit (e.g. external / added / assisted / banded / stack) instead of an overloaded signed Double. For v1 the single signed `externalLoadKg` is sufficient; record this flag so it isn't forgotten.
 
@@ -32,32 +32,32 @@ Swift 5.9+, SwiftUI, SwiftData, Swift Charts. iOS 18+, Xcode 16+. No third-party
 
 ## SwiftData models
 
-### WorkoutSession (@Model) — unchanged
+### WorkoutSession (@Model)
 ```
 id: UUID; startedAt: Date; finishedAt: Date?
 dayKey: String                  // local "yyyy-MM-dd"
-status: String                  // "active" | "finished" | "discarded"
+status: String                  // "active" | "finished" (discard = hard delete, no "discarded" status)
 lastInteractionAt: Date
+restEndsAt: Date?               // when current rest timer expires (persisted for background accuracy)
 note: String?                   // session-level note (optional)
 bodyweightKg: Double?           // from Settings; REQUIRED for bodyweight-lift volume/e1RM to be meaningful
 ```
 
-### WorkoutSet (@Model) — CHANGED
+### WorkoutSet (@Model)
 ```
 id: UUID; sessionID: UUID; exerciseID: String
 variationKey: String            // canonical match key (source of truth)
-attributesData: Data            // Codable [String:String] of resolved dimensions  ← REPLACES the 5 columns
-                                //   (angle/equipment/variation/grip/position columns are REMOVED)
+attributes: [String: String]    // resolved dimensions (replaces the old 5 hardcoded columns)
 externalLoadKg: Double?         // SIGNED for bodyweight lifts: 0 = BW, >0 = added, <0 = assisted.
                                 //   For barbell lifts = total bar weight. nil reserved for future repsOnly.
 reps: Int
-rir: Int?                       // reps in reserve, per set  ← NEW
+rir: Int?                       // reps in reserve, per set
 orderIndex: Int
 setKind: String                 // "warmup" | "working"
 loggedAt: Date
 ```
 
-### ExerciseNote (@Model) — NEW (small, gives notes room)
+### ExerciseNote (@Model)
 ```
 id: UUID; sessionID: UUID; exerciseID: String; variationKey: String
                                 // a note attaches to a (session, exercise, variation) triple
@@ -75,12 +75,12 @@ dimensions: [Dimension]         // ORDERED list (replaces the old attributes dic
 loadType: String                // "barbell" | "dumbbell-capable" | "bodyweight"
 loadKind: String                // "external" (total bar wt) | "externalAdded" (BW±)
 defaultIncrementKg: Double       // equipment-aware (barbell 2.5; dumbbell/bodyweight ~2.5kg ≈ 5lb)
-defaultRestSeconds: Int          // bench ~120; squat/deadlift ~180; adjustable in UI   ← NEW
+defaultRestSeconds: Int          // bench ~120; squat/deadlift ~180; adjustable in UI
 sortOrder: Int
 ```
 `Dimension { key: String; label: String; options: [String]; defaultValue: String }`
 
-### The 6 exercises (dimension lists) — CHANGED
+### The 6 exercises (dimension lists)
 ```
 bench_press   : [angle (Flat/Incline/Decline), equipment (Barbell/Dumbbell)]
 squat         : [bar_position (Low bar/High bar/Front)]
@@ -107,9 +107,7 @@ Single continuous signed scale; bodyweight is the zero point.
 
 ## Repository (WorkoutRepository)
 
-Keep the 4 existing queries (update for `attributesData` + signed load); ADD: session volume, e1RM (loaded-only), PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). All behavioral contracts get unit tests before UI.
-
-Existing 4 (unchanged contracts): previousWorkoutSets, smartDefault, loggedSets, progressSets.
+All queries implemented and tested. Key methods: `previousWorkoutSets`, `smartDefault`, `loggedSets`, `progressSets`, `movedLoadKg`, `e1RM`, `variationVolume`, PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). `deleteSession` and `deleteVariation` handle explicit multi-table cleanup (no SwiftData cascade). 119 unit tests green.
 
 ## UI notes (v1)
 
@@ -126,18 +124,13 @@ Existing 4 (unchanged contracts): previousWorkoutSets, smartDefault, loggedSets,
 
 **Deferred (v1.1 / v2):** voice notes; Apple Health / HealthKit (readiness data); Google Drive backup; Face ID / Touch ID; routines/templates; explicit load-type model.
 
-## Implementation order
+## v1 Build status (complete)
 
-**Phase 1 — data layer (do first, tests green before any UI):**
-1. Update catalog to new dimension lists (+ `defaultRestSeconds`, equipment-aware increment).
-2. Schema migration: `WorkoutSet` columns → `attributesData`; add `rir`; allow signed `externalLoadKg`. Add `ExerciseNote`. Stamp schema version.
-3. Confirm `VariationKeyGenerator` produces the new keys; update tests.
-4. Repository: update 4 queries; add volume/e1RM/PR/progress-series.
-5. Update existing tests + add tests for new metrics and the signed bodyweight load model. **All green before Phase 2.**
+**Phase 1 — data layer:** ✅ Done. Catalog updated, schema migrated to v4, VariationKeyGenerator tested, all repository methods built and tested (119 tests green).
 
-**Phase 2 — UI:** logger → session hub → Home → History → Progress (reconcile against design files). Empty states.
+**Phase 2 — UI:** ✅ Done. Logger, Today, History, Progress, Settings all built. Full logging loop, rest timer, plate math, per-variation notes, export/import live.
 
-**Phase 3 — v1.1/v2:** voice notes, HealthKit, Google Drive, Face ID, routines.
+**Phase 3 (v2):** Deferred — voice notes, HealthKit, Google Drive, Face ID, routines. See v2 Phase sequence below.
 
 ## Code style
 
