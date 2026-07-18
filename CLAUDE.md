@@ -191,7 +191,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 - Claude Code: when you notice the current session has grown long or has compressed, PROACTIVELY REMIND the user to commit, update CLAUDE.md, and start a fresh session for the next phase/feature.
 
 ### v2 Phase sequence & session names (use these session names)
-- "FitLog v2 — Phase 0 (Foundations)": harden CLAUDE.md, build verify-fitlog.md, ui-reviewer.md, loop harness.
+- "FitLog v2 — Phase 0 (Foundations)": ✅ DONE (2026-07-18). `verify-fitlog` and `ui-reviewer` read-only subagents + loop-harness doc live in `.claude/agents/` (see its README). Loop harness = local `/loop` driving verify-fitlog (cloud cron can't run `xcodebuild`). Both agents treat the v1 Locked Decisions as invariants and never edit code.
 - "FitLog v2 — Phase 1 (Analytics)": rest-time, duration/density, RIR trends, note↔performance, bodyweight-over-time.
 - "FitLog v2 — Phase 2 (HealthKit + Notifications)": populate readiness, rest-done + stale alerts.
 - "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)".
