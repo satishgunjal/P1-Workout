@@ -53,11 +53,17 @@ count; a clean build has zero. New warnings are a soft-fail worth surfacing.
 cd FitLog
 xcodebuild -scheme FitLog \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
-  -only-testing:FitLogTests test 2>&1 | tail -40
+  -only-testing:FitLogTests test 2>&1 | tee "$TMPDIR/fitlog-unit.log" | tail -40
+# Count robustly. Xcode 26 dropped the classic "Executed N tests" line, and naive
+# counting of "Test case '…' passed" under-reports by 1 (interleaved-log line
+# splitting). Count the reliable per-test result marker instead:
+grep -c "' passed on '" "$TMPDIR/fitlog-unit.log"   # expect 119
+grep -c "' failed on '" "$TMPDIR/fitlog-unit.log"   # expect 0
 ```
-PASS = `** TEST SUCCEEDED **`. Baseline is **119 tests**. Report the executed
-count. Fewer than 119 with success = tests were removed (flag it); a failure =
-report the failing test names and messages.
+PASS = `** TEST SUCCEEDED **` with **119** `' passed on '` markers and **0**
+`' failed on '`. Baseline is **119 tests**. Fewer than 119 with success = tests
+were removed (flag it); a failure = report the failing test names and messages.
+Do NOT count a "Executed N tests" line — Xcode 26 no longer prints one.
 
 ### 3. No ghost-data regression
 `docs/features/history.md` §"Delete & Discard" (L15–19) requires: discard
@@ -81,33 +87,87 @@ must filter on `finished`.
 ### 4. Invariant grep (CLAUDE.md + docs/ invariants)
 Report any hit as a WARNING (a human decides), not an automatic fail:
 ```bash
+# NOTE: these greps assume you START FROM REPO ROOT — this relative `cd` lands in
+# the app source dir (…/FitLog/FitLog). Globs are QUOTED so zsh does not abort on
+# a bare *.swift (`no matches found`). Each check captures the PRIMARY grep's exit
+# so an abort (exit >1) is never masked as a clean pass:
+#   exit 1 = no matches (clean → OK) · exit 0 = hits (report) · exit >1 = FAIL LOUDLY.
 cd FitLog/FitLog
-# No force-unwraps in production (code style rule). Ignore test files.
-grep -rn '!\s*$\|![.) ]' --include=*.swift Views Repository Models Data Utilities \
-  | grep -vE '!=|// ' | grep -E '\)!|\]!|[a-zA-Z0-9_]!\.' || echo "OK: no obvious force-unwraps"
-# User-facing count word is "exercise", not "lift" (except the Settings
-# "barbell lifts" domain term, which is intentional). Only DISPLAYED string
-# literals count — `lift` as a variable/type name (LiftOverviewRow, lift.name,
-# lift.id) is fine and expected. Grep string literals, then judge each hit.
-grep -rn -i '"[^"]*\blifts?\b[^"]*"' Views | grep -vi 'barbell lift' \
-  || echo "OK: no user-facing 'lift' string literals"
-# Internal unit is kg; displays convert at the view layer only.
-grep -rn 'externalLoadKg' Models/WorkoutSet.swift
+
+# 4a. No force-unwraps in production (code style rule). Ignore test files.
+raw=$(grep -rn --include='*.swift' '!\s*$\|![.) ]' Views Repository Models Data Utilities); rc=$?
+if [ "$rc" -gt 1 ]; then
+  echo "❌ STEP 4 GREP ERROR (exit $rc) — 4a did not run cleanly; do NOT mark OK"
+else
+  hits=$(printf '%s\n' "$raw" | grep -vE '!=|// ' | grep -E '\)!|\]!|[a-zA-Z0-9_]!\.')
+  if [ -n "$hits" ]; then
+    echo "⚠️ STEP 4a — force-unwrap hits (review each against CLAUDE.md):"
+    printf '%s\n' "$hits"
+  else
+    echo "OK: no obvious force-unwraps"
+  fi
+fi
+
+# 4b. User-facing count word is "exercise", not "lift" (except the Settings
+# "barbell lifts" domain term, intentional). Only DISPLAYED string literals count —
+# `lift` as a variable/type name (LiftOverviewRow, lift.name, lift.id) is fine.
+raw=$(grep -rn -i '"[^"]*\blifts?\b[^"]*"' Views); rc=$?
+if [ "$rc" -gt 1 ]; then
+  echo "❌ STEP 4 GREP ERROR (exit $rc) — 4b did not run cleanly; do NOT mark OK"
+else
+  hits=$(printf '%s\n' "$raw" | grep -vi 'barbell lift')
+  if [ -n "$hits" ]; then
+    echo "⚠️ STEP 4b — user-facing 'lift' literals (review):"
+    printf '%s\n' "$hits"
+  else
+    echo "OK: no user-facing 'lift' string literals"
+  fi
+fi
+
+# 4c. Internal unit is kg; displays convert at the view layer only. MUST be present.
+grep -rn 'externalLoadKg' Models/WorkoutSet.swift; rc=$?
+if [ "$rc" -gt 1 ]; then
+  echo "❌ STEP 4 GREP ERROR (exit $rc) — 4c did not run cleanly"
+elif [ "$rc" -eq 1 ]; then
+  echo "❌ STEP 4c — externalLoadKg NOT found in WorkoutSet.swift (expected present)"
+else
+  echo "OK: externalLoadKg present (kg internal unit)"
+fi
 ```
-Judge results against CLAUDE.md before flagging — many `!` are legitimate
-(`isEmpty` negation, booleans). Only real force-unwraps count.
+Judge the ⚠️ hits against CLAUDE.md before flagging — many `!` are legitimate
+(`isEmpty` negation, booleans). Only real force-unwraps count. A `❌ STEP 4 GREP
+ERROR` is never a pass — it means the check itself did not run; fix the invocation
+and re-run before trusting the step.
 
 ### 5. Key-flow smoke (ONLY with `--full`)
 ```bash
 cd FitLog
+# Excludes testRecaptureLogger (a screenshot-REGENERATION utility, ~165 attachments,
+# not a pass/fail assertion — it must never red the health verdict). Parallelism is
+# capped at 2 runners: 4-way cloning caused a flaky runner-launch failure
+# (FBSOpenApplicationServiceErrorDomain / RequestDenied) that is environmental, not
+# an app bug.
 xcodebuild -scheme FitLog \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
-  -only-testing:FitLogUITests test \
+  -only-testing:FitLogUITests \
+  -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
+  -parallel-testing-worker-count 2 \
+  test \
   -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" 2>&1 | tail -40
 ```
 PASS = `** TEST SUCCEEDED **`. These screenshot suites double as smoke tests for
 the four screens (Logger/History/Progress/Settings). Deep UI-consistency review
 is a separate job — hand that to the **ui-reviewer** agent.
+
+`testRecaptureLogger` is deliberately excluded from the gate above (it regenerates
+the full logger screenshot set and flakes under parallel load). To run it on
+demand — NOT part of the health check — invoke it alone:
+```bash
+cd FitLog
+xcodebuild -scheme FitLog \
+  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -only-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger test
+```
 
 ## Reporting format
 
