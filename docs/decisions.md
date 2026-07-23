@@ -6,6 +6,25 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-23 — Reconcile agent pointers to docs/ homes
+**Status:** Adopted
+
+**Decision:** Repointed `verify-fitlog.md`, `ui-reviewer.md`, and `README.md`
+from the dissolved CLAUDE.md "v1 Locked Decisions & Intentional Divergences"
+section (and other moved section names — "Load model", "Metrics (v1)", "UI notes
+(v1)") to their live homes in CLAUDE.md + `docs/**`. No grep patterns changed. No
+code changed.
+
+**Why:** The docs/ restructure dispersed the consolidated invariants section;
+the agent pointers still named a dead section.
+
+**Also note (known gap, deferred):** the working-sets-only scope lives in
+`docs/features/logger.md` L15 (echoed in `docs/features/history.md` L11–12), not
+`docs/metrics.md`, though it is conceptually a metrics rule. Left as-is this
+pass; revisit if `docs/metrics.md` is edited.
+
+---
+
 ## 2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules
 **Status:** Adopted
 

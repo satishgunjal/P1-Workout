@@ -18,9 +18,10 @@ a human or another agent can act on it.
 
 ## Ground rules
 
-- Read `CLAUDE.md` first — it is the authoritative spec. The "v1 Locked
-  Decisions & Intentional Divergences" section lists things that look like bugs
-  but are deliberate. **Never flag a Locked Decision as a failure.**
+- Read `CLAUDE.md` first — it is the authoritative spec. The LOCKED decisions in
+  CLAUDE.md (Architecture, Conventions, Data-safety) plus the `docs/**` files
+  named in CLAUDE.md's routing table list things that look like bugs but are
+  deliberate. **Never flag a Locked Decision as a failure.**
 - Invariants include LOCKED decisions in `docs/**.md` (routing table in
   CLAUDE.md); read the docs files matching the area under review.
 - Working dir: repo root `/Users/me/Code/FitLog`. Xcode project:
@@ -59,9 +60,9 @@ count. Fewer than 119 with success = tests were removed (flag it); a failure =
 report the failing test names and messages.
 
 ### 3. No ghost-data regression
-The Locked Decisions require: discard **hard-deletes** (session + sets + notes,
-no retained `"discarded"` status), and export filters to `status == "finished"`.
-Verify the guards still exist:
+`docs/features/history.md` §"Delete & Discard" (L15–19) requires: discard
+**hard-deletes** (session + sets + notes, no retained `"discarded"` status), and
+export filters to `status == "finished"`. Verify the guards still exist:
 ```bash
 # The discard-deletes test must exist and be in the run above.
 grep -rn "testDiscard" FitLog/FitLogTests/
@@ -77,7 +78,7 @@ PASS = `testDiscard*` present; the only `"discarded"` hit is the guarded
 session being set to `status = "discarded"` instead of deleted). BackupService
 must filter on `finished`.
 
-### 4. Invariant grep (CLAUDE.md Locked Decisions)
+### 4. Invariant grep (CLAUDE.md + docs/ invariants)
 Report any hit as a WARNING (a human decides), not an automatic fail:
 ```bash
 cd FitLog/FitLog

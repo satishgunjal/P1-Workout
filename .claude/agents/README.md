@@ -9,7 +9,7 @@ rest of v2 leans on. Nothing here changes app behavior — they **verify** and
 | Agent | File | What it does | Edits code? |
 |-------|------|--------------|-------------|
 | `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean → 119 unit tests → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
-| `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + rendered screenshots against CLAUDE.md's "v1 Locked Decisions" (notation, ordering, set numbering, RIR, logger layout, terminology). Reports violations with `file:line`. | No |
+| `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + rendered screenshots against the LOCKED decisions in CLAUDE.md + docs/** (notation, ordering, set numbering, RIR, logger layout, terminology). Reports violations with `file:line`. | No |
 
 Both are read-only reviewers. Fixing anything they find is a separate, explicit
 step done by you or the main session — never by these agents.
@@ -86,8 +86,9 @@ violations of the Locked Decisions; stay quiet when consistent.
 
 ## Relationship to CLAUDE.md
 
-CLAUDE.md is the source of truth. Both agents read it first and treat the "v1
-Locked Decisions & Intentional Divergences" section as invariants — they flag
-*departures from* those rules, never the rules themselves. When a Locked
+CLAUDE.md is the source of truth. Both agents read CLAUDE.md first and treat its
+LOCKED decisions plus the LOCKED decisions in the routing-table `docs/**` files
+as invariants — they flag *departures from* those rules, never the rules
+themselves. When a Locked
 Decision genuinely needs to change, that's a human decision recorded in
 CLAUDE.md, not something an agent "fixes."

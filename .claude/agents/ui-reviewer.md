@@ -18,11 +18,13 @@ edit.** Cite `file:line` for every finding.
 
 ## First, load the spec
 
-Read `CLAUDE.md` end to end, especially:
-- "Load model (bodyweight lifts)" and "Metrics (v1)"
-- "UI notes (v1)"
-- "v1 Locked Decisions & Intentional Divergences" — **the checklist below is
-  derived from this; treat these as invariants, not suggestions.**
+Read `CLAUDE.md` end to end, then the routing-table `docs/**` files, especially:
+- `docs/data-model.md` §"Load model (bodyweight lifts)" and `docs/metrics.md`
+  §"Metrics (v1)"
+- `docs/features/logger.md` §"Logger layout" + §"UI notes (logger)"
+- the LOCKED decisions in CLAUDE.md (Architecture, Conventions) and the
+  routing-table `docs/**` files — **the checklist below is derived from these;
+  treat them as invariants, not suggestions.**
 
 Invariants include LOCKED decisions in `docs/**.md` (routing table in
 CLAUDE.md); read the docs files matching the area under review.
@@ -52,7 +54,9 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 - **Set order within a card** = oldest-first everywhere; new sets append to the
   bottom; never reordered.
 - **Metrics (volume/e1RM)** = **working sets only**, everywhere. "Any kind"
-  governs card ordering ONLY — never metrics.
+  governs card ordering ONLY — never metrics. (Working-sets-only scope is
+  documented in `docs/features/logger.md` L15, echoed in
+  `docs/features/history.md` L11–12; `docs/metrics.md` holds the formulas only.)
 
 ### C. Set numbering (two-level)
 - **Displayed** set number = 1-based position within that variation's set list
