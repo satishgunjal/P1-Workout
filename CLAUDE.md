@@ -87,7 +87,6 @@ Reports and explanations to the user: clear, concise, plain language. No jargon,
 When building a NEW capability (HealthKit, notifications, routines, voice notes, agent layer, ...): create `docs/features/<name>.md` from `_template.md` IN THE SAME session as the first build work, add a row to the routing table, and update the file at every session close. A feature without a docs file is not done.
 
 ## Session Working Pattern (IMPORTANT — enforce this)
-- Development proceeds in PHASES. Each phase = its own fresh chat session (both the Claude web design session AND the Claude Code session). Do NOT let a single session span multiple phases — long sessions degrade retrieval quality and trigger lossy compression.
-- SIGNAL TO START FRESH: when a Claude Code session compresses/summarizes the conversation, that is the cue to wrap up — commit, update CLAUDE.md, and start a fresh session for the next chunk.
+- Development proceeds in PHASES. Each phase = its own fresh chat session (both the Claude web design session AND the Claude Code session).
+- Fresh session per phase is the default. Suggest wrapping up mid-phase ONLY on real degradation signs: vague answers, forgotten decisions, or needing things re-explained. Do not push session splits on length alone (1M-token context on both environments).
 - At session close, update the relevant `docs/features` files, `docs/decisions.md` (including reverted decisions), and `docs/roadmap.md`; update CLAUDE.md ONLY if a universal rule or the routing table changed; and write a short handoff note for the next session.
-- Claude Code: when you notice the current session has grown long or has compressed, PROACTIVELY REMIND the user to commit, update CLAUDE.md, and start a fresh session for the next phase/feature.
