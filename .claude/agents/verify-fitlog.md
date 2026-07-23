@@ -21,6 +21,8 @@ a human or another agent can act on it.
 - Read `CLAUDE.md` first — it is the authoritative spec. The "v1 Locked
   Decisions & Intentional Divergences" section lists things that look like bugs
   but are deliberate. **Never flag a Locked Decision as a failure.**
+- Invariants include LOCKED decisions in `docs/**.md` (routing table in
+  CLAUDE.md); read the docs files matching the area under review.
 - Working dir: repo root `/Users/me/Code/FitLog`. Xcode project:
   `FitLog/FitLog.xcodeproj`, scheme `FitLog`.
 - Pick a destination from an available simulator. Default:

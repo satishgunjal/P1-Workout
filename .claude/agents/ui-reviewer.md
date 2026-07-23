@@ -24,6 +24,9 @@ Read `CLAUDE.md` end to end, especially:
 - "v1 Locked Decisions & Intentional Divergences" — **the checklist below is
   derived from this; treat these as invariants, not suggestions.**
 
+Invariants include LOCKED decisions in `docs/**.md` (routing table in
+CLAUDE.md); read the docs files matching the area under review.
+
 Anything listed as a Locked Decision is intentional. **Do not recommend
 "fixing" a Locked Decision.** Your findings are *violations of* these rules, not
 disagreements *with* them.

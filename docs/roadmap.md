@@ -1,0 +1,35 @@
+# Roadmap & status
+
+Authoritative reference for current phase, v1 build status, scope, and the v2
+phase sequence. CLAUDE.md's CURRENT PHASE line points here.
+
+## Current phase
+
+**CURRENT PHASE: v2 Phase 0 (Foundations) — hardening applied; pending verify-fitlog --full end-to-end sign-off.** (See phase sequence below.)
+
+## Scope
+
+**v1:** full logging loop, all 6 exercises (generic dimensions), signed bodyweight load, volume/e1RM/PRs, rest timer, plate math, per-variation text notes, local JSON export/import.
+
+**Deferred (v1.1 / v2):** voice notes; Apple Health / HealthKit (readiness data); Google Drive backup; Face ID / Touch ID; routines/templates; explicit load-type model.
+
+**PLANNED (not shipped) — v2 architectural intent:**
+- App is heading toward AGENT-NATIVE. Build every new capability with a CLEAN CALLABLE INTERFACE (a function the agent can invoke), not just UI wiring, so the Phase 5 agent layer orchestrates via tools rather than requiring a retrofit.
+- Agent runtime = HYBRID (on-device simple parsing, cloud/Claude API for complex). Routing/fallback/privacy needs its own design pass before building.
+
+## v1 Build status (complete)
+
+**Phase 1 — data layer:** ✅ Done. Catalog updated, schema migrated to v4, VariationKeyGenerator tested, all repository methods built and tested (119 tests green).
+
+**Phase 2 — UI:** ✅ Done. Logger, Today, History, Progress, Settings all built. Full logging loop, rest timer, plate math, per-variation notes, export/import live.
+
+**Phase 3 (v2):** Deferred — voice notes, HealthKit, Google Drive, Face ID, routines. See v2 Phase sequence below.
+
+## v2 Phase sequence & session names (use these session names)
+- "FitLog v2 — Phase 0 (Foundations)": 🔄 IN PROGRESS (hardening applied 2026-07-18; verify-fitlog `--full` end-to-end dry-run pending before this is marked DONE). `verify-fitlog` and `ui-reviewer` read-only subagents + loop-harness doc live in `.claude/agents/` (see its README). Loop harness = local `/loop` driving verify-fitlog (cloud cron can't run `xcodebuild`). Both agents treat the v1 Locked Decisions as invariants and never edit code.
+- "FitLog v2 — Phase 1 (Analytics)": rest-time, duration/density, RIR trends, note↔performance, bodyweight-over-time.
+- "FitLog v2 — Phase 2 (HealthKit + Notifications)": populate readiness, rest-done + stale alerts.
+- "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)".
+- "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
+- "FitLog v2 — Phase 4 (Schema expansions)": explicit load-type, custom exercises. One at a time, full migration care.
+- "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.

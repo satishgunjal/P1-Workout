@@ -1,0 +1,80 @@
+# Data model
+
+Authoritative reference for FitLog's SwiftData schema, bundled catalog, load
+model, and repository. Read before any schema/model/catalog/repository change.
+
+## SwiftData models
+
+### WorkoutSession (@Model)
+```
+id: UUID; startedAt: Date; finishedAt: Date?
+dayKey: String                  // local "yyyy-MM-dd"
+status: String                  // "active" | "finished" (discard = hard delete, no "discarded" status)
+lastInteractionAt: Date
+restEndsAt: Date?               // when current rest timer expires (persisted for background accuracy)
+note: String?                   // session-level note (optional)
+bodyweightKg: Double?           // from Settings; REQUIRED for bodyweight-lift volume/e1RM to be meaningful
+```
+
+### WorkoutSet (@Model)
+```
+id: UUID; sessionID: UUID; exerciseID: String
+variationKey: String            // canonical match key (source of truth)
+attributes: [String: String]    // resolved dimensions (replaces the old 5 hardcoded columns)
+externalLoadKg: Double?         // SIGNED for bodyweight lifts: 0 = BW, >0 = added, <0 = assisted.
+                                //   For barbell lifts = total bar weight. nil reserved for future repsOnly.
+reps: Int
+rir: Int?                       // reps in reserve, per set
+orderIndex: Int
+setKind: String                 // "warmup" | "working"
+loggedAt: Date
+```
+
+### ExerciseNote (@Model)
+```
+id: UUID; sessionID: UUID; exerciseID: String; variationKey: String
+                                // a note attaches to a (session, exercise, variation) triple
+text: String
+createdAt: Date
+// v2 (do not build now): audioPath: String?, durationSec: Double?, transcript: String?
+```
+
+## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
+
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v4 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey). All future schema changes follow the same pattern — stamp, migrate, test against real data.
+
+## Bundled catalog
+
+### ExerciseDefinition
+```
+id, name, category
+dimensions: [Dimension]         // ORDERED list (replaces the old attributes dict semantics)
+loadType: String                // "barbell" | "dumbbell-capable" | "bodyweight"
+loadKind: String                // "external" (total bar wt) | "externalAdded" (BW±)
+defaultIncrementKg: Double       // equipment-aware (barbell 2.5; dumbbell/bodyweight ~2.5kg ≈ 5lb)
+defaultRestSeconds: Int          // bench ~120; squat/deadlift ~180; adjustable in UI
+sortOrder: Int
+```
+`Dimension { key: String; label: String; options: [String]; defaultValue: String }`
+
+### The 6 exercises (dimension lists)
+```
+bench_press   : [angle (Flat/Incline/Decline), equipment (Barbell/Dumbbell)]
+squat         : [bar_position (Low bar/High bar/Front)]
+deadlift      : [bar_type (Standard/Trap bar)]
+overhead_press: [position (Standing/Seated), equipment (Barbell/Dumbbell)]
+pull_up       : [grip_width (Wide/Standard/Narrow), grip_direction (Overhand/Neutral/Underhand)]
+dip           : []                                  // no dimensions → no chip, no variation sheet
+```
+- A zero-dimension exercise (dip) renders no variation chip and no sheet; show the last-time recap inline on the logger.
+- `variationKey` is built from whatever dimensions the exercise declares (dip → bare `dip`).
+
+## Load model (bodyweight lifts)
+
+Single continuous signed scale; bodyweight is the zero point.
+- `externalLoadKg == 0` → "BW"; `> 0` → "+N"; `< 0` → "−N" (assisted).
+- Notation `BW × 8 · +25 × 5 · −20 × 6` everywhere sets appear (logger, Today, recap, History, Progress).
+
+## Repository (WorkoutRepository)
+
+All queries implemented and tested. Key methods: `previousWorkoutSets`, `smartDefault`, `loggedSets`, `progressSets`, `movedLoadKg`, `e1RM`, `variationVolume`, PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). `deleteSession` and `deleteVariation` handle explicit multi-table cleanup (no SwiftData cascade). 119 unit tests green.

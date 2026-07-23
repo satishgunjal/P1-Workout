@@ -1,0 +1,41 @@
+# Logger (ActiveWorkoutView)
+
+Authoritative reference for the active-workout logger: card/set ordering, set
+numbering, RIR, layout, notes, rest timer, and plate math. Read before touching
+the logger, ActiveWorkoutView, rest timer, RIR, or notes.
+
+## Ordering (logger parts — see docs/features/history.md for the History card-order rule)
+
+The Ordering decision spans three independent levels (never conflate). The
+logger-side and cross-cutting bullets live here; the History card-order bullet
+lives in docs/features/history.md.
+
+- Logger CARD order = recency-first, driven by most recent set of ANY kind (working or warmup), via max(orderIndex).
+- SET order within a card = oldest-first everywhere; logging appends to bottom; never reorder.
+- Metrics (volume/e1RM) = WORKING sets only, everywhere. "Any kind" governs card ordering ONLY, never metrics.
+
+## Set numbering (two-level principle)
+- DISPLAYED set number = 1-based POSITION within the variation's set list (each card restarts at 1).
+- STORED orderIndex = stable sort key with gaps after deletion. NEVER renumber stored orderIndex.
+
+## RIR
+- Two RIR entry paths, both LOCKED and NOT redundant:
+  (1) **pre-log chips in the input card = capture-in-the-moment** (primary — set RIR while the set is fresh), and
+  (2) **post-log inline tag on each set row / set-edit sheet = correct-after** (fix RIR, weight, or reps later).
+  WHY: in-the-moment capture and later correction are different jobs. Do NOT flag "RIR settable in two places" as redundant and do NOT collapse them.
+- After each Log Set, input RIR RESETS to nil (each new set starts blank; no carry-forward).
+- Toggle-to-clear: tapping the selected RIR chip clears to nil (nil ≠ 0; never display nil as 0).
+- Row RIR pill: amber for 0–1, neutral for 2+, dashed "+ RIR" when unset.
+
+## Logger layout
+- Lower section = thin totals strip (exercise · N working sets · total volume; NO e1RM) + one self-contained card per variation (own sets/volume/e1RM/editable note).
+- Logger has NO exercise-count in strip; History DOES ("N exercises"). Intentional.
+- Variation chip = pure input selector; all cards always visible.
+- Rest card = one line, pinned outside ScrollView, timestamp-derived (restEndsAt persisted). No auto-scroll after logging.
+- Edit + normal logging both wrapped in a card; edit buttons = 3 equal (Cancel · Delete · Update), Update filled blue, Delete red text, delete confirmation required.
+- Note lifecycle (LOCKED — subtle, do NOT "simplify"; description matches `ActiveWorkoutView.swift`): per-variation note state is held in `noteTexts[variationKey]` / `noteEntities[variationKey]` dicts plus a `@FocusState focusedNoteKey`. `loadAllNotes()` overwrites both dicts from disk for the (session, exercise) pair whenever the exercise changes (`.task(id: selectedExerciseID)`). Save-on-blur is `.onChange(of: focusedNoteKey)` calling `saveNote(for: oldKey)` — it persists via the OLD focused key, never the new one. `saveNote(for:)` writes using the CARD'S OWN fixed `variationKey` (its comment: "never reads currentVariationKey"); empty text deletes the note, else update-or-insert. `flushAllNotes()` iterates all keys and is called on Finish, on Close, and on exercise switch (`selectExercise`). WHY: switching chip/exercise moves focus before the edit commits; keying saves to the fixed card key + old focus key prevents a note being written to the wrong variation.
+
+## UI notes (logger)
+- Rest timer auto-starts on log (`defaultRestSeconds`), adjustable.
+- Plate-math hint from a **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg): per side = (total − bar) / 2. Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts. (The `barWeightKg` setting itself is documented in docs/features/settings-export.md.)
+- Per-variation **text** note in v1 (voice deferred). Each variation holds its own note; switching the variation chip loads that variation's note. Logger Logged Sets list groups BY VARIATION (matches History's cards); session volume is per-variation.
