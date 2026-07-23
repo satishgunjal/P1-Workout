@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 0 (Foundations) — hardening applied; pending verify-fitlog --full end-to-end sign-off.** (See phase sequence below.)
+**CURRENT PHASE: v2 Phase 1 (Analytics).** (See phase sequence below.)
 
 ## Scope
 
@@ -26,7 +26,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 **Phase 3 (v2):** Deferred — voice notes, HealthKit, Google Drive, Face ID, routines. See v2 Phase sequence below.
 
 ## v2 Phase sequence & session names (use these session names)
-- "FitLog v2 — Phase 0 (Foundations)": 🔄 IN PROGRESS (hardening applied 2026-07-18; verify-fitlog `--full` end-to-end dry-run pending before this is marked DONE). `verify-fitlog` and `ui-reviewer` read-only subagents + loop-harness doc live in `.claude/agents/` (see its README). Loop harness = local `/loop` driving verify-fitlog (cloud cron can't run `xcodebuild`). Both agents treat the v1 Locked Decisions as invariants and never edit code.
+- "FitLog v2 — Phase 0 (Foundations)": ✅ DONE (hardening applied 2026-07-18; the verify-fitlog `--full` end-to-end dry run PASSED on 2026-07-23 — HEALTHY-WITH-WARNINGS, 119/119 unit tests, UI smoke on 2 clones, gate certified on the re-run at commit `7010baa`; the ui-reviewer/verify-fitlog agent-pointer reconcile also landed). `verify-fitlog` and `ui-reviewer` read-only subagents + loop-harness doc live in `.claude/agents/` (see its README). Loop harness = local `/loop` driving verify-fitlog (cloud cron can't run `xcodebuild`). Both agents treat the v1 Locked Decisions as invariants and never edit code.
 - "FitLog v2 — Phase 1 (Analytics)": rest-time, duration/density, RIR trends, note↔performance, bodyweight-over-time.
 - "FitLog v2 — Phase 2 (HealthKit + Notifications)": populate readiness, rest-done + stale alerts.
 - "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)".

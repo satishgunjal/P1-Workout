@@ -6,6 +6,29 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-23 — Phase 0 (Foundations) closed; verify-fitlog gate certified
+**Status:** Adopted
+
+**Decision:** Closed Phase 0. The verify-fitlog `--full` end-to-end dry run passed
+(HEALTHY-WITH-WARNINGS; 119/119 unit tests; UI smoke on 2 clones; manifest valid).
+Fixed five harness defects found in the first dry run (commit `7010baa`): Step 4a
+false-pass grep (quoted glob + exit-code logic so an aborted grep FAILS loudly
+instead of printing OK), removed `testRecaptureLogger` from the gate (kept as an
+on-demand utility), UI parallelism 4→2 clones (flaky launch), Xcode-26 test count
+via `' passed on '` markers, and a cwd note. Advanced CURRENT PHASE to Phase 1.
+
+**Why:** Phase 0's blocking deliverables — the agent-pointer reconcile and a
+certified end-to-end gate — are both complete; the gate can now provably fail on
+the thing it guards.
+
+**Carried forward (KNOWN, not a blocker):** guarded force-unwrap at
+`WorkoutRepository.swift:133` (`finishedSessionMap[set.sessionID]!`) surfaced by
+the now-working Step 4a. Guarded/deliberate; the gate is meant to flag it for
+review, not fail on it. Revisit in a later phase; no action required to close
+Phase 0.
+
+---
+
 ## 2026-07-23 — Reconcile agent pointers to docs/ homes
 **Status:** Adopted
 
