@@ -73,6 +73,7 @@ struct FitLogApp: App {
                 .onAppear {
                     NotificationService.requestPermission()
                     runGhostCleanupIfNeeded()
+                    runBodyweightBackfillIfNeeded()
                 }
         }
         .modelContainer(sharedModelContainer)
@@ -92,6 +93,23 @@ struct FitLogApp: App {
             try? repo.deleteSession(session)
         }
         UserDefaults.standard.set(true, forKey: key)
+    }
+
+    /// One-time v4→v5 backfill: seeds a `BodyweightEntry` for every session that
+    /// carries a `bodyweightKg` (copy, not move — bodyweightKg stays for lift math).
+    /// Guarded by a UserDefaults flag so it runs exactly once, mirroring
+    /// `runGhostCleanupIfNeeded()`.
+    private func runBodyweightBackfillIfNeeded() {
+        let key = UserDefaultsKeys.didBackfillBodyweightV5
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let ctx = ModelContext(sharedModelContainer)
+        do {
+            try BodyweightBackfill.run(context: ctx)
+            UserDefaults.standard.set(true, forKey: key)
+        } catch {
+            // Leave the flag unset so the backfill retries on the next launch.
+            print("[FitLog] ⚠️ Bodyweight backfill failed; will retry next launch. Error: \(error)")
+        }
     }
 }
 

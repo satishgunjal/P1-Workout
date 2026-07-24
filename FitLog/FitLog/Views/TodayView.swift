@@ -490,12 +490,23 @@ struct TodayView: View {
         guard activeSessions.isEmpty else { return }
         let session = WorkoutSession(
             dayKey: DateFormatter.localDayKey(from: Date()),
-            bodyweightKg: UserDefaults.standard.object(forKey: UserDefaultsKeys.defaultBodyweightKg) as? Double
+            bodyweightKg: mostRecentBodyweightKg()
         )
         modelContext.insert(session)
         try? modelContext.save()
         NotificationService.scheduleStaleWorkoutAlert()
         showActiveWorkout = true
+    }
+
+    /// Snapshot weight for a new session's lift math: the most recent logged
+    /// `BodyweightEntry` by `loggedAt`. nil if none exists (same empty-field
+    /// behavior as before). Replaces the retired `defaultBodyweightKg` key.
+    private func mostRecentBodyweightKg() -> Double? {
+        var descriptor = FetchDescriptor<BodyweightEntry>(
+            sortBy: [SortDescriptor(\.loggedAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        return (try? modelContext.fetch(descriptor))?.first?.weightKg
     }
 
     private func finishSession() {
