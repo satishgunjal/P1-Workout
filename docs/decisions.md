@@ -6,6 +6,29 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — RESOLVED: hardened the carried-forward force-unwrap (WorkoutRepository:133)
+**Status:** Adopted
+
+**Decision:** The guarded force-unwrap `finishedSessionMap[set.sessionID]!` in
+`progressSets(variationKey:)` (previously carried forward since Phase 0) is
+**RESOLVED.** Replaced the `filter { … != nil }` + `Dictionary(grouping:) { …! }`
+pair with a single `compactMap` that pairs each working set with its finished-
+session `dayKey` and `guard let`-skips any set whose session is absent from the
+map, then groups by dayKey. No force-unwrap remains anywhere in
+`WorkoutRepository.swift` (gate step 4a now clean).
+
+**Behavior-preserving:** for the guaranteed-present (finished-session) path the
+result is identical — same groups, same per-group `orderIndex` sort, same dayKey
+ordering. The skip path (active/discarded session sets → absent from the map) is
+already locked in by `testQ4_activeSessionExcluded` and
+`testQ4_discardedSessionExcluded`; both still pass, along with the rest of the
+`progressSets` suite. Matches the nil-drop style used in `sessionVolume`.
+
+**Supersedes** the "Carried forward (KNOWN, not a blocker)" note in the
+2026-07-23 Phase 0 entry — that force-unwrap is no longer present.
+
+---
+
 ## 2026-07-25 — REVERTED: per-side plate-math hint requirement (Option A)
 **Status:** Adopted (reversal)
 

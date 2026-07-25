@@ -126,16 +126,21 @@ struct WorkoutRepository {
         let finishedSessions = try context.fetch(sessionDescriptor)
         let finishedSessionMap = Dictionary(uniqueKeysWithValues: finishedSessions.map { ($0.id, $0.dayKey) })
 
-        let qualifiedSets = allSets.filter { finishedSessionMap[$0.sessionID] != nil }
-        guard !qualifiedSets.isEmpty else { return [] }
-
-        let grouped = Dictionary(grouping: qualifiedSets) { set in
-            finishedSessionMap[set.sessionID]!
+        // Pair each working set with its finished-session dayKey. A set whose
+        // session isn't finished (active/discarded → absent from the map) is
+        // skipped via compactMap — mirrors the nil-drop style used elsewhere
+        // (e.g. sessionVolume) and avoids a force-unwrap.
+        let setsByDayKey = allSets.compactMap { set -> (dayKey: String, set: WorkoutSet)? in
+            guard let dayKey = finishedSessionMap[set.sessionID] else { return nil }
+            return (dayKey, set)
         }
+        guard !setsByDayKey.isEmpty else { return [] }
+
+        let grouped = Dictionary(grouping: setsByDayKey, by: { $0.dayKey })
 
         return grouped
-            .map { (dayKey, sets) in
-                (dayKey: dayKey, sets: sets.sorted { $0.orderIndex < $1.orderIndex })
+            .map { (dayKey, pairs) in
+                (dayKey: dayKey, sets: pairs.map { $0.set }.sorted { $0.orderIndex < $1.orderIndex })
             }
             .sorted { $0.dayKey < $1.dayKey }
     }
