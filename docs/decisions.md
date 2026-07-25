@@ -6,6 +6,45 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Phase 1 (Analytics) CLOSED
+**Status:** Adopted
+
+**Decision:** v2 Phase 1 (Analytics) is complete. CURRENT PHASE advances to Phase 2
+(HealthKit + Notifications).
+
+**What shipped (all on the Analytics tab, all read-only over existing data — NO
+schema change; LOCKED decisions #1–#28 in `docs/features/analytics.md`):**
+1. Bodyweight over time + the standalone weigh-in log (`BodyweightEntry`, schema v5
+   activation + guarded backfill — the one schema change, designed/simulated/signed
+   off before build).
+2. Rest time (per-exercise average).
+3. Workout duration & density.
+4. RIR trend (session-average).
+5. Note↔performance (simple pairing; the real LLM version is a **Phase 5 priority**
+   roadmap item that supersedes it).
+Final unit-test baseline: **145** (was 119 at phase start).
+
+**Gate infrastructure made REAL this phase (the meta-deliverable):** at the start
+of Phase 1 the gate wasn't actually running as agents — `verify-fitlog`'s checklist
+was executed INLINE by the main session and `ui-reviewer` had NEVER fired. This
+phase added the `/gate` command (`.claude/commands/gate.md`) that spawns BOTH agents
+as real subagents BY NAME and merges their verdicts. ui-reviewer's first-ever runs
+then surfaced a real v1-drift backlog.
+
+**v1-drift backlog cleared (surfaced by ui-reviewer's first runs, then fixed):**
+the 6 findings (SetFormatting routing on Today's top-set; session-title 2-name cap +
+weekday date via `SessionFormatting`; heart.fill→hourglass on the HealthKit
+placeholder; "N working sets" strip wording; single-space `·` separator) plus the
+set-number-display standardization to plain 1-based (no "#"). Also hardened the
+carried-forward guarded force-unwrap in `progressSets` (gate 4a now clean), and
+REVERTED the never-built per-side plate-hint requirement (#5 plate hint → static
+"enter total incl. bar", spec + label aligned).
+
+**Close certified on a fully green gate:** verify-fitlog HEALTHY (145/145, 0
+warnings) + ui-reviewer CONSISTENT → PASS.
+
+---
+
 ## 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing)
 **Status:** Adopted
 

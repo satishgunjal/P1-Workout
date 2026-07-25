@@ -96,8 +96,9 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   `bodyweightKg` is nil → reps-only fallback, never compute against 0.
 
 ### G. Terminology & copy
-- User-facing count word = "exercise"/"exercises" (never "lift"), EXCEPT the
-  Settings "barbell lifts" domain term, which is intentional.
+- User-facing count word = "exercise"/"exercises" (never "lift"). "lift" as an
+  internal variable/type name (`LiftOverviewRow`, `lift.name`) is fine — only
+  DISPLAYED string literals count.
 - Weight-entry hint for barbell lifts is a **STATIC reminder to enter the total
   including the bar** (e.g. "Enter total incl. 45 lb bar"), using `barWeightKg`
   only as the displayed bar figure — **NO per-side calculation** (LOCKED,

@@ -2,8 +2,9 @@
 
 The Analytics tab and the standalone weigh-in log (`BodyweightEntry`). Read this
 before touching the Analytics screen, the Settings weigh-in control, the
-bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
-(v2 Phase 1); more metrics land here later.
+bodyweight backfill, or the `BodyweightEntry` model. **Phase 1 (Analytics) is
+complete (closed 2026-07-25)** — five metrics live: bodyweight-over-time, rest
+time, duration & density, RIR trend, and note↔performance.
 
 ## What it does
 - **Weigh-in log:** the user logs a bodyweight measurement from Settings →
@@ -196,11 +197,9 @@ are positive, durations/RIR non-negative, density non-negative).
   `BodyweightEntry` rows are not duplicated by a launch backfill.
 
 ## Open items
-- Dark-mode screenshot capture: the screen is theme-adaptive, but the screenshot
-  harness rendered light on the shared simulator (device-appearance toggle didn't
-  win over persisted app appearance). Cosmetic; feature adapts correctly.
-- Future metrics on this tab: rest-time, duration/density, RIR trends,
-  note↔performance (see [[roadmap]] Phase 1 scope).
+- **LLM note analysis (supersedes metric #5):** the real sentiment/theme + note↔
+  performance correlation is a **Phase 5 agent-layer priority** (see [[roadmap]]).
+  The shipped #5 is an interim simple pairing.
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog

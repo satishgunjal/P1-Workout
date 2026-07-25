@@ -58,7 +58,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 - Smart defaults are derived from history AT QUERY TIME — never cached in UserDefaults (see Architecture #5).
 - Icons: never use an SF Symbol that implies a feature the app lacks; max two visual elements per icon.
 - Asset catalog: an icon is only registered when mapped in its `Contents.json` — adding the file alone does NOT register it.
-- **Terminology:** User-facing count word = "exercise"/"exercises" (not "lift"). "barbell lifts" in Settings intentionally kept (domain term).
+- **Terminology:** User-facing count word = "exercise"/"exercises" (never "lift"). ("lift" as an internal variable/type name — `LiftOverviewRow`, `lift.name` — is fine; the rule is about displayed text only.)
 - File locations: CLAUDE.md lives at repo ROOT (lean index + rules). `docs/` is AUTHORITATIVE; only `docs/archive/` is historical/reference — never authoritative.
 - **Screenshots (STANDING RULE):** UI-producing work saves screenshots to `screenshots/<feature>/` named `<feature>-NN-description-STATE.png` — lowercase `<feature>` prefix on every file in the folder; two-digit `NN` order (a variant of a shot uses a letter suffix, e.g. `04b`); hyphenated-lowercase `description`; optional `-dark`/`-light` STATE suffix when theme matters, **defaulting to `-dark`** (the app is dark-mode-first).
 
