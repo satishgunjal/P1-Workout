@@ -6,6 +6,33 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Set-number display standardized to plain 1-based (no "#" prefix)
+**Status:** Adopted
+
+**Decision:** Set numbers display as a **plain 1-based position** ("1", "2", …)
+within the variation's set list, with **NO "#" prefix** and never the raw
+`orderIndex`, on **every** screen. Now **LOCKED**.
+
+**Context:** ui-reviewer surfaced this as MINOR DRIFT (checklist C) — History's
+`VariationCard` rendered "#1"/"#2" while the logger's `LoggedSetRow` rendered
+"1"/"2". Both already showed the correct 1-based position; there was **no prior
+spec** for the prefix, so it was an unspecified divergence. User chose plain
+numbers.
+
+**What changed:**
+- `HistoryView.swift:491` — `Text("#\(index + 1)")` → `Text("\(index + 1)")`.
+  Display only; the 1-based-position logic and stored `orderIndex` are unchanged.
+  Grep confirmed this was the ONLY "#"-prefixed set number in the codebase.
+- LOCKED the display style in `docs/features/logger.md` §"Set numbering" (the
+  authoritative home) and echoed it in `docs/features/history.md`.
+- Updated ui-reviewer checklist C to expect plain numbers and flag any "#"
+  prefix, so the rule is enforced going forward.
+
+No change to `orderIndex` storage or the 1-based-position numbering (per
+docs/data-model.md).
+
+---
+
 ## 2026-07-25 — RESOLVED: hardened the carried-forward force-unwrap (WorkoutRepository:133)
 **Status:** Adopted
 

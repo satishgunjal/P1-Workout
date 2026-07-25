@@ -16,6 +16,7 @@ lives in docs/features/history.md.
 
 ## Set numbering (two-level principle)
 - DISPLAYED set number = 1-based POSITION within the variation's set list (each card restarts at 1).
+- **Display style (LOCKED): a PLAIN number — "1", "2", … — with NO "#" prefix and NEVER the raw `orderIndex`.** Same on every screen that shows set numbers (logger `LoggedSetRow`, History `VariationCard`). (Standardized 2026-07-25 — see docs/decisions.md.)
 - STORED orderIndex = stable sort key with gaps after deletion. NEVER renumber stored orderIndex.
 
 ## RIR

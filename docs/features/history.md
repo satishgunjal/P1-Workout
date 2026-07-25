@@ -9,7 +9,9 @@ History views, delete/discard, or export.
 
 > The remaining Ordering rules are cross-cutting and documented in
 > docs/features/logger.md: SET order within a card = oldest-first everywhere
-> (applies here too), and Metrics = WORKING sets only, everywhere.
+> (applies here too), Metrics = WORKING sets only, everywhere, and the set-number
+> DISPLAY style (LOCKED: plain 1-based position, no "#" prefix — History's
+> `VariationCard` matches the logger).
 
 ## Delete & Discard
 - Discard DELETES outright (session + sets + notes via repo.deleteSession). No "discarded" status retained.

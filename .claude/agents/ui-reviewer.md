@@ -62,7 +62,9 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 
 ### C. Set numbering (two-level)
 - **Displayed** set number = 1-based position within that variation's set list
-  (each card restarts at 1).
+  (each card restarts at 1), rendered as a **PLAIN number ("1", "2", …) with NO
+  "#" prefix** (LOCKED) — identical on the logger (`LoggedSetRow`) and History
+  (`VariationCard`). Flag any `"#"`-prefixed set number.
 - **Stored** `orderIndex` = stable sort key with gaps after deletion; never
   renumbered. Flag any code that displays raw `orderIndex` as the set number, or
   renumbers stored `orderIndex`.
