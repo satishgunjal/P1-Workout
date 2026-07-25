@@ -605,6 +605,32 @@ struct WorkoutRepository {
             .sorted { $0.date < $1.date }
     }
 
+    // MARK: - Analytics: note ↔ performance (simple pairing)
+
+    /// Finished sessions that have a non-empty note, most-recent-first, each paired
+    /// with its TOTAL working-set volume via the EXISTING `sessionVolume` (incl. the
+    /// bodyweight-nil → reps-only fallback; never computed against 0). This is a plain
+    /// pairing — no sentiment, no keyword tagging, no computer judgment (real LLM note
+    /// analysis is deferred to the Phase 5 agent layer — see docs/roadmap.md). `range`
+    /// filters by `startedAt`.
+    func notedSessionsWithVolume(range: DateInterval? = nil) throws -> [NotedSession] {
+        let sessions = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        ).filter { range?.contains($0.startedAt) ?? true }
+
+        var out: [NotedSession] = []
+        for session in sessions {
+            let note = session.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !note.isEmpty else { continue }   // nil or empty/whitespace → excluded
+            let vol = try sessionVolume(sessionID: session.id)
+            out.append(NotedSession(
+                id: session.id, date: session.startedAt, note: note,
+                volumeKg: vol.volumeKg, usedRepsOnlyFallback: vol.usedRepsOnlyFallback
+            ))
+        }
+        return out.sorted { $0.date > $1.date }   // most recent first
+    }
+
     // MARK: - History: month scoping
 
     /// Finished sessions whose local `dayKey` falls in the given year/month,
@@ -879,6 +905,18 @@ struct SessionMetricPoint: Identifiable {
     let id: UUID       // sessionID
     let date: Date     // session.startedAt
     let value: Double  // minutes (duration) or kg/min (density)
+}
+
+/// A finished session with a non-empty note, paired with its total volume (kg).
+/// `usedRepsOnlyFallback` mirrors `sessionVolume` — true when some bodyweight-lift
+/// set couldn't be weighted (excluded, not zeroed); the UI shows "—" only when the
+/// whole session's volume is 0 under fallback.
+struct NotedSession: Identifiable {
+    let id: UUID       // sessionID
+    let date: Date     // session.startedAt
+    let note: String
+    let volumeKg: Double
+    let usedRepsOnlyFallback: Bool
 }
 
 struct ExerciseRestAverage: Identifiable {

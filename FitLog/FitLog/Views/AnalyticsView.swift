@@ -71,6 +71,7 @@ struct AnalyticsView: View {
                 durationSection
                 densitySection
                 rirSection
+                noteSection
             }
             .navigationTitle("Analytics")
         }
@@ -265,6 +266,61 @@ struct AnalyticsView: View {
         } header: {
             Text("\(title) · \(range.eyebrow)")
         }
+    }
+
+    // MARK: - Note ↔ performance (simple pairing — no sentiment; see Phase 5)
+
+    /// Finished, noted sessions in range, most-recent-first, paired with volume.
+    private var notedSessions: [NotedSession] {
+        (try? WorkoutRepository(context: modelContext).notedSessionsWithVolume(range: interval)) ?? []
+    }
+
+    @ViewBuilder
+    private var noteSection: some View {
+        Section {
+            if notedSessions.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "note.text")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("No session notes yet. Add a note when you finish a workout.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 120)
+                .listRowSeparator(.hidden)
+            } else {
+                ForEach(notedSessions) { s in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(SessionFormatting.dateLabel(s.date))
+                                .fontWeight(.medium)
+                            Spacer()
+                            Text(Self.noteVolumeText(s, unit: displayUnit))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        // Full note wrapped (no truncation) — the entire note is always
+                        // visible, so nothing is hidden. This is a plain pairing: no
+                        // sentiment/theme judgment (that's the Phase 5 LLM version).
+                        Text(s.note)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        } header: {
+            Text("Session notes · \(range.eyebrow)")
+        }
+    }
+
+    /// Volume for a noted-session row: "—" only when the whole session's volume is 0
+    /// under the reps-only fallback (consistent with History/Home); else the weight.
+    private static func noteVolumeText(_ s: NotedSession, unit: String) -> String {
+        if s.usedRepsOnlyFallback && s.volumeKg == 0 { return "—" }
+        return UnitConversion.formatWeight(s.volumeKg, unit: unit)
     }
 
     // MARK: - Delete (log-at-now + delete only; no edit/backdate this version)

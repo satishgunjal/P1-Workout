@@ -6,6 +6,36 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing)
+**Status:** Adopted
+
+**Decision:** Added the LAST Phase 1 Analytics metric — a **note ↔ performance**
+list: finished sessions that have a note, most-recent-first, each paired with its
+total volume. READ-ONLY over `note`/`status`/`startedAt` + the existing
+`sessionVolume`; **no schema change**. Repository `notedSessionsWithVolume(range:)`
++ `NotedSession`, unit-tested in `NotePerformanceTests` (6 tests). Locked decisions
+#25–#28 in `docs/features/analytics.md`.
+
+**Deliberately a SIMPLE PAIRING — real sentiment analysis deferred to Phase 5:**
+This ships as a plain manual pairing (show the note next to the number; the USER
+spots patterns) with **no computer judgment** — no sentiment, no theme detection, no
+keyword tagging. **Why defer:** genuine free-text analysis (sentiment, themes,
+note↔performance correlation) is an LLM job; an on-device keyword/sentiment pass
+would be crude and throwaway. The proper version is a **priority Phase 5 agent-layer
+item** (added to `docs/roadmap.md`) and supersedes this interim.
+
+**Other locked choices:**
+- **Finished + non-empty-note only** (nil/empty/whitespace excluded, trimmed);
+  note-centric (un-noted sessions absent).
+- **Volume as-is via the existing `sessionVolume`** (reps-only fallback preserved;
+  "—" only when whole-session volume is 0 under fallback; never against 0); weight
+  unit at render.
+- Most-recent-first; full note **wrapped, not truncated** (entire note always visible).
+
+**Baseline:** verify-fitlog unit baseline bumped 139 → 145 (+6 NotePerformanceTests).
+
+---
+
 ## 2026-07-25 — Analytics #4: RIR trends (session-average over time)
 **Status:** Adopted
 

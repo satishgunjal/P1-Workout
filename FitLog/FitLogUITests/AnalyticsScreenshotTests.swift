@@ -48,6 +48,24 @@ final class AnalyticsScreenshotTests: XCTestCase {
         XCTAssertTrue(scrollTo("RIR trend"))
         XCTAssertTrue(scrollTo("Lower = closer to failure"))
         shot("analytics-07-rir-trend-populated-dark")
+
+        // 8) Session notes list (note ↔ performance, populated).
+        XCTAssertTrue(scrollTo("Session notes"))
+        XCTAssertTrue(scrollTo("Felt strong, everything moved fast."))
+        shot("analytics-08-note-performance-populated-dark")
+    }
+
+    /// Note ↔ performance empty state — a store whose finished sessions have no notes.
+    @MainActor
+    func testNotePerformanceEmpty() throws {
+        app.launchArguments = ["-uitestSeedRestLowData"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Analytics"].tap()
+        XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
+
+        XCTAssertTrue(scrollTo("No session notes yet. Add a note when you finish a workout."))
+        shot("analytics-09-note-performance-empty-dark")
     }
 
     /// Swipe up until a static text containing `label` is on screen (hittable), or give up.

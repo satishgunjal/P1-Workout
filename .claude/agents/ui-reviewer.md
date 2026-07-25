@@ -108,7 +108,7 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   more"); the date line is weekday-prefixed ("Wed · Jul 22"). Not stored, not a
   routine name.
 
-### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#24)
+### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#28)
 Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
 `screenshots/analytics/` shots.
 - **Tab icon** (`ContentView.swift`): Analytics = `chart.bar.xaxis`, distinct from
@@ -143,6 +143,15 @@ Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
   (analytics #23). RIR is a **count, NOT unit-converted** (analytics #24). Flag any
   nil-as-0 treatment, a dropped `rir==0`, a zero-filled no-RIR session, weight-unit
   conversion, an inverted axis, or a missing readability caption.
+- **Note ↔ performance** (list below RIR): rows are **finished + non-empty-note
+  sessions only** (nil/empty/whitespace excluded), note-centric (analytics #26);
+  **most-recent-first** by startedAt (analytics #28). Each row shows date + note +
+  that session's **volume via the existing `sessionVolume`** — not zeroed, "—" only
+  when the whole session's volume is 0 under fallback, **weight-unit applied** to the
+  volume (analytics #27). **Simple pairing — NO computer sentiment/theme/keyword
+  judgment** must be present (that's Phase 5; analytics #25). Flag any sentiment/
+  scoring of notes, a new/duplicate volume path, a zeroed volume, or un-noted/active
+  sessions appearing.
 - **Weigh-in log**: append-only — **log-at-now + delete only, no edit/backdate**
   (analytics #1); delete is swipe on the Recent weigh-ins list.
 - **Conventions**: any minus uses the real `−` (U+2212), not hyphen (none should

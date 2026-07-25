@@ -24,6 +24,10 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
 - **RIR trend:** a line chart of session-average RIR (reps in reserve) over time,
   below duration/density. Lower = training closer to failure (labelled, not
   axis-inverted); nil rir is excluded, never treated as 0.
+- **Note ↔ performance (simple pairing):** a recent-first list of finished sessions
+  that have a note, each paired with that session's total volume. Deliberately a
+  plain pairing — NO sentiment/theme analysis (that's the Phase 5 LLM version; see
+  docs/roadmap.md). The user reads the note next to the number and spots patterns.
 - **Delete:** swipe-to-delete on the Recent weigh-ins list (Analytics). No edit
   or backdate in this version — log-at-now + delete only.
 
@@ -42,6 +46,8 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
 - `FitLogTests/DurationDensityTests.swift` — duration/density rule coverage.
 - `FitLogTests/RIRTrendTests.swift` — RIR-trend rule coverage.
   (`sessionAverageRIRSeries(range:)` lives in `WorkoutRepository.swift`.)
+- `FitLogTests/NotePerformanceTests.swift` — note↔performance rule coverage.
+  (`notedSessionsWithVolume(range:)` + `NotedSession` in `WorkoutRepository.swift`.)
 - `ContentView.swift` — Analytics tab (`chart.bar.xaxis` icon).
 - `Views/SettingsView.swift` — the weigh-in "Log" control + last-logged line.
 - `Views/TodayView.swift` — `mostRecentBodyweightKg()` snapshot at session start.
@@ -152,9 +158,29 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
     a number (one decimal is fine for an average). Empty state: "No RIR data yet. Log
     RIR on your sets."
 
+### Note ↔ performance (LOCKED decisions)
+25. **LOCKED — simple pairing, NO sentiment.** The list pairs each noted session with
+    its volume and lets the USER spot patterns. **No computer judgment** of good/bad,
+    no keyword tagging, no sentiment/theme analysis. The real LLM-based note analysis
+    is deferred to the **Phase 5 agent layer** (see docs/roadmap.md) and supersedes
+    this interim.
+26. **LOCKED — finished + noted only; note-centric.** A row appears iff
+    `status == "finished"` AND the note is non-empty (nil / empty / whitespace-only
+    are excluded, trimmed). Un-noted sessions are simply absent — this is a
+    note-centric view, not a full session list.
+27. **LOCKED — volume as-is via the existing path.** Volume = the existing
+    `sessionVolume` (incl. bodyweight-nil → reps-only fallback); no new volume path,
+    never computed against 0. Shows "—" only when the whole session's volume is 0
+    under fallback (consistent with History/Home). Displayed in the user's weight
+    unit (convert at render only).
+28. **LOCKED — most-recent-first, full note.** Ordered by `startedAt` descending; the
+    date uses `SessionFormatting.dateLabel` ("Wed · Jul 22"). The full note is **wrapped,
+    not truncated** — the entire note is always visible (nothing hidden). Empty state:
+    "No session notes yet. Add a note when you finish a workout."
+
 Conventions: kg storage / display-unit conversion at the view layer (NOT applied
-to rest, duration, or RIR — durations and RIR are counts, not weights; density
-converts the weight part only); dark-mode adaptive (system colors); orange accent
+to rest, duration, or RIR — durations and RIR are counts, not weights; density and
+note-row volume convert the weight part only); dark-mode adaptive (system colors); orange accent
 (#FF9F0A, the app `AccentColor`); U+2212 for any minus (none appear yet — weights
 are positive, durations/RIR non-negative, density non-negative).
 
@@ -178,6 +204,11 @@ are positive, durations/RIR non-negative, density non-negative).
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-07-25 — Added **note ↔ performance (simple pairing)** — the LAST Phase 1
+  metric (read-only over note/status/startedAt + existing `sessionVolume`; no schema
+  change): `notedSessionsWithVolume` + `NotedSession` + `NotePerformanceTests`; a
+  recent-first list of finished, noted sessions with volume. Deliberately no
+  sentiment; the LLM version is a Phase 5 roadmap item.
 - 2026-07-25 — Added **RIR trend** (session-average RIR over time, read-only over
   rir/setKind/sessionID/status/startedAt — no schema change): `sessionAverageRIRSeries`
   + `RIRTrendTests`; non-nil working-set rir only (nil≠0, rir=0 included), no-RIR

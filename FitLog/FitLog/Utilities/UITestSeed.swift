@@ -308,15 +308,20 @@ enum UITestSeed {
         // Finished workouts spread across ~3 months with varied duration + volume, for
         // the duration & density charts. All sets share one timestamp (no rest gaps → these
         // do NOT affect the rest averages above). Per-set rir (cycled) drives the RIR trend
-        // (descending over time → training closer to failure).
-        // (daysAgo, durationMin, loadKg, reps, sets, rirs)
-        let workouts: [(Int, Int, Double, Int, Int, [Int])] = [
-            (85, 52, 60, 8, 4, [3, 4]), (72, 65, 65, 6, 4, [3, 3, 4]), (58, 48, 70, 5, 3, [3, 3]),
-            (44, 78, 62, 8, 5, [2, 3]), (30, 55, 68, 6, 4, [2, 3]), (18, 70, 72, 5, 4, [1, 2]),
-            (9, 46, 66, 8, 3, [1, 2])
+        // (descending over time). A `note` on some sessions drives the note↔performance list.
+        // (daysAgo, durationMin, loadKg, reps, sets, rirs, note)
+        let workouts: [(Int, Int, Double, Int, Int, [Int], String)] = [
+            (85, 52, 60, 8, 4, [3, 4], "Back after a break — kept it light."),
+            (72, 65, 65, 6, 4, [3, 3, 4], ""),
+            (58, 48, 70, 5, 3, [3, 3], ""),
+            (44, 78, 62, 8, 5, [2, 3], "New incline PR — great session."),
+            (30, 55, 68, 6, 4, [2, 3], ""),
+            (18, 70, 72, 5, 4, [1, 2], "Tired but pushed through the last sets."),
+            (9, 46, 66, 8, 3, [1, 2], "Felt strong, everything moved fast.")
         ]
-        for (daysAgo, durationMin, loadKg, reps, sets, rirs) in workouts {
+        for (daysAgo, durationMin, loadKg, reps, sets, rirs, note) in workouts {
             let s = makeSession(context, daysAgo: daysAgo, durationMin: durationMin, bodyweightKg: 80)
+            if !note.isEmpty { s.note = note }
             addVolumeSets(context, session: s, loadKg: loadKg, reps: reps, count: sets, rirs: rirs)
         }
 
