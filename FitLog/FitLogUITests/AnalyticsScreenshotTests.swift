@@ -1,71 +1,59 @@
 import XCTest
 
-/// Screenshot driver for the Analytics tab (bodyweight over time) + the Settings
-/// weigh-in log control. Not a behavioral test. Dark mode to show the orange accent.
+/// Screenshot driver for the Analytics tab: bodyweight chart, rest-time (populated +
+/// low-data), and the tab-icons comparison. Seeds force dark appearance, so these are
+/// the canonical -dark shots. Not a behavioral test.
 final class AnalyticsScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
 
     override func setUpWithError() throws {
         continueAfterFailure = true
-        XCUIDevice.shared.appearance = .dark
     }
 
     override func tearDownWithError() throws {
         XCUIDevice.shared.appearance = .light
     }
 
-    /// Populated chart (progress seed backfills a spread of weigh-ins) + the
-    /// Settings log control showing the last-logged confirmation line.
+    /// Bodyweight chart (3M) + populated rest-time + the tab-icons comparison shot.
     @MainActor
-    func testAnalyticsPopulatedAndSettingsLog() throws {
-        app.launchArguments = ["-uitestSeedProgress"]
-        app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
-
-        // Analytics tab — populated bodyweight chart (default 3M).
-        app.tabBars.buttons["Analytics"].tap()
-        XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
-        shot("analytics-01-populated-3M")
-
-        // All-time range to show the full ~10-month spread + same-day pair.
-        tapSegment(label: "All")
-        sleep(1)
-        shot("analytics-02-populated-all")
-
-        // Settings weigh-in log control (Today tab → gear).
-        app.tabBars.buttons["Today"].tap()
-        _ = app.staticTexts["FitLog"].waitForExistence(timeout: 3)
-        let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 4))
-        shot("analytics-03-settings-log-control")
-    }
-
-    /// Empty state — clean store, no weigh-ins.
-    @MainActor
-    func testAnalyticsEmptyState() throws {
-        app.launchArguments = ["-uitestClean"]
+    func testBodyweightRestPopulatedAndIcons() throws {
+        app.launchArguments = ["-uitestSeedAnalytics"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Analytics"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["No bodyweight data yet. Log it in Settings."].waitForExistence(timeout: 3))
-        shot("analytics-04-empty-state")
+
+        // 1) Bodyweight over time, default 3M.
+        shot("analytics-01-bodyweight-3M-dark")
+
+        // 4) Tab-icons comparison — full screen shows the tab bar (Analytics vs Progress).
+        shot("analytics-04-tab-icons-analytics-vs-progress")
+
+        // 2) Scroll down to the Rest time section (populated: m:ss averages).
+        for _ in 0..<3 { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS[c] %@", "Rest time")).firstMatch.waitForExistence(timeout: 3))
+        shot("analytics-02-rest-time-populated-dark")
     }
 
-    // MARK: - Helpers
+    /// Rest-time low-data: candidates whose gaps are all clamped out → "Not enough data".
+    @MainActor
+    func testRestLowData() throws {
+        app.launchArguments = ["-uitestSeedRestLowData"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-    @MainActor private func tapSegment(label: String) {
-        let seg = app.segmentedControls.firstMatch
-        if seg.waitForExistence(timeout: 2) {
-            let btn = seg.buttons[label]
-            if btn.exists { btn.tap(); return }
-        }
-        let btn = app.buttons[label]
-        if btn.waitForExistence(timeout: 2) { btn.tap() }
+        app.tabBars.buttons["Analytics"].tap()
+        XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
+
+        for _ in 0..<3 { app.swipeUp() }
+        XCTAssertTrue(app.staticTexts["Not enough data"].firstMatch.waitForExistence(timeout: 3))
+        shot("analytics-03-rest-time-low-data-dark")
     }
+
+    // MARK: - Helper
 
     @MainActor private func shot(_ name: String) {
         let s = XCTAttachment(screenshot: app.screenshot())

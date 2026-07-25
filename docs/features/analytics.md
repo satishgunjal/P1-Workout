@@ -10,10 +10,14 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
   Profile → Body Weight ("Log" button). Each tap APPENDS a `BodyweightEntry`
   (never overwrites). A confirmation line shows the most recent logged weight +
   its date/time.
-- **Analytics tab:** a new top-level tab (alongside Progress). Its first and
-  only metric this phase is **bodyweight over time** — a line+dots chart of
-  every logged weigh-in, with a 1M/3M/6M/1Y/All range control and a
-  "Recent weigh-ins" list.
+- **Analytics tab:** a top-level tab (alongside Progress). Metrics so far:
+  **bodyweight over time** — a line+dots chart of every logged weigh-in — and
+  **rest time** — per-exercise average rest between working sets. Both share the
+  1M/3M/6M/1Y/All range control. Tab icon is `chart.bar.xaxis` (distinct from
+  Progress's `chart.line.uptrend.xyaxis`).
+- **Rest time:** below bodyweight, a per-exercise average rest (m:ss). One row
+  per exercise that was a rest candidate in range; "not enough data" when an
+  exercise has too few valid gaps; empty-state when there's no rest data at all.
 - **Delete:** swipe-to-delete on the Recent weigh-ins list (Analytics). No edit
   or backdate in this version — log-at-now + delete only.
 
@@ -23,7 +27,12 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
   `bodyweightKg` into `BodyweightEntry`.
 - `FitLogApp.swift` — `fitLogModels` includes `BodyweightEntry` (schema v5);
   `runBodyweightBackfillIfNeeded()` runs the backfill once (flag-gated).
-- `Views/AnalyticsView.swift` — the Analytics tab (chart + range + list + delete).
+- `Views/AnalyticsView.swift` — the Analytics tab (bodyweight chart + range +
+  list + delete, and the rest-time section).
+- `Repository/WorkoutRepository.swift` — `averageRestByExercise(range:)` +
+  `ExerciseRestAverage`.
+- `FitLogTests/RestTimeTests.swift` — rest-time rule coverage.
+- `ContentView.swift` — Analytics tab (`chart.bar.xaxis` icon).
 - `Views/SettingsView.swift` — the weigh-in "Log" control + last-logged line.
 - `Views/TodayView.swift` — `mostRecentBodyweightKg()` snapshot at session start.
 - `Utilities/UITestSeed.swift` — seeds `BodyweightEntry` rows for screenshots.
@@ -71,9 +80,29 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
    unmeasured value); missing data is simply absence of points, never a zero.
    Empty state (no entries in range): "No bodyweight data yet. Log it in Settings."
 
-Conventions: kg storage / display-unit conversion at the view layer; dark-mode
-adaptive (system colors); orange accent (#FF9F0A, the app `AccentColor`); U+2212
-for any minus (none appear yet — all weights are positive).
+### Rest time (LOCKED decisions)
+7. **LOCKED — definition.** Rest = `loggedAt(next) − loggedAt(previous)` between
+   two CONSECUTIVE sets of the SAME exercise within the SAME session.
+8. **LOCKED — working sets only.** Filter to `setKind == "working"` FIRST, then
+   take consecutive gaps — so warmups are excluded AND never break the chain
+   (a warmup between two working sets does not split their gap).
+9. **LOCKED — clamp 15s–8min, silent.** A gap counts only if
+   `15s ≤ gap ≤ 480s`. Gaps outside are silently dropped (v1 — no UI indication).
+10. **LOCKED — never across sessions.** Gaps are computed strictly within one
+    session; the boundary between two sessions is never a gap.
+11. **LOCKED — finished sessions only** (`status == "finished"`); active/abandoned
+    sessions are excluded.
+12. **LOCKED — per-exercise average.** Average of all valid clamped gaps per
+    `exerciseID` across finished sessions in range. UI shows the m:ss average only
+    when there is ≥1 valid gap; an exercise with ≥2 working sets in a session but
+    0 valid gaps shows "not enough data" (never 0:00); no rest data at all →
+    empty state consistent with the bodyweight empty state. **Rest is a DURATION —
+    never apply kg/lb conversion to it.**
+
+Conventions: kg storage / display-unit conversion at the view layer (NOT applied
+to rest — a duration); dark-mode adaptive (system colors); orange accent
+(#FF9F0A, the app `AccentColor`); U+2212 for any minus (none appear yet — weights
+are positive and rest is a non-negative duration).
 
 ## Edge cases & nuances
 - `defaultBodyweightKg` UserDefaults key is **retired** — no longer read or
@@ -95,6 +124,10 @@ for any minus (none appear yet — all weights are positive).
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-07-25 — Added **rest time** metric (per-exercise average, read-only over
+  loggedAt/setKind/sessionID/status — no schema change): `averageRestByExercise`
+  + `RestTimeTests` + AnalyticsView rest section. Analytics tab icon changed
+  `chart.xyaxis.line` → `chart.bar.xaxis` (no longer shares Progress's icon).
 - 2026-07-25 — Created. Schema v5 (`BodyweightEntry`) activated + guarded
   backfill; weigh-in log in Settings; Analytics tab with bodyweight-over-time
   chart; swipe-to-delete; session-start snapshot retargeted off

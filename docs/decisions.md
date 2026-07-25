@@ -6,6 +6,46 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Analytics #2: rest time; Analytics icon; screenshot convention
+**Status:** Adopted
+
+**Decision (rest time):** Added a per-exercise **average rest** metric to the
+Analytics screen. READ-ONLY over existing signals (`loggedAt`, `setKind`,
+`sessionID`, `status`) — NO schema change. `WorkoutRepository.averageRestByExercise(range:)`
++ `ExerciseRestAverage`, unit-tested in `RestTimeTests`. Six locked rules (see
+`docs/features/analytics.md` #7–12): rest = gap between consecutive WORKING sets
+of the same exercise in the same session; working-sets-only (warmups excluded
+first, so they never break the chain); **clamp 15s–8min, silently dropped in v1**;
+never across sessions; finished sessions only; per-exercise average shown as m:ss.
+Rest is a DURATION — never unit-converted. Low-data (≥2 sets but 0 valid gaps) →
+"not enough data", never 0:00.
+
+**Decision (icon):** Analytics tab icon `chart.xyaxis.line` → `chart.bar.xaxis`
+so Analytics and Progress (`chart.line.uptrend.xyaxis`) no longer share an icon.
+
+**Decision (screenshots):** Standardized a repo-wide screenshot convention —
+`screenshots/<feature>/<feature>-NN-description-STATE.png`, default STATE `-dark`
+(dark-mode-first). Added it as a STANDING RULE under CLAUDE.md conventions.
+Retroactively renamed `screenshots/logger/*` (added NN; `edit-sheet-rir-nil`
+became the `07b` variant of `07-edit-sheet-rir`) and `screenshots/home/*`
+(underscore→hyphen + NN). `history/`/`progress/` already conformed. **No path
+references needed repointing** — the `logger-*`/`history-*` strings in tests and
+`ui-reviewer.md` are XCTest attachment `.name` values (from `shot(...)`), not
+paths to the committed PNGs. `screenshots/settings/{settings_dark,settings_light}.png`
+also predate the convention but were out of the stated 0a scope — left as a noted
+follow-up.
+
+**Why (rest clamp):** sub-15s gaps are mis-logs/double-taps; over-8min gaps are
+walking away, not resting. Dropping both keeps the average honest; silent in v1
+to avoid UI noise before we know it matters.
+
+**metrics.md:** NOT edited this session (no need), so the deferred working-sets-
+only-scope relocation stays open (unchanged from prior entries).
+
+**Test baseline:** verify-fitlog unit baseline bumped 122 → 128 (+6 RestTimeTests).
+
+---
+
 ## 2026-07-25 — v2 Phase 1: weigh-in log + Analytics tab (bodyweight over time)
 **Status:** Adopted
 

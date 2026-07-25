@@ -60,6 +60,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 - Asset catalog: an icon is only registered when mapped in its `Contents.json` — adding the file alone does NOT register it.
 - **Terminology:** User-facing count word = "exercise"/"exercises" (not "lift"). "barbell lifts" in Settings intentionally kept (domain term).
 - File locations: CLAUDE.md lives at repo ROOT (lean index + rules). `docs/` is AUTHORITATIVE; only `docs/archive/` is historical/reference — never authoritative.
+- **Screenshots (STANDING RULE):** UI-producing work saves screenshots to `screenshots/<feature>/` named `<feature>-NN-description-STATE.png` — lowercase `<feature>` prefix on every file in the folder; two-digit `NN` order (a variant of a shot uses a letter suffix, e.g. `04b`); hyphenated-lowercase `description`; optional `-dark`/`-light` STATE suffix when theme matters, **defaulting to `-dark`** (the app is dark-mode-first).
 
 ## Data safety (STANDING RULE)
 - No schema-change build to device until: (1) migration simulated safe against real data, (2) JSON backup exported first.

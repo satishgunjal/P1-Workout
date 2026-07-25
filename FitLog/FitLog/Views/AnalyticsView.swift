@@ -66,6 +66,8 @@ struct AnalyticsView: View {
                         .onDelete(perform: deleteEntries)
                     }
                 }
+
+                restSection
             }
             .navigationTitle("Analytics")
         }
@@ -109,6 +111,58 @@ struct AnalyticsView: View {
             .frame(height: 260)
             .listRowSeparator(.hidden)
         }
+    }
+
+    // MARK: - Rest time (average per exercise; DURATION — never unit-converted)
+
+    /// Per-exercise average rest, range-scoped. Rest candidates only (see repository).
+    private var restAverages: [ExerciseRestAverage] {
+        (try? WorkoutRepository(context: modelContext).averageRestByExercise(range: interval)) ?? []
+    }
+
+    @ViewBuilder
+    private var restSection: some View {
+        Section {
+            if restAverages.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "timer")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text("No rest data yet. Log a few sets.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 120)
+                .listRowSeparator(.hidden)
+            } else {
+                ForEach(restAverages) { avg in
+                    HStack {
+                        Text(ExerciseCatalog.exercise(id: avg.exerciseID)?.name ?? avg.exerciseID)
+                            .fontWeight(.medium)
+                        Spacer()
+                        if avg.sampleCount >= 1 {
+                            Text("\(Self.formatRest(avg.averageSeconds)) avg")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        } else {
+                            // Low-data: ≥1 valid gap required to show a number — never 0:00.
+                            Text("Not enough data")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("Rest time · \(range.eyebrow)")
+        }
+    }
+
+    /// m:ss (e.g. 95s → "1:35"). Rest is a duration — no kg/lb conversion.
+    private static func formatRest(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     // MARK: - Delete (log-at-now + delete only; no edit/backdate this version)

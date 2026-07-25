@@ -456,6 +456,68 @@ struct WorkoutRepository {
         return count
     }
 
+    // MARK: - Analytics: rest time (per-exercise average)
+
+    /// Average rest between CONSECUTIVE WORKING sets of the SAME exercise within the
+    /// SAME finished session. Rest = `loggedAt(next) − loggedAt(previous)`.
+    ///
+    /// Rules (all LOCKED — see docs/features/analytics.md):
+    /// - Working sets only: filter to `setKind == "working"` FIRST, so warmups are
+    ///   removed before gaps are taken and thus never break a chain.
+    /// - Clamp: a gap counts only if `15s ≤ gap ≤ 480s` (8 min). Out-of-range gaps are
+    ///   silently dropped (v1 — no UI indication).
+    /// - Never across sessions: gaps are computed strictly within one (session, exercise).
+    /// - Finished sessions only (`status == "finished"`); abandoned/active excluded.
+    /// - `range` scopes by each set's own `loggedAt` (consistent with progressSeries).
+    ///
+    /// Returns one entry per exercise that was a REST CANDIDATE in range (had ≥2 working
+    /// sets in at least one finished session, so a gap was computable), ordered by catalog
+    /// sortOrder. `sampleCount` is the number of valid clamped gaps (may be 0 when every
+    /// gap fell outside the clamp) — the UI shows the average only when `sampleCount ≥ 1`
+    /// and a "not enough data" low-data state otherwise. An exercise never trained with ≥2
+    /// sets in a session does not appear at all (it genuinely cannot have rest).
+    func averageRestByExercise(range: DateInterval? = nil) throws -> [ExerciseRestAverage] {
+        let finishedIDs = Set(try finishedSessionsMap().keys)
+        var sets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
+        ).filter { finishedIDs.contains($0.sessionID) }
+        if let range = range { sets = sets.filter { range.contains($0.loggedAt) } }
+
+        struct GroupKey: Hashable { let session: UUID; let exercise: String }
+        let grouped = Dictionary(grouping: sets) { GroupKey(session: $0.sessionID, exercise: $0.exerciseID) }
+
+        var gapsByExercise: [String: [Double]] = [:]
+        var candidates: Set<String> = []   // exercises with ≥2 working sets in some session
+        for (key, groupSets) in grouped {
+            let ordered = groupSets.sorted {
+                $0.loggedAt == $1.loggedAt ? $0.orderIndex < $1.orderIndex : $0.loggedAt < $1.loggedAt
+            }
+            guard ordered.count >= 2 else { continue }
+            candidates.insert(key.exercise)
+            for i in 1..<ordered.count {
+                let gap = ordered[i].loggedAt.timeIntervalSince(ordered[i - 1].loggedAt)
+                if gap >= 15, gap <= 480 {
+                    gapsByExercise[key.exercise, default: []].append(gap)
+                }
+            }
+        }
+
+        return candidates
+            .map { exerciseID -> ExerciseRestAverage in
+                let gaps = gapsByExercise[exerciseID] ?? []
+                return ExerciseRestAverage(
+                    exerciseID: exerciseID,
+                    averageSeconds: gaps.isEmpty ? 0 : gaps.reduce(0, +) / Double(gaps.count),
+                    sampleCount: gaps.count
+                )
+            }
+            .sorted {
+                let a = ExerciseCatalog.exercise(id: $0.exerciseID)?.sortOrder ?? Int.max
+                let b = ExerciseCatalog.exercise(id: $1.exerciseID)?.sortOrder ?? Int.max
+                return a == b ? $0.exerciseID < $1.exerciseID : a < b
+            }
+    }
+
     // MARK: - History: month scoping
 
     /// Finished sessions whose local `dayKey` falls in the given year/month,
@@ -721,6 +783,15 @@ struct WorkoutRepository {
 }
 
 // MARK: - Metric value types
+
+/// Per-exercise average rest (seconds). `sampleCount` = number of valid clamped gaps
+/// that fed the average (≥1 to appear at all).
+struct ExerciseRestAverage: Identifiable {
+    var id: String { exerciseID }
+    let exerciseID: String
+    let averageSeconds: Double
+    let sampleCount: Int
+}
 
 enum ProgressMetric {
     case e1RM       // loaded lifts only

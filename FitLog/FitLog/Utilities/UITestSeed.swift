@@ -25,6 +25,14 @@ enum UITestSeed {
             seedProgress(into: container)
             return
         }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedAnalytics") {
+            seedAnalytics(into: container)
+            return
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedRestLowData") {
+            seedRestLowData(into: container)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitestSeedHistory") {
             seedHistory(into: container)
             return
@@ -258,6 +266,109 @@ enum UITestSeed {
             let day = cal.date(byAdding: .day, value: -daysAgo, to: Date()) ?? Date()
             let loggedAt = cal.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
             context.insert(BodyweightEntry(weightKg: kg, loggedAt: loggedAt))
+        }
+    }
+
+    // MARK: - Analytics seed (`-uitestSeedAnalytics`) — bodyweight + populated rest
+
+    /// Bodyweight spread (for the chart) + finished sessions whose working sets are
+    /// spaced in TIME so rest gaps are computable. Forces dark appearance for the
+    /// dark-mode screenshots.
+    static func seedAnalytics(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+        for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+        for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+        for entry in (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? [] { context.delete(entry) }
+
+        // Bodyweight chart data (same spread as the progress seed; incl. same-day pair).
+        seedBodyweightEntries(context, entries: [
+            (300, 84.0, 9), (240, 83.5, 9), (180, 83.0, 9), (120, 82.5, 9), (90, 82.0, 9),
+            (60, 81.5, 9), (40, 81.0, 9), (20, 80.5, 9),
+            (10, 80.0, 8), (10, 80.8, 19), (3, 80.2, 9)
+        ])
+
+        // Rest: multiple working sets per session, spaced by realistic gaps (seconds).
+        // Bench avg = (120+110+130)/3 = 120 → "2:00 avg"; a warmup proves it doesn't split the chain.
+        let bench = makeSession(context, daysAgo: 5, durationMin: 60, bodyweightKg: 80)
+        addSpacedWorkingSets(context, session: bench, exerciseID: "bench_press",
+                             variationKey: "bench_press|angle=flat|equipment=barbell",
+                             startOffset: 300, gaps: [120, 110, 130], includeWarmup: true)
+        // Squat avg = (180+165)/2 = 172.5 → "2:53 avg".
+        let squat = makeSession(context, daysAgo: 5, durationMin: 70, bodyweightKg: 80)
+        addSpacedWorkingSets(context, session: squat, exerciseID: "squat",
+                             variationKey: "squat|bar_position=low_bar",
+                             startOffset: 300, gaps: [180, 165])
+        // Deadlift avg = (200+190)/2 = 195 → "3:15 avg".
+        let dl = makeSession(context, daysAgo: 6, durationMin: 55, bodyweightKg: 80)
+        addSpacedWorkingSets(context, session: dl, exerciseID: "deadlift",
+                             variationKey: "deadlift|bar_type=standard",
+                             startOffset: 300, gaps: [200, 190])
+
+        try? context.save()
+        UserDefaults.standard.set(true, forKey: UserDefaultsKeys.didBackfillBodyweightV5)
+        UserDefaults.standard.set("dark", forKey: UserDefaultsKeys.appearance)
+    }
+
+    // MARK: - Rest low-data seed (`-uitestSeedRestLowData`)
+
+    /// Rest candidates whose only gaps fall OUTSIDE the clamp → sampleCount 0 →
+    /// each renders "Not enough data" (never 0:00). Forces dark appearance.
+    static func seedRestLowData(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+        for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+        for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+        for entry in (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? [] { context.delete(entry) }
+
+        // A little bodyweight data so the top of the screen isn't empty.
+        seedBodyweightEntries(context, entries: [(20, 80.5, 9), (10, 80.2, 9), (3, 80.0, 9)])
+
+        // Bench: two working sets 600s apart (> 8min) → gap dropped → 0 valid gaps.
+        let bench = makeSession(context, daysAgo: 4, durationMin: 40, bodyweightKg: 80)
+        addSpacedWorkingSets(context, session: bench, exerciseID: "bench_press",
+                             variationKey: "bench_press|angle=flat|equipment=barbell",
+                             startOffset: 120, gaps: [600])
+        // Squat: two working sets 5s apart (< 15s) → gap dropped → 0 valid gaps.
+        let squat = makeSession(context, daysAgo: 4, durationMin: 40, bodyweightKg: 80)
+        addSpacedWorkingSets(context, session: squat, exerciseID: "squat",
+                             variationKey: "squat|bar_position=low_bar",
+                             startOffset: 120, gaps: [5])
+
+        try? context.save()
+        UserDefaults.standard.set(true, forKey: UserDefaultsKeys.didBackfillBodyweightV5)
+        UserDefaults.standard.set("dark", forKey: UserDefaultsKeys.appearance)
+    }
+
+    /// Inserts `gaps.count + 1` working sets spaced by `gaps` (seconds), starting at
+    /// `session.startedAt + startOffset`. Optional leading warmup (60s before the first
+    /// working set) to prove warmups don't break the rest chain.
+    private static func addSpacedWorkingSets(
+        _ context: ModelContext, session: WorkoutSession, exerciseID: String,
+        variationKey: String, startOffset: Double, gaps: [Double], includeWarmup: Bool = false
+    ) {
+        var order = 0
+        var t = session.startedAt.addingTimeInterval(startOffset)
+        if includeWarmup {
+            order += 1
+            context.insert(WorkoutSet(
+                sessionID: session.id, exerciseID: exerciseID, variationKey: variationKey,
+                externalLoadKg: 40, reps: 8, orderIndex: order, setKind: "warmup",
+                loggedAt: t.addingTimeInterval(-60)
+            ))
+        }
+        order += 1
+        context.insert(WorkoutSet(
+            sessionID: session.id, exerciseID: exerciseID, variationKey: variationKey,
+            externalLoadKg: 60, reps: 5, orderIndex: order, setKind: "working", loggedAt: t
+        ))
+        for gap in gaps {
+            t = t.addingTimeInterval(gap)
+            order += 1
+            context.insert(WorkoutSet(
+                sessionID: session.id, exerciseID: exerciseID, variationKey: variationKey,
+                externalLoadKg: 60, reps: 5, orderIndex: order, setKind: "working", loggedAt: t
+            ))
         }
     }
 
