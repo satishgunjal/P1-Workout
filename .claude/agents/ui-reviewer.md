@@ -108,7 +108,7 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   more"); the date line is weekday-prefixed ("Wed · Jul 22"). Not stored, not a
   routine name.
 
-### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#12)
+### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#19)
 Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
 `screenshots/analytics/` shots.
 - **Tab icon** (`ContentView.swift`): Analytics = `chart.bar.xaxis`, distinct from
@@ -124,6 +124,16 @@ Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
   few valid gaps shows **"Not enough data"**, never `0:00` (analytics #12);
   **rest is a DURATION — it must NOT be kg/lb converted** (analytics #12); only
   exercises with ≥1 valid clamped gap show a number.
+- **Workout duration & density** (two line charts below rest time): count
+  **finished sessions only** (`status == "finished"` AND `finishedAt != nil`;
+  analytics #13). Duration = **wall-clock** `finishedAt − startedAt` in **minutes**,
+  and is **NOT unit-converted** (analytics #14). Density = total volume ÷
+  duration-in-minutes → **weight-unit/min** via the existing `sessionVolume`
+  (analytics #15) — convert only the **weight part** at render (analytics #19);
+  **60s density floor** and 0-volume sessions excluded from density but may appear
+  on the duration chart (analytics #17); `.linear`, **gaps not zeroed** (analytics
+  #18). Flag any unit conversion applied to duration, any per-active-time duration,
+  a new/duplicate volume path, or a density point at/for a <60s session.
 - **Weigh-in log**: append-only — **log-at-now + delete only, no edit/backdate**
   (analytics #1); delete is swipe on the Recent weigh-ins list.
 - **Conventions**: any minus uses the real `−` (U+2212), not hyphen (none should

@@ -2,9 +2,9 @@ import SwiftUI
 import SwiftData
 import Charts
 
-/// Analytics tab. First and only metric this phase: bodyweight over time.
-/// Plots every `BodyweightEntry` as-is (no averaging, no interpolation, never 0).
-/// Reuses `ProgressRange` for the range control so ranges match the Progress tab.
+/// Analytics tab. Metrics: bodyweight over time, per-exercise rest time, and
+/// per-session workout duration & density. All share the `ProgressRange` control.
+/// Charts are linear + dots with gaps for missing points — never plotted at 0.
 struct AnalyticsView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
@@ -68,6 +68,8 @@ struct AnalyticsView: View {
                 }
 
                 restSection
+                durationSection
+                densitySection
             }
             .navigationTitle("Analytics")
         }
@@ -163,6 +165,77 @@ struct AnalyticsView: View {
     private static func formatRest(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    // MARK: - Workout duration & density (per finished session, at startedAt)
+
+    private var durationPoints: [SessionMetricPoint] {
+        (try? WorkoutRepository(context: modelContext).sessionDurationSeries(range: interval)) ?? []
+    }
+    private var densityPoints: [SessionMetricPoint] {
+        (try? WorkoutRepository(context: modelContext).sessionDensitySeries(range: interval)) ?? []
+    }
+
+    @ViewBuilder
+    private var durationSection: some View {
+        // Duration is minutes — NEVER unit-converted. Y-axis label "min".
+        sessionChartSection(
+            title: "Workout duration",
+            emptyText: "No workout data yet.",
+            points: durationPoints,
+            display: { $0 },
+            yLabel: "min"
+        )
+    }
+
+    @ViewBuilder
+    private var densitySection: some View {
+        // Density is weight/min — convert ONLY the weight part (kg/min → display/min).
+        sessionChartSection(
+            title: "Workout density",
+            emptyText: "Not enough workout data yet.",
+            points: densityPoints,
+            display: { UnitConversion.toDisplay($0, unit: displayUnit) },
+            yLabel: "\(displayUnit)/min"
+        )
+    }
+
+    /// One per-session line chart (linear, dots, gaps where no point exists — never 0).
+    @ViewBuilder
+    private func sessionChartSection(
+        title: String, emptyText: String, points: [SessionMetricPoint],
+        display: @escaping (Double) -> Double, yLabel: String
+    ) -> some View {
+        Section {
+            if points.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "chart.xyaxis.line")
+                        .font(.largeTitle)
+                        .foregroundStyle(.secondary)
+                    Text(emptyText)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 160)
+                .listRowSeparator(.hidden)
+            } else {
+                Chart(points) { p in
+                    LineMark(x: .value("Date", p.date), y: .value(title, display(p.value)))
+                        .foregroundStyle(Color.accentColor)
+                        .interpolationMethod(.linear)
+                    PointMark(x: .value("Date", p.date), y: .value(title, display(p.value)))
+                        .foregroundStyle(Color.accentColor)
+                        .symbolSize(50)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .chartYAxisLabel(yLabel)
+                .frame(height: 240)
+                .listRowSeparator(.hidden)
+            }
+        } header: {
+            Text("\(title) · \(range.eyebrow)")
+        }
     }
 
     // MARK: - Delete (log-at-now + delete only; no edit/backdate this version)

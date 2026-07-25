@@ -6,6 +6,33 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Analytics #3: workout duration & density (two per-session charts)
+**Status:** Adopted
+
+**Decision:** Added two per-session line charts to the Analytics screen — **workout
+duration** and **workout density**. READ-ONLY over `startedAt`/`finishedAt`/`status`
++ the existing `sessionVolume`; **no schema change**. Repository:
+`sessionDurationSeries(range:)` / `sessionDensitySeries(range:)` + `SessionMetricPoint`,
+unit-tested in `DurationDensityTests` (6 tests). Locked decisions #13–#19 in
+`docs/features/analytics.md`.
+
+**Locked choices worth calling out:**
+- **Wall-clock over active-time:** duration = `finishedAt − startedAt`, intentionally
+  including rest/idle. We do not track "active time".
+- **Density on total volume with existing nil rules:** density = volume ÷
+  duration-in-minutes, using the existing `sessionVolume` (incl. its bodyweight-nil →
+  reps-only fallback). A fallback session's density is intentionally **understated,
+  not zeroed** — consistent with volume everywhere; documented so it isn't "re-fixed".
+- **60s floor:** sessions < 60s are excluded from density (divide-by-tiny guard) and
+  0-volume sessions are skipped (never plot 0); both may still appear on the duration
+  chart.
+- **Units:** duration is minutes and never unit-converted; density is weight-unit/min
+  with only the weight part converted at render (storage stays kg).
+
+**Baseline:** verify-fitlog unit baseline bumped 128 → 134 (+6 DurationDensityTests).
+
+---
+
 ## 2026-07-25 — Set-number display standardized to plain 1-based (no "#" prefix)
 **Status:** Adopted
 

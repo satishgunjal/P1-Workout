@@ -31,11 +31,27 @@ final class AnalyticsScreenshotTests: XCTestCase {
         // 4) Tab-icons comparison — full screen shows the tab bar (Analytics vs Progress).
         shot("analytics-04-tab-icons-analytics-vs-progress")
 
-        // 2) Scroll down to the Rest time section (populated: m:ss averages).
-        for _ in 0..<3 { app.swipeUp() }
-        XCTAssertTrue(app.staticTexts.matching(
-            NSPredicate(format: "label CONTAINS[c] %@", "Rest time")).firstMatch.waitForExistence(timeout: 3))
+        // 2) Rest time section (populated: m:ss averages).
+        XCTAssertTrue(scrollTo("Rest time"))
         shot("analytics-02-rest-time-populated-dark")
+
+        // 5) Workout duration chart.
+        XCTAssertTrue(scrollTo("Workout duration"))
+        shot("analytics-05-duration-populated-dark")
+
+        // 6) Workout density chart.
+        XCTAssertTrue(scrollTo("Workout density"))
+        shot("analytics-06-density-populated-dark")
+    }
+
+    /// Swipe up until a static text containing `label` is on screen (hittable), or give up.
+    @MainActor private func scrollTo(_ label: String, maxSwipes: Int = 8) -> Bool {
+        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
+        for _ in 0..<maxSwipes {
+            if match.exists && match.isHittable { return true }
+            app.swipeUp()
+        }
+        return match.exists
     }
 
     /// Rest-time low-data: candidates whose gaps are all clamped out → "Not enough data".

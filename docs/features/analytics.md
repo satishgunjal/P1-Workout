@@ -18,6 +18,9 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
 - **Rest time:** below bodyweight, a per-exercise average rest (m:ss). One row
   per exercise that was a rest candidate in range; "not enough data" when an
   exercise has too few valid gaps; empty-state when there's no rest data at all.
+- **Workout duration & density:** two line charts below rest time — wall-clock
+  duration (minutes) per finished session, and density (weight-unit/min = total
+  volume ÷ duration) per finished session, each plotted at `startedAt`.
 - **Delete:** swipe-to-delete on the Recent weigh-ins list (Analytics). No edit
   or backdate in this version — log-at-now + delete only.
 
@@ -30,8 +33,10 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
 - `Views/AnalyticsView.swift` — the Analytics tab (bodyweight chart + range +
   list + delete, and the rest-time section).
 - `Repository/WorkoutRepository.swift` — `averageRestByExercise(range:)` +
-  `ExerciseRestAverage`.
+  `ExerciseRestAverage`; `sessionDurationSeries(range:)` /
+  `sessionDensitySeries(range:)` + `SessionMetricPoint`.
 - `FitLogTests/RestTimeTests.swift` — rest-time rule coverage.
+- `FitLogTests/DurationDensityTests.swift` — duration/density rule coverage.
 - `ContentView.swift` — Analytics tab (`chart.bar.xaxis` icon).
 - `Views/SettingsView.swift` — the weigh-in "Log" control + last-logged line.
 - `Views/TodayView.swift` — `mostRecentBodyweightKg()` snapshot at session start.
@@ -99,10 +104,36 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
     empty state consistent with the bodyweight empty state. **Rest is a DURATION —
     never apply kg/lb conversion to it.**
 
+### Workout duration & density (LOCKED decisions)
+13. **LOCKED — finished sessions only.** Both charts count a session iff
+    `status == "finished"` AND `finishedAt != nil`. Active/abandoned/no-finish-time
+    sessions are excluded.
+14. **LOCKED — duration = wall-clock.** `finishedAt − startedAt`, in minutes —
+    **intentionally includes rest and idle time** (NOT "active time"). One point per
+    finished session at `startedAt`. Duration is minutes and is **never**
+    unit-converted.
+15. **LOCKED — density = total volume ÷ duration-in-minutes** → weight-unit/min,
+    using the **existing `sessionVolume`** (Σ working-set moved-load × reps, incl. its
+    bodyweight-nil → reps-only fallback). Do NOT invent a new volume path; do NOT
+    compute against 0 for nil bodyweight.
+16. **LOCKED — reps-only understatement is INTENDED (not a bug).** A session whose
+    bodyweight-lift volume falls back to reps-only has a **slightly understated**
+    density — consistent with how volume behaves everywhere. Documented so it is not
+    later mistaken for a defect.
+17. **LOCKED — 60s density floor.** Sessions shorter than 60s are excluded from
+    density (avoid divide-by-tiny blowups); a session with 0 computed volume is also
+    skipped (never plot 0). Such sessions may still appear on the **duration** chart.
+18. **LOCKED — two line charts, gaps not zeroed.** Line + dots, one dot per
+    qualifying session; `.linear` (no interpolation across missing/excluded points);
+    never plot 0. Empty states are consistent with the bodyweight/rest empty states.
+19. **LOCKED — units.** Density is weight-unit/min: convert **only the weight part**
+    (kg/min → display/min) at render; storage/query stays kg, time always minutes.
+
 Conventions: kg storage / display-unit conversion at the view layer (NOT applied
-to rest — a duration); dark-mode adaptive (system colors); orange accent
-(#FF9F0A, the app `AccentColor`); U+2212 for any minus (none appear yet — weights
-are positive and rest is a non-negative duration).
+to rest or to duration — both durations; density converts the weight part only);
+dark-mode adaptive (system colors); orange accent (#FF9F0A, the app `AccentColor`);
+U+2212 for any minus (none appear yet — weights are positive, durations
+non-negative, density non-negative).
 
 ## Edge cases & nuances
 - `defaultBodyweightKg` UserDefaults key is **retired** — no longer read or
@@ -124,6 +155,11 @@ are positive and rest is a non-negative duration).
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-07-25 — Added **workout duration & density** (two per-session line charts,
+  read-only over startedAt/finishedAt/status + existing `sessionVolume` — no schema
+  change): `sessionDurationSeries` / `sessionDensitySeries` + `SessionMetricPoint` +
+  `DurationDensityTests`; wall-clock duration, density = volume/min with the 60s
+  floor and the intended reps-only understatement.
 - 2026-07-25 — Added **rest time** metric (per-exercise average, read-only over
   loggedAt/setKind/sessionID/status — no schema change): `averageRestByExercise`
   + `RestTimeTests` + AnalyticsView rest section. Analytics tab icon changed

@@ -523,6 +523,53 @@ struct WorkoutRepository {
             }
     }
 
+    // MARK: - Analytics: workout duration & density (per finished session)
+
+    /// Finished sessions for the per-session analytics charts: `status == "finished"`
+    /// AND `finishedAt != nil`, with `startedAt` in `range`. Active/abandoned and any
+    /// session missing a finish time are excluded.
+    private func finishedSessionsForAnalytics(range: DateInterval?) throws -> [WorkoutSession] {
+        let sessions = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        )
+        return sessions.filter { $0.finishedAt != nil && (range?.contains($0.startedAt) ?? true) }
+    }
+
+    /// Wall-clock duration (minutes) per finished session, plotted at `startedAt`.
+    /// Duration = `finishedAt − startedAt` — INTENTIONALLY includes rest/idle time
+    /// (not "active time"). One point per finished session, chronological.
+    func sessionDurationSeries(range: DateInterval? = nil) throws -> [SessionMetricPoint] {
+        try finishedSessionsForAnalytics(range: range)
+            .compactMap { session -> SessionMetricPoint? in
+                guard let end = session.finishedAt else { return nil }
+                let minutes = end.timeIntervalSince(session.startedAt) / 60.0
+                return SessionMetricPoint(id: session.id, date: session.startedAt, value: minutes)
+            }
+            .sorted { $0.date < $1.date }
+    }
+
+    /// Session density = total working-set volume (kg) ÷ duration-in-minutes → kg/min,
+    /// per finished session at `startedAt`. Volume comes from the EXISTING `sessionVolume`
+    /// (incl. its bodyweight-nil → reps-only fallback); a session that falls back is
+    /// intentionally slightly UNDERSTATED, not zeroed — consistent with volume everywhere
+    /// (see docs/features/analytics.md). GUARD: sessions shorter than 60s are excluded
+    /// (avoid divide-by-tiny); a session with 0 computed volume is also skipped (never
+    /// plot 0). Such sessions may still appear on the duration chart.
+    func sessionDensitySeries(range: DateInterval? = nil) throws -> [SessionMetricPoint] {
+        var out: [SessionMetricPoint] = []
+        for session in try finishedSessionsForAnalytics(range: range) {
+            guard let end = session.finishedAt else { continue }
+            let seconds = end.timeIntervalSince(session.startedAt)
+            guard seconds >= 60 else { continue }               // 60s floor
+            let volumeKg = try sessionVolume(sessionID: session.id).volumeKg
+            guard volumeKg > 0 else { continue }                // never plot 0
+            out.append(SessionMetricPoint(
+                id: session.id, date: session.startedAt, value: volumeKg / (seconds / 60.0)
+            ))
+        }
+        return out.sorted { $0.date < $1.date }
+    }
+
     // MARK: - History: month scoping
 
     /// Finished sessions whose local `dayKey` falls in the given year/month,
@@ -791,6 +838,14 @@ struct WorkoutRepository {
 
 /// Per-exercise average rest (seconds). `sampleCount` = number of valid clamped gaps
 /// that fed the average (≥1 to appear at all).
+/// One point on a per-session Analytics line: `value` is minutes (duration) or
+/// kg/min (density — the view converts the weight part to the display unit).
+struct SessionMetricPoint: Identifiable {
+    let id: UUID       // sessionID
+    let date: Date     // session.startedAt
+    let value: Double  // minutes (duration) or kg/min (density)
+}
+
 struct ExerciseRestAverage: Identifiable {
     var id: String { exerciseID }
     let exerciseID: String

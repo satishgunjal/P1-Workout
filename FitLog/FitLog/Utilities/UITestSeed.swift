@@ -305,9 +305,35 @@ enum UITestSeed {
                              variationKey: "deadlift|bar_type=standard",
                              startOffset: 300, gaps: [200, 190])
 
+        // Finished workouts spread across ~3 months with varied duration + volume, for
+        // the duration & density charts. All sets share one timestamp (no rest gaps → these
+        // do NOT affect the rest averages above). (daysAgo, durationMin, loadKg, reps, sets)
+        let workouts: [(Int, Int, Double, Int, Int)] = [
+            (85, 52, 60, 8, 4), (72, 65, 65, 6, 4), (58, 48, 70, 5, 3), (44, 78, 62, 8, 5),
+            (30, 55, 68, 6, 4), (18, 70, 72, 5, 4), (9, 46, 66, 8, 3)
+        ]
+        for (daysAgo, durationMin, loadKg, reps, sets) in workouts {
+            let s = makeSession(context, daysAgo: daysAgo, durationMin: durationMin, bodyweightKg: 80)
+            addVolumeSets(context, session: s, loadKg: loadKg, reps: reps, count: sets)
+        }
+
         try? context.save()
         UserDefaults.standard.set(true, forKey: UserDefaultsKeys.didBackfillBodyweightV5)
         UserDefaults.standard.set("dark", forKey: UserDefaultsKeys.appearance)
+    }
+
+    /// Working sets sharing one timestamp (contribute volume, not rest gaps).
+    private static func addVolumeSets(
+        _ context: ModelContext, session: WorkoutSession, loadKg: Double, reps: Int, count: Int
+    ) {
+        let t = session.finishedAt ?? session.startedAt
+        for i in 0..<count {
+            context.insert(WorkoutSet(
+                sessionID: session.id, exerciseID: "bench_press",
+                variationKey: "bench_press|angle=flat|equipment=barbell",
+                externalLoadKg: loadKg, reps: reps, orderIndex: 100 + i, setKind: "working", loggedAt: t
+            ))
+        }
     }
 
     // MARK: - Rest low-data seed (`-uitestSeedRestLowData`)
