@@ -9,7 +9,10 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    @State private var bodyweightText: String = ""
+    @Query(sort: \BodyweightEntry.loggedAt, order: .reverse)
+    private var bodyweightEntries: [BodyweightEntry]
+
+    @State private var weightInput: String = ""
     @State private var barWeightText: String = ""
     @State private var showImportPicker = false
     @State private var importError: String? = nil
@@ -30,7 +33,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { saveBodyweight(); saveBarWeight(); dismiss() }
+                    Button("Done") { saveBarWeight(); dismiss() }
                 }
             }
             .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
@@ -44,7 +47,7 @@ struct SettingsView: View {
             .alert("Import Successful", isPresented: $importSuccess) {
                 Button("OK", role: .cancel) {}
             }
-            .onAppear { loadBodyweight(); loadBarWeight() }
+            .onAppear { loadBarWeight() }
         }
     }
 
@@ -81,21 +84,29 @@ struct SettingsView: View {
 
     private var profileSection: some View {
         settingsCard(header: "Profile") {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Body Weight")
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Body Weight")
+                            .font(.subheadline)
+                        Text("Log a weigh-in — added to your history")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    TextField("0", text: $weightInput)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 60)
+                    Text(displayUnit)
                         .font(.subheadline)
-                    Text("Snapshotted into new sessions")
-                        .font(.caption)
                         .foregroundStyle(.secondary)
+                    Button("Log") { logWeight() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!canLogWeight)
                 }
-                Spacer()
-                TextField("Optional", text: $bodyweightText)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 72)
-                Text(displayUnit)
-                    .font(.subheadline)
+                Text(lastLoggedText)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .padding()
@@ -186,20 +197,38 @@ struct SettingsView: View {
 
     // MARK: - Data helpers (logic unchanged)
 
-    private func loadBodyweight() {
-        if let kg = UserDefaults.standard.object(forKey: UserDefaultsKeys.defaultBodyweightKg) as? Double, kg > 0 {
-            let display = UnitConversion.toDisplay(kg, unit: displayUnit)
-            bodyweightText = display == display.rounded() ? "\(Int(display))" : "\(display)"
-        }
+    // MARK: - Bodyweight logging (weigh-in log; appends a BodyweightEntry)
+    //
+    // Retires the old defaultBodyweightKg single-value overwrite. That key is no
+    // longer read or written here (or by session start — see TodayView). The most
+    // recent BodyweightEntry is now the source of truth for the start snapshot.
+
+    private var canLogWeight: Bool {
+        (Double(weightInput.trimmingCharacters(in: .whitespaces)) ?? 0) > 0
     }
 
-    private func saveBodyweight() {
-        if let display = Double(bodyweightText), display > 0 {
-            let kg = UnitConversion.fromDisplay(display, unit: displayUnit)
-            UserDefaults.standard.set(kg, forKey: UserDefaultsKeys.defaultBodyweightKg)
-        } else if bodyweightText.isEmpty {
-            UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.defaultBodyweightKg)
-        }
+    private var lastLoggedText: String {
+        guard let latest = bodyweightEntries.first else { return "No weight logged yet" }
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return "Last logged: \(UnitConversion.formatWeight(latest.weightKg, unit: displayUnit)) · \(f.string(from: latest.loggedAt))"
+    }
+
+    private func logWeight() {
+        let trimmed = weightInput.trimmingCharacters(in: .whitespaces)
+        guard let display = Double(trimmed), display > 0 else { return }
+        let kg = UnitConversion.fromDisplay(display, unit: displayUnit)
+        modelContext.insert(BodyweightEntry(weightKg: kg, loggedAt: Date()))
+        try? modelContext.save()
+        weightInput = ""
+        dismissKeyboard()
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+        )
     }
 
     private func loadBarWeight() {

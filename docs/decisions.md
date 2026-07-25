@@ -6,6 +6,54 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — v2 Phase 1: weigh-in log + Analytics tab (bodyweight over time)
+**Status:** Adopted
+
+**Decision:** Shipped the standalone weigh-in log (`BodyweightEntry`, schema v5)
+and the first Analytics screen. Details + all locked design defaults live in
+`docs/features/analytics.md` (authoritative). Summary:
+- New `@Model BodyweightEntry(id, weightKg, loggedAt, note?)`, stored in kg.
+- Settings Profile "Body Weight" is now a **log action** (append a weigh-in),
+  not a single-value overwrite; shows the last-logged confirmation line.
+- New **Analytics** tab (alongside Progress): bodyweight-over-time line+dots
+  chart, 1M/3M/6M/1Y/All ranges, Recent-weigh-ins list with swipe-to-delete.
+
+**Four locked design defaults** (see analytics.md for WHY):
+1. Weigh-in log is **append-only; log-at-now + delete only** (no edit/backdate).
+2. Chart plots **all entries as-is; no averaging** (two same-day = two dots).
+3. **No interpolation, no fabricated points, never plot 0**; `.linear` line;
+   empty state "No bodyweight data yet. Log it in Settings."
+4. Session-start weight now sources the **most recent `BodyweightEntry`**, not
+   the retired `defaultBodyweightKg` key.
+
+**Migration approach (chosen):** guarded **one-time launch pass**
+(`BodyweightBackfill.run`, flag `didBackfillBodyweight_v5`), NOT a custom
+`SchemaMigrationPlan` stage. WHY: adding the model is lightweight; the per-session
+`bodyweightKg` → entry copy is purely additive and matches the existing
+`runGhostCleanupIfNeeded()` precedent. Designed + simulated + signed off first
+(commit `a2c80fc`); activated in Part A (commit `fc1ddf2`). `bodyweightKg` STAYS
+on `WorkoutSession` — copy, never move; lift math still reads it.
+
+**Retire-the-old-default change:** `defaultBodyweightKg` UserDefaults key is no
+longer read/written for bodyweight snapshotting (Settings + session start). The
+constant is left defined but unused (removal deferred to a cleanup pass).
+
+**Also set:** the app `AccentColor` asset was empty (rendered system blue); set it
+to the documented **#FF9F0A** orange so `Color.accentColor` is orange app-wide —
+realizing the stated accent convention. This is a global visual change (all tabs),
+revertible via the one asset file.
+
+**Alternatives rejected:** custom `SchemaMigrationPlan` stage for the copy
+(rejected: heavy new machinery for an additive copy); averaging same-day weigh-ins
+(rejected: hides recorded variation); edit/backdate in v1 of the log (deferred:
+needs its own design pass).
+
+**Deferred gap unchanged:** `docs/metrics.md` was NOT edited this session, so the
+working-sets-only-scope relocation noted in the 2026-07-23 reconcile entry stays
+open.
+
+---
+
 ## 2026-07-23 — Phase 0 (Foundations) closed; verify-fitlog gate certified
 **Status:** Adopted
 

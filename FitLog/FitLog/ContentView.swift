@@ -20,6 +20,8 @@ struct ContentView: View {
                 .tabItem { Label("History", systemImage: "clock.fill") }
             ProgressChartView()
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
+            AnalyticsView()
+                .tabItem { Label("Analytics", systemImage: "chart.xyaxis.line") }
         }
         .preferredColorScheme(preferredColorScheme)
         .alert("Database Recovery", isPresented: $storeRecoveryOccurred) {

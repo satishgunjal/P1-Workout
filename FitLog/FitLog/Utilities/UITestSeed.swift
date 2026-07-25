@@ -11,11 +11,14 @@ enum UITestSeed {
             for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
             for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
             for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+            for entry in (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? [] { context.delete(entry) }
             try? context.save()
             // Reset UserDefaults keys written by seeds/navigation so tests start from the
             // same defaults regardless of what a prior test seeded or navigated to.
             UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastSelectedExerciseID)
             UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.defaultBodyweightKg)
+            // Suppress the one-time backfill so "no data" screens stay empty.
+            UserDefaults.standard.set(true, forKey: UserDefaultsKeys.didBackfillBodyweightV5)
             return
         }
         if ProcessInfo.processInfo.arguments.contains("-uitestSeedProgress") {
@@ -165,6 +168,7 @@ enum UITestSeed {
         for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
         for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
         for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+        for entry in (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? [] { context.delete(entry) }
 
         let lb = { (x: Double) in x / 2.20462 }
 
@@ -228,8 +232,33 @@ enum UITestSeed {
         addSets(context, session: dip, exerciseID: "dip", variationKey: "dip", attributes: [:],
                 entries: [(0, 10, 2), (lb(45), 6, 1)], startOrder: 1)
 
+        // Bodyweight weigh-in log (Analytics). A trending spread across ~10 months,
+        // including a two-on-the-same-day pair (10 days ago) to prove no averaging.
+        // Each tuple: (daysAgo, kg, hourOfDay).
+        seedBodyweightEntries(context, entries: [
+            (300, 84.0, 9), (240, 83.5, 9), (180, 83.0, 9), (120, 82.5, 9), (90, 82.0, 9),
+            (60, 81.5, 9), (40, 81.0, 9), (20, 80.5, 9),
+            (10, 80.0, 8), (10, 80.8, 19),   // same day, morning + evening
+            (3, 80.2, 9)
+        ])
+
         try? context.save()
+        // Seeds are authoritative for BodyweightEntry — suppress the one-time backfill.
+        UserDefaults.standard.set(true, forKey: UserDefaultsKeys.didBackfillBodyweightV5)
         UserDefaults.standard.set(82.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
+    }
+
+    /// Inserts `BodyweightEntry` rows. Each tuple is (daysAgo, kg, hourOfDay) —
+    /// hour lets two entries share a day at different times (two same-day dots).
+    private static func seedBodyweightEntries(
+        _ context: ModelContext, entries: [(Int, Double, Int)]
+    ) {
+        let cal = Calendar.current
+        for (daysAgo, kg, hour) in entries {
+            let day = cal.date(byAdding: .day, value: -daysAgo, to: Date()) ?? Date()
+            let loggedAt = cal.date(bySettingHour: hour, minute: 0, second: 0, of: day) ?? day
+            context.insert(BodyweightEntry(weightKg: kg, loggedAt: loggedAt))
+        }
     }
 
     private static func makeSession(
