@@ -50,6 +50,23 @@ verdicts. Use this instead of running the two agents by hand.
 Note: `/gate`, not `/loop` — `/loop` is a bundled Claude Code skill (recurring
 interval runner) and is intentionally left untouched.
 
+### The `/brief` command (phase-start briefing pack)
+
+`.claude/commands/brief.md` defines **`/brief`** — run it at the **start of a
+phase** instead of hand-pasting a briefing prompt.
+
+- **What it does:** outputs a READ-ONLY briefing pack for a phase — pastes,
+  verbatim, the docs that phase needs (always `docs/data-model.md` +
+  `docs/metrics.md`, plus the `docs/features/*.md` for the phase's area per
+  CLAUDE.md's routing table), the roadmap's CURRENT-PHASE block + that phase's
+  status + the full phase sequence, and the last 5 `docs/decisions.md` entries.
+  It ends with two one-line confirmations: git HEAD + clean/dirty, and whether
+  the phase's needed schema signals already exist (flagging any new field).
+- **Usage:** `/brief 2` briefs Phase 2; bare `/brief` defaults to the CURRENT
+  PHASE from `docs/roadmap.md`.
+- **Manual-only** (`disable-model-invocation: true`) and **read-only** — it never
+  edits, builds, or tests; it only reads and pastes.
+
 ### Confirmed-working commands (baseline)
 
 From `FitLog/` (where `FitLog.xcodeproj` lives), destination = any available

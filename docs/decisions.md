@@ -6,6 +6,25 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — /brief command added (standardize phase-start briefing)
+**Status:** Adopted
+
+**Decision:** Added `.claude/commands/brief.md` → **`/brief [phase-number]`**, a
+manual-only (`disable-model-invocation: true`), **read-only** command that emits a
+phase briefing pack so phase starts don't need a hand-pasted prompt. It pastes,
+verbatim: the docs the phase needs (always `docs/data-model.md` + `docs/metrics.md`,
+plus the `docs/features/*.md` for the phase's area per CLAUDE.md's routing table),
+the roadmap CURRENT-PHASE block + phase status + full sequence, and the last 5
+`docs/decisions.md` entries — then two confirmations (git HEAD + clean/dirty; whether
+the phase's schema signals exist, flagging any new field). Bare `/brief` defaults to
+the CURRENT PHASE. Same command-file mechanism as `/gate`; documented in
+`.claude/agents/README.md`.
+
+**Why:** the Phase 1 start used a hand-written briefing prompt; `/brief` makes that
+repeatable and keeps it anchored to the authoritative docs/routing table.
+
+---
+
 ## 2026-07-25 — Phase 1 (Analytics) CLOSED
 **Status:** Adopted
 
