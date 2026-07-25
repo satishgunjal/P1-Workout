@@ -6,6 +6,31 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Analytics #4: RIR trends (session-average over time)
+**Status:** Adopted
+
+**Decision:** Added a **session-average RIR** line chart to the Analytics screen
+(below duration/density). READ-ONLY over `rir`/`setKind`/`sessionID`/`status`/
+`startedAt`; **no schema change**. Repository `sessionAverageRIRSeries(range:)`
+(reusing `SessionMetricPoint`), unit-tested in `RIRTrendTests` (6 tests). Locked
+decisions #20–#24 in `docs/features/analytics.md`.
+
+**Locked choices worth calling out:**
+- **Session-average, working sets only** (warmups excluded), one point per finished
+  session at `startedAt`.
+- **nil-excluded, never zero:** the average is over working sets with a NON-NIL rir;
+  nil sets are dropped entirely and **never treated as 0** (nil = not logged, 0 = max
+  effort). A logged `rir == 0` **is** included. A finished session with no rir on any
+  working set produces **no point** (gap), never 0.
+- **Plot-as-is with a label over axis inversion:** on this chart LOWER = closer to
+  failure, inverted vs. the other charts. We DON'T invert/transform the axis — we plot
+  RIR honestly and add a "Lower = closer to failure" caption. RIR is a count, not a
+  weight (no unit conversion).
+
+**Baseline:** verify-fitlog unit baseline bumped 133 → 139 (+6 RIRTrendTests).
+
+---
+
 ## 2026-07-25 — Analytics #3: workout duration & density (two per-session charts)
 **Status:** Adopted
 

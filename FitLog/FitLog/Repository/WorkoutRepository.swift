@@ -570,6 +570,41 @@ struct WorkoutRepository {
         return out.sorted { $0.date < $1.date }
     }
 
+    // MARK: - Analytics: RIR trend (session-average over time)
+
+    /// Session-average RIR per finished session, plotted at `startedAt`. Average is
+    /// over WORKING sets that have a NON-NIL `rir` only — sets with `nil` rir are
+    /// excluded entirely (nil = "not logged" ≠ 0 = "max effort"; never conflate them).
+    /// A logged `rir == 0` IS included. A finished session with no rir on any working
+    /// set produces NO point (gap). `range` filters by `startedAt`.
+    func sessionAverageRIRSeries(range: DateInterval? = nil) throws -> [SessionMetricPoint] {
+        let finished = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        ).filter { range?.contains($0.startedAt) ?? true }
+        guard !finished.isEmpty else { return [] }
+
+        let startByID = Dictionary(uniqueKeysWithValues: finished.map { ($0.id, $0.startedAt) })
+        let finishedIDs = Set(startByID.keys)
+
+        let workingSets = try context.fetch(
+            FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.setKind == "working" })
+        ).filter { finishedIDs.contains($0.sessionID) }
+
+        var rirsBySession: [UUID: [Int]] = [:]
+        for set in workingSets {
+            guard let rir = set.rir else { continue }   // nil excluded; rir == 0 kept
+            rirsBySession[set.sessionID, default: []].append(rir)
+        }
+
+        return rirsBySession
+            .compactMap { sessionID, rirs -> SessionMetricPoint? in
+                guard !rirs.isEmpty, let start = startByID[sessionID] else { return nil }
+                let avg = Double(rirs.reduce(0, +)) / Double(rirs.count)
+                return SessionMetricPoint(id: sessionID, date: start, value: avg)
+            }
+            .sorted { $0.date < $1.date }
+    }
+
     // MARK: - History: month scoping
 
     /// Finished sessions whose local `dayKey` falls in the given year/month,

@@ -70,6 +70,7 @@ struct AnalyticsView: View {
                 restSection
                 durationSection
                 densitySection
+                rirSection
             }
             .navigationTitle("Analytics")
         }
@@ -200,11 +201,32 @@ struct AnalyticsView: View {
         )
     }
 
+    // MARK: - RIR trend (session-average; a COUNT, not a weight — never converted)
+
+    private var rirPoints: [SessionMetricPoint] {
+        (try? WorkoutRepository(context: modelContext).sessionAverageRIRSeries(range: interval)) ?? []
+    }
+
+    @ViewBuilder
+    private var rirSection: some View {
+        // RIR is reps-in-reserve (a count) — no unit conversion. LOWER = closer to
+        // failure (inverted vs. the other charts): plot RIR as-is with an honest
+        // caption, never invert/transform the axis.
+        sessionChartSection(
+            title: "RIR trend",
+            emptyText: "No RIR data yet. Log RIR on your sets.",
+            points: rirPoints,
+            display: { $0 },
+            yLabel: "RIR",
+            caption: "Lower = closer to failure"
+        )
+    }
+
     /// One per-session line chart (linear, dots, gaps where no point exists — never 0).
     @ViewBuilder
     private func sessionChartSection(
         title: String, emptyText: String, points: [SessionMetricPoint],
-        display: @escaping (Double) -> Double, yLabel: String
+        display: @escaping (Double) -> Double, yLabel: String, caption: String? = nil
     ) -> some View {
         Section {
             if points.isEmpty {
@@ -220,17 +242,24 @@ struct AnalyticsView: View {
                 .frame(maxWidth: .infinity, minHeight: 160)
                 .listRowSeparator(.hidden)
             } else {
-                Chart(points) { p in
-                    LineMark(x: .value("Date", p.date), y: .value(title, display(p.value)))
-                        .foregroundStyle(Color.accentColor)
-                        .interpolationMethod(.linear)
-                    PointMark(x: .value("Date", p.date), y: .value(title, display(p.value)))
-                        .foregroundStyle(Color.accentColor)
-                        .symbolSize(50)
+                VStack(alignment: .leading, spacing: 6) {
+                    Chart(points) { p in
+                        LineMark(x: .value("Date", p.date), y: .value(title, display(p.value)))
+                            .foregroundStyle(Color.accentColor)
+                            .interpolationMethod(.linear)
+                        PointMark(x: .value("Date", p.date), y: .value(title, display(p.value)))
+                            .foregroundStyle(Color.accentColor)
+                            .symbolSize(50)
+                    }
+                    .chartYScale(domain: .automatic(includesZero: false))
+                    .chartYAxisLabel(yLabel)
+                    .frame(height: 240)
+                    if let caption {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartYAxisLabel(yLabel)
-                .frame(height: 240)
                 .listRowSeparator(.hidden)
             }
         } header: {

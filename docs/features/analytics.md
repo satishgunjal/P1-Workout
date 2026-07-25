@@ -21,6 +21,9 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
 - **Workout duration & density:** two line charts below rest time — wall-clock
   duration (minutes) per finished session, and density (weight-unit/min = total
   volume ÷ duration) per finished session, each plotted at `startedAt`.
+- **RIR trend:** a line chart of session-average RIR (reps in reserve) over time,
+  below duration/density. Lower = training closer to failure (labelled, not
+  axis-inverted); nil rir is excluded, never treated as 0.
 - **Delete:** swipe-to-delete on the Recent weigh-ins list (Analytics). No edit
   or backdate in this version — log-at-now + delete only.
 
@@ -37,6 +40,8 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
   `sessionDensitySeries(range:)` + `SessionMetricPoint`.
 - `FitLogTests/RestTimeTests.swift` — rest-time rule coverage.
 - `FitLogTests/DurationDensityTests.swift` — duration/density rule coverage.
+- `FitLogTests/RIRTrendTests.swift` — RIR-trend rule coverage.
+  (`sessionAverageRIRSeries(range:)` lives in `WorkoutRepository.swift`.)
 - `ContentView.swift` — Analytics tab (`chart.bar.xaxis` icon).
 - `Views/SettingsView.swift` — the weigh-in "Log" control + last-logged line.
 - `Views/TodayView.swift` — `mostRecentBodyweightKg()` snapshot at session start.
@@ -129,11 +134,29 @@ bodyweight backfill, or the `BodyweightEntry` model. First Analytics feature
 19. **LOCKED — units.** Density is weight-unit/min: convert **only the weight part**
     (kg/min → display/min) at render; storage/query stays kg, time always minutes.
 
+### RIR trend (LOCKED decisions)
+20. **LOCKED — session-average, working sets only.** One point per finished session
+    (`status == "finished"`) at `startedAt`; the value is the mean RIR over that
+    session's WORKING sets (warmups excluded).
+21. **LOCKED — non-nil only; nil ≠ 0.** Average over working sets that have a NON-NIL
+    `rir`; sets with `nil` rir are excluded entirely. **Never treat nil as 0** — nil =
+    "not logged", 0 = "zero reps in reserve" (max effort). A logged **`rir == 0` IS
+    included**.
+22. **LOCKED — no-RIR session = gap.** A finished session with no rir on any working
+    set produces NO point. No interpolation; never plot 0.
+23. **LOCKED — inverted readability, honest axis.** On this chart **LOWER = closer to
+    failure** (inverted vs. the other charts where up = more). Plot RIR **as-is** with
+    the caption **"Lower = closer to failure"**; do NOT invert or transform the axis.
+    Y-axis is the RIR value (reps in reserve).
+24. **LOCKED — RIR is a COUNT, not a weight.** No weight-unit conversion; formatted as
+    a number (one decimal is fine for an average). Empty state: "No RIR data yet. Log
+    RIR on your sets."
+
 Conventions: kg storage / display-unit conversion at the view layer (NOT applied
-to rest or to duration — both durations; density converts the weight part only);
-dark-mode adaptive (system colors); orange accent (#FF9F0A, the app `AccentColor`);
-U+2212 for any minus (none appear yet — weights are positive, durations
-non-negative, density non-negative).
+to rest, duration, or RIR — durations and RIR are counts, not weights; density
+converts the weight part only); dark-mode adaptive (system colors); orange accent
+(#FF9F0A, the app `AccentColor`); U+2212 for any minus (none appear yet — weights
+are positive, durations/RIR non-negative, density non-negative).
 
 ## Edge cases & nuances
 - `defaultBodyweightKg` UserDefaults key is **retired** — no longer read or
@@ -155,6 +178,10 @@ non-negative, density non-negative).
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-07-25 — Added **RIR trend** (session-average RIR over time, read-only over
+  rir/setKind/sessionID/status/startedAt — no schema change): `sessionAverageRIRSeries`
+  + `RIRTrendTests`; non-nil working-set rir only (nil≠0, rir=0 included), no-RIR
+  session = gap, "Lower = closer to failure" caption, RIR as a count (not converted).
 - 2026-07-25 — Added **workout duration & density** (two per-session line charts,
   read-only over startedAt/finishedAt/status + existing `sessionVolume` — no schema
   change): `sessionDurationSeries` / `sessionDensitySeries` + `SessionMetricPoint` +

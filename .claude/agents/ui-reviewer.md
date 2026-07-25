@@ -108,7 +108,7 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   more"); the date line is weekday-prefixed ("Wed · Jul 22"). Not stored, not a
   routine name.
 
-### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#19)
+### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#24)
 Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
 `screenshots/analytics/` shots.
 - **Tab icon** (`ContentView.swift`): Analytics = `chart.bar.xaxis`, distinct from
@@ -134,6 +134,15 @@ Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
   on the duration chart (analytics #17); `.linear`, **gaps not zeroed** (analytics
   #18). Flag any unit conversion applied to duration, any per-active-time duration,
   a new/duplicate volume path, or a density point at/for a <60s session.
+- **RIR trend** (line chart below duration/density): session-average RIR over
+  finished sessions, **working sets only** (analytics #20). Averaged over
+  **non-nil rir only** — **nil excluded and NEVER treated as 0**, but a logged
+  **`rir == 0` IS included** (analytics #21); a finished session with no rir on any
+  working set is a **gap**, never plotted 0 (analytics #22). Plotted **as-is with a
+  "Lower = closer to failure" caption** — the axis is NOT inverted/transformed
+  (analytics #23). RIR is a **count, NOT unit-converted** (analytics #24). Flag any
+  nil-as-0 treatment, a dropped `rir==0`, a zero-filled no-RIR session, weight-unit
+  conversion, an inverted axis, or a missing readability caption.
 - **Weigh-in log**: append-only — **log-at-now + delete only, no edit/backdate**
   (analytics #1); delete is swipe on the Recent weigh-ins list.
 - **Conventions**: any minus uses the real `−` (U+2212), not hyphen (none should

@@ -42,6 +42,12 @@ final class AnalyticsScreenshotTests: XCTestCase {
         // 6) Workout density chart.
         XCTAssertTrue(scrollTo("Workout density"))
         shot("analytics-06-density-populated-dark")
+
+        // 7) RIR trend chart — scroll to the bottom so the "Lower = closer to failure"
+        // caption below the chart is in frame (not hidden behind the tab bar).
+        XCTAssertTrue(scrollTo("RIR trend"))
+        XCTAssertTrue(scrollTo("Lower = closer to failure"))
+        shot("analytics-07-rir-trend-populated-dark")
     }
 
     /// Swipe up until a static text containing `label` is on screen (hittable), or give up.

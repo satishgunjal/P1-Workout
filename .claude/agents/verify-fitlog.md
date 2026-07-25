@@ -57,12 +57,12 @@ xcodebuild -scheme FitLog \
 # Count robustly. Xcode 26 dropped the classic "Executed N tests" line, and naive
 # counting of "Test case '…' passed" under-reports by 1 (interleaved-log line
 # splitting). Count the reliable per-test result marker instead:
-grep -c "' passed on '" "$TMPDIR/fitlog-unit.log"   # expect 133
+grep -c "' passed on '" "$TMPDIR/fitlog-unit.log"   # expect 139
 grep -c "' failed on '" "$TMPDIR/fitlog-unit.log"   # expect 0
 ```
-PASS = `** TEST SUCCEEDED **` with **133** `' passed on '` markers and **0**
-`' failed on '`. Baseline is **133 tests** (119 v1 + 3 bodyweight-migration + 6
-rest-time + 5 duration/density tests added in v2 Phase 1). Fewer than 133 with success = tests were removed
+PASS = `** TEST SUCCEEDED **` with **139** `' passed on '` markers and **0**
+`' failed on '`. Baseline is **139 tests** (119 v1 + 3 bodyweight-migration + 6
+rest-time + 5 duration/density + 6 RIR-trend tests added in v2 Phase 1). Fewer than 139 with success = tests were removed
 (flag it); a failure = report the failing test names and messages.
 Do NOT count a "Executed N tests" line — Xcode 26 no longer prints one.
 
@@ -177,7 +177,7 @@ End with a compact checklist. Example:
 ```
 FitLog verify — <date>
 ✅ Build clean (0 warnings)
-✅ Unit tests: 133/133 passed
+✅ Unit tests: 139/139 passed
 ✅ Ghost-data guards intact (discard-deletes, no "discarded", export filtered)
 ⚠️  Invariant grep: 1 possible force-unwrap at Views/Foo.swift:42 — review
 ⏭️  UI smoke skipped (run with --full)
