@@ -13,7 +13,7 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 duration** and **workout density**. READ-ONLY over `startedAt`/`finishedAt`/`status`
 + the existing `sessionVolume`; **no schema change**. Repository:
 `sessionDurationSeries(range:)` / `sessionDensitySeries(range:)` + `SessionMetricPoint`,
-unit-tested in `DurationDensityTests` (6 tests). Locked decisions #13–#19 in
+unit-tested in `DurationDensityTests` (5 tests). Locked decisions #13–#19 in
 `docs/features/analytics.md`.
 
 **Locked choices worth calling out:**
@@ -29,7 +29,7 @@ unit-tested in `DurationDensityTests` (6 tests). Locked decisions #13–#19 in
 - **Units:** duration is minutes and never unit-converted; density is weight-unit/min
   with only the weight part converted at render (storage stays kg).
 
-**Baseline:** verify-fitlog unit baseline bumped 128 → 134 (+6 DurationDensityTests).
+**Baseline:** verify-fitlog unit baseline bumped 128 → 133 (+5 DurationDensityTests).
 
 ---
 
