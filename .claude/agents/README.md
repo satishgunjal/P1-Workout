@@ -8,8 +8,8 @@ rest of v2 leans on. Nothing here changes app behavior — they **verify** and
 
 | Agent | File | What it does | Edits code? |
 |-------|------|--------------|-------------|
-| `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean → 119 unit tests → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
-| `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + rendered screenshots against the LOCKED decisions in CLAUDE.md + docs/** (notation, ordering, set numbering, RIR, logger layout, terminology). Reports violations with `file:line`. | No |
+| `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean → 128 unit tests → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
+| `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + the committed `screenshots/` against the LOCKED decisions in CLAUDE.md + docs/** (notation, ordering, set numbering, RIR, logger layout, terminology, Analytics). Reports violations with `file:line`. | No |
 
 Both are read-only reviewers. Fixing anything they find is a separate, explicit
 step done by you or the main session — never by these agents.
@@ -21,6 +21,34 @@ In a Claude Code session, launch via the Agent tool / subagent, e.g.:
 - "Run the **verify-fitlog** agent." (fast: build + unit tests + guards)
 - "Run **verify-fitlog** with `--full`." (adds the UI screenshot smoke suite)
 - "Run the **ui-reviewer** agent on the logger." (code + screenshots for Logger)
+
+### The `/gate` command (the real, merged gate)
+
+`.claude/commands/gate.md` defines **`/gate`** — the single-shot verification
+gate that actually spawns both agents as **real subagents** and merges their
+verdicts. Use this instead of running the two agents by hand.
+
+- **What it does:** spawns `verify-fitlog` first (as a subagent), waits for its
+  verdict, then **always** spawns `ui-reviewer` (as a subagent), then merges.
+  Sequential — never two simulator runs at once.
+- **Manual-only:** `disable-model-invocation: true` — it never auto-fires; you
+  type `/gate` (optionally `/gate --full` to include verify-fitlog's UI smoke).
+- **Scope:** ui-reviewer reviews **all** screens every run. Diff-scoping was
+  deliberately not implemented — shared code (WorkoutRepository / SetFormatting /
+  models) can't be cleanly mapped to one screen, and under-reviewing would defeat
+  the gate. `--all` is accepted as a **no-op** (all screens is already the default).
+- **Screenshots:** ui-reviewer reads the **committed** PNGs in
+  `screenshots/<feature>/` — it does not boot a simulator. A missing shot is
+  reported as a finding, not regenerated.
+- **Merged verdict rule:**
+  - **FAIL** if `verify-fitlog = BROKEN` **or** `ui-reviewer = VIOLATIONS FOUND`.
+  - **PASS (with warnings)** if neither hard-fails and (`HEALTHY-WITH-WARNINGS`
+    **or** `MINOR DRIFT`).
+  - **PASS** only if `HEALTHY` **and** `CONSISTENT`.
+- **Reports only** — like the agents, `/gate` never fixes what it finds.
+
+Note: `/gate`, not `/loop` — `/loop` is a bundled Claude Code skill (recurring
+interval runner) and is intentionally left untouched.
 
 ### Confirmed-working commands (baseline)
 

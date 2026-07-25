@@ -2,10 +2,12 @@
 name: ui-reviewer
 description: >
   UI-consistency reviewer for FitLog. Audits the app's screens (SwiftUI code +
-  rendered screenshots) against the "v1 Locked Decisions" in CLAUDE.md — load
-  notation, ordering rules, set numbering, RIR behavior, logger layout,
-  terminology. Use after any UI change, or periodically, to catch drift. Reports
-  violations with file:line citations; it does NOT edit code.
+  committed screenshots) against the LOCKED decisions in CLAUDE.md (Architecture
+  decisions (frozen), Conventions (LOCKED)) and the routing-table docs/** files —
+  load notation, ordering rules, set numbering, RIR behavior, logger layout,
+  terminology, and the Analytics screen. Use after any UI change, or
+  periodically, to catch drift. Reports violations with file:line citations; it
+  does NOT edit code.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -99,35 +101,51 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 - Session titles are **derived** at display ("Bench, Deadlift · Wed", cap 2
   names + "+N more") — not stored, not a routine name.
 
-## Reviewing rendered screenshots (optional but preferred)
+### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#12)
+Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
+`screenshots/analytics/` shots.
+- **Tab icon** (`ContentView.swift`): Analytics = `chart.bar.xaxis`, distinct from
+  Progress = `chart.line.uptrend.xyaxis`. Flag if they share an icon.
+- **Bodyweight chart**: one `PointMark` per `BodyweightEntry` at its `loggedAt`;
+  **all entries as-is — two same-day entries = two dots, never averaged**
+  (analytics #5); **no interpolation/smoothing** (`LineMark` is `.linear`),
+  **never plotted at 0**, gaps are simply absence of points (analytics #6);
+  range control is **1M / 3M / 6M / 1Y / All**; values shown in the user's weight
+  unit (kg→display at render only). Empty state copy = "No bodyweight data yet.
+  Log it in Settings." (analytics #6).
+- **Rest time**: per-exercise **average**, `m:ss` format; an exercise with too
+  few valid gaps shows **"Not enough data"**, never `0:00` (analytics #12);
+  **rest is a DURATION — it must NOT be kg/lb converted** (analytics #12); only
+  exercises with ≥1 valid clamped gap show a number.
+- **Weigh-in log**: append-only — **log-at-now + delete only, no edit/backdate**
+  (analytics #1); delete is swipe on the Recent weigh-ins list.
+- **Conventions**: any minus uses the real `−` (U+2212), not hyphen (none should
+  appear yet — weights are positive, rest is a non-negative duration); dark-mode
+  first; orange accent (`#FF9F0A`, the app `AccentColor`) where a tint applies.
 
-Screenshots are `XCTAttachment`s captured by the UI suites — they live inside
-the `.xcresult` bundle, not on disk. To eyeball them:
+## Reviewing rendered screenshots (read the committed PNGs — do NOT boot a simulator)
+
+Screenshots are committed to the repo under `screenshots/<feature>/` (per the
+CLAUDE.md screenshot convention: `<feature>-NN-description-STATE.png`, default
+STATE `-dark`). **Read those PNGs directly — do NOT boot a simulator, run
+`xcodebuild`, or regenerate them.**
 
 ```bash
-cd FitLog
-# Regenerate all screens (or -only-testing:FitLogUITests/LoggerScreenshotTests etc.)
-xcodebuild -scheme FitLog \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
-  -only-testing:FitLogUITests test \
-  -resultBundlePath "$TMPDIR/fitlog-ui.xcresult" 2>&1 | tail -20
-
-# Export the named PNG attachments so they can be Read/viewed.
-rm -rf "$TMPDIR/fitlog-shots" && mkdir -p "$TMPDIR/fitlog-shots"
-xcrun xcresulttool export attachments \
-  --path "$TMPDIR/fitlog-ui.xcresult" \
-  --output-path "$TMPDIR/fitlog-shots" 2>&1 | tail -5
-# Files are named by UUID, NOT by attachment name. The generated manifest.json
-# maps each screenshot's .name (e.g. "logger-bench-default") to its filename.
-cat "$TMPDIR/fitlog-shots/manifest.json"
+# List the committed shots for the screens you're reviewing.
+ls screenshots/*/
 ```
 
-Use `manifest.json` to find the file for a given screenshot name, then `Read`
-that PNG. The named shots include `logger-bench-default`, `logger-bench-rest-rir`,
-`logger-bench-dumbbell`, `history-*`, `progress-*`, `settings-*`. Check them
-against A–G above — especially notation rendering, the amber RIR pill, the
-pinned one-line rest card, and the totals strip. If the simulator/build isn't
-available, do a **code-only** review and say screenshots were skipped.
+The feature folders map to screens: `screenshots/home/`, `screenshots/logger/`,
+`screenshots/history/`, `screenshots/progress/`, `screenshots/settings/`,
+`screenshots/analytics/`. `Read` the relevant PNGs and check them against
+A–H above — notation rendering, the amber RIR pill, the pinned one-line rest
+card, the totals strip, and (H) the Analytics bodyweight chart / rest-time rows /
+tab icon.
+
+If a screen you need to review has **no committed shot** in its
+`screenshots/<feature>/` folder (or the folder is missing), **report that as a
+finding** ("no committed screenshot for <screen> — cannot verify rendering") and
+fall back to a **code-only** review of that screen — do not regenerate it.
 
 ## Reporting format
 

@@ -6,6 +6,55 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Verification gate made real: /gate spawns both subagents
+**Status:** Adopted
+
+**Background (what was actually happening):** the gate was never running as
+agents. Across Phase 1, `verify-fitlog`'s checklist was executed **inline by the
+main session** (the same xcodebuild/grep commands, run by hand), and `ui-reviewer`
+had **never fired at all** — the new Analytics/rest-time/Settings screens shipped
+without any adversarial UI review.
+
+**Decision:** Added `.claude/commands/gate.md` → **`/gate`**, a single-shot,
+manual-only command (`disable-model-invocation: true`) whose body is **inline
+orchestration** (not `context: fork`) so the main session spawns two **real
+subagents** via the Agent tool: `verify-fitlog` first (with `--full` UI smoke),
+then **always** `ui-reviewer`, then merges. Merged verdict: **FAIL** if
+verify=BROKEN or ui=VIOLATIONS FOUND; **PASS (with warnings)** if neither
+hard-fails and (HEALTHY-WITH-WARNINGS or MINOR DRIFT); **PASS** only if HEALTHY +
+CONSISTENT. Sequential (no parallel simulator runs).
+
+**Naming — /gate not /loop:** `/loop` is a **bundled Claude Code skill**
+(recurring-interval runner); a project `loop` command would override it. Chose
+`/gate` to avoid clobbering the bundled skill. (Docs: custom commands merged into
+skills; a project skill/command overrides a bundled one of the same name.)
+
+**ui-reviewer changes (invocation/coverage only — no app-behavior rules touched):**
+- Repointed the one stale pointer: its `description` referenced the dissolved
+  "v1 Locked Decisions" CLAUDE.md section → now points at the live LOCKED
+  homes (Architecture decisions (frozen), Conventions (LOCKED)) + routing-table
+  docs/**. Body pointers already resolved and were left as-is.
+- Added checklist **section H (Analytics)** derived from `docs/features/analytics.md`
+  decisions #1–#12: bodyweight chart (dot per entry, no averaging #5, no
+  interpolation / never 0 #6, ranges, weight-unit display), rest time (m:ss
+  average, "not enough data" not 0:00, duration not unit-converted #12),
+  tab-icon distinctness, U+2212 / dark-first / orange accent.
+- Screenshot source switched from regenerating the `.xcresult` to **reading the
+  committed `screenshots/<feature>/` PNGs** — no simulator boot; a missing shot
+  is a finding.
+
+**Scope — default to ALL screens (diff-scoping NOT implemented):** View files map
+cleanly to screens, but shared code (WorkoutRepository / SetFormatting / models)
+can't be attributed to one screen, and under-reviewing would defeat a drift gate.
+So `/gate` reviews every screen each run; `--all` is a documented **no-op**.
+
+**Unchanged:** `verify-fitlog.md`'s five shell steps (build → unit → ghost-data →
+invariant grep → UI smoke) are **byte-for-byte unchanged** — only *how* it is
+invoked changed (spawned sonnet subagent vs. inline). No check content was
+altered. verify-fitlog.md was not edited at all this session.
+
+---
+
 ## 2026-07-25 — Analytics #2: rest time; Analytics icon; screenshot convention
 **Status:** Adopted
 
