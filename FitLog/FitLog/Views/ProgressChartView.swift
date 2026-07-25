@@ -313,7 +313,7 @@ struct ProgressDeepView: View {
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
     private var interval: DateInterval? { range.interval() }
     private var exercise: ExerciseDefinition? { ExerciseCatalog.exercise(id: exerciseID) }
-    private var isBodyweight: Bool { exercise.map(ProgressUI.isBodyweight) ?? false }
+    private var isBodyweight: Bool { exercise.map { ProgressUI.isBodyweight($0) } ?? false }
 
     private var variationKey: String {
         VariationKeyGenerator.key(exerciseID: exerciseID, attributes: selectedAttributes)

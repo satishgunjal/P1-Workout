@@ -70,8 +70,9 @@ final class AnalyticsScreenshotTests: XCTestCase {
         app.tabBars.buttons["Analytics"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
-        for _ in 0..<3 { app.swipeUp() }
-        XCTAssertTrue(app.staticTexts["Not enough data"].firstMatch.waitForExistence(timeout: 3))
+        // Rest is no longer the last section (duration/density/RIR sit below it), so
+        // scroll until the "Not enough data" rows are on screen rather than a fixed count.
+        XCTAssertTrue(scrollTo("Not enough data"))
         shot("analytics-03-rest-time-low-data-dark")
     }
 
