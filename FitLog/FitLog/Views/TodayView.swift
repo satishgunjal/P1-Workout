@@ -264,9 +264,12 @@ struct TodayView: View {
 
     private var connectHealthCard: some View {
         HStack(spacing: 12) {
-            Image(systemName: "heart.fill")
+            // Coming-soon placeholder: use a neutral "hourglass" (not a heart/health
+            // glyph) so the icon does not imply a live HealthKit feature the app lacks
+            // (CLAUDE.md LOCKED Icons rule).
+            Image(systemName: "hourglass")
                 .font(.title2)
-                .foregroundStyle(.red)
+                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Connect Apple Health")
                     .font(.subheadline)
@@ -309,7 +312,7 @@ struct TodayView: View {
     private func lastWorkoutCard(session: WorkoutSession) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(relativeDate(session.startedAt))
+                Text(SessionFormatting.dateLabel(session.startedAt))
                     .font(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()
@@ -317,9 +320,9 @@ struct TodayView: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
-            let names = (try? repo.exerciseNames(sessionID: session.id)) ?? []
-            if !names.isEmpty {
-                Text(names.joined(separator: ", "))
+            let title = SessionFormatting.exerciseTitle((try? repo.exerciseNames(sessionID: session.id)) ?? [])
+            if !title.isEmpty {
+                Text(title)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -459,21 +462,12 @@ struct TodayView: View {
         allWorkingSets.filter { $0.sessionID == session.id }.count
     }
 
-    private func relativeDate(_ date: Date) -> String {
-        let cal = Calendar.current
-        if cal.isDateInToday(date) { return "Today" }
-        if cal.isDateInYesterday(date) { return "Yesterday" }
-        let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .none
-        return f.string(from: date)
-    }
-
     private func lastWorkoutStatLine(session: WorkoutSession) -> String {
         let count = allWorkingSets.filter { $0.sessionID == session.id }.count
         var parts = ["\(count) \(count == 1 ? "set" : "sets")"]
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
         if let top = topLoadedSet(sessionID: session.id) {
-            let load = UnitConversion.formatWeight(top.externalLoadKg ?? 0, unit: displayUnit)
-            parts.append("Top: \(load) × \(top.reps)")
+            parts.append("Top: \(SetFormatting.notation(for: top, displayUnit: displayUnit))")
         }
         return parts.joined(separator: " · ")
     }

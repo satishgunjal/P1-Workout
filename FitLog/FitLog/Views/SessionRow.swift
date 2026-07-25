@@ -34,12 +34,11 @@ struct SessionRow: View {
     }
 
     private var dateString: String {
-        let f = DateFormatter(); f.dateStyle = .full; f.timeStyle = .none
-        return f.string(from: session.startedAt)
+        SessionFormatting.dateLabel(session.startedAt)
     }
 
     private var exerciseList: String {
-        ((try? repo.exerciseNames(sessionID: session.id)) ?? []).joined(separator: ", ")
+        SessionFormatting.exerciseTitle((try? repo.exerciseNames(sessionID: session.id)) ?? [])
     }
 
     private var statLine: String {

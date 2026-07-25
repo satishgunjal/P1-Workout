@@ -328,8 +328,8 @@ struct ActiveWorkoutView: View {
 
     private var exerciseTotalsStrip: some View {
         let t = exerciseTotals
-        let setLabel = t.setCount == 1 ? "1 set" : "\(t.setCount) sets"
-        return Text("\(currentExercise?.name ?? "Exercise")  ·  \(setLabel)  ·  \(t.volumeLabel)")
+        let setLabel = t.setCount == 1 ? "1 working set" : "\(t.setCount) working sets"
+        return Text("\(currentExercise?.name ?? "Exercise") · \(setLabel) · \(t.volumeLabel)")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)

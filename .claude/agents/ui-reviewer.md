@@ -98,8 +98,10 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   Settings "barbell lifts" domain term, which is intentional.
 - Plate-math hint derives per-side from the `barWeightKg` setting; the user
   logs the **total** for barbell lifts (bar weight is never auto-added).
-- Session titles are **derived** at display ("Bench, Deadlift · Wed", cap 2
-  names + "+N more") — not stored, not a routine name.
+- Session titles are **derived** at display via `SessionFormatting` — the
+  exercise line caps names at 2 then "· +N more" (e.g. "Bench Press, Squat · +1
+  more"); the date line is weekday-prefixed ("Wed · Jul 22"). Not stored, not a
+  routine name.
 
 ### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#12)
 Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the

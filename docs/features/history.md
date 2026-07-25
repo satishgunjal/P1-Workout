@@ -19,4 +19,7 @@ History views, delete/discard, or export.
 - Export (BackupService) filters to status=="finished" and scopes sets/notes to finished session IDs.
 
 ## Session title (derived)
-- Session title is **derived** at display time from contents + day ("Bench, Deadlift · Wed", cap 2 names + "+N more"). Not stored, not a routine name.
+- Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts:
+  - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`.
+  - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`.
+- Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.

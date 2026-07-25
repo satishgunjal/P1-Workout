@@ -388,7 +388,7 @@ struct SessionDetailView: View {
         let lifts = Set(sets.map { $0.exerciseID }).count
         var parts = [volText, "\(workingCount) sets", "\(lifts) \(lifts == 1 ? "exercise" : "exercises")"]
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
-        return Text(parts.joined(separator: "  ·  "))
+        return Text(parts.joined(separator: " · "))
             .font(.subheadline)
             .foregroundStyle(.primary)
     }

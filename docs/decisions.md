@@ -6,6 +6,46 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run)
+**Status:** Adopted
+
+**Context:** ui-reviewer's first-ever run (via the new `/gate`) surfaced pre-existing
+v1-screen drift — none of it from Phase 1 Analytics work. Fixed six; #5 (plate hint)
+is deferred to a separate investigation and intentionally untouched.
+
+**Fixes (each satisfies a LOCKED decision):**
+1. **[A] SetFormatting routing** — `TodayView.lastWorkoutStatLine` built the top-set
+   string inline (`UnitConversion.formatWeight(...) × reps`); now routes through
+   `SetFormatting.notation(for:displayUnit:)` like every other screen. No second
+   notation path. (CLAUDE.md Conventions: all load/set displays via SetFormatting.)
+2/3. **[G] Session titles** — new shared `Utilities/SessionFormatting.swift` used by
+   BOTH `SessionRow` and `TodayView.lastWorkoutCard`: exercise line caps at 2 names
+   then `· +N more`; date line is weekday-prefixed `Wed · Jul 22` (single-space `·`).
+   User confirmed the full spec (2-name cap AND weekday). Removed the now-unused
+   `relativeDate` (Home last-workout date changes from "Today/Yesterday" to the
+   weekday date for cross-screen consistency).
+4. **[Icons LOCKED] heart.fill → hourglass** — the "Connect Apple Health" card kept
+   (intentional placeholder) but its icon no longer implies a live HealthKit feature
+   the app lacks; recolored to `.secondary` (coming-soon read). (CLAUDE.md Icons rule.)
+6. **[E] "N working sets"** — logger totals strip said "N sets"; logger.md §"Logger
+   layout" specifies "N working sets" (count was already working-only).
+7. **[Separator LOCKED] single space** — `ActiveWorkoutView` totals strip and
+   `HistoryView` detail strip used `"  ·  "` (double space); now ` · ` (single space
+   each side), matching `SessionRow`. (CLAUDE.md Conventions: separator.)
+
+**Docs:** tightened the LOCKED session-title rule in `docs/features/history.md` to
+describe the implemented 2-part format (exercise line + weekday date via
+`SessionFormatting`); updated ui-reviewer checklist G to match so it verifies the new
+format rather than the old example. `#5` remains open (its Settings "Per-side plate
+hints" label may still be flagged — expected).
+
+**Known/left as-is:** the guarded force-unwrap at `WorkoutRepository.swift:133`
+(carried forward). Committed screenshots for Home/Logger/History are now stale vs.
+these fixes — a screenshot refresh (Logger/History have tests; Home has none yet) is
+a follow-up.
+
+---
+
 ## 2026-07-25 — Verification gate made real: /gate spawns both subagents
 **Status:** Adopted
 
