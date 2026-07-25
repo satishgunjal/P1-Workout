@@ -117,7 +117,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Bar Weight")
                         .font(.subheadline)
-                    Text("Per-side plate hints on barbell lifts")
+                    Text("Shown in the logger's reminder to log total incl. the bar")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

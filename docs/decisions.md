@@ -6,6 +6,41 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-25 — REVERTED: per-side plate-math hint requirement (Option A)
+**Status:** Adopted (reversal)
+
+**Decision:** The requirement that the logger's barbell weight-entry hint show
+**per-side = (total − bar) / 2** is **REVERTED and retired.** The actual, LOCKED
+behavior is what the code already does: a STATIC reminder to enter the TOTAL
+weight including the bar (e.g. "Enter total incl. 45 lb bar"), with `barWeightKg`
+used only as the displayed bar figure. No per-side calculation is built or wanted.
+
+**Why:** The user enters total weight including the bar by design (e.g. 85 lb =
+45 bar + 20/side) and prefers it. The per-side hint was specced but never built,
+and is judged not worth building. This was finding #5 from ui-reviewer's first
+run; rather than build per-side math, we align spec + label to reality.
+
+**What changed:**
+- Settings subtitle `SettingsView.swift:120` corrected from "Per-side plate hints
+  on barbell lifts" → "Shown in the logger's reminder to log total incl. the bar".
+  (The Bar Weight field and its stored `barWeightKg` value are unchanged.)
+- LOCKED spec updated to the static-total-incl-bar behavior in
+  `docs/features/logger.md` §"UI notes (logger)" and `docs/features/settings-export.md`.
+- ui-reviewer checklist G bullet updated to match, so the reviewer no longer
+  expects a per-side hint.
+- Code comment at `ActiveWorkoutView.swift` (plateHintText) adjusted — it is no
+  longer a deviation. No code logic changed; no per-side math added.
+- Note: CLAUDE.md never actually stated a per-side rule; the requirement lived in
+  logger.md + settings-export.md + the agent checklist, all now aligned.
+
+**Do NOT "re-fix" this back to per-side.** The requirement is intentionally
+retired; a future agent/session must not re-introduce a per-side calculation.
+
+**Alternatives rejected:** build the per-side hint (Option B) — rejected: the
+user prefers entering total-incl-bar and the hint adds no value for that workflow.
+
+---
+
 ## 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run)
 **Status:** Adopted
 

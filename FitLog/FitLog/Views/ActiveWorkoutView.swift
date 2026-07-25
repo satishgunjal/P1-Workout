@@ -661,7 +661,9 @@ struct ActiveWorkoutView: View {
         return inputWeightDisplay > 0 ? "+\(magnitude) \(displayUnit)" : "−\(magnitude) \(displayUnit)"
     }
 
-    // Plate count varies, so the design shows just the bar weight (not a per-side breakdown).
+    // LOCKED (docs/features/logger.md): a STATIC reminder to enter the TOTAL weight
+    // including the bar. barWeightKg is the displayed bar figure only — there is no
+    // per-side calculation (that requirement was reverted, see docs/decisions.md).
     private var plateHintText: String? {
         guard loadMode == .barbell else { return nil }
         let bar = UnitConversion.formatValue(UnitConversion.toDisplay(barWeightKg, unit: displayUnit))

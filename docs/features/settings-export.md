@@ -8,7 +8,7 @@ units.
 - 3 tabs (Today/History/Progress) + gear (Settings).
 
 ## Settings items
-- **Bar weight** (`barWeightKg`, US default 45 lb ≈ 20.41 kg): stored setting used by the logger plate-math hint (per side = (total − bar) / 2). Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts. Plate-math display behavior is documented in docs/features/logger.md.
+- **Bar weight** (`barWeightKg`, US default 45 lb ≈ 20.41 kg): stored setting whose value appears in the logger's STATIC "enter total incl. bar" reminder — there is NO per-side calculation (see docs/features/logger.md §"UI notes (logger)"). Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.
 - **Units:** internal unit is kg (see Architecture decision #4 in CLAUDE.md); display converts to lbs at the view layer only.
 - **Readiness card** stays in v1 as a **"Connect Apple Health"** prompt placeholder (no data until v2).
 

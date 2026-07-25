@@ -96,8 +96,11 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 ### G. Terminology & copy
 - User-facing count word = "exercise"/"exercises" (never "lift"), EXCEPT the
   Settings "barbell lifts" domain term, which is intentional.
-- Plate-math hint derives per-side from the `barWeightKg` setting; the user
-  logs the **total** for barbell lifts (bar weight is never auto-added).
+- Weight-entry hint for barbell lifts is a **STATIC reminder to enter the total
+  including the bar** (e.g. "Enter total incl. 45 lb bar"), using `barWeightKg`
+  only as the displayed bar figure — **NO per-side calculation** (LOCKED,
+  reverted; see docs/features/logger.md + docs/decisions.md 2026-07-25). Bar
+  weight is never auto-added; the user logs the **total**.
 - Session titles are **derived** at display via `SessionFormatting` — the
   exercise line caps names at 2 then "· +N more" (e.g. "Bench Press, Squat · +1
   more"); the date line is weekday-prefixed ("Wed · Jul 22"). Not stored, not a
