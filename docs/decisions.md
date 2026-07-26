@@ -6,6 +6,56 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI)
+**Status:** Adopted
+
+**Decision:** Shipped HealthKit **Stage 2** — the read path and the baseline/state
+engine, **no UI**. Details in `docs/features/healthkit.md` ("Stage 2" section); summary:
+
+- **FETCH / LOGIC split.** A pure LOGIC layer (`Utilities/Readiness.swift`, **no
+  HealthKit import**) holds the value types and `ReadinessLogic` (median, baseline,
+  four-state selection, sleep-window). A thin device-only FETCH layer
+  (`HealthKitManager`) does the HealthKit queries, reduces raw samples, and calls the
+  pure logic via `refresh()`. **WHY:** the math must be unit-testable without a live
+  Health store — the gate can't hit HealthKit.
+- **`@Observable`, not `ObservableObject`.** Stage 2 adds observed state
+  (`signals`, `lastRefreshed`) for Stage 3's UI; `@Observable` also sidesteps the
+  MainActor-isolation conflict `ObservableObject` hit in Stage 1.
+- **Baseline = trailing 60-day window, MEDIAN, 14-DISTINCT-DAY floor** (LOCKED already);
+  under the floor → baseline nil, value still returned. Confirmed HK identifiers, read
+  units, per-signal aggregation (sum for load/steps, average for discrete), and the
+  "last night" vs "yesterday" windows — all recorded in healthkit.md.
+- **Sleep "last night" = the main overnight session:** asleep segments overlapping
+  `[noon of prior day, asOf]`, grouped by >1h gaps, the max-duration session wins (a nap
+  loses), summed to hours. Anchoring at noon keeps a midnight-crossing night in one
+  window. This selection is PURE and is the midnight-boundary test's target.
+- **Four missing-data states** selected purely (`ReadinessDataState`): value+baseline /
+  value-no-baseline / no-reading-last-night / signal-unavailable. **nil ≠ 0** — a `0`
+  reading is present (state 1/2), only a genuine `nil` is "missing" (state 3).
+- **`SignalDisplayState` is DATA ONLY** — signal id, value?, unit, baseline?, sampleDays,
+  state, lastReadingDate. No arrow/color/good-bad judgment; direction/presentation are
+  Stage 3.
+
+**READ-ONLY, NO STORAGE, NO SCHEMA (LOCKED, unchanged):** Health is read on demand and
+returned as plain in-memory value types; **nothing is persisted** to SwiftData or
+UserDefaults; no `@Model`/field/table added; no migration. Read access only.
+
+**Verification:** the gate proves the PURE logic only. +17 `ReadinessLogicTests`
+(median even/odd/empty; 13→no-baseline / 14→baseline; window exclusion; each of the four
+states incl. nil-vs-zero; sleep across midnight). Unit baseline **145 → 162**. **No
+device sign-off this stage** (no UI to see); real Health reads are verified on device in
+Stage 3. No test calls the live HealthKit store.
+
+**Deferred (later stages):** the triad card (Stage 3), the detail screen (Stage 4), the
+Settings entry (Stage 5).
+
+**Alternatives rejected:** `ObservableObject` (fought MainActor isolation in Stage 1);
+mixing HealthKit calls into the baseline/state code (would make the math untestable
+without a device — the whole reason for the split); persisting a copy of readings
+(rejected in Stage 1 — Health keeps its own history, a copy only drifts).
+
+---
+
 ## 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer
 **Status:** Adopted
 
