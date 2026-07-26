@@ -14,6 +14,11 @@ enum UserDefaultsKeys {
     /// Set to true once the one-time v4→v5 bodyweight backfill (per-session
     /// bodyweightKg → BodyweightEntry) has run. Guards BodyweightBackfill.run.
     static let didBackfillBodyweightV5 = "didBackfillBodyweight_v5"
+    /// Set to true once we have presented the Health authorization sheet at least
+    /// once. This is APP UI STATE (which card to show — Connect vs. readiness), NOT
+    /// a Health reading, so it does not violate the no-storage rule. Used because
+    /// iOS hides read-authorization status.
+    static let hasRequestedHealthAuth = "hasRequestedHealthAuth"
 
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41

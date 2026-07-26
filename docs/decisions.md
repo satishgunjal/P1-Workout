@@ -6,6 +6,62 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-26 — v2 Phase 2 HealthKit Stage 3: readiness triad card on Today
+**Status:** Adopted
+
+**Decision:** Shipped HealthKit **Stage 3** — the readiness card on Today
+(`ReadinessCardView`), replacing the placeholder. Front triad only (sleep last night,
+HRV, resting HR), driven by the `@Observable` `HealthKitManager` from Stage 2. Details
+in `docs/features/healthkit.md` ("Stage 3" section); summary:
+
+- **Per-signal direction is PRESENTATION, not stored data.** `SignalDisplayState` stays
+  judgment-free; the CARD encodes higher/lower-is-better: **sleep & HRV → higher is
+  better; resting HR → lower is better.** The arrow honestly reflects value-vs-usual;
+  only a subtle green/orange cue on the small glyph encodes good/bad (no full-row
+  colour-coding). Equal → no arrow.
+- **Four per-signal row states** rendered from Stage 2: value+baseline (arrow),
+  value-no-baseline (<14d, no arrow), no-reading-last-night (muted, never 0), and
+  signal-unavailable (the quiet per-signal copy).
+- **Denied-state guidance (resolves the parked Stage 3 denied-state item).** Access-off
+  does NOT silently bounce; the card shows *"Health access is off. Turn it on in
+  Settings > Privacy > Health > FitLog."* Cross-links: the Stage 1 primer entry
+  (2026-07-26) left deny to be handled at read time; the pristine first-run **Deny**
+  DEVICE test remains scheduled in the cleanup-gate ledger (2026-07-26, item 3).
+- **empty-across-history = no-access heuristic (LOCKED).** iOS hides per-type READ
+  authorization, so the card can't ask "did the user deny?". It infers access from (a) a
+  persisted `hasRequestedAuthorization` bit and (b) whether any data returns: *asked +
+  refreshed + EVERY triad signal `signalUnavailable` across the 60-day lookback* → show
+  the guidance line. Trade-off documented: a genuinely granted-but-data-less device also
+  shows guidance — accepted as the honest default.
+- **`hasRequestedAuthorization`** is a UserDefaults bit = APP UI STATE (which card to
+  show), **NOT a Health reading**, so it does not violate the no-storage rule. Set when
+  the primer completes; observed so the card flips from "Connect" to the triad.
+- **Card taps through** with a `TODO(Stage 4)` seam: connected-state tap currently routes
+  to the existing entry point (primer); Stage 4 replaces it with the detail screen.
+- **Icon:** hourglass → `heart.text.square`. The neutral hourglass existed only while
+  readiness was a placeholder; the feature is real now, so an honest Health glyph is
+  correct (CLAUDE.md Icons rule).
+
+**READ-ONLY, NO STORAGE, NO SCHEMA (unchanged):** the card consumes in-memory value
+types; nothing persisted (aside from the `hasRequestedAuthorization` UI bit); no
+`@Model`/field/table; no migration.
+
+**Verification:** gate proves build + unit (162, unchanged — UI stage, no new unit tests)
++ UI smoke. **DEVICE SIGN-OFF REQUIRED — Claude Code cannot self-verify these** (no real
+Health/Watch data in the gate simulator): (1) granted → real sleep/HRV/resting-HR with
+correct units and a sensible "vs usual" at ≥14 days (bare values under 14); (2) a signal
+with no reading last night → muted "no reading" state, not a 0; (3) access off → the
+Settings-guidance line, no silent bounce, no crash, no fake numbers. Left to the user's
+device pass.
+
+**Alternatives rejected:** silently bouncing / showing four empty rows on denied access
+(rejected — unhelpful and looks broken); baking direction into `SignalDisplayState`
+(rejected — keeps the data layer judgment-free and testable); relying on
+`authorizationStatus(for:)` to detect denial (rejected — it reflects SHARE, not READ, so
+it's unreliable for a read-only app).
+
+---
+
 ## 2026-07-26 — Phase 2 end-of-phase cleanup gate: three DEFERRED items (ledger)
 **Status:** Adopted (deferral)
 

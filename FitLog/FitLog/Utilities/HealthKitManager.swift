@@ -42,6 +42,13 @@ final class HealthKitManager {
     /// When `signals` was last recomputed.
     private(set) var lastRefreshed: Date?
 
+    /// Whether we have ever presented the Health authorization sheet. APP UI STATE
+    /// (not a Health reading) — it decides whether the Today card shows the "Connect"
+    /// prompt or the readiness triad. Persisted because iOS does not expose read-auth
+    /// status. Observed so the card updates when the primer completes.
+    private(set) var hasRequestedAuthorization: Bool =
+        UserDefaults.standard.bool(forKey: UserDefaultsKeys.hasRequestedHealthAuth)
+
     // MARK: - Availability & read-set
 
     /// Whether Health data is available on this device at all. Guard every
@@ -116,6 +123,10 @@ final class HealthKitManager {
     func requestAuthorization() async throws {
         guard isHealthDataAvailable else { throw HealthKitError.notAvailable }
         try await store.requestAuthorization(toShare: [], read: readTypes)
+        // Mark that we have asked (regardless of the user's hidden read choice) so the
+        // Today card switches from the "Connect" prompt to the readiness state.
+        hasRequestedAuthorization = true
+        UserDefaults.standard.set(true, forKey: UserDefaultsKeys.hasRequestedHealthAuth)
     }
 
     // MARK: - Refresh (orchestration: fetch → pure logic)
@@ -194,7 +205,10 @@ final class HealthKitManager {
         }
 
         let unit = Self.hkUnit(for: signal)
-        let options: HKStatisticsOptions = Self.isCumulative(signal) ? .cumulativeSum : .discreteAverage
+        // Resolve the MainActor-isolated aggregation choice HERE, then capture the
+        // plain Bool into the nonisolated HealthKit callback below.
+        let cumulative = Self.isCumulative(signal)
+        let options: HKStatisticsOptions = cumulative ? .cumulativeSum : .discreteAverage
         let anchor = calendar.startOfDay(for: windowStart)
         let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: asOf, options: .strictStartDate)
 
@@ -209,7 +223,7 @@ final class HealthKitManager {
             query.initialResultsHandler = { _, collection, _ in
                 var samples: [ReadingSample] = []
                 collection?.enumerateStatistics(from: windowStart, to: asOf) { stats, _ in
-                    let quantity = Self.isCumulative(signal) ? stats.sumQuantity() : stats.averageQuantity()
+                    let quantity = cumulative ? stats.sumQuantity() : stats.averageQuantity()
                     guard let quantity else { return }
                     var value = quantity.doubleValue(for: unit)
                     if signal == .bloodOxygen { value *= 100 } // fraction → %

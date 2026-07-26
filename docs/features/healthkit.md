@@ -38,10 +38,12 @@ signals — never replacing them.
   and calls into `ReadinessLogic`. Observed state: `signals`, `lastRefreshed`.
 - `FitLogTests/ReadinessLogicTests.swift` — 17 tests over the pure logic (median,
   14-day floor, four states incl. nil-vs-zero, midnight sleep window).
+- `Views/ReadinessCardView.swift` — the Today **readiness card** (Stage 3): the
+  front-triad card + access-state handling + per-signal direction (presentation).
 - `Views/HealthPrimerView.swift` — the pre-permission primer (why we ask →
   Continue → system Health sheet); Cancel / Not Now return to Today cleanly.
-- `Views/TodayView.swift` — the readiness card (`connectHealthCard`); its
-  "Connect" button presents `HealthPrimerView` (was a "Coming Soon" alert).
+- `Views/TodayView.swift` — hosts `ReadinessCardView` (replaced the placeholder),
+  owns the primer sheet, and calls `health.refresh()` on appear + on primer dismiss.
 - `FitLog/FitLog.entitlements` — `com.apple.developer.healthkit` (read capability).
 - `FitLog.xcodeproj/project.pbxproj` — `CODE_SIGN_ENTITLEMENTS` +
   `INFOPLIST_KEY_NSHealthShareUsageDescription` on the app target
@@ -150,6 +152,73 @@ only in state 1), `sampleDays: Int` (distinct in-window days), `state: Readiness
 `lastReadingDate: Date?`. **No arrow / color / good-bad judgment** — direction and
 presentation are Stage 3's job. Nothing here is persisted.
 
+## Stage 3 — the readiness triad card on Today
+
+`ReadinessCardView` replaces the old placeholder. It shows the **front triad only**
+(sleep last night, HRV, resting HR) and consumes the `@Observable` manager's `signals`.
+Nothing is persisted. This card shows HEALTH signals (not set/load notation), so
+`SetFormatting` intentionally does not apply.
+
+### Per-signal direction meaning (PRESENTATION, not stored data)
+
+The judgment-free `SignalDisplayState` carries no direction; the card decides, per
+signal, whether higher or lower is "better" and draws the arrow accordingly:
+
+- **Sleep — higher is better.**
+- **HRV — higher is better.**
+- **Resting heart rate — LOWER is better.**
+
+The arrow (`arrow.up` / `arrow.down`) always reflects the honest direction of the current
+value vs. the "usual" (baseline); only a **subtle colour cue** encodes good/bad —
+`favorable → green`, `unfavorable → orange` — on the small glyph only (no full-row
+colour-coding). Equal to baseline → no arrow. Rendered like `HRV  45 ms · usual 52 ↓`.
+(No signed deltas are shown, so no U+2212 appears in practice; any future signed value
+must use U+2212.)
+
+### Per-state row rendering (the four Stage-2 states)
+
+1. `valueWithBaseline` → value + unit + "· usual N" + direction arrow.
+2. `valueNoBaseline` (< 14 days) → value + unit only, **no arrow**.
+3. `noReadingLastNight` → muted "— no reading last night" (never a 0).
+4. `signalUnavailable` → the signal's quiet `unavailableCopy` (e.g. "Needs Apple Watch.").
+
+### Access states (card level)
+
+Because iOS **hides read-authorization status**, the card infers access from two things:
+a persisted "have we asked?" bit and whether any data comes back.
+
+- **Not yet asked** (`hasRequestedAuthorization == false`) → a **"Connect Apple Health"**
+  prompt; tapping opens the primer. (`hasRequestedAuthorization` is a UserDefaults bit —
+  APP UI STATE, **not** a Health reading — set when the primer completes. This does not
+  violate the no-storage rule.)
+- **Loading** (asked, first `refresh()` not done) → a brief "Reading Health…" row; the
+  all-empty heuristic is NOT applied until a refresh has completed (avoids a false
+  "access off" flash).
+- **Access denied / off** → **do not silently bounce.** The card shows a guidance line:
+  *"Health access is off. Turn it on in Settings > Privacy > Health > FitLog."*
+- **Granted** → the triad (values or the per-signal missing states above).
+
+**Denied-access heuristic (LOCKED — confirmed):** since read grants are invisible, the
+card treats *"asked, refreshed, and EVERY triad signal is `signalUnavailable` across the
+60-day lookback"* as the practical signal of no access, and shows the guidance line
+instead of three empty rows. **Trade-off (documented):** a genuinely granted but
+data-less device (no watch, no sleep tracking, brand-new) would also show the guidance
+line — accepted as the honest, non-misleading default.
+
+### Stage 4 seam
+
+The whole card taps through (`Button` + chevron). For Stage 3 the connected-state tap
+routes to the existing entry point (the primer); `ReadinessCardView.handleTap()` carries
+a `TODO(Stage 4)` to present the dedicated Readiness detail screen there instead. The
+detail screen is **not** built in Stage 3.
+
+### Icon note
+
+The card header now uses `heart.text.square` (accent-tinted). This is the **sanctioned
+transition** away from the Stage-1 neutral `hourglass`: that neutral icon existed only
+while readiness was a placeholder ("do not imply a feature the app lacks"); the feature
+is real now, so an honest Health glyph is correct (CLAUDE.md Icons rule satisfied).
+
 ## LOCKED decisions
 
 1. **LOCKED — raw signals, NO score (Option A).** Readiness shows the raw Health
@@ -206,11 +275,13 @@ presentation are Stage 3's job. Nothing here is persisted.
 
 ## Open items
 
-- **Stage 3 (next, UI):** build the front-triad card on Today (replacing the
-  placeholder) reading `HealthKitManager.signals`; add direction/presentation
-  (arrows/color) on top of the judgment-free `SignalDisplayState`. First device
-  sign-off of real Health reads happens here.
-- **Stage 4:** the Readiness detail screen (all nine signals, Show more).
+- **Stage 3 — DONE (2026-07-26):** the front-triad card on Today ships
+  (`ReadinessCardView`); direction/presentation + the four access states + the
+  denied-access guidance line are built. First device sign-off of real Health reads
+  is now required (see the deferred cleanup-gate ledger for the pristine first-run
+  Deny check; live-read checks noted in the Stage 3 decisions entry).
+- **Stage 4 (next, UI):** the Readiness detail screen (all nine signals, Show more).
+  Replace the `TODO(Stage 4)` seam in `ReadinessCardView.handleTap()`.
 - **Stage 5:** the Settings entry.
 - **Future phase — readiness score (composite):** blend sleep + HRV + resting-HR
   into one headline shown ABOVE the raw signals (never replacing them); publish
@@ -240,6 +311,17 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
 
 ## Changelog
 
+- 2026-07-26 — **Stage 3 shipped** (v2 Phase 2): the readiness triad card on Today.
+  `ReadinessCardView` replaces the placeholder — front triad (sleep/HRV/resting HR)
+  driven by the `@Observable` manager; per-signal direction as PRESENTATION (sleep &
+  HRV higher-better, resting HR lower-better; honest arrow + subtle green/orange cue);
+  the four per-signal states; access states (not-connected → primer / loading /
+  granted → triad / denied → Settings-guidance line). Added `hasRequestedAuthorization`
+  (a UserDefaults app-state bit, not a reading) + the empty-across-history =
+  no-access heuristic (both because iOS hides read grants). Card taps through with a
+  `TODO(Stage 4)` detail-screen seam. Icon transitioned hourglass → `heart.text.square`
+  (feature is real now). Read-only, nothing persisted, no schema change. No new unit
+  tests (UI stage); device sign-off required for real reads.
 - 2026-07-26 — **Stage 2 shipped** (v2 Phase 2): the reads + baseline engine, no UI.
   Split into a pure LOGIC layer (`Readiness.swift` — value types + `ReadinessLogic`:
   median, 60d/median/14-day-floor baseline, four-state selection, midnight-aware sleep

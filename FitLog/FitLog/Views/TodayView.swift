@@ -29,6 +29,9 @@ struct TodayView: View {
 
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
+    /// Shared readiness source (Stage 2/3). Read-only; nothing persisted.
+    private let health = HealthKitManager.shared
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -44,7 +47,7 @@ struct TodayView: View {
                     }
 
                     streakCard
-                    connectHealthCard
+                    ReadinessCardView(health: health) { showHealthPrimer = true }
 
                     if finishedSessions.isEmpty && activeSessions.isEmpty {
                         emptyState
@@ -81,6 +84,11 @@ struct TodayView: View {
                 Text("This will permanently delete this workout session and cannot be undone.")
             }
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
+            .task { await refreshReadiness() }
+            .onChange(of: showHealthPrimer) { _, isPresented in
+                // The user may have just granted access in the primer → refresh.
+                if !isPresented { Task { await refreshReadiness() } }
+            }
             .onReceive(ticker) { _ in
                 if let session = activeSessions.first {
                     elapsedSeconds = Int(Date().timeIntervalSince(session.startedAt))
@@ -256,36 +264,12 @@ struct TodayView: View {
         }
     }
 
-    // MARK: - Connect Apple Health placeholder
+    // MARK: - Readiness refresh
 
-    private var connectHealthCard: some View {
-        HStack(spacing: 12) {
-            // Stage 1: Connect now opens the Health primer (permission flow), but the
-            // card itself stays a neutral placeholder until the readiness triad ships.
-            // Keep the neutral "hourglass" (not a heart/health glyph) so the icon does
-            // not imply live Health readings the card does not yet show (CLAUDE.md
-            // LOCKED Icons rule).
-            Image(systemName: "hourglass")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Connect Apple Health")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                Text("See sleep, heart, steps, and activity before training.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button("Connect") { showHealthPrimer = true }
-                .font(.subheadline)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityLabel("Connect Apple Health")
-        }
-        .padding()
-        .background(Color(.secondarySystemBackground))
-        .cornerRadius(14)
+    /// Recompute readiness signals if the user has connected Health. Read-only.
+    private func refreshReadiness() async {
+        guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
+        await health.refresh()
     }
 
     // MARK: - Last workout
