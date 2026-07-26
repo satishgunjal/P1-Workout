@@ -222,6 +222,22 @@ presentation are Stage 3's job. Nothing here is persisted.
   Health data, so the Phase 5 agent layer can consume readings through it rather
   than requiring a retrofit.
 
+### Deferred to the Phase 2 end-of-phase cleanup gate (NOT the build stages)
+
+These are scheduled for a **single Phase 2 end-of-phase cleanup gate** — do NOT fix
+them during the HealthKit build stages. The full deferred-items ledger (including two
+cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry).
+
+- **Pristine first-run Deny device test (HealthKit).** Stage 1's deny path was verified
+  only via the Settings-toggle route (access revoked *after* a prior allow). The TRUE
+  first-run flow — a fresh install tapping **Deny** on the system Health sheet the very
+  first time — has **not** been tested, because doing it wipes local data. **TODO before
+  phase close:** on a throwaway install (or after a full data export), confirm the real
+  sheet's Deny button leaves the app stable with **no fabricated data**.
+- Also in the same cleanup gate (tracked in decisions.md): route the logger's live
+  input echo through `SetFormatting` (see [[logger]] Open items), and refresh the stale
+  committed screenshots after the HealthKit UI stages land.
+
 ## Changelog
 
 - 2026-07-26 — **Stage 2 shipped** (v2 Phase 2): the reads + baseline engine, no UI.

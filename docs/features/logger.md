@@ -40,3 +40,17 @@ lives in docs/features/history.md.
 - Rest timer auto-starts on log (`defaultRestSeconds`), adjustable.
 - **Weight-entry hint (LOCKED).** For barbell lifts the logger shows a STATIC reminder to enter the **TOTAL weight including the bar** — e.g. "Enter total incl. 45 lb bar" — using the **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg) only as the displayed bar figure. There is **NO per-side calculation**. Bar weight is never auto-added to what the user enters; the user logs the **total** for barbell lifts. WHY (reversal — see docs/decisions.md 2026-07-25): a per-side hint `(total − bar) / 2` was specced but never built; the user enters total-incl-bar by design and prefers it, so the requirement was retired rather than built. (The `barWeightKg` setting itself is documented in docs/features/settings-export.md.)
 - Per-variation **text** note in v1 (voice deferred). Each variation holds its own note; switching the variation chip loads that variation's note. Logger Logged Sets list groups BY VARIATION (matches History's cards); session volume is per-variation.
+
+## Open items
+
+- **SetFormatting routing — live input echo (DEFERRED).** `ActiveWorkoutView.swift`
+  ~658–662 (`bodyweightInputLabel` / the live pre-log input echo) **hand-rolls** the
+  bodyweight notation (`0 → BW`, `> 0 → +N`, `< 0 → −N`, with the U+2212 minus) instead
+  of routing through the shared `SetFormatting.loadLabel` that every other screen uses.
+  The output is CORRECT today; the risk is duplicated notation logic drifting on a
+  future edit (CLAUDE.md Conventions require all load/set displays go through
+  `SetFormatting`). Surfaced by ui-reviewer during HealthKit Stage 2 — non-behavioral,
+  pre-existing. **FIX:** route the echo through `SetFormatting.loadLabel`; verify
+  BW/+N/−N still render for barbell and bodyweight lifts; keep the U+2212 minus.
+  **Deferred to the Phase 2 end-of-phase cleanup gate** (not the HealthKit build
+  stages) — see the ledger in `docs/decisions.md` (2026-07-26 cleanup-gate entry).

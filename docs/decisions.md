@@ -6,6 +6,46 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-26 — Phase 2 end-of-phase cleanup gate: three DEFERRED items (ledger)
+**Status:** Adopted (deferral)
+
+**Decision:** Three known items are **deferred to a single Phase 2 end-of-phase cleanup
+gate** — explicitly NOT fixed during the HealthKit build stages. This entry is the
+findable ledger so they survive across sessions; each also lives in its relevant feature
+doc. Do NOT fix these now; do them together at phase close.
+
+1. **SetFormatting routing — logger input echo** (feature doc: [[logger]] Open items).
+   `ActiveWorkoutView.swift` ~658–662 (`bodyweightInputLabel` / live pre-log input echo)
+   hand-rolls the BW / +N / −N notation (`0 → BW`, `> 0 → +N`, `< 0 → −N`, U+2212 minus)
+   instead of routing through the shared `SetFormatting.loadLabel` used by every other
+   screen. Output is correct today; the risk is duplicated notation logic drifting on a
+   future edit (CLAUDE.md Conventions: all load/set displays route through
+   `SetFormatting`). Surfaced by ui-reviewer during HealthKit Stage 2 (non-behavioral,
+   pre-existing). **FIX:** route the echo through `SetFormatting.loadLabel`; verify
+   BW/+N/−N still render for barbell and bodyweight lifts; keep the U+2212 minus.
+
+2. **Stale committed screenshots** (cross-cutting). The committed screenshots for
+   `home / logger / history / progress / settings` predate the 2026-07-25 fixes and no
+   longer match the shipped UI (e.g. old heart icon, e1RM-in-strip, `"#"`-prefixed set
+   numbers, "lift" wording, per-side bar-weight copy). ui-reviewer flags this as MINOR
+   DRIFT on every run. **FIX:** refresh the screenshot set at phase end — do it AFTER the
+   HealthKit UI stages (3–5) land, so the new readiness screens are captured in the same
+   pass.
+
+3. **Pristine first-run Deny device test** (feature doc: [[healthkit]] Open items).
+   Stage 1's deny path was verified only via the Settings-toggle route (access revoked
+   *after* a prior allow). The TRUE first-run flow — a fresh install tapping **Deny** on
+   the system Health sheet the very first time — has NOT been tested, because it wipes
+   local data. **TODO before phase close:** on a throwaway install (or after a full data
+   export), confirm the real sheet's Deny button leaves the app stable with **no
+   fabricated data**.
+
+**Why a single cleanup gate:** items 1 and 3 are one-touch verifications best done once
+the UI is final, and item 2 (screenshots) MUST wait for the HealthKit UI stages so the
+refresh captures everything at once — batching avoids re-shooting screenshots twice.
+
+---
+
 ## 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI)
 **Status:** Adopted
 
