@@ -21,7 +21,7 @@ struct TodayView: View {
     @State private var showActiveWorkout = false
     @State private var showSettings = false
     @State private var showDiscardAlert = false
-    @State private var showHealthComingSoon = false
+    @State private var showHealthPrimer = false
     @State private var elapsedSeconds: Int = 0
 
     @Environment(\.modelContext) private var modelContext
@@ -80,11 +80,7 @@ struct TodayView: View {
             } message: {
                 Text("This will permanently delete this workout session and cannot be undone.")
             }
-            .alert("Coming Soon", isPresented: $showHealthComingSoon) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Apple Health integration is coming in a future update.")
-            }
+            .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
             .onReceive(ticker) { _ in
                 if let session = activeSessions.first {
                     elapsedSeconds = Int(Date().timeIntervalSince(session.startedAt))
@@ -264,9 +260,11 @@ struct TodayView: View {
 
     private var connectHealthCard: some View {
         HStack(spacing: 12) {
-            // Coming-soon placeholder: use a neutral "hourglass" (not a heart/health
-            // glyph) so the icon does not imply a live HealthKit feature the app lacks
-            // (CLAUDE.md LOCKED Icons rule).
+            // Stage 1: Connect now opens the Health primer (permission flow), but the
+            // card itself stays a neutral placeholder until the readiness triad ships.
+            // Keep the neutral "hourglass" (not a heart/health glyph) so the icon does
+            // not imply live Health readings the card does not yet show (CLAUDE.md
+            // LOCKED Icons rule).
             Image(systemName: "hourglass")
                 .font(.title2)
                 .foregroundStyle(.secondary)
@@ -279,7 +277,7 @@ struct TodayView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Connect") { showHealthComingSoon = true }
+            Button("Connect") { showHealthPrimer = true }
                 .font(.subheadline)
                 .buttonStyle(.bordered)
                 .controlSize(.small)

@@ -76,6 +76,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | Any schema/model/catalog/repository change | docs/data-model.md |
 | Volume/e1RM/PR/analytics code | docs/metrics.md |
 | Analytics tab, weigh-in log, BodyweightEntry, bodyweight backfill | docs/features/analytics.md |
+| HealthKit, readiness, HealthKitManager, Health primer, readiness card/detail | docs/features/healthkit.md |
 | Any architectural proposal | docs/decisions.md (check Rejected/Reverted first) |
 
 Before modifying any listed area, READ its docs file. If a task spans areas, read all matching files.

@@ -29,6 +29,21 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 - "FitLog v2 — Phase 0 (Foundations)": ✅ DONE (hardening applied 2026-07-18; the verify-fitlog `--full` end-to-end dry run PASSED on 2026-07-23 — HEALTHY-WITH-WARNINGS, 119/119 unit tests, UI smoke on 2 clones, gate certified on the re-run at commit `7010baa`; the ui-reviewer/verify-fitlog agent-pointer reconcile also landed). `verify-fitlog` and `ui-reviewer` read-only subagents + loop-harness doc live in `.claude/agents/` (see its README). Loop harness = local `/loop` driving verify-fitlog (cloud cron can't run `xcodebuild`). Both agents treat the v1 Locked Decisions as invariants and never edit code.
 - "FitLog v2 — Phase 1 (Analytics)": ✅ DONE (2026-07-25). All five metrics shipped on the Analytics tab: bodyweight-over-time, rest time, duration & density, RIR trend, and note↔performance (simple pairing; the LLM version is a Phase 5 priority item below). Every metric read-only over existing data (no schema change) with LOCKED decisions in `docs/features/analytics.md` (#1–#28), 145 unit tests green. Gate certified fully green — verify-fitlog HEALTHY 145/145 + ui-reviewer CONSISTENT (PASS). This phase also made the gate REAL: the `/gate` command now spawns BOTH `verify-fitlog` and `ui-reviewer` as subagents BY NAME (previously verify-fitlog was run inline and ui-reviewer had never fired); see `.claude/commands/gate.md` and `.claude/agents/README.md`.
 - "FitLog v2 — Phase 2 (HealthKit + Notifications)": populate readiness, rest-done + stale alerts.
+  - **HealthKit Stage 1 shipped (2026-07-26):** capability + `com.apple.developer.healthkit`
+    entitlement + `NSHealthShareUsageDescription` (read only, no update key); `HealthKitManager`
+    (full read-set + authorization only — no reads/baseline yet); `HealthPrimerView` (primer →
+    system Health sheet); Today card Connect rewired to the primer (old "Coming Soon" alert
+    removed). Readiness = raw signals, NO score (Option A); read-only, nothing stored, no schema.
+    LOCKED spec in `docs/features/healthkit.md`. Device/simulator sign-off (permission sheet fires,
+    Allow/Deny/Cancel handled) is a MANUAL step the gate cannot prove.
+  - **Stage 2 (next):** reads/queries + 60d/median/14d baseline; front-triad card + Readiness
+    detail screen with the four missing-data states; Settings entry.
+  - **Future — readiness score (composite):** blend sleep + HRV + resting-HR into ONE headline
+    shown ABOVE the raw signals (never replacing them); publish the formula in-app (viewable under
+    Show more). Layered principle: signals stay permanent, the score is a layer above.
+  - **Future — LLM readiness verdict:** an agent that reads all pulled Health signals and gives a
+    plain-language pre-training verdict (a Phase 5 agent-layer item); a placeholder card ships in
+    Phase 2 where the verdict will land.
 - "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)".
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
 - "FitLog v2 — Phase 4 (Schema expansions)": explicit load-type, custom exercises. One at a time, full migration care.

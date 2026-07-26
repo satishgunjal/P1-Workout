@@ -6,6 +6,69 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer
+**Status:** Adopted
+
+**Decision:** Started v2 Phase 2. Shipped HealthKit **Stage 1** — capability +
+authorization + primer only, no readings displayed yet — and LOCKED the readiness
+design. Full spec in `docs/features/healthkit.md` (LOCKED #1–#9); summary:
+
+- **Readiness = raw signals, NO score (Option A).** Show the Health signals as-is
+  and let the user read their own state. A composite score and an LLM verdict are
+  FUTURE phases.
+- **Layered principle:** raw signals are the permanent foundation and always stay
+  visible; any future score or verdict is a layer ABOVE them (a headline), never a
+  replacement.
+- **Front triad:** sleep last night, HRV, resting heart rate. **Show more** (later):
+  respiratory rate, wrist temperature (sleeping), yesterday's load (active energy /
+  exercise minutes), blood oxygen, activity/steps.
+- **Baseline (Stage 2):** trailing 60-day rolling window, median, 14-day minimum floor.
+- **Four missing-data states, never blank / never fake zero:** (1) value + baseline;
+  (2) value, no baseline yet (< 14 days); (3) signal in history but no reading last
+  night → muted "— no reading last night"; (4) device can't produce the signal → one
+  quiet explanatory line.
+- **Location:** Today card (replaces the placeholder) → Readiness detail screen.
+- **Permission:** OUR primer first, THEN the system sheet, triggered from the Today
+  card; full read-set requested at once; **read-only**; deny handled gracefully.
+
+**READ-ONLY, NO STORAGE, NO SCHEMA (LOCKED):** requests READ access only
+(`toShare: []`), never writes/shares back to HealthKit, and **never persists any
+Health reading** in SwiftData or UserDefaults. No `@Model`/field/table added; no
+migration. **WHY:** Health owns the data and already keeps its own history, so a
+second copy would only drift.
+
+**Stage 1 build (only this):**
+1. HealthKit capability + `com.apple.developer.healthkit` entitlement
+   (`FitLog/FitLog.entitlements`, wired via `CODE_SIGN_ENTITLEMENTS`). Read usage
+   string via `INFOPLIST_KEY_NSHealthShareUsageDescription` (project uses
+   `GENERATE_INFOPLIST_FILE = YES`). **No `NSHealthUpdateUsageDescription`** (no writing).
+2. `HealthKitManager` (`Utilities/`) — full read-set (sleep analysis, HRV SDNN,
+   resting HR, respiratory rate, sleeping wrist temperature, active energy, exercise
+   time, blood oxygen, step count) + `requestAuthorization()`. Authorization ONLY;
+   no read/query methods, no baseline (Stage 2).
+3. `HealthPrimerView` (`Views/`) — why-we-ask primer → Continue triggers the system
+   Health sheet; Cancel / Not Now return to Today cleanly; device-unavailable handled.
+4. Rewired `TodayView.connectHealthCard` Connect button to present the primer and
+   **removed the "Coming Soon" alert path**. Triad card NOT built yet — the card still
+   looks like the placeholder (neutral `hourglass` icon kept per the Icons rule); only
+   its action changed.
+
+**Verification note (the gate CANNOT prove this):** a green gate can't confirm a
+permission sheet fired. Device/simulator sign-off required: primer opens (not the old
+alert), Continue triggers the iOS Health sheet, Allow and Deny both return to Today
+with no crash and no fake data, Cancel backs out cleanly. Real HRV/HR/sleep values
+need a real device + Apple Watch; Stage 1 only needs the flow to fire.
+
+**Deferred to later stages (NOT built now):** reads/queries, baseline, the triad card,
+the Readiness detail screen, the Settings entry.
+
+**Alternatives rejected:** composite readiness score now (rejected: hides its drivers,
+false precision — deferred as a layer above signals); on-device LLM verdict now
+(rejected: an agent-layer job, Phase 5); storing a copy of Health readings (rejected:
+Health already keeps history; a copy only drifts).
+
+---
+
 ## 2026-07-25 — /brief command added (standardize phase-start briefing)
 **Status:** Adopted
 
