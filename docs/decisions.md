@@ -6,6 +6,23 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Bug observation logged (unconfirmed): screen does not auto-lock while app is open
+**Status:** Adopted (observation, to investigate post Phase 2)
+
+**Decision:** Recorded an **unconfirmed** bug in `docs/roadmap.md` → **"Known bugs / to
+investigate — post Phase 2"**: the iPhone screen sometimes stays awake / does not auto-lock
+while FitLog is open (inconsistent — sometimes locks, sometimes not; seen both during
+workouts and on Today). Likely-but-unconfirmed cause: an `isIdleTimerDisabled = true` (or
+SwiftUI equivalent) set for the rest timer / active workout but not reliably reset on
+end/finish/disappear, leaking for the session. **Confound to rule out FIRST:** iOS keeps
+the screen awake under an attached debugger — must reproduce on a NORMAL home-screen launch
+(not via Xcode) before treating it as an app bug. **Handling: investigate-only first**
+(find every idle-timer/keep-awake set, confirm each has a matching reset), then decide on a
+fix. Not bundled into Phase 2 cleanup or notifications. See `docs/roadmap.md` for the full
+entry.
+
+---
+
 ## 2026-07-27 — Cleanup: removed the temporary DEBUG wrist-temp probe (resolves ledger item 4)
 **Status:** Adopted
 
