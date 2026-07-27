@@ -79,16 +79,38 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
 - `restEndsAt` persists across Close/Resume; a scheduled rest-done is a pending OS request
   independent of the view lifecycle (survives backgrounding — that's the point).
 
+## Stage 2 — planned
+
+- **Tap handler (`didReceive`).** Tapping a notification routes into the active workout.
+  Not built in Stage 1.
+- **Foreground rest-end cue.** Fills the gap that foreground Option A leaves: while the app
+  is open the rest-done BANNER is suppressed, so a user who **glances away gets no signal**
+  — the "present but not looking" case. This cue is FOREGROUND / in-app only and is
+  **independent of the OS notification** (which stays backgrounded-only per Option A).
+  - **Haptic:** fire a haptic when the IN-APP rest timer reaches zero
+    (`UINotificationFeedbackGenerator` or Core Haptics) so the user *feels* rest is up
+    without looking.
+  - **Visual:** the rest card gives a brief visual cue at zero (e.g. a pulse/flash) as a
+    glanceable confirmation.
+  - Ships **alongside the Stage 2 tap handler** (`didReceive` → active workout).
+
 ## Open items
 
-- **Stage 2 — tap handler (`didReceive`).** Tapping a notification should route into the
-  active workout. DEFERRED — not built in Stage 1 (no `didReceive` yet).
+- **Stage 2 (planned) — tap handler (`didReceive`) + foreground rest-end cue.** Tapping a
+  notification routes into the active workout; and a foreground-only haptic + rest-card
+  visual pulse fires when the in-app rest timer hits zero (the "present but not looking"
+  gap left by Option A). See "Stage 2 — planned" above. Not built in Stage 1.
 - Notification categories / actions (e.g. "Log next set" from the banner) — not designed.
 - Permission is still fire-and-forget (completion ignored, no stored auth state); a
   denied-permission in-app hint could be a later polish.
 
 ## Changelog
 
+- 2026-07-27 — **Stage 2 planned (recorded, not built):** a **foreground rest-end cue** —
+  a haptic + a rest-card visual pulse when the in-app rest timer reaches zero (foreground/
+  in-app only, independent of the backgrounded-only OS notification), filling the
+  "present but not looking" gap left by foreground Option A. Ships alongside the Stage 2
+  `didReceive` tap handler. See "Stage 2 — planned".
 - 2026-07-27 — **Stage 1 shipped** (v2 Phase 2): rest-done local alert fired at
   `restEndsAt` with the five schedule/cancel seams; foreground suppression (Option A) of
   rest-done in `AppDelegate.willPresent`; permission moved from cold launch to workout
