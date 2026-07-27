@@ -1,7 +1,9 @@
 import UserNotifications
 
 enum NotificationService {
-    private static let staleWorkoutID = "com.fitlog.stale_workout"
+    /// Internal so the AppDelegate `didReceive` tap handler can match it (both this and
+    /// `restDoneID` route a tap to the active workout).
+    static let staleWorkoutID = "com.fitlog.stale_workout"
     private static let staleInterval: TimeInterval = WorkoutRepository.staleActiveSessionThreshold
 
     /// Rest-done alert id — DISTINCT from the stale-workout id so the two are scheduled,

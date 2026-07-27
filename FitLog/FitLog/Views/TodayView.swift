@@ -33,6 +33,8 @@ struct TodayView: View {
 
     /// Shared readiness source (Stage 2/3). Read-only; nothing persisted.
     private let health = HealthKitManager.shared
+    /// Bridge for notification-tap routing (Notifications Stage 2).
+    private let router = AppRouter.shared
 
     var body: some View {
         NavigationStack {
@@ -104,6 +106,12 @@ struct TodayView: View {
                 // session (e.g. after discard deletes the active session). Guards every
                 // session-ending path, present and future.
                 if isEmpty { showActiveWorkout = false }
+            }
+            .onChange(of: router.openActiveWorkoutToken) { _, _ in
+                // A notification tap (rest-done or stale) asked to open the active workout.
+                // Open the cover only if a session is actually active; otherwise stay on
+                // Today (the session was finished/discarded) — no jarring nav, no black screen.
+                if activeSessions.first != nil { showActiveWorkout = true }
             }
         }
     }

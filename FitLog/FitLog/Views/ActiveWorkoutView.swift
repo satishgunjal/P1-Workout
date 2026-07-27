@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct ActiveWorkoutView: View {
     let session: WorkoutSession
@@ -38,6 +39,11 @@ struct ActiveWorkoutView: View {
     @State private var setToDelete: WorkoutSet? = nil
     @State private var showDeleteConfirm = false
     @State private var variationSheetContentHeight: CGFloat = 320
+    /// Foreground rest-end cue (Notifications Stage 2): fire the haptic + card pulse exactly
+    /// once per rest period. `restCueFiredFor` holds the `restEndsAt` we already fired for;
+    /// `restPulse` drives the one-shot scale animation.
+    @State private var restCueFiredFor: Date? = nil
+    @State private var restPulse = false
 
     @FocusState private var isWeightFocused: Bool
 
@@ -346,32 +352,64 @@ struct ActiveWorkoutView: View {
     private var restCard: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let remaining = session.restEndsAt.map { max(0, Int($0.timeIntervalSince(context.date))) } ?? 0
-            HStack(spacing: 10) {
-                Image(systemName: "timer")
-                    .foregroundStyle(.blue)
-                Text("Rest")
-                    .fontWeight(.semibold)
-                Spacer()
-                Text(timeLabel(remaining))
-                    .font(.body.monospacedDigit())
-                    .fontWeight(.bold)
-                    .foregroundStyle(remaining == 0 ? .green : .primary)
-                Button("−15s") { adjustRest(by: -15) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("+15s") { adjustRest(by: 15) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                Button("Skip") { endRest() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(.secondary)
-            }
+            restCardContent(remaining: remaining)
+                // Detect the zero-crossing (e.g. 1 → 0). onChange fires only on a real change,
+                // so a card that re-appears already at 0 (e.g. resume from background) does NOT
+                // re-fire — the OS notification covered that case. The fired-flag guard below
+                // makes it idempotent even so.
+                .onChange(of: remaining) { _, newRemaining in
+                    handleRestTick(remaining: newRemaining)
+                }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Color.blue.opacity(0.08))
         .cornerRadius(12)
+        .scaleEffect(restPulse ? 1.05 : 1.0)   // one-shot pulse at zero (see fireRestCue)
+    }
+
+    private func restCardContent(remaining: Int) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "timer")
+                .foregroundStyle(.blue)
+            Text("Rest")
+                .fontWeight(.semibold)
+            Spacer()
+            Text(timeLabel(remaining))
+                .font(.body.monospacedDigit())
+                .fontWeight(.bold)
+                .foregroundStyle(remaining == 0 ? .green : .primary)
+            Button("−15s") { adjustRest(by: -15) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            Button("+15s") { adjustRest(by: 15) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            Button("Skip") { endRest() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(.secondary)
+        }
+    }
+
+    // MARK: - Foreground rest-end cue (haptic + one-shot pulse)
+
+    /// Called each countdown tick; fires the cue exactly once per rest period at zero.
+    private func handleRestTick(remaining: Int) {
+        guard RestCue.shouldFire(remaining: remaining,
+                                 restEndsAt: session.restEndsAt,
+                                 firedFor: restCueFiredFor) else { return }
+        restCueFiredFor = session.restEndsAt   // arm the guard for THIS rest period
+        fireRestCue()
+    }
+
+    /// The device-only side effects: a single success haptic + one brief card pulse.
+    private func fireRestCue() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.easeOut(duration: 0.18)) { restPulse = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+            withAnimation(.easeIn(duration: 0.30)) { restPulse = false }
+        }
     }
 
     // MARK: - Input card
@@ -848,6 +886,7 @@ struct ActiveWorkoutView: View {
         let endsAt = Date().addingTimeInterval(Double(seconds))
         session.restEndsAt = endsAt
         try? modelContext.save()
+        restCueFiredFor = nil   // re-arm the foreground cue for the new rest period
         NotificationService.scheduleRestDoneAlert(at: endsAt)
     }
 
@@ -856,6 +895,9 @@ struct ActiveWorkoutView: View {
         let endsAt = end.addingTimeInterval(Double(delta))
         session.restEndsAt = endsAt
         try? modelContext.save()
+        // The new restEndsAt already re-arms the cue (guard is keyed to restEndsAt); reset
+        // explicitly too so an adjust-past-zero fires once at the new zero.
+        restCueFiredFor = nil
         // Reschedule for the new end time (cancel + schedule inside scheduleRestDoneAlert).
         NotificationService.scheduleRestDoneAlert(at: endsAt)
     }
@@ -863,6 +905,7 @@ struct ActiveWorkoutView: View {
     private func endRest() {
         session.restEndsAt = nil
         try? modelContext.save()
+        restCueFiredFor = nil
         NotificationService.cancelRestDoneAlert()
     }
 

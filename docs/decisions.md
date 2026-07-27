@@ -6,6 +6,46 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — v2 Phase 2 Notifications Stage 2: tap handler + foreground rest-end cue
+**Status:** Adopted
+
+**Decision:** Shipped Notifications **Stage 2**. Details in `docs/features/notifications.md`
+("Stage 2 — shipped", LOCKED #7–#8); summary:
+
+- **Tap routing (`didReceive`).** Added the AppDelegate `didReceive` handler; BOTH ids
+  (rest-done + stale-session) route a tap to the **active workout**. Bridge = a new
+  `@MainActor @Observable AppRouter.shared` — the tap bumps `openActiveWorkoutToken`, and
+  `TodayView` observes it and opens the cover **iff `activeSessions.first != nil`**, else
+  stays on Today. Reuses the EXISTING cover state (`$showActiveWorkout` + the `activeSessions`
+  @Query) — no competing nav path — and composes with the discard-fix safety reset (no black
+  screen when the session was already finished/discarded).
+- **Foreground rest-end cue (haptic + card pulse).** Fills the gap Option A leaves (banner
+  suppressed in foreground). A single `UINotificationFeedbackGenerator().notificationOccurred(.success)`
+  + one brief rest-card scale pulse fires when the in-app countdown crosses zero.
+  **Fire-exactly-once:** the pure `RestCue.shouldFire(remaining:restEndsAt:firedFor:)` +
+  `restCueFiredFor` flag keyed to `restEndsAt`; detected via `.onChange(of: remaining)` in the
+  rest-card `TimelineView`; re-armed on start/adjust/end so an adjusted rest fires once at the
+  NEW zero. Foreground/in-app only and **mutually exclusive** with the backgrounded-only OS
+  rest-done alert (a card already at 0 on resume doesn't re-fire — no `1→0` change).
+
+**READ-ONLY, NO STORAGE, NO SCHEMA.** Local notifications + in-app haptic/animation only; no
+new notification types; Stage-1 scheduling/suppression untouched. New `AppRouter.swift` +
+`RestCue.swift`. +5 `RestCueTests` (pure decision); unit baseline **171 → 176**.
+
+**DEVICE SIGN-OFF REQUIRED — all device-only** (gate can't prove taps/haptics): tap a
+backgrounded rest-done → opens the active workout (Today fallback if ended); tap stale →
+opens the active workout; foreground at zero → ONE haptic + one pulse (no repeat, no banner);
+adjust mid-countdown → fires once at the new zero.
+
+**Alternatives rejected:** a new navigation path / passing the session through the notification
+(rejected — reuse the existing cover state + activeSessions lookup); firing the haptic directly
+in the `TimelineView` body or on every tick (rejected — side effects in a ViewBuilder / repeat
+buzzing; the `.onChange` crossing + `restEndsAt`-keyed flag guarantees single-fire); Core
+Haptics (rejected for Stage 2 — `UINotificationFeedbackGenerator .success` is simpler and
+sufficient).
+
+---
+
 ## 2026-07-27 — Bug fix: black screen after discarding a workout
 **Status:** Adopted
 

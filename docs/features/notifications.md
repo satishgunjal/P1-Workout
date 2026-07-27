@@ -19,11 +19,13 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
 ## Key files
 
 - `Utilities/NotificationService.swift` — the local-notification service: `requestPermission`,
-  the stale-alert schedule/cancel, and the NEW rest-done `scheduleRestDoneAlert(at:)` /
-  `cancelRestDoneAlert()` + the pure `restDoneInterval(endsAt:now:)` seam. `restDoneID` is
-  internal (the AppDelegate reads it).
-- `FitLogApp.swift` — the `AppDelegate` `willPresent` handler (foreground suppression of
-  rest-done); cold-launch permission call REMOVED.
+  the stale-alert schedule/cancel, and the rest-done `scheduleRestDoneAlert(at:)` /
+  `cancelRestDoneAlert()` + the pure `restDoneInterval(endsAt:now:)` seam. `restDoneID` and
+  `staleWorkoutID` are internal (the AppDelegate reads them).
+- `Utilities/AppRouter.swift` — the tap→SwiftUI bridge (`@Observable`; `openActiveWorkoutToken`).
+- `Utilities/RestCue.swift` — the pure `shouldFire` decision for the foreground cue.
+- `FitLogApp.swift` — the `AppDelegate` `willPresent` (foreground suppression of rest-done)
+  and `didReceive` (tap routing) handlers; cold-launch permission call REMOVED.
 - `Views/ActiveWorkoutView.swift` — the rest-timer seams: `startRest` (schedule),
   `adjustRest` (reschedule), `endRest` (cancel), and `logSet` (cancel-first).
 - `Views/TodayView.swift` — session start (permission + stale schedule), finish/discard
@@ -67,6 +69,13 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
    two alerts are scheduled, cancelled, and suppressed independently.
 6. **LOCKED — local only, no schema.** `UNUserNotificationCenter` only; no push, no
    entitlement or Info.plist keys; no `@Model`/field/table; no migration.
+7. **LOCKED — tap routing (Stage 2).** BOTH ids route a tap to the active workout via the
+   EXISTING cover state (`AppRouter` token → `TodayView` opens `showActiveWorkout` iff a
+   session is active); no session → stay on Today. Do NOT add a competing navigation path.
+8. **LOCKED — foreground cue fires exactly ONCE per rest period (Stage 2).** Keyed to
+   `restEndsAt` via `RestCue.shouldFire` + `restCueFiredFor`; detected on the `remaining`
+   zero-crossing, re-armed on start/adjust/end. It is FOREGROUND/in-app only and MUTUALLY
+   EXCLUSIVE with the backgrounded-only OS rest-done alert — never a repeating buzz.
 
 ## Edge cases & nuances
 
@@ -79,38 +88,56 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
 - `restEndsAt` persists across Close/Resume; a scheduled rest-done is a pending OS request
   independent of the view lifecycle (survives backgrounding — that's the point).
 
-## Stage 2 — planned
+## Stage 2 — shipped (2026-07-27)
 
-- **Tap handler (`didReceive`).** Tapping a notification routes into the active workout.
-  Not built in Stage 1.
-- **Foreground rest-end cue.** Fills the gap that foreground Option A leaves: while the app
-  is open the rest-done BANNER is suppressed, so a user who **glances away gets no signal**
-  — the "present but not looking" case. This cue is FOREGROUND / in-app only and is
-  **independent of the OS notification** (which stays backgrounded-only per Option A).
-  - **Haptic:** fire a haptic when the IN-APP rest timer reaches zero
-    (`UINotificationFeedbackGenerator` or Core Haptics) so the user *feels* rest is up
-    without looking.
-  - **Visual:** the rest card gives a brief visual cue at zero (e.g. a pulse/flash) as a
-    glanceable confirmation.
-  - Ships **alongside the Stage 2 tap handler** (`didReceive` → active workout).
+### Tap handler (`didReceive`) — route taps to the active workout
+
+`AppDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:)` handles taps for
+BOTH ids (`restDoneID`, `staleWorkoutID`). It bridges to SwiftUI via `AppRouter.shared`
+(a `@MainActor @Observable` singleton): the tap bumps `openActiveWorkoutToken`; `TodayView`
+observes it with `.onChange` and sets `showActiveWorkout = true` **only if
+`activeSessions.first != nil`**. If the session was already finished/discarded, it stays on
+Today — no jarring nav, no black screen. This REUSES the existing cover state
+(`$showActiveWorkout` + the `activeSessions` @Query) — no competing navigation path — and
+composes with the discard-fix safety reset.
+
+### Foreground rest-end cue — haptic + card pulse at zero
+
+Fills the gap that foreground Option A leaves (the rest-done banner is suppressed while the
+app is open, so a user who **glances away gets no signal**). FOREGROUND / in-app only, and
+independent of the backgrounded-only OS notification.
+
+- **Haptic:** `UINotificationFeedbackGenerator().notificationOccurred(.success)` fires ONCE
+  when the in-app rest countdown crosses zero.
+- **Visual:** the rest card gives one brief scale pulse (`restPulse` → `.scaleEffect`),
+  then settles. Subtle, one-shot, not a loop.
+- **Fire-exactly-once guard:** the pure `RestCue.shouldFire(remaining:restEndsAt:firedFor:)`
+  returns true only when `remaining == 0`, there is a rest period, and we haven't fired for
+  THIS `restEndsAt`. `ActiveWorkoutView` detects the crossing via `.onChange(of: remaining)`
+  inside the rest-card `TimelineView`, then records `restCueFiredFor = restEndsAt`. The flag
+  is reset in `startRest` / `adjustRest` / `endRest`, so an adjusted rest re-arms and fires
+  once at the NEW zero. A card that re-appears already at 0 (e.g. resume from background)
+  does not re-fire — no `1 → 0` change, and the OS banner already covered the background case.
 
 ## Open items
 
-- **Stage 2 (planned) — tap handler (`didReceive`) + foreground rest-end cue.** Tapping a
-  notification routes into the active workout; and a foreground-only haptic + rest-card
-  visual pulse fires when the in-app rest timer hits zero (the "present but not looking"
-  gap left by Option A). See "Stage 2 — planned" above. Not built in Stage 1.
+- **Stage 2 — DONE (2026-07-27):** the tap handler (`didReceive` → active workout, fallback
+  Today) and the foreground rest-end cue (haptic + card pulse, once per zero-crossing). See
+  "Stage 2 — shipped" above.
 - Notification categories / actions (e.g. "Log next set" from the banner) — not designed.
 - Permission is still fire-and-forget (completion ignored, no stored auth state); a
   denied-permission in-app hint could be a later polish.
 
 ## Changelog
 
-- 2026-07-27 — **Stage 2 planned (recorded, not built):** a **foreground rest-end cue** —
-  a haptic + a rest-card visual pulse when the in-app rest timer reaches zero (foreground/
-  in-app only, independent of the backgrounded-only OS notification), filling the
-  "present but not looking" gap left by foreground Option A. Ships alongside the Stage 2
-  `didReceive` tap handler. See "Stage 2 — planned".
+- 2026-07-27 — **Stage 2 shipped** (v2 Phase 2): the `didReceive` tap handler routes BOTH
+  ids to the active workout (via `AppRouter` → the existing cover state; fallback Today when
+  no active session), and the **foreground rest-end cue** — a single `.success` haptic + one
+  brief rest-card pulse at the countdown zero-crossing (pure `RestCue.shouldFire` guard, once
+  per `restEndsAt`, re-armed on start/adjust/end; foreground-only, mutually exclusive with the
+  backgrounded OS alert). New `AppRouter.swift` + `RestCue.swift`; +5 `RestCueTests` (baseline
+  171 → 176). No schema. Delivers the previously-planned Stage 2 cue note. Delivery/taps/haptics
+  are device-only (gate can't prove them).
 - 2026-07-27 — **Stage 1 shipped** (v2 Phase 2): rest-done local alert fired at
   `restEndsAt` with the five schedule/cancel seams; foreground suppression (Option A) of
   rest-done in `AppDelegate.willPresent`; permission moved from cold launch to workout

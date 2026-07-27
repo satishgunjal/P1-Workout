@@ -136,4 +136,17 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             completionHandler([.banner, .sound])
         }
     }
+
+    // Notification TAP (Stage 2): route both workout alerts (rest-done + stale-session) to
+    // the active workout. TodayView opens the cover iff a session is still active; if it was
+    // already finished/discarded it simply stays on Today (no jarring nav, no black screen).
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let id = response.notification.request.identifier
+        if id == NotificationService.restDoneID || id == NotificationService.staleWorkoutID {
+            AppRouter.shared.requestOpenActiveWorkout()
+        }
+        completionHandler()
+    }
 }
