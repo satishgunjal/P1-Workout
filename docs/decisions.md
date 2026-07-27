@@ -6,6 +6,20 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — TEMPORARY DEBUG wrist-temp diagnostic added (to be removed)
+**Status:** Adopted (temporary)
+
+**Decision:** Added a `#if DEBUG`-only wrist-temperature diagnostic probe
+(`HealthKitManager.runWristTempDiagnostic`, triggered from `ReadinessDetailView`'s load)
+that `print`s facts to the Xcode console — entry line, `authorizationStatus` for wrist
+temp + resting HR, a direct `HKSampleQuery` count/most-recent for both (bypassing the
+statistics query), and the production statistics-path bucket count — to find why wrist
+temp reads empty while the data is visible in Health and the read toggle is ON. READ-ONLY,
+nothing stored, no production logic/copy changed. **Will be REMOVED once the cause is
+identified.**
+
+---
+
 ## 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp)
 **Status:** Adopted
 

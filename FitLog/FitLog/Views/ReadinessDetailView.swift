@@ -32,7 +32,14 @@ struct ReadinessDetailView: View {
         }
         .navigationTitle("Readiness")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
+        .task {
+            await refresh()
+            #if DEBUG
+            // TEMPORARY wrist-temp diagnostic — logs facts to the Xcode console.
+            // Remove with the manager's DEBUG probe once the cause is found.
+            await health.runWristTempDiagnostic()
+            #endif
+        }
     }
 
     // MARK: - Placeholders (future layers)
