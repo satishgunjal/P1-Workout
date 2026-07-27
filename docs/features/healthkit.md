@@ -109,10 +109,16 @@ FETCH layer.
 ### "Last night" / "yesterday" windows
 
 - **Recovery signals** (sleep, HRV, resting HR, respiratory rate, wrist temp, blood
-  oxygen) → **last night**: the daily value dated to today's calendar day (the reading
-  Health stamps for the night just ended).
+  oxygen) → **last night**: `ReadinessLogic.latest(.lastNight)` returns the **most recent
+  sample within the last 36 h**. WHY 36 h (not "today"): overnight signals are written
+  DURING sleep and the daily `HKStatisticsCollectionQuery` buckets them to the PRIOR
+  calendar day, so matching only today's date missed last night's reading and showed a
+  false "no reading last night" (this was the wrist-temperature bug's secondary half). A
+  signal with no sample in 36 h → nil → the caller shows "no reading last night" (never a
+  stale value).
 - **Load / activity signals** (active energy, exercise time, steps) → **yesterday**:
-  the previous full calendar day's total.
+  `ReadinessLogic.latest(.yesterday)` returns the previous full calendar day's total.
+- Both are PURE (`ReadinessLogic.latest`, unit-tested), not in the fetch layer.
 - **Sleep = the main overnight session** (LOCKED window): asleep segments overlapping
   `[noon of the day before asOf, asOf]`; segments are grouped into sessions split by a
   gap > 1h; the session with the greatest total asleep duration wins (an afternoon nap
@@ -134,8 +140,11 @@ Selected by `ReadinessLogic.displayState`; a missing reading is **NEVER 0**:
 1. `valueWithBaseline` — `latest` present AND baseline exists (≥ 14 days).
 2. `valueNoBaseline` — `latest` present, but < 14 days → baseline nil ("no baseline yet").
 3. `noReadingLastNight` — `latest == nil` but history is non-empty over the lookback.
-4. `signalUnavailable` — `latest == nil` AND history empty over the lookback (device
-   can't produce it). Presence is judged over the 60-day lookback (empty ⇒ unavailable).
+4. `signalUnavailable` — `latest == nil` AND history empty over the lookback. Presence
+   is judged over the 60-day lookback (empty ⇒ this state). **This empty result is
+   AMBIGUOUS** — it can mean the device can't produce the signal, the type is off for
+   FitLog in Settings, OR the query failed — so the copy must not blame hardware alone
+   (see State-4 copy below), and query errors are now logged (see Surfaced errors).
 
 **nil-vs-zero (LOCKED):** `latest` is a `ReadingSample?`; a value of **0** (e.g. 0
 exercise minutes) is a real, present reading → state 1/2, never state 3. Only a genuine
@@ -144,11 +153,31 @@ exercise minutes) is a real, present reading → state 1/2, never state 3. Only 
 ### State-4 copy per signal (`ReadinessSignal.unavailableCopy`)
 
 - **Watch-dependent** (HRV, resting HR, respiratory rate, wrist temperature, blood
-  oxygen, active energy, exercise time) → **"Needs Apple Watch."** (Finer model
-  requirements — wrist temp needs Series 8+, blood oxygen a SpO₂-capable Watch — are
-  intentionally not spelled out in-copy to keep it simple.)
+  oxygen, active energy, exercise time) → **"No data. Needs Apple Watch and this type on
+  in Settings > Health."** (Updated 2026-07-27 from the old "Needs Apple Watch." — an
+  empty read is AMBIGUOUS, so we no longer assert a hardware-only cause; the copy states
+  the requirements AND points to Settings so the user can check the per-type toggle. It
+  intentionally does not name a single definitive cause we can't verify. Finer model
+  requirements — wrist temp Series 8+, SpO₂-capable Watch — are omitted to keep it short.)
 - **Sleep** → "No sleep data yet. Track sleep with Apple Watch or bedtime on iPhone."
 - **Steps** → "No step data yet." (iPhone pedometer can produce steps.)
+
+### Surfaced query errors + wrist-temperature diagnosis (2026-07-27)
+
+Both HealthKit queries previously **swallowed** their error parameter, so a failed query
+was indistinguishable from "no data" (→ a false state-4). They now **log** the error:
+`fetchDailyHistory`'s `initialResultsHandler` (labeled per signal) and `fetchSleep`'s
+`HKSampleQuery` handler. Read-only, log-only — no behavior change.
+
+**Wrist-temperature "Needs Apple Watch" while data is visible in Health — investigation.**
+Confirmed on device that read permission is ON and the data is visible in Apple Health,
+yet the card showed state-4. Code comparison found wrist temperature uses the **identical**
+`fetchDailyHistory` path as the working HRV / resting-HR signals: same `.discreteAverage`
+aggregation (NOT `cumulativeSum`, which would throw on a discrete type) and a valid
+`.degreeCelsius()` unit (a wrong unit would throw an NSException / crash — not observed).
+**No code-level difference was found**, so the fetch was left UNCHANGED (no guessing);
+the newly-surfaced query error is expected to reveal the true cause on the next device
+run. The over-confident "Needs Apple Watch." copy was replaced regardless (above).
 
 ### Display-state value type — `SignalDisplayState` (data only)
 
@@ -396,6 +425,16 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
 
 ## Changelog
 
+- 2026-07-27 — **Wrist-temp / empty-read fixes** (v2 Phase 2, post-Stage-4): surfaced the
+  previously-swallowed error on both HealthKit queries (daily-history + sleep); replaced
+  the over-confident state-4 "Needs Apple Watch." copy with honest, Settings-pointing
+  wording (empty reads are ambiguous); moved the `.lastNight`/`.yesterday` latest-lookup
+  into a pure, tested `ReadinessLogic.latest` and broadened `.lastNight` to the most
+  recent sample within 36 h (fixes overnight samples bucketed to yesterday reading as
+  "no reading last night"; sleep already handled overnight via its noon-anchored window,
+  unchanged). Wrist-temp root cause NOT found in code (identical path to working discrete
+  signals) → fetch left unchanged, diagnosis deferred to the surfaced error. +6
+  `ReadinessLogicTests` (latest-window); unit baseline 162 → 168. Read-only, no schema.
 - 2026-07-26 — **Stage 4 shipped** (v2 Phase 2): the Readiness detail screen +
   card-routing fix + duration formatting. New `ReadinessDetailView` (score + verdict
   placeholder slots above; triad; show-more signals). New shared

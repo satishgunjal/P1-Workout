@@ -150,7 +150,7 @@ final class HealthKitManager {
                 (history, latest) = await fetchSleep(asOf: asOf, calendar: calendar)
             } else {
                 history = await fetchDailyHistory(for: signal, asOf: asOf, calendar: calendar)
-                latest = latestSample(from: history, window: signal.window, asOf: asOf, calendar: calendar)
+                latest = ReadinessLogic.latest(from: history, window: signal.window, asOf: asOf, calendar: calendar)
             }
 
             results.append(
@@ -169,27 +169,9 @@ final class HealthKitManager {
     }
 
     // MARK: - FETCH layer (thin, device-only — NO baseline/state logic here)
-
-    /// Pick the current-window reading out of the daily history: today's day for a
-    /// last-night signal, yesterday's day for a yesterday signal. A missing day → nil
-    /// (never fabricated as 0).
-    private func latestSample(
-        from history: [ReadingSample],
-        window: ReadinessSignal.Window,
-        asOf: Date,
-        calendar: Calendar
-    ) -> ReadingSample? {
-        let startOfToday = calendar.startOfDay(for: asOf)
-        let targetDay: Date
-        switch window {
-        case .lastNight:
-            targetDay = startOfToday
-        case .yesterday:
-            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday) else { return nil }
-            targetDay = yesterday
-        }
-        return history.first { calendar.isDate($0.date, inSameDayAs: targetDay) }
-    }
+    //
+    // The current-window ("last night" / "yesterday") selection is PURE and lives in
+    // `ReadinessLogic.latest(...)` so it is unit-testable without a live Health store.
 
     /// One value per day over the trailing baseline window for a quantity signal,
     /// aggregated as sum (load) or average (discrete). Dated at the start of each day.
@@ -220,7 +202,12 @@ final class HealthKitManager {
                 anchorDate: anchor,
                 intervalComponents: DateComponents(day: 1)
             )
-            query.initialResultsHandler = { _, collection, _ in
+            query.initialResultsHandler = { _, collection, error in
+                // Surface the error so a failed query is no longer silently
+                // indistinguishable from "no data" (state 4). Read-only; log only.
+                if let error {
+                    print("[FitLog][HealthKit] \(signal.rawValue) daily-history query error: \(error.localizedDescription)")
+                }
                 var samples: [ReadingSample] = []
                 collection?.enumerateStatistics(from: windowStart, to: asOf) { stats, _ in
                     let quantity = cumulative ? stats.sumQuantity() : stats.averageQuantity()
@@ -261,7 +248,10 @@ final class HealthKitManager {
                 predicate: predicate,
                 limit: HKObjectQueryNoLimit,
                 sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
-            ) { _, samples, _ in
+            ) { _, samples, error in
+                if let error {
+                    print("[FitLog][HealthKit] sleep query error: \(error.localizedDescription)")
+                }
                 let segs = (samples as? [HKCategorySample] ?? [])
                     .filter { asleepValues.contains($0.value) }
                     .map { SleepSegment(start: $0.startDate, end: $0.endDate) }

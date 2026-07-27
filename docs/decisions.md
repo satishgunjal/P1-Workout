@@ -6,6 +6,54 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp)
+**Status:** Adopted
+
+**Decision:** Fixed two real defects behind the wrist-temperature "Needs Apple Watch"
+report and made empty reads diagnosable. Details in `docs/features/healthkit.md`
+(Stage-2 windows/states + the "Surfaced query errors" subsection). Summary:
+
+- **Don't assert hardware when the cause is ambiguous (honest copy).** An empty HealthKit
+  read is indistinguishable across three causes — device can't produce the signal, the
+  type is off for FitLog in Settings, or the query failed. The state-4 copy for
+  watch-dependent signals changed from **"Needs Apple Watch."** → **"No data. Needs Apple
+  Watch and this type on in Settings > Health."** It states the requirement and points to
+  Settings without claiming a single unverifiable cause. Sleep/steps copy unchanged.
+- **Overnight "last night" window fix.** The `.lastNight` latest-lookup matched only
+  today's calendar day, but overnight signals are written during sleep and the daily
+  statistics query buckets them to the PRIOR day → false "no reading last night." Moved
+  the latest-selection into a PURE, unit-tested `ReadinessLogic.latest` and broadened
+  `.lastNight` to the most recent sample within **36 h**. `.yesterday` (daily totals)
+  unchanged. **Sleep was already overnight-correct** via its noon-anchored
+  `lastNightAsleepHours` window — verified, not changed.
+- **Surfaced query errors.** Both queries (`fetchDailyHistory`, `fetchSleep`) previously
+  swallowed their error param; they now log it (read-only, log-only) so a failed query is
+  no longer silently a false state-4.
+- **Wrist-temp root cause: diagnosed-in-code as NOT-a-code-bug; fix deferred to the
+  surfaced error.** Wrist temperature uses the IDENTICAL `fetchDailyHistory` path as the
+  working HRV/resting-HR signals — same valid `.discreteAverage` (not the throw-prone
+  `cumulativeSum`) and a valid `.degreeCelsius()` unit (a wrong unit would crash, not
+  return empty). No code-level difference was found, so per the task guardrail the fetch
+  was **left unchanged** (no guessing); the newly-logged error will reveal the true cause
+  on the next device run.
+
+**READ-ONLY, NO STORAGE, NO SCHEMA (unchanged).** +6 `ReadinessLogicTests` (latest-window
+selection: overnight-yesterday sample found, stale ignored, most-recent picked, yesterday
+= prior calendar day, and end-to-end value-not-"no reading"). Unit baseline **162 → 168**.
+
+**Verification:** gate proves build + unit + the new window tests. **DEVICE SIGN-OFF still
+required** (Claude Code cannot self-verify real reads): whether wrist temp now shows a
+value or, if still empty, what the LOGGED error says; the honest copy on a real empty
+case; sleep + wrist temp both resolving "last night" for an overnight sample.
+
+**Alternatives rejected:** guessing a fetch change for wrist temp (rejected — no code-level
+cause found; the guardrail says don't guess, surface the error instead); keeping "Needs
+Apple Watch." (rejected — false hardware claim for a permission/query cause); matching only
+today's date for `.lastNight` (rejected — the bug); a tighter 24 h window (rejected — misses
+an overnight sample bucketed to yesterday when checked late/after midnight).
+
+---
+
 ## 2026-07-26 — v2 Phase 2 HealthKit Stage 4: readiness detail screen + routing fix + duration format
 **Status:** Adopted
 

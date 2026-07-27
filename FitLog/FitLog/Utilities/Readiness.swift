@@ -86,9 +86,12 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The one quiet explanatory line for state 4 (signal absent entirely). Kept
-    /// simple per spec: watch-dependent → "Needs Apple Watch."; sleep → a
-    /// sleep-source line; steps → a plain no-data line.
+    /// The one quiet explanatory line for state 4 (no reading found at all). An empty
+    /// read is AMBIGUOUS — it can mean the device can't produce the signal, the data
+    /// type is off for FitLog in Settings, or a query failed — so the copy must NOT
+    /// assert a single hardware cause. It states the requirements and points to
+    /// Settings so the user can check. (Sleep/steps can come from iPhone, so they get
+    /// their own copy.)
     var unavailableCopy: String {
         switch self {
         case .sleep:
@@ -96,7 +99,7 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
         case .steps:
             return "No step data yet."
         default:
-            return "Needs Apple Watch."
+            return "No data. Needs Apple Watch and this type on in Settings > Health."
         }
     }
 }
@@ -158,6 +161,38 @@ enum ReadinessLogic {
     static let baselineMinimumDays = 14
     /// Gap that splits sleep segments into separate sessions (a nap vs. the night).
     static let sleepSessionGap: TimeInterval = 60 * 60 // 1 hour
+    /// Lookback for the `.lastNight` latest-reading window. Overnight signals (e.g.
+    /// wrist temperature) are written during sleep and bucket to the PRIOR calendar
+    /// day, so matching only "today" misses last night's sample. 36h covers the prior
+    /// overnight period even for a morning-after check.
+    static let lastNightLookback: TimeInterval = 36 * 3600
+
+    /// Pick the current-window reading out of daily `history` (PURE — no HealthKit).
+    /// - `.lastNight`: the most recent sample within the last `lastNightLookback` (36h),
+    ///   so an overnight sample stamped/bucketed to yesterday is still found as "last
+    ///   night" (fixes the false "no reading last night"). A truly stale signal (no
+    ///   sample in 36h) returns nil → the caller shows "no reading last night".
+    /// - `.yesterday`: the sample bucketed to the previous full calendar day (daily
+    ///   totals like steps / active energy / exercise time).
+    /// A missing reading returns nil — never fabricated as 0.
+    static func latest(
+        from history: [ReadingSample],
+        window: ReadinessSignal.Window,
+        asOf: Date,
+        calendar: Calendar
+    ) -> ReadingSample? {
+        switch window {
+        case .lastNight:
+            let cutoff = asOf.addingTimeInterval(-lastNightLookback)
+            return history
+                .filter { $0.date > cutoff && $0.date <= asOf }
+                .max { $0.date < $1.date }
+        case .yesterday:
+            let startOfToday = calendar.startOfDay(for: asOf)
+            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday) else { return nil }
+            return history.first { calendar.isDate($0.date, inSameDayAs: yesterday) }
+        }
+    }
 
     /// Median of a value list. nil for an empty list. Even count → mean of the two
     /// middle values; odd count → the middle value.
