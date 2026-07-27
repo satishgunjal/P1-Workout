@@ -474,18 +474,25 @@ Settings refreshes readiness on appear and after the primer dismisses (reusing
   fully explain THIS case (watch present, data present, toggle on) — it remains the best
   honest copy until the read-access cause is resolved.
 
+### UI polish — DEFERRED (later polish pass)
+
+- **Primer flashes on Deny.** On tapping **Don't Allow** on the system Health sheet, the
+  primer ("Connect Apple Health / Continue / Not Now") briefly **re-appears for a split
+  second** during the transition before landing on Today. **Cosmetic only** — no crash,
+  correct final state (Today with the honest denied state). Likely a view-dismissal /
+  transition-timing issue on the primer (`HealthPrimerView` dismissal ordering after the
+  async authorization call). **Deferred to a later UI-polish pass.**
+
 ### Deferred to the Phase 2 end-of-phase cleanup gate (NOT the build stages)
 
 These are scheduled for a **single Phase 2 end-of-phase cleanup gate** — do NOT fix
 them during the HealthKit build stages. The full deferred-items ledger (including two
 cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry).
 
-- **Pristine first-run Deny device test (HealthKit).** Stage 1's deny path was verified
-  only via the Settings-toggle route (access revoked *after* a prior allow). The TRUE
-  first-run flow — a fresh install tapping **Deny** on the system Health sheet the very
-  first time — has **not** been tested, because doing it wipes local data. **TODO before
-  phase close:** on a throwaway install (or after a full data export), confirm the real
-  sheet's Deny button leaves the app stable with **no fabricated data**.
+- **Pristine first-run Deny test — ✅ DONE (2026-07-27).** Verified on a **fresh Simulator
+  install (iPhone 17)**: tapping **Don't Allow** on the system Health sheet the very first
+  time returns to Today **cleanly — no crash**, and the honest denied/guidance state is
+  shown with **no fabricated data**. The parked deny-path concern is closed.
 - **Remove the temporary DEBUG wrist-temp probe (commit `ac11c55`) — ✅ DONE (2026-07-27).**
   The `#if DEBUG` block in `HealthKitManager.swift` (`runWristTempDiagnostic` + `authName`
   + `directSampleProbe`) and its `.task` trigger in `ReadinessDetailView.swift` were

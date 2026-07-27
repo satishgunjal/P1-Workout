@@ -6,6 +6,28 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Three tracking updates: auto-lock NOT-a-bug, first-run Deny done, primer-flash deferred
+**Status:** Adopted
+
+**Decision:** Resolved/added three tracking items (docs-only):
+
+1. **Screen-auto-lock "bug" → RESOLVED, NOT A BUG.** Reproduced only with a debugger
+   attached (running from Xcode); on a normal home-screen launch during a real workout the
+   screen auto-locks correctly. iOS debugger-attached artifact — no idle-timer leak, no
+   code change. Closed in `docs/roadmap.md` (Known bugs). Supersedes the 2026-07-27
+   unconfirmed observation.
+2. **Pristine first-run Deny test → DONE.** Verified on a fresh Simulator install
+   (iPhone 17): tapping **Don't Allow** on the system Health sheet returns to Today
+   cleanly, no crash, honest denied/guidance state, no fabricated data. Closes cleanup-gate
+   ledger item 3 (`docs/features/healthkit.md` Open items updated).
+3. **New DEFERRED polish item — primer flashes on Deny.** On Don't Allow, the primer
+   briefly re-appears for a split second during the transition before landing on Today —
+   cosmetic only (no crash, correct final state), likely a primer view-dismissal/transition
+   timing issue. Deferred to a later UI-polish pass (`docs/features/healthkit.md` Open
+   items → UI polish).
+
+---
+
 ## 2026-07-27 — Bug observation logged (unconfirmed): screen does not auto-lock while app is open
 **Status:** Adopted (observation, to investigate post Phase 2)
 
@@ -335,13 +357,11 @@ doc. Do NOT fix these now; do them together at phase close.
    HealthKit UI stages (3–5) land, so the new readiness screens are captured in the same
    pass.
 
-3. **Pristine first-run Deny device test** (feature doc: [[healthkit]] Open items).
-   Stage 1's deny path was verified only via the Settings-toggle route (access revoked
-   *after* a prior allow). The TRUE first-run flow — a fresh install tapping **Deny** on
-   the system Health sheet the very first time — has NOT been tested, because it wipes
-   local data. **TODO before phase close:** on a throwaway install (or after a full data
-   export), confirm the real sheet's Deny button leaves the app stable with **no
-   fabricated data**.
+3. **Pristine first-run Deny device test — ✅ RESOLVED 2026-07-27** (see the 2026-07-27
+   three-tracking-items entry above). Verified on a fresh Simulator install (iPhone 17):
+   tapping **Don't Allow** on the system Health sheet the very first time returns to Today
+   cleanly (no crash) with the honest denied/guidance state and **no fabricated data**.
+   (feature doc: [[healthkit]] Open items.)
 4. **Remove the temporary DEBUG wrist-temp probe — ✅ RESOLVED 2026-07-27** (see the
    2026-07-27 cleanup entry above). (added 2026-07-27, commit `ac11c55`;
    feature doc: [[healthkit]] Open items). The `#if DEBUG` block in `HealthKitManager.swift`

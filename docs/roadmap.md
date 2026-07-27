@@ -73,19 +73,12 @@ Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
 
 Investigate after Phase 2. Do NOT bundle into Phase 2 cleanup or notifications.
 
-- **(Unconfirmed) Screen does not auto-lock while the app is open.**
-  - **Symptom:** reported that the iPhone screen sometimes stays awake / does not
-    auto-lock while FitLog is open. **Inconsistent** — sometimes locks normally, sometimes
-    stays on; observed both during workouts and on the Today screen. Not yet pinned to a
-    specific screen or state.
-  - **Likely-but-unconfirmed cause:** a `UIApplication.shared.isIdleTimerDisabled = true`
-    (or a SwiftUI equivalent) that is set but not reliably reset — e.g. enabled for the
-    rest timer / active workout but not re-enabled when the timer ends, the workout
-    finishes, or the view disappears, so it **leaks for the session**.
-  - **RULE OUT FIRST — debugger confound:** iOS keeps the screen awake whenever a debugger
-    is attached (running from Xcode). Before treating this as an app bug, **reproduce on a
-    NORMAL launch** (tapped from the home screen, NOT run via Xcode). If it only happens
-    under Xcode, it is **not a bug**.
-  - **Handling:** **investigate-only FIRST** — locate every idle-timer / keep-awake set and
-    confirm each has a matching reset on end/disappear; establish root cause; THEN decide
-    on a fix. Unrelated to Phase 2 cleanup and to notifications.
+- **✅ RESOLVED (2026-07-27) — NOT A BUG — Screen does not auto-lock while the app is open.**
+  - **Symptom (reported):** the iPhone screen sometimes stayed awake / did not auto-lock
+    while FitLog was open; inconsistent, seen during workouts and on Today.
+  - **Resolution:** reproduced ONLY while a debugger was attached (running from Xcode). On
+    a **normal home-screen launch** during a real workout, the screen **auto-locks
+    correctly**. Conclusion: an iOS debugger-attached artifact, **not a FitLog bug** — no
+    idle-timer leak, no code change. Closed; a future session should NOT treat this as
+    open. (The debugger confound had been flagged as the thing to rule out first — it was
+    the cause.)
