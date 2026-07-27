@@ -49,3 +49,22 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 - "FitLog v2 — Phase 4 (Schema expansions)": explicit load-type, custom exercises. One at a time, full migration care.
 - "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
+
+## Workflow hardening (candidate — Phase 2 close or a between-phase pass)
+
+Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
+
+- **Data-safety rule → deterministic HOOK.**
+  - **What:** a Claude Code hook (`PreToolUse` or `Stop`) that **BLOCKS** edits/writes to
+    SwiftData schema / `@Model` / migration files **unless a JSON data-export backup AND
+    a migration simulation have been confirmed** for that change.
+  - **Why:** the standing rule — *"no schema change to device without migration sim + JSON
+    backup"* (CLAUDE.md Data safety) — currently lives only as an **advisory** instruction
+    that must be re-added to each prompt by hand. Per Anthropic Claude Code guidance,
+    prompt/CLAUDE.md instructions are advisory, but **hooks are DETERMINISTIC and
+    guaranteed to fire**. This rule was born from an earlier data-loss incident, so it
+    warrants a hook that makes the landmine impossible to forget.
+  - **Caveats:** the hook is **CODE** — design it through its own design-gate and run it
+    through `/gate`. **Scope it narrowly** to the specific schema/model/migration files
+    (e.g. `Data/FitLogSchema.swift`, `Models/*.swift` that are `@Model`, any migration
+    plan) so it does **NOT** false-positive on unrelated edits.

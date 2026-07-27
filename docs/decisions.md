@@ -6,6 +6,22 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Workflow-hardening candidate logged: data-safety rule → deterministic hook
+**Status:** Adopted (candidate, deferred)
+
+**Decision:** Recorded a workflow-hardening candidate in `docs/roadmap.md` →
+**"Workflow hardening (candidate — Phase 2 close or a between-phase pass)"**: turn the
+advisory data-safety rule (*"no schema change to device without migration sim + JSON
+backup"*, CLAUDE.md Data safety) into a **deterministic Claude Code hook** (`PreToolUse`
+or `Stop`) that BLOCKS edits/writes to SwiftData schema / `@Model` / migration files
+until a JSON export backup + migration simulation are confirmed. WHY: CLAUDE.md/prompt
+instructions are advisory and must be re-added by hand each time; hooks are guaranteed to
+fire — and this rule came from an earlier data-loss incident. Caveat: the hook is CODE,
+so design-gate it and run it through `/gate`, scoped narrowly to schema/model/migration
+files to avoid false positives. See `docs/roadmap.md` for the full item. Not actioned now.
+
+---
+
 ## 2026-07-27 — v2 Phase 2 HealthKit Stage 5: Settings "Apple Health" card (entry point)
 **Status:** Adopted
 
