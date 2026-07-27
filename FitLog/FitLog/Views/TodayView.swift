@@ -99,6 +99,12 @@ struct TodayView: View {
                     elapsedSeconds = Int(Date().timeIntervalSince(session.startedAt))
                 }
             }
+            .onChange(of: activeSessions.isEmpty) { _, isEmpty in
+                // Safety reset: never leave the fullScreenCover stranded presenting a nil
+                // session (e.g. after discard deletes the active session). Guards every
+                // session-ending path, present and future.
+                if isEmpty { showActiveWorkout = false }
+            }
         }
     }
 

@@ -6,6 +6,52 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Bug fix: black screen after discarding a workout
+**Status:** Adopted
+
+**Root cause:** the active workout is a `fullScreenCover` in `TodayView`
+(`isPresented: $showActiveWorkout`) with content `if let session = activeSessions.first`.
+It closed ONLY via `ActiveWorkoutView` calling `dismiss()`, gated in the finish sheet's
+`.onDisappear` by `if session.status != "active" { dismiss() }`. **Discard**
+(`FinishWorkoutSheet.discardWorkout`) DELETES the session without setting status, so that
+guard read a stale `"active"` off the freed model → guard failed → `ActiveWorkoutView`
+never dismissed → the cover stayed presented with `activeSessions.first == nil` → a
+**black, control-less screen** (force-kill required). Finish worked only because
+`saveWorkout` sets `status = "finished"` before dismiss. Independent of set count (empty
+workouts hit it too) — it's the dismiss path, NOT `deleteSession`'s multi-table cleanup.
+
+**Two-part fix (complementary; presentation only — no schema/migration):**
+1. **Explicit end-intent, not a deleted-model read.** `FinishWorkoutSheet` gained an
+   `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard,
+   BEFORE `deleteSession`. `ActiveWorkoutView` sets a `workoutEnded` flag from it and its
+   finish-sheet `.onDisappear` now dismisses on `if workoutEnded` (never on
+   `session.status`). Finish and discard converge on the same explicit dismissal.
+2. **TodayView safety reset.** `.onChange(of: activeSessions.isEmpty)` forces
+   `showActiveWorkout = false` whenever the active session disappears — belt-and-suspenders
+   so the cover can never be stranded on a nil session, and it protects every future
+   session-ending path.
+
+**Behavior preserved:** finish still saves + returns to Today; discard still deletes +
+returns to Today; only HOW the cover is dismissed changed. `deleteSession` untouched.
+
+**Tests:** `FitLogUITests/DiscardWorkoutUITests` — empty-discard, with-set-discard, and
+finish each assert a clean return to Today (FitLog title + Start Workout FAB present, no
+stranded cover / Log Set gone). Unit baseline unchanged at 171 (UI tests only).
+
+**Cross-links:** the investigation + this fix close the "Black screen after discarding a
+workout" bug in `docs/roadmap.md` (Known bugs → RESOLVED); the LOCKED dismissal rule lives
+in `docs/features/logger.md` ("Session dismissal — finish/discard").
+
+**DEVICE SIGN-OFF (gate can't prove the visual):** on device + simulator, in BOTH cases
+(empty + with-sets), discard → clean return to Today, no black screen, no force-kill; and
+finish still returns to Today.
+
+**Alternatives rejected:** setting `status = "discarded"` before delete so the old guard
+passes (rejected — reintroduces a status-string dependency and a dead status; the explicit
+signal is clearer and the ghost-cleanup path already treats "discarded" as legacy).
+
+---
+
 ## 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move
 **Status:** Adopted
 

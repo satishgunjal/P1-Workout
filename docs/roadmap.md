@@ -73,6 +73,14 @@ Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
 
 Investigate after Phase 2. Do NOT bundle into Phase 2 cleanup or notifications.
 
+- **✅ RESOLVED (2026-07-27) — Black screen after discarding a workout.** Discarding a
+  workout (empty OR with sets) left a black, control-less `fullScreenCover` (force-kill
+  required). Root cause: `ActiveWorkoutView`'s dismissal was gated on reading
+  `session.status` off the just-**deleted** session, so discard never dismissed the cover
+  and it was stranded presenting a nil session. Fixed with an explicit end-intent signal
+  (`onEnded`, fired before delete) + a `TodayView` `activeSessions`-empty safety reset;
+  `DiscardWorkoutUITests` added. See docs/features/logger.md ("Session dismissal") +
+  docs/decisions.md 2026-07-27.
 - **✅ RESOLVED (2026-07-27) — NOT A BUG — Screen does not auto-lock while the app is open.**
   - **Symptom (reported):** the iPhone screen sometimes stayed awake / did not auto-lock
     while FitLog was open; inconsistent, seen during workouts and on Today.

@@ -41,6 +41,27 @@ lives in docs/features/history.md.
 - **Weight-entry hint (LOCKED).** For barbell lifts the logger shows a STATIC reminder to enter the **TOTAL weight including the bar** — e.g. "Enter total incl. 45 lb bar" — using the **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg) only as the displayed bar figure. There is **NO per-side calculation**. Bar weight is never auto-added to what the user enters; the user logs the **total** for barbell lifts. WHY (reversal — see docs/decisions.md 2026-07-25): a per-side hint `(total − bar) / 2` was specced but never built; the user enters total-incl-bar by design and prefers it, so the requirement was retired rather than built. (The `barWeightKg` setting itself is documented in docs/features/settings-export.md.)
 - Per-variation **text** note in v1 (voice deferred). Each variation holds its own note; switching the variation chip loads that variation's note. Logger Logged Sets list groups BY VARIATION (matches History's cards); session volume is per-variation.
 
+## Session dismissal — finish/discard (LOCKED — do not regress)
+
+The active workout is a `fullScreenCover` in `TodayView` (`isPresented: $showActiveWorkout`)
+whose content is `if let session = activeSessions.first { ActiveWorkoutView(...) }`. Both
+**finish** and **discard** run from `FinishWorkoutSheet` and must return to Today.
+
+- **Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an
+  `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard,
+  **before** `deleteSession`. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded`
+  and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT**
+  gate this dismissal on `session.status` — discard deletes the session (status stays
+  "active" on the freed model), so a status read would fail and strand the cover.
+- **TodayView safety reset.** `.onChange(of: activeSessions.isEmpty)` forces
+  `showActiveWorkout = false` whenever the active session disappears — a belt-and-suspenders
+  guard so the cover can never be left presenting a nil session (covers any future
+  session-ending path). WHY (LOCKED): a 2026-07-27 bug left a **black, control-less screen**
+  after discard (force-kill required) because the cover stayed presented with
+  `activeSessions.first == nil`. See docs/decisions.md 2026-07-27.
+- Covered by `FitLogUITests/DiscardWorkoutUITests` (empty-discard, with-set-discard,
+  finish — each asserts a clean return to Today).
+
 ## Open items
 
 - **SetFormatting routing — live input echo — ✅ RESOLVED (2026-07-27).**

@@ -3,6 +3,10 @@ import SwiftData
 
 struct FinishWorkoutSheet: View {
     let session: WorkoutSession
+    /// Explicit "workout ended" signal — invoked by BOTH save and discard so the host
+    /// (`ActiveWorkoutView`) can dismiss itself without inspecting `session.status` on a
+    /// possibly-deleted model. Fired BEFORE any delete.
+    let onEnded: () -> Void
 
     @Query private var allSets: [WorkoutSet]
     @State private var note: String = ""
@@ -11,8 +15,9 @@ struct FinishWorkoutSheet: View {
     @Environment(\.dismiss) private var dismiss
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
-    init(session: WorkoutSession) {
+    init(session: WorkoutSession, onEnded: @escaping () -> Void) {
         self.session = session
+        self.onEnded = onEnded
         let sid = session.id
         _allSets = Query(filter: #Predicate<WorkoutSet> { $0.sessionID == sid })
     }
@@ -176,10 +181,13 @@ struct FinishWorkoutSheet: View {
         try? modelContext.save()
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()
+        onEnded()
         dismiss()
     }
 
     private func discardWorkout() {
+        // Signal end BEFORE deleting, so the host never reads a deleted model's status.
+        onEnded()
         try? repo.deleteSession(session)
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()

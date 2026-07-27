@@ -30,6 +30,9 @@ struct ActiveWorkoutView: View {
     @State private var noteEntities: [String: ExerciseNote] = [:]
     @FocusState private var focusedNoteKey: String?
     @State private var showFinishSheet = false
+    /// Set by the finish sheet (save OR discard) so we dismiss on an explicit end intent,
+    /// never by reading `session.status` off a possibly-deleted model.
+    @State private var workoutEnded = false
     @State private var showExercisePicker = false
     @State private var showVariationSheet = false
     @State private var setToDelete: WorkoutSet? = nil
@@ -115,9 +118,11 @@ struct ActiveWorkoutView: View {
             }
             .sheet(isPresented: $showVariationSheet) { variationSheet }
             .sheet(isPresented: $showFinishSheet) {
-                FinishWorkoutSheet(session: session)
+                FinishWorkoutSheet(session: session, onEnded: { workoutEnded = true })
                     .onDisappear {
-                        if session.status != "active" { dismiss() }
+                        // Finish AND discard both flip `workoutEnded` BEFORE the session is
+                        // deleted — so we never read a (possibly-deleted) model's status.
+                        if workoutEnded { dismiss() }
                     }
             }
             .confirmationDialog(
