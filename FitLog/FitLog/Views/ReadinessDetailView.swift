@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// The Readiness detail screen (v2 Phase 2 Stage 4), reached by tapping the Today
+/// readiness card when access is granted. Shows the front triad + the "show more"
+/// signals, each via the shared `ReadinessRow`, plus two clearly-labeled placeholder
+/// slots for the FUTURE readiness score and LLM verdict (the "layers above" the raw
+/// signals — see the layered principle in docs/features/healthkit.md).
+///
+/// READ-ONLY: consumes the `@Observable` manager's in-memory `signals`; persists nothing.
+struct ReadinessDetailView: View {
+    let health: HealthKitManager
+
+    /// Front triad, LOCKED order.
+    private static let triad: [ReadinessSignal] = [.sleep, .hrv, .restingHeartRate]
+    /// Show-more signals, in the documented order.
+    private static let more: [ReadinessSignal] = [
+        .respiratoryRate, .wristTemperature, .activeEnergy, .exerciseTime, .bloodOxygen, .steps
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                // Future layers ABOVE the raw signals (never replacing them).
+                scorePlaceholder
+                verdictPlaceholder
+
+                section(title: "Readiness", signals: Self.triad)
+                section(title: "More signals", signals: Self.more)
+            }
+            .padding()
+            .padding(.bottom, 24)
+        }
+        .navigationTitle("Readiness")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await refresh() }
+    }
+
+    // MARK: - Placeholders (future layers)
+
+    private var scorePlaceholder: some View {
+        placeholderCard(
+            title: "Readiness Score",
+            message: "A single recovery score is coming later. For now, read the signals below."
+        )
+    }
+
+    private var verdictPlaceholder: some View {
+        placeholderCard(
+            title: "Readiness Verdict",
+            message: "A plain-language, pre-training read is coming later."
+        )
+    }
+
+    /// A "coming later" slot — no fake number, no metric glyph that would imply a
+    /// shipped feature (CLAUDE.md Icons rule). The neutral hourglass reads honestly
+    /// as "coming later".
+    private func placeholderCard(title: String, message: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Image(systemName: "hourglass")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                Spacer()
+                Text("Coming later")
+                    .font(.caption2)
+                    .fontWeight(.semibold)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color(.tertiarySystemBackground))
+                    .foregroundStyle(.secondary)
+                    .clipShape(Capsule())
+            }
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground))
+        .cornerRadius(14)
+    }
+
+    // MARK: - Signal sections
+
+    @ViewBuilder
+    private func section(title: String, signals: [ReadinessSignal]) -> some View {
+        let states = signals.compactMap { signal in
+            health.signals.first { $0.signal == signal }
+        }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .accessibilityIdentifier("readiness-section-\(title)")
+
+            VStack(spacing: 10) {
+                ForEach(states) { state in
+                    ReadinessRow(state: state)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(14)
+        }
+    }
+
+    // MARK: - Refresh
+
+    private func refresh() async {
+        guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
+        await health.refresh()
+    }
+}

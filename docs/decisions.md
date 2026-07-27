@@ -6,6 +6,61 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-26 — v2 Phase 2 HealthKit Stage 4: readiness detail screen + routing fix + duration format
+**Status:** Adopted
+
+**Decision:** Shipped HealthKit **Stage 4** — the Readiness detail screen, the card
+tap-routing fix, and a shared duration formatter. Details in
+`docs/features/healthkit.md` ("Stage 4" section); the design decisions:
+
+- **Contextual signals get NO good/bad tint (Option A rationale).** Load (active energy,
+  exercise minutes) and activity (steps) show value + "usual" + a direction arrow, but
+  with a **neutral tint** — never green/orange. WHY: more/less load is not inherently
+  good or bad for readiness; a good/bad colour would be an unsupported judgment. Signals
+  WITH a clear direction keep the subtle tint: sleep/HRV/SpO₂ higher-better, resting HR /
+  respiratory rate lower-better.
+- **Duration format = "Xh Ym", nearest minute, ONE shared formatter.** `ReadinessFormat.
+  duration` renders sleep (and exercise time) as e.g. "7h 50m" for BOTH the value and the
+  "usual" baseline, on BOTH card and detail — fixing sleep's old decimal "7.8h". Never
+  decimal hours.
+- **Primer-once routing fix (closes the Stage 3 interim).** The card tap now branches on
+  access state via `ReadinessCardTapIntent`: not-asked → primer (the ONLY primer path),
+  granted → navigate to the detail screen (no primer), access-off → deep-link to iOS
+  Settings (`UIApplication.openSettingsURLString`), else nothing. This CLOSES the Stage 3
+  interim (2026-07-26 Stage 3 entry) where the connected tap always opened the primer.
+  The primer can now appear only on a first connect, never after grant.
+- **Access-off → iOS Settings deep-link** (not the primer, not nothing). iOS exposes no
+  direct *Settings > Privacy > Health > FitLog* URL, so `openSettingsURLString` (FitLog's
+  own Settings page) is the closest clean target; chosen over a dead tap. Guidance line
+  stays on the card.
+- **Wrist-temperature deviation decision.** HealthKit's `appleSleepingWristTemperature`
+  gives only the ABSOLUTE sleeping °C, not Apple Health's deviation-from-baseline. To
+  avoid **double-baselining** (our crude 60-day median mislabeled "vs baseline"), the
+  detail shows the **absolute value with a "(sleeping)" label and no arrow/usual**. The
+  generic data-layer baseline still exists but is intentionally not shown for wrist temp.
+  We do not invent a comparison.
+- **Detail layout** puts the future **readiness score** and **LLM verdict** as clearly
+  labeled "Coming later" placeholders ABOVE the raw signals (layered principle) — no fake
+  number, neutral `hourglass` glyph (Icons rule).
+
+**READ-ONLY, NO STORAGE, NO SCHEMA (unchanged):** consumes in-memory value types; nothing
+persisted; no `@Model`/field/table; no migration.
+
+**Verification:** gate proves build + unit (162, unchanged — UI stage) + UI smoke.
+**DEVICE SIGN-OFF REQUIRED — Claude Code cannot self-verify** (no real Health/Watch data
+in the gate simulator): granted tap → detail (not primer); primer only on first connect;
+sleep shows "7h 50m" (value + usual) on card + detail; show-more per-signal direction/tint
+correct with load+steps NEUTRAL; wrist temp reads as a sensible absolute, no invented
+comparison. Left to the user's device pass.
+
+**Alternatives rejected:** green/orange on load/steps (rejected — unsupported good/bad
+judgment, violates Option A); computing our own median as a wrist-temp "deviation"
+(rejected — double-baselines against Apple's own baseline, misleading); decimal hours for
+sleep (rejected — "7h 50m" is clearer); leaving the access-off tap dead (rejected — the
+Settings deep-link is more useful and not jarring).
+
+---
+
 ## 2026-07-26 — v2 Phase 2 HealthKit Stage 3: readiness triad card on Today
 **Status:** Adopted
 

@@ -9,12 +9,13 @@ import SwiftUI
 /// deliberately does not apply here.
 ///
 /// **Direction is PRESENTATION, not stored data.** The judgment-free `SignalDisplayState`
-/// carries only value/baseline/state; whether higher or lower is "better" is decided
-/// HERE, per signal (sleep & HRV: higher is better; resting HR: lower is better).
+/// carries only value/baseline/state; the per-signal direction + formatting + row live in
+/// `ReadinessPresentation.swift` (shared with `ReadinessDetailView`).
 struct ReadinessCardView: View {
     let health: HealthKitManager
-    /// Opens the permission primer (the existing entry point).
-    let onConnect: () -> Void
+    /// What tapping the card should do, resolved from the access state. The host
+    /// (`TodayView`) owns the actual navigation/primer/Settings actions.
+    let onTap: (ReadinessCardTapIntent) -> Void
 
     /// Front triad, in LOCKED order.
     private static let triadOrder: [ReadinessSignal] = [.sleep, .hrv, .restingHeartRate]
@@ -139,104 +140,24 @@ struct ReadinessCardView: View {
     private func handleTap() {
         switch cardState {
         case .connected:
-            // TODO(Stage 4): present the dedicated Readiness detail screen here.
-            // Until it exists, the tap routes to the existing entry point (the primer),
-            // as sanctioned for Stage 3.
-            onConnect()
-        case .notConnected, .accessOff:
-            onConnect()
+            // Access granted → open the Readiness detail screen (Stage 4). NO primer.
+            onTap(.openDetail)
+        case .notConnected:
+            // First connect only → the primer. This is the ONLY path that opens it.
+            onTap(.connect)
+        case .accessOff:
+            // Guidance line is already shown; route to iOS Settings, never the primer.
+            onTap(.openSettings)
         case .unavailable, .loading:
-            break
+            onTap(.none)
         }
     }
 }
 
-/// One triad row, rendered per its Stage-2 state. Direction (arrow + subtle cue) is
-/// computed here from the per-signal higher/lower-is-better meaning.
-private struct ReadinessRow: View {
-    let state: SignalDisplayState
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(state.signal.displayName)
-                .font(.subheadline)
-            Spacer()
-            trailing
-        }
-    }
-
-    @ViewBuilder
-    private var trailing: some View {
-        switch state.state {
-        case .valueWithBaseline:
-            HStack(spacing: 6) {
-                Text(valueText)
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-                if let baseline = state.baseline {
-                    Text("· usual \(numberText(baseline))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    directionIndicator(value: state.value ?? 0, baseline: baseline)
-                }
-            }
-
-        case .valueNoBaseline:
-            // Value + unit only, no arrow (not enough history for a comparison).
-            Text(valueText)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-
-        case .noReadingLastNight:
-            Text("— no reading last night")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-        case .signalUnavailable:
-            Text(state.signal.unavailableCopy)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var valueText: String {
-        guard let value = state.value else { return "—" }
-        return "\(numberText(value)) \(state.unit)"
-    }
-
-    /// Sleep shows one decimal (hours); HRV / resting HR are integers.
-    private func numberText(_ value: Double) -> String {
-        switch state.signal {
-        case .sleep: return String(format: "%.1f", value)
-        default:     return String(format: "%.0f", value)
-        }
-    }
-
-    /// Arrow (direction of deviation from usual) with a subtle favorable/unfavorable
-    /// tint. Honest: the arrow always reflects up/down vs. usual; only a subtle color
-    /// cue encodes whether that direction is good for this signal.
-    @ViewBuilder
-    private func directionIndicator(value: Double, baseline: Double) -> some View {
-        if value == baseline {
-            EmptyView()
-        } else {
-            let isUp = value > baseline
-            let favorable = isUp == higherIsBetter
-            Image(systemName: isUp ? "arrow.up" : "arrow.down")
-                .font(.caption2)
-                .fontWeight(.semibold)
-                .foregroundStyle(favorable ? Color.green : Color.orange)
-                .accessibilityLabel(isUp ? "above usual" : "below usual")
-        }
-    }
-
-    /// Per-signal direction meaning (PRESENTATION). Sleep & HRV: higher is better.
-    /// Resting heart rate: lower is better.
-    private var higherIsBetter: Bool {
-        switch state.signal {
-        case .sleep, .hrv: return true
-        case .restingHeartRate: return false
-        default: return true
-        }
-    }
+/// What a tap on the readiness card should do, resolved from its access state.
+enum ReadinessCardTapIntent {
+    case connect       // never asked → open the primer (first connect only)
+    case openDetail    // granted → navigate to the Readiness detail screen
+    case openSettings  // access off → deep-link to iOS Settings (not the primer)
+    case none          // unavailable / still loading → do nothing
 }

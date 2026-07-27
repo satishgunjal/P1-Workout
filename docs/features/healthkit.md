@@ -39,7 +39,12 @@ signals — never replacing them.
 - `FitLogTests/ReadinessLogicTests.swift` — 17 tests over the pure logic (median,
   14-day floor, four states incl. nil-vs-zero, midnight sleep window).
 - `Views/ReadinessCardView.swift` — the Today **readiness card** (Stage 3): the
-  front-triad card + access-state handling + per-signal direction (presentation).
+  front-triad card + access-state handling + tap-intent resolution.
+- `Views/ReadinessPresentation.swift` — shared PRESENTATION layer (Stage 4):
+  `ReadinessDirection` + per-signal `direction`/`isDurationSignal`/`isAbsoluteOnly`,
+  the `ReadinessFormat` duration formatter, and the shared `ReadinessRow`.
+- `Views/ReadinessDetailView.swift` — the **Readiness detail screen** (Stage 4):
+  triad + show-more signals + the future score/verdict placeholder slots.
 - `Views/HealthPrimerView.swift` — the pre-permission primer (why we ask →
   Continue → system Health sheet); Cancel / Not Now return to Today cleanly.
 - `Views/TodayView.swift` — hosts `ReadinessCardView` (replaced the placeholder),
@@ -205,12 +210,11 @@ instead of three empty rows. **Trade-off (documented):** a genuinely granted but
 data-less device (no watch, no sleep tracking, brand-new) would also show the guidance
 line — accepted as the honest, non-misleading default.
 
-### Stage 4 seam
+### Stage 4 seam — RESOLVED (2026-07-26)
 
-The whole card taps through (`Button` + chevron). For Stage 3 the connected-state tap
-routes to the existing entry point (the primer); `ReadinessCardView.handleTap()` carries
-a `TODO(Stage 4)` to present the dedicated Readiness detail screen there instead. The
-detail screen is **not** built in Stage 3.
+The Stage 3 interim (connected-state tap opened the primer) is **closed** in Stage 4:
+the connected tap now navigates to `ReadinessDetailView` and the primer opens only on a
+first connect. See "Card tap-routing state machine" below.
 
 ### Icon note
 
@@ -218,6 +222,86 @@ The card header now uses `heart.text.square` (accent-tinted). This is the **sanc
 transition** away from the Stage-1 neutral `hourglass`: that neutral icon existed only
 while readiness was a placeholder ("do not imply a feature the app lacks"); the feature
 is real now, so an honest Health glyph is correct (CLAUDE.md Icons rule satisfied).
+
+## Stage 4 — Readiness detail screen + routing fix + duration formatting
+
+`ReadinessDetailView` is reached by tapping the Today card when access is **granted**.
+Layout, top → bottom (the layered principle: future layers ABOVE the raw signals):
+
+1. **Readiness Score placeholder** — headline slot, "Coming later", **no fake number**.
+2. **Readiness Verdict placeholder** — labeled empty slot (the future LLM verdict).
+3. **Readiness** section — the front triad (sleep, HRV, resting HR).
+4. **More signals** section — respiratory rate, wrist temperature, active energy,
+   exercise time, blood oxygen, steps.
+
+Placeholders use a neutral `hourglass` + a "Coming later" tag — no metric/AI glyph and
+no number, so they don't imply a shipped feature (CLAUDE.md Icons rule).
+
+### Per-signal direction (PRESENTATION — `ReadinessPresentation.swift`)
+
+Direction lives in the view layer (`ReadinessSignal.direction`), never in the data layer.
+The arrow always shows the honest direction vs. "usual"; only the **subtle tint** encodes
+good/bad, and ONLY for signals that have a good/bad direction:
+
+| Signal | Direction | ↑ tint | ↓ tint |
+| --- | --- | --- | --- |
+| Sleep | higher better | green | orange |
+| HRV | higher better | green | orange |
+| Resting HR | lower better | orange | green |
+| Respiratory rate | lower better | orange | green |
+| Blood oxygen (SpO₂) | higher better | green | orange |
+| Active energy | **contextual** | neutral (`.secondary`) | neutral |
+| Exercise time | **contextual** | neutral | neutral |
+| Steps | **contextual** | neutral | neutral |
+| Wrist temperature | absolute (see below) | — | — |
+
+**Contextual = show, don't judge (Option A).** Yesterday's load (active energy, exercise
+minutes) and activity (steps) still show the value, the "usual" baseline, and a direction
+arrow — but with a **neutral tint, never green/orange**. Rationale: more or less load is
+not inherently good or bad for readiness, so a good/bad colour would be an unsupported
+judgment.
+
+### Wrist temperature — deviation handling (what we did)
+
+HealthKit's `appleSleepingWristTemperature` exposes only the **absolute** sleeping wrist
+temperature in °C; it does **not** expose Apple Health's own deviation-from-baseline. To
+avoid **double-baselining** (layering our crude 60-day median on top of Apple's baseline
+concept and mislabeling it "vs baseline"), the detail row shows the **absolute value with
+a clear "(sleeping)" label and NO arrow / no "usual"** — even though the data layer still
+computes a generic baseline for it (that baseline is intentionally not shown). We do not
+invent a comparison. (`ReadinessSignal.isAbsoluteOnly == true` for wrist temperature.)
+
+### Shared duration formatter
+
+`ReadinessFormat.duration` renders any time-based signal as **"7h 50m"** (whole hours +
+whole minutes, rounded to the NEAREST minute; omits an empty part → "8h" / "45m") — for
+BOTH the current value and the "usual" baseline, on BOTH the card and the detail. This
+replaces sleep's old "7.8h". Applies to **sleep** and **exercise time**
+(`ReadinessSignal.isDurationSignal`); the formatted string carries its own h/m unit, so
+the signal's `unit` is not also appended.
+
+### Card tap-routing state machine (resolves the Stage 3 interim)
+
+The card resolves a `ReadinessCardTapIntent` from its access state; `TodayView` owns the
+actions. **The primer appears ONCE — first connect only — never again after grant:**
+
+| Card state | Tap intent | Action |
+| --- | --- | --- |
+| Not asked (`notConnected`) | `.connect` | open the primer (the ONLY primer path) |
+| Granted (`connected`) | `.openDetail` | `navigationDestination` → `ReadinessDetailView` (no primer) |
+| Access off (`accessOff`) | `.openSettings` | deep-link to iOS Settings via `UIApplication.openSettingsURLString` |
+| `unavailable` / `loading` | `.none` | do nothing |
+
+**Access-off deep-link choice:** iOS provides no public URL straight to
+*Settings > Privacy > Health > FitLog*; `openSettingsURLString` (FitLog's own Settings
+page) is the closest clean entry point, chosen over doing nothing so the tap is useful and
+not jarring. The guidance line stays on the card regardless.
+
+### Future score / verdict slots
+
+The two placeholders reserve where the **composite readiness score** (a headline above the
+signals) and the **LLM verdict** will land — both future phases (see [[roadmap]]), both
+ABOVE the raw signals, never replacing them.
 
 ## LOCKED decisions
 
@@ -280,9 +364,10 @@ is real now, so an honest Health glyph is correct (CLAUDE.md Icons rule satisfie
   denied-access guidance line are built. First device sign-off of real Health reads
   is now required (see the deferred cleanup-gate ledger for the pristine first-run
   Deny check; live-read checks noted in the Stage 3 decisions entry).
-- **Stage 4 (next, UI):** the Readiness detail screen (all nine signals, Show more).
-  Replace the `TODO(Stage 4)` seam in `ReadinessCardView.handleTap()`.
-- **Stage 5:** the Settings entry.
+- **Stage 4 — DONE (2026-07-26):** the Readiness detail screen (triad + show-more,
+  all nine signals), the primer-once card routing fix, and the shared "Xh Ym" duration
+  formatter. Future score/verdict placeholder slots are in place.
+- **Stage 5 (next):** the Settings entry (a Health row / access management).
 - **Future phase — readiness score (composite):** blend sleep + HRV + resting-HR
   into one headline shown ABOVE the raw signals (never replacing them); publish
   the formula in-app (viewable under Show more). See [[roadmap]].
@@ -311,6 +396,17 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
 
 ## Changelog
 
+- 2026-07-26 — **Stage 4 shipped** (v2 Phase 2): the Readiness detail screen +
+  card-routing fix + duration formatting. New `ReadinessDetailView` (score + verdict
+  placeholder slots above; triad; show-more signals). New shared
+  `ReadinessPresentation.swift` (per-signal direction incl. the **contextual/neutral**
+  carve-out for load + steps; **wrist-temperature absolute** handling to avoid
+  double-baselining; the shared **"Xh Ym"** duration formatter for value AND baseline,
+  on card + detail — fixes sleep's old "7.8h"; the shared `ReadinessRow`). Card tap now
+  branches on access state (`ReadinessCardTapIntent`): first-connect → primer (once),
+  granted → detail, access-off → iOS Settings deep-link — resolving the Stage 3 interim.
+  Read-only, nothing persisted, no schema change. No new unit tests (UI stage); device
+  sign-off required for real reads/routing.
 - 2026-07-26 — **Stage 3 shipped** (v2 Phase 2): the readiness triad card on Today.
   `ReadinessCardView` replaces the placeholder — front triad (sleep/HRV/resting HR)
   driven by the `@Observable` manager; per-signal direction as PRESENTATION (sleep &

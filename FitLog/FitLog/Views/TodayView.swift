@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import Combine
+import UIKit
 
 struct TodayView: View {
     @Query(filter: #Predicate<WorkoutSession> { $0.status == "active" })
@@ -22,6 +23,7 @@ struct TodayView: View {
     @State private var showSettings = false
     @State private var showDiscardAlert = false
     @State private var showHealthPrimer = false
+    @State private var showReadinessDetail = false
     @State private var elapsedSeconds: Int = 0
 
     @Environment(\.modelContext) private var modelContext
@@ -47,7 +49,7 @@ struct TodayView: View {
                     }
 
                     streakCard
-                    ReadinessCardView(health: health) { showHealthPrimer = true }
+                    ReadinessCardView(health: health, onTap: handleReadinessTap)
 
                     if finishedSessions.isEmpty && activeSessions.isEmpty {
                         emptyState
@@ -84,6 +86,9 @@ struct TodayView: View {
                 Text("This will permanently delete this workout session and cannot be undone.")
             }
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
+            .navigationDestination(isPresented: $showReadinessDetail) {
+                ReadinessDetailView(health: health)
+            }
             .task { await refreshReadiness() }
             .onChange(of: showHealthPrimer) { _, isPresented in
                 // The user may have just granted access in the primer → refresh.
@@ -264,12 +269,32 @@ struct TodayView: View {
         }
     }
 
-    // MARK: - Readiness refresh
+    // MARK: - Readiness refresh + routing
 
     /// Recompute readiness signals if the user has connected Health. Read-only.
     private func refreshReadiness() async {
         guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
         await health.refresh()
+    }
+
+    /// Route a readiness-card tap by its resolved intent. The primer opens ONLY on a
+    /// first connect (`.connect`); after grant the card opens the detail screen and
+    /// never the primer again.
+    private func handleReadinessTap(_ intent: ReadinessCardTapIntent) {
+        switch intent {
+        case .connect:      showHealthPrimer = true
+        case .openDetail:   showReadinessDetail = true
+        case .openSettings: openHealthSettings()
+        case .none:         break
+        }
+    }
+
+    /// Deep-link to FitLog's page in iOS Settings (the closest public entry point to
+    /// its Health privacy toggles). Chosen over doing nothing so the access-off card
+    /// tap is useful; iOS provides no direct Settings > Privacy > Health > FitLog URL.
+    private func openHealthSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     // MARK: - Last workout
