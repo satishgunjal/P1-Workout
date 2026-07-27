@@ -6,6 +6,46 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — v2 Phase 2 HealthKit Stage 5: Settings "Apple Health" card (entry point)
+**Status:** Adopted
+
+**Decision:** Shipped HealthKit **Stage 5** — a second readiness entry point: a new
+**"APPLE HEALTH"** card in `SettingsView`, inserted between the PROFILE and DATA cards
+(built with the existing `settingsCard(header:)` helper). It is a UI entry point over the
+Stages 1–4 auth — **no new query logic, no re-implemented auth, no per-signal toggles**.
+Details in `docs/features/healthkit.md` ("Stage 5"). Per-state: `notConnected` → Connect
+(opens the shared primer); `connected` → "Connected — used for readiness" NavigationLink
+to the Stage 4 detail screen; `accessOff` → shared guidance line + iOS Settings deep-link;
+`loading` / `unavailable` → neutral lines.
+
+- **Shared state (the reuse):** extracted the card-level state into
+  `HealthKitManager.accessState` (`ReadinessAccessState`), derived once from the
+  already-fetched `signals`. `ReadinessCardView` was refactored to consume it, so the
+  Today card and the Settings card share ONE derivation — no duplicated query logic.
+- **Shared primer:** the Connect path presents the SAME `HealthPrimerView` (not a copy).
+- **Access-off copy finalized and SHARED (resolves the parked copy item):** one
+  `HealthCopy.accessOffGuidance` string — *"Health access is off. Turn it on in Settings >
+  Privacy & Security > Health > FitLog."* — used verbatim in BOTH the Today card and the
+  Settings card. Updated "Privacy" → "Privacy & Security" (the modern iOS name) in the one
+  shared place.
+
+**READ-ONLY, NO STORAGE, NO SCHEMA.** Unit baseline 168 (UI entry point, no new unit
+tests). Settings reuses `health.refresh()` on appear + after the primer dismisses so the
+card reflects current state.
+
+**Verification:** gate proves build + unit + UI smoke. **DEVICE SIGN-OFF REQUIRED**
+(gate can't prove real states): granted → the card shows Connected + navigates to detail;
+access-off → guidance line + Settings deep-link + the Health-path directions; the Connect
+path opens the SAME primer as Today. The existing Settings UI tests are unaffected (they
+assert on the top Appearance picker + the Done toolbar button, not below-fold cards), so
+no fixed-swipe assertion overshoots the inserted card.
+
+**Alternatives rejected:** a second primer copy or re-implemented auth (rejected — reuse
+Stages 1–4); per-signal toggles (out of scope, iOS owns them in Settings); native
+`Form`/`Toggle` (rejected — would break the custom `settingsCard` pattern).
+
+---
+
 ## 2026-07-27 — Wrist-temperature read BOXED as a known HealthKit read-access issue (deferred)
 **Status:** Adopted
 

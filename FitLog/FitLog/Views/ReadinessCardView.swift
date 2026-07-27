@@ -20,29 +20,9 @@ struct ReadinessCardView: View {
     /// Front triad, in LOCKED order.
     private static let triadOrder: [ReadinessSignal] = [.sleep, .hrv, .restingHeartRate]
 
-    private enum CardState {
-        case unavailable    // device can't provide Health at all (e.g. some iPads)
-        case notConnected   // never asked → Connect prompt
-        case loading        // asked + available, first refresh not yet done
-        case accessOff      // asked, but every triad signal is empty across history
-        case connected      // show the triad
-    }
-
-    private var cardState: CardState {
-        if !health.isHealthDataAvailable { return .unavailable }
-        if !health.hasRequestedAuthorization { return .notConnected }
-        if health.lastRefreshed == nil { return .loading }
-        let triad = triadStates
-        // iOS hides read-authorization status, so we can't ask "did the user deny?".
-        // Practical heuristic (see docs/features/healthkit.md): if we've asked and,
-        // after a refresh, EVERY triad signal is unavailable across the 60-day
-        // lookback, treat it as no access and guide the user to Settings — rather
-        // than showing three empty rows.
-        if !triad.isEmpty, triad.allSatisfy({ $0.state == .signalUnavailable }) {
-            return .accessOff
-        }
-        return .connected
-    }
+    /// The shared access state, derived once on the manager (also used by the Settings
+    /// "Apple Health" card) — no duplicated query logic here.
+    private var cardState: ReadinessAccessState { health.accessState }
 
     /// The triad display states, in LOCKED order, filtered from the manager's signals.
     private var triadStates: [SignalDisplayState] {
@@ -121,8 +101,8 @@ struct ReadinessCardView: View {
             }
 
         case .accessOff:
-            // Parked Stage 3 denied-state item: guide the user, do NOT silently bounce.
-            Text("Health access is off. Turn it on in Settings > Privacy > Health > FitLog.")
+            // Guide the user, do NOT silently bounce. Shared copy with the Settings card.
+            Text(HealthCopy.accessOffGuidance)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

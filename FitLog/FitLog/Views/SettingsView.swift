@@ -18,6 +18,10 @@ struct SettingsView: View {
     @State private var importError: String? = nil
     @State private var showImportError = false
     @State private var importSuccess = false
+    @State private var showHealthPrimer = false
+
+    /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
+    private let health = HealthKitManager.shared
 
     var body: some View {
         NavigationStack {
@@ -25,6 +29,7 @@ struct SettingsView: View {
                 VStack(spacing: 20) {
                     displaySection
                     profileSection
+                    healthSection
                     dataSection
                 }
                 .padding()
@@ -46,6 +51,12 @@ struct SettingsView: View {
             }
             .alert("Import Successful", isPresented: $importSuccess) {
                 Button("OK", role: .cancel) {}
+            }
+            .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
+            .task { await refreshHealth() }
+            .onChange(of: showHealthPrimer) { _, presented in
+                // The user may have just connected in the primer → refresh the state.
+                if !presented { Task { await refreshHealth() } }
             }
             .onAppear { loadBarWeight() }
         }
@@ -172,6 +183,121 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    // MARK: - Apple Health section (Stage 5 entry point)
+
+    /// A UI entry point over the HealthKit auth built in Stages 1–4. Reuses the shared
+    /// `health.accessState` (no new query logic) and the SAME primer as the Today card.
+    private var healthSection: some View {
+        settingsCard(header: "Apple Health") {
+            switch health.accessState {
+            case .notConnected:
+                Button { showHealthPrimer = true } label: {
+                    healthRow(title: "Connect Apple Health",
+                              subtitle: "Read sleep, HRV, and heart rate for readiness.",
+                              trailing: .chevron)
+                }
+                .buttonStyle(.plain)
+
+            case .connected:
+                // Clean reuse of Stage 4's detail screen (we're inside a NavigationStack).
+                NavigationLink {
+                    ReadinessDetailView(health: health)
+                } label: {
+                    healthRow(title: "Connected",
+                              subtitle: "Used for readiness.",
+                              trailing: .chevron)
+                }
+                .buttonStyle(.plain)
+
+            case .accessOff:
+                // Same guidance as the Today card (shared copy) + a deep-link to Settings.
+                Button { openAppSettings() } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "heart.text.square")
+                                .foregroundStyle(Color.accentColor)
+                            Text("Health access is off")
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text("Open Settings")
+                                .font(.caption)
+                                .foregroundStyle(.blue)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(HealthCopy.accessOffGuidance)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+            case .loading:
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Reading Health…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding()
+
+            case .unavailable:
+                HStack {
+                    Text("Apple Health isn't available on this device.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding()
+            }
+        }
+    }
+
+    private enum HealthRowTrailing { case chevron, none }
+
+    private func healthRow(title: String, subtitle: String, trailing: HealthRowTrailing) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "heart.text.square")
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if trailing == .chevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding()
+        .contentShape(Rectangle())
+    }
+
+    /// Deep-link to FitLog's page in iOS Settings (the closest public entry point to its
+    /// Health privacy toggles). The text directions in `HealthCopy.accessOffGuidance`
+    /// name the exact path.
+    private func openAppSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+
+    /// Recompute readiness state if connected (reuses the existing refresh — no new
+    /// query logic) so the card reflects the current access state when Settings opens.
+    private func refreshHealth() async {
+        guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
+        await health.refresh()
     }
 
     // MARK: - Card layout helper

@@ -122,6 +122,18 @@ struct SleepSegment: Equatable {
     var duration: TimeInterval { end.timeIntervalSince(start) }
 }
 
+/// Card-level access state shared by BOTH readiness entry points (the Today card and
+/// the Settings "Apple Health" card). Derived once on `HealthKitManager` from the
+/// already-fetched signals — there is no second query path. Plain value type (no
+/// HealthKit import) so it lives with the other readiness types.
+enum ReadinessAccessState: Equatable {
+    case unavailable   // device can't provide Health at all
+    case notConnected  // never asked → show the Connect prompt (opens the primer)
+    case loading       // asked + available, first refresh not yet done
+    case accessOff     // asked + refreshed, but every triad signal is empty (likely no read access)
+    case connected     // show readiness
+}
+
 /// Exactly the four LOCKED missing-data states (docs/features/healthkit.md #7).
 /// A missing reading is NEVER 0 — absence is a state, not a zero value.
 enum ReadinessDataState: Equatable {

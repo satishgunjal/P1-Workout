@@ -45,6 +45,8 @@ signals — never replacing them.
   the `ReadinessFormat` duration formatter, and the shared `ReadinessRow`.
 - `Views/ReadinessDetailView.swift` — the **Readiness detail screen** (Stage 4):
   triad + show-more signals + the future score/verdict placeholder slots.
+- `Views/SettingsView.swift` — the **"Apple Health" settings card** (Stage 5): a
+  per-access-state entry point (Connect / Connected → detail / access-off → Settings).
 - `Views/HealthPrimerView.swift` — the pre-permission primer (why we ask →
   Continue → system Health sheet); Cancel / Not Now return to Today cleanly.
 - `Views/TodayView.swift` — hosts `ReadinessCardView` (replaced the placeholder),
@@ -228,8 +230,9 @@ a persisted "have we asked?" bit and whether any data comes back.
 - **Loading** (asked, first `refresh()` not done) → a brief "Reading Health…" row; the
   all-empty heuristic is NOT applied until a refresh has completed (avoids a false
   "access off" flash).
-- **Access denied / off** → **do not silently bounce.** The card shows a guidance line:
-  *"Health access is off. Turn it on in Settings > Privacy > Health > FitLog."*
+- **Access denied / off** → **do not silently bounce.** The card shows the shared
+  guidance line `HealthCopy.accessOffGuidance` (see Stage 5 — same string in Settings):
+  *"Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."*
 - **Granted** → the triad (values or the per-signal missing states above).
 
 **Denied-access heuristic (LOCKED — confirmed):** since read grants are invisible, the
@@ -332,6 +335,40 @@ The two placeholders reserve where the **composite readiness score** (a headline
 signals) and the **LLM verdict** will land — both future phases (see [[roadmap]]), both
 ABOVE the raw signals, never replacing them.
 
+## Stage 5 — Settings "Apple Health" card (entry point)
+
+A second entry point in Settings, a new **"APPLE HEALTH"** card inserted **between the
+PROFILE and DATA cards** (it relates most closely to Profile's Body Weight), built with
+the existing `settingsCard(header:)` helper so it matches the other cards. It is a UI
+entry point over the auth from Stages 1–4 — **no new query logic, no re-implemented auth,
+no per-signal toggles**.
+
+### Shared state + shared primer + shared copy (the reuse)
+
+- **State:** both the Today card and this Settings card read the SAME
+  `HealthKitManager.accessState` (`ReadinessAccessState`), derived once on the manager
+  from the already-fetched `signals`. `ReadinessCardView` was refactored to use it too, so
+  there is a single derivation.
+- **Primer:** the "Connect" path presents the SAME `HealthPrimerView` (one shared primer,
+  not a second copy).
+- **Access-off copy:** the single `HealthCopy.accessOffGuidance` string is used **verbatim
+  in BOTH** the Today card and this Settings card (resolves the parked access-off copy
+  item). It names the real toggle path: *"Settings > Privacy & Security > Health > FitLog."*
+
+### Per-state content
+
+- **`notConnected`** → a "Connect Apple Health" row → opens the shared primer.
+- **`connected`** → a "Connected — used for readiness" row that is a `NavigationLink` to
+  the Stage 4 `ReadinessDetailView` (clean reuse: Settings is already in a NavigationStack).
+- **`accessOff`** → a "Health access is off" row: the shared guidance line (with the path
+  directions) PLUS a tap that deep-links to iOS Settings (`openSettingsURLString`).
+- **`loading`** → a brief "Reading Health…" row; **`unavailable`** → a neutral
+  "Apple Health isn't available on this device." line.
+
+Settings refreshes readiness on appear and after the primer dismisses (reusing
+`health.refresh()`), so the card reflects the current state. Icon is `heart.text.square`
+(consistent with the card/primer; the feature is real — Icons rule satisfied).
+
 ## LOCKED decisions
 
 1. **LOCKED — raw signals, NO score (Option A).** Readiness shows the raw Health
@@ -396,7 +433,9 @@ ABOVE the raw signals, never replacing them.
 - **Stage 4 — DONE (2026-07-26):** the Readiness detail screen (triad + show-more,
   all nine signals), the primer-once card routing fix, and the shared "Xh Ym" duration
   formatter. Future score/verdict placeholder slots are in place.
-- **Stage 5 (next):** the Settings entry (a Health row / access management).
+- **Stage 5 — DONE (2026-07-27):** the Settings "Apple Health" card (entry point) ships —
+  per-access-state (Connect / Connected → detail / access-off → Settings deep-link),
+  reusing the shared `accessState`, the shared primer, and the shared access-off copy.
 - **Future phase — readiness score (composite):** blend sleep + HRV + resting-HR
   into one headline shown ABOVE the raw signals (never replacing them); publish
   the formula in-app (viewable under Show more). See [[roadmap]].
@@ -459,6 +498,16 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
 
 ## Changelog
 
+- 2026-07-27 — **Stage 5 shipped** (v2 Phase 2): the Settings "Apple Health" card, a
+  second entry point inserted between the Profile and Data cards. Per-access-state:
+  Connect (shared primer) / Connected (→ Stage 4 detail via NavigationLink) / access-off
+  (shared guidance + iOS Settings deep-link) / loading / unavailable. Extracted the
+  card-level state into a shared `HealthKitManager.accessState` (`ReadinessAccessState`)
+  now used by BOTH the Today card and Settings (ReadinessCardView refactored to it), and a
+  shared `HealthCopy.accessOffGuidance` string used verbatim in both (finalized to
+  "Privacy & Security", resolving the parked copy item). No new query logic, no
+  re-implemented auth, no per-signal toggles. Read-only, no schema. Unit baseline 168
+  (no new unit tests — UI entry point).
 - 2026-07-27 — **Wrist-temp / empty-read fixes** (v2 Phase 2, post-Stage-4): surfaced the
   previously-swallowed error on both HealthKit queries (daily-history + sleep); replaced
   the over-confident state-4 "Needs Apple Watch." copy with honest, Settings-pointing

@@ -55,6 +55,23 @@ final class HealthKitManager {
     /// HealthKit interaction with this — on unsupported devices it is `false`.
     var isHealthDataAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
+    /// The card-level access state, derived ONCE here from the already-fetched
+    /// `signals` (no new queries). Shared by the Today readiness card and the Settings
+    /// "Apple Health" card so both agree. See `ReadinessAccessState`.
+    var accessState: ReadinessAccessState {
+        if !isHealthDataAvailable { return .unavailable }
+        if !hasRequestedAuthorization { return .notConnected }
+        if lastRefreshed == nil { return .loading }
+        // iOS hides read grants; treat "asked + refreshed + every triad signal empty
+        // across the 60-day lookback" as the practical signal of no access.
+        let triadSignals: Set<ReadinessSignal> = [.sleep, .hrv, .restingHeartRate]
+        let triad = signals.filter { triadSignals.contains($0.signal) }
+        if !triad.isEmpty, triad.allSatisfy({ $0.state == .signalUnavailable }) {
+            return .accessOff
+        }
+        return .connected
+    }
+
     /// The full set of read types the readiness feature consumes. Requested
     /// together in ONE authorization prompt (the whole package, not incrementally).
     /// READ-ONLY: there is no matching share/write set anywhere.

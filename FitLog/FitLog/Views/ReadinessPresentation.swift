@@ -9,6 +9,15 @@ import SwiftUI
 //
 // READ-ONLY: consumes in-memory `SignalDisplayState`s; persists nothing.
 
+/// Copy shared across the readiness entry points (Today card + Settings card) so both
+/// say the same thing.
+enum HealthCopy {
+    /// Shown when Health access appears off. Names the real toggle path so the user can
+    /// fix it. Used verbatim by BOTH the Today readiness card and the Settings card.
+    static let accessOffGuidance =
+        "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."
+}
+
 /// Whether a higher or lower value is "better" for readiness — or neither.
 /// `contextual` = more/less is not inherently good or bad (Option A: show the
 /// value and the direction, but pass NO good/bad judgment via colour).
