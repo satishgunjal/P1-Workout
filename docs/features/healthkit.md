@@ -486,18 +486,23 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
   first time — has **not** been tested, because doing it wipes local data. **TODO before
   phase close:** on a throwaway install (or after a full data export), confirm the real
   sheet's Deny button leaves the app stable with **no fabricated data**.
-- **Remove the temporary DEBUG wrist-temp probe (commit `ac11c55`).** The `#if DEBUG`
-  block in `HealthKitManager.swift` (`runWristTempDiagnostic` + `authName` +
-  `directSampleProbe` — entry log / authStatus / direct-sample / statistics-count) and
-  its `.task` trigger in `ReadinessDetailView.swift`. It is inert in release but must not
-  remain in the codebase; preserved in git history at `ac11c55` for easy restore if the
-  wrist-temp investigation (above) resumes.
-- Also in the same cleanup gate (tracked in decisions.md): route the logger's live
-  input echo through `SetFormatting` (see [[logger]] Open items), and refresh the stale
-  committed screenshots after the HealthKit UI stages land.
+- **Remove the temporary DEBUG wrist-temp probe (commit `ac11c55`) — ✅ DONE (2026-07-27).**
+  The `#if DEBUG` block in `HealthKitManager.swift` (`runWristTempDiagnostic` + `authName`
+  + `directSampleProbe`) and its `.task` trigger in `ReadinessDetailView.swift` were
+  removed cleanly; production fetch/state/copy untouched. The **KNOWN ISSUE finding above
+  is retained**; the probe is recoverable from git history at `ac11c55` if the
+  investigation resumes.
+- Also in the same cleanup gate (tracked in decisions.md): ~~route the logger's live
+  input echo through `SetFormatting`~~ (✅ done 2026-07-27, see [[logger]]), and refresh
+  the stale committed screenshots after the HealthKit UI stages land (still deferred).
 
 ## Changelog
 
+- 2026-07-27 — **Removed the temporary DEBUG wrist-temp probe** (cleanup): deleted the
+  `#if DEBUG` `runWristTempDiagnostic`/`authName`/`directSampleProbe` block from
+  `HealthKitManager.swift` and its `.task` trigger from `ReadinessDetailView.swift`.
+  Production fetch/state/copy untouched. The KNOWN ISSUE finding stays in Open items;
+  the probe is recoverable from git history at `ac11c55`.
 - 2026-07-27 — **Stage 5 shipped** (v2 Phase 2): the Settings "Apple Health" card, a
   second entry point inserted between the Profile and Data cards. Per-access-state:
   Connect (shared primer) / Connected (→ Stage 4 detail via NavigationLink) / access-off

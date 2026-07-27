@@ -6,6 +6,25 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Cleanup: removed the temporary DEBUG wrist-temp probe (resolves ledger item 4)
+**Status:** Adopted
+
+**Decision:** Removed the temporary `#if DEBUG` wrist-temperature diagnostic added in
+`ac11c55`: the `runWristTempDiagnostic` / `authName` / `directSampleProbe` block in
+`HealthKitManager.swift` and its `.task` trigger in `ReadinessDetailView.swift`, cleanly
+and completely (confirmed no DIAG/probe remnants remain; the only `#if DEBUG` left in the
+app are the pre-existing UITestSeed guards). **Production fetch, state logic, and the
+honest empty-state copy are untouched** — DEBUG-only scaffolding removed.
+
+**Resolves cleanup-gate ledger item 4** (2026-07-26 "three DEFERRED items" entry, extended
+2026-07-27; also the [[healthkit]] Open-items entry). The **KNOWN ISSUE finding stays
+documented** in healthkit.md Open items (we removed only the probe code, not the finding);
+the probe is recoverable from git history at `ac11c55` if the wrist-temp investigation
+resumes. Presentation/diagnostic-only: no storage, no schema. Gate green (168/168 unit
+unchanged — the probe was DEBUG-only, no test referenced it).
+
+---
+
 ## 2026-07-27 — Cleanup: routed the logger input echo through SetFormatting (resolves ledger item 1)
 **Status:** Adopted
 
@@ -306,7 +325,8 @@ doc. Do NOT fix these now; do them together at phase close.
    local data. **TODO before phase close:** on a throwaway install (or after a full data
    export), confirm the real sheet's Deny button leaves the app stable with **no
    fabricated data**.
-4. **Remove the temporary DEBUG wrist-temp probe** (added 2026-07-27, commit `ac11c55`;
+4. **Remove the temporary DEBUG wrist-temp probe — ✅ RESOLVED 2026-07-27** (see the
+   2026-07-27 cleanup entry above). (added 2026-07-27, commit `ac11c55`;
    feature doc: [[healthkit]] Open items). The `#if DEBUG` block in `HealthKitManager.swift`
    (`runWristTempDiagnostic` + `authName` + `directSampleProbe`) and its `.task` trigger in
    `ReadinessDetailView.swift`. Inert in release but must not remain in the codebase;
