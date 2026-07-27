@@ -6,6 +6,27 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Cleanup: routed the logger input echo through SetFormatting (resolves ledger item 1)
+**Status:** Adopted
+
+**Decision:** `ActiveWorkoutView.bodyweightInputLabel` (the live pre-log weight-input echo)
+now routes its BW / +N / −N notation through the shared
+`SetFormatting.loadLabel(kg:isBodyweight:displayUnit:)` — the single notation path every
+other set display uses — instead of hand-rolling the sign logic with its own U+2212. It
+converts the display input to kg, calls `loadLabel`, and re-appends the unit suffix for the
+signed case (the input echo shows a unit; "BW" stands alone). **Behavior-preserving** — the
+echo renders BW / +N / −N exactly as before for barbell and bodyweight lifts; the minus now
+comes from `SetFormatting`. Satisfies the CLAUDE.md "all load/set displays route through
+SetFormatting" convention.
+
+**Resolves cleanup-gate ledger item 1** (2026-07-26 "three DEFERRED items" entry; also the
+[[logger]] Open item) — the SetFormatting bypass surfaced by ui-reviewer during HealthKit
+Stage 2. Done in a cleanup pass rather than waiting for phase close. Presentation-only: no
+storage, no schema, no other logger behavior changed. Gate green (168/168 unit unchanged —
+no test asserted on the echo text).
+
+---
+
 ## 2026-07-27 — Workflow-hardening candidate logged: data-safety rule → deterministic hook
 **Status:** Adopted (candidate, deferred)
 
@@ -259,7 +280,8 @@ gate** — explicitly NOT fixed during the HealthKit build stages. This entry is
 findable ledger so they survive across sessions; each also lives in its relevant feature
 doc. Do NOT fix these now; do them together at phase close.
 
-1. **SetFormatting routing — logger input echo** (feature doc: [[logger]] Open items).
+1. **SetFormatting routing — logger input echo — ✅ RESOLVED 2026-07-27** (see the
+   2026-07-27 cleanup entry above). (feature doc: [[logger]] Open items).
    `ActiveWorkoutView.swift` ~658–662 (`bodyweightInputLabel` / live pre-log input echo)
    hand-rolls the BW / +N / −N notation (`0 → BW`, `> 0 → +N`, `< 0 → −N`, U+2212 minus)
    instead of routing through the shared `SetFormatting.loadLabel` used by every other

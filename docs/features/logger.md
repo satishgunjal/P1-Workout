@@ -43,14 +43,12 @@ lives in docs/features/history.md.
 
 ## Open items
 
-- **SetFormatting routing — live input echo (DEFERRED).** `ActiveWorkoutView.swift`
-  ~658–662 (`bodyweightInputLabel` / the live pre-log input echo) **hand-rolls** the
-  bodyweight notation (`0 → BW`, `> 0 → +N`, `< 0 → −N`, with the U+2212 minus) instead
-  of routing through the shared `SetFormatting.loadLabel` that every other screen uses.
-  The output is CORRECT today; the risk is duplicated notation logic drifting on a
-  future edit (CLAUDE.md Conventions require all load/set displays go through
-  `SetFormatting`). Surfaced by ui-reviewer during HealthKit Stage 2 — non-behavioral,
-  pre-existing. **FIX:** route the echo through `SetFormatting.loadLabel`; verify
-  BW/+N/−N still render for barbell and bodyweight lifts; keep the U+2212 minus.
-  **Deferred to the Phase 2 end-of-phase cleanup gate** (not the HealthKit build
-  stages) — see the ledger in `docs/decisions.md` (2026-07-26 cleanup-gate entry).
+- **SetFormatting routing — live input echo — ✅ RESOLVED (2026-07-27).**
+  `ActiveWorkoutView.bodyweightInputLabel` (the live pre-log input echo) now routes the
+  BW / +N / −N notation through the shared `SetFormatting.loadLabel(kg:isBodyweight:displayUnit:)`
+  — the SAME single path every other set display uses — instead of hand-rolling the sign
+  logic. It converts the display input back to kg, calls `loadLabel`, and keeps the input
+  echo's unit suffix for the signed case ("BW" stands alone). The U+2212 minus now comes
+  from `SetFormatting` (no second copy). Behavior-preserving: BW / +N / −N render exactly
+  as before for barbell and bodyweight lifts. (Was deferred to the Phase 2 cleanup gate;
+  done in a cleanup pass — see `docs/decisions.md` 2026-07-27.)

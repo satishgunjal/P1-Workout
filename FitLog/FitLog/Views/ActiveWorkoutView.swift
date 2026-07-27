@@ -656,9 +656,13 @@ struct ActiveWorkoutView: View {
     }
 
     private var bodyweightInputLabel: String {
-        if inputWeightDisplay == 0 { return "BW" }
-        let magnitude = UnitConversion.formatValue(abs(inputWeightDisplay))
-        return inputWeightDisplay > 0 ? "+\(magnitude) \(displayUnit)" : "−\(magnitude) \(displayUnit)"
+        // Route the BW / +N / −N notation through the single shared SetFormatting path
+        // (same as every set display) instead of hand-rolling the sign logic. This echo
+        // is the pre-log input, so there is no WorkoutSet yet — use the kg entry point.
+        // "BW" stands alone; a signed magnitude keeps its unit suffix for the input echo.
+        let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
+        let label = SetFormatting.loadLabel(kg: kg, isBodyweight: true, displayUnit: displayUnit)
+        return label == "BW" ? label : "\(label) \(displayUnit)"
     }
 
     // LOCKED (docs/features/logger.md): a STATIC reminder to enter the TOTAL weight
