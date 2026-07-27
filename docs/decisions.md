@@ -6,6 +6,22 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Wrist-temperature read BOXED as a known HealthKit read-access issue (deferred)
+**Status:** Adopted
+
+**Decision:** The empty wrist-temperature read is boxed as a **known HealthKit read-access
+/ availability issue for the `appleSleepingWristTemperature` type — NOT a FitLog bug** and
+**deferred**. Proven by the DEBUG probe (`ac11c55`) on a real iPhone + Watch: a direct
+`HKSampleQuery` returned COUNT=0 for wrist temp vs 90 samples for resting-HR on the
+identical path; the data is visible in Apple Health; `authorizationStatus` is uninformative
+(reports write/share, `sharingDenied` even for the working signals). The honest neutral
+empty-state copy stays as-is (it can't fully explain this watch-present/data-present/toggle-on
+case, but remains the best honest wording). Full write-up + future investigation starting
+points in `docs/features/healthkit.md` (Open items → KNOWN ISSUE). The temporary DEBUG probe
+is scheduled for removal at the Phase 2 cleanup gate (ledger item 4 above).
+
+---
+
 ## 2026-07-27 — TEMPORARY DEBUG wrist-temp diagnostic added (to be removed)
 **Status:** Adopted (temporary)
 
@@ -212,6 +228,11 @@ doc. Do NOT fix these now; do them together at phase close.
    local data. **TODO before phase close:** on a throwaway install (or after a full data
    export), confirm the real sheet's Deny button leaves the app stable with **no
    fabricated data**.
+4. **Remove the temporary DEBUG wrist-temp probe** (added 2026-07-27, commit `ac11c55`;
+   feature doc: [[healthkit]] Open items). The `#if DEBUG` block in `HealthKitManager.swift`
+   (`runWristTempDiagnostic` + `authName` + `directSampleProbe`) and its `.task` trigger in
+   `ReadinessDetailView.swift`. Inert in release but must not remain in the codebase;
+   preserved in git history at `ac11c55` for restore if the wrist-temp investigation resumes.
 
 **Why a single cleanup gate:** items 1 and 3 are one-touch verifications best done once
 the UI is final, and item 2 (screenshots) MUST wait for the HealthKit UI stages so the

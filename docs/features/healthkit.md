@@ -407,6 +407,34 @@ ABOVE the raw signals, never replacing them.
   Health data, so the Phase 5 agent layer can consume readings through it rather
   than requiring a retrofit.
 
+### KNOWN ISSUE — wrist temperature reads empty (DEFERRED)
+
+- **Symptom:** the readiness card/detail shows no wrist-temperature value.
+- **Confirmed via a DEBUG probe (commit `ac11c55`) on a real iPhone + Apple Watch:**
+  - A direct `HKSampleQuery` over 90 days returned **COUNT = 0** for
+    `appleSleepingWristTemperature`, while the IDENTICAL query for `restingHeartRate`
+    (the control) returned **90 real samples**. Same code path → this is **NOT a FitLog
+    query bug**.
+  - `authorizationStatus(for:)` is **uninformative** here: it reports SHARE/write status
+    (we never write), returning `sharingDenied` for ALL types — including the
+    working resting-HR — so it can neither confirm nor deny READ access. **Ignore it.**
+  - Raw nightly wrist-temperature readings ARE present and viewable in the Apple Health
+    app. So the data exists; it simply is not reaching FitLog.
+- **Narrowed conclusion:** a **READ-ACCESS / availability issue for the
+  `appleSleepingWristTemperature` type specifically, external to FitLog's code** — NOT
+  missing data and NOT a query bug.
+- **Future investigation starting points (when revisited):**
+  - Verify `appleSleepingWristTemperature` was in the read set at the **FIRST**
+    `requestAuthorization` call — a type added to the set *after* the initial auth may not
+    be effectively granted even if its Settings toggle now appears ON.
+  - Try a **clean reinstall + fresh authorization** to clear any stale/partial read grant
+    — **only AFTER a JSON data export** (data-safety rule). Can be combined with the
+    already-deferred pristine first-run test below.
+- **Current UX:** the honest neutral empty-state copy ("No data. Needs Apple Watch and
+  this type on in Settings > Health.") **stays as-is.** NOTE: even this wording cannot
+  fully explain THIS case (watch present, data present, toggle on) — it remains the best
+  honest copy until the read-access cause is resolved.
+
 ### Deferred to the Phase 2 end-of-phase cleanup gate (NOT the build stages)
 
 These are scheduled for a **single Phase 2 end-of-phase cleanup gate** — do NOT fix
@@ -419,6 +447,12 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
   first time — has **not** been tested, because doing it wipes local data. **TODO before
   phase close:** on a throwaway install (or after a full data export), confirm the real
   sheet's Deny button leaves the app stable with **no fabricated data**.
+- **Remove the temporary DEBUG wrist-temp probe (commit `ac11c55`).** The `#if DEBUG`
+  block in `HealthKitManager.swift` (`runWristTempDiagnostic` + `authName` +
+  `directSampleProbe` — entry log / authStatus / direct-sample / statistics-count) and
+  its `.task` trigger in `ReadinessDetailView.swift`. It is inert in release but must not
+  remain in the codebase; preserved in git history at `ac11c55` for easy restore if the
+  wrist-temp investigation (above) resumes.
 - Also in the same cleanup gate (tracked in decisions.md): route the logger's live
   input echo through `SetFormatting` (see [[logger]] Open items), and refresh the stale
   committed screenshots after the HealthKit UI stages land.
