@@ -6,6 +6,50 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move
+**Status:** Adopted
+
+**Decision:** Shipped Notifications **Stage 1** — the rest-done local alert. Full LOCKED
+spec in `docs/features/notifications.md` (routing-table row added in CLAUDE.md); summary:
+
+- **Rest-done added:** a one-shot local notification fired at `WorkoutSession.restEndsAt`
+  (id `com.fitlog.rest_done`, DISTINCT from the stale-workout id), default sound, "Rest
+  complete" / "Time for your next set." Uses the already-persisted `restEndsAt` — no schema.
+- **Foreground = Option A (per-notification suppression).** `AppDelegate.willPresent`
+  returns `[]` for the rest-done id (no banner while foregrounded — the in-app rest card
+  carries it) and keeps `[.banner, .sound]` for everything else. So rest-done reaches the
+  user ONLY when backgrounded; the stale-session foreground behavior is unchanged.
+- **Five schedule/cancel rules:** schedule on `startRest`; reschedule on `adjustRest(±)`;
+  cancel on `endRest`; cancel-first in `logSet` (covers "next set logged before rest ends";
+  a new working set then reschedules via `startRest`); cancel on finish/discard (TodayView
+  + FinishWorkoutSheet).
+- **Permission moved from cold launch → workout start (Option B, no primer).** Removed the
+  `requestPermission()` call from `FitLogApp` `.onAppear`; it now fires in
+  `TodayView.startSession` alongside the stale schedule. iOS prompts once; repeat calls are
+  no-ops. No custom primer for these two utility alerts.
+- **Local only, no schema.** `UNUserNotificationCenter` only — no push, no entitlement or
+  Info.plist keys; no `@Model`/field/table; no migration.
+
+**Testing:** notification DELIVERY (timing/sound/foreground suppression) is device-only and
+cannot be gated; factored the pure decision into `NotificationService.restDoneInterval(endsAt:now:)`
+(+3 `NotificationSchedulingTests`). Unit baseline **168 → 171**.
+
+**DEVICE SIGN-OFF REQUIRED — Claude Code cannot self-verify** (the gate can't prove a
+notification fired): permission prompt appears at workout start (first time, not cold
+launch); background after starting rest → rest-done fires with sound; foregrounded on the
+rest card → no banner; adjust rest → fires at the new time; log-next/finish/discard → no
+stray rest-done. Left to the user's device pass.
+
+**Deferred to Stage 2:** the `didReceive` tap handler / active-workout routing (not built).
+
+**Alternatives rejected:** suppressing ALL notifications in foreground (rejected — only
+rest-done is redundant with the card; the stale banner is still useful); a cold-launch or
+custom-primer permission ask (rejected — ask in context at workout start); a repeating or
+calendar trigger (rejected — a single interval trigger at `restEndsAt` matches the rest
+timer exactly).
+
+---
+
 ## 2026-07-27 — Three tracking updates: auto-lock NOT-a-bug, first-run Deny done, primer-flash deferred
 **Status:** Adopted
 

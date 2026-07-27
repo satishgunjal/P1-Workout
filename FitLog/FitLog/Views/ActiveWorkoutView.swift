@@ -772,6 +772,9 @@ struct ActiveWorkoutView: View {
     }
 
     private func logSet() {
+        // Cancel any pending rest-done FIRST — covers "next set logged before rest ends".
+        // The new-set working path below reschedules a fresh one via startRest.
+        NotificationService.cancelRestDoneAlert()
         commitWeightText()
         let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
 
@@ -837,19 +840,25 @@ struct ActiveWorkoutView: View {
     private func startRest(for set: WorkoutSet) {
         guard set.setKind == "working" else { return }
         let seconds = currentExercise?.defaultRestSeconds ?? 120
-        session.restEndsAt = Date().addingTimeInterval(Double(seconds))
+        let endsAt = Date().addingTimeInterval(Double(seconds))
+        session.restEndsAt = endsAt
         try? modelContext.save()
+        NotificationService.scheduleRestDoneAlert(at: endsAt)
     }
 
     private func adjustRest(by delta: Int) {
         guard let end = session.restEndsAt else { return }
-        session.restEndsAt = end.addingTimeInterval(Double(delta))
+        let endsAt = end.addingTimeInterval(Double(delta))
+        session.restEndsAt = endsAt
         try? modelContext.save()
+        // Reschedule for the new end time (cancel + schedule inside scheduleRestDoneAlert).
+        NotificationService.scheduleRestDoneAlert(at: endsAt)
     }
 
     private func endRest() {
         session.restEndsAt = nil
         try? modelContext.save()
+        NotificationService.cancelRestDoneAlert()
     }
 
     // MARK: - Notes

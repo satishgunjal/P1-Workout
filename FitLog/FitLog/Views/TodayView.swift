@@ -495,6 +495,9 @@ struct TodayView: View {
         )
         modelContext.insert(session)
         try? modelContext.save()
+        // Ask for notification permission at WORKOUT START (not cold launch). iOS shows
+        // the system prompt only once; repeat calls are safe no-ops.
+        NotificationService.requestPermission()
         NotificationService.scheduleStaleWorkoutAlert()
         showActiveWorkout = true
     }
@@ -516,12 +519,14 @@ struct TodayView: View {
         session.finishedAt = Date()
         try? modelContext.save()
         NotificationService.cancelStaleWorkoutAlert()
+        NotificationService.cancelRestDoneAlert()
     }
 
     private func discardSession() {
         guard let session = activeSessions.first else { return }
         try? repo.deleteSession(session)
         NotificationService.cancelStaleWorkoutAlert()
+        NotificationService.cancelRestDoneAlert()
     }
 }
 

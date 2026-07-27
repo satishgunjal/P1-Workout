@@ -71,7 +71,8 @@ struct FitLogApp: App {
         WindowGroup {
             ContentView()
                 .onAppear {
-                    NotificationService.requestPermission()
+                    // Notification permission is requested at WORKOUT START (TodayView),
+                    // not at cold launch — see docs/features/notifications.md.
                     runGhostCleanupIfNeeded()
                     runBodyweightBackfillIfNeeded()
                 }
@@ -122,10 +123,17 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         return true
     }
 
-    // Show notifications even when the app is in the foreground
+    // Foreground presentation (this method fires ONLY when the app is foregrounded).
+    // Rest-done (Option A): suppress the banner in the foreground — the in-app rest card
+    // already carries it — so rest-done shows ONLY when backgrounded. Everything else
+    // (incl. the stale-session alert) keeps showing its banner + sound.
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound])
+        if notification.request.identifier == NotificationService.restDoneID {
+            completionHandler([])
+        } else {
+            completionHandler([.banner, .sound])
+        }
     }
 }
