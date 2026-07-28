@@ -108,7 +108,7 @@ final class LoggerScreenshotTests: XCTestCase {
         // Edit sheet with RIR visible (set has RIR 2)
         selectExercise(to: "Bench Press", from: "Dip")
         scrollDown(); app.staticTexts["145 × 5"].tap()
-        XCTAssertTrue(app.buttons["Update Set #1"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Update"].waitForExistence(timeout: 3))
         scrollToTop(); shot("logger-edit-sheet-rir")
         app.buttons["Cancel"].tap()
 
@@ -119,7 +119,7 @@ final class LoggerScreenshotTests: XCTestCase {
         _ = app.staticTexts["Rest"].waitForExistence(timeout: 3)
         app.buttons["Skip"].tap()
         scrollDown(); app.staticTexts["135 × 5"].tap()
-        XCTAssertTrue(app.buttons["Update Set #2"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Update"].waitForExistence(timeout: 3))
         scrollToTop(); shot("logger-edit-sheet-rir-nil")
     }
 

@@ -6,6 +6,36 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-27 — Cleanup: refreshed stale committed screenshots (Phase 2 end)
+**Status:** Adopted
+
+**Decision:** Regenerated the committed screenshot set so it matches the CURRENT shipped UI,
+clearing the recurring ui-reviewer MINOR DRIFT from stale assets. Refreshed the **testable**
+screens:
+- **Analytics (9), History (8), Progress (9)** — the suites' `shot()` names already match the
+  committed filenames 1:1, so these were copied straight from the current gate `.xcresult`
+  attachments (via `xcrun xcresulttool export attachments`) — faithful, no curation.
+- **Logger (8)** — produced by `testRecaptureLogger`; that test was stale (it waited for the
+  old `"Update Set #N"` button), so its two button assertions were repaired to `"Update"` to
+  match the current 3-equal-button edit UI, then run and mapped to the `logger-0N-*` names.
+- **Settings (2)** — replaced the two pre-convention files (`settings_dark.png` /
+  `settings_light.png`) with convention-named `settings-01-overview-dark.png` (default) +
+  `settings-02-overview-light.png`, both showing the current sheet (weigh-in "Log", corrected
+  Bar Weight subtitle, and the new **Apple Health** card).
+
+**Deferred (NOT done — needs a device+human pass):** `home` (the readiness card) and the
+missing `readiness/` shots. Home and Readiness have **no** screenshot capture tests (would be
+new test code — out of this pass's scope), and the readiness **connected** triad/detail need
+real HealthKit data the simulator can't produce. Only empty/Connect/access-off states are
+simulator-reproducible. Tracked in the cleanup-gate ledger (item 2, now "mostly resolved").
+
+**Mechanism note (for future refreshes):** there is no automated pipeline — screenshots are
+XCTest attachments (`shot(...)`); a refresh = run the screenshot suites → `xcresulttool export
+attachments` → map `suggestedHumanReadableName` → the committed `NN-description-STATE` filename.
+Read-only on the app; assets + one stale test-assertion repair only. No schema.
+
+---
+
 ## 2026-07-27 — v2 Phase 2 Notifications Stage 2: tap handler + foreground rest-end cue
 **Status:** Adopted
 
@@ -479,13 +509,14 @@ doc. Do NOT fix these now; do them together at phase close.
    pre-existing). **FIX:** route the echo through `SetFormatting.loadLabel`; verify
    BW/+N/−N still render for barbell and bodyweight lifts; keep the U+2212 minus.
 
-2. **Stale committed screenshots** (cross-cutting). The committed screenshots for
-   `home / logger / history / progress / settings` predate the 2026-07-25 fixes and no
-   longer match the shipped UI (e.g. old heart icon, e1RM-in-strip, `"#"`-prefixed set
-   numbers, "lift" wording, per-side bar-weight copy). ui-reviewer flags this as MINOR
-   DRIFT on every run. **FIX:** refresh the screenshot set at phase end — do it AFTER the
-   HealthKit UI stages (3–5) land, so the new readiness screens are captured in the same
-   pass.
+2. **Stale committed screenshots** (cross-cutting) — ✅ MOSTLY RESOLVED 2026-07-27 (see the
+   2026-07-27 screenshot-refresh entry above). The `logger / history / progress / analytics /
+   settings` sets were regenerated from the current UI (the reviewer's flagged drift —
+   `"#"`-prefixed numbers, "lift" wording, old edit buttons, per-side bar-weight copy — is
+   cleared; settings also renamed to the convention). **Remaining (deferred to a device+human
+   pass):** `home` (readiness card) and the missing `readiness/` shots — Home/Readiness have
+   no capture tests, and the readiness *connected* triad/detail need real HealthKit data a
+   simulator can't produce.
 
 3. **Pristine first-run Deny device test — ✅ RESOLVED 2026-07-27** (see the 2026-07-27
    three-tracking-items entry above). Verified on a fresh Simulator install (iPhone 17):

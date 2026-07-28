@@ -10,7 +10,7 @@ units.
 ## Settings items
 - **Bar weight** (`barWeightKg`, US default 45 lb ≈ 20.41 kg): stored setting whose value appears in the logger's STATIC "enter total incl. bar" reminder — there is NO per-side calculation (see docs/features/logger.md §"UI notes (logger)"). Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.
 - **Units:** internal unit is kg (see Architecture decision #4 in CLAUDE.md); display converts to lbs at the view layer only.
-- **Readiness card** stays in v1 as a **"Connect Apple Health"** prompt placeholder (no data until v2).
+- **Apple Health card** (v2 Phase 2, shipped): a per-access-state entry point (Connect → primer / Connected → Readiness detail / access-off → iOS Settings) inserted between the Profile and Data cards. See docs/features/healthkit.md ("Stage 5"). (Superseded the earlier v1 "Connect Apple Health" placeholder note.)
 
 ## Export / import
 - Local JSON export/import. Export (BackupService) filters to status=="finished" and scopes sets/notes to finished session IDs (see docs/features/history.md for the delete/discard + export-scoping decision).
