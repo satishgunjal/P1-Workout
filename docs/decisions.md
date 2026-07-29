@@ -534,6 +534,14 @@ doc. Do NOT fix these now; do them together at phase close.
 the UI is final, and item 2 (screenshots) MUST wait for the HealthKit UI stages so the
 refresh captures everything at once — batching avoids re-shooting screenshots twice.
 
+**✅ LEDGER CLOSED (2026-07-28, Phase 2 close):** item 1 SetFormatting routing — done
+(2026-07-27); item 3 pristine first-run Deny — done (2026-07-27); item 4 DEBUG wrist-temp
+probe removed — done (2026-07-27); item 2 stale screenshots — the 5 testable screens
+(logger/history/progress/analytics/settings) refreshed (2026-07-27). The only residual —
+the HealthKit CONNECTED-state screenshots (`home` + `readiness`) — is NOT left dangling
+here; it moved to `docs/roadmap.md` → "Phase 2 carried-forward / open items" (item a),
+deferred to a device+human capture pass. Nothing in this ledger remains open.
+
 ---
 
 ## 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI)

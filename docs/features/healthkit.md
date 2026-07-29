@@ -499,9 +499,12 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
   removed cleanly; production fetch/state/copy untouched. The **KNOWN ISSUE finding above
   is retained**; the probe is recoverable from git history at `ac11c55` if the
   investigation resumes.
-- Also in the same cleanup gate (tracked in decisions.md): ~~route the logger's live
-  input echo through `SetFormatting`~~ (✅ done 2026-07-27, see [[logger]]), and refresh
-  the stale committed screenshots after the HealthKit UI stages land (still deferred).
+- Also in the same cleanup gate (tracked in decisions.md, now CLOSED): ~~route the logger's
+  live input echo through `SetFormatting`~~ (✅ 2026-07-27, see [[logger]]); ~~refresh the
+  stale committed screenshots~~ (✅ 2026-07-27 for the 5 testable screens
+  logger/history/progress/analytics/settings). **Residual:** the HealthKit CONNECTED-state
+  shots (`home` readiness card + a `readiness/` folder) need real Health data → deferred to a
+  device+human pass; indexed in [[roadmap]] "Phase 2 carried-forward / open items" (item a).
 
 ## Changelog
 

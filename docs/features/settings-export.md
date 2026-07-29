@@ -5,7 +5,7 @@ remaining app-wide UI notes. Read before touching Settings, backup/import, or
 units.
 
 ## App structure (UI note)
-- 3 tabs (Today/History/Progress) + gear (Settings).
+- 4 tabs (Today/History/Progress/Analytics) + gear (Settings). (Analytics tab added in Phase 1, 2026-07-25.)
 
 ## Settings items
 - **Bar weight** (`barWeightKg`, US default 45 lb ≈ 20.41 kg): stored setting whose value appears in the logger's STATIC "enter total incl. bar" reminder — there is NO per-side calculation (see docs/features/logger.md §"UI notes (logger)"). Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.

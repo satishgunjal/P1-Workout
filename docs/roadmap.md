@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 2 (HealthKit + Notifications).** (Phase 1 Analytics closed 2026-07-25 — see phase sequence below.)
+**CURRENT PHASE: v2 Phase 2b (Routines/Templates + Voice notes).** (Phase 2 HealthKit + Notifications closed 2026-07-28 — see phase sequence below; Phase 2 carried-forward items are indexed in their own section further down.)
 
 ## Scope
 
@@ -28,27 +28,53 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 ## v2 Phase sequence & session names (use these session names)
 - "FitLog v2 — Phase 0 (Foundations)": ✅ DONE (hardening applied 2026-07-18; the verify-fitlog `--full` end-to-end dry run PASSED on 2026-07-23 — HEALTHY-WITH-WARNINGS, 119/119 unit tests, UI smoke on 2 clones, gate certified on the re-run at commit `7010baa`; the ui-reviewer/verify-fitlog agent-pointer reconcile also landed). `verify-fitlog` and `ui-reviewer` read-only subagents + loop-harness doc live in `.claude/agents/` (see its README). Loop harness = local `/loop` driving verify-fitlog (cloud cron can't run `xcodebuild`). Both agents treat the v1 Locked Decisions as invariants and never edit code.
 - "FitLog v2 — Phase 1 (Analytics)": ✅ DONE (2026-07-25). All five metrics shipped on the Analytics tab: bodyweight-over-time, rest time, duration & density, RIR trend, and note↔performance (simple pairing; the LLM version is a Phase 5 priority item below). Every metric read-only over existing data (no schema change) with LOCKED decisions in `docs/features/analytics.md` (#1–#28), 145 unit tests green. Gate certified fully green — verify-fitlog HEALTHY 145/145 + ui-reviewer CONSISTENT (PASS). This phase also made the gate REAL: the `/gate` command now spawns BOTH `verify-fitlog` and `ui-reviewer` as subagents BY NAME (previously verify-fitlog was run inline and ui-reviewer had never fired); see `.claude/commands/gate.md` and `.claude/agents/README.md`.
-- "FitLog v2 — Phase 2 (HealthKit + Notifications)": populate readiness, rest-done + stale alerts.
-  - **HealthKit Stage 1 shipped (2026-07-26):** capability + `com.apple.developer.healthkit`
-    entitlement + `NSHealthShareUsageDescription` (read only, no update key); `HealthKitManager`
-    (full read-set + authorization only — no reads/baseline yet); `HealthPrimerView` (primer →
-    system Health sheet); Today card Connect rewired to the primer (old "Coming Soon" alert
-    removed). Readiness = raw signals, NO score (Option A); read-only, nothing stored, no schema.
-    LOCKED spec in `docs/features/healthkit.md`. Device/simulator sign-off (permission sheet fires,
-    Allow/Deny/Cancel handled) is a MANUAL step the gate cannot prove.
-  - **Stage 2 (next):** reads/queries + 60d/median/14d baseline; front-triad card + Readiness
-    detail screen with the four missing-data states; Settings entry.
+- "FitLog v2 — Phase 2 (HealthKit + Notifications)": ✅ DONE (2026-07-28). **HealthKit
+  readiness** (Stages 1–5: plumbing/entitlement/auth/primer → reads + 60d/median/14d baseline
+  → front-triad Today card → Readiness detail screen → Settings "Apple Health" entry;
+  raw-signals/no-score Option A, read-only, nothing stored, no schema). **Notifications**
+  (rest-done alert with foreground Option A suppression, permission moved to workout-start,
+  `didReceive` tap routing to the active workout, and a foreground haptic + rest-card pulse at
+  the countdown zero-crossing). Also fixed a black-screen-after-discard navigation bug and
+  refreshed the committed screenshots. LOCKED decisions in `docs/features/healthkit.md` (#1–9)
+  and `docs/features/notifications.md` (#1–8). Final baselines: **176 unit tests, 18 UI smoke**;
+  gate **verify-fitlog HEALTHY + ui-reviewer CONSISTENT (PASS)**. Carried-forward/open items are
+  indexed in the "Phase 2 carried-forward / open items" section below.
   - **Future — readiness score (composite):** blend sleep + HRV + resting-HR into ONE headline
     shown ABOVE the raw signals (never replacing them); publish the formula in-app (viewable under
     Show more). Layered principle: signals stay permanent, the score is a layer above.
   - **Future — LLM readiness verdict:** an agent that reads all pulled Health signals and gives a
-    plain-language pre-training verdict (a Phase 5 agent-layer item); a placeholder card ships in
-    Phase 2 where the verdict will land.
+    plain-language pre-training verdict (a Phase 5 agent-layer item); a placeholder card already
+    ships (Stage 4 detail screen) where the verdict will land.
 - "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)".
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
 - "FitLog v2 — Phase 4 (Schema expansions)": explicit load-type, custom exercises. One at a time, full migration care.
 - "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
+
+## Phase 2 carried-forward / open items
+
+Consolidated INDEX (not the detail — each item's home doc is authoritative) of everything
+Phase 2 left open. These must survive into Phase 2b.
+
+- **a. HealthKit readiness CONNECTED-state screenshots** — `screenshots/home/` (readiness
+  triad card) + a missing `screenshots/readiness/` (triad & detail with real values). Deferred
+  to a **device+human capture pass**: the simulator cannot produce real HealthKit values, and
+  Home/Readiness have no capture tests. Home: [[decisions]] 2026-07-27 screenshot-refresh entry
+  + cleanup-gate ledger item 2 ("mostly resolved"). The 5 testable screens were refreshed.
+- **b. Swift-6 isolation forward-warnings (TEST target only)** — `ReadinessLogicTests`,
+  `BodyweightMigrationTests`, `WorkoutRepositoryTests` ("main actor-isolated conformance …
+  cannot be used in nonisolated context"). The APP target is warning-free. Cosmetic /
+  forward-compat (an error only under the Swift 6 language mode); clean up in a future pass.
+- **c. Wrist-temperature read-access issue** — boxed known issue in
+  [[healthkit]] Open items ("KNOWN ISSUE"). Real nightly wrist-temp data exists in Apple Health
+  but a direct query returns count=0 to the app (resting-HR control returns 90 on the identical
+  path → external read-access/availability, not a FitLog bug). Investigation starting points
+  recorded; the DEBUG probe is recoverable from git history at `ac11c55`.
+- **d. Primer-flash-on-Deny** — cosmetic UI-polish item ([[healthkit]] Open items → UI polish):
+  the primer briefly re-appears for a split second during the Deny transition before landing on
+  Today. Correct final state; deferred to a later polish pass.
+- **e. Workflow-hardening candidate — data-safety rule → deterministic hook** — see the
+  "Workflow hardening" section below (kept listed here for a single index).
 
 ## Workflow hardening (candidate — Phase 2 close or a between-phase pass)
 
