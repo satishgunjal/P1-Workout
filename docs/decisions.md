@@ -6,6 +6,44 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-30 — New command: /stage captures the build-prompt ritual
+**Status:** Adopted
+
+**Decision:** Added `.claude/commands/stage.md` → **`/stage`**, a command referenced
+inline in a build prompt as **"Follow /stage."** It expands to the fixed build-prompt
+RITUAL that was being retyped on every prompt: (1) READ-FIRST the routing-table doc(s)
+for the area touched (+ the feature-doc lifecycle for a new capability); (2) the GENERIC
+data-safety defaults, **quoted verbatim** from CLAUDE.md "Data safety (STANDING RULE)";
+(3) run `/gate` at the end; (4) UPDATE-AFTER (relevant `docs/features/*` + a decisions.md
+entry, adopted OR reverted); (5) commit + push with the hash; (6) emit the HANDBACK block
+as the last action.
+
+**The explicit split (the guardrail intent):** `/stage` carries ONLY the ritual boilerplate.
+Two things STAY inline in every prompt and the command file says so in a CRITICAL fence so
+no one folds them in — **SCOPE FENCES** ("only this stage; do NOT build X") and
+**PROMPT-SPECIFIC SAFETY CONSTRAINTS** (e.g. "this touches schema → migration simulation +
+JSON backup export BEFORE device"). The command carries the generic data-safety defaults;
+anything specific to the change at hand is written fresh every time. stage.md self-documents
+this split at the top ("ritual = in here; scope fences + change-specific safety = inline").
+
+**Why:** every build prompt was repeating the same read-first / data-safety / gate /
+update-after / commit / HANDBACK boilerplate by hand — easy to drift or drop a step. One
+command makes the ritual a single constant the prompt author references, while the split
+keeps the per-change guardrails (scope, change-specific safety) deliberately un-templated so
+they can't be forgotten OR blurred into generic defaults.
+
+**No app behavior changed.** Command definition only — no Swift code, test, schema, feature
+file, or `/gate` touched. CLAUDE.md was NOT modified: it has no existing "available commands"
+pointer spot, and the prompt said not to restructure it for one.
+
+**Alternatives rejected:** folding scope fences / change-specific safety into `/stage`
+(rejected — those must be written fresh per change; templating them invites stale scope and
+missed migration/backup steps, the exact landmine the data-safety rule guards); paraphrasing
+the data-safety rules in the command (rejected — quoted verbatim so the command can't drift
+from CLAUDE.md's authoritative wording).
+
+---
+
 ## 2026-07-30 — New convention: device sign-off checklist + phase-close gate rule
 **Status:** Adopted
 
