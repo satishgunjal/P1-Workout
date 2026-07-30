@@ -8,11 +8,11 @@ import SwiftData
 /// COPY, never move: `bodyweightKg` STAYS on `WorkoutSession` (lift math still
 /// reads it — see docs/metrics.md). This backfill only mirrors it forward.
 ///
-/// This is the pure worker. The real launch site will wrap it in a UserDefaults
-/// once-only flag, mirroring `runGhostCleanupIfNeeded()` in `FitLogApp.swift`.
-/// That wiring is deliberately NOT added yet — running it here would apply the
-/// migration to the real store before sign-off. It is exercised only by
-/// `BodyweightMigrationTests` against a throwaway copy of the store.
+/// This is the pure worker. It is wired into launch by
+/// `FitLogApp.runBodyweightBackfillIfNeeded()` (FitLogApp.swift), guarded by the
+/// `didBackfillBodyweightV5` UserDefaults flag so it runs exactly once — mirroring
+/// `runGhostCleanupIfNeeded()`. It is also exercised by `BodyweightMigrationTests`
+/// against a throwaway copy of the store.
 enum BodyweightBackfill {
 
     /// Inserts one `BodyweightEntry` per session with a non-nil `bodyweightKg`

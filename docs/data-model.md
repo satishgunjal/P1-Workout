@@ -41,7 +41,7 @@ createdAt: Date
 
 ## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
 
-- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v4 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey). All future schema changes follow the same pattern — stamp, migrate, test against real data.
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v5 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. All future schema changes follow the same pattern — stamp, migrate, test against real data.
 
 ## Bundled catalog
 

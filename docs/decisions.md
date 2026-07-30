@@ -6,6 +6,56 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-30 — Schema-version markers corrected to the live v5 (docs + 2 comments); first schema-guard-clear rehearsal
+**Status:** Adopted
+
+**Decision:** Made the schema-version markers tell the truth about the CURRENT schema, which is
+**v5** and has been since Phase 1 (2026-07-25, `BodyweightEntry` standalone weigh-in log). **NOT a
+schema change** — no migration, no version bump, no `@Model` field added; the schema already IS v5.
+Only stale docs/comments that still claimed v4 were corrected:
+- `docs/data-model.md` — "Currently at v4 (…)" → **v5**, with the v5 line added (BodyweightEntry;
+  lightweight migration + guarded one-time `BodyweightBackfill.run` / `didBackfillBodyweightV5`;
+  `bodyweightKg` stays on `WorkoutSession`).
+- `CLAUDE.md` (Extensibility principles) — the SAME stale "Currently at v4" stamp corrected to v5.
+  It's the AUTHORITATIVE home of that stamp (data-model.md is a copy of it), so leaving it stale
+  would have contradicted the correction and defeated the truth-telling. (Beyond the prompt's
+  literal file list — done deliberately; see the round's handback.)
+- `Models/BodyweightEntry.swift` — the FALSE comment ("intentionally NOT yet added to `fitLogModels`
+  / schema stays v4") corrected: it IS in `fitLogModels`; v5 is live.
+- `Utilities/BodyweightBackfill.swift` — the FALSE comment ("launch-site wiring deliberately NOT
+  added yet") corrected: it IS wired by `FitLogApp.runBodyweightBackfillIfNeeded()` (FitLogApp.swift,
+  guarded by `didBackfillBodyweightV5`).
+
+**First live schema-guard-clear rehearsal — WORKED end to end.** Editing `Models/BodyweightEntry.swift`
+trips the schema-guard `PreToolUse` hook (it matches on PATH, not content). This was the intended
+first proving run of the clearance machinery before the voice-notes v6 migration relies on it: the
+operator ran `.claude/hooks/schema-guard-clear.sh` → the migration-sim test (`BodyweightMigrationTests`)
+PASSED → the operator exported a real JSON backup from the app and confirmed → the 24h token was
+written → the `BodyweightEntry.swift` comment edit was then ALLOWED. (The no-token BLOCK was already
+proven in the hook's build-round smoke test.) The machinery is validated for the real v6 use.
+
+**BackupService `schemaVersion: "3.0"` — investigated, deferred (untouched this round).** It is
+**pure write-only metadata**: `importData` never reads `payload.schemaVersion` (only structural
+adaptivity — optional `notes`, per-note `variationKey` nil-skip — drives import). Changing the literal
+is behaviorally inert for import/export today. Given there's no numeric `VersionedSchema`, the value is
+ambiguous: it plausibly tracks the **backup PAYLOAD format** (still 3.0 — adding `BodyweightEntry` to
+the store did NOT change the exported payload, which omits bodyweight entries), a different axis from
+the store schema (v5). Options: bump to "5.0" (rots again), version the backup FORMAT explicitly, or a
+single-source-of-truth constant. **Decision deferred to the voice-notes v6 schema work** — not simply
+"wrong, set to 5.0."
+
+**Schema-guard ROUGH EDGE observed (noted, NOT built).** Because the hook matches on PATH not content,
+comment/whitespace/rename edits to `Models/*.swift` trip the full clear ritual (migration sim + backup
+attestation) even when nothing about the schema changes — as happened this round. Candidate future
+refinement: a LOUD `SCHEMA_GUARD_OVERRIDE` escape mirroring `gate-commit-guard`'s `GATE_OVERRIDE`, for
+operator-known non-schema edits. Noted only; deliberately not built here.
+
+**Scope:** docs + comment truth-telling only. No migration, no schema change, no app behavior change,
+no hook code changed. Also recorded a roadmap open-item (SessionDetailView.header session-title source,
+HistoryView.swift:353 — surfaced by ui-reviewer at `89b9e4d`).
+
+---
+
 ## 2026-07-30 — Screenshot-regen script + dark-mode capture fix for Logger/History/Progress
 **Status:** Adopted
 

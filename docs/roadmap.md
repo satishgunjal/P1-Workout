@@ -114,6 +114,17 @@ Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
 
 Investigate after Phase 2. Do NOT bundle into Phase 2 cleanup or notifications.
 
+- **OPEN DECISION (not a bug) — session-title source on the History DETAIL header.**
+  `SessionDetailView.header` (`FitLog/FitLog/Views/HistoryView.swift:353`) builds its
+  exercise-name line as the FULL uncapped `exerciseNames.joined(separator: ", ")`, rather
+  than routing through `SessionFormatting.exerciseTitle` (the 2-name-cap `· +N more` used by
+  the compact list rows / Today card). Decide: route the detail header through
+  `SessionFormatting.exerciseTitle` for cross-screen uniformity, OR keep the fuller uncapped
+  list intentionally because the detail screen is a more-detailed context. The LOCKED
+  session-title rule (docs/features/history.md, docs/decisions.md 2026-07-25) does not
+  explicitly scope rows-only vs detail-header, so this is ambiguous, not a violation.
+  Surfaced by ui-reviewer at commit `89b9e4d`.
+
 - **✅ RESOLVED (2026-07-27) — Black screen after discarding a workout.** Discarding a
   workout (empty OR with sets) left a black, control-less `fullScreenCover` (force-kill
   required). Root cause: `ActiveWorkoutView`'s dismissal was gated on reading

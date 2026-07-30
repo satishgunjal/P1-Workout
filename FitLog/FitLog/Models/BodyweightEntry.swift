@@ -4,10 +4,10 @@ import SwiftData
 /// Standalone weigh-in log entry (schema v5). Independent of workouts:
 /// a bodyweight measurement stored in kg, like every other weight in the app.
 ///
-/// v5 schema addition. This type is intentionally NOT yet added to
-/// `fitLogModels` — the live app schema stays v4 until the weigh-in feature is
-/// signed off, so the real device store is untouched. The v4→v5 migration is
-/// proven in isolation (see `BodyweightBackfill` + `BodyweightMigrationTests`).
+/// v5 schema addition, LIVE since Phase 1 (2026-07-25): this type IS in
+/// `fitLogModels`, so the app schema is v5. The v4→v5 migration is a lightweight
+/// SwiftData migration (adding the model) plus a guarded one-time backfill
+/// (`BodyweightBackfill` + `BodyweightMigrationTests`).
 ///
 /// v2 (do not build now): source (manual / HealthKit), unit-of-entry.
 @Model
