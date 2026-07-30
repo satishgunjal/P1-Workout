@@ -1,0 +1,131 @@
+# Device sign-off checklist
+
+Per-phase list of every item that the `/gate` verification **structurally CANNOT prove** —
+permission sheets, haptics, notification delivery, tap routing, real HealthKit values, and
+visual navigation results. The gate proves build + unit + UI-smoke; it cannot feel a haptic,
+tap a notification, drive a system permission sheet, or read a real Apple Watch. Each item
+below must be **physically ticked on a real device** before its phase can close.
+
+**Phase-close rule (LOCKED — see CLAUDE.md Conventions):** a phase is NOT marked DONE at
+phase-close until its section here is **fully ticked**.
+
+**Item format:**
+
+```
+- [ ] <what to verify> — <why the gate can't prove it>
+  signed off: <date> / <device>        ← fill in ONLY when ticked
+```
+
+`- [ ]` = not yet verified · `- [x]` = verified (with the date/device on the sign-off line).
+Source of each item is the matching `docs/decisions.md` DEVICE SIGN-OFF block or the
+`docs/roadmap.md` carried-forward section — items are pulled from the record, never invented.
+
+---
+
+## Phase 2 (HealthKit + Notifications)
+
+> Seeded from the authoritative record: every `DEVICE SIGN-OFF` block in `docs/decisions.md`
+> for Phase 2, plus the still-open device-only items in `docs/roadmap.md` →
+> "Phase 2 carried-forward / open items". Phase 2 was marked DONE (2026-07-28) on a green
+> gate; almost all of these were left to a device pass and the record does NOT show them
+> ticked, so they remain unticked here — this checklist is exactly where that gap now lives.
+
+### Notifications — Stage 1 (rest-done alert + foreground suppression + permission move)
+
+- [ ] Permission prompt appears at workout start (first time, not cold launch) — gate can't trigger or observe the iOS notification-permission sheet.
+  signed off: _______ / _______
+- [ ] Background after starting rest → rest-done notification fires with sound — gate can't prove a notification fired.
+  signed off: _______ / _______
+- [ ] Foregrounded on the rest card → no banner (Option A suppression) — gate can't observe foreground presentation behavior.
+  signed off: _______ / _______
+- [ ] Adjust rest → rest-done fires at the new time — notification timing/delivery is device-only.
+  signed off: _______ / _______
+- [ ] Log-next / finish / discard → no stray rest-done notification — cancel behavior is delivery-side, device-only.
+  signed off: _______ / _______
+
+### Notifications — Stage 2 (tap routing + foreground rest-end cue)
+
+- [ ] Tap a backgrounded rest-done notification → opens the active workout (Today fallback if ended) — gate can't tap a notification or prove routing.
+  signed off: _______ / _______
+- [ ] Tap a stale-session notification → opens the active workout — same; tap routing is device-only.
+  signed off: _______ / _______
+- [ ] Foreground at rest-countdown zero → ONE haptic + one card pulse (no repeat, no banner) — gate can't feel a haptic or observe the pulse.
+  signed off: _______ / _______
+- [ ] Adjust rest mid-countdown → cue fires once at the NEW zero — single-fire timing is device-only.
+  signed off: _______ / _______
+
+### Bug fix — black screen after discarding a workout
+
+- [ ] Empty-discard → clean return to Today, no black screen, no force-kill — the defect was a visual/presentation strand the gate can't see.
+  signed off: _______ / _______
+- [ ] With-sets discard → clean return to Today, no black screen, no force-kill — same visual result.
+  signed off: _______ / _______
+- [ ] Finish → still returns to Today — visual navigation result.
+  signed off: _______ / _______
+
+### HealthKit — Stage 1 (plumbing + entitlement + auth + primer)
+
+- [ ] Primer opens on Connect (not the old "Coming Soon" alert); Continue triggers the iOS Health sheet — a green gate can't confirm a permission sheet fired.
+  signed off: _______ / _______
+- [x] Deny on the system Health sheet → returns to Today cleanly, no crash, honest denied/guidance state, no fabricated data — gate can't drive the system Health sheet.
+  signed off: 2026-07-27 / Simulator iPhone 17 (fresh install)
+- [ ] Allow on the system Health sheet → returns to Today with no crash and no fake data — gate can't drive the system Health sheet.
+  signed off: _______ / _______
+- [ ] Cancel / Not Now → backs out of the primer cleanly — flow result the gate can't observe.
+  signed off: _______ / _______
+
+_(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; verified on device via Stage 3 below.)_
+
+### HealthKit — Stage 3 (readiness triad card on Today)
+
+- [ ] Granted → real sleep / HRV / resting-HR with correct units and a sensible "vs usual" at ≥14 days (bare values under 14) — needs real Health/Watch data the simulator can't produce.
+  signed off: _______ / _______
+- [ ] A signal with no reading last night → muted "no reading" state, not a 0 — needs a real missing-reading case.
+  signed off: _______ / _______
+- [ ] Access off → Settings-guidance line, no silent bounce, no crash, no fake numbers — real read-authorization state is device-only.
+  signed off: _______ / _______
+
+### HealthKit — Stage 4 (readiness detail screen)
+
+- [ ] Granted tap → detail screen (not primer); primer only on first connect — real granted state is device-only.
+  signed off: _______ / _______
+- [ ] Sleep shows "7h 50m" (value + usual) on card + detail — needs real overnight sleep data.
+  signed off: _______ / _______
+- [ ] Show-more per-signal direction/tint correct, with load + steps NEUTRAL — needs real multi-signal data.
+  signed off: _______ / _______
+- [ ] Wrist temp reads as a sensible absolute, no invented comparison — needs real wrist-temp data.
+  signed off: _______ / _______
+
+### HealthKit — Stage 5 (Settings "Apple Health" entry)
+
+- [ ] Granted → Settings card shows Connected + navigates to detail — real granted state is device-only.
+  signed off: _______ / _______
+- [ ] Access-off → guidance line + iOS Settings deep-link + the Health-path directions — real access-off state is device-only.
+  signed off: _______ / _______
+- [ ] Connect path opens the SAME primer as Today — visual/navigation result.
+  signed off: _______ / _______
+
+### HealthKit — honest empty-state copy + overnight window (wrist-temp)
+
+- [ ] Wrist temp shows a value, or if still empty the LOGGED query error is captured — real Health reads are device-only.
+  signed off: _______ / _______
+- [ ] Honest empty-state copy renders correctly on a real empty case — needs a real empty read.
+  signed off: _______ / _______
+- [ ] Sleep + wrist temp both resolve "last night" for an overnight sample — needs real overnight samples.
+  signed off: _______ / _______
+
+### Carried-forward / open (device+human pass — from `docs/roadmap.md`)
+
+- [ ] HealthKit CONNECTED-state screenshots — `screenshots/home/` readiness triad + the missing `screenshots/readiness/` (triad & detail with real values) — the simulator can't produce real HealthKit values, and Home/Readiness have no capture tests.
+  signed off: _______ / _______
+- [ ] Wrist-temperature read-access issue — real nightly wrist-temp data exists in Apple Health but a direct query returns count=0 to the app (resting-HR control returns 90 on the identical path) — external read-access/availability, device-only to investigate.
+  signed off: _______ / _______
+- [ ] Primer-flash-on-Deny (cosmetic) — the primer briefly re-appears for a split second during the Deny transition before landing on Today — a visual transition-timing artifact the gate can't see.
+  signed off: _______ / _______
+
+---
+
+## Phase 2b (Routines/Templates + Voice notes)
+
+_Empty for now — items get added as each stage lands, pulled from that stage's
+`docs/decisions.md` DEVICE SIGN-OFF block._

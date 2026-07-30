@@ -61,6 +61,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 - **Terminology:** User-facing count word = "exercise"/"exercises" (never "lift"). ("lift" as an internal variable/type name — `LiftOverviewRow`, `lift.name` — is fine; the rule is about displayed text only.)
 - File locations: CLAUDE.md lives at repo ROOT (lean index + rules). `docs/` is AUTHORITATIVE; only `docs/archive/` is historical/reference — never authoritative.
 - **Screenshots (STANDING RULE):** UI-producing work saves screenshots to `screenshots/<feature>/` named `<feature>-NN-description-STATE.png` — lowercase `<feature>` prefix on every file in the folder; two-digit `NN` order (a variant of a shot uses a letter suffix, e.g. `04b`); hyphenated-lowercase `description`; optional `-dark`/`-light` STATE suffix when theme matters, **defaulting to `-dark`** (the app is dark-mode-first).
+- **Device sign-off before phase-close (STANDING RULE):** the `/gate` cannot prove device-only behavior (permission sheets, haptics, notification delivery, tap routing, real HealthKit values, visual navigation results). Each such item is recorded in `docs/device-signoff.md` under its phase. **A phase is NOT marked DONE at phase-close until its `docs/device-signoff.md` section is fully ticked** on a real device. A green gate is necessary but not sufficient.
 
 ## Data safety (STANDING RULE)
 - No schema-change build to device until: (1) migration simulated safe against real data, (2) JSON backup exported first.
@@ -79,6 +80,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | HealthKit, readiness, HealthKitManager, Health primer, readiness card/detail | docs/features/healthkit.md |
 | Notifications, NotificationService, rest-done/stale alerts, willPresent, rest-timer scheduling seams | docs/features/notifications.md |
 | Any architectural proposal | docs/decisions.md (check Rejected/Reverted first) |
+| Device sign-off, phase-close verification, gate-can't-prove items | docs/device-signoff.md |
 
 Before modifying any listed area, READ its docs file. If a task spans areas, read all matching files.
 

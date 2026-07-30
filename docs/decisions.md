@@ -6,6 +6,44 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-30 — New convention: device sign-off checklist + phase-close gate rule
+**Status:** Adopted
+
+**Decision:** Added `docs/device-signoff.md` — a per-phase checklist of every item the
+`/gate` **structurally cannot prove** (permission sheets, haptics, notification delivery,
+tap routing, real HealthKit values, visual navigation results) — and a new **STANDING RULE**
+in CLAUDE.md Conventions: **a phase is NOT marked DONE at phase-close until its
+`docs/device-signoff.md` section is fully ticked on a real device.** A green gate is
+necessary but not sufficient. Also added a routing-table row (device sign-off / phase-close
+verification → `docs/device-signoff.md`).
+
+- **Phase 2 section seeded from the record, not invented.** Every `DEVICE SIGN-OFF` block in
+  this file for Phase 2 (Notifications Stage 1 + Stage 2, the discard black-screen fix,
+  HealthKit Stages 1/3/4/5 + the empty-state/overnight-window fix) plus the still-open
+  device-only items from `docs/roadmap.md` → "Phase 2 carried-forward" (HealthKit
+  connected-state screenshots, wrist-temp read-access, primer-flash-on-Deny). Each checkbox
+  set to its REAL state: only the pristine first-run **Deny** test is ticked (verified
+  2026-07-27 on a fresh Simulator iPhone 17 per the 2026-07-27 tracking entry); everything
+  else is unticked because the record shows it was "left to the user's device pass" and never
+  reported back. Ambiguous items were left unticked, never guessed green.
+- **Phase 2b section** added empty — items land as each stage does.
+
+**Why:** Phase 2 closed on a green gate, but nearly all its device-only behavior was deferred
+to a device pass that the record never confirms. That gap was invisible — scattered across
+DEVICE-SIGN-OFF prose in decision entries with nothing tracking whether it ever happened. A
+single per-phase checklist + a hard phase-close rule makes "the gate can't see this, so a
+human must" a durable, findable gate instead of advisory prose re-read entry by entry.
+
+**Docs-only:** no code, test, schema, or feature-file change. CLAUDE.md (Conventions +
+routing table), `docs/device-signoff.md` (new), this entry.
+
+**Alternatives rejected:** leaving device sign-off as prose inside each decision entry
+(rejected — not trackable, no phase-close teeth, the Phase 2 gap proved it gets lost); a
+per-feature-doc checklist (rejected — device sign-off is cross-cutting and phase-scoped, so
+one phase-indexed file is the right home).
+
+---
+
 ## 2026-07-27 — Cleanup: refreshed stale committed screenshots (Phase 2 end)
 **Status:** Adopted
 
