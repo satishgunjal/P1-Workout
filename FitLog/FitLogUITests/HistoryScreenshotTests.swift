@@ -12,7 +12,7 @@ final class HistoryScreenshotTests: XCTestCase {
 
     @MainActor
     func testHistoryStates() throws {
-        app.launchArguments = ["-uitestSeedHistory"]
+        app.launchArguments = ["-uitestSeedHistory", "-uitestDark"]
         app.launch()
 
         // Enter History

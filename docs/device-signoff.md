@@ -147,5 +147,10 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] `GATE_OVERRIDE=1 git commit …` → ALLOWED, with the loud "gate check overridden by GATE_OVERRIDE" stderr echo — the override path is only observable in a live session.
   signed off: _______ / _______
 
+### Tooling — screenshots the regen script CANNOT produce (device+human pass)
+
+- [ ] `screenshots/home/*.png` (active / empty / stale / with-data) — regenerate by hand on a device: there is NO Home capture test, and the readiness card's CONNECTED triad needs real HealthKit values a simulator can't produce; the committed shots are also pre-Analytics-tab (3-tab). `scripts/regen-screenshots.sh` explicitly skips `home/`. (Same as roadmap "Phase 2 carried-forward" item a.)
+  signed off: _______ / _______
+
 _(Routines/Templates + Voice-notes feature items get added as each stage lands,
 pulled from that stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_

@@ -86,6 +86,13 @@ xcrun xcresulttool export attachments \
   --path "$TMPDIR/fitlog-ui.xcresult" --output-path "$TMPDIR/fitlog-shots"
 ```
 
+**Regenerating committed screenshots (the easy way):** `scripts/regen-screenshots.sh`
+runs the screenshot suites, exports the attachments, and copies each fresh capture
+onto its committed `screenshots/<feature>/…png` (per-suite map; overwrites existing
+files only, never creates new). Simulator via `REGEN_DEST`. It skips `home/` — those
+need a device+human pass (no capture test; readiness needs real HealthKit). See
+`docs/decisions.md` 2026-07-30.
+
 UI-test seed launch args (DEBUG-only, see `Utilities/UITestSeed.swift`):
 `-uitestSeedBench`, `-uitestSeedProgress`, `-uitestSeedHistory`,
 `-uitestSeedActiveHome`, `-uitestSeedStaleHome`, `-uitestClean`.

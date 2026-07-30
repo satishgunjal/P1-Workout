@@ -12,7 +12,7 @@ final class ProgressScreenshotTests: XCTestCase {
 
     @MainActor
     func testProgressStates() throws {
-        app.launchArguments = ["-uitestSeedProgress"]
+        app.launchArguments = ["-uitestSeedProgress", "-uitestDark"]
         app.launch()
 
         app.tabBars.buttons["Progress"].tap()

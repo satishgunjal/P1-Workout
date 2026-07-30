@@ -84,7 +84,7 @@ final class LoggerScreenshotTests: XCTestCase {
     /// Also captures per-exercise empty state (0 lbs vol) across all six exercises.
     @MainActor
     func testRecaptureLogger() throws {
-        app.launchArguments = ["-uitestClean"]   // guarantee no orphaned active session
+        app.launchArguments = ["-uitestClean", "-uitestDark"]   // no orphaned session; dark for committed shots
         app.launch()
 
         startOrResume()

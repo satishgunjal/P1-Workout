@@ -6,6 +6,16 @@ import SwiftData
 /// Triggered by launch argument `-uitestSeedBench`. Never compiled into release.
 enum UITestSeed {
     static func seedIfRequested(into container: ModelContainer) {
+        // Test-only dark-appearance override. Arg-gated: inert unless `-uitestDark`
+        // is passed, so a normal DEBUG launch is untouched. Writes the SAME
+        // `appearance` UserDefaults key ContentView reads via @AppStorage, so the
+        // app renders dark. Kept OUT of the shared seeds (`-uitestSeedHistory`/
+        // `-uitestSeedProgress`) on purpose — those are reused by Settings' light
+        // shots, which must stay light. Set before the `-uitestClean` early-return
+        // so Logger's `testRecaptureLogger` (clean + dark) also gets it.
+        if ProcessInfo.processInfo.arguments.contains("-uitestDark") {
+            UserDefaults.standard.set("dark", forKey: UserDefaultsKeys.appearance)
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitestClean") {
             let context = ModelContext(container)
             for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }

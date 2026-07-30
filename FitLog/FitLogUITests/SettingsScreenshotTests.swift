@@ -27,6 +27,8 @@ final class SettingsScreenshotTests: XCTestCase {
 
         // Full settings sheet
         shot("settings-01-light")
+        // Committed light overview of the Settings sheet (regen script maps this 1:1).
+        shot("settings-02-overview-light")
 
         // Scroll if anything is below the fold
         app.scrollViews.firstMatch.swipeUp()
@@ -48,6 +50,8 @@ final class SettingsScreenshotTests: XCTestCase {
         tapSegment(label: "Dark")
         sleep(1)
         shot("settings-02-dark-selected")
+        // Committed dark overview of the Settings sheet (regen script maps this 1:1).
+        shot("settings-01-overview-dark")
         closeSettings()
 
         // Home should now render dark
