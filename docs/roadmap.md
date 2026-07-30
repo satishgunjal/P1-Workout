@@ -80,6 +80,14 @@ Phase 2 left open. These must survive into Phase 2b.
 
 Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
 
+- **✅ SHIPPED (2026-07-30) — Hook A: schema-guard EDIT interlock.** A `PreToolUse`
+  hook (`.claude/hooks/schema-guard.sh`) blocks edits to the core schema set
+  (`Data/FitLogSchema.swift`, `Models/*.swift`) unless `schema-guard-clear.sh` ran in the
+  last 24h (migration-sim test + operator-confirmed JSON backup). Downgraded from the
+  original "proof-of-work" framing to an honest **anti-forgetting** interlock — true
+  proof-of-backup is structurally impossible (export is UI-only; the Xcode device build is
+  outside Claude Code). See docs/decisions.md 2026-07-30. **Hook B (gate-passed commit
+  guard) NOT built.**
 - **Data-safety rule → deterministic HOOK.**
   - **What:** a Claude Code hook (`PreToolUse` or `Stop`) that **BLOCKS** edits/writes to
     SwiftData schema / `@Model` / migration files **unless a JSON data-export backup AND

@@ -66,6 +66,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 ## Data safety (STANDING RULE)
 - No schema-change build to device until: (1) migration simulated safe against real data, (2) JSON backup exported first.
 - Store-load failure PRESERVES files (renames the SQLite store to `.corrupt-<timestamp>`), NEVER deletes; one-time recovery alert shown. **WHY (LOCKED): a user's workout history is irreplaceable and offline-only.** A transient load failure must never destroy data — rename preserves it for recovery. Do NOT "clean up" or delete a corrupt store to recover app launch.
+- **Schema-guard interlock (tooling).** A `PreToolUse` hook (`.claude/hooks/schema-guard.sh`) BLOCKS edits to the core schema set (`Data/FitLogSchema.swift`, `Models/*.swift`) unless `./.claude/hooks/schema-guard-clear.sh` ran in the last 24h (migration-sim test + operator-confirmed JSON backup). It is an ANTI-FORGETTING interlock, **not** proof-of-work. **`Repository/BackupService.swift` and `Utilities/BodyweightBackfill.swift` are schema-COUPLED** — when a schema change touches them, the SAME backup+sim ritual applies even though the hook does NOT fire on them. Known residual gaps: edits made via Bash (sed/echo/redirection) bypass the Edit-tool matcher, and the actual Xcode device build is invisible to the hook — both are on you.
 
 ## Routing table (read-before-touch — MANDATORY)
 
@@ -81,6 +82,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | Notifications, NotificationService, rest-done/stale alerts, willPresent, rest-timer scheduling seams | docs/features/notifications.md |
 | Any architectural proposal | docs/decisions.md (check Rejected/Reverted first) |
 | Device sign-off, phase-close verification, gate-can't-prove items | docs/device-signoff.md |
+| Schema-guard hook, schema-edit interlock, clear-script | `.claude/hooks/schema-guard*.sh` + docs/decisions.md 2026-07-30 |
 
 Before modifying any listed area, READ its docs file. If a task spans areas, read all matching files.
 

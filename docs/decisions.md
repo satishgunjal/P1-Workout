@@ -6,6 +6,59 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-30 — Schema-guard edit interlock adopted; "sentinel proves work" revised to anti-forgetting
+**Status:** Adopted (revises the 2026-07-27 "data-safety rule → deterministic hook" candidate)
+
+**Decision:** Built the schema-guard **edit-time interlock** (Hook A of the workflow-hardening
+candidate). A `PreToolUse` hook wired in `.claude/settings.json` (matcher `Edit|Write|MultiEdit`)
+runs `.claude/hooks/schema-guard.sh`: it reads the tool-call JSON on stdin, and for edits to the
+**core schema set** — `FitLog/FitLog/Data/FitLogSchema.swift` and `FitLog/FitLog/Models/*.swift` —
+BLOCKS (exit code 2 + stderr guidance, the PreToolUse block contract) unless a clearance token
+`.claude/.migration-cleared` exists and is <24h old; every other path is allowed immediately, and
+malformed input fails OPEN (a convenience interlock must not brick editing). The token is written
+ONLY by `.claude/hooks/schema-guard-clear.sh`, which (1) runs the migration-sim test headlessly on
+a simulator (`-only-testing:FitLogTests/BodyweightMigrationTests`, aborting if it fails), (2)
+requires the operator to TYPE `EXPORTED` confirming a fresh JSON backup from the app, then (3)
+writes `{ "clearedAt": <epoch>, "simTest": "pass", "backupConfirmed": true }`. No schema hash —
+time-window staleness only, deliberately, to avoid re-blocking every follow-up edit mid-change.
+Token is gitignored (a stale shared token would false-green). Verified all six branches locally
+(non-schema allow, both schema files block with no token, fresh-token allow, 25h-stale block,
+malformed fail-open).
+
+**REVISION of the earlier intent (the important part).** The 2026-07-27 candidate and this round's
+investigation framed the sentinel as verifying the backup+sim **WORK HAPPENED (not a promise).**
+Investigation showed **true proof-of-backup is structurally impossible here**: `BackupService.export()`
+is UI-only (share-sheet to a user-chosen location — no headless export path), and the real danger
+moment, **building/running to a device, happens in Xcode.app — outside Claude Code's tool surface**,
+so no hook can gate it. So the mechanism is downgraded, honestly, to an **ANTI-FORGETTING interlock**:
+operator-confirmed backup + a REAL migration-sim run (which only proves migrations that HAVE a test),
+gating the schema **edit** (the one seam Claude Code can see), not the device build. This is stated
+plainly in the hook's own header and in CLAUDE.md.
+
+**Honest scope + residual gaps (documented, accepted):** it's an edit-time interlock, not a
+device-build gate; it does not prove a real-data backup; the token is spoofable by hand; edits made
+via `Bash` (sed/echo/redirection) bypass the Edit-tool matcher; and the Xcode device build is
+invisible. `BackupService.swift` and `BodyweightBackfill.swift` are schema-COUPLED but intentionally
+NOT matched (false-positive risk) — covered by a CLAUDE.md reminder instead.
+
+**Explicitly NOT built:** Hook B (the gate-passed commit guard). The schema-version drift
+(`BackupService.swift` `schemaVersion: "3.0"`, the stale `BodyweightEntry`/`BodyweightBackfill`
+comments, `data-model.md` "v4") was left ALONE — a separate prompt owns it. No app code, model, or
+schema was touched: hook scripts + `.claude/settings.json` + `.gitignore` + CLAUDE.md reminder/routing
+row + this entry + a device-signoff Phase 2b section.
+
+**DEVICE/RUNTIME SIGN-OFF required** (the gate can't exercise a live hook) — recorded unticked in
+`docs/device-signoff.md` → Phase 2b: no-token edit blocks; post-clear edit allowed; >24h token
+re-blocks.
+
+**Alternatives rejected:** a content-hash freshness signal (rejected — re-blocks every follow-up
+edit once the first schema edit changes the hash; time-window is quieter and the operator re-clears
+per change); matching `FitLogApp.swift`/`BackupService.swift` in the hard block (rejected —
+false-positive magnets, they carry lots of non-schema edits); claiming proof-of-backup (rejected as
+dishonest — export is UI-only and the device build is unreachable).
+
+---
+
 ## 2026-07-30 — New command: /stage captures the build-prompt ritual
 **Status:** Adopted
 

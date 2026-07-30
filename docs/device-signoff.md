@@ -127,5 +127,14 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 
 ## Phase 2b (Routines/Templates + Voice notes)
 
-_Empty for now — items get added as each stage lands, pulled from that stage's
-`docs/decisions.md` DEVICE SIGN-OFF block._
+### Tooling — schema-guard edit interlock
+
+- [ ] Editing a `Models/*.swift` (or `Data/FitLogSchema.swift`) file with NO fresh token → the edit is BLOCKED with the guidance message — hook behavior fires only in a live Claude Code session, which `/gate` can't exercise.
+  signed off: _______ / _______
+- [ ] Run `./.claude/hooks/schema-guard-clear.sh` (migration-sim passes + type EXPORTED) then edit a schema file → the edit is ALLOWED — requires the interactive clear-script + a live session.
+  signed off: _______ / _______
+- [ ] Token older than 24h → editing a schema file is BLOCKED again — time-window expiry is only observable against a real clock in a live session.
+  signed off: _______ / _______
+
+_(Routines/Templates + Voice-notes feature items get added as each stage lands,
+pulled from that stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_
