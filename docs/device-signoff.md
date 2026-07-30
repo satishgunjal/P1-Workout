@@ -136,5 +136,16 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] Token older than 24h → editing a schema file is BLOCKED again — time-window expiry is only observable against a real clock in a live session.
   signed off: _______ / _______
 
+### Tooling — gate-passed commit guard
+
+- [ ] `git commit` with NO prior green gate (no marker) → BLOCKED with the "no /gate marker" reason — PreToolUse hook behavior fires only in a live Claude Code session, which `/gate` can't self-exercise.
+  signed off: _______ / _______
+- [ ] Run `/gate` green, then commit the SAME staged content → ALLOWED — requires a real gate run writing the marker + a live commit.
+  signed off: _______ / _______
+- [ ] Edit a staged file AFTER the gate, then commit it → BLOCKED with the "file … changed since the gate" reason — the per-committed-blob key only proves out against a real edit + commit.
+  signed off: _______ / _______
+- [ ] `GATE_OVERRIDE=1 git commit …` → ALLOWED, with the loud "gate check overridden by GATE_OVERRIDE" stderr echo — the override path is only observable in a live session.
+  signed off: _______ / _______
+
 _(Routines/Templates + Voice-notes feature items get added as each stage lands,
 pulled from that stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_

@@ -14,3 +14,7 @@ DerivedData/
 # Schema-guard clearance token — LOCAL only, never commit (a stale shared token
 # would false-green the schema-edit interlock). See .claude/hooks/schema-guard.sh.
 .claude/.migration-cleared
+
+# Gate-passed marker — LOCAL only, never commit (a stale shared marker would
+# false-green the commit guard). See .claude/hooks/gate-commit-guard.sh.
+.claude/.gate-passed

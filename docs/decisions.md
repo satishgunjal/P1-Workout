@@ -6,6 +6,64 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-07-30 — Gate-passed commit guard adopted (Hook B); per-committed-blob tight key
+**Status:** Adopted
+
+**Decision:** Built the **gate-passed commit guard** (Hook B of the workflow-hardening
+candidate). A second `PreToolUse` hook `.claude/hooks/gate-commit-guard.sh` (matcher `Bash`,
+disjoint from schema-guard's `Edit|Write|MultiEdit` — they never co-fire) refuses a `git commit`
+unless the staged content was cleared by a green `/gate`. `/gate` Step 3b (ADDITIVE — verdict
+logic + subagents untouched) calls `.claude/hooks/gate-pass.sh <verdict>`, which on PASS /
+PASS-with-warnings snapshots the FULL working tree to a tree object via a temp index (`git add -A`
+in a `GIT_INDEX_FILE`, includes untracked non-ignored files, respects `.gitignore`), pins it with
+`refs/gate/last-tested` (gc-safe), and writes `.claude/.gate-passed`
+`{ verdict, headSha, testedTree, gatedAt, full }`; on FAIL it DELETES the marker + ref so a
+now-red gate authorizes nothing. Marker is gitignored (a committed stale marker would false-green).
+Verified all nine branches locally (non-commit allow, no-marker block, FAIL-clears, unchanged-blob
+allow, `add && commit` chain allow, edited-after-gate block, override allow+loud, fail-open).
+
+**The TIGHT key = per-committed-blob, NOT whole-tree (the important design point).** The guard
+lists staged paths (`git diff --cached --name-only`) and requires each `git rev-parse ":$path"`
+(the exact blob being committed) to equal `git rev-parse "$testedTree:$path"` (that file's blob at
+gate time), plus `headSha` unmoved and `verdict != FAIL`. **WHY not whole-tree equality:** this repo
+commits PARTIAL trees — `.claude/settings.local.json` is tracked and dirty every session (permission
+entries get appended) and is deliberately EXCLUDED from commits, so any whole-tree key would
+false-block constantly. Per-blob-over-staged-paths gives the exact guarantee "you commit what was
+tested" (edit a file then commit it → its blob changed → re-gate forced) while tolerating the
+excluded churn. The commit commits the INDEX; keying to staged blobs keys to the true committing
+content.
+
+**Five decided choices (locked, do not re-litigate):** (1) PASS-with-warnings AUTHORIZES a commit —
+only FAIL blocks (we commit under warnings every round); (2) `full` (was it `--full`) is RECORDED
+but NOT enforced — a non-full gate may authorize; (3) NO TTL — the per-blob tree-key already
+invalidates on any committed-file change, so a time window would nag without safety; (4)
+fail-CLOSED on identified commits, with a LOUD `GATE_OVERRIDE=1` escape (never silent); fail-OPEN
+ONLY when the command can't be identified as a commit (a jq parse failure — blocking all Bash
+would brick the session); (5) accept the model-written-marker soft spot (a skipped write fails
+SAFE → block) and the rebase/merge/cherry-pick residual gaps.
+
+**Honest scope (self-documented in the hook header):** an ANTI-FORGETTING interlock with a loud
+override, NOT a hard boundary. Residual gaps: `git rebase`/`merge`/`cherry-pick` create commits
+without a `git commit` token → NOT gated; an unparseable command fails open; the marker is
+spoofable by hand — but the tree-key HARDENS it (a fake marker must still carry the current
+tested-tree sha to authorize edited content, at which point `GATE_OVERRIDE` is the honest path).
+
+**Explicitly NOT touched:** the schema-guard hook, app code, models, schema, and the schema-version
+drift (still a separate prompt). Hook scripts + `.claude/settings.json` (second PreToolUse element)
++ `.gitignore` + the additive `/gate` Step 3b + this entry + a device-signoff Phase 2b subsection.
+
+**DEVICE/RUNTIME SIGN-OFF required** (the gate can't exercise a live hook) — recorded unticked in
+`docs/device-signoff.md` → Phase 2b: no-gate commit blocks; post-green commit of the same staged
+content allowed; edit-a-staged-file-then-commit blocks; `GATE_OVERRIDE=1` allows with the loud echo.
+
+**Alternatives rejected:** whole-tree equality (rejected — the excluded dirty `settings.local.json`
+false-blocks partial commits); `git stash create` tree (rejected — omits untracked new files, which
+this session's commits routinely add); HEAD-sha-only key (rejected — ignores all uncommitted work);
+a git pre-commit hook (rejected — `--no-verify`-bypassable and not the Claude Code interlock family);
+a TTL window (rejected per choice 3).
+
+---
+
 ## 2026-07-30 — Schema-guard edit interlock adopted; "sentinel proves work" revised to anti-forgetting
 **Status:** Adopted (revises the 2026-07-27 "data-safety rule → deterministic hook" candidate)
 

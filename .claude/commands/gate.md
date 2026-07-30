@@ -70,6 +70,22 @@ Below that block, surface:
 - verify-fitlog's checklist lines (build / unit count / ghost-data / invariant / UI smoke),
 - every ui-reviewer finding with its `file:line` and the rule it violates.
 
+### Step 3b — write the gate marker (ADDITIVE — for the commit guard)
+
+After printing the verdict block, record the result for the commit guard
+(`.claude/hooks/gate-commit-guard.sh`, which refuses a commit unless its staged
+content was cleared by a green gate). Run — with the exact merged verdict string,
+and `GATE_FULL=true` when this was a `--full` run:
+
+```bash
+GATE_FULL=<true|false> ./.claude/hooks/gate-pass.sh "<PASS | PASS (with warnings) | FAIL>"
+```
+
+On PASS / PASS (with warnings) this snapshots the tested working tree and writes
+`.claude/.gate-passed`; on FAIL it deletes the marker so a now-red gate authorizes
+nothing. This does NOT change the verdict logic or the subagents — it only persists
+the result already computed above.
+
 **Do not fix anything.** /gate only reports. Fixing what it surfaces is a
 separate, explicit step. Confirm in your reply that both subagents were actually
 spawned via the Agent tool (not executed inline).
