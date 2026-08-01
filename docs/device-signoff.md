@@ -173,5 +173,20 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] Relaunch after a mid-record crash (or a stray `.m4a`) → the orphan sweep removes any `VoiceNotes/*.m4a` with no owning note.
   signed off: _______ / _______
 
+### Voice notes — Build 2 (playback) — all device-only (real audio)
+
+- [ ] Has-audio note shows play/pause + duration; tapping Play plays the recording, tapping again pauses, tapping again resumes.
+  signed off: _______ / _______
+- [ ] Start playback on note B while note A is playing → A stops immediately, only B is heard (single shared player, no overlap).
+  signed off: _______ / _______
+- [ ] Switch the variation/exercise chip while playing → audio STOPS (not paused).
+  signed off: _______ / _______
+- [ ] Tap Finish (or Close) while playing → audio STOPS.
+  signed off: _______ / _______
+- [ ] Background the app while playing → audio STOPS (does not keep playing in background).
+  signed off: _______ / _______
+- [ ] A note whose `.m4a` is missing on disk → shows a disabled "Audio unavailable" state (with re-record), no dead play button, no crash.
+  signed off: _______ / _______
+
 _(Routines/Templates items get added as each stage lands, pulled from that
 stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_

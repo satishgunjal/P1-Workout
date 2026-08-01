@@ -44,11 +44,13 @@ struct ActiveWorkoutView: View {
     /// `restPulse` drives the one-shot scale animation.
     @State private var restCueFiredFor: Date? = nil
 
-    // Voice notes (schema v6, Build 1 = capture only). One recording at a time.
+    // Voice notes (schema v6). Capture: one recording at a time. Playback: one shared player.
     @State private var recorder = VoiceNoteRecorder()
+    @State private var player = VoiceNotePlayer()
     @State private var pendingTranscript: (vk: String, text: String)? = nil
     @State private var showReplaceConfirm = false
     @State private var showMicDeniedAlert = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var restPulse = false
 
     @FocusState private var isWeightFocused: Bool
@@ -88,8 +90,10 @@ struct ActiveWorkoutView: View {
                                 editingSetID: editingSet?.id,
                                 noteText: noteBinding(for: group.variationKey),
                                 focusedNoteKey: $focusedNoteKey,
-                                hasAudio: noteEntities[group.variationKey]?.audioPath != nil,
+                                audioFilename: noteEntities[group.variationKey]?.audioPath,
+                                audioDuration: noteEntities[group.variationKey]?.durationSec,
                                 recorder: recorder,
+                                player: player,
                                 onStartRecord: { startVoiceRecording(for: group.variationKey) },
                                 onStopRecord: { stopVoiceRecording() },
                                 onTapSet: beginEditing,
@@ -105,7 +109,7 @@ struct ActiveWorkoutView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { flushAllNotes(); dismiss() }
+                    Button("Close") { player.stop(); flushAllNotes(); dismiss() }
                 }
                 ToolbarItem(placement: .principal) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -115,7 +119,7 @@ struct ActiveWorkoutView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Finish") { flushAllNotes(); showFinishSheet = true }
+                    Button("Finish") { player.stop(); flushAllNotes(); showFinishSheet = true }
                         .fontWeight(.semibold)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -184,6 +188,10 @@ struct ActiveWorkoutView: View {
                     selectExercise(first, clearRest: false)
                 }
             }
+            // Stop-on-leave: playback must never outlive the screen that owns it.
+            .onChange(of: currentVariationKey) { _, _ in player.stop() }   // variation/exercise switch
+            .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }  // backgrounding
+            .onDisappear { player.stop() }   // view teardown
         }
     }
 
@@ -1101,8 +1109,10 @@ private struct LoggerVariationCard: View {
     let editingSetID: UUID?
     @Binding var noteText: String
     @FocusState.Binding var focusedNoteKey: String?
-    let hasAudio: Bool
+    let audioFilename: String?
+    let audioDuration: Double?
     let recorder: VoiceNoteRecorder
+    let player: VoiceNotePlayer
     let onStartRecord: () -> Void
     let onStopRecord: () -> Void
     let onTapSet: (WorkoutSet) -> Void
@@ -1211,11 +1221,13 @@ private struct LoggerVariationCard: View {
                 .font(.subheadline)
                 .focused($focusedNoteKey, equals: variationKey)
 
-            // Voice capture control (Build 1: capture only — no playback)
+            // Voice note control row: capture (record/stop) + inline playback (play/pause + duration)
             VoiceNoteControlRow(
                 variationKey: variationKey,
-                hasAudio: hasAudio,
+                audioFilename: audioFilename,
+                audioDuration: audioDuration,
                 recorder: recorder,
+                player: player,
                 onStartRecord: onStartRecord,
                 onStopRecord: onStopRecord
             )
@@ -1226,12 +1238,14 @@ private struct LoggerVariationCard: View {
     }
 }
 
-// MARK: - VoiceNoteControlRow (capture only — Build 1; no playback)
+// MARK: - VoiceNoteControlRow (capture + inline playback — Build 2; no scrubber/waveform)
 
 private struct VoiceNoteControlRow: View {
     let variationKey: String
-    let hasAudio: Bool
+    let audioFilename: String?
+    let audioDuration: Double?
     let recorder: VoiceNoteRecorder
+    let player: VoiceNotePlayer
     let onStartRecord: () -> Void
     let onStopRecord: () -> Void
 
@@ -1244,6 +1258,17 @@ private struct VoiceNoteControlRow: View {
     /// Another card is mid-capture — disable this card's record button.
     private var otherBusy: Bool {
         recorder.phase != .idle && recorder.activeKey != variationKey
+    }
+    private var audioURL: URL? {
+        audioFilename.map { VoiceNoteStore.url(forFilename: $0) }
+    }
+    /// audioPath set AND the file actually exists on disk (honest degradation if missing).
+    private var audioAvailable: Bool {
+        guard let url = audioURL else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+    private var isThisPlaying: Bool {
+        player.activeKey == variationKey && player.isPlaying
     }
 
     var body: some View {
@@ -1263,15 +1288,28 @@ private struct VoiceNoteControlRow: View {
                 ProgressView().controlSize(.small)
                 Text("Transcribing…").foregroundStyle(.secondary)
                 Spacer()
-            } else if hasAudio {
-                Image(systemName: "waveform").foregroundStyle(.secondary)
-                Text("Voice note").foregroundStyle(.secondary)
-                Spacer()
-                Button(action: onStartRecord) {
-                    Label("Re-record", systemImage: "arrow.clockwise")
+            } else if let url = audioURL, audioAvailable {
+                Button {
+                    player.toggle(key: variationKey, url: url)
+                } label: {
+                    Image(systemName: isThisPlaying ? "pause.fill" : "play.fill")
+                        .accessibilityLabel(isThisPlaying ? "Pause" : "Play")
                 }
                 .buttonStyle(.bordered)
-                .disabled(otherBusy)
+                .disabled(recorder.phase != .idle)   // never play mid-capture
+                if let d = audioDuration {
+                    Text(timeString(d))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                reRecordButton
+            } else if audioFilename != nil {
+                // audioPath set but the file is gone — honest disabled state, no dead button.
+                Image(systemName: "waveform.slash").foregroundStyle(.tertiary)
+                Text("Audio unavailable").foregroundStyle(.tertiary)
+                Spacer()
+                reRecordButton
             } else {
                 Button(action: onStartRecord) {
                     Label("Record", systemImage: "mic.fill")
@@ -1282,6 +1320,14 @@ private struct VoiceNoteControlRow: View {
             }
         }
         .font(.subheadline)
+    }
+
+    private var reRecordButton: some View {
+        Button(action: onStartRecord) {
+            Label("Re-record", systemImage: "arrow.clockwise")
+        }
+        .buttonStyle(.bordered)
+        .disabled(otherBusy)
     }
 
     private func timeString(_ t: TimeInterval) -> String {

@@ -6,6 +6,53 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only)
+**Status:** Adopted
+
+**Decision:** Shipped **Build 2 of 2** for voice notes — inline PLAYBACK. Full LOCKED spec in
+`docs/features/voice-notes.md` (#10–#14 + Backup section); summary:
+
+- **Inline play/pause + duration only** in the has-audio control state (which now shows
+  play/pause + `durationSec` readout + the existing re-record). NO scrubber, waveform, or speed
+  control. Other states (no-audio → mic; recording → stop+timer) unchanged.
+- **ONE shared player — `VoiceNotePlayer` (new, `@MainActor @Observable`).** Starting playback on
+  any note STOPS any other (no overlap); play/pause toggles/resumes the current note. AVAudioPlayer
+  under a `.playback` session; delegate resets on natural finish.
+- **Stop-on-leave (LOCKED):** playback is STOPPED (not paused) on variation/exercise chip switch
+  (`onChange(currentVariationKey)`), workout finish/close, app backgrounding (`onChange(scenePhase)`),
+  and logger teardown (`onDisappear`) — audio never outlives the screen that owns it.
+- **Missing-file degradation (LOCKED):** `audioPath` set but file absent → a disabled
+  "Audio unavailable" state (with re-record), never a dead button or crash. The card resolves the
+  URL and checks `fileExists` before offering play.
+
+**BACKUP — LOCKED, DOCUMENTATION ONLY (no `BackupService` code change).**
+- **Audio is OUT of the JSON backup.** The note `text` (transcript) is backed up and rides along
+  in `NoteBackup`; `.m4a` files are not. Restore recovers WORDS, not recordings.
+- **`schemaVersion "3.0"` tracks the backup PAYLOAD format, NOT the store schema version.** Adding
+  `audioPath`/`durationSec` to the store (v6) did NOT change the exported payload (`NoteBackup` has
+  no audio fields → audio omitted), so the payload format stays 3.0. **This resolves the 2026-07-30
+  parked ambiguity — do NOT bump it to reflect the store version** (the two axes are separate).
+- **Old backups import cleanly (confirmed by reading `importData`, NOT changed):** `NoteBackup`
+  carries no audio fields and the importer builds each note via `ExerciseNote(...)` whose
+  `audioPath`/`durationSec` default to nil — so restored notes have nil audio, the same structural
+  adaptivity already applied to schema-2.x notes. No code change was required.
+
+**Scope fence honored:** no schema/model/migration change (no version bump); `BackupService.swift`
+CODE untouched (backup work is docs-only); no scrubber/waveform/speed; session-level voice notes
+NOT built (deferred — roadmap Phase 2b carried-forward a). No `data-model.md` change (no schema).
+
+**DEVICE SIGN-OFF REQUIRED — the gate cannot prove playback** (real audio is device-only):
+play/pause/resume, single-player no-overlap, stop on chip-switch/finish/background/teardown, and
+the missing-file disabled state. Recorded unticked in `docs/device-signoff.md` → Phase 2b.
+
+**Alternatives rejected:** per-card players (rejected — a single shared player is the only way to
+guarantee no overlap and clean teardown); pause-on-leave (rejected — spec + safety want a full STOP
+so audio can't outlive the screen); bumping `schemaVersion` to "6.0" (rejected — it tracks the
+payload format, which did not change; bumping would rot again and conflate two axes); adding audio to
+the backup (rejected — out of scope; binary-in-JSON belongs to the later Drive-backup phase).
+
+---
+
 ## 2026-08-01 — Session-level voice note raised and DEFERRED (decide at end of Phase 2b)
 **Status:** Deferred
 

@@ -4,7 +4,10 @@ Voice recording attached to a per-variation note, with on-device transcription i
 the note `text`. Read before touching voice capture, `ExerciseNote` audio fields,
 `VoiceNoteStore`, `VoiceNoteRecorder`, or the logger note area.
 
-**Build status:** Build 1 of 2 (CAPTURE) shipped. Build 2 (playback + backup) NOT built.
+**Build status:** Builds 1 & 2 shipped — capture (Build 1) + inline playback (Build 2).
+Backup is documentation-only: audio is OUT of the JSON backup (see "Backup" below); no
+`BackupService` code change. Session-level voice notes remain a deferred item (roadmap
+Phase 2b carried-forward a).
 
 ## What it does
 
@@ -14,9 +17,10 @@ control row (below the note text field) lets you:
 - **Stop** → saves the audio and transcribes it on-device; the transcript fills the
   note `text`.
 - **Re-record** (when audio already exists) → discards the old audio and records again.
+- **Play / pause** (when audio exists) → an inline play/pause button + a duration readout.
+  No scrubber, waveform, or speed control. One note plays at a time (shared player).
 
-There is NO playback in Build 1 (no player, no play/pause, no duration readout) — that
-is Build 2. The note text field stays visible and editable throughout.
+The note text field stays visible and editable throughout.
 
 ## Key files
 
@@ -25,8 +29,10 @@ is Build 2. The note text field stays visible and editable throughout.
   the single `deleteAudio(for:)` funnel, and `sweepOrphans(context:)`.
 - `Views/VoiceNoteRecorder.swift` — `@MainActor @Observable` capture engine: mic/speech
   permissions, `.m4a` AAC recording, on-device transcription.
+- `Views/VoiceNotePlayer.swift` — `@MainActor @Observable` shared SINGLE playback engine
+  (Build 2): play/pause toggle, one note at a time, `stop()` for teardown.
 - `Views/ActiveWorkoutView.swift` — `VoiceNoteControlRow` (the UI), the record/stop/attach
-  handlers, and the replace-confirm + mic-denied alerts.
+  handlers, the replace-confirm + mic-denied alerts, and the stop-on-leave hooks.
 - `FitLogApp.swift` — `runVoiceNoteOrphanSweep()` at launch.
 - `Data/FitLogSchema.swift` — v6 stamp (history comment).
 - `FitLogTests/VoiceNoteMigrationTests.swift` + `FitLogTests/Fixtures/store-v5.sqlite`
@@ -50,6 +56,12 @@ is Build 2. The note text field stays visible and editable throughout.
 
 `audioPath` stores the FILENAME only; the full Application Support path is resolved at
 runtime (its absolute path is not stable across installs).
+
+5. **Playback** (`VoiceNotePlayer`, Build 2) → the has-audio control state shows play/pause +
+   the `durationSec` readout + re-record. `player.toggle(key:url:)` pauses/resumes the current
+   note or stops-then-plays a different one (one shared player, no overlap). The card resolves
+   the file URL and checks it exists; a missing file → disabled "Audio unavailable". The logger
+   stops the player on chip switch, finish, backgrounding, and teardown.
 
 ## LOCKED decisions
 
@@ -76,8 +88,35 @@ runtime (its absolute path is not stable across installs).
    recognition is unavailable/unsupported → keep the audio, skip the transcript. Audio is
    never sent off device.
 9. **Format = `.m4a` (AAC), mono, 44.1 kHz, medium quality.**
-10. **Build 1 = capture only.** No playback UI, no duration readout, and `BackupService` is
-    untouched — those are Build 2.
+10. **Playback = inline play/pause + duration only** (Build 2). NO scrubber, waveform, or
+    speed control.
+11. **ONE shared player across the logger** (`VoiceNotePlayer`). Starting playback on any
+    note STOPS any other note's audio — no overlap. Play/pause toggles the current note.
+12. **Stop-on-leave (LOCKED).** Playback is STOPPED (not paused) on variation/exercise chip
+    switch, workout finish, app backgrounding, and logger view teardown — audio must never
+    outlive the screen that owns it. Wired via `onChange(currentVariationKey)`,
+    `onChange(scenePhase)`, Finish/Close, and `onDisappear` → `player.stop()`.
+13. **Missing-file degradation (LOCKED).** If a note's `audioPath` is set but the file is
+    absent on disk, the control shows a disabled "Audio unavailable" state (with re-record) —
+    never a dead play button, never a crash.
+14. **Backup: audio is OUT of the JSON backup (LOCKED).** See the Backup section below.
+
+## Backup (documentation — no `BackupService` code change)
+
+- **Audio files are NOT in the JSON backup.** The note `text` (the transcript) IS backed up
+  and rides along in `NoteBackup`; the `.m4a` files are not exported. **Restore recovers the
+  words, not the recordings.** WHY: the backup is a portable JSON of the workout log; bundling
+  binary audio is out of scope (and Google Drive backup is a later phase).
+- **`BackupService.schemaVersion "3.0"` tracks the backup PAYLOAD format, NOT the store schema
+  version.** Adding `audioPath`/`durationSec` to the store (v6) did NOT change the exported
+  payload shape (`NoteBackup` has no audio fields → audio is omitted), so the payload format
+  stays **3.0**. This resolves the 2026-07-30 parked ambiguity — do NOT bump it to the store
+  version. (The store schema version lives in `FitLogSchema.swift`; the two axes are separate.)
+- **Old backups import cleanly.** `NoteBackup` carries no audio fields, and the importer builds
+  each note via `ExerciseNote(...)` whose `audioPath`/`durationSec` default to nil — so a
+  restored note has nil audio, the same structural adaptivity the importer already applies
+  (schema-2.x notes with no `variationKey` are skipped; 3.0+ import normally). Confirmed by
+  reading `importData` — no code change was needed.
 
 ## Edge cases & nuances
 
@@ -99,14 +138,22 @@ runtime (its absolute path is not stable across installs).
 
 - **Device sign-off (gate cannot prove):** mic/speech permission prompts + order, real
   recording/transcription, transcript→text with replace-confirm, re-record discard, mic-denied
-  alert, voice-only-note persistence, orphan sweep. Tracked in `docs/device-signoff.md` (Phase 2b).
-- **Build 2 (not built):** playback (player/duration readout) and `BackupService` support for
-  audio (export/import the `.m4a` + the new fields).
+  alert, voice-only-note persistence, orphan sweep, AND (Build 2) real playback: play/pause,
+  duration readout, single-player no-overlap, stop-on-leave, missing-file degradation. Tracked
+  in `docs/device-signoff.md` (Phase 2b).
+- **Session-level voice note (deferred):** `WorkoutSession.note` is text-only; adding voice to it
+  is a NEW design gate (possible ~v7 migration), decided at end of Phase 2b — see roadmap
+  "Phase 2b carried-forward / deferred" item a + `docs/decisions.md` 2026-08-01.
 - **Transcription hang guard:** `transcribe` resolves on `isFinal` or error; a recogniser that
   produces neither would leave phase `.transcribing`. Not observed on-device; revisit if seen.
 
 ## Changelog
 
+- 2026-08-01 — Build 2 (playback) shipped: inline play/pause + duration in the has-audio
+  control state; one shared `VoiceNotePlayer` (no overlap); stop-on-leave (chip switch /
+  finish / background / teardown); missing-file → disabled "Audio unavailable" state. Backup
+  decision documented (audio out of JSON backup; `schemaVersion` "3.0" = payload format, not
+  store version; old backups import with nil audio) — NO `BackupService` code change, no schema.
 - 2026-08-01 — Build 1 (capture) shipped: schema v6 (`audioPath`/`durationSec`),
   `VoiceNoteStore` (storage + delete funnel + orphan sweep), `VoiceNoteRecorder`
   (record + on-device transcription), logger capture UI, permissions, v6 migration test +
