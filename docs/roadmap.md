@@ -51,6 +51,22 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 - "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
 
+## Phase 2b carried-forward / deferred
+
+Items raised during Phase 2b that are consciously parked. Decide at end of Phase 2b.
+
+- **a. Session-level voice note (deferred — decide at end of Phase 2b).** Voice notes
+  currently attach to the (session, exercise, variation) triple via `ExerciseNote`
+  (`audioPath`/`durationSec`, schema v6). The finish-workout / session-level note
+  (`WorkoutSession.note`, a single text field) is **TEXT-ONLY** and has **no voice
+  capability**. Requirement: bring the same **record → transcribe → save → playback**
+  flow to the session note. This is explicitly a **NEW design gate, not a Build 2
+  add-on** — voice-notes Build 2 is playback-only, no schema. **OPEN DECISION:** whether
+  to add `audioPath`/`durationSec` to `WorkoutSession` (a second migration, ~v7, with its
+  own fixture test + schema-guard clear) OR keep the session note text-only. To be gated
+  and decided at the **end of Phase 2b**, after voice-notes Build 2 + Routines/Templates
+  land. Raised during voice-notes Build 1 sign-off (see [[decisions]] 2026-08-01).
+
 ## Phase 2 carried-forward / open items
 
 Consolidated INDEX (not the detail — each item's home doc is authoritative) of everything

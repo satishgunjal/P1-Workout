@@ -6,6 +6,20 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-01 — Session-level voice note raised and DEFERRED (decide at end of Phase 2b)
+**Status:** Deferred
+
+**Decision:** During voice-notes Build 1 sign-off, raised and consciously parked a
+**session-level voice note** — bringing the record→transcribe→save→playback flow to
+`WorkoutSession.note` (today TEXT-ONLY). Explicitly a NEW design gate (NOT a Build 2
+add-on; Build 2 is playback-only, no schema). OPEN DECISION: add `audioPath`/`durationSec`
+to `WorkoutSession` (a ~v7 migration with its own fixture test + schema-guard clear) OR
+keep the session note text-only. To be gated at the END of Phase 2b, after voice-notes
+Build 2 + Routines/Templates. Full item: `docs/roadmap.md` → "Phase 2b carried-forward /
+deferred" item a.
+
+---
+
 ## 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired
 **Status:** Adopted
 
