@@ -6,6 +6,21 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-01 — Voice-note audio file cleanup is NOT unit-tested (documented limitation)
+**Status:** Adopted
+
+**Decision:** Recorded a testing limitation in `docs/features/voice-notes.md` ("Testing limitations"):
+`VoiceNoteStore.directory()` writes to the real `Application Support/VoiceNotes/` and is not
+injectable, so the audio **file-side** cleanup (funnel `deleteAudio(forId:)` on every removal path +
+the orphan sweep) is NOT unit-tested — a filesystem test would pollute the host. Cleanup correctness
+therefore rests on (1) `deleteAudio(forId:)` being the SINGLE funnel call site every removal path uses
+(auditable by reading) and (2) device sign-off. **Any future change to a delete path must re-verify on
+device — do not assume test coverage.** The DB-cascade (row deletion) side IS covered (e.g.
+`testDeleteLastVariation_removesSession`); only the file side is not. Surfaced across voice-notes
+Build 1 (per-variation funnel) + the session-note build (v7, id-based funnel + sweep union).
+
+---
+
 ## 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire
 **Status:** Adopted
 

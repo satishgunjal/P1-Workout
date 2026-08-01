@@ -185,6 +185,26 @@ flow as per-variation notes, in `FinishWorkoutSheet` beside the existing note te
 - **Session-note surfacing:** the session voice note is captured/played in `FinishWorkoutSheet`;
   it is not yet surfaced in History detail (out of scope for this build).
 
+## Testing limitations (audio file cleanup)
+
+`VoiceNoteStore.directory()` resolves the REAL `Application Support/VoiceNotes/` and is not
+injectable, so the **audio file-side cleanup paths are NOT unit-tested** — a filesystem test would
+write to (and could pollute) the host's Application Support. This covers the funnel deletions
+(`deleteAudio(forId:)` in `saveNote` empty-delete, `deleteVariation` ×2 + its last-variation session
+cascade, `deleteSession` note loop + session note, re-record) and the every-launch **orphan sweep**.
+
+Because there is no test net on the file side, cleanup correctness rests on exactly two things:
+1. **A single funnel.** `deleteAudio(forId:)` is the ONE call site every removal path routes through
+   (no per-site `FileManager` deletes) — so correctness is a matter of "does this path call the
+   funnel," which is auditable by reading, not a scattering of file I/O to test.
+2. **Device sign-off** (`docs/device-signoff.md` Phase 2b) — the file actually disappearing is
+   verified by hand on device.
+
+**Any future change to a delete/removal path must RE-VERIFY on device — do not assume unit-test
+coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) IS covered
+(e.g. `testDeleteLastVariation_removesSession`, `testDiscard_deletesSetsAndNotes`); only the
+**file-side** is not.
+
 ## Changelog
 
 - 2026-08-01 — Session-level voice note (schema v7) shipped: `WorkoutSession.audioPath`/
