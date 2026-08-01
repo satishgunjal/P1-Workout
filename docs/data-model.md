@@ -14,7 +14,15 @@ lastInteractionAt: Date
 restEndsAt: Date?               // when current rest timer expires (persisted for background accuracy)
 note: String?                   // session-level note (optional)
 bodyweightKg: Double?           // from Settings; REQUIRED for bodyweight-lift volume/e1RM to be meaningful
+audioPath: String?              // v7: FILENAME ("<session.id>.m4a") of a SESSION-level voice note
+                                //   under Application Support/VoiceNotes/; nil = text-only. Words → `note`.
+durationSec: Double?            // v7: session voice-note length.
 ```
+**Session-note delete rule (v7, LOCKED):** the session note is empty/clearable only when `note`
+text is empty **AND** `audioPath == nil` (audio-aware, mirroring the ExerciseNote rule). `note`
+and audio are separate fields persisted together on Finish; a voice-only session note (audio,
+empty text) is kept. The session-note `.m4a` is removed via the shared `VoiceNoteStore`
+funnel inside `deleteSession` (before the row is deleted), keyed by session `id`.
 
 ### WorkoutSet (@Model)
 ```
@@ -42,12 +50,13 @@ durationSec: Double?            // v6: recording length.
 // NO transcript field — transcribed words go into `text`. See docs/features/voice-notes.md.
 ```
 **Delete rule (v6, LOCKED):** a note is empty/deletable ONLY when `text` is empty **AND**
-`audioPath == nil` (a voice-only note is kept). Every note-removal path routes audio-file
-deletion through the single `VoiceNoteStore.deleteAudio(for:)` funnel.
+`audioPath == nil` (a voice-only note is kept). Every audio-removal path routes through the
+single id-based funnel `VoiceNoteStore.deleteAudio(forId:)` — shared by note paths (note id)
+AND session-note paths (session id); no parallel session variant.
 
 ## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
 
-- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v6 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 adds two OPTIONAL fields (lightweight, no plan, no backfill; pre-v6 notes migrate nil) — proven by `VoiceNoteMigrationTests` against a committed v5 store fixture (`FitLogTests/Fixtures/store-v5.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v7 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
 
 ## Bundled catalog
 

@@ -992,7 +992,7 @@ struct ActiveWorkoutView: View {
             // A voice-only note (audioPath set, text cleared) is kept.
             if let existing = noteEntities[vk] {
                 if existing.audioPath == nil {
-                    VoiceNoteStore.deleteAudio(for: existing)   // funnel (no-op here; no audio)
+                    VoiceNoteStore.deleteAudio(forId: existing.id)   // funnel (no-op here; no audio)
                     modelContext.delete(existing)
                     noteEntities[vk] = nil
                 } else {
@@ -1062,7 +1062,7 @@ struct ActiveWorkoutView: View {
         }
 
         // Re-record: discard the previous audio through the single funnel, then attach new.
-        VoiceNoteStore.deleteAudio(for: note)
+        VoiceNoteStore.deleteAudio(forId: note.id)
         let filename = VoiceNoteStore.filename(for: note.id)
         let dest = VoiceNoteStore.url(forFilename: filename)
         try? FileManager.default.removeItem(at: dest)
@@ -1223,7 +1223,7 @@ private struct LoggerVariationCard: View {
 
             // Voice note control row: capture (record/stop) + inline playback (play/pause + duration)
             VoiceNoteControlRow(
-                variationKey: variationKey,
+                audioKey: variationKey,
                 audioFilename: audioFilename,
                 audioDuration: audioDuration,
                 recorder: recorder,
@@ -1238,10 +1238,12 @@ private struct LoggerVariationCard: View {
     }
 }
 
-// MARK: - VoiceNoteControlRow (capture + inline playback — Build 2; no scrubber/waveform)
+// MARK: - VoiceNoteControlRow (capture + inline playback; no scrubber/waveform)
+// Shared by the logger (per-variation notes, keyed by variationKey) AND FinishWorkoutSheet
+// (session note, keyed by the session id). `audioKey` is just the recorder/player identity.
 
-private struct VoiceNoteControlRow: View {
-    let variationKey: String
+struct VoiceNoteControlRow: View {
+    let audioKey: String
     let audioFilename: String?
     let audioDuration: Double?
     let recorder: VoiceNoteRecorder
@@ -1250,14 +1252,14 @@ private struct VoiceNoteControlRow: View {
     let onStopRecord: () -> Void
 
     private var isRecordingThis: Bool {
-        recorder.activeKey == variationKey && recorder.phase == .recording
+        recorder.activeKey == audioKey && recorder.phase == .recording
     }
     private var isTranscribingThis: Bool {
-        recorder.activeKey == variationKey && recorder.phase == .transcribing
+        recorder.activeKey == audioKey && recorder.phase == .transcribing
     }
-    /// Another card is mid-capture — disable this card's record button.
+    /// Another owner is mid-capture — disable this row's record button.
     private var otherBusy: Bool {
-        recorder.phase != .idle && recorder.activeKey != variationKey
+        recorder.phase != .idle && recorder.activeKey != audioKey
     }
     private var audioURL: URL? {
         audioFilename.map { VoiceNoteStore.url(forFilename: $0) }
@@ -1268,7 +1270,7 @@ private struct VoiceNoteControlRow: View {
         return FileManager.default.fileExists(atPath: url.path)
     }
     private var isThisPlaying: Bool {
-        player.activeKey == variationKey && player.isPlaying
+        player.activeKey == audioKey && player.isPlaying
     }
 
     var body: some View {
@@ -1290,7 +1292,7 @@ private struct VoiceNoteControlRow: View {
                 Spacer()
             } else if let url = audioURL, audioAvailable {
                 Button {
-                    player.toggle(key: variationKey, url: url)
+                    player.toggle(key: audioKey, url: url)
                 } label: {
                     Image(systemName: isThisPlaying ? "pause.fill" : "play.fill")
                         .accessibilityLabel(isThisPlaying ? "Pause" : "Play")

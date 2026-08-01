@@ -188,5 +188,22 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] A note whose `.m4a` is missing on disk → shows a disabled "Audio unavailable" state (with re-record), no dead play button, no crash.
   signed off: _______ / _______
 
+### Session-level voice note (v7) — all device-only (mic + Speech + real audio)
+
+- [ ] In the finish sheet, record → stop → transcript fills the session note; play/pause + duration work; re-record replaces.
+  signed off: _______ / _______
+- [ ] Record a session note, tap **Save Workout** → reopen/inspect: the session persists its audio (plays back) and note text.
+  signed off: _______ / _______
+- [ ] Record a session note, tap **Discard Workout** → returns cleanly to Today (no black screen) AND the `.m4a` is gone from `VoiceNotes/`.
+  signed off: _______ / _______
+- [ ] Record a session note, tap **Cancel** (not save/discard) → returns to the active workout; the stray `.m4a` is removed by the orphan sweep on next launch (session-note file not wrongly kept OR a live saved one wrongly deleted).
+  signed off: _______ / _______
+- [ ] Recording a session note with existing note text → "Replace note text?" confirm; Replace overwrites, Keep current leaves text; audio kept either way.
+  signed off: _______ / _______
+- [ ] Background the app while recording/playing in the finish sheet → audio STOPS.
+  signed off: _______ / _______
+- [ ] Regression: empty-discard, with-set-discard, and finish all still return cleanly to Today (the 2026-07-27 black-screen fix is intact with the new sheet `.onDisappear`).
+  signed off: _______ / _______
+
 _(Routines/Templates items get added as each stage lands, pulled from that
 stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_

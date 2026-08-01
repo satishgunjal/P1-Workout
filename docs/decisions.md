@@ -6,6 +6,75 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire
+**Status:** Adopted
+
+**Decision:** Brought the record → transcribe → play/pause flow to the SESSION note
+(`WorkoutSession.note`), previously text-only. Full LOCKED spec in `docs/features/voice-notes.md`
+("Session-level voice note (v7)"); summary:
+
+- **Schema v7:** two OPTIONAL fields on `WorkoutSession` — `audioPath: String?`, `durationSec: Double?`.
+  Lightweight migration, same pattern as v6 (no plan, no backfill; pre-v7 sessions migrate nil). No
+  `transcript` field — words go into `note`. Version stamp bumped in CLAUDE.md (authoritative),
+  `data-model.md` (copy + v7 line + session-note delete rule), and `FitLogSchema.swift`.
+- **v7 migration-sim test:** `SessionVoiceNoteMigrationTests` opens a freshly-captured, committed
+  **`FitLogTests/Fixtures/store-v6.sqlite`** (a session WITH note text + an ExerciseNote WITH audio —
+  the existing `store-v5.sqlite` had no session note, so it could not cover this) under v7 and asserts
+  sessions+notes survive, session `note` text intact, existing ExerciseNote audio intact, and the new
+  `WorkoutSession.audioPath`/`durationSec` read nil. Copied to temp first (fixture stays pristine).
+- **UI:** capture + playback in `FinishWorkoutSheet` beside the existing note text field, REUSING the
+  shared `VoiceNoteRecorder`/`VoiceNotePlayer`/`VoiceNoteControlRow` (no new types). The sheet holds
+  its OWN instances so its audio is isolated from the logger's (teardown never clobbers a per-variation
+  recording). Row keyed by `session.id.uuidString`. Missing-file → disabled "Audio unavailable".
+- **Save-on-finish:** audio held in local state, written to `session.audioPath`/`durationSec` in
+  `saveWorkout` alongside `note` (the session note has always persisted on-finish only). Cancel doesn't
+  persist; the stray file is swept.
+
+**FORCED FINDINGS from the investigation (the cross-cutting refactors):**
+- **id-based funnel (refactor):** `deleteAudio(for: ExerciseNote)` → **`deleteAudio(forId: UUID)`**
+  resolving `"<id>.m4a"`. BOTH owners use the one funnel — note paths pass the note id, session-note
+  paths pass the session id. No parallel session variant. All five call sites updated
+  (`saveNote` empty-delete, `deleteVariation` ×2, `deleteSession` note loop, re-record) plus a NEW
+  session-note call inside BOTH `deleteSession` AND `deleteVariation`'s last-variation cascade
+  (each deletes the session row) **before `context.delete(session)`** — the `deleteVariation` parity
+  call was caught by ui-reviewer (not user-reachable today since History routes last-variation delete
+  to `deleteSession`, but the repo method must not silently orphan a session recording for any future
+  caller). Each reads the session id while the model is live, and covers every discard path
+  (finish-sheet discard + TodayView discard + last-variation cascade).
+- **orphan sweep union (required, not optional):** `sweepOrphans` now unions
+  `ExerciseNote.audioPath` AND `WorkoutSession.audioPath`. Matching notes only would have DELETED
+  live session-note audio on the next launch.
+
+**GUARDRAIL CHANGE:** `schema-guard-clear.sh` step [1/3] now runs v5 + v6 + **v7** migration tests
+(aborts if any fail). Every future clearance must pass the v7 sim too.
+
+**LANDMINE respected (LOCKED):** the finish-sheet 2026-07-27 black-screen fix
+(`onEnded`/`workoutEnded`/`.onDisappear` dismissal + `TodayView` `activeSessions.isEmpty` reset) is
+UNCHANGED. Stop-audio teardown is a SEPARATE `.onDisappear` on `FinishWorkoutSheet` (fires on finish,
+discard, cancel) + `onChange(scenePhase)` — never gated on `session.status`.
+
+**Clearance ordering (as designed):** the first `WorkoutSession.swift` edit ran under the fresh
+(<24h) v5+v6 clearance token from earlier today — exactly the "first v7 edit clears on the CURRENT
+v5+v6 tests + backup" condition; the v7 test + clear-script rewire landed after.
+
+**DEVICE SIGN-OFF REQUIRED — gate cannot prove** (mic/Speech/audio device-only): finish-sheet
+record/transcribe/playback/re-record; save persists audio; discard removes the `.m4a`; cancel →
+orphan sweep; replace-confirm; backgrounding stops audio; and the discard/finish black-screen
+regression. Recorded unticked in `docs/device-signoff.md` → Phase 2b.
+
+**Scope fence honored:** per-variation notes untouched except the shared-funnel refactor; no
+Routines/Templates; no scrubber/waveform/speed; `BackupService` untouched.
+
+**Alternatives rejected:** a parallel `deleteAudio(forSession:)` variant (rejected — one id-based
+funnel is simpler and the investigation mandated it); sharing ActiveWorkoutView's recorder/player
+INSTANCE with the sheet (rejected — a mid-flight per-variation recording could be clobbered on sheet
+teardown; separate instances of the shared classes isolate cleanly while still "not forking new
+ones"); reusing `store-v5.sqlite` for the v7 test (rejected — it has no session note text, can't
+prove session-note survival); persisting audio immediately on record instead of on-finish (rejected —
+the session note has always been on-finish; matching it keeps Cancel semantics consistent).
+
+---
+
 ## 2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only)
 **Status:** Adopted
 

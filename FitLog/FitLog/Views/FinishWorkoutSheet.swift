@@ -13,7 +13,23 @@ struct FinishWorkoutSheet: View {
     @State private var showDiscardConfirm = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+
+    // Session-level voice note (schema v7). Own instances of the SHARED engine classes
+    // (VoiceNoteRecorder/VoiceNotePlayer) — the sheet's audio is isolated from the logger's,
+    // so teardown here never touches a per-variation recording/playback.
+    @State private var recorder = VoiceNoteRecorder()
+    @State private var player = VoiceNotePlayer()
+    // Audio held in local state (like `note`) and persisted to the session ON FINISH only.
+    @State private var sessionAudioFilename: String? = nil
+    @State private var sessionAudioDuration: Double? = nil
+    @State private var pendingTranscript: String? = nil
+    @State private var showReplaceConfirm = false
+    @State private var showMicDeniedAlert = false
+
+    /// The recorder/player identity for the session note (distinct from any variationKey).
+    private var audioKey: String { session.id.uuidString }
 
     init(session: WorkoutSession, onEnded: @escaping () -> Void) {
         self.session = session
@@ -42,6 +58,17 @@ struct FinishWorkoutSheet: View {
                             .padding(10)
                             .background(Color(.secondarySystemBackground))
                             .cornerRadius(10)
+
+                        // Session voice note: record / stop+timer / play-pause + duration / re-record
+                        VoiceNoteControlRow(
+                            audioKey: audioKey,
+                            audioFilename: sessionAudioFilename,
+                            audioDuration: sessionAudioDuration,
+                            recorder: recorder,
+                            player: player,
+                            onStartRecord: { startSessionRecording() },
+                            onStopRecord: { stopSessionRecording() }
+                        )
                     }
                     .padding(.horizontal)
 
@@ -80,7 +107,27 @@ struct FinishWorkoutSheet: View {
             } message: {
                 Text("Your sets won't appear in history or progress.")
             }
-            .onAppear { note = session.note ?? "" }
+            .alert("Replace note text?", isPresented: $showReplaceConfirm, presenting: pendingTranscript) { t in
+                Button("Replace", role: .destructive) { note = t; pendingTranscript = nil }
+                Button("Keep current", role: .cancel) { pendingTranscript = nil }
+            } message: { _ in
+                Text("This workout already has a note. Replace it with the transcription?")
+            }
+            .alert("Microphone access needed", isPresented: $showMicDeniedAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Turn on Microphone for FitLog in Settings to record a voice note.")
+            }
+            .onAppear {
+                note = session.note ?? ""
+                sessionAudioFilename = session.audioPath
+                sessionAudioDuration = session.durationSec
+            }
+            // Stop-on-leave: stop recording AND playback whenever the sheet dismisses
+            // (finish, discard, OR cancel). Independent of `session.status` — does NOT
+            // regress the 2026-07-27 black-screen dismissal machinery.
+            .onDisappear { teardownAudio() }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { teardownAudio() } }
         }
     }
 
@@ -177,7 +224,12 @@ struct FinishWorkoutSheet: View {
     private func saveWorkout() {
         session.finishedAt = Date()
         session.status = "finished"
+        // Persist the note text AND the session voice note together (on-finish only). Audio-aware
+        // mirror of the ExerciseNote rule: the audio persists even when the text is empty (a
+        // voice-only session note); an empty text with no audio simply stores nil note.
         session.note = note.isEmpty ? nil : note
+        session.audioPath = sessionAudioFilename
+        session.durationSec = sessionAudioDuration
         try? modelContext.save()
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()
@@ -187,10 +239,61 @@ struct FinishWorkoutSheet: View {
 
     private func discardWorkout() {
         // Signal end BEFORE deleting, so the host never reads a deleted model's status.
+        // deleteSession deletes the session-note `.m4a` via the funnel (keyed by session id),
+        // covering a recording that was made in this sheet then discarded.
         onEnded()
         try? repo.deleteSession(session)
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()
         dismiss()
+    }
+
+    // MARK: - Session voice note (capture + playback)
+
+    private func startSessionRecording() {
+        Task {
+            let ok = await recorder.startRecording(for: audioKey)
+            if !ok { showMicDeniedAlert = true }
+        }
+    }
+
+    private func stopSessionRecording() {
+        guard recorder.activeKey == audioKey else { return }
+        Task {
+            guard let result = await recorder.stopRecording() else { return }
+            attachSessionRecording(result)
+        }
+    }
+
+    /// Move the recording into `VoiceNotes/<session.id>.m4a` (discarding any prior via the
+    /// funnel), reflect it in local state, and apply the transcript to `note`. Persistence of
+    /// `session.audioPath`/`durationSec` happens on Save (`saveWorkout`).
+    private func attachSessionRecording(_ rec: VoiceNoteRecorder.Recording) {
+        VoiceNoteStore.deleteAudio(forId: session.id)   // discard prior (re-record) — one funnel
+        let filename = VoiceNoteStore.filename(for: session.id)
+        let dest = VoiceNoteStore.url(forFilename: filename)
+        try? FileManager.default.removeItem(at: dest)
+        do {
+            try FileManager.default.moveItem(at: rec.tempURL, to: dest)
+            sessionAudioFilename = filename
+            sessionAudioDuration = rec.duration
+        } catch {
+            try? FileManager.default.removeItem(at: rec.tempURL)
+            return
+        }
+
+        guard let transcript = rec.transcript?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !transcript.isEmpty else { return }
+        if note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            note = transcript
+        } else {
+            pendingTranscript = transcript
+            showReplaceConfirm = true
+        }
+    }
+
+    private func teardownAudio() {
+        recorder.cancel()   // discard any in-flight session recording
+        player.stop()
     }
 }

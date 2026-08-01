@@ -12,6 +12,11 @@ final class WorkoutSession {
     var note: String?
     var bodyweightKg: Double?
     var restEndsAt: Date?
+    // v7: optional voice recording for the SESSION-level note. audioPath = filename only
+    // ("<session.id>.m4a", in Application Support/VoiceNotes/); nil = text-only session note.
+    // Transcribed words go into `note` (no separate transcript field), mirroring ExerciseNote.
+    var audioPath: String?
+    var durationSec: Double?
 
     init(
         id: UUID = UUID(),
@@ -22,7 +27,9 @@ final class WorkoutSession {
         lastInteractionAt: Date = Date(),
         note: String? = nil,
         bodyweightKg: Double? = nil,
-        restEndsAt: Date? = nil
+        restEndsAt: Date? = nil,
+        audioPath: String? = nil,
+        durationSec: Double? = nil
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -33,5 +40,7 @@ final class WorkoutSession {
         self.note = note
         self.bodyweightKg = bodyweightKg
         self.restEndsAt = restEndsAt
+        self.audioPath = audioPath
+        self.durationSec = durationSec
     }
 }

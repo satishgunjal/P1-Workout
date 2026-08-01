@@ -832,7 +832,10 @@ struct WorkoutRepository {
         )).forEach { context.delete($0) }
         try context.fetch(FetchDescriptor<ExerciseNote>(
             predicate: #Predicate { $0.sessionID == sid }
-        )).forEach { VoiceNoteStore.deleteAudio(for: $0); context.delete($0) }
+        )).forEach { VoiceNoteStore.deleteAudio(forId: $0.id); context.delete($0) }
+        // Session-level voice note (v7): keyed by session id — delete the file while the
+        // model is still live, BEFORE the row goes away. Covers every discard path.
+        VoiceNoteStore.deleteAudio(forId: session.id)
         context.delete(session)
         try context.save()
     }
@@ -848,7 +851,7 @@ struct WorkoutRepository {
         )).forEach { context.delete($0) }
         try context.fetch(FetchDescriptor<ExerciseNote>(
             predicate: #Predicate { $0.sessionID == sid && $0.variationKey == vk }
-        )).forEach { VoiceNoteStore.deleteAudio(for: $0); context.delete($0) }
+        )).forEach { VoiceNoteStore.deleteAudio(forId: $0.id); context.delete($0) }
         try context.save()
         let remaining = try context.fetch(FetchDescriptor<WorkoutSet>(
             predicate: #Predicate { $0.sessionID == sid }
@@ -856,7 +859,10 @@ struct WorkoutRepository {
         guard remaining.isEmpty else { return false }
         try context.fetch(FetchDescriptor<ExerciseNote>(
             predicate: #Predicate { $0.sessionID == sid }
-        )).forEach { VoiceNoteStore.deleteAudio(for: $0); context.delete($0) }
+        )).forEach { VoiceNoteStore.deleteAudio(forId: $0.id); context.delete($0) }
+        // Last-variation cascade deletes the whole session — purge its session-level voice
+        // note through the same funnel (parity with deleteSession), BEFORE the row goes away.
+        VoiceNoteStore.deleteAudio(forId: session.id)
         context.delete(session)
         try context.save()
         return true

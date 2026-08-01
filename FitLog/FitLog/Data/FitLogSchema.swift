@@ -16,6 +16,10 @@ import SwiftData
 ///          Adding two OPTIONAL fields is a lightweight migration (no plan, no
 ///          backfill) — pre-v6 notes migrate with both fields nil. Proven by
 ///          VoiceNoteMigrationTests against a committed v5 store fixture.
+///   v7.0 — WorkoutSession.audioPath: String?, durationSec: Double? (session-level
+///          voice note). Same lightweight pattern as v6 — pre-v7 sessions migrate with
+///          both nil. Proven by SessionVoiceNoteMigrationTests against a committed v6
+///          store fixture (store-v6.sqlite).
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,

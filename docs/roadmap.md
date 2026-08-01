@@ -55,17 +55,13 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 Items raised during Phase 2b that are consciously parked. Decide at end of Phase 2b.
 
-- **a. Session-level voice note (deferred — decide at end of Phase 2b).** Voice notes
-  currently attach to the (session, exercise, variation) triple via `ExerciseNote`
-  (`audioPath`/`durationSec`, schema v6). The finish-workout / session-level note
-  (`WorkoutSession.note`, a single text field) is **TEXT-ONLY** and has **no voice
-  capability**. Requirement: bring the same **record → transcribe → save → playback**
-  flow to the session note. This is explicitly a **NEW design gate, not a Build 2
-  add-on** — voice-notes Build 2 is playback-only, no schema. **OPEN DECISION:** whether
-  to add `audioPath`/`durationSec` to `WorkoutSession` (a second migration, ~v7, with its
-  own fixture test + schema-guard clear) OR keep the session note text-only. To be gated
-  and decided at the **end of Phase 2b**, after voice-notes Build 2 + Routines/Templates
-  land. Raised during voice-notes Build 1 sign-off (see [[decisions]] 2026-08-01).
+- **a. Session-level voice note — ✅ RESOLVED / BUILT (2026-08-01, schema v7).** The decision
+  was to add voice to `WorkoutSession.note` (not keep it text-only). Shipped: `WorkoutSession.audioPath`/
+  `durationSec` (v7, lightweight migration + committed `store-v6.sqlite` fixture), capture + playback
+  in `FinishWorkoutSheet` reusing the shared recorder/player/control-row, save-on-finish, discard
+  cleanup via the id-based funnel, sheet stop-on-leave. See `docs/features/voice-notes.md`
+  ("Session-level voice note (v7)") + [[decisions]] 2026-08-01. Device sign-off pending
+  (`docs/device-signoff.md` Phase 2b).
 
 ## Phase 2 carried-forward / open items
 
