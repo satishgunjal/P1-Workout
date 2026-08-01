@@ -36,12 +36,18 @@ id: UUID; sessionID: UUID; exerciseID: String; variationKey: String
                                 // a note attaches to a (session, exercise, variation) triple
 text: String
 createdAt: Date
-// v2 (do not build now): audioPath: String?, durationSec: Double?, transcript: String?
+audioPath: String?              // v6: FILENAME ("<id>.m4a") of a voice recording under
+                                //   Application Support/VoiceNotes/; nil = text-only.
+durationSec: Double?            // v6: recording length.
+// NO transcript field — transcribed words go into `text`. See docs/features/voice-notes.md.
 ```
+**Delete rule (v6, LOCKED):** a note is empty/deletable ONLY when `text` is empty **AND**
+`audioPath == nil` (a voice-only note is kept). Every note-removal path routes audio-file
+deletion through the single `VoiceNoteStore.deleteAudio(for:)` funnel.
 
 ## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
 
-- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v5 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. All future schema changes follow the same pattern — stamp, migrate, test against real data.
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v6 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 adds two OPTIONAL fields (lightweight, no plan, no backfill; pre-v6 notes migrate nil) — proven by `VoiceNoteMigrationTests` against a committed v5 store fixture (`FitLogTests/Fixtures/store-v5.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
 
 ## Bundled catalog
 

@@ -6,6 +6,72 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired
+**Status:** Adopted
+
+**Decision:** Shipped **Build 1 of 2** for voice notes — CAPTURE only (playback + backup are
+Build 2). Full LOCKED spec in `docs/features/voice-notes.md`; summary:
+
+- **Schema v6 (`ExerciseNote`): two OPTIONAL fields** — `audioPath: String?` (FILENAME
+  `"<id>.m4a"`, not a full path) and `durationSec: Double?`. **No `transcript` field** —
+  transcribed words go into the existing `text`. Adding optional fields is a lightweight
+  migration (no plan, no backfill; pre-v6 notes migrate nil). v6 stamp updated in its
+  authoritative home (CLAUDE.md Extensibility) + the `data-model.md` copy + `FitLogSchema.swift`.
+- **Storage — `VoiceNoteStore` (new).** First app file-I/O resolver: `Application
+  Support/VoiceNotes/`, filename `"<note.id>.m4a"`, full path resolved at runtime.
+- **ONE delete funnel — `VoiceNoteStore.deleteAudio(for:)`.** Called from EVERY note-removal
+  path (empty-text delete in `saveNote`, `deleteVariation` both loops, `deleteSession`,
+  re-record); no per-site audio I/O.
+- **Delete-rule change (LOCKED):** a note is empty/deletable only when `text` is empty AND
+  `audioPath == nil` — a voice-only note (audio, empty text) is KEPT.
+- **Startup orphan sweep, every launch** (`FitLogApp.runVoiceNoteOrphanSweep`, not
+  flag-guarded — cheap/idempotent): deletes `VoiceNotes/*.m4a` with no owning `audioPath`.
+- **Capture engine — `VoiceNoteRecorder` (new, `@MainActor @Observable`):** `.m4a` AAC
+  record + on-device transcription (`requiresOnDeviceRecognition = true`). Permissions: mic
+  THEN speech at first record tap; mic denied → no recording; speech denied/unsupported →
+  recording works, transcript skipped. Transcript → `text` with a "Replace note text?"
+  confirm when text is already present. Info.plist mic + speech usage strings added to both
+  app configs (pbxproj).
+- **UI:** `VoiceNoteControlRow` in the logger note area — record / stop+timer / re-record;
+  NO playback, NO duration readout (Build 2). Text field stays visible throughout.
+
+**GUARDRAIL CHANGE (deliberate) — clear-script now runs BOTH migration tests.**
+`.claude/hooks/schema-guard-clear.sh` step [1/3] now runs `BodyweightMigrationTests` (v5) AND
+the new `VoiceNoteMigrationTests` (v6), aborting clearance if either fails. This is a change to
+the schema-guard interlock itself: every future schema clearance must pass the v6 sim too.
+
+**DURABLE LEARNING (recorded in voice-notes.md + data-model.md + the v6 test).** The
+schema-guard's migration sim requires a per-migration test, and the v4→v5 "exclude a model from
+the old `Schema`" trick does NOT generalize to FIELD-adds — once `ExerciseNote` carries the new
+columns you cannot build an old-shaped store in-process. So a REAL pre-v6 store is CAPTURED as a
+committed fixture (`FitLogTests/Fixtures/store-v5.sqlite`, generated at HEAD before any v6 code
+via a throwaway test, then deleted) and opened under v6 in `VoiceNoteMigrationTests` (copied to
+temp first so opening — which writes the migration — never mutates the pristine fixture). Every
+field-adding migration henceforth needs its own captured fixture + test, added to the clear-script.
+
+**CLEARANCE ORDERING (as designed):** the guard cannot gate its own first v6 edit, so the first
+`ExerciseNote.swift` edit was cleared on the CURRENT (v5) `BodyweightMigrationTests` + an
+operator-attested JSON backup; the v6 test and the clear-script rewire landed AFTER. Operator ran
+`schema-guard-clear.sh` (with `SCHEMA_GUARD_DEST=iPhone 17 Pro` — the default `iPhone 17` is not
+installed) and confirmed a fresh backup before the edit.
+
+**DEVICE SIGN-OFF REQUIRED — the gate cannot prove any of the capture behavior** (mic/Speech are
+device-only): permission prompts + order; real record/transcribe; transcript→text with
+replace-confirm; re-record discard; mic-denied alert; voice-only-note persistence; orphan sweep.
+Recorded unticked in `docs/device-signoff.md` → Phase 2b.
+
+**Scope fence honored:** NO playback, NO `transcript` field, `BackupService` UNTOUCHED (all Build 2).
+
+**Alternatives rejected:** a `transcript` schema column (rejected — words are just note `text`; a
+column would duplicate it); per-site audio-file deletion (rejected — one funnel prevents orphans
+and drift); storing the full audio path (rejected — Application Support's absolute path is not
+stable across installs; store the filename); generating the v5 store in-process for the v6 test
+(rejected — impossible once the fields exist; capture a real fixture); requesting mic/speech at
+launch or workout-start (rejected — ask in context at first record tap); cloud/server
+transcription (rejected — on-device only, audio never leaves the device).
+
+---
+
 ## 2026-07-30 — Schema-version markers corrected to the live v5 (docs + 2 comments); first schema-guard-clear rehearsal
 **Status:** Adopted
 

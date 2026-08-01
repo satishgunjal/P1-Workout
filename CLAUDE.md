@@ -44,7 +44,7 @@ Swift 5.9+, SwiftUI, SwiftData, Swift Charts. iOS 18+, Xcode 16+. No third-party
 
 - **Catalog vs schema rule:** what *varies* between exercises/variations lives in the **catalog (data)**; what is *universal to a logged set* lives in the **schema (columns)**. Adding an exercise or a variation must be a **catalog change, not a schema migration**.
 - **Attributes are data, not columns.** Variation dimensions live in a generic per-set attribute store (see model) keyed by the catalog's dimension list — never hardcoded columns. This is why squat/OHP/pull-up dimensions are "just data."
-- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v5 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, Phase 1). All future schema changes follow the same pattern — stamp, migrate, test against real data.
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v6 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, Phase 1; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test — the exclude-a-model sim trick does not generalize to field-adds).
 - **Do NOT model these yet** (speculative weight): routines/templates/supersets, iCloud/multi-device sync fields, a generic "any input type" engine. The session-as-container model extends to them later without cornering us.
 - **Noted future consideration (not v1):** make load *type* explicit (e.g. external / added / assisted / banded / stack) instead of an overloaded signed Double. For v1 the single signed `externalLoadKg` is sufficient; record this flag so it isn't forgotten.
 
@@ -73,6 +73,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | Area / files | Read first |
 | --- | --- |
 | Logger, ActiveWorkoutView, rest timer, RIR, notes | docs/features/logger.md |
+| Voice notes / audio note capture, ExerciseNote audio fields, VoiceNoteStore/Recorder, transcription | docs/features/voice-notes.md |
 | History views, delete/discard, export | docs/features/history.md |
 | Settings, backup/import, units | docs/features/settings-export.md |
 | Any schema/model/catalog/repository change | docs/data-model.md |

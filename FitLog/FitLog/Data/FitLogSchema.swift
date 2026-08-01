@@ -12,6 +12,10 @@ import SwiftData
 ///   v5.0 — BodyweightEntry (standalone weigh-in log). Adding a new model is a
 ///          lightweight migration; the per-session bodyweightKg → entry copy is a
 ///          guarded one-time launch pass (BodyweightBackfill), not a custom stage.
+///   v6.0 — ExerciseNote.audioPath: String?, durationSec: Double? (voice notes).
+///          Adding two OPTIONAL fields is a lightweight migration (no plan, no
+///          backfill) — pre-v6 notes migrate with both fields nil. Proven by
+///          VoiceNoteMigrationTests against a committed v5 store fixture.
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,

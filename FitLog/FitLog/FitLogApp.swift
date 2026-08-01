@@ -75,6 +75,7 @@ struct FitLogApp: App {
                     // not at cold launch — see docs/features/notifications.md.
                     runGhostCleanupIfNeeded()
                     runBodyweightBackfillIfNeeded()
+                    runVoiceNoteOrphanSweep()
                 }
         }
         .modelContainer(sharedModelContainer)
@@ -111,6 +112,15 @@ struct FitLogApp: App {
             // Leave the flag unset so the backfill retries on the next launch.
             print("[FitLog] ⚠️ Bodyweight backfill failed; will retry next launch. Error: \(error)")
         }
+    }
+
+    /// Every-launch voice-note orphan sweep: deletes any `VoiceNotes/*.m4a` file with
+    /// no owning `ExerciseNote.audioPath`. Cheap + idempotent (not flag-guarded) —
+    /// it reconciles files left behind by any crash between file-write and DB-save.
+    private func runVoiceNoteOrphanSweep() {
+        let ctx = ModelContext(sharedModelContainer)
+        let removed = VoiceNoteStore.sweepOrphans(context: ctx)
+        if removed > 0 { print("[FitLog] Voice-note orphan sweep removed \(removed) file(s).") }
     }
 }
 

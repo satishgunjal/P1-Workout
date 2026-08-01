@@ -824,6 +824,7 @@ struct WorkoutRepository {
     // MARK: - Delete operations
 
     /// Deletes all sets, all notes, and the session itself. No cascade — explicit cleanup.
+    /// Each note's voice audio (if any) is removed through the shared delete funnel.
     func deleteSession(_ session: WorkoutSession) throws {
         let sid = session.id
         try context.fetch(FetchDescriptor<WorkoutSet>(
@@ -831,7 +832,7 @@ struct WorkoutRepository {
         )).forEach { context.delete($0) }
         try context.fetch(FetchDescriptor<ExerciseNote>(
             predicate: #Predicate { $0.sessionID == sid }
-        )).forEach { context.delete($0) }
+        )).forEach { VoiceNoteStore.deleteAudio(for: $0); context.delete($0) }
         context.delete(session)
         try context.save()
     }
@@ -847,7 +848,7 @@ struct WorkoutRepository {
         )).forEach { context.delete($0) }
         try context.fetch(FetchDescriptor<ExerciseNote>(
             predicate: #Predicate { $0.sessionID == sid && $0.variationKey == vk }
-        )).forEach { context.delete($0) }
+        )).forEach { VoiceNoteStore.deleteAudio(for: $0); context.delete($0) }
         try context.save()
         let remaining = try context.fetch(FetchDescriptor<WorkoutSet>(
             predicate: #Predicate { $0.sessionID == sid }
@@ -855,7 +856,7 @@ struct WorkoutRepository {
         guard remaining.isEmpty else { return false }
         try context.fetch(FetchDescriptor<ExerciseNote>(
             predicate: #Predicate { $0.sessionID == sid }
-        )).forEach { context.delete($0) }
+        )).forEach { VoiceNoteStore.deleteAudio(for: $0); context.delete($0) }
         context.delete(session)
         try context.save()
         return true

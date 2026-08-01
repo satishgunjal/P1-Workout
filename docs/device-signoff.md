@@ -152,5 +152,26 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] `screenshots/home/*.png` (active / empty / stale / with-data) — regenerate by hand on a device: there is NO Home capture test, and the readiness card's CONNECTED triad needs real HealthKit values a simulator can't produce; the committed shots are also pre-Analytics-tab (3-tab). `scripts/regen-screenshots.sh` explicitly skips `home/`. (Same as roadmap "Phase 2 carried-forward" item a.)
   signed off: _______ / _______
 
-_(Routines/Templates + Voice-notes feature items get added as each stage lands,
-pulled from that stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_
+### Voice notes — Build 1 (capture) — all device-only (mic + Speech)
+
+- [ ] First record tap → mic permission prompt appears, THEN (on mic grant) the speech-recognition prompt — in that order.
+  signed off: _______ / _______
+- [ ] Mic DENIED → recording does not start; the "Microphone access needed" alert appears.
+  signed off: _______ / _______
+- [ ] Mic granted, speech DENIED (or on-device unsupported) → recording still works and saves; `text` is left unchanged (transcript skipped).
+  signed off: _______ / _______
+- [ ] Record → running timer + Stop shown; Stop → brief "Transcribing…" spinner, then the transcript fills the note `text`.
+  signed off: _______ / _______
+- [ ] Recording on a card with EXISTING note text → "Replace note text?" confirm; Replace overwrites, Keep current leaves text; audio kept either way.
+  signed off: _______ / _______
+- [ ] Re-record on a card that has audio → old audio discarded, new one attached (one file per note; `VoiceNotes/` has a single `.m4a` for that note id).
+  signed off: _______ / _______
+- [ ] Voice-only note (record, leave text empty) → persists across exercise-switch/close/reopen (not deleted by the empty-text rule).
+  signed off: _______ / _______
+- [ ] Delete the set's variation / discard the session → the note's `.m4a` is removed from `VoiceNotes/` (funnel).
+  signed off: _______ / _______
+- [ ] Relaunch after a mid-record crash (or a stray `.m4a`) → the orphan sweep removes any `VoiceNotes/*.m4a` with no owning note.
+  signed off: _______ / _______
+
+_(Routines/Templates items get added as each stage lands, pulled from that
+stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_

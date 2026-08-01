@@ -43,6 +43,12 @@ struct ActiveWorkoutView: View {
     /// once per rest period. `restCueFiredFor` holds the `restEndsAt` we already fired for;
     /// `restPulse` drives the one-shot scale animation.
     @State private var restCueFiredFor: Date? = nil
+
+    // Voice notes (schema v6, Build 1 = capture only). One recording at a time.
+    @State private var recorder = VoiceNoteRecorder()
+    @State private var pendingTranscript: (vk: String, text: String)? = nil
+    @State private var showReplaceConfirm = false
+    @State private var showMicDeniedAlert = false
     @State private var restPulse = false
 
     @FocusState private var isWeightFocused: Bool
@@ -82,6 +88,10 @@ struct ActiveWorkoutView: View {
                                 editingSetID: editingSet?.id,
                                 noteText: noteBinding(for: group.variationKey),
                                 focusedNoteKey: $focusedNoteKey,
+                                hasAudio: noteEntities[group.variationKey]?.audioPath != nil,
+                                recorder: recorder,
+                                onStartRecord: { startVoiceRecording(for: group.variationKey) },
+                                onStopRecord: { stopVoiceRecording() },
                                 onTapSet: beginEditing,
                                 onDeleteSet: { s in setToDelete = s; showDeleteConfirm = true }
                             )
@@ -140,6 +150,22 @@ struct ActiveWorkoutView: View {
                     if let set = setToDelete { deleteSet(set) }
                 }
                 Button("Cancel", role: .cancel) {}
+            }
+            .alert("Replace note text?", isPresented: $showReplaceConfirm, presenting: pendingTranscript) { pending in
+                Button("Replace", role: .destructive) {
+                    noteTexts[pending.vk] = pending.text
+                    noteEntities[pending.vk]?.text = pending.text
+                    try? modelContext.save()
+                    pendingTranscript = nil
+                }
+                Button("Keep current", role: .cancel) { pendingTranscript = nil }
+            } message: { _ in
+                Text("This set already has a note. Replace it with the transcription?")
+            }
+            .alert("Microphone access needed", isPresented: $showMicDeniedAlert) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Turn on Microphone for FitLog in Settings to record a voice note.")
             }
             .task(id: currentVariationKey) {
                 await refreshDefaults()
@@ -954,9 +980,16 @@ struct ActiveWorkoutView: View {
     private func saveNote(for vk: String) {
         let trimmed = (noteTexts[vk] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
+            // A note is empty/deletable ONLY when text is empty AND it carries no audio.
+            // A voice-only note (audioPath set, text cleared) is kept.
             if let existing = noteEntities[vk] {
-                modelContext.delete(existing)
-                noteEntities[vk] = nil
+                if existing.audioPath == nil {
+                    VoiceNoteStore.deleteAudio(for: existing)   // funnel (no-op here; no audio)
+                    modelContext.delete(existing)
+                    noteEntities[vk] = nil
+                } else {
+                    existing.text = ""
+                }
                 try? modelContext.save()
             }
         } else if let existing = noteEntities[vk] {
@@ -986,6 +1019,67 @@ struct ActiveWorkoutView: View {
             set: { noteTexts[vk] = $0 }
         )
     }
+
+    // MARK: - Voice notes (capture only — Build 1)
+
+    /// Start (or re-record) a voice note for `vk`. Mic denied → mic-needed alert.
+    private func startVoiceRecording(for vk: String) {
+        Task {
+            let ok = await recorder.startRecording(for: vk)
+            if !ok { showMicDeniedAlert = true }
+        }
+    }
+
+    /// Stop the active recording and attach the result to its variation's note.
+    private func stopVoiceRecording() {
+        guard let vk = recorder.activeKey else { return }
+        Task {
+            guard let result = await recorder.stopRecording() else { return }
+            attachRecording(result, to: vk)
+        }
+    }
+
+    /// Move the recorded file into `VoiceNoteStore`, attach it to the (created-if-needed)
+    /// note, discard any prior audio via the funnel, and apply the transcript to `text`.
+    private func attachRecording(_ rec: VoiceNoteRecorder.Recording, to vk: String) {
+        // Ensure a note entity exists (voice-only notes have empty text).
+        let note: ExerciseNote
+        if let existing = noteEntities[vk] {
+            note = existing
+        } else {
+            note = ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID,
+                                variationKey: vk, text: "")
+            modelContext.insert(note)
+            noteEntities[vk] = note
+        }
+
+        // Re-record: discard the previous audio through the single funnel, then attach new.
+        VoiceNoteStore.deleteAudio(for: note)
+        let filename = VoiceNoteStore.filename(for: note.id)
+        let dest = VoiceNoteStore.url(forFilename: filename)
+        try? FileManager.default.removeItem(at: dest)
+        do {
+            try FileManager.default.moveItem(at: rec.tempURL, to: dest)
+            note.audioPath = filename
+            note.durationSec = rec.duration
+        } catch {
+            try? FileManager.default.removeItem(at: rec.tempURL)   // couldn't persist; drop temp
+        }
+        try? modelContext.save()
+
+        // Transcript → text. Confirm before overwriting a non-empty note; keep audio either way.
+        guard let transcript = rec.transcript?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !transcript.isEmpty else { return }
+        let current = (noteTexts[vk] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if current.isEmpty {
+            noteTexts[vk] = transcript
+            note.text = transcript
+            try? modelContext.save()
+        } else {
+            pendingTranscript = (vk, transcript)
+            showReplaceConfirm = true
+        }
+    }
 }
 
 // MARK: - Variation sheet height measurement
@@ -1007,6 +1101,10 @@ private struct LoggerVariationCard: View {
     let editingSetID: UUID?
     @Binding var noteText: String
     @FocusState.Binding var focusedNoteKey: String?
+    let hasAudio: Bool
+    let recorder: VoiceNoteRecorder
+    let onStartRecord: () -> Void
+    let onStopRecord: () -> Void
     let onTapSet: (WorkoutSet) -> Void
     let onDeleteSet: (WorkoutSet) -> Void
 
@@ -1112,10 +1210,83 @@ private struct LoggerVariationCard: View {
                 .lineLimit(1...4)
                 .font(.subheadline)
                 .focused($focusedNoteKey, equals: variationKey)
+
+            // Voice capture control (Build 1: capture only — no playback)
+            VoiceNoteControlRow(
+                variationKey: variationKey,
+                hasAudio: hasAudio,
+                recorder: recorder,
+                onStartRecord: onStartRecord,
+                onStopRecord: onStopRecord
+            )
         }
         .padding()
         .background(Color(.secondarySystemBackground))
         .cornerRadius(12)
+    }
+}
+
+// MARK: - VoiceNoteControlRow (capture only — Build 1; no playback)
+
+private struct VoiceNoteControlRow: View {
+    let variationKey: String
+    let hasAudio: Bool
+    let recorder: VoiceNoteRecorder
+    let onStartRecord: () -> Void
+    let onStopRecord: () -> Void
+
+    private var isRecordingThis: Bool {
+        recorder.activeKey == variationKey && recorder.phase == .recording
+    }
+    private var isTranscribingThis: Bool {
+        recorder.activeKey == variationKey && recorder.phase == .transcribing
+    }
+    /// Another card is mid-capture — disable this card's record button.
+    private var otherBusy: Bool {
+        recorder.phase != .idle && recorder.activeKey != variationKey
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if isRecordingThis {
+                Button(role: .destructive, action: onStopRecord) {
+                    Label("Stop", systemImage: "stop.fill")
+                }
+                .buttonStyle(.bordered)
+                Text(timeString(recorder.elapsed))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Circle().fill(.red).frame(width: 8, height: 8)
+                    .accessibilityLabel("Recording")
+            } else if isTranscribingThis {
+                ProgressView().controlSize(.small)
+                Text("Transcribing…").foregroundStyle(.secondary)
+                Spacer()
+            } else if hasAudio {
+                Image(systemName: "waveform").foregroundStyle(.secondary)
+                Text("Voice note").foregroundStyle(.secondary)
+                Spacer()
+                Button(action: onStartRecord) {
+                    Label("Re-record", systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.bordered)
+                .disabled(otherBusy)
+            } else {
+                Button(action: onStartRecord) {
+                    Label("Record", systemImage: "mic.fill")
+                }
+                .buttonStyle(.bordered)
+                .disabled(otherBusy)
+                Spacer()
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private func timeString(_ t: TimeInterval) -> String {
+        let s = Int(t)
+        return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 

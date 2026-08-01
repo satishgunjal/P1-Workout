@@ -2,9 +2,11 @@
 # schema-guard-clear.sh — clears the FitLog schema-edit interlock for 24h.
 #
 # What it does (ANTI-FORGETTING interlock, NOT proof-of-work — see schema-guard.sh):
-#   1. Runs the migration-simulation test HEADLESSLY on a simulator
-#      (FitLogTests/BodyweightMigrationTests). Real, but only proves migrations
-#      that HAVE a test — author a per-change test for a NEW migration.
+#   1. Runs the migration-simulation tests HEADLESSLY on a simulator — BOTH the
+#      v5 test (BodyweightMigrationTests) AND the v6 test (VoiceNoteMigrationTests).
+#      Real, but only proves migrations that HAVE a test — author a per-change test
+#      for every NEW migration and add it to this run (each field-add needs its own
+#      captured store fixture; the exclude-a-model trick does not generalize).
 #   2. Requires the operator to TYPE confirmation that they exported a fresh JSON
 #      backup from the app (Settings -> Export). Export is UI-only; this script
 #      cannot do it and does not pretend to.
@@ -26,17 +28,18 @@ echo "== FitLog schema-guard clear =="
 echo "Anti-forgetting interlock, not proof-of-work. Reads/tests only; no data changed."
 echo
 
-# --- 1. migration-sim test (headless, simulator, read-only) ---
-echo "[1/3] Running migration-sim test (FitLogTests/BodyweightMigrationTests)"
+# --- 1. migration-sim tests (headless, simulator, read-only) — v5 AND v6 ---
+echo "[1/3] Running migration-sim tests (v5 BodyweightMigrationTests + v6 VoiceNoteMigrationTests)"
 echo "      destination: $DEST"
 if ! ( cd "$REPO_ROOT/FitLog" && xcodebuild -scheme FitLog \
         -destination "$DEST" \
-        -only-testing:FitLogTests/BodyweightMigrationTests test ); then
+        -only-testing:FitLogTests/BodyweightMigrationTests \
+        -only-testing:FitLogTests/VoiceNoteMigrationTests test ); then
   echo >&2
-  echo "ABORT: migration-sim test FAILED. Nothing written. Fix the migration first." >&2
+  echo "ABORT: a migration-sim test FAILED. Nothing written. Fix the migration first." >&2
   exit 1
 fi
-echo "[1/3] migration-sim PASSED."
+echo "[1/3] migration-sim (v5 + v6) PASSED."
 echo
 
 # --- 2. operator confirms a real backup was exported from the app ---
