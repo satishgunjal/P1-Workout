@@ -28,8 +28,16 @@ final class AnalyticsScreenshotTests: XCTestCase {
         // 1) Bodyweight over time, default 3M.
         shot("analytics-01-bodyweight-3M-dark")
 
-        // 4) Tab-icons comparison — full screen shows the tab bar (Analytics vs Progress).
+        // 4) Tab-icons comparison — capture on the PROGRESS tab so the tab bar shows Progress
+        //    SELECTED (line-up icon) beside Analytics UNSELECTED (bar icon): the two distinct
+        //    icons side by side. (Previously this was shot on the Analytics tab with no nav, so
+        //    it was byte-identical to analytics-01.)
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.staticTexts["Progress"].waitForExistence(timeout: 5))
         shot("analytics-04-tab-icons-analytics-vs-progress")
+        // Back to Analytics for the remaining section shots (scroll resumes from the top).
+        app.tabBars.buttons["Analytics"].tap()
+        XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
         // 2) Rest time section (populated: m:ss averages).
         XCTAssertTrue(scrollTo("Rest time"))

@@ -6,6 +6,32 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — Recaptured mislabeled `analytics-04` tab-icons screenshot (was a duplicate of `analytics-01`)
+**Status:** Adopted
+
+**Decision:** `screenshots/analytics/analytics-04-tab-icons-analytics-vs-progress.png` was byte-identical
+to `analytics-01-bodyweight-3M-dark.png` — it showed the bodyweight chart, not the tab-icon comparison
+its name promises. Root cause: in `AnalyticsScreenshotTests.testBodyweightRestPopulatedAndIcons`, the
+`analytics-04` `shot()` was taken from the SAME screen state as `analytics-01` (Analytics tab, top) with
+no navigation between the two calls, so it captured the identical frame.
+
+**Fix (screenshot/test infra only):** the `analytics-04` shot now taps the **Progress** tab before
+capturing, so the tab bar shows **Progress SELECTED** (line-up icon) beside **Analytics UNSELECTED**
+(bar icon) — the actual side-by-side comparison of the two distinct icons the filename describes — then
+taps back to Analytics for the remaining section shots (scroll resumes from the top, so those shots are
+unchanged). Recaptured via a targeted analytics run; the committed `analytics-04` is now BYTE-DISTINCT
+from `analytics-01` and depicts the comparison. Closes chip `task_e88227c5`.
+
+**Scope:** only `analytics-04` changed — verified via `git status` that no other analytics shot and none
+of the other 5 screenshot folders were touched. No app/behavior/schema/CLAUDE.md change.
+
+**Alternatives rejected:** recapturing on the Analytics tab (rejected — the tab bar is identical there, so
+the shot would stay byte-identical to `analytics-01`); deleting the shot / removing the ui-reviewer
+check (rejected — the Analytics-vs-Progress distinct-icon check is a LOCKED Analytics decision worth a
+canonical shot).
+
+---
+
 ## 2026-08-02 — Voice file-handling hardening: filename-safety guard + Swift-6 capture-warning fix
 **Status:** Adopted
 
