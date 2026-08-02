@@ -3,9 +3,9 @@
 Reusable workout TEMPLATES (schema v8, Phase 2b). Read before touching `Routine`/
 `RoutineExercise`, the routine repository methods, or `RoutinesView`.
 
-**Build status:** **Build 1 (data + management) shipped** — models, v8 migration, repository,
-and a CRUD screen reachable from Settings. **Build 2 (start-from-routine) is NOT built yet**
-(walking a routine's entries into the logger). No targets, no days, no backup change.
+**Build status:** **Build 1 (data + management) + Build 2 (start-from-routine) both shipped.**
+Build 1 = models, v8 migration, repository, CRUD screen. Build 2 = starting a workout that walks a
+routine's exercises in order (the one logger seam). No targets, no days, no backup change.
 
 ## What it does
 
@@ -16,7 +16,12 @@ From **Settings → Routines** (a pushed screen, no tab) you can:
   remove an entry, and reorder entries.
 - An **empty routine (zero entries) is valid** and shows an "add your first exercise" state.
 
-There is deliberately **no "Start" action** in Build 1 — start-from-routine is Build 2.
+**Start-from-routine (Build 2):** the Today FAB becomes a **menu** when at least one startable
+routine exists ("Empty Workout" + one entry per routine); with no startable routines it stays the
+plain "+" start button (non-routine users see no change). Choosing a routine starts a workout seeded
+with that routine's exercises in order. Inside the logger, a subtle **"Next in routine: <exercise>"**
+cue lets you jump to the next queued exercise. The queue seeds ORDER only — you can still pick any
+exercise, add exercises not in the routine, and skip queued ones freely.
 
 ## Key files
 
@@ -28,8 +33,14 @@ There is deliberately **no "Start" action** in Build 1 — start-from-routine is
 - `Utilities/RoutineFormatting.swift` — display helpers (recovers labels from a stored
   `variationKey`, mirroring the app's `Flat · Barbell` subtitle convention).
 - `Views/RoutinesView.swift` — `RoutinesView` (list), `RoutineDetailView` (entries),
-  `VariationPickerSheet` (per-dimension picker reusing the catalog + `VariationKeyGenerator`).
+  `VariationPickerSheet` (per-dimension picker reusing the catalog + `VariationKeyGenerator`), and
+  `RoutineQueueEntry` (the transient start-order value type, Build 2).
 - `Views/SettingsView.swift` — the "Routines" card → pushed `RoutinesView`.
+- `Views/TodayView.swift` (Build 2) — the start-from-routine FAB menu + `startFromRoutine` (builds the
+  transient queue) + `startSession(routineQueue:)` + passes the queue into the `fullScreenCover`.
+- `Views/ActiveWorkoutView.swift` (Build 2) — the `routineQueue` init param, the `.onAppear` seed
+  (gated on `allSessionSets.isEmpty`), `selectQueueEntry` (seeds via the `selectExercise` choke point),
+  and the "Next in routine" cue. NO change to the dismissal/audio-teardown machinery.
 - `FitLogTests/RoutineMigrationTests.swift` + `Fixtures/store-v7.sqlite` — v8 migration-sim.
 - `FitLogTests/RoutineRepositoryTests.swift`, `RoutineFormattingTests.swift` — unit tests.
 - `.claude/hooks/schema-guard-clear.sh` — now runs v5+v6+v7+**v8** migration tests.
@@ -61,6 +72,28 @@ Routine-level: `allRoutines()` (ordered by `sortOrder`), `createRoutine(name:)` 
 7. **Routines are OUT of the JSON backup (Build 1).** See Backup below.
 8. **Nav = pushed from Settings, no tab.** `RoutinesView` is a `NavigationLink` on the Settings
    "Routines" card, onto Settings' existing NavigationStack. No new tab; the 4-tab shell is untouched.
+9. **Start-from-routine = TRANSIENT queue through the `selectExercise` choke point (Build 2, LOCKED).**
+   `ActiveWorkoutView` takes a `routineQueue: [RoutineQueueEntry]` (default empty). `TodayView`
+   builds it from a routine's ordered entries and passes it via the `fullScreenCover`; it is
+   **NEVER persisted on `WorkoutSession`** (sets already carry `exerciseID`/`variationKey`; the queue
+   is nav intent only — no kill-recovery of queue progress). Seeded ONCE in `.onAppear`, gated on
+   `allSessionSets.isEmpty` (a resume after logging falls back to the normal `lastExerciseID` seed —
+   never re-jumps to the routine's first exercise). Seeding + the "Next in routine" advance both go
+   through the EXISTING `selectExercise(_:clearRest:)` choke point, so the audio-stop-on-variation-change
+   hook and every other logger behavior fire unchanged. A dip entry seeds as bare `dip` (no variation).
+10. **Guide, not lock (LOCKED).** The queue seeds ORDER and never restricts: the exercise/variation
+    picker still jumps anywhere, off-routine exercises can be added, and queued ones can be skipped.
+    The "Next in routine" cue is a single manual affordance — **NO progression, NO auto-advance on set
+    count, NO targets.**
+11. **Warm-ups = order the entry; NO warm-up/working flag on routine entries (LOCKED).** A
+    `RoutineExercise` has no `setKind`/warm-up flag — warm-up lives at the SET level via `WorkoutSet.setKind`.
+    Putting a warm-up variant earlier in the routine order is how you sequence it. A per-entry warm-up
+    flag is a deferred future targets-layer item, not modeled now.
+12. **The LOCKED dismissal + audio-teardown machinery is UNTOUCHED (LOCKED).** Build 2 adds NO
+    status-based dismissal and reuses `startSession()`/`activeSessions`; the finish-sheet black-screen
+    machinery (`onEnded` → `workoutEnded` → `TodayView.activeSessions.isEmpty` reset) and the voice
+    stop-on-leave hooks are unchanged. A queue-driven `selectExercise` stops logger audio via the
+    existing `currentVariationKey`-change hook — no new audio coupling.
 
 ## Backup (documentation — no `BackupService` change)
 
@@ -70,6 +103,10 @@ Routines are deliberately **OUT of the JSON backup** — the same call already m
 Routines-in-backup pairs naturally with the OPEN **Phase 3 Google-Drive backup / format design
 gate** (where the whole payload format is reconsidered), so it is deferred there rather than
 bolted onto the local-JSON `schemaVersion "3.0"` now. `BackupService` code is untouched.
+
+**Backup scope is a Phase 3 gate (clarification, no code change).** What belongs in a backup —
+routines AND app settings are both currently OUT — is decided at the Phase 3 backup/format gate,
+not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
 
 ## Edge cases & nuances
 
@@ -86,16 +123,23 @@ bolted onto the local-JSON `schemaVersion "3.0"` now. `BackupService` code is un
 
 ## Open items
 
-- **Build 2 — start-from-routine (NOT built).** Walk a routine's ordered entries into the logger
-  (transient queue seam in `ActiveWorkoutView`; see the Build-1 investigation). No logger changes
-  were made in Build 1.
-- **Device sign-off (gate cannot prove):** CRUD create/rename/delete/reorder, add/remove/reorder
-  entries, empty-routine persistence, and the v8 migration on a REAL device store. Tracked in
-  `docs/device-signoff.md` (Phase 2b).
-- **Not modeled (deliberate):** targets/sets-per-exercise, scheduled days, supersets.
+- **Device sign-off (gate cannot prove):** Build 1 CRUD + v8 migration verified on device
+  (2026-08-02). Build 2 start-from-routine items (seeds order, guide-not-lock, dip bare,
+  empty/no-routines affordance, no finish/discard regression) tracked in `docs/device-signoff.md`
+  (Phase 2b).
+- **Not modeled (deliberate):** targets/sets-per-exercise, per-entry warm-up/working flag (warm-up
+  = order the entry + set-level `setKind`; a per-entry flag is a future targets-layer item),
+  scheduled days, supersets, progression/auto-advance.
+- **Backup scope** (routines + settings OUT) is decided at the Phase 3 backup/format gate.
 
 ## Changelog
 
+- 2026-08-02 — Build 2 (start-from-routine) shipped: transient `RoutineQueueEntry` queue passed from
+  the Today FAB menu into `ActiveWorkoutView`, seeded once in `.onAppear` (gated on no-sets-logged) via
+  the `selectExercise` choke point; subtle "Next in routine" cue; guide-not-lock (order only, no
+  restriction/progression). Cosmetic: removed the trailing period on the Settings "Routines" subtitle.
+  Clarifications recorded: warm-up = order-only (no per-entry flag), backup scope = Phase 3 gate. NO
+  schema/dismissal/audio-teardown/BackupService change. Build 1 CRUD + v8 migration device-signed-off.
 - 2026-08-02 — Build 1 (data + management) shipped: schema v8 (`Routine` + `RoutineExercise`,
   lightweight migration + committed `store-v7.sqlite` fixture + `RoutineMigrationTests`); repository
   CRUD + entry methods (`RoutineRepositoryTests`); `RoutineFormatting` (+ tests); `RoutinesView`

@@ -4,6 +4,11 @@ import UIKit
 
 struct ActiveWorkoutView: View {
     let session: WorkoutSession
+    /// TRANSIENT start-order intent (Build 2). Empty for a normal start. Seeds the FIRST exercise
+    /// on appear and drives the optional "next in routine" cue — it seeds ORDER, never restricts:
+    /// the picker still jumps anywhere, and advancing goes through the `selectExercise` choke point.
+    /// Not persisted (sets carry their own exerciseID/variationKey).
+    let routineQueue: [RoutineQueueEntry]
 
     @Query private var allSessionSets: [WorkoutSet]
 
@@ -43,6 +48,10 @@ struct ActiveWorkoutView: View {
     /// once per rest period. `restCueFiredFor` holds the `restEndsAt` we already fired for;
     /// `restPulse` drives the one-shot scale animation.
     @State private var restCueFiredFor: Date? = nil
+    /// Position within `routineQueue` for the optional "next in routine" cue. Transient; seeded
+    /// entry is index 0. `didSeedFromRoutine` guards the one-shot initial seed within an instance.
+    @State private var queueIndex: Int = 0
+    @State private var didSeedFromRoutine = false
 
     // Voice notes (schema v6). Capture: one recording at a time. Playback: one shared player.
     @State private var recorder = VoiceNoteRecorder()
@@ -58,8 +67,9 @@ struct ActiveWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    init(session: WorkoutSession) {
+    init(session: WorkoutSession, routineQueue: [RoutineQueueEntry] = []) {
         self.session = session
+        self.routineQueue = routineQueue
         let sid = session.id
         _allSessionSets = Query(
             filter: #Predicate<WorkoutSet> { $0.sessionID == sid },
@@ -77,6 +87,7 @@ struct ActiveWorkoutView: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         exercisePickerRow
+                        routineNextCue
                         if hasDimensions { variationChip }
                         targetLineView
                         inputCard
@@ -181,6 +192,16 @@ struct ActiveWorkoutView: View {
                 if let old = oldKey { saveNote(for: old) }
             }
             .onAppear {
+                // Seed from the routine's first entry ONLY on a fresh (no sets logged) start —
+                // so a resume after logging falls back to the normal lastExerciseID seed and never
+                // re-jumps to the routine's first exercise. Advancing/selecting always goes through
+                // the existing selectExercise choke point (audio-stop hook etc. fire unchanged).
+                if !routineQueue.isEmpty, allSessionSets.isEmpty, !didSeedFromRoutine {
+                    didSeedFromRoutine = true
+                    queueIndex = 0
+                    selectQueueEntry(routineQueue[0], clearRest: false)
+                    return
+                }
                 let id = lastExerciseID.isEmpty ? "bench_press" : lastExerciseID
                 if let exercise = ExerciseCatalog.exercise(id: id) {
                     selectExercise(exercise, clearRest: false)
@@ -801,6 +822,48 @@ struct ActiveWorkoutView: View {
 
     // clearRest: false on initial onAppear load so persisted restEndsAt survives Close/Resume.
     // true (default) for user-initiated exercise switches, which should dismiss an active rest.
+    // MARK: - Routine start-order queue (Build 2 — seeds order, never restricts)
+
+    /// The next queued entry after the current position, if any.
+    private var routineNextEntry: RoutineQueueEntry? {
+        let next = queueIndex + 1
+        return routineQueue.indices.contains(next) ? routineQueue[next] : nil
+    }
+
+    /// A subtle, optional cue to jump to the next exercise in the routine. It never blocks the
+    /// picker and imposes no progression — tapping just advances through the `selectExercise`
+    /// choke point. Hidden once the queue is exhausted (or for a non-routine start).
+    @ViewBuilder private var routineNextCue: some View {
+        if let next = routineNextEntry {
+            Button {
+                queueIndex += 1
+                selectQueueEntry(next, clearRest: true)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.turn.down.right")
+                        .font(.caption)
+                    Text("Next in routine: \(RoutineFormatting.exerciseName(next.exerciseID))")
+                        .font(.subheadline)
+                    Spacer()
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Select a queued entry via the SAME `selectExercise` choke point, then apply the entry's
+    /// resolved variation (recovered from its variationKey). A dip entry has no attributes → bare
+    /// `dip`. All existing selectExercise side effects (audio stop, note flush, rest) fire unchanged.
+    private func selectQueueEntry(_ entry: RoutineQueueEntry, clearRest: Bool) {
+        guard let exercise = ExerciseCatalog.exercise(id: entry.exerciseID) else { return }
+        selectExercise(exercise, clearRest: clearRest)
+        let attrs = RoutineFormatting.attributes(
+            exerciseID: entry.exerciseID, variationKey: entry.variationKey)
+        if !attrs.isEmpty { selectedAttributes = attrs }
+    }
+
     private func selectExercise(_ exercise: ExerciseDefinition, clearRest: Bool = true) {
         flushAllNotes()
         focusedNoteKey = nil

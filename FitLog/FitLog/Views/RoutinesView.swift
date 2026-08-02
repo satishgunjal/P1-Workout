@@ -1,6 +1,15 @@
 import SwiftUI
 import SwiftData
 
+/// One resolved routine entry handed to the logger as start-order intent (Build 2).
+/// TRANSIENT — built at start time from a routine's `RoutineExercise` rows, passed into
+/// `ActiveWorkoutView`, and never persisted on `WorkoutSession` (sets already carry their own
+/// `exerciseID`/`variationKey`; the queue only seeds order).
+struct RoutineQueueEntry: Equatable {
+    let exerciseID: String
+    let variationKey: String
+}
+
 /// Routines management (schema v8, Phase 2b — Build 1: CRUD only).
 ///
 /// Pushed from Settings' existing NavigationStack (no new tab). Create / rename / delete /

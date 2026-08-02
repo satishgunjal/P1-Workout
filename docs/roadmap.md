@@ -49,9 +49,12 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   capture+playback v6, session-level v7). **Routines: Build 1 (data + management) SHIPPED 2026-08-02**
   — schema v8 (`Routine` + `RoutineExercise`, lightweight migration + `store-v7.sqlite` fixture +
   `RoutineMigrationTests`), repository CRUD, and a `RoutinesView` CRUD screen pushed from Settings;
-  routines out of backup (deferred to Phase 3). LOCKED decisions in `docs/features/routines.md`.
-  **Routines Build 2 (start-from-routine) NOT built** — walks a routine's entries into the logger
-  (transient queue seam in `ActiveWorkoutView`); no logger changes were made in Build 1.
+  routines out of backup (deferred to Phase 3). **Routines Build 2 (start-from-routine) SHIPPED
+  2026-08-02** — a transient `RoutineQueueEntry` queue passed from the Today FAB menu into
+  `ActiveWorkoutView`, seeded once via the `selectExercise` choke point (not persisted), guide-not-lock
+  with a subtle "Next in routine" cue; the LOCKED dismissal/audio-teardown machinery untouched.
+  Clarifications: warm-up = order-only (no per-entry flag); backup scope = Phase 3 gate. LOCKED
+  decisions in `docs/features/routines.md` (#1–#12). Routines feature COMPLETE for Phase 2b.
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
   - **File-protection hardening (from security review #5, Med):** raise the file-protection class
     on `VoiceNotes/*.m4a` (currently container-default `CompleteUntilFirstUserAuthentication` —

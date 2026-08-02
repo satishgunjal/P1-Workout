@@ -202,7 +202,7 @@ struct SettingsView: View {
                         Text("Manage Routines")
                             .font(.subheadline)
                             .foregroundStyle(.primary)
-                        Text("Reusable workout templates.")
+                        Text("Reusable workout templates")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

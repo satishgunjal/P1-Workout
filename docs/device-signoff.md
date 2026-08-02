@@ -205,30 +205,44 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] Regression: empty-discard, with-set-discard, and finish all still return cleanly to Today (the 2026-07-27 black-screen fix is intact with the new sheet `.onDisappear`).
   signed off: _______ / _______
 
-### Routines — Build 1 (data + management) — gate proves build/unit; device confirms the CRUD flow + real migration
+### Routines — Build 1 (data + management) — gate proves build/unit; device confirms the CRUD flow + real migration — ✅ DONE (operator, 2026-08-02)
 
-- [ ] Settings → Routines opens the management screen; empty state shows "No Routines" + New Routine.
-  signed off: _______ / _______
-- [ ] Create a routine (name) → appears in the list; create a second → ordering is stable.
-  signed off: _______ / _______
-- [ ] Rename a routine → the new name shows in the list and detail title.
-  signed off: _______ / _______
-- [ ] Delete a routine → confirmation alert appears; confirming removes it (and its entries); Cancel keeps it.
-  signed off: _______ / _______
-- [ ] Reorder routines (Edit → drag) → the new order persists across leaving/reopening the screen.
-  signed off: _______ / _______
-- [ ] In a routine, Add Exercise → pick an exercise WITH dimensions → variation picker appears → Add creates the entry with the right variation subtitle.
-  signed off: _______ / _______
-- [ ] Add a zero-dimension exercise (Dip) → added immediately with NO variation step (bare `dip`, empty subtitle).
-  signed off: _______ / _______
-- [ ] Add a DUPLICATE exercise+variation → allowed (two entries).
-  signed off: _______ / _______
-- [ ] Remove an entry (swipe) and reorder entries (Edit → drag) → both persist across reopening.
-  signed off: _______ / _______
-- [ ] An empty routine (no entries) → shows the "add your first exercise" state and persists as empty.
-  signed off: _______ / _______
-- [ ] v8 migration on a REAL device store: install over a pre-v8 build (or a real v7 store) → existing workouts/notes intact, Routines starts empty, no data loss. (Export a JSON backup FIRST per the schema-change rule.)
-  signed off: _______ / _______
+- [x] Settings → Routines opens the management screen; empty state shows "No Routines" + New Routine.
+  signed off: operator / 2026-08-02
+- [x] Create a routine (name) → appears in the list; create a second → ordering is stable.
+  signed off: operator / 2026-08-02
+- [x] Rename a routine → the new name shows in the list and detail title.
+  signed off: operator / 2026-08-02
+- [x] Delete a routine → confirmation alert appears; confirming removes it (and its entries); Cancel keeps it.
+  signed off: operator / 2026-08-02
+- [x] Reorder routines (Edit → drag) → the new order persists across leaving/reopening the screen.
+  signed off: operator / 2026-08-02
+- [x] In a routine, Add Exercise → pick an exercise WITH dimensions → variation picker appears → Add creates the entry with the right variation subtitle.
+  signed off: operator / 2026-08-02
+- [x] Add a zero-dimension exercise (Dip) → added immediately with NO variation step (bare `dip`, empty subtitle).
+  signed off: operator / 2026-08-02
+- [x] Add a DUPLICATE exercise+variation → allowed (two entries).
+  signed off: operator / 2026-08-02
+- [x] Remove an entry (swipe) and reorder entries (Edit → drag) → both persist across reopening.
+  signed off: operator / 2026-08-02
+- [x] An empty routine (no entries) → shows the "add your first exercise" state and persists as empty.
+  signed off: operator / 2026-08-02
+- [x] v8 migration on a REAL device store: install over a pre-v8 build (or a real v7 store) → existing workouts/notes intact, Routines starts empty, no data loss. (Export a JSON backup FIRST per the schema-change rule.)
+  signed off: operator / 2026-08-02
 
-_(Routines/Templates Build 2 — start-from-routine — items get added when that
-stage lands, pulled from its `docs/decisions.md` DEVICE SIGN-OFF block.)_
+### Routines — Build 2 (start-from-routine) — gate proves build/unit; device confirms the start flow
+
+- [ ] With ≥1 startable routine, the Today FAB is a menu ("Empty Workout" + one item per routine); with NO startable routines it's the plain "+" start button (no clutter for non-routine users).
+  signed off: _______ / _______
+- [ ] Start from a routine → the logger opens seeded to the routine's FIRST exercise (right variation; a dip entry seeds as bare `dip`, no variation).
+  signed off: _______ / _______
+- [ ] "Next in routine" cue advances to the next queued exercise (correct variation), via the normal selection (audio stops on the variation change).
+  signed off: _______ / _______
+- [ ] Guide-not-lock: you can still pick any exercise, ADD an off-routine exercise, and SKIP queued ones — the queue never blocks the picker.
+  signed off: _______ / _______
+- [ ] Empty routines are NOT offered in the start menu; if no routines exist, the FAB is unchanged.
+  signed off: _______ / _______
+- [ ] No regression: finish and discard (empty + with-sets) still return cleanly to Today (no black screen) after a routine-started workout.
+  signed off: _______ / _______
+- [ ] Resume after logging (close → Resume) does NOT re-jump to the routine's first exercise (seed is gated to the fresh/no-sets state).
+  signed off: _______ / _______

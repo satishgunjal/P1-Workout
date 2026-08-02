@@ -17,9 +17,16 @@ struct TodayView: View {
     @Query(filter: #Predicate<WorkoutSet> { $0.setKind == "working" })
     private var allWorkingSets: [WorkoutSet]
 
+    // Routines (v8) for the start-from-routine entry. Only routines with ≥1 entry are startable.
+    @Query(sort: \Routine.sortOrder) private var routines: [Routine]
+    @Query private var routineEntries: [RoutineExercise]
+
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
 
     @State private var showActiveWorkout = false
+    /// Transient start-order intent for the next session (Build 2). Empty = normal empty start.
+    /// Consumed by ActiveWorkoutView.onAppear; never persisted on WorkoutSession.
+    @State private var pendingRoutineQueue: [RoutineQueueEntry] = []
     @State private var showSettings = false
     @State private var showDiscardAlert = false
     @State private var showHealthPrimer = false
@@ -78,7 +85,7 @@ struct TodayView: View {
             .sheet(isPresented: $showSettings) { SettingsView() }
             .fullScreenCover(isPresented: $showActiveWorkout) {
                 if let session = activeSessions.first {
-                    ActiveWorkoutView(session: session)
+                    ActiveWorkoutView(session: session, routineQueue: pendingRoutineQueue)
                 }
             }
             .alert("Discard Workout?", isPresented: $showDiscardAlert) {
@@ -384,16 +391,26 @@ struct TodayView: View {
     private var fabButton: some View {
         Group {
             if activeSessions.isEmpty {
-                Button(action: startSession) {
-                    Image(systemName: "plus")
-                        .font(.title2.weight(.semibold))
-                        .frame(width: 56, height: 56)
-                        .background(Color.accentColor)
-                        .foregroundStyle(.white)
-                        .clipShape(Circle())
-                        .shadow(radius: 4, y: 2)
+                if startableRoutines.isEmpty {
+                    // No usable routines → plain start (don't clutter the FAB for non-routine users).
+                    Button(action: { startSession() }) { fabCircle }
+                        .accessibilityLabel("Start Workout")
+                } else {
+                    // Startable routines exist → menu: empty start OR start from a routine.
+                    Menu {
+                        Button { startSession() } label: {
+                            Label("Empty Workout", systemImage: "plus")
+                        }
+                        Section("Start from Routine") {
+                            ForEach(startableRoutines) { routine in
+                                Button(routine.name) { startFromRoutine(routine) }
+                            }
+                        }
+                    } label: {
+                        fabCircle
+                    }
+                    .accessibilityLabel("Start Workout")
                 }
-                .accessibilityLabel("Start Workout")
             } else {
                 Button { showActiveWorkout = true } label: {
                     Label("Resume", systemImage: "arrow.right")
@@ -501,8 +518,34 @@ struct TodayView: View {
 
     // MARK: - Actions
 
-    private func startSession() {
+    /// Routines that have at least one entry — only these can seed a start order.
+    private var startableRoutines: [Routine] {
+        routines.filter { r in routineEntries.contains { $0.routineID == r.id } }
+    }
+
+    /// Shared circular "+" FAB label (used by both the plain button and the routine menu).
+    private var fabCircle: some View {
+        Image(systemName: "plus")
+            .font(.title2.weight(.semibold))
+            .frame(width: 56, height: 56)
+            .background(Color.accentColor)
+            .foregroundStyle(.white)
+            .clipShape(Circle())
+            .shadow(radius: 4, y: 2)
+    }
+
+    /// Start a workout seeded with a routine's ordered entries (transient queue). Reuses
+    /// `startSession` for creation; empty routines are not startable so this is always non-empty.
+    private func startFromRoutine(_ routine: Routine) {
+        let entries = (try? repo.entries(for: routine)) ?? []
+        let queue = entries.map { RoutineQueueEntry(exerciseID: $0.exerciseID, variationKey: $0.variationKey) }
+        guard !queue.isEmpty else { return }
+        startSession(routineQueue: queue)
+    }
+
+    private func startSession(routineQueue: [RoutineQueueEntry] = []) {
         guard activeSessions.isEmpty else { return }
+        pendingRoutineQueue = routineQueue   // transient start-order intent; [] for a normal start
         let session = WorkoutSession(
             dayKey: DateFormatter.localDayKey(from: Date()),
             bodyweightKg: mostRecentBodyweightKg()

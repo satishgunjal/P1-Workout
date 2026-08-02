@@ -6,6 +6,69 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — v2 Phase 2b Routines Build 2 (start-from-routine): transient queue through the selectExercise choke point
+**Status:** Adopted
+
+**Decision:** Shipped **Build 2 of 2** for Routines — starting a workout that walks a routine's
+exercises in order. This is the ONLY build that touches the logger, and the change is surgical.
+Full spec in `docs/features/routines.md` (LOCKED #9–#12); summary:
+
+- **Transient start-order queue (NOT persisted).** `ActiveWorkoutView` gained
+  `routineQueue: [RoutineQueueEntry]` (default empty; `RoutineQueueEntry` = `exerciseID` + resolved
+  `variationKey`, defined in `RoutinesView.swift`). `TodayView` builds it from a routine's ordered
+  `RoutineExercise` rows and passes it through the `fullScreenCover`. It is **never** stored on
+  `WorkoutSession` — sets already carry their own `exerciseID`/`variationKey`; the queue is nav intent
+  only, with no kill-recovery of queue progress.
+- **Seeded ONCE via the existing choke point.** `.onAppear` seeds the first entry only when
+  `!routineQueue.isEmpty && allSessionSets.isEmpty && !didSeedFromRoutine`, so a resume after logging
+  falls back to the normal `lastExerciseID` seed and never re-jumps to the routine's first exercise.
+  Seeding and the "Next in routine" advance both call `selectQueueEntry` → the EXISTING
+  `selectExercise(_:clearRest:)`, then apply the entry's variation via `RoutineFormatting.attributes`
+  — so the audio-stop-on-variation-change hook and all other logger behavior fire unchanged. Dip → bare `dip`.
+- **Guide, not lock.** The queue seeds ORDER only. The picker still jumps anywhere, off-routine
+  exercises can be added, and queued ones skipped. The "Next in routine: <exercise>" cue is a single
+  subtle manual affordance — **NO progression, NO auto-advance on set count, NO targets.**
+- **Today start entry.** The FAB becomes a Menu ("Empty Workout" + one item per startable routine)
+  ONLY when ≥1 routine has entries; otherwise it stays the plain "+" button (no clutter, no extra tap
+  for non-routine users). Empty routines are not offered (nothing to queue). Reuses `startSession`
+  (now `startSession(routineQueue:)`) for creation.
+- **Cosmetic fix folded in:** removed the trailing period on the Settings "Routines" subtitle
+  ("Reusable workout templates") to match its periodless siblings (the ui-reviewer MINOR-DRIFT nit
+  from the Build 1 gate).
+
+**LOCKED machinery UNTOUCHED (verified, in scope):** the finish-sheet black-screen dismissal
+(`onEnded` → `workoutEnded` → `TodayView.activeSessions.isEmpty` reset) and the voice stop-on-leave
+hooks are unchanged. Build 2 adds NO status-based dismissal and reuses `startSession()`/`activeSessions`;
+a queue-driven `selectExercise` stops logger audio via the existing `currentVariationKey`-change hook —
+no new audio coupling, and the finish-sheet's own audio instances are not touched. (The prompt's
+STOP-and-report guardrail was not triggered — nothing about wiring the queue required touching either.)
+
+**TWO CLARIFICATIONS settled (no code):** (a) **warm-ups = order the entry** — a `RoutineExercise`
+carries NO warm-up/working flag; warm-up lives at the set level via `WorkoutSet.setKind`, and sequencing
+a warm-up variant earlier in the routine order is how you plan it (a per-entry flag is a deferred future
+targets-layer item). (b) **backup scope** (routines AND settings OUT) is a **Phase 3 backup/format gate**
+— reinforced deferral, `BackupService` untouched.
+
+**Scope fences honored:** NO schema/model/migration change (Build 1 shipped v8); NO persisted queue;
+NO targets/days/warm-up flag on entries; NO `BackupService` change; NO progression/auto-advance; NO
+edits to the dismissal or audio-teardown machinery.
+
+**DEVICE SIGN-OFF:** Build 1 CRUD + v8 migration ticked DONE on device (operator, 2026-08-02). Build 2
+start-from-routine items (menu vs plain FAB, first-entry seed, dip bare, "Next" advance, guide-not-lock,
+empty/no-routines affordance, no finish/discard regression, resume-no-rejump) recorded unticked in
+`docs/device-signoff.md` → Phase 2b.
+
+**Alternatives rejected:** persisting the queue/progress on `WorkoutSession` (rejected — nav intent
+only; sets already carry the truth, and the investigation fixed "no kill-recovery"); a second floating
+button beside the FAB (rejected — a Menu on the existing FAB avoids layout clutter and hides entirely
+for non-routine users); auto-advancing to the next entry on a set-count/target (rejected — out of scope;
+guide-not-lock, one manual cue only); seeding on every `.onAppear` (rejected — would re-jump to the
+routine's first exercise on resume; gated on `allSessionSets.isEmpty` instead); a new variation-selection
+UI for seeding (rejected — reuse `selectExercise` + `RoutineFormatting.attributes`, touching the logger
+minimally).
+
+---
+
 ## 2026-08-02 — v2 Phase 2b Routines Build 1 (data + management): schema v8, repository, CRUD screen
 **Status:** Adopted
 
