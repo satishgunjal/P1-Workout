@@ -55,6 +55,10 @@ enum UITestSeed {
             seedActiveHome(into: container, stale: true)
             return
         }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedRoutines") {
+            seedRoutines(into: container)
+            return
+        }
         guard ProcessInfo.processInfo.arguments.contains("-uitestSeedBench") else { return }
         let context = ModelContext(container)
 
@@ -510,6 +514,40 @@ enum UITestSeed {
                 orderIndex: startOrder + offset, setKind: "working", loggedAt: session.finishedAt ?? session.startedAt
             ))
         }
+    }
+
+    // MARK: - Routines seed (`-uitestSeedRoutines`) — Phase 2b close screenshots
+
+    /// Two routines so the LIST shows multiple, and a "Pull Day" whose DETAIL exercises
+    /// same-exercise-different-variation entries (the three pull-up grips → distinct variation
+    /// labels) plus a dip (the bare-`dip` case, empty variation). Deterministic; clean slate first.
+    private static func seedRoutines(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for e in (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? [] { context.delete(e) }
+        for r in (try? context.fetch(FetchDescriptor<Routine>())) ?? [] { context.delete(r) }
+
+        let pull = Routine(name: "Pull Day", sortOrder: 0)
+        let push = Routine(name: "Push Day", sortOrder: 1)
+        context.insert(pull)
+        context.insert(push)
+
+        func entry(_ routine: Routine, _ index: Int, _ exerciseID: String, _ attributes: [String: String]) {
+            let vk = VariationKeyGenerator.key(exerciseID: exerciseID, attributes: attributes)
+            context.insert(RoutineExercise(
+                routineID: routine.id, orderIndex: index, exerciseID: exerciseID, variationKey: vk))
+        }
+
+        // Pull Day: three pull-up grips (distinct variation labels) + a dip (bare, no variation).
+        entry(pull, 0, "pull_up", ["grip_width": "Wide", "grip_direction": "Overhand"])
+        entry(pull, 1, "pull_up", ["grip_width": "Standard", "grip_direction": "Overhand"])
+        entry(pull, 2, "pull_up", ["grip_width": "Narrow", "grip_direction": "Neutral"])
+        entry(pull, 3, "dip", [:])
+
+        // Push Day: a couple of entries so a second routine is present in the list.
+        entry(push, 0, "bench_press", ["angle": "Flat", "equipment": "Barbell"])
+        entry(push, 1, "overhead_press", ["position": "Standing", "equipment": "Barbell"])
+
+        try? context.save()
     }
 }
 #endif

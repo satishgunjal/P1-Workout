@@ -27,7 +27,8 @@ final class SettingsScreenshotTests: XCTestCase {
 
         // Full settings sheet
         shot("settings-01-light")
-        // Committed light overview of the Settings sheet (regen script maps this 1:1).
+        // Committed light overview — scroll the Routines card (added 2026-08-02) into frame first.
+        revealRoutinesCard(in: app)
         shot("settings-02-overview-light")
 
         // Scroll if anything is below the fold
@@ -50,7 +51,8 @@ final class SettingsScreenshotTests: XCTestCase {
         tapSegment(label: "Dark")
         sleep(1)
         shot("settings-02-dark-selected")
-        // Committed dark overview of the Settings sheet (regen script maps this 1:1).
+        // Committed dark overview — scroll the Routines card (added 2026-08-02) into frame first.
+        revealRoutinesCard(in: app)
         shot("settings-01-overview-dark")
         closeSettings()
 
@@ -162,6 +164,18 @@ final class SettingsScreenshotTests: XCTestCase {
         // Swipe down to dismiss fullScreenCover
         app.swipeDown()
         _ = app.staticTexts["FitLog"].waitForExistence(timeout: 3)
+    }
+
+    /// Scroll the Settings sheet until the "Manage Routines" card is on screen (robust
+    /// label-contains match + hittable check — no fixed swipe count). No-op if already visible.
+    @MainActor private func revealRoutinesCard(in a: XCUIApplication) {
+        let target = a.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Manage Routines")).firstMatch
+        var tries = 0
+        while !target.isHittable && tries < 6 {
+            a.swipeUp()
+            tries += 1
+        }
     }
 
     @MainActor private func shot(_ name: String) {

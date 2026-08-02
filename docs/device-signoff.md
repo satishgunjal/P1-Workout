@@ -149,7 +149,13 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 
 ### Tooling — screenshots the regen script CANNOT produce (device+human pass)
 
-- [ ] `screenshots/home/*.png` (active / empty / stale / with-data) — regenerate by hand on a device: there is NO Home capture test, and the readiness card's CONNECTED triad needs real HealthKit values a simulator can't produce; the committed shots are also pre-Analytics-tab (3-tab). `scripts/regen-screenshots.sh` explicitly skips `home/`. (Same as roadmap "Phase 2 carried-forward" item a.)
+- [x] `screenshots/home/*.png` (active / empty / stale / with-data) — ✅ NOW simulator-captured by
+  `HomeScreenshotTests` (existing seeds + `-uitestDark`) and in the `regen-screenshots.sh` pipeline
+  (2026-08-02, Phase 2b close). Current dark-first 4-tab shots, non-connected Today.
+  signed off: n/a — simulator-captured / 2026-08-02
+- [ ] Readiness card CONNECTED triad on Home — STILL device-only: it needs real HealthKit values a
+  simulator can't produce, so it is NOT captured by `HomeScreenshotTests` (those show the honest
+  non-connected state). Capture by hand on a device if a connected-state shot is ever wanted.
   signed off: _______ / _______
 
 ### Voice notes — Build 1 (capture) — all device-only (mic + Speech)

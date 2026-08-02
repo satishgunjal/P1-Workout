@@ -6,6 +6,49 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — Phase 2b close screenshot sweep: settings refreshed, home + routines capture infra added
+**Status:** Adopted
+
+**Decision:** Brought the committed screenshots current for the Phase 2b close, all via SIMULATOR
+capture (no real-device, no HealthKit). Three ordered steps:
+
+- **Settings (no new code):** re-captured `settings-01-overview-dark` / `settings-02-overview-light`
+  so they show the 2026-08-02 **Routines card**. Added a `revealRoutinesCard(in:)` helper to
+  `SettingsScreenshotTests` that scrolls the Routines card into frame before the two committed overview
+  shots (robust label-contains + `isHittable`, NOT a fixed swipe count) — no new test, no behavior change.
+- **Home (new capture test, existing seeds):** added `HomeScreenshotTests.swift` following the existing
+  `*ScreenshotTests` pattern, REUSING the existing seeds (`-uitestSeedActiveHome` / `-uitestClean` /
+  `-uitestSeedStaleHome` / `-uitestSeedHistory`) + `-uitestDark` — **no new home seed infra**. Replaced
+  the 4 stale `home/*.png` (light, 3-tab, pre-Analytics) with current dark-first captures. The readiness
+  card's CONNECTED triad is device-only (real HealthKit) and is NOT among these 4 files — they show the
+  honest non-connected Today. Closes the long-standing home-screenshot gap.
+- **Routines (NEW seed infra — the only net-new infrastructure, approved):** added `-uitestSeedRoutines`
+  to `UITestSeed.swift` (a "Pull Day" with the three pull-up grips → distinct variation labels + a dip →
+  bare-`dip` case, plus a "Push Day" so the list shows multiple), a new `RoutinesScreenshotTests.swift`
+  (list, detail, and the start-from-routine FAB menu), and the new `screenshots/routines/` folder
+  (`routines-01-list`, `-02-detail`, `-03-start-menu`; unsuffixed = dark per convention).
+
+**Pipeline wiring:** `scripts/regen-screenshots.sh` now includes `HomeScreenshotTests` +
+`RoutinesScreenshotTests` in its suite list, **un-skips `home/`** (both the placement loop and the
+committed-shots loop), and its header documents that home + routines are now covered (the CONNECTED
+readiness triad stays the sole device-signoff screenshot item). Go-forward, `regen-screenshots.sh`
+regenerates home + settings + routines alongside analytics/history/logger/progress in one command.
+
+**Scope fences honored:** simulator capture only; NO app/logger/schema/behavior change (test +
+screenshot + seed infra only, all `#if DEBUG`/UITest); the existing analytics/history/logger/progress
+screenshots were NOT touched (this build captured only the Settings/Home/Routines suites and placed only
+those files). No `routines.md` behavior change; no CLAUDE.md/schema change.
+
+**Alternatives rejected:** running the full `regen-screenshots.sh` for this build (rejected — it would
+re-capture the 4 current suites and risk incidental pixel drift on files the prompt fenced as untouchable;
+a targeted 3-suite capture avoids that while still using the same export→map→place mechanism); adding a
+new home seed (rejected — the 4 existing seeds cover active/empty/stale/with-data); suffixing the routines
+files `-dark` (rejected — the convention uses explicit `-dark`/`-light` ONLY where a suite ships both
+modes; a dark-only suite is unsuffixed, matching home/logger/history/progress); capturing the connected
+readiness triad (rejected — needs real HealthKit; stays a device-signoff item).
+
+---
+
 ## 2026-08-02 — Resolved 3 unused-`try?` warnings in RoutinesView (Build 1 residue); matched the existing logged-swallow convention
 **Status:** Adopted
 
