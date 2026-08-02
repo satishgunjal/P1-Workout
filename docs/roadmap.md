@@ -45,7 +45,13 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   - **Future — LLM readiness verdict:** an agent that reads all pulled Health signals and gives a
     plain-language pre-training verdict (a Phase 5 agent-layer item); a placeholder card already
     ships (Stage 4 detail screen) where the verdict will land.
-- "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)".
+- "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)". Voice notes: shipped (per-variation
+  capture+playback v6, session-level v7). **Routines: Build 1 (data + management) SHIPPED 2026-08-02**
+  — schema v8 (`Routine` + `RoutineExercise`, lightweight migration + `store-v7.sqlite` fixture +
+  `RoutineMigrationTests`), repository CRUD, and a `RoutinesView` CRUD screen pushed from Settings;
+  routines out of backup (deferred to Phase 3). LOCKED decisions in `docs/features/routines.md`.
+  **Routines Build 2 (start-from-routine) NOT built** — walks a routine's entries into the logger
+  (transient queue seam in `ActiveWorkoutView`); no logger changes were made in Build 1.
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
   - **File-protection hardening (from security review #5, Med):** raise the file-protection class
     on `VoiceNotes/*.m4a` (currently container-default `CompleteUntilFirstUserAuthentication` —

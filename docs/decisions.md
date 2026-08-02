@@ -6,6 +6,70 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — v2 Phase 2b Routines Build 1 (data + management): schema v8, repository, CRUD screen
+**Status:** Adopted
+
+**Decision:** Shipped **Build 1 of 2** for Routines — the DATA + MANAGEMENT half (Build 2 =
+start-from-routine, NOT built). Full LOCKED spec in `docs/features/routines.md`; summary:
+
+- **Schema v8 — two NEW `@Model`s.** `Routine` (`id`, `name`, `createdAt`, `sortOrder`) and
+  `RoutineExercise` (`id`, `routineID`, `orderIndex`, `exerciseID`, `variationKey`). Adding two new
+  models is a **lightweight migration — the v5 `BodyweightEntry` model-add pattern, NOT a field-add**
+  on an existing model (no plan, no backfill; a pre-v8 store gains two empty tables). Both added to
+  `fitLogModels`; v8 stamp bumped in `FitLogSchema.swift`, `data-model.md` (copy + v8 line + the two
+  model blocks), and CLAUDE.md (authoritative Extensibility stamp).
+- **ID-based association, NO cascade.** `RoutineExercise.routineID` links to its `Routine` (matching
+  `WorkoutSet.sessionID`) — not a SwiftData relationship. `deleteRoutine` loop-deletes the entry rows
+  FIRST, then the routine row (mirrors `deleteSession`/`deleteVariation`), and touches NOTHING in
+  workout history — routines are templates.
+- **v8 migration ritual.** Captured + committed a real pre-v8 fixture `FitLogTests/Fixtures/store-v7.sqlite`
+  (via a throwaway capture test run while the schema was still v7, then deleted; kept pristine — the
+  test copies to temp before opening). `RoutineMigrationTests` opens it under v8 and asserts existing
+  sessions/sets/notes survive + the two new tables exist, are empty, and are writable. `schema-guard-clear.sh`
+  step [1/3] now runs v5+v6+v7+**v8** (aborts if any fail).
+- **Repository (`WorkoutRepository`).** Routine-level: `allRoutines`, `createRoutine`, `renameRoutine`,
+  `reorderRoutines`, `deleteRoutine`. Entry-level: `entries(for:)`, `addEntry` (append at next
+  `orderIndex`, duplicates allowed), `removeEntry`, `reorderEntries`. Empty routines valid (no ≥1
+  validation). Covered by `RoutineRepositoryTests` (incl. deleteRoutine-leaves-history-intact) +
+  `RoutineFormattingTests`.
+- **UI — `RoutinesView`** pushed from a new Settings "Routines" card onto Settings' existing
+  NavigationStack (NO tab). List (create/rename/delete-with-confirm/reorder) → detail (add via
+  exercise picker → `VariationPickerSheet` reusing the catalog dimensions + `VariationKeyGenerator`;
+  dip → bare `dip`, no variation step; remove/reorder entries). Empty-state for zero routines and
+  zero entries. `RoutineFormatting` recovers display labels from the stored `variationKey` (inverse of
+  `VariationKeyGenerator`) so entries read as `Flat · Barbell` like the rest of the app.
+
+**BACKUP — LOCKED, no `BackupService` change.** Routines are deliberately **OUT of the JSON backup**
+— same call as `BodyweightEntry`/audio: the backup's scope is the finished workout LOG, and a routine
+is a template, not history. Routines-in-backup pairs with the OPEN Phase 3 Drive-backup/format gate;
+deferred there rather than bolted onto `schemaVersion "3.0"`. `BackupService.swift` untouched.
+
+**CLEARANCE ORDERING (as designed):** the fresh (<24h) v5+v6+v7 clearance token from earlier today
+authorized the first `Models/Routine.swift` edit — exactly the "first v8 edit clears on the CURRENT
+tests + backup" condition; the v8 test + clear-script rewire landed after. (The operator had run
+`schema-guard-clear.sh` — v5/v6/v7 sims + JSON backup attested — before this session.)
+
+**File inclusion:** the Xcode project uses `PBXFileSystemSynchronizedRootGroup` (Xcode 16), so the
+new models/views/utilities/tests and the fixture are auto-included — no pbxproj edit needed.
+
+**Scope fences honored:** NO `ActiveWorkoutView`/logger edits; NO start-from-routine queue; NO
+targets; NO days; NO `BackupService` change; NO field-adds on existing models. Build 2 deferred.
+
+**DEVICE SIGN-OFF REQUIRED — gate proves build/unit only:** CRUD create/rename/delete/reorder,
+add/remove/reorder entries, empty-routine persistence, and the v8 migration on a REAL device store
+(export a JSON backup first). Recorded unticked in `docs/device-signoff.md` → Phase 2b.
+
+**Alternatives rejected:** a SwiftData `@Relationship` Routine↔RoutineExercise with cascade (rejected —
+the app's convention is flat ID-linked tables + explicit cleanup, no cascade); storing `attributes` on
+`RoutineExercise` for display (rejected — the model spec is fixed to the resolved `variationKey`;
+`RoutineFormatting` recovers labels from it); reusing `ActiveWorkoutView`'s variation UI (rejected —
+out of scope; a small `VariationPickerSheet` reuses the catalog + `VariationKeyGenerator` without
+touching the logger); a Routines TAB (rejected — pushed from Settings keeps the 4-tab shell); routines
+in the JSON backup now (rejected — deferred to the Phase 3 backup gate, matching BodyweightEntry/audio);
+requiring ≥1 entry (rejected — empty routines are explicitly valid).
+
+---
+
 ## 2026-08-02 — Security review #5 (voice-note file-handling) completed; two items deferred to Phase 3
 **Status:** Adopted
 

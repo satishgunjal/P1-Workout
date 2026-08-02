@@ -29,6 +29,7 @@ struct SettingsView: View {
                 VStack(spacing: 20) {
                     displaySection
                     profileSection
+                    routinesSection
                     healthSection
                     dataSection
                 }
@@ -173,6 +174,38 @@ struct SettingsView: View {
                     Text("Import Workout Data")
                         .font(.subheadline)
                         .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Routines section (v8 entry point → pushed RoutinesView)
+
+    /// Entry point to the Routines CRUD screen (schema v8). Pushes onto Settings' existing
+    /// NavigationStack — no new tab. Start-from-routine is Build 2 (not here).
+    private var routinesSection: some View {
+        settingsCard(header: "Routines") {
+            NavigationLink {
+                RoutinesView()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "list.bullet.rectangle")
+                        .foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Manage Routines")
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Text("Reusable workout templates.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption2)

@@ -205,5 +205,30 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] Regression: empty-discard, with-set-discard, and finish all still return cleanly to Today (the 2026-07-27 black-screen fix is intact with the new sheet `.onDisappear`).
   signed off: _______ / _______
 
-_(Routines/Templates items get added as each stage lands, pulled from that
-stage's `docs/decisions.md` DEVICE SIGN-OFF block.)_
+### Routines — Build 1 (data + management) — gate proves build/unit; device confirms the CRUD flow + real migration
+
+- [ ] Settings → Routines opens the management screen; empty state shows "No Routines" + New Routine.
+  signed off: _______ / _______
+- [ ] Create a routine (name) → appears in the list; create a second → ordering is stable.
+  signed off: _______ / _______
+- [ ] Rename a routine → the new name shows in the list and detail title.
+  signed off: _______ / _______
+- [ ] Delete a routine → confirmation alert appears; confirming removes it (and its entries); Cancel keeps it.
+  signed off: _______ / _______
+- [ ] Reorder routines (Edit → drag) → the new order persists across leaving/reopening the screen.
+  signed off: _______ / _______
+- [ ] In a routine, Add Exercise → pick an exercise WITH dimensions → variation picker appears → Add creates the entry with the right variation subtitle.
+  signed off: _______ / _______
+- [ ] Add a zero-dimension exercise (Dip) → added immediately with NO variation step (bare `dip`, empty subtitle).
+  signed off: _______ / _______
+- [ ] Add a DUPLICATE exercise+variation → allowed (two entries).
+  signed off: _______ / _______
+- [ ] Remove an entry (swipe) and reorder entries (Edit → drag) → both persist across reopening.
+  signed off: _______ / _______
+- [ ] An empty routine (no entries) → shows the "add your first exercise" state and persists as empty.
+  signed off: _______ / _______
+- [ ] v8 migration on a REAL device store: install over a pre-v8 build (or a real v7 store) → existing workouts/notes intact, Routines starts empty, no data loss. (Export a JSON backup FIRST per the schema-change rule.)
+  signed off: _______ / _______
+
+_(Routines/Templates Build 2 — start-from-routine — items get added when that
+stage lands, pulled from its `docs/decisions.md` DEVICE SIGN-OFF block.)_

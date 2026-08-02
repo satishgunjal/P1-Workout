@@ -20,9 +20,16 @@ import SwiftData
 ///          voice note). Same lightweight pattern as v6 — pre-v7 sessions migrate with
 ///          both nil. Proven by SessionVoiceNoteMigrationTests against a committed v6
 ///          store fixture (store-v6.sqlite).
+///   v8.0 — Routine + RoutineExercise (routines/templates, Phase 2b). Adding two NEW
+///          models is a lightweight migration (like the v5 BodyweightEntry model-add) —
+///          no field-add on an existing model, no plan, no backfill; pre-v8 stores gain
+///          two empty tables. Proven by RoutineMigrationTests against a committed v7
+///          store fixture (store-v7.sqlite).
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,
     ExerciseNote.self,
     BodyweightEntry.self,
+    Routine.self,
+    RoutineExercise.self,
 ]

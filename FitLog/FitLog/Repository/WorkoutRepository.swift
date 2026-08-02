@@ -868,6 +868,85 @@ struct WorkoutRepository {
         return true
     }
 
+    // MARK: - Routines (schema v8, Phase 2b — TEMPLATES, never workout history)
+
+    /// All routines, ordered by `sortOrder` (then `createdAt` as a stable tie-break).
+    func allRoutines() throws -> [Routine] {
+        try context.fetch(FetchDescriptor<Routine>())
+            .sorted { a, b in
+                if a.sortOrder != b.sortOrder { return a.sortOrder < b.sortOrder }
+                return a.createdAt < b.createdAt
+            }
+    }
+
+    /// Create a routine appended after the current last (next `sortOrder`). Empty routines
+    /// (no entries) are valid — there is no ≥1 validation.
+    @discardableResult
+    func createRoutine(name: String) throws -> Routine {
+        let maxSort = try context.fetch(FetchDescriptor<Routine>()).map(\.sortOrder).max() ?? -1
+        let routine = Routine(name: name, sortOrder: maxSort + 1)
+        context.insert(routine)
+        try context.save()
+        return routine
+    }
+
+    func renameRoutine(_ routine: Routine, to name: String) throws {
+        routine.name = name
+        try context.save()
+    }
+
+    /// Reassign `sortOrder` to match the given order (0-based by position).
+    func reorderRoutines(_ ordered: [Routine]) throws {
+        for (i, r) in ordered.enumerated() { r.sortOrder = i }
+        try context.save()
+    }
+
+    /// Explicit cleanup — loop-delete this routine's `RoutineExercise` rows FIRST, then the
+    /// `Routine` row (mirrors `deleteSession`/`deleteVariation`; NO SwiftData cascade). Touches
+    /// NOTHING in workout history — routines are templates.
+    func deleteRoutine(_ routine: Routine) throws {
+        let rid = routine.id
+        try context.fetch(FetchDescriptor<RoutineExercise>(
+            predicate: #Predicate { $0.routineID == rid }
+        )).forEach { context.delete($0) }
+        context.delete(routine)
+        try context.save()
+    }
+
+    // MARK: - Routine entries
+
+    /// Entries for a routine, ordered by `orderIndex`.
+    func entries(for routine: Routine) throws -> [RoutineExercise] {
+        let rid = routine.id
+        return try context.fetch(FetchDescriptor<RoutineExercise>(
+            predicate: #Predicate { $0.routineID == rid }
+        )).sorted { $0.orderIndex < $1.orderIndex }
+    }
+
+    /// Append an entry at the next `orderIndex`. Duplicate entries (same exercise+variation)
+    /// are allowed. `variationKey` is the resolved canonical key (dip → bare `dip`).
+    @discardableResult
+    func addEntry(to routine: Routine, exerciseID: String, variationKey: String) throws -> RoutineExercise {
+        let existing = try entries(for: routine)
+        let nextIndex = (existing.map(\.orderIndex).max() ?? -1) + 1
+        let entry = RoutineExercise(routineID: routine.id, orderIndex: nextIndex,
+                                    exerciseID: exerciseID, variationKey: variationKey)
+        context.insert(entry)
+        try context.save()
+        return entry
+    }
+
+    func removeEntry(_ entry: RoutineExercise) throws {
+        context.delete(entry)
+        try context.save()
+    }
+
+    /// Reassign `orderIndex` to match the given order (0-based by position).
+    func reorderEntries(_ ordered: [RoutineExercise]) throws {
+        for (i, e) in ordered.enumerated() { e.orderIndex = i }
+        try context.save()
+    }
+
     // MARK: - Private helpers
 
     /// All finished sessions keyed by id → (dayKey, bodyweightKg).
