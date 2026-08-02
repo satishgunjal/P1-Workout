@@ -6,6 +6,46 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — Security review #5 (voice-note file-handling) completed; two items deferred to Phase 3
+**Status:** Adopted
+
+**Decision:** Ran a read-only security review of voice-note file-handling (capture, storage, playback,
+deletion, and the backup import input-vector) against the single-user / single-device / offline threat
+model. Full six-dimension record with severity + code references lives in the new `docs/security.md`
+(review #5). Summary:
+
+- **No High.** Highest = **#3 Data-at-rest (Med)**, in two parts: (a) `VoiceNotes/*.m4a` carry the
+  container-default `CompleteUntilFirstUserAuthentication` protection (readable after first unlock) —
+  no explicit `FileProtection` set; and (b) the files are included in iCloud/Finder device backups —
+  no `isExcludedFromBackup`. A Phase 3 Face ID app-gate does NOT raise the FS protection class.
+- **One Low deferred:** **#2 path-guard** — `url(forFilename:)` does not validate the stored filename;
+  defense-in-depth UUID-shape validation is worth adding, but not reachable today (import cannot set
+  `audioPath`; only a corrupted store could, read-only, no exfil).
+- **OK dimensions:** #1 off-device leakage (on-device recognition only, audio never in backup payload,
+  no network), #4 temp-file hygiene (self-healing via tmp auto-purge), #5 deletion completeness
+  (single funnel + sweep; unlink acceptable), #6 permission/privacy (honest usage strings, mic-denied
+  blocks capture).
+
+**Deferral rationale:** the Med (both parts) and the Low are NOT exploitable in the current offline
+single-device model, and both pair naturally with the Phase 3 Security & Backup work — file-protection
+hardening lands beside the Face ID gate, and the backup-inclusion question is a **Phase 3 backup design
+gate left OPEN by decision** (include = survives restore; exclude = device-local, matching audio already
+being out of the JSON backup). Seeded as three items under Phase 3 in `docs/roadmap.md`.
+
+**Also surfaced:** no written definition of "security review #5" existed before this — `docs/security.md`
+is now that definition (and the home for future reviews).
+
+**Docs-only:** no code/schema/test change. New `docs/security.md`; Phase 3 items in `docs/roadmap.md`;
+this entry. No CLAUDE.md change (no universal rule changed); no routing-table row added for
+`docs/security.md` (kept the commit `docs/`-only — a routing row lives in CLAUDE.md, which is
+off-allowlist; deferred as a follow-up if a row is later judged necessary).
+
+**Alternatives rejected:** fixing the Med/Low now (rejected — read-only review; fixes are triaged and
+scheduled separately, and these belong with the Phase 3 FS/backup work); deciding backup-inclusion now
+(rejected — it is an OPEN design gate that must be decided alongside the Drive-backup format).
+
+---
+
 ## 2026-08-02 — gate-commit-guard docs-only auto-exemption (fail-closed)
 **Status:** Adopted
 

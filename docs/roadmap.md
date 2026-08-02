@@ -47,6 +47,18 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     ships (Stage 4 detail screen) where the verdict will land.
 - "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)".
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
+  - **File-protection hardening (from security review #5, Med):** raise the file-protection class
+    on `VoiceNotes/*.m4a` (currently container-default `CompleteUntilFirstUserAuthentication` —
+    readable after first unlock). Do it alongside the Face ID gate: the app-gate alone does NOT
+    raise the FS protection class. See `docs/security.md` → review #5, #3.
+  - **Voice-audio backup-inclusion decision (from #5, Med — OPEN design gate):** `.m4a`s currently
+    ride into iCloud/Finder device backups. Decide at the Phase 3 backup gate whether audio belongs
+    in the device backup — include = survives restore; exclude = device-local by design, matching
+    audio already being out of the JSON backup. If excluded, set `isExcludedFromBackup`. Deliberately
+    left OPEN — pairs with the Drive-backup design. See `docs/security.md` → review #5, #3.
+  - **UUID-shape guard on `url(forFilename:)` (from #5, Low):** add filename validation (UUID-shaped,
+    no separators) as defense-in-depth. Revisit when Drive restore could feed an untrusted `audioPath`
+    (import cannot set it today). See `docs/security.md` → review #5, #2.
 - "FitLog v2 — Phase 4 (Schema expansions)": explicit load-type, custom exercises. One at a time, full migration care.
 - "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
