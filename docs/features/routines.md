@@ -19,9 +19,11 @@ From **Settings → Routines** (a pushed screen, no tab) you can:
 **Start-from-routine (Build 2):** the Today FAB becomes a **menu** when at least one startable
 routine exists ("Empty Workout" + one entry per routine); with no startable routines it stays the
 plain "+" start button (non-routine users see no change). Choosing a routine starts a workout seeded
-with that routine's exercises in order. Inside the logger, a subtle **"Next in routine: <exercise>"**
-cue lets you jump to the next queued exercise. The queue seeds ORDER only — you can still pick any
-exercise, add exercises not in the routine, and skip queued ones freely.
+with that routine's exercises in order. Inside the logger, a subtle **"Next in routine: <exercise · variation>"**
+cue lets you jump to the next queued exercise — it shows the resolved variation (via the canonical
+`RoutineFormatting.entryLabel`, e.g. "Pull-up · Wide · Overhand"; dip → bare "Dip") so entries that
+share an exercise but differ by variation are distinguishable. The queue seeds ORDER only — you can
+still pick any exercise, add exercises not in the routine, and skip queued ones freely.
 
 ## Key files
 
@@ -84,7 +86,9 @@ Routine-level: `allRoutines()` (ordered by `sortOrder`), `createRoutine(name:)` 
 10. **Guide, not lock (LOCKED).** The queue seeds ORDER and never restricts: the exercise/variation
     picker still jumps anywhere, off-routine exercises can be added, and queued ones can be skipped.
     The "Next in routine" cue is a single manual affordance — **NO progression, NO auto-advance on set
-    count, NO targets.**
+    count, NO targets.** The cue's label reuses the canonical `RoutineFormatting.entryLabel`
+    (exercise name + resolved variation, middle-dot separated; dip → bare name) — same formatter path
+    the logger/recap/History use, so it never hand-rolls a variation string.
 11. **Warm-ups = order the entry; NO warm-up/working flag on routine entries (LOCKED).** A
     `RoutineExercise` has no `setKind`/warm-up flag — warm-up lives at the SET level via `WorkoutSet.setKind`.
     Putting a warm-up variant earlier in the routine order is how you sequence it. A per-entry warm-up
@@ -134,6 +138,10 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
 
 ## Changelog
 
+- 2026-08-02 — Fix: the "Next in routine" advance cue now shows the resolved VARIATION, not just the
+  exercise name — new canonical `RoutineFormatting.entryLabel` (name + `entrySubtitle`, middle-dot
+  separated; dip → bare name) so pull-up entries differing only by grip are distinguishable. Display-only;
+  no queue/seed/choke-point change. Covered by `RoutineFormattingTests` (entryLabel cases).
 - 2026-08-02 — Build 2 (start-from-routine) shipped: transient `RoutineQueueEntry` queue passed from
   the Today FAB menu into `ActiveWorkoutView`, seeded once in `.onAppear` (gated on no-sets-logged) via
   the `selectExercise` choke point; subtle "Next in routine" cue; guide-not-lock (order only, no

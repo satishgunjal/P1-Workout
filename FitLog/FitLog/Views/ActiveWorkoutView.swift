@@ -842,7 +842,7 @@ struct ActiveWorkoutView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
-                    Text("Next in routine: \(RoutineFormatting.exerciseName(next.exerciseID))")
+                    Text("Next in routine: \(RoutineFormatting.entryLabel(exerciseID: next.exerciseID, variationKey: next.variationKey))")
                         .font(.subheadline)
                     Spacer()
                 }

@@ -37,6 +37,16 @@ enum RoutineFormatting {
             .joined(separator: " · ")
     }
 
+    /// "Pull-up · Wide · Overhand" — the exercise name plus its resolved variation subtitle, joined
+    /// by the same middle-dot separator. A zero-dimension exercise (dip) → just "Dip" (no trailing
+    /// separator, no empty variation). Reuses `entrySubtitle`, so entries that share an exercise but
+    /// differ by variation render distinguishably.
+    static func entryLabel(exerciseID: String, variationKey: String) -> String {
+        let name = exerciseName(exerciseID)
+        let subtitle = entrySubtitle(exerciseID: exerciseID, variationKey: variationKey)
+        return subtitle.isEmpty ? name : "\(name) · \(subtitle)"
+    }
+
     private static func normalize(_ v: String) -> String {
         v.lowercased().replacingOccurrences(of: " ", with: "_")
     }

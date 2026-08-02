@@ -6,6 +6,33 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — Routines advance-cue shows the resolved variation (canonical formatter), not just the exercise name
+**Status:** Adopted
+
+**Decision:** Display-only fix to the logger's "Next in routine" advance cue (Build 2). It rendered the
+exercise NAME only (`RoutineFormatting.exerciseName`), so three pull-up entries differing by grip all
+read "Pull-up" and were indistinguishable. The cue now shows the exercise + resolved variation via a new
+canonical `RoutineFormatting.entryLabel(exerciseID:variationKey:)` — the exercise name joined to the
+existing `entrySubtitle` with the same middle-dot ` · ` separator (e.g. "Pull-up · Wide · Overhand").
+A zero-dimension exercise (dip) has an empty subtitle → the cue shows just "Dip" (no trailing separator,
+no empty variation).
+
+**Why a helper, not an inline string:** `entryLabel` composes the EXISTING canonical formatter
+(`entrySubtitle`, the same catalog-driven, dimension-ordered, middle-dot path the logger/recap/History
+use) — no new/hand-rolled variation string. Centralized + unit-tested (`RoutineFormattingTests`:
+variation shown, dip bare, same-exercise/different-variation distinguishable).
+
+**Scope fence honored:** ONLY the cue's displayed text changed. Queue advance behavior, the
+`selectExercise` choke point, seeding (`.onAppear` gate), guide-not-lock, and all machinery are
+untouched. No schema, no CLAUDE.md change.
+
+**Alternatives rejected:** inlining `name + " · " + entrySubtitle` at the call site (rejected — a
+reusable `entryLabel` is testable and keeps the composition in the canonical formatter); showing the
+raw `variationKey` (rejected — that's the internal canonical key, not a human label); a new separator
+or label format (rejected — must match the app-wide middle-dot convention).
+
+---
+
 ## 2026-08-02 — v2 Phase 2b Routines Build 2 (start-from-routine): transient queue through the selectExercise choke point
 **Status:** Adopted
 

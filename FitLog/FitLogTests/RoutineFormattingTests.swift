@@ -38,4 +38,34 @@ final class RoutineFormattingTests: XCTestCase {
         XCTAssertEqual(RoutineFormatting.exerciseName("overhead_press"), "Overhead Press")
         XCTAssertEqual(RoutineFormatting.exerciseName("unknown_id"), "unknown_id")
     }
+
+    // MARK: - entryLabel (advance-cue label: name + variation)
+
+    func testEntryLabel_includesVariation() {
+        let vk = VariationKeyGenerator.key(
+            exerciseID: "pull_up",
+            attributes: ["grip_width": "Wide", "grip_direction": "Overhand"])
+        XCTAssertEqual(
+            RoutineFormatting.entryLabel(exerciseID: "pull_up", variationKey: vk),
+            "Pull-up · Wide · Overhand")
+    }
+
+    func testEntryLabel_dipIsBareName_noTrailingSeparator() {
+        XCTAssertEqual(
+            RoutineFormatting.entryLabel(exerciseID: "dip", variationKey: "dip"), "Dip")
+    }
+
+    func testEntryLabel_sameExerciseDifferentVariationsAreDistinguishable() {
+        let wide = VariationKeyGenerator.key(
+            exerciseID: "pull_up",
+            attributes: ["grip_width": "Wide", "grip_direction": "Overhand"])
+        let narrow = VariationKeyGenerator.key(
+            exerciseID: "pull_up",
+            attributes: ["grip_width": "Narrow", "grip_direction": "Neutral"])
+        let wideLabel = RoutineFormatting.entryLabel(exerciseID: "pull_up", variationKey: wide)
+        let narrowLabel = RoutineFormatting.entryLabel(exerciseID: "pull_up", variationKey: narrow)
+        XCTAssertEqual(wideLabel, "Pull-up · Wide · Overhand")
+        XCTAssertEqual(narrowLabel, "Pull-up · Narrow · Neutral")
+        XCTAssertNotEqual(wideLabel, narrowLabel)
+    }
 }
