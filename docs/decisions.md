@@ -6,6 +6,42 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — Resolved 3 unused-`try?` warnings in RoutinesView (Build 1 residue); matched the existing logged-swallow convention
+**Status:** Adopted
+
+**Decision:** Silenced the 3 "result of 'try?' is unused" compiler warnings in `RoutinesView.swift`
+(`createRoutine` :105, `addEntry` via the variation sheet :186, and `addEntry` for a dip :215; chip
+`task_695684e2`). These fired because `createRoutine`/`addEntry` are `@discardableResult` VALUE-returning
+throwing calls, so `try?` re-wrapped the result into an unused `Optional` — the sibling Void-returning
+`try?` CRUD calls in the same file don't warn.
+
+**Per-site fix, matched to the EXISTING convention (not invented):** each `try? repo.…` became an
+explicit `do { try repo.… } catch { print("[FitLog] ⚠️ … Error: \(error)") }`. The `[FitLog] ⚠️ …
+Error: \(error)` print-logging pattern is the app's established way to record a swallowed/handled error
+(`FitLogApp.swift` ×3 — store-load, backfill, orphan sweep; `HealthKitManager.swift` ×2). This is
+**not** `_ = try?` (the prompt forbade that silent form) and it is behavior-preserving: the mutation
+still attempts, and on the (rare) `context.save()` failure it is now LOGGED rather than fully silent.
+**No CRUD behavior change**, no signature change, no other files, no queue/logger/schema touch.
+
+**FINDING (flagged, not papered over):** FitLog has **no user-facing error-surfacing convention for
+CRUD mutations** — every routine/session create/delete/rename/reorder/save in the views is a swallow
+(`try?` or, now, a logged `do/catch`); the ONLY user-facing error surface is JSON **import**
+(`SettingsView.importError` alert), a deliberate special case. So these three remain deliberate LOGGED
+swallows — a stopgap consistent with the rest of the app. A proper user-facing CRUD-failure surface
+(e.g. a toast/alert when a save fails) is future work, app-wide, not scoped to these 3 sites.
+
+**Scope note:** the file's other Void-returning `try?` CRUD calls (`deleteRoutine`, `reorderRoutines`,
+`renameRoutine`, `removeEntry`, `reorderEntries`) were left as bare `try?` — they don't warn, and the
+prompt fenced this fix to ONLY the 3 warning sites. This leaves a minor mixed style (3 logged do/catch
+vs. several bare `try?`) that a future app-wide error-handling pass would unify.
+
+**Alternatives rejected:** `_ = try?` (rejected — explicitly forbidden; keeps the silent swallow);
+an empty `catch {}` (rejected — the app has a logged-swallow convention to match, so log per it);
+surfacing a user-facing alert on CRUD failure (rejected — no such convention exists app-wide; inventing
+one for 3 sites would be inconsistent — flagged as future work instead).
+
+---
+
 ## 2026-08-02 — Routines advance-cue shows the resolved variation (canonical formatter), not just the exercise name
 **Status:** Adopted
 

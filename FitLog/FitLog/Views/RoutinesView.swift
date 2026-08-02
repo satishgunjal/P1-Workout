@@ -102,7 +102,11 @@ struct RoutinesView: View {
     private func createRoutine() {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        try? repo.createRoutine(name: name)
+        do {
+            try repo.createRoutine(name: name)
+        } catch {
+            print("[FitLog] ⚠️ Failed to create routine. Error: \(error)")
+        }
     }
 
     private func moveRoutines(from source: IndexSet, to destination: Int) {
@@ -183,7 +187,11 @@ struct RoutineDetailView: View {
         .sheet(item: $pendingExercise) { ex in
             VariationPickerSheet(exercise: ex) { attributes in
                 let vk = VariationKeyGenerator.key(exerciseID: ex.id, attributes: attributes)
-                try? repo.addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
+                do {
+                    try repo.addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
+                } catch {
+                    print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
+                }
             }
         }
         .alert("Rename Routine", isPresented: $showRename) {
@@ -212,7 +220,11 @@ struct RoutineDetailView: View {
     private func pickExercise(_ ex: ExerciseDefinition) {
         if ex.dimensions.isEmpty {
             let vk = VariationKeyGenerator.key(exerciseID: ex.id, attributes: [:])
-            try? repo.addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
+            do {
+                try repo.addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
+            } catch {
+                print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
+            }
         } else {
             pendingExercise = ex
         }
