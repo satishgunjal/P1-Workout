@@ -11,6 +11,14 @@
 #   * ANTI-FORGETTING interlock with a LOUD override (GATE_OVERRIDE=1), not a hard
 #     boundary. The marker is model-written by /gate; a skipped write fails SAFE
 #     (no marker → block).
+#   * DOCS-ONLY auto-exemption (fail-closed). A commit whose staged paths are ALL
+#     under docs/ skips the guard (loud stderr line), so pure-docs commits stop
+#     needing a manual GATE_OVERRIDE. Allowlist is docs/ ONLY (anchored on the
+#     slash) — .claude/**, CLAUDE.md, README, other root *.md, and ALL code are
+#     OFF-allowlist. Fails CLOSED: exempt only when the staged list is NON-EMPTY
+#     and EVERY path is on-allowlist; an empty list, an unreadable diff, or a
+#     single off-allowlist path falls through to the full gate (one code file in
+#     the commit gates the whole commit).
 #   * Residual gaps (documented, not chased): rebase / merge / cherry-pick create
 #     commits WITHOUT a `git commit` token and are NOT gated; a command we cannot
 #     parse fails OPEN (blocking all Bash on parse failure would brick the session).
@@ -49,6 +57,28 @@ if printf '%s' "$cmd" | grep -Eq '(^|[[:space:]])GATE_OVERRIDE=1([[:space:]]|$)'
 fi
 
 cd "$REPO_ROOT" || exit 0   # can't reason about the tree → don't brick (unlikely)
+
+# --- docs-only auto-exemption (fail-closed) ---
+# Exempt ONLY when the staged list is non-empty AND every path is under docs/.
+# Empty list / unreadable diff / ANY off-allowlist path → fall through to the gate.
+staged="$(git diff --cached --name-only 2>/dev/null)"
+if [ -n "$staged" ]; then
+  all_docs=1
+  while IFS= read -r p; do
+    [ -z "$p" ] && continue
+    case "$p" in
+      docs/*) : ;;            # on-allowlist (anchored on the slash)
+      *) all_docs=0; break ;; # any off-allowlist path → not exempt
+    esac
+  done <<EOF
+$staged
+EOF
+  if [ "$all_docs" -eq 1 ]; then
+    echo "gate: docs-only commit — guard skipped, paths: $(printf '%s' "$staged" | tr '\n' ' ')" >&2
+    exit 0
+  fi
+fi
+# empty / unreadable / any off-allowlist path → fall through to the full gate below
 
 block() {
   cat >&2 <<EOF

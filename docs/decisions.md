@@ -6,6 +6,56 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — gate-commit-guard docs-only auto-exemption (fail-closed)
+**Status:** Adopted
+
+**Decision:** `.claude/hooks/gate-commit-guard.sh` now AUTO-EXEMPTS a commit whose staged paths are
+ALL under `docs/`, so pure-docs commits stop needing a manual `GATE_OVERRIDE=1`. The exemption sits
+between the `GATE_OVERRIDE` escape and the full four-condition gate (order: override → docs-only
+auto-exempt → full gate) and reuses the guard's existing `git diff --cached --name-only`.
+
+- **Allowlist = `docs/` ONLY, anchored on the slash** (`case "$p" in docs/*)`). `.claude/**`,
+  `CLAUDE.md`, `README`, every other root `*.md`, and ALL code are OFF-allowlist and fall through to
+  the real gate. A bare `docs` file, `docs-notes.md`, or `docsfoo` do NOT match (the trailing slash
+  anchors it to the directory).
+- **Fail-CLOSED.** Exempt (`exit 0`) ONLY when the staged list is NON-EMPTY **and** every path is
+  on-allowlist. An empty staged list, an unreadable `git diff`, or a SINGLE off-allowlist path →
+  fall through to the full gate. One code file in the commit gates the whole commit.
+- **Loud, not silent.** On exempt it prints `gate: docs-only commit — guard skipped, paths: …` to
+  stderr, mirroring the override's loud line — and that stderr line is the discriminator between
+  "exempted" and "passed the normal gate."
+- **Self-documenting:** the guard's header comment describes the exemption + its fail-closed rule.
+
+**Why:** docs-only commits can't fail the gate (nothing for verify-fitlog / ui-reviewer to prove), so
+they were routinely riding `GATE_OVERRIDE=1` by hand — the two prior overrides in history (`e44d5d5`,
+`19c1323`) were BOTH pure `docs/**`. This makes the common, safe case automatic while keeping the
+gate mandatory for anything that can actually change app or tooling behavior. `.claude/**` and
+CLAUDE.md are DELIBERATELY excluded — they are behavioral governance (hook/command/agent definitions,
+the source-of-truth rules), not prose, so they must still pass the real gate.
+
+**Tested before commit (no junk commits):** invoked the guard directly with a `git commit` JSON on
+stdin against staged scratch files, asserting exit code AND the exempt stderr line, then unstaged +
+deleted every scratch file: (1) only `docs/__scratch__.md` → EXEMPT (exit 0 + exempt line);
+(2) `docs/__scratch__.md` + `Models/__scratch__.swift` → GATED (no exempt line, exit 2);
+(3) only `.claude/__scratch__.md` → GATED (proves `.claude/**` off-allowlist despite `.md`);
+(4) nothing staged → GATED/fall-through. 4/4 as expected.
+
+**Scope fence honored:** ONLY `gate-commit-guard.sh` (logic + header) + this entry. Schema-guard,
+`schema-guard-clear.sh`, the Edit-time hook, `/gate` internals, `.claude/settings.json`, and all
+Swift were UNTOUCHED. CLAUDE.md / README were not updated — neither documents the commit-guard's
+behavior (CLAUDE.md's tooling note + routing row cover only the schema-guard), so there was no
+description to amend; the script header + this entry carry the documentation.
+
+**Alternatives rejected:** a wider allowlist including `.claude/**` prose or CLAUDE.md (rejected —
+those are behavioral governance; auto-exempting them would let a hook/command/agent/rules change land
+un-gated); a prefix match without the slash (rejected — would match `docsfoo`/`docs-notes.md`);
+fail-OPEN on an empty/unreadable staged list (rejected — the invariant is fail-closed, so any
+ambiguity routes to the full gate); removing the `GATE_OVERRIDE` escape now that docs auto-exempt
+(rejected — the override still covers the documented rebase/merge/cherry-pick gaps and any
+off-allowlist edge the operator knowingly needs to bypass).
+
+---
+
 ## 2026-08-01 — Session-note keyboard dismissal (swipe + Done toolbar)
 **Status:** Adopted
 
