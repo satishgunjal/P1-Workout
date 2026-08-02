@@ -154,6 +154,12 @@ flow as per-variation notes, in `FinishWorkoutSheet` beside the existing note te
   (`onEnded`/`workoutEnded`/`activeSessions.isEmpty`).
 - **Missing-file safety:** same as Build 2 — `audioPath` set but file gone → disabled "Audio
   unavailable" (with re-record), no crash.
+- **Keyboard dismissal (session note field):** the note `TextField(axis: .vertical)` dismisses the
+  keyboard two ways — `.scrollDismissesKeyboard(.interactively)` on the sheet ScrollView (swipe) and
+  a keyboard `ToolbarItemGroup` "Done" button that resigns a `@FocusState noteFocused`. Both are
+  gesture-free / focus-only — they NEVER touch `dismiss()`/`workoutEnded`/`.onDisappear` (the
+  black-screen machinery stays independent). A tap-outside gesture was deliberately NOT added (a
+  full-sheet/content tap swallows the Save/Discard button taps and breaks `DiscardWorkoutUITests`).
 - **Session-note delete rule (LOCKED):** empty/clearable only when `note` text is empty AND
   `audioPath == nil`; text and audio are independent fields — a voice-only session note is kept.
 

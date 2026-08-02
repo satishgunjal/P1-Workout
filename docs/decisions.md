@@ -6,6 +6,25 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-01 — Session-note keyboard dismissal (swipe + Done toolbar)
+**Status:** Adopted
+
+**Decision:** The session-note `TextField(axis: .vertical)` in `FinishWorkoutSheet` had no way to
+dismiss the keyboard (it covered the note, confirmed on device). Added TWO gesture-free mechanisms,
+mirroring the proven logger pattern (`ActiveWorkoutView.swift:107` + `:125–131`):
+`.scrollDismissesKeyboard(.interactively)` on the sheet ScrollView (swipe), and a keyboard
+`ToolbarItemGroup` "Done" button that resigns a new `@FocusState noteFocused`. Both are focus-only —
+they never call `dismiss()` / set `workoutEnded` / fire `.onDisappear`, so the 2026-07-27 black-screen
+dismissal machinery and the voice stop-on-leave are untouched (independent, as the investigation
+confirmed). No schema/model/binding/save-path/voice-row change.
+
+**Alternatives rejected:** an explicit tap-outside-to-dismiss gesture (rejected — a full-sheet or
+content-overlapping tap gesture swallows the Save/Discard button taps and would break
+`DiscardWorkoutUITests`; per the investigation, the gesture-free swipe + Done toolbar is the safe
+scope). Gate confirmed all 3 `DiscardWorkoutUITests` (empty-discard, with-set-discard, finish) stay green.
+
+---
+
 ## 2026-08-01 — Voice-note audio file cleanup is NOT unit-tested (documented limitation)
 **Status:** Adopted
 

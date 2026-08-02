@@ -10,6 +10,7 @@ struct FinishWorkoutSheet: View {
 
     @Query private var allSets: [WorkoutSet]
     @State private var note: String = ""
+    @FocusState private var noteFocused: Bool
     @State private var showDiscardConfirm = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -55,6 +56,7 @@ struct FinishWorkoutSheet: View {
                             .foregroundStyle(.secondary)
                         TextField("How did it go?", text: $note, axis: .vertical)
                             .lineLimit(3...6)
+                            .focused($noteFocused)
                             .padding(10)
                             .background(Color(.secondarySystemBackground))
                             .cornerRadius(10)
@@ -90,11 +92,19 @@ struct FinishWorkoutSheet: View {
                 }
                 .padding(.top)
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Finish Workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
+                }
+                // Keyboard dismissal for the note field (the keyboard otherwise covers it,
+                // with no escape). Resigns focus only — never touches dismiss()/workoutEnded/
+                // .onDisappear, so the 2026-07-27 black-screen machinery is untouched.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { noteFocused = false }
                 }
             }
             .confirmationDialog(
