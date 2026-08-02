@@ -24,12 +24,15 @@ import input-vector. All six dimensions with severity + code reference:
    `supportsOnDeviceRecognition`, no server fallback (`VoiceNoteRecorder.swift:146,149`);
    audio absent from backup payload (`BackupService.swift:31-38`); no network API.
    Transcript-in-note is expected, not a leak.
-2. **Path/filename safety — Low.** `url(forFilename:)` does no validation;
-   `appendingPathComponent` would traverse a `../` value (`VoiceNoteStore.swift:32-34`),
-   but only read/playback consumes the stored field (`ActiveWorkoutView.swift:1264-1271`);
-   writes/deletes/sweep are all UUID-derived; import cannot set `audioPath`
-   (`NoteBackup` has no audio field — `BackupService.swift:31-38,160`). Worst case =
-   read-only, needs a corrupted store, no exfil.
+2. **Path/filename safety — Low — ✅ RESOLVED (2026-08-02).** Originally: `url(forFilename:)` did
+   no validation, so `appendingPathComponent` would traverse a `../` value; only read/playback
+   consumed the stored field (`ActiveWorkoutView.swift:1264-1271`); writes/deletes/sweep were all
+   UUID-derived; import cannot set `audioPath` (`NoteBackup` has no audio field —
+   `BackupService.swift:31-38,160`); worst case = read-only, needs a corrupted store, no exfil.
+   **FIX:** `VoiceNoteStore.url(forFilename:)` now guards with `isValidAudioFilename` (accepts ONLY
+   `"<UUID>.m4a"` via `UUID(uuidString:)`); a malformed/traversing name resolves to a non-existent
+   path inside `VoiceNotes/` → the existing "Audio unavailable" degradation, never a traversing
+   read. Covered by `VoiceNoteStoreTests`. Commit: see decisions.md 2026-08-02.
 3. **Data-at-rest — Med.** No explicit `FileProtection`, no `isExcludedFromBackup`;
    `VoiceNotes/*.m4a` get container-default `CompleteUntilFirstUserAuthentication`
    (readable after first unlock) and ARE in iCloud/Finder device backups
@@ -49,8 +52,8 @@ import input-vector. All six dimensions with severity + code reference:
    system indicator.
 
 **Outcome.** No High. Highest = **#3 Data-at-rest (Med)**. Nothing exploitable in the
-current offline single-device model. The Med (two parts — file-protection class + the
-open backup-inclusion decision) and the one Low (#2 filename UUID-shape guard) are
-deferred to Phase 3, where they pair naturally with the Security & Backup work (see
-`docs/roadmap.md` → Phase 3). Note: no written definition of "security review #5" existed
-before this — **this file is now that definition.**
+current offline single-device model. The one Low (#2 filename UUID-shape guard) was
+**resolved 2026-08-02** (see finding #2 above). The Med (two parts — file-protection class +
+the open backup-inclusion decision) remains deferred to Phase 3, where it pairs naturally with
+the Security & Backup work (see `docs/roadmap.md` → Phase 3). Note: no written definition of
+"security review #5" existed before this — **this file is now that definition.**

@@ -28,9 +28,28 @@ enum VoiceNoteStore {
     /// The stable filename for an owner's recording (note id OR session id).
     static func filename(for ownerID: UUID) -> String { "\(ownerID.uuidString).m4a" }
 
+    /// True iff `filename` is the EXACT expected shape — "<UUID>.m4a", no path separators, no
+    /// traversal. Every filename we WRITE is `filename(for:)` = "<uuid>.m4a"; `UUID(uuidString:)`
+    /// only accepts the canonical 36-char form, so "../x.m4a", "/abs/p.m4a", "..", and non-UUID
+    /// stems all fail. Pure string validation — no filesystem I/O.
+    static func isValidAudioFilename(_ filename: String) -> Bool {
+        guard filename.hasSuffix(".m4a") else { return false }
+        let stem = String(filename.dropLast(4))   // strip ".m4a"
+        return UUID(uuidString: stem) != nil
+    }
+
     /// Full runtime URL for a stored filename (an `audioPath` value).
+    ///
+    /// FILENAME-SAFETY GUARD (security review #5, finding #2): only the exact "<UUID>.m4a" shape
+    /// is resolved to its real path. A malformed / traversing `audioPath` (e.g. "../x.m4a" from a
+    /// corrupted store) resolves to a NON-EXISTENT path INSIDE `VoiceNotes/`, so the callers'
+    /// existing missing-file degradation ("Audio unavailable") applies — a traversing path is
+    /// NEVER constructed. Writes/deletes always pass a UUID-derived name and are unaffected.
     static func url(forFilename filename: String) -> URL {
-        directory().appendingPathComponent(filename)
+        guard isValidAudioFilename(filename) else {
+            return directory().appendingPathComponent("invalid.m4a")
+        }
+        return directory().appendingPathComponent(filename)
     }
 
     /// THE single, id-based delete funnel — used by BOTH owners (pass the note id or the

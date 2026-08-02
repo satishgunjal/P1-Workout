@@ -6,6 +6,52 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-02 — Voice file-handling hardening: filename-safety guard + Swift-6 capture-warning fix
+**Status:** Adopted
+
+**Decision:** Two related voice-note file-handling hardening items, no behavior change beyond
+rejecting a malformed filename; no schema; contained to the voice-note area.
+
+- **Fix 1 — filename-safety guard (security review #5, finding #2, Low → RESOLVED).**
+  `VoiceNoteStore.url(forFilename:)` now guards with a new pure `isValidAudioFilename(_:)` that
+  accepts ONLY the exact `"<UUID>.m4a"` shape (`UUID(uuidString:)` on the stem — rejects `../x.m4a`,
+  absolute paths, `..`, non-UUID stems, wrong extensions, embedded separators). A rejected name
+  resolves to a NON-EXISTENT path inside `VoiceNotes/` (`invalid.m4a`), so the callers' existing
+  missing-file degradation ("Audio unavailable") applies and a traversing path is NEVER constructed.
+  Kept the signature non-optional so the write/delete callers (all UUID-derived) are UNCHANGED —
+  the guard lives entirely inside `url(forFilename:)`, the READ/playback resolver. Closes the
+  theoretical `../`-in-`audioPath` read from a corrupted store (import already cannot set `audioPath`).
+  Covered by `VoiceNoteStoreTests` (valid passes; traversal/absolute/non-UUID fail; `url()` stays
+  inside `VoiceNotes/`).
+- **Fix 2 — Swift-6 capture warning ("Phase 2 carried-forward b").** `VoiceNoteRecorder.swift:114`
+  ("reference to captured var 'self' in concurrently-executing code; error in Swift 6 mode") resolved
+  by giving the inner `@MainActor Task` its own explicit `[weak self]` capture list — matches the
+  file's existing weak-self + `@MainActor` concurrency style. Behavior identical.
+
+**Design note (why the guard is non-optional):** returning `URL?` would have forced every write/delete
+caller (`attachRecording`, `attachSessionRecording`, `deleteAudio`) to unwrap — touching files outside
+the fix's scope for a value that is always non-nil (UUID-derived). Routing a rejected name to a
+non-existent in-sandbox path is the "safe no-file outcome" the callers already handle, so the guard is
+fully contained to `url(forFilename:)` with zero write/delete/read-caller changes.
+
+**On-device re-verification:** NOT warranted for this change. The guard sits in the READ/playback
+resolver and leaves the valid `"<UUID>.m4a"` path byte-identical (a valid recording resolves and plays
+exactly as before — proven by `VoiceNoteStoreTests.testURL_validFilename_...`); the delete/write funnel
+(the part the voice-notes doc says to re-verify on device) is UNCHANGED. Fix 2 is a compile-time
+concurrency annotation with no runtime behavior change. Normal record→play→re-record→delete is unaffected.
+
+**Scope fences honored:** only `VoiceNoteStore.url(forFilename:)` (+ the new `isValidAudioFilename`),
+`VoiceNoteRecorder.swift:114`, and the guard's test file; NO delete-funnel / write / sweep / schema /
+recorder-behavior change; no other files. Docs: voice-notes.md (guard in LOCKED #3 + changelog),
+security.md (#5 finding #2 → RESOLVED), this entry.
+
+**Alternatives rejected:** making `url(forFilename:)` return `URL?` (rejected — forces write/delete
+caller churn outside scope; the non-optional safe-no-file outcome is contained); a hand-rolled regex
+(rejected — `UUID(uuidString:)` is the existing, cleaner parser); sanitizing to `lastPathComponent`
+(rejected — silently "fixing" a hostile name is less honest than rejecting it to the unavailable state).
+
+---
+
 ## 2026-08-02 — Phase 2b close screenshot sweep: settings refreshed, home + routines capture infra added
 **Status:** Adopted
 

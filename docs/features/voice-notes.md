@@ -76,6 +76,12 @@ runtime (its absolute path is not stable across installs).
 2. **One audio per note.** Re-record discards the previous file. There is no multi-clip note.
 3. **Storage = `Application Support/VoiceNotes/`, filename `"<note.id>.m4a"`.** `audioPath`
    holds the filename only; resolve the full path via `VoiceNoteStore` at runtime.
+   **Filename-safety guard (security review #5, finding #2):** `VoiceNoteStore.url(forFilename:)`
+   resolves ONLY the exact `"<UUID>.m4a"` shape (`isValidAudioFilename`, via `UUID(uuidString:)`).
+   A malformed / traversing `audioPath` (e.g. `"../x.m4a"` from a corrupted store) resolves to a
+   NON-EXISTENT path inside `VoiceNotes/` → the existing missing-file degradation ("Audio
+   unavailable"); a traversing path is never constructed. This is the READ/playback path only —
+   writes/deletes/sweep are already UUID-derived and unchanged.
 4. **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
    path calls it and no other code does audio-file deletion: the empty-text delete in
    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
@@ -213,6 +219,12 @@ coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) 
 
 ## Changelog
 
+- 2026-08-02 — Voice file-handling hardening: (1) filename-safety guard on
+  `VoiceNoteStore.url(forFilename:)` — only `"<UUID>.m4a"` resolves to its real path; a
+  malformed/traversing name → non-existent in-sandbox path ("Audio unavailable"), never a
+  traversing read (closes security review #5, finding #2; `VoiceNoteStoreTests`). (2) resolved the
+  pre-existing Swift-6 capture warning at `VoiceNoteRecorder.swift:114` (explicit `[weak self]` on
+  the inner `@MainActor Task`). No behavior change beyond rejecting a malformed filename; no schema.
 - 2026-08-01 — Session-level voice note (schema v7) shipped: `WorkoutSession.audioPath`/
   `durationSec`; capture + playback in `FinishWorkoutSheet` (own instances of the shared
   recorder/player + the shared `VoiceNoteControlRow`); save-on-finish; discard cleanup via the
