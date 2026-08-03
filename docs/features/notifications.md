@@ -95,11 +95,22 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
 `AppDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:)` handles taps for
 BOTH ids (`restDoneID`, `staleWorkoutID`). It bridges to SwiftUI via `AppRouter.shared`
 (a `@MainActor @Observable` singleton): the tap bumps `openActiveWorkoutToken`; `TodayView`
-observes it with `.onChange` and sets `showActiveWorkout = true` **only if
-`activeSessions.first != nil`**. If the session was already finished/discarded, it stays on
-Today — no jarring nav, no black screen. This REUSES the existing cover state
-(`$showActiveWorkout` + the `activeSessions` @Query) — no competing navigation path — and
-composes with the discard-fix safety reset.
+reconciles it and sets `showActiveWorkout = true` **only if `activeSessions.first != nil`**.
+If the session was already finished/discarded, it stays on Today — no jarring nav, no black
+screen. This REUSES the existing cover state (`$showActiveWorkout` + the `activeSessions`
+@Query) — no competing navigation path — and composes with the discard-fix safety reset.
+
+**Route delivery = compare-and-consume (LOCKED, 2026-08-03), not edge-only.** `AppRouter` also
+tracks `lastConsumedOpenToken`; `TodayView` calls `router.consumeOpenRoute(hasActiveSession:)`
+on BOTH `.onChange(of: openActiveWorkoutToken)` AND `.onAppear`. A token STRICTLY greater than
+the last consumed is a new route → open iff a session is active, and the marker advances
+(regardless of session presence, so a handled tap isn't re-evaluated). WHY: the old edge-only
+`.onChange` dropped a tap that arrived while `TodayView` was **unmounted** — `.onChange` does
+not replay on re-mount, so the view read the already-bumped token as its initial value and lost
+the route. The marker lives on the **singleton**, not `TodayView`'s `@State`, deliberately — a
+view `@State` resets on exactly the unmount this fixes (and Build 2b's Face ID gate unmounts the
+tab tree while locked). The pure decision is `AppRouter.decideOpenRoute(...)` (unit-tested,
+`nonisolated`); see decisions.md 2026-08-03.
 
 ### Foreground rest-end cue — haptic + card pulse at zero
 
@@ -130,6 +141,14 @@ independent of the backgrounded-only OS notification.
 
 ## Changelog
 
+- 2026-08-03 — **Route delivery is now compare-and-consume** (Phase 3 Security gate, Build 2a):
+  fixed a latent route-loss bug — a notification tap that bumped `openActiveWorkoutToken` while
+  `TodayView` was unmounted was dropped (edge-only `.onChange` doesn't replay on re-mount). Added
+  `AppRouter.lastConsumedOpenToken` + `consumeOpenRoute(hasActiveSession:)` (pure
+  `nonisolated decideOpenRoute`); `TodayView` reconciles on `.onChange` AND `.onAppear`. Marker on
+  the singleton (survives unmount), token-bump side unchanged. +5 `AppRouterTests`. No schema. Stands
+  alone but surfaced during the Phase 3 Face ID seam investigation (that gate unmounts the tab tree).
+  Tap-through-lock is a Build 2b device-signoff item.
 - 2026-07-27 — **Stage 2 shipped** (v2 Phase 2): the `didReceive` tap handler routes BOTH
   ids to the active workout (via `AppRouter` → the existing cover state; fallback Today when
   no active session), and the **foreground rest-end cue** — a single `.success` haptic + one

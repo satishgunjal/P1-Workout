@@ -6,6 +6,59 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-03 — v2 Phase 3 Security gate, Build 2a: notification route survives an absent consumer (compare-and-consume)
+**Status:** Adopted
+
+**Decision:** Fixed a **latent notification-route-loss bug**, independent of any Face ID work.
+`AppRouter.requestOpenActiveWorkout()` bumps a monotonic token (`openActiveWorkoutToken`);
+`TodayView` consumed it EDGE-triggered via `.onChange(of:)`. If the token was bumped while
+`TodayView` was **unmounted**, `.onChange` did not replay on re-mount — the view read the
+already-bumped value as its initial value and the route was **lost** (the notification tap opened
+nothing). Replaced edge-only delivery with **compare-and-consume**.
+
+**Change (consumer side only; token-bump side unchanged):**
+- `AppRouter` gained `lastConsumedOpenToken` + `consumeOpenRoute(hasActiveSession:) -> Bool`, over a
+  pure `nonisolated static decideOpenRoute(currentToken:lastConsumed:hasActiveSession:)`: a token
+  strictly greater than the last consumed is a NEW route → open iff a session is active, and the
+  marker advances to it (regardless of session presence, so a handled tap is never re-evaluated).
+- `TodayView` now calls `reconcileOpenRoute()` (→ `consumeOpenRoute`) on BOTH
+  `.onChange(of: openActiveWorkoutToken)` AND `.onAppear`. The existing guard
+  (`activeSessions.first != nil`) and the `activeSessions.isEmpty` safety reset are unchanged.
+
+**Why the marker lives on the singleton, not `TodayView` `@State` (deliberate refinement of the
+prompt's "@State" suggestion):** a view `@State` RESETS on the exact unmount this fix targets. If it
+reset, case (1) "token bumped while absent → apply on return" and case (3) "already-consumed token →
+do not re-apply on a later unrelated re-mount" would CONFLICT — a fresh `@State` can't tell "unhandled
+tap that arrived while I was gone" from "tap I already handled in a previous life." Storing
+`lastConsumedOpenToken` on the `@Observable` singleton (same in-memory lifetime as the token; both
+reset on relaunch) resolves both. This is why the fix is robust against Build 2b's Face ID gate, which
+unmounts the tab tree while locked. The prompt said "e.g. a stored `@State`/property" — the property
+form on the router is chosen for correctness.
+
+**Tests:** +5 `AppRouterTests` over the three required cases — (1) bumped-while-absent applied on
+return, (2) bumped-while-present applied once not doubled, (3) already-consumed not re-applied — plus
+the guard case (new token, no active session → consumed without opening) and an end-to-end
+request→consume sequence on the singleton. All green; the pure `decideOpenRoute` carries the case
+coverage (no SwiftUI needed).
+
+**Scope fences honored:** NO Face ID, NO LocalAuthentication, NO lock UI, NO scenePhase observers, NO
+privacy cover (all Build 2b); NO change to the token-bump side (`requestOpenActiveWorkout` still just
+`+= 1`); NO schema. Only `AppRouter` (additive), `TodayView`'s route consumption, and the new test file.
+
+**DEVICE SIGN-OFF: not required this build** — a logic/state fix fully provable by the simulator + unit
+tests (no OS-level behavior the gate can't exercise). The end-to-end notification-tap-through-lock
+(where locking actually unmounts the tree) is a **Build 2b** device-signoff item.
+
+**Alternatives rejected:** plain `@State lastConsumedOpenToken` in `TodayView` (rejected — resets on the
+unmount this fixes; can't satisfy cases 1 and 3 together); making the route an immediate imperative
+navigation from the tap handler (rejected — the AppDelegate must not reach into SwiftUI nav state, and
+the guarded "open iff active session" reconciliation belongs at the consumer); persisting the marker in
+UserDefaults (rejected — the token is in-memory and resets on relaunch, so a persisted marker would go
+stale and block routes until the token caught up); changing `AppRouter`'s counter to a richer payload
+(rejected — out of scope; the monotonic token + consumed marker is sufficient).
+
+---
+
 ## 2026-08-03 — v2 Phase 3 Security gate, Build 1: `.complete` file protection on `VoiceNotes/*.m4a`
 **Status:** Adopted
 

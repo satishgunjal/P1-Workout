@@ -115,11 +115,27 @@ struct TodayView: View {
                 if isEmpty { showActiveWorkout = false }
             }
             .onChange(of: router.openActiveWorkoutToken) { _, _ in
-                // A notification tap (rest-done or stale) asked to open the active workout.
-                // Open the cover only if a session is actually active; otherwise stay on
-                // Today (the session was finished/discarded) — no jarring nav, no black screen.
-                if activeSessions.first != nil { showActiveWorkout = true }
+                // A notification tap (rest-done or stale) asked to open the active workout while
+                // this view was mounted — reconcile it now.
+                reconcileOpenRoute()
             }
+            .onAppear {
+                // Compare-and-consume: a tap that bumped the token while this view was UNMOUNTED
+                // (e.g. under a lock gate that unmounts the tab tree) is applied on return; an
+                // already-consumed token is not re-applied. See AppRouter.consumeOpenRoute.
+                reconcileOpenRoute()
+            }
+        }
+    }
+
+    // MARK: - Notification route
+
+    /// Reconcile a pending notification-tap route (compare-and-consume). Opens the active-workout
+    /// cover only if the token is NEW and a session is active — preserving the existing guard and
+    /// never double-firing a token already consumed. Called on both token change and appear.
+    private func reconcileOpenRoute() {
+        if router.consumeOpenRoute(hasActiveSession: activeSessions.first != nil) {
+            showActiveWorkout = true
         }
     }
 
