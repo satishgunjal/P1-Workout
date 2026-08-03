@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 2b (Routines/Templates + Voice notes).** (Phase 2 HealthKit + Notifications closed 2026-07-28 — see phase sequence below; Phase 2 carried-forward items are indexed in their own section further down.)
+**CURRENT PHASE: v2 Phase 3 (Security & Backup).** (Phase 2b Routines + Voice notes closed 2026-08-03 — see the phase sequence below; the 3 items carried into Phase 3 are seeded under the Phase 3 entry. Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -45,29 +45,52 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   - **Future — LLM readiness verdict:** an agent that reads all pulled Health signals and gives a
     plain-language pre-training verdict (a Phase 5 agent-layer item); a placeholder card already
     ships (Stage 4 detail screen) where the verdict will land.
-- "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)". Voice notes: shipped (per-variation
-  capture+playback v6, session-level v7). **Routines: Build 1 (data + management) SHIPPED 2026-08-02**
-  — schema v8 (`Routine` + `RoutineExercise`, lightweight migration + `store-v7.sqlite` fixture +
-  `RoutineMigrationTests`), repository CRUD, and a `RoutinesView` CRUD screen pushed from Settings;
-  routines out of backup (deferred to Phase 3). **Routines Build 2 (start-from-routine) SHIPPED
-  2026-08-02** — a transient `RoutineQueueEntry` queue passed from the Today FAB menu into
-  `ActiveWorkoutView`, seeded once via the `selectExercise` choke point (not persisted), guide-not-lock
-  with a subtle "Next in routine" cue; the LOCKED dismissal/audio-teardown machinery untouched.
-  Clarifications: warm-up = order-only (no per-entry flag); backup scope = Phase 3 gate. LOCKED
-  decisions in `docs/features/routines.md` (#1–#12). Routines feature COMPLETE for Phase 2b.
+- "FitLog v2 — Phase 2b (Routines/Templates + Voice notes)": ✅ DONE (2026-08-03). **Voice notes**
+  shipped — per-variation (schema v6) + session-level (schema v7) capture, on-device transcription,
+  and inline playback (`docs/features/voice-notes.md`). **Routines** shipped — schema v8
+  (`Routine` + `RoutineExercise`, lightweight migration + committed `store-v7.sqlite` fixture +
+  `RoutineMigrationTests`); Build 1 = CRUD screen pushed from Settings; Build 2 = start-from-routine
+  via a transient `RoutineQueueEntry` queue through the `selectExercise` choke point (not persisted,
+  guide-not-lock) with a variation-aware "Next in routine" advance cue; LOCKED decisions in
+  `docs/features/routines.md` (#1–#12). Both device-signed (`docs/device-signoff.md` Phase 2b).
+  **Final baselines: 205 unit tests, 24 UI smoke, 0 build warnings, gate green** (verify-fitlog HEALTHY
+  + ui-reviewer CONSISTENT). The session also cleared, beyond the two features: the gate-commit-guard
+  **docs-only auto-exemption** (`.claude/hooks/gate-commit-guard.sh`), **security review #5**
+  (voice-note file-handling, recorded in `docs/security.md`), and **four cleanup fixes** — the
+  `VoiceNoteStore` filename-safety guard (review #5 finding #2), the Swift-6 capture warning at
+  `VoiceNoteRecorder.swift:114`, the `analytics-04` screenshot recapture, and routing the
+  `HistoryView` session-detail header through `SessionFormatting`. Three items carried into Phase 3
+  (seeded below).
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
-  - **File-protection hardening (from security review #5, Med):** raise the file-protection class
-    on `VoiceNotes/*.m4a` (currently container-default `CompleteUntilFirstUserAuthentication` —
-    readable after first unlock). Do it alongside the Face ID gate: the app-gate alone does NOT
-    raise the FS protection class. See `docs/security.md` → review #5, #3.
-  - **Voice-audio backup-inclusion decision (from #5, Med — OPEN design gate):** `.m4a`s currently
-    ride into iCloud/Finder device backups. Decide at the Phase 3 backup gate whether audio belongs
-    in the device backup — include = survives restore; exclude = device-local by design, matching
-    audio already being out of the JSON backup. If excluded, set `isExcludedFromBackup`. Deliberately
-    left OPEN — pairs with the Drive-backup design. See `docs/security.md` → review #5, #3.
-  - **UUID-shape guard on `url(forFilename:)` (from #5, Low):** add filename validation (UUID-shaped,
-    no separators) as defense-in-depth. Revisit when Drive restore could feed an untrusted `audioPath`
-    (import cannot set it today). See `docs/security.md` → review #5, #2.
+  **CURRENT PHASE.** Carries exactly 3 items from Phase 2b (below); everything else this session was
+  completed.
+  - **1. File-protection hardening (from security review #5, finding #3, Med):** raise the
+    file-protection class on `VoiceNotes/*.m4a` (currently container-default
+    `CompleteUntilFirstUserAuthentication` — readable after first unlock). Do it alongside the Face ID
+    gate: the app-gate alone does NOT raise the FS protection class. See `docs/security.md` → review #5, #3.
+  - **2. Backup-inclusion decisions (OPEN design gate — one gate, three payloads):** decide at the
+    Phase 3 backup gate whether each of **(a) voice audio `.m4a`**, **(b) Routines**
+    (`Routine`/`RoutineExercise`), and **(c) Settings values** belongs in the backup. All three are
+    currently **OUT** (backup scope = finished-log history only: `status == "finished"` sessions +
+    their sets/notes). For audio: include = survives restore, exclude = device-local by design (set
+    `isExcludedFromBackup` for the iCloud/Finder device-backup channel). Pairs with the Drive-backup
+    format work — and note `BackupService`'s payload format `schemaVersion "3.0"` is being
+    reconsidered in this phase. See `docs/security.md` → review #5, #3.
+  - **3. App-wide CRUD-failure UX (NEW — from the `try?` cleanup):** no user-facing error surfacing
+    exists for CRUD mutations app-wide — create/rename/delete/reorder failures are logged-swallowed
+    (`print("[FitLog] ⚠️ …")`), and only JSON **import** surfaces errors to the user. Design an
+    app-wide pattern to surface a save failure to the user, and unify the mixed `try?` / `do-catch`
+    swallow style (e.g. `RoutinesView`'s sibling bare-`try?` CRUD calls). Its own design gate. See
+    `docs/decisions.md` 2026-08-02 (the RoutinesView `try?` fix).
+  - **RESOLVED this session (not a carry):** the `url(forFilename:)` UUID-shape filename guard
+    (review #5, finding #2, Low) — added 2026-08-02, `VoiceNoteStore.isValidAudioFilename`. See
+    `docs/security.md` → review #5, #2 (marked RESOLVED).
+  - **Entering Phase 3 (next-session seed):** Phase 3 = Security & Backup (Face ID, Google Drive
+    backup). Starts CLEAN — no incidental cleanup tax carried in. First decisions likely: the
+    **backup-inclusion gate** (audio / routines / settings — item 2) and **file-protection
+    hardening** (item 1, pairs with the Face ID gate). Parked pre-Phase-3 fact: `BackupService`'s
+    payload format `schemaVersion "3.0"` is being reconsidered in this phase, so treat the JSON
+    payload shape as in-flux, not fixed.
 - "FitLog v2 — Phase 4 (Schema expansions)": explicit load-type, custom exercises. One at a time, full migration care.
 - "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.

@@ -6,6 +6,48 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-03 — v2 Phase 2b CLOSE: Routines + Voice notes DONE; marker moved to Phase 3
+**Status:** Adopted
+
+**Decision:** Closed **v2 Phase 2b (Routines/Templates + Voice notes)** on 2026-08-03 and moved the
+CURRENT PHASE marker to **Phase 3 (Security & Backup)** (`docs/roadmap.md` + CLAUDE.md pointer).
+
+**Shipped this phase:**
+- **Voice notes** — per-variation (schema v6) + session-level (schema v7) capture, on-device
+  transcription, and inline playback (`docs/features/voice-notes.md`).
+- **Routines** — schema v8 (`Routine` + `RoutineExercise`; lightweight migration + committed
+  `store-v7.sqlite` fixture + `RoutineMigrationTests`). Build 1 = CRUD screen pushed from Settings;
+  Build 2 = start-from-routine via a transient `RoutineQueueEntry` queue through the `selectExercise`
+  choke point (not persisted, guide-not-lock) + a variation-aware "Next in routine" advance cue
+  (`docs/features/routines.md` #1–#12). Both device-signed.
+- **Also cleared:** the gate-commit-guard docs-only auto-exemption; security review #5 (voice-note
+  file-handling, `docs/security.md`); and four cleanup fixes — the `VoiceNoteStore` filename-safety
+  guard (review #5 finding #2 RESOLVED), the Swift-6 `VoiceNoteRecorder.swift:114` capture warning,
+  the `analytics-04` screenshot recapture, and routing the `HistoryView` session-detail header through
+  `SessionFormatting`.
+
+**Final baselines:** 205 unit tests, 24 UI smoke, 0 build warnings, gate green (verify-fitlog HEALTHY
++ ui-reviewer CONSISTENT).
+
+**Carried into Phase 3 (exactly 3 — everything else this session was completed):**
+1. **File-protection hardening** on `VoiceNotes/*.m4a` (review #5 finding #3, Med) — pairs with the
+   Face ID gate (the app-gate alone doesn't raise the FS protection class).
+2. **Backup-inclusion decisions** — ONE open design gate covering three payloads: (a) voice audio
+   `.m4a`, (b) Routines, (c) Settings values; all currently OUT of the backup. Pairs with the
+   Drive-backup format work; `BackupService` `schemaVersion "3.0"` is being reconsidered in Phase 3.
+3. **App-wide CRUD-failure UX** (NEW, from the `try?` cleanup) — no user-facing surfacing exists for
+   CRUD save failures (logged-swallowed; only JSON import surfaces errors); design an app-wide pattern
+   and unify the mixed `try?`/`do-catch` swallow style. Its own design gate.
+
+**Not carried (resolved this session):** the `url(forFilename:)` UUID-shape filename guard (review #5
+finding #2, Low).
+
+**Scope:** docs-only close + seed (roadmap, decisions, CLAUDE.md current-phase pointer). No Phase 3
+work started. No feature-doc changes (all kept current per-build). Because CLAUDE.md is off the
+docs-only-exemption allowlist, this commit passed the FULL `/gate` (no `GATE_OVERRIDE`).
+
+---
+
 ## 2026-08-03 — HistoryView session-detail header routed through SessionFormatting (closes the 2026-07-30 consistency item)
 **Status:** Adopted
 
