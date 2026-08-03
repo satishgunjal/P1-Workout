@@ -85,6 +85,18 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   - **RESOLVED this session (not a carry):** the `url(forFilename:)` UUID-shape filename guard
     (review #5, finding #2, Low) — added 2026-08-02, `VoiceNoteStore.isValidAudioFilename`. See
     `docs/security.md` → review #5, #2 (marked RESOLVED).
+  - **Hygiene candidate (unscheduled — NOT one of the 3 carries): docs staleness/consistency audit.**
+    A read-only, investigation-style pass over the docs tree. **GOAL: find DRIFT, not trim length.**
+    Check specifically: (a) does any `docs/features/*.md` claim behavior the code no longer has;
+    (b) do any two docs (or a doc vs CLAUDE.md) contradict each other; (c) is CLAUDE.md's routing
+    table complete and correct (every feature doc mapped, no dead rows). **Explicitly NOT a goal:**
+    shortening `docs/decisions.md` or any file for size. `decisions.md` is an **append-only
+    chronological log**; its completeness — including reverted/rejected approaches WITH reasons — is
+    load-bearing and MUST stay intact (trimming it would cause re-litigation of settled calls). The
+    docs tree (~290 KB) is well within context budget; **SIZE IS NOT A PROBLEM and is NOT the trigger**
+    — staleness / time-since-last-review is. Optional ADDITIVE-only nicety, only if `decisions.md` ever
+    becomes hard to NAVIGATE (not "too big"): a top-of-file index (date → one-line title → anchor) that
+    touches no existing entry. Slot when convenient in Phase 3/4; unscheduled.
   - **Entering Phase 3 (next-session seed):** Phase 3 = Security & Backup (Face ID, Google Drive
     backup). Starts CLEAN — no incidental cleanup tax carried in. First decisions likely: the
     **backup-inclusion gate** (audio / routines / settings — item 2) and **file-protection
