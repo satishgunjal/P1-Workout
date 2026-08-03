@@ -6,6 +6,75 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-03 — v2 Phase 3 Security gate, Build 1: `.complete` file protection on `VoiceNotes/*.m4a`
+**Status:** Adopted
+
+**Decision:** Raised the file-protection class on voice-note audio (`VoiceNotes/*.m4a`) from the
+container-default `CompleteUntilFirstUserAuthentication` (readable after first unlock) to **`.complete`**
+(unreadable/unwritable while the device is locked). Resolves security review #5, finding #3, the
+file-protection-class part (#3a). Confirmed safe by the prior read-only investigation: all audio paths
+are foreground-only, no `VoiceNotes/` file is held open across a lock (record writes to `tmp/`; playback
+is stopped on backgrounding via `scenePhase`), and the app declares no `audio` background mode.
+
+**Changes (code):**
+- **New centralized write funnel — `VoiceNoteStore.store(tempURL:as:)`** (+ a URL-injectable
+  `store(tempURL:at:)` core): pre-clear dest → `moveItem` → `setCompleteProtection(at:)`. The two attach
+  sites (`ActiveWorkoutView.attachRecording`, `FinishWorkoutSheet.attachSessionRecording`) now route
+  their existing move through it — so the `.protectionKey = .complete` application lives in EXACTLY ONE
+  place, not duplicated at the call sites.
+- **`VoiceNoteStore.setCompleteProtection(at:)`** — the one place `.protectionKey` is set.
+- **`VoiceNoteStore.reprotectAll(in:)` / `reprotectAll()`** — idempotent re-protect pass over existing
+  `.m4a`, added to the existing launch orphan sweep (`runVoiceNoteOrphanSweep`), so pre-existing files
+  (written before this build) are upgraded to `.complete` on next launch. Does its OWN enumeration so
+  the orphan-sweep DELETE logic (`sweepOrphans`) is untouched. No new lifecycle hook.
+
+**Tests:** `VoiceNoteStoreTests` gained write-applies-protection, replace-and-protect, reprotect-upgrades
+(and skips non-`.m4a`), reprotect-idempotent, and empty-dir cases — against a TEMP dir (not the real
+`VoiceNotes/`, which is not test-injectable). The FUNCTIONAL contract (move/replace/enumerate/count) is
+asserted strictly. The **`.complete` VALUE is asserted only where the platform surfaces it**: the iOS
+**simulator returns nil for `attributesOfItem[.protectionKey]`** (verified — the first strict run failed
+exactly there), so the value is a **device-signoff item**, wrapped in `assertCompleteWhereObservable`
+(strict on device, no-op on simulator, never tolerant of a weaker class).
+
+**NO Data Protection entitlement added.** `setAttributes([.protectionKey: .complete])` works without one;
+the build proved no entitlement was required, so none was added (the prompt's STOP-condition was not
+triggered). Entitlements file unchanged (HealthKit only).
+
+**Scope fences honored:** did NOT change the delete funnel (`deleteAudio(forId:)`), the orphan-sweep
+delete logic (`sweepOrphans`), the `url(forFilename:)` resolver, the recorder, or any schema/model.
+Attach/record/playback BEHAVIOR is unchanged apart from the added protection attribute. The **SwiftData
+store's** protection class was NOT touched — logged as a separate DEFERRED item (see below).
+
+**Minor deviation (reported):** the prompt said the attach callers "stay unchanged … funnel through the
+store's write path they already funnel through" — but they previously called `FileManager.moveItem`
+INLINE (no pre-existing store write funnel). To centralize protection with zero duplication, the funnel
+was CREATED and the two callers rerouted their move through it (a ~3-line change each; behavior
+preserved). This realizes the prompt's intent ("protection applied inside the store's write path")
+rather than sprinkling a protection call at each site.
+
+**Store-file deferral (new item):** the SwiftData store stays at container-default
+`CompleteUntilFirstUserAuthentication`. Raising it is riskier (the store is held open; write-while-locked
+paths would fail under `.complete`, likely needing `.completeUnlessOpen` + its own investigation) and is
+DEFERRED, not dropped — this gate was `.m4a`-only. Recorded in `docs/security.md` ("Deferred hardening —
+SwiftData store file protection") + `docs/roadmap.md` Phase 3.
+
+**DEVICE SIGN-OFF REQUIRED — the gate cannot prove the FS protection class** (simulator returns nil):
+read the live `NSFileProtectionKey` on a `VoiceNotes/*.m4a` (must be `NSFileProtectionComplete`);
+record → lock → unlock → play → re-record → delete with no regression; a pre-existing `.m4a` upgraded by
+the launch sweep. Recorded unticked in `docs/device-signoff.md` → Phase 3.
+
+**Alternatives rejected:** applying `setAttributes` at the two call sites (rejected — duplicates the
+protection logic; the prompt wanted it centralized in the store); setting the protection on the
+`VoiceNotes/` DIRECTORY and relying on inheritance (rejected — a moved-in file retains its `tmp/` source
+protection, so per-file set-after-move is required, per the prior investigation); `.completeUnlessOpen`
+for the audio files (rejected — no `VoiceNotes/` file is held open across a lock, so the stricter
+`.complete` is safe; `.completeUnlessOpen` is the right class for the *store*, not the audio); folding the
+re-protect pass into `sweepOrphans` (rejected — that would edit the fenced delete logic; a separate
+enumeration in the same launch hook keeps the sweep untouched); adding a Data Protection entitlement
+(rejected — not required; the attribute set works without it).
+
+---
+
 ## 2026-08-03 — v2 Phase 2b CLOSE: Routines + Voice notes DONE; marker moved to Phase 3
 **Status:** Adopted
 

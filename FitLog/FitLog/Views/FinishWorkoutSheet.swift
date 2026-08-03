@@ -279,12 +279,11 @@ struct FinishWorkoutSheet: View {
     /// funnel), reflect it in local state, and apply the transcript to `note`. Persistence of
     /// `session.audioPath`/`durationSec` happens on Save (`saveWorkout`).
     private func attachSessionRecording(_ rec: VoiceNoteRecorder.Recording) {
+        // The move + `.complete` file protection are centralized in VoiceNoteStore.store(_:as:).
         VoiceNoteStore.deleteAudio(forId: session.id)   // discard prior (re-record) — one funnel
         let filename = VoiceNoteStore.filename(for: session.id)
-        let dest = VoiceNoteStore.url(forFilename: filename)
-        try? FileManager.default.removeItem(at: dest)
         do {
-            try FileManager.default.moveItem(at: rec.tempURL, to: dest)
+            try VoiceNoteStore.store(tempURL: rec.tempURL, as: filename)
             sessionAudioFilename = filename
             sessionAudioDuration = rec.duration
         } catch {

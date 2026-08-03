@@ -252,3 +252,21 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: _______ / _______
 - [ ] Resume after logging (close → Resume) does NOT re-jump to the routine's first exercise (seed is gated to the fresh/no-sets state).
   signed off: _______ / _______
+
+---
+
+## Phase 3 (Security & Backup)
+
+### File protection on `VoiceNotes/*.m4a` — `.complete` (security review #5, finding #3)
+
+> The `/gate` runs on the simulator, where file protection is NOT surfaced
+> (`attributesOfItem[.protectionKey]` returns nil), so the unit tests assert the FUNCTIONAL
+> path (move / replace / re-protect) and the `.complete` VALUE only where a platform reports
+> it. The real on-disk class is device-only — these items prove it.
+
+- [ ] After recording a voice note, read the live `NSFileProtectionKey` on that `VoiceNotes/<id>.m4a` on device → it is `NSFileProtectionComplete` — the simulator returns nil, so only a device confirms the class was applied.
+  signed off: _______ / _______
+- [ ] Functional: record a voice note → lock the device → unlock → playback still works; re-record over it; delete it → no regression (the `.complete` class does not break the foreground record/play/re-record/delete flow).
+  signed off: _______ / _______
+- [ ] A pre-existing `.m4a` (recorded on a build BEFORE this change, so container-default protection) is upgraded to `.complete` by the launch re-protect sweep — needs a real older file + the device-observable class.
+  signed off: _______ / _______

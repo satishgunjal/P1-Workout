@@ -1125,12 +1125,11 @@ struct ActiveWorkoutView: View {
         }
 
         // Re-record: discard the previous audio through the single funnel, then attach new.
+        // The move + `.complete` file protection are centralized in VoiceNoteStore.store(_:as:).
         VoiceNoteStore.deleteAudio(forId: note.id)
         let filename = VoiceNoteStore.filename(for: note.id)
-        let dest = VoiceNoteStore.url(forFilename: filename)
-        try? FileManager.default.removeItem(at: dest)
         do {
-            try FileManager.default.moveItem(at: rec.tempURL, to: dest)
+            try VoiceNoteStore.store(tempURL: rec.tempURL, as: filename)
             note.audioPath = filename
             note.durationSec = rec.duration
         } catch {

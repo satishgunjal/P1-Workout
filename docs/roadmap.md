@@ -64,10 +64,16 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
   **CURRENT PHASE.** Carries exactly 3 items from Phase 2b (below); everything else this session was
   completed.
-  - **1. File-protection hardening (from security review #5, finding #3, Med):** raise the
-    file-protection class on `VoiceNotes/*.m4a` (currently container-default
-    `CompleteUntilFirstUserAuthentication` — readable after first unlock). Do it alongside the Face ID
-    gate: the app-gate alone does NOT raise the FS protection class. See `docs/security.md` → review #5, #3.
+  - **1. File-protection hardening (from security review #5, finding #3, Med) — ✅ RESOLVED
+    (2026-08-03).** `VoiceNotes/*.m4a` are now written with `.complete` file protection
+    (unreadable/unwritable while the device is locked), via the centralized `VoiceNoteStore` write
+    funnel + an idempotent launch re-protect pass; device sign-off pending (`docs/device-signoff.md`
+    → Phase 3). This was the app-gate-independent FS-class part (the Face ID app-gate does NOT raise
+    the FS protection class). See `docs/security.md` → review #5, #3a + decisions.md 2026-08-03.
+    **NEW deferred (raised at this gate):** the **SwiftData store file** stays at the container-default
+    `CompleteUntilFirstUserAuthentication` — raising it is riskier (store held open; write-while-locked
+    paths) and is DEFERRED, not dropped (this gate was `.m4a`-only). See `docs/security.md` → "Deferred
+    hardening — SwiftData store file protection".
   - **2. Backup-inclusion decisions (OPEN design gate — one gate, three payloads):** decide at the
     Phase 3 backup gate whether each of **(a) voice audio `.m4a`**, **(b) Routines**
     (`Routine`/`RoutineExercise`), and **(c) Settings values** belongs in the backup. All three are

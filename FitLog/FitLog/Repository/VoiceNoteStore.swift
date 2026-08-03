@@ -60,6 +60,54 @@ enum VoiceNoteStore {
         try? FileManager.default.removeItem(at: url(forFilename: filename(for: id)))
     }
 
+    // MARK: - File protection (security review #5, finding #3)
+
+    /// Raise a stored audio file to `.complete` file protection — unreadable/unwritable while
+    /// the device is locked. Safe no-op if the file is missing. This is the ONE place the
+    /// protection class is applied, shared by the write funnel and the launch re-protect pass;
+    /// callers never set `.protectionKey` themselves. Confirmed safe because no audio path holds
+    /// a `VoiceNotes/` file open across a lock (record writes to `tmp/`; playback is stopped on
+    /// backgrounding) and the app declares no `audio` background mode — see docs/security.md #5.
+    static func setCompleteProtection(at url: URL) {
+        try? FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+    }
+
+    /// THE single write path for stored audio: replace any file at `dest`, move the recorded
+    /// temp file in, and apply `.complete` protection to the result. Throws only if the move
+    /// fails (the caller drops its temp file). The pre-clear + protection live here so neither
+    /// attach site (`attachRecording`, `attachSessionRecording`) duplicates them.
+    static func store(tempURL: URL, at dest: URL) throws {
+        try? FileManager.default.removeItem(at: dest)
+        try FileManager.default.moveItem(at: tempURL, to: dest)
+        setCompleteProtection(at: dest)
+    }
+
+    /// Filename convenience over `store(tempURL:at:)` — resolves `filename` inside `VoiceNotes/`.
+    static func store(tempURL: URL, as filename: String) throws {
+        try store(tempURL: tempURL, at: url(forFilename: filename))
+    }
+
+    /// Re-apply `.complete` to every `.m4a` in `dir`. Idempotent (setting `.complete` on an
+    /// already-`.complete` file is a no-op), so it is safe to run every launch. Returns the
+    /// count of `.m4a` files it touched. Does its OWN enumeration so the orphan-sweep DELETE
+    /// logic (`sweepOrphans`) is left untouched.
+    @discardableResult
+    static func reprotectAll(in dir: URL) -> Int {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil) else { return 0 }
+        var count = 0
+        for f in files where f.pathExtension == "m4a" {
+            setCompleteProtection(at: f)
+            count += 1
+        }
+        return count
+    }
+
+    /// Launch re-protect pass over the live `VoiceNotes/` directory.
+    @discardableResult
+    static func reprotectAll() -> Int { reprotectAll(in: directory()) }
+
     /// Startup orphan sweep: delete any `.m4a` whose filename is referenced by NEITHER a live
     /// `ExerciseNote.audioPath` NOR a live `WorkoutSession.audioPath`. A file is live if it is
     /// owned by either source — union both, or the sweep would delete live session-note audio.

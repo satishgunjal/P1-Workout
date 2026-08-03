@@ -82,6 +82,14 @@ runtime (its absolute path is not stable across installs).
    NON-EXISTENT path inside `VoiceNotes/` → the existing missing-file degradation ("Audio
    unavailable"); a traversing path is never constructed. This is the READ/playback path only —
    writes/deletes/sweep are already UUID-derived and unchanged.
+   **File protection = `.complete` (security review #5, finding #3a; Phase 3, 2026-08-03).** Every
+   stored `.m4a` is written with `.complete` file protection (unreadable/unwritable while the device
+   is locked). It is applied in ONE place — the write funnel `VoiceNoteStore.store(tempURL:as:)` that
+   both attach sites (`attachRecording`, `attachSessionRecording`) route their move through — and
+   re-applied to any pre-existing file by an idempotent pass (`VoiceNoteStore.reprotectAll`) piggybacked
+   on the launch orphan sweep. Safe because no audio path holds a `VoiceNotes/` file open across a lock
+   (record writes to `tmp/`; playback stops on backgrounding) and the app has no `audio` background mode.
+   The store SQLite file is a SEPARATE, still-container-default concern — deferred (see docs/security.md).
 4. **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
    path calls it and no other code does audio-file deletion: the empty-text delete in
    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
@@ -219,6 +227,14 @@ coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) 
 
 ## Changelog
 
+- 2026-08-03 — File protection raised to `.complete` on `VoiceNotes/*.m4a` (security review #5,
+  finding #3a; Phase 3 Security gate). New centralized write funnel `VoiceNoteStore.store(tempURL:as:)`
+  (move + `.protectionKey = .complete`) — both attach sites route their move through it (no protection
+  logic at the call sites); `VoiceNoteStore.reprotectAll` re-applies `.complete` to pre-existing files
+  via an idempotent pass in the launch orphan sweep. `VoiceNoteStoreTests` cover the funnel/re-protect;
+  the actual on-disk `.complete` class is a device-signoff item (the simulator does not surface
+  `.protectionKey`). No schema/behavior change beyond the protection attribute. The SwiftData store's
+  own protection class is a separate DEFERRED item (docs/security.md).
 - 2026-08-02 — Voice file-handling hardening: (1) filename-safety guard on
   `VoiceNoteStore.url(forFilename:)` — only `"<UUID>.m4a"` resolves to its real path; a
   malformed/traversing name → non-existent in-sandbox path ("Audio unavailable"), never a

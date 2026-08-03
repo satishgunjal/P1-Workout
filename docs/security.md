@@ -33,11 +33,19 @@ import input-vector. All six dimensions with severity + code reference:
    `"<UUID>.m4a"` via `UUID(uuidString:)`); a malformed/traversing name resolves to a non-existent
    path inside `VoiceNotes/` → the existing "Audio unavailable" degradation, never a traversing
    read. Covered by `VoiceNoteStoreTests`. Commit: see decisions.md 2026-08-02.
-3. **Data-at-rest — Med.** No explicit `FileProtection`, no `isExcludedFromBackup`;
-   `VoiceNotes/*.m4a` get container-default `CompleteUntilFirstUserAuthentication`
-   (readable after first unlock) and ARE in iCloud/Finder device backups
-   (`VoiceNoteStore.swift:19-26`). A Phase 3 Face ID app-gate does not raise the FS
-   protection class.
+3. **Data-at-rest — Med — file-protection part ✅ RESOLVED (2026-08-03); backup-inclusion part still OPEN.**
+   Two parts. **(a) File-protection class — RESOLVED.** `VoiceNotes/*.m4a` are now written with
+   explicit `.complete` file protection (unreadable/unwritable while the device is locked), applied
+   in the single `VoiceNoteStore` write funnel (`store(tempURL:as:)`) and re-applied to pre-existing
+   files by an idempotent pass in the launch orphan sweep (`VoiceNoteStore.reprotectAll`). This
+   replaces the former container-default `CompleteUntilFirstUserAuthentication` (readable after first
+   unlock). Confirmed safe (no audio path holds a `VoiceNotes/` file open across a lock; no `audio`
+   background mode) by the prior read-only investigation. Covered by `VoiceNoteStoreTests`
+   (functional path strict on the simulator; the `.complete` value is a **device-signoff item** —
+   the simulator does not surface `.protectionKey`). Commit: see decisions.md 2026-08-03.
+   **(b) Backup-inclusion (`isExcludedFromBackup`) — STILL OPEN**: the `.m4a` remain in iCloud/Finder
+   device backups, folded into the Phase 3 backup-inclusion gate (roadmap Phase 3 item 2). A Face ID
+   app-gate does not raise the FS protection class — which is why (a) was done independently.
 4. **Temp-file hygiene — Low.** Recording temp in `tmp/<UUID>.m4a`
    (`VoiceNoteRecorder.swift:52-53`), cleaned on success/failure/cancel;
    killed-mid-record leaves a temp the sweep (`VoiceNotes/`-only) never sees, but iOS
@@ -53,7 +61,25 @@ import input-vector. All six dimensions with severity + code reference:
 
 **Outcome.** No High. Highest = **#3 Data-at-rest (Med)**. Nothing exploitable in the
 current offline single-device model. The one Low (#2 filename UUID-shape guard) was
-**resolved 2026-08-02** (see finding #2 above). The Med (two parts — file-protection class +
-the open backup-inclusion decision) remains deferred to Phase 3, where it pairs naturally with
-the Security & Backup work (see `docs/roadmap.md` → Phase 3). Note: no written definition of
-"security review #5" existed before this — **this file is now that definition.**
+**resolved 2026-08-02** (see finding #2). Of the Med's two parts, the **file-protection class was
+resolved 2026-08-03** (`.complete` on `VoiceNotes/*.m4a`, see finding #3a); the **backup-inclusion**
+part stays in the Phase 3 backup gate (roadmap item 2). Note: no written definition of "security
+review #5" existed before this — **this file is now that definition.**
+
+---
+
+## Deferred hardening — SwiftData store file protection (raised 2026-08-03, Phase 3 Security gate)
+
+**Item.** The SwiftData store file (`default.store` + `-wal`/`-shm`) is created by
+`ModelConfiguration` with NO explicit `.protectionKey` (`FitLogApp.swift`), and the app holds no
+Data Protection entitlement (only HealthKit — `FitLog.entitlements`), so the store inherits the
+container-default `CompleteUntilFirstUserAuthentication` (readable after first unlock).
+
+**Status: DEFERRED, not dropped — a conscious scope boundary of the Phase 3 Security gate, which
+was `.m4a`-only.** Raising the store to `.complete` is materially riskier than the audio files: the
+store is held OPEN continuously by SwiftData, and background/locked writes (e.g. a persist while the
+device is locked) would fail under `.complete` — this needs its own investigation of every
+write-while-locked path (rest-timer persistence, notification-driven updates) plus likely
+`.completeUnlessOpen` rather than `.complete`, and possibly a Data Protection entitlement. It is
+tracked as a Phase 3 item (`docs/roadmap.md` → Phase 3) to schedule deliberately, NOT bolted onto
+the audio-file change.

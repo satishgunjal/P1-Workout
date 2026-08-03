@@ -117,10 +117,14 @@ struct FitLogApp: App {
     /// Every-launch voice-note orphan sweep: deletes any `VoiceNotes/*.m4a` file with
     /// no owning `ExerciseNote.audioPath`. Cheap + idempotent (not flag-guarded) —
     /// it reconciles files left behind by any crash between file-write and DB-save.
+    ///
+    /// Also re-applies `.complete` file protection to any pre-existing `.m4a` (files written
+    /// before this class was raised). Idempotent — a no-op once files are already `.complete`.
     private func runVoiceNoteOrphanSweep() {
         let ctx = ModelContext(sharedModelContainer)
         let removed = VoiceNoteStore.sweepOrphans(context: ctx)
         if removed > 0 { print("[FitLog] Voice-note orphan sweep removed \(removed) file(s).") }
+        VoiceNoteStore.reprotectAll()   // upgrade pre-existing files to .complete (idempotent)
     }
 }
 
