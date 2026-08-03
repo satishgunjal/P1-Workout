@@ -24,4 +24,7 @@ History views, delete/discard, or export.
 - Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts:
   - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`.
   - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`.
-- Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.
+- Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically. This includes the History **session-detail header** (`SessionDetailView.header`, `HistoryView.swift:353`) — it routes its exercise line through `SessionFormatting.exerciseTitle` (cap-at-2 + `· +N more`), NOT a full uncapped `joined(", ")`, so the detail header matches the list rows / Today card. (Resolved 2026-08-03 — was the open 2026-07-30 consistency item.)
+
+## Changelog
+- 2026-08-03 — Session-detail header routed through `SessionFormatting.exerciseTitle` (was a hand-formatted uncapped `exerciseNames.joined(", ")`), closing the 2026-07-30 cross-screen-consistency open item. Display-only; no behavior/schema change.

@@ -6,6 +6,27 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-03 — HistoryView session-detail header routed through SessionFormatting (closes the 2026-07-30 consistency item)
+**Status:** Adopted
+
+**Decision:** `SessionDetailView.header` (`HistoryView.swift:353`) built its exercise line as the FULL
+uncapped `exerciseNames.joined(separator: ", ")`, bypassing the canonical `SessionFormatting.exerciseTitle`
+(cap-at-2 + `· +N more`) used by the compact list rows and the Today card. Routed it through
+`SessionFormatting.exerciseTitle(exerciseNames)` so the detail header reads identically to the rest of the
+app. Display-only; no behavior/schema change; reused the existing formatter (no new one).
+
+This closes the open decision surfaced by ui-reviewer at commit `89b9e4d` and logged 2026-07-30 (rows-only
+vs. detail-header scoping was ambiguous) — resolved in favor of cross-screen uniformity.
+
+**Scope:** only the one header `Text(...)` changed; no other HistoryView change, no formatter change.
+Docs: history.md (§Session title + changelog), this entry. No schema/CLAUDE.md change.
+
+**Alternatives rejected:** keeping the fuller uncapped list on the detail screen (rejected — the LOCKED
+session-title rule + the "Home and History read identically via SessionFormatting" invariant favor
+uniformity; the detail header is not a special case worth diverging notation for).
+
+---
+
 ## 2026-08-02 — Recaptured mislabeled `analytics-04` tab-icons screenshot (was a duplicate of `analytics-01`)
 **Status:** Adopted
 

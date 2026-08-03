@@ -350,7 +350,7 @@ struct SessionDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(exerciseNames.joined(separator: ", "))
+            Text(SessionFormatting.exerciseTitle(exerciseNames))
                 .font(.caption).fontWeight(.semibold)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
