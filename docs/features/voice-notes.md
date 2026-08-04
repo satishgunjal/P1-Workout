@@ -212,6 +212,10 @@ flow as per-variation notes, in `FinishWorkoutSheet` beside the existing note te
   already saved. **Any fix must be preceded by an investigation-only pass.** (Relates to the existing
   "Transcription hang guard" note above — `transcribe` resolves only on `isFinal`/error.) Logged
   during Phase 3; it is a Phase 2b / voice-notes item, NOT Phase 3 scope. See [[decisions]] 2026-08-04.
+  **Diagnostic added 2026-08-04:** the previously-discarded recognition `NSError` is now logged
+  (`[FitLog] ⚠️ Voice-note transcription failed — domain/code/localizedDescription`) in the error
+  branch of `transcribe()` to confirm the cause on a device run (suspected ~1-min on-device ceiling →
+  `kAFAssistantErrorDomain`); log-only, behavior unchanged, fix still pending.
 - **ENHANCEMENT — no playback for logged notes in History / Today (needs a design gate).** Voice-note
   playback exists during the ACTIVE workout (the logger control row + the finish sheet), but History
   (session detail) and the Today card show only the note TEXT — there is no play button for the

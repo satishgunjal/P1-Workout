@@ -6,6 +6,34 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-04 — Voice-note transcription: diagnostic log for the long-note bug (log-only, no fix)
+**Status:** Adopted
+
+**Decision:** Added a single diagnostic `print` in `VoiceNoteRecorder.transcribe()`'s `error != nil`
+branch (`VoiceNoteRecorder.swift`) to capture the recognition `NSError`'s `domain`/`code`/
+`localizedDescription` — matching the app's existing `print("[FitLog] ⚠️ …")` logged-swallow
+convention — so a device run reveals the previously-discarded error behind the long-note empty-text
+bug (suspected Apple ~1-min `SFSpeechURLRecognitionRequest` on-device ceiling → `kAFAssistantErrorDomain`).
+Confirmed by the read-only investigation (see [[voice-notes]] Open items). **Behavior unchanged** — the
+continuation still resolves `nil`, and the attach paths' `guard let transcript else return` is untouched.
+
+**Deferred, on purpose:** user-facing surfacing of the failure is intentionally NOT added here — that
+belongs to the app-wide **CRUD-failure UX gate** (Phase 3 carried item 3), of which this transcription
+swallow will be one instance; designing it here would pre-empt that gate. The proper fix for long notes
+(streaming `SFSpeechAudioBufferRecognitionRequest`, or partial-keeping/chunking) is also deferred to the
+later fix design gate. Next: a device run records a >60s note, reproduces the empty text, and reports the
+logged `domain`/`code`/`localizedDescription` to confirm or redirect the root cause.
+
+**Scope:** one log line + two doc one-liners (voice-notes.md, this entry). No schema, no record-path or
+session-path change, no user-facing UI, no retry/streaming/chunking. Touches app code, so the commit ran
+the FULL `/gate` (not docs-exempt).
+
+**Alternatives rejected:** surfacing the error to the user now (rejected — that's the CRUD-failure UX
+gate's job); keeping the last partial / streaming recognition now (rejected — that's the fix, not this
+diagnostic step); a new logging mechanism (rejected — matched the existing `[FitLog] ⚠️` print convention).
+
+---
+
 ## 2026-08-04 — v2 Phase 3 Security gate CLOSE: shipped + device-signed; two deferrals + two voice-notes reports parked
 **Status:** Adopted
 

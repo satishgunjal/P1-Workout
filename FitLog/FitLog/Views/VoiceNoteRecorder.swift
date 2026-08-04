@@ -153,7 +153,12 @@ final class VoiceNoteRecorder {
             recognizer.recognitionTask(with: request) { result, error in
                 if let result, result.isFinal {
                     if !resumed { resumed = true; cont.resume(returning: result.bestTranscription.formattedString) }
-                } else if error != nil {
+                } else if let error = error as NSError? {
+                    // DIAGNOSTIC (long-note transcription bug): capture the otherwise-discarded
+                    // error so a device run reveals it (suspected ~1-min on-device ceiling →
+                    // kAFAssistantErrorDomain). Log-only — still resolves nil; the attach paths'
+                    // `guard let transcript else return` behavior is unchanged.
+                    print("[FitLog] ⚠️ Voice-note transcription failed — domain: \(error.domain), code: \(error.code), \(error.localizedDescription)")
                     if !resumed { resumed = true; cont.resume(returning: nil) }
                 }
             }
