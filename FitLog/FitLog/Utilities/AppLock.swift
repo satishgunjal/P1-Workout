@@ -18,6 +18,12 @@ protocol BiometricAuthenticating: Sendable {
 /// Touch ID, with automatic device-passcode fallback — the user can NEVER be locked out). A
 /// fresh `LAContext` per call so no previously-evaluated context is reused.
 struct LABiometricAuth: BiometricAuthenticating {
+    /// `nonisolated` so constructing the default `auth` (`AppLock.init`'s `= LABiometricAuth()`
+    /// default argument) is not a main-actor call in the nonisolated `static let shared = AppLock()`
+    /// initializer context. The struct's methods keep their (protocol-inferred) isolation; only the
+    /// initializer needs to be callable from a nonisolated context. Holds no state.
+    nonisolated init() {}
+
     func canEvaluate() -> Bool {
         var error: NSError?
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)

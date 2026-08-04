@@ -125,6 +125,11 @@ survives to leak. The trade-off replacement introduces — `TodayView` unmountin
 
 ## Changelog
 
+- 2026-08-04 — Fixed a Swift-6 actor-isolation build warning: `AppLock.init`'s `= LABiometricAuth()`
+  default arg (main-actor-inferred via its `BiometricAuthenticating` conformance) was constructed in the
+  nonisolated `static let shared = AppLock()` context. Made `LABiometricAuth.init()` `nonisolated`
+  (isolation annotation only — no behavior/seam/call-site change). Restored the 0-warning baseline
+  (confirmed on a CLEAN build; the warning had hidden behind incremental-build caching at the Build 2b gate).
 - 2026-08-03 — **Shipped** (Phase 3, Build 2b): opt-in Face ID app-lock. `AppLock` controller
   (`.deviceOwnerAuthentication`, 60s in-memory grace, cold-launch-locks), replacement gate at the
   `ContentView` root seam, `LockScreenView` (auto-prompt, stay-on-fail), opaque `PrivacyCoverView`

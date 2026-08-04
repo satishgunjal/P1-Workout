@@ -6,6 +6,32 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-04 — AppLock singleton actor-isolation warning fixed; 0-warning baseline restored
+**Status:** Adopted
+
+**Decision:** Cleared the `AppLock.swift` build warning ("call to main actor-isolated initializer
+'init()' in a synchronous nonisolated context"). Exact mismatch: `AppLock` is `@MainActor`, and
+`AppLock.init(auth:)`'s default argument `= LABiometricAuth()` is a main-actor call (isolation inferred
+from `LABiometricAuth`'s `BiometricAuthenticating` conformance) evaluated in the NONISOLATED context of
+`static let shared = AppLock()`. Fix: made `LABiometricAuth.init()` `nonisolated` (it holds no state and
+has no reason to be main-actor) so the default-argument construction is a nonisolated call. Isolation
+annotation only — no behavior change; the `BiometricAuthenticating` injection seam, `init(auth:)`, and all
+call sites (ContentView root gate, Settings toggle, scenePhase observer, `AppLockTests`) are untouched.
+
+**Verified on a CLEAN build:** the warning had slipped past Build 2b's `/gate` via incremental-build
+caching, so this was confirmed with `xcodebuild clean` + build → **0 compiler warnings** (only the benign
+non-compiler `appintentsmetadataprocessor` note remains). Same class of Swift-6 main-actor forward-warning
+as the `nonisolated`/`@MainActor` adjustments in Builds 1 and 2a. 232/232 + 24/24 green.
+
+**Alternatives rejected:** `@MainActor static let shared = AppLock()` (TRIED — did NOT silence it; a static
+let's initializer expression is still evaluated nonisolated); making `AppLock.init` `nonisolated` (rejected
+— it reads the main-actor `Self.lockEnabledAtLaunch` and the default arg would still be nonisolated-evaluated);
+changing `init(auth:)` to `? = nil` with an internal fallback (rejected — needlessly alters the injection
+seam's signature); marking the whole `LABiometricAuth` struct `nonisolated` (rejected — its methods satisfy
+protocol-inferred isolation; only the init needs to be nonisolated).
+
+---
+
 ## 2026-08-04 — Voice-note transcription: diagnostic log for the long-note bug (log-only, no fix)
 **Status:** Adopted
 
