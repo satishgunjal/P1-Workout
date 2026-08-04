@@ -6,6 +6,83 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-03 — v2 Phase 3 Security gate, Build 2b: opt-in Face ID app-lock (replacement gate)
+**Status:** Adopted
+
+**Decision:** Shipped an opt-in **Face ID app-lock** gating the whole app. Full LOCKED spec (all 12
+decisions) in the NEW `docs/features/app-lock.md` + routing-table row. Summary of the load-bearing calls:
+
+- **Replacement gate at the root seam, NOT an overlay (the central architectural choice).** While
+  locked, `ContentView` renders `LockScreenView` **instead of** the TabView (unmounts the tab tree).
+  WHY: the active-workout `fullScreenCover` and the Settings `.sheet` are presented from inside
+  `TodayView`; a SwiftUI overlay/ZStack at `ContentView` sits BELOW those presentations and cannot
+  cover them. Replacement removes the presenter, so no modal survives over the lock.
+- **Mechanism = LocalAuthentication `.deviceOwnerAuthentication`** (Face ID / Touch ID with automatic
+  device-passcode fallback — the user can NEVER be locked out). Behind a `BiometricAuthenticating`
+  protocol (`LABiometricAuth` real; a mock in tests). Fresh — no LA existed before.
+- **Grace = 60s, in-memory ONLY; grace dies on kill.** `backgroundedAt` recorded on `.background`,
+  evaluated on `.active` (pure `shouldLockOnForeground`). NEVER persisted → a cold launch always locks
+  (a kill-then-relaunch can't ride the grace). Locks on cold launch (always) + background-return past 60s.
+- **Auth-to-enable AND auth-to-disable.** Enabling requires (a) an enrolled passcode/biometry
+  (`canEvaluate()`; else a "Passcode Required" warning and the toggle stays off — there is no
+  biometrics-without-passcode mode on iOS) AND (b) one successful auth. Disabling requires a successful
+  auth (so a briefly-unlocked phone can't be silently un-locked). The Settings `@AppStorage(lockEnabled)`
+  toggle never writes the flag directly — it routes through `AppLock.setEnabled`, which writes only on success.
+- **Lock screen** auto-prompts on appear; failed/cancelled auth STAYS on the Lock screen (never falls
+  through); Unlock re-prompts.
+- **Privacy cover, DISTINCT from the lock.** Opaque cover shown the instant the app is non-active
+  (`.inactive`/`.background`) so the app-switcher snapshot leaks nothing — fires EVEN during the grace
+  window. Suppressed while an in-app auth sheet is up (the Face ID prompt itself makes the app `.inactive`).
+- **Root scenePhase observer is net-new** at the `ContentView` seam and drives the grace timestamp +
+  privacy cover. The per-screen scenePhase handlers (ActiveWorkoutView / FinishWorkoutSheet audio) are
+  UNTOUCHED.
+- **Composes with Build 2a (route survives the lock).** A rest-done/stale tap while locked bumps
+  `AppRouter.openActiveWorkoutToken`; on unlock the tab tree re-mounts and `TodayView` reconciles the
+  pending token (compare-and-consume, marker on the singleton) → routes after unlock, not dropped.
+  This is precisely why 2a was done first.
+
+**Info.plist:** added `NSFaceIDUsageDescription` to BOTH build configs ("FitLog uses Face ID to lock
+the app so only you can open your workout history."). **NO entitlement added** — LocalAuthentication
+needs none; the build proved it (the STOP-if-entitlement-needed condition was not triggered).
+
+**Tests:** 17 `AppLockTests` (mock authenticator) — grace under/at/over 60s, cold-launch-locks/unlocked,
+enable success / no-passcode-refuse (no prompt) / auth-fail, disable success / auth-fail, no-change,
+unlock success/fail, and the scenePhase state machine (re-lock after grace, no-lock within grace,
+disabled-never-locks, inactive-shows-cover-without-starting-the-clock). Real biometric auth + the
+app-switcher snapshot are device-only (below). 215 → 232 unit tests.
+
+**UI-test safety:** lock defaults OFF, so the 24 UI smoke tests (which launch into the TabView) are
+unaffected; a DEBUG-only `-uitestNoLock` arg force-disables the lock for any future test needing a
+guaranteed-unlocked launch (matches the `-uitest*` style).
+
+**KNOWN LIMITATION (flagged, not a regression):** the privacy cover is a `ContentView`-level ZStack, so
+it does not sit above a presented `.fullScreenCover`/`.sheet`. When LOCKED this is moot (replacement
+removes the modal). The only uncovered case is the app-switcher snapshot taken **during the 60s grace
+while an active-workout cover / Settings sheet is open** — closing it fully needs a separate high-level
+`UIWindow` privacy screen. Recorded in app-lock.md → Open items + a device-signoff check.
+
+**Scope fences honored:** did NOT touch the per-screen scenePhase handlers (ActiveWorkoutView:214 /
+FinishWorkoutSheet:140), AppRouter's token mechanism (2a; only consumed), any schema/model, the
+voice-note file-protection (Build 1), or the delete/sweep funnels; no `UIBackgroundModes`; no entitlement.
+
+**DEVICE SIGN-OFF REQUIRED — the gate/simulator cannot prove biometric auth or app-switcher snapshots:**
+enable requires Face ID first + refuses/warns with no passcode; cold-launch shows Lock + auto-prompts +
+unlocks; background >60s re-locks / <60s does not; failed/cancelled auth stays on Lock; passcode fallback
+works; app-switcher shows the privacy cover (during grace AND while locked); notification-through-lock
+routes after unlock (carries 2a's deferred check); disabling requires auth. Recorded unticked in
+`docs/device-signoff.md` → Phase 3.
+
+**Alternatives rejected:** an OVERLAY lock at `ContentView` (rejected — cannot cover the active-workout
+`fullScreenCover`/Settings sheet presented from `TodayView`; replacement is required); `.deviceOwnerAuthenticationWithBiometrics`
+(rejected — no passcode fallback → lock-out risk); persisting the grace timestamp (rejected — it must die
+on app-kill so a cold launch always locks); letting the toggle write `lockEnabled` directly (rejected —
+enable/disable must be auth-gated); a shared instance of the auth for tests (rejected — injected
+`BiometricAuthenticating` mock keeps the state machine deterministic on the simulator); a `UIWindow`
+privacy screen now (deferred — the ZStack cover meets the decision as written for the tabbed content;
+the modal-snapshot edge is flagged for a follow-up).
+
+---
+
 ## 2026-08-03 — v2 Phase 3 Security gate, Build 2a: notification route survives an absent consumer (compare-and-consume)
 **Status:** Adopted
 

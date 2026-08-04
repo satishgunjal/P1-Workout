@@ -63,7 +63,12 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   (seeded below).
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
   **CURRENT PHASE.** Carries exactly 3 items from Phase 2b (below); everything else this session was
-  completed.
+  completed. **Face ID app-lock — ✅ SHIPPED 2026-08-03 (Build 2b):** opt-in LocalAuthentication
+  (`.deviceOwnerAuthentication`) lock gating the whole app (cold launch + background-return past a 60s
+  in-memory grace), replacement gate at the `ContentView` root seam, app-switcher privacy cover, Settings
+  Security toggle (auth-gated enable/disable), `NSFaceIDUsageDescription`; composes with Build 2a's
+  compare-and-consume route. LOCKED spec in `docs/features/app-lock.md`; device sign-off pending
+  (`docs/device-signoff.md` → Phase 3). Remaining Phase 3 work: Google Drive backup + the 3 carried items.
   - **1. File-protection hardening (from security review #5, finding #3, Med) — ✅ RESOLVED
     (2026-08-03).** `VoiceNotes/*.m4a` are now written with `.complete` file protection
     (unreadable/unwritable while the device is locked), via the centralized `VoiceNoteStore` write

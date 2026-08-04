@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
     @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
+    @AppStorage(UserDefaultsKeys.lockEnabled) private var lockEnabled = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -19,9 +20,12 @@ struct SettingsView: View {
     @State private var showImportError = false
     @State private var importSuccess = false
     @State private var showHealthPrimer = false
+    @State private var showNoPasscodeWarning = false
 
     /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
     private let health = HealthKitManager.shared
+    /// Root app-lock controller — the toggle routes enable/disable through its auth gate.
+    private let lock = AppLock.shared
 
     var body: some View {
         NavigationStack {
@@ -29,6 +33,7 @@ struct SettingsView: View {
                 VStack(spacing: 20) {
                     displaySection
                     profileSection
+                    securitySection
                     routinesSection
                     healthSection
                     dataSection
@@ -54,6 +59,11 @@ struct SettingsView: View {
                 Button("OK", role: .cancel) {}
             }
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
+            .alert("Passcode Required", isPresented: $showNoPasscodeWarning) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Set a device passcode in iOS Settings to use App Lock. FitLog uses Face ID with your passcode as the fallback, so a passcode is required.")
+            }
             .task { await refreshHealth() }
             .onChange(of: showHealthPrimer) { _, presented in
                 // The user may have just connected in the primer → refresh the state.
@@ -183,6 +193,36 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Security section (Face ID app-lock, Build 2b)
+
+    /// Opt-in Face ID app-lock toggle. The binding NEVER writes `lockEnabled` directly — every
+    /// change routes through `AppLock.setEnabled`, which requires a successful auth (and, when
+    /// enabling, an enrolled passcode/biometry). On refusal/failure the auth-gated write doesn't
+    /// happen, so the `@AppStorage`-backed toggle snaps back to its committed state.
+    private var securitySection: some View {
+        settingsCard(header: "Security") {
+            Toggle(isOn: Binding(
+                get: { lockEnabled },
+                set: { desired in
+                    Task {
+                        let outcome = await lock.setEnabled(desired)
+                        if outcome == .refusedNoPasscode { showNoPasscodeWarning = true }
+                    }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("App Lock")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Text("Require Face ID or your passcode to open FitLog")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding()
         }
     }
 

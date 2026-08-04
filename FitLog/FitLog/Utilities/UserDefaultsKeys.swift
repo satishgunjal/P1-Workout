@@ -20,6 +20,11 @@ enum UserDefaultsKeys {
     /// iOS hides read-authorization status.
     static let hasRequestedHealthAuth = "hasRequestedHealthAuth"
 
+    /// Opt-in Face ID app-lock (Phase 3, Build 2b). Default false → the app is unlocked and
+    /// existing behavior/UI tests are unaffected. Flipped ONLY through the auth-gated Settings
+    /// toggle (`AppLock.setEnabled`), never written directly by a view binding.
+    static let lockEnabled = "lockEnabled"
+
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41
 }

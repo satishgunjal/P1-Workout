@@ -270,3 +270,27 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: _______ / _______
 - [ ] A pre-existing `.m4a` (recorded on a build BEFORE this change, so container-default protection) is upgraded to `.complete` by the launch re-protect sweep — needs a real older file + the device-observable class.
   signed off: _______ / _______
+
+### Face ID app-lock (Build 2b) — all device-only (biometric auth + app-switcher snapshots)
+
+> The gate/simulator cannot present a real Face ID prompt or inspect the app-switcher snapshot.
+> `AppLockTests` cover the grace/toggle/state-machine logic; these prove the on-device behavior.
+
+- [ ] Enable the App Lock toggle → it requires a successful Face ID FIRST before turning on.
+  signed off: _______ / _______
+- [ ] On a device/profile with NO passcode set → enabling refuses and shows the "Passcode Required" warning; toggle stays off. (If testable.)
+  signed off: _______ / _______
+- [ ] Cold launch with lock ON → the Lock screen shows and auto-prompts Face ID; success enters the app.
+  signed off: _______ / _______
+- [ ] Background > 60s → return re-locks (Lock screen). Background < 60s → return does NOT lock.
+  signed off: _______ / _______
+- [ ] Failed / cancelled Face ID → stays on the Lock screen, does not fall through into the app; Unlock re-prompts.
+  signed off: _______ / _______
+- [ ] Passcode fallback works when Face ID fails/unavailable (enter device passcode → unlocks).
+  signed off: _______ / _______
+- [ ] App-switcher preview shows the privacy cover (opaque), NOT app content — check BOTH during the 60s grace AND while locked. (Known limitation: a snapshot during grace with an active-workout cover / Settings sheet OPEN may still show that modal — record what you observe.)
+  signed off: _______ / _______
+- [ ] Notification-through-lock (carries Build 2a's deferred check): with lock ON and the app locked, tap a rest-done notification → after unlock it routes into the active workout (route held, not dropped).
+  signed off: _______ / _______
+- [ ] Disabling the App Lock toggle → requires a successful auth (Face ID/passcode) before it turns off.
+  signed off: _______ / _______

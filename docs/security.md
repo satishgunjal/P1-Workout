@@ -66,6 +66,15 @@ resolved 2026-08-03** (`.complete` on `VoiceNotes/*.m4a`, see finding #3a); the 
 part stays in the Phase 3 backup gate (roadmap item 2). Note: no written definition of "security
 review #5" existed before this — **this file is now that definition.**
 
+**Update (2026-08-03, Phase 3 Build 2b) — Face ID app-gate now exists.** An opt-in
+LocalAuthentication (`.deviceOwnerAuthentication`, Face ID + passcode fallback) app-lock now gates the
+whole app on cold launch + background-return past a 60s in-memory grace, with an app-switcher privacy
+cover (see `docs/features/app-lock.md`). It **pairs with** the Build 1 file-protection work: the
+app-gate governs UI ACCESS while `.complete` file protection governs DATA-AT-REST — and as #3a already
+noted, the app-gate alone does NOT raise the FS protection class, which is why both were built. The
+gate does not by itself close the remaining #3 items (audio backup-inclusion; the store's own
+protection class) — those stay tracked as above.
+
 ---
 
 ## Deferred hardening — SwiftData store file protection (raised 2026-08-03, Phase 3 Security gate)
