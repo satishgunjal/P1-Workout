@@ -6,6 +6,77 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-04 — v2 Phase 3 Backup gate, Build B2: restore-replace + pre-restore seatbelt (local only)
+**Status:** Adopted
+
+**Decision:** Added **restore-replace** — clear all data and rebuild from a 4.0 backup ("new phone =
+my app back") — behind a mandatory seatbelt, as a NEW path DISTINCT from the existing add/merge Import.
+Still local-only (Drive is B3). Owner doc: `docs/features/settings-export.md`. `BackupService.restoreReplace(from:)`.
+
+- **Validate-before-clear (no half-wipe).** Restore parses + version-checks the container payload
+  FULLY before ANY mutation. A non-4.0 source, a non-container `.json`, or a corrupt/undecodable
+  container is refused while the store is still intact — the clear happens only once the new data is
+  validated and ready to insert. This makes the realistic failure (a bad container) safe by construction.
+- **4.0-only for replace; 3.0 → Import.** A 3.0 (or any single `.json`) source is REFUSED
+  (`RestoreError.notAContainer` / `.unsupportedVersion`) with a message routing the user to Import.
+  WHY: a 3.0 file carries only 3 of 6 models — replacing from it would WIPE bodyweight/routines/audio.
+  Add/merge Import of a 3.0 file is unchanged (still merges its history).
+- **Pre-restore seatbelt (MANDATORY, abort-on-fail).** Before clearing anything, Restore auto-exports
+  the CURRENT store to a full, audio-inclusive 4.0 snapshot under
+  **`Application Support/PreRestoreSnapshots/pre-restore-<timestamp>/`** (persistent, survives relaunch
+  — NOT tmp). If that export fails → `RestoreError.seatbeltFailed` → ABORT, nothing cleared, surfaced to
+  the user. No seatbelt → no restore. The snapshot is a complete 4.0 container (recover by restoring it
+  back) and is **never hard-deleted by restore** (rename-aside philosophy). Applies the migration-seatbelt
+  idea (`FitLogApp.preserveCorruptStore`) to restore.
+- **Explicit clear, no cascade.** All six tables are cleared row-by-row (mirroring
+  `deleteSession`/`deleteVariation`), then the audio dir's `.m4a` are wiped (the backup's audio replaces
+  it). This is restore's OWN clear path — it does NOT touch the shared delete/sweep funnels.
+- **Repopulate reuses B1.** After the clear, `applyPayload` inserts everything (skip-existing is moot on
+  an empty store) + `importAudioFiles` writes the container audio — filename-guarded
+  (`isValidAudioFilename`, Security review #5) and `.complete`-protected (Build 1 path). Settings
+  whitelist overwrites (B1 semantics). **`lockEnabled` is NOT restored** (excluded from the payload —
+  the device's current lock state is left untouched; restoring lock-on across devices is a footgun).
+- **Confirm UX = single deliberate-action dialog, NOT type-to-confirm** ("This replaces ALL current
+  data … Your current data is backed up first. Continue?"). Cancel = no-op. The automatic seatbelt is
+  the real safety net; the confirm is the intent gate. Failures surface via the SettingsView `.alert`
+  mechanism (same shape as import errors) — never swallowed.
+
+**Failure-window handling (#3):** the dangerous window is between clear and repopulate. It is minimized
+by validate-before-clear (the common failure — a bad container — never reaches the clear) and covered by
+the seatbelt (a crash mid-insert leaves the pre-restore snapshot for full recovery). SwiftData has no
+true multi-save transaction; clear saves, then repopulate saves, so there is a brief empty-on-disk window
+— acceptable because the seatbelt snapshot is the recovery path and the realistic failures are caught
+pre-clear.
+
+**Testability:** added a test-only `preRestoreDirectoryOverride` (nil in production →
+`Application Support/PreRestoreSnapshots/`) alongside B1's `audioDirectoryOverride`, so restore round-trips
+in temp dirs without polluting real Application Support. +6 `BackupFormatTests`: full replace + seatbelt
+captures previous, seatbelt-export-fail aborts unchanged, corrupt-container refused before clear,
+3.0-refused-for-replace (Import still merges), audio-on restore writes files, traversing-audio skipped
+(text kept, nothing written). 238 → 244 unit tests.
+
+**Scope fences honored:** NO networking/Google/OAuth/Drive; add/merge Import UNCHANGED (replace is a new
+separate path); NO `@Model`/schema change (no v9; STOP-condition not hit); file-protection unchanged
+(only the `.complete` apply reused on restored files); the shared delete/sweep funnels' logic untouched
+(restore's clear is its own path); `lockEnabled` and all excluded keys not restored; the pre-restore
+snapshot is never hard-deleted.
+
+**DEVICE SIGN-OFF REQUIRED — first time real data is REPLACED** (the gate can't prove the real replace,
+audio playback of restored recordings, `.complete` on restored files, or the on-device snapshot): restore
+from a real 4.0 container (audio ON) → data replaced, restored notes play back; restored `.m4a` carry
+`.complete`; a pre-restore snapshot exists on device; audio-OFF restore = text-only no crash; Cancel =
+no-op; Import still works. Recorded unticked in `docs/device-signoff.md` → Phase 3.
+
+**Alternatives rejected:** type-to-confirm (rejected — the auto seatbelt is the real safety; a single
+deliberate confirm is the intent gate); making the seatbelt optional (rejected — mandatory, abort-on-fail,
+per the migration-seatbelt rule); deleting the pre-restore snapshot after a successful restore (rejected —
+never hard-delete the recovery path); allowing 3.0 as a replace source (rejected — would wipe the 3 models
+it doesn't carry; routed to Import); a single atomic clear+insert save (rejected — SwiftData lacks a clean
+multi-save transaction; validate-before-clear + seatbelt cover the risk); folding restore into the
+add/merge import path (rejected — replace is deliberately a separate, guarded affordance).
+
+---
+
 ## 2026-08-04 — v2 Phase 3 Backup gate, Build B1: backup format 3.0 → 4.0 (full-restore container, local only)
 **Status:** Adopted
 

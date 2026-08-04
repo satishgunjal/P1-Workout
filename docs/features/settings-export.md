@@ -48,5 +48,34 @@ format version is DISTINCT from the store schema version, currently v8.)
   protection reused from Build 1).
 - **Settings-import behavior = OVERWRITE** the three whitelisted keys with the backup's values
   (present values replace current; absent values are left as-is) — matching add/merge intent.
-- Not built here (later gates): full **restore-replace** + pre-restore safety export (B2);
-  **Google Drive** sync (B3). No networking in this build.
+**Restore-replace (Build B2) — the "new phone = my app back" path, DISTINCT from Import.**
+
+- **Import vs. Restore.** *Import* (add/merge, skip-existing) is unchanged — it merges a backup's
+  history into the current store. *Restore* (`BackupService.restoreReplace`) **replaces ALL data**:
+  clear all six tables + the audio dir, then rebuild from the backup. Two separate Settings → Data
+  affordances ("Import Workout Data" vs "Restore from Backup").
+- **4.0 container ONLY for Restore.** A 3.0 (or any single `.json`) source is REFUSED with a message
+  routing the user to Import ("This looks like an older single-file backup … use Import to merge its
+  history instead"). WHY: a 3.0 file carries only 3 of 6 models — replacing from it would wipe
+  bodyweight/routines/audio. Restore validates `payload.schemaVersion == "4.0"`.
+- **Validate-before-clear (no half-wipe).** Restore parses + version-checks the container payload
+  **fully before any mutation**. A bad/old/corrupt container is rejected while the store is still
+  intact — the clear only happens once the new data is validated and ready to insert.
+- **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
+  store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
+  pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
+  the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
+  restoring it back); it is **never hard-deleted by restore** (rename-aside philosophy; it persists in
+  Application Support, surviving relaunch — not tmp).
+- **Order:** refuse-non-4.0 → validate payload → seatbelt export → clear all 6 tables + audio →
+  repopulate (models + settings whitelist + audio). Audio on restore is filename-guarded
+  (`isValidAudioFilename`) and `.complete`-protected, same as Import. `lockEnabled` is NOT in the
+  payload → the device's current lock state is left untouched.
+- **Confirm UX:** a single deliberate-action confirm ("This replaces ALL current data … Your current
+  data is backed up first … Continue?") — NOT type-to-confirm; Cancel = no-op. The automatic seatbelt
+  is the real safety net; the confirm is the intent gate.
+- **Failures** (bad container, parse error, seatbelt-export failure) surface via the SettingsView
+  `.alert` mechanism (same shape as import errors) — never swallowed.
+
+- Not built here (later gate): **Google Drive** sync (B3). No networking in this build (Restore reads a
+  LOCAL 4.0 container).

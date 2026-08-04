@@ -294,3 +294,21 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: operator / 2026-08-04 (build 0a5b633)
 - [x] Disabling the App Lock toggle → requires a successful auth (Face ID/passcode) before it turns off.
   signed off: operator / 2026-08-04 (build 0a5b633)
+
+### Backup restore-replace (Build B2) — first time real data is REPLACED (seatbelt + audio restore + `.complete`)
+
+> The gate proves the restore logic on the simulator; only a device can prove the real
+> replace-your-data flow, audio playback of restored recordings, and `.complete` on restored files.
+
+- [ ] Restore-replace on device from a real 4.0 container (audio ON): current data is replaced; restored history / routines / settings all present; restored voice notes PLAY BACK (proves the audio files restored correctly).
+  signed off: _______ / _______
+- [ ] Restored `.m4a` carry `.complete` protection — functional: playback works while unlocked (or the accepted-on-strict-test approach from Build 1, since iOS doesn't expose the class value on-device).
+  signed off: _______ / _______
+- [ ] Seatbelt: a pre-restore snapshot was written BEFORE the replace — find it on device at `Application Support/PreRestoreSnapshots/pre-restore-<timestamp>/`.
+  signed off: _______ / _______
+- [ ] Audio-OFF container restore: text/transcript restored, no audio, no crash.
+  signed off: _______ / _______
+- [ ] Cancel the confirm dialog → nothing changes (no clear, no snapshot needed).
+  signed off: _______ / _______
+- [ ] Import (add/merge) still works unchanged alongside the new Restore.
+  signed off: _______ / _______

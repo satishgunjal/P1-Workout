@@ -225,4 +225,170 @@ final class BackupFormatTests: XCTestCase {
         XCTAssertEqual(c.3, 1, "bodyweight not duplicated"); XCTAssertEqual(c.4, 1, "routine not duplicated")
         XCTAssertEqual(c.5, 1, "routineExercise not duplicated")
     }
+
+    // MARK: - Restore-replace (Build B2)
+
+    private func buildContainer(from ctx: ModelContext, includeAudio: Bool = false, audioDir: URL? = nil) throws -> URL {
+        let dir = try makeTempDir().appendingPathComponent("container", isDirectory: true)
+        try BackupService(context: ctx, includeAudio: includeAudio, audioDirectoryOverride: audioDir)
+            .exportContainer(to: dir)
+        return dir
+    }
+
+    func testRestoreReplace_replacesAllData_andSeatbeltCapturesPrevious() throws {
+        // Store A has its OWN (different) data that must be wiped.
+        let a = try makeStore()
+        let aSess = UUID()
+        a.insert(WorkoutSession(id: aSess, dayKey: "2020-01-01", status: "finished", bodyweightKg: 70))
+        a.insert(Routine(name: "Old Routine"))
+        try a.save()
+
+        // Container B from a fully-seeded store (all six models).
+        let b = try makeStore()
+        try seedAll(into: b)
+        let container = try buildContainer(from: b)
+
+        let snapshot = try BackupService(context: a, preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container)
+
+        // A now equals B.
+        let c = try counts(a)
+        XCTAssertEqual([c.0, c.1, c.2, c.3, c.4, c.5], [1, 1, 1, 1, 1, 1], "all six models restored")
+        let routines = try a.fetch(FetchDescriptor<Routine>())
+        XCTAssertEqual(routines.count, 1)
+        XCTAssertEqual(routines.first?.name, "Pull Day", "A's 'Old Routine' is replaced by B's routine")
+        XCTAssertNil(try a.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.id == aSess })).first, "A's original session is gone")
+
+        // Seatbelt: the pre-restore snapshot exists AND captured A's PRE-restore data.
+        let snapPayload = snapshot.appendingPathComponent("payload.json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: snapPayload.path), "seatbelt snapshot written")
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let captured = try decoder.decode(BackupPayload.self, from: Data(contentsOf: snapPayload))
+        XCTAssertTrue(captured.sessions.contains { $0.id == aSess }, "snapshot captured A's data before clear")
+    }
+
+    func testRestore_seatbeltExportFails_abortsUnchanged() throws {
+        let a = try makeStore()
+        let aSess = UUID()
+        a.insert(WorkoutSession(id: aSess, dayKey: "2020-01-01", status: "finished"))
+        try a.save()
+        let b = try makeStore(); try seedAll(into: b)
+        let container = try buildContainer(from: b)
+
+        // Force the seatbelt export to fail: its base dir's parent is a regular FILE → createDirectory throws.
+        let blockerParent = try makeTempDir()
+        let blockerFile = blockerParent.appendingPathComponent("blocker")
+        try Data([0x00]).write(to: blockerFile)
+        let badSnapBase = blockerFile.appendingPathComponent("snapshots")
+
+        XCTAssertThrowsError(
+            try BackupService(context: a, preRestoreDirectoryOverride: badSnapBase).restoreReplace(from: container)
+        ) { error in
+            guard case BackupService.RestoreError.seatbeltFailed = error else {
+                return XCTFail("expected seatbeltFailed, got \(error)")
+            }
+        }
+        // Store A is UNCHANGED — nothing cleared, B's data not inserted.
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).count, 1)
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).first?.id, aSess)
+        XCTAssertEqual(try a.fetch(FetchDescriptor<BodyweightEntry>()).count, 0, "B's data not inserted")
+    }
+
+    func testRestore_corruptContainer_refusedBeforeClear() throws {
+        let a = try makeStore()
+        let aSess = UUID()
+        a.insert(WorkoutSession(id: aSess, dayKey: "2020", status: "finished"))
+        try a.save()
+
+        let container = try makeTempDir().appendingPathComponent("c", isDirectory: true)
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        try Data("not valid json".utf8).write(to: container.appendingPathComponent("payload.json"))
+
+        XCTAssertThrowsError(
+            try BackupService(context: a, preRestoreDirectoryOverride: try makeTempDir()).restoreReplace(from: container)
+        ) { error in
+            guard case BackupService.RestoreError.unreadableContainer = error else {
+                return XCTFail("expected unreadableContainer, got \(error)")
+            }
+        }
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "no half-wipe — store intact")
+    }
+
+    func testRestore_3_0_refusedForReplace_butImportStillMerges() throws {
+        let jsonURL = try makeTempDir().appendingPathComponent("backup.json")
+        let sid = UUID()
+        let payload = BackupPayload(
+            schemaVersion: "3.0", exportedAt: Date(),
+            sessions: [SessionBackup(id: sid, startedAt: Date(), finishedAt: Date(), dayKey: "2026-05-01",
+                                     status: "finished", lastInteractionAt: Date(), note: nil, bodyweightKg: 75)],
+            sets: [], notes: [], bodyweightEntries: nil, routines: nil, routineExercises: nil, settings: nil)
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        try enc.encode(payload).write(to: jsonURL)
+
+        let a = try makeStore()
+        XCTAssertThrowsError(
+            try BackupService(context: a, preRestoreDirectoryOverride: try makeTempDir()).restoreReplace(from: jsonURL)
+        ) { error in
+            guard case BackupService.RestoreError.notAContainer = error else {
+                return XCTFail("expected notAContainer, got \(error)")
+            }
+        }
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).count, 0, "restore refused; nothing added")
+
+        // The SAME 3.0 file still imports via add/merge.
+        try BackupService(context: a).importBackup(at: jsonURL)
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "add/merge Import still handles 3.0")
+    }
+
+    func testRestore_audioOn_restoresFiles() throws {
+        let b = try makeStore()
+        let sid = UUID()
+        let filename = "\(sid.uuidString).m4a"
+        let sess = WorkoutSession(id: sid, dayKey: "2026", status: "finished")
+        sess.finishedAt = Date(); sess.audioPath = filename; sess.durationSec = 8
+        b.insert(sess); try b.save()
+        let bAudio = try makeTempDir()
+        try Data([0x01, 0x02]).write(to: bAudio.appendingPathComponent(filename))
+        let container = try buildContainer(from: b, includeAudio: true, audioDir: bAudio)
+
+        let aAudio = try makeTempDir()
+        let a = try makeStore()
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container)
+
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).first?.audioPath, filename)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: aAudio.appendingPathComponent(filename).path),
+                      "restored audio file present in the (injected) app audio dir")
+    }
+
+    func testRestore_traversingAudioSkipped_textKept() throws {
+        let container = try makeTempDir().appendingPathComponent("c", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: container.appendingPathComponent("VoiceNotes"), withIntermediateDirectories: true)
+        let sid = UUID(); let nid = UUID(); let bad = "evil.m4a"
+        let payload = BackupPayload(
+            schemaVersion: "4.0", exportedAt: Date(),
+            sessions: [SessionBackup(id: sid, startedAt: Date(), finishedAt: Date(), dayKey: "2026",
+                                     status: "finished", lastInteractionAt: Date(), note: nil, bodyweightKg: nil)],
+            sets: [],
+            notes: [NoteBackup(id: nid, sessionID: sid, exerciseID: "bench_press",
+                               variationKey: "bench_press|angle=flat|equipment=barbell", text: "kept",
+                               createdAt: Date(), audioFilename: bad, audioDurationSec: 5)],
+            bodyweightEntries: [], routines: [], routineExercises: [], settings: nil)
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        try enc.encode(payload).write(to: container.appendingPathComponent("payload.json"))
+        try Data([0xFF]).write(to: container.appendingPathComponent("VoiceNotes/\(bad)"))
+
+        let aAudio = try makeTempDir()
+        let a = try makeStore()
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container)
+
+        let note = try a.fetch(FetchDescriptor<ExerciseNote>()).first
+        XCTAssertEqual(note?.text, "kept", "text kept")
+        XCTAssertNil(note?.audioPath, "non-UUID audio reference rejected")
+        XCTAssertTrue((((try? FileManager.default.contentsOfDirectory(atPath: aAudio.path)) ?? []).isEmpty),
+                      "no audio file written for a rejected filename")
+    }
 }

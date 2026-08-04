@@ -108,6 +108,9 @@ struct BackupService {
     /// `Application Support/VoiceNotes/`, which `VoiceNoteStore.directory()` is not injectable for).
     /// nil in production → the real store directory.
     var audioDirectoryOverride: URL? = nil
+    /// Pre-restore snapshot base directory override — for tests only (avoids writing the seatbelt
+    /// into the real `Application Support/PreRestoreSnapshots/`). nil in production.
+    var preRestoreDirectoryOverride: URL? = nil
 
     static let currentFormatVersion = "4.0"
     static let payloadFilename = "payload.json"
@@ -374,6 +377,112 @@ struct BackupService {
             } catch {
                 print("[FitLog] ⚠️ Backup audio import failed for \(name): \(error)")
             }
+        }
+    }
+
+    // MARK: - Restore-replace (Build B2) — DISTINCT from add/merge import
+
+    /// A restore failure surfaced to the user (LocalizedError → `localizedDescription`).
+    enum RestoreError: LocalizedError {
+        case notAContainer                 // a single .json (3.0 / payload-only) offered to Restore
+        case unsupportedVersion(String)    // a container whose payload isn't 4.0
+        case unreadableContainer           // payload.json missing / undecodable
+        case seatbeltFailed(Error)         // the pre-restore safety export failed → aborted, no clear
+
+        var errorDescription: String? {
+            switch self {
+            case .notAContainer:
+                return "This looks like an older single-file backup. Full restore needs a 4.0 backup "
+                    + "folder — use Import to merge its history instead. Your current data was not changed."
+            case .unsupportedVersion(let v):
+                let major = Int(v.split(separator: ".").first ?? "") ?? 0
+                if (1...3).contains(major) {
+                    return "This backup (format \(v)) predates full restore. Use Import to merge its "
+                        + "history instead. Your current data was not changed."
+                }
+                return "This backup format (\(v)) isn't supported for restore. Your current data was not changed."
+            case .unreadableContainer:
+                return "This backup couldn't be read — it may be incomplete or corrupted. "
+                    + "Your current data was not changed."
+            case .seatbeltFailed:
+                return "Couldn't create a safety backup of your current data, so the restore was "
+                    + "cancelled. Nothing was changed."
+            }
+        }
+    }
+
+    /// The persistent directory pre-restore snapshots are written to (survives relaunch; NOT tmp).
+    static func preRestoreSnapshotsDirectory() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("PreRestoreSnapshots", isDirectory: true)
+    }
+
+    /// RESTORE-REPLACE from a 4.0 container: clear ALL data and rebuild from the backup ("new phone
+    /// = my app back"). Distinct from add/merge `importBackup`. ORDERING (validate-before-clear):
+    ///   1. Refuse anything that isn't a 4.0 container — a 3.0/`.json` source routes the user to Import.
+    ///   2. Parse + version-check the payload FULLY *before any mutation* → a bad/old container is
+    ///      rejected while the store is still intact (no half-wipe).
+    ///   3. SEATBELT: auto-export the current store to a pre-restore snapshot FIRST. If that fails,
+    ///      ABORT (nothing cleared). No seatbelt → no restore.
+    ///   4. Clear all 6 tables + the audio dir (explicit, no cascade), then repopulate from the
+    ///      validated payload (+ container audio, filename-guarded, `.complete`).
+    /// Returns the seatbelt snapshot URL (never hard-deleted here — the recovery path).
+    @discardableResult
+    func restoreReplace(from source: URL) throws -> URL {
+        // 1. Must be a container directory, not a single file.
+        let isDir = (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        guard isDir else { throw RestoreError.notAContainer }
+
+        // 2. Validate the payload BEFORE touching the store.
+        let payloadURL = source.appendingPathComponent(Self.payloadFilename)
+        guard let data = try? Data(contentsOf: payloadURL),
+              let payload = try? decoder.decode(BackupPayload.self, from: data)
+        else { throw RestoreError.unreadableContainer }
+        guard payload.schemaVersion == Self.currentFormatVersion else {
+            throw RestoreError.unsupportedVersion(payload.schemaVersion)
+        }
+
+        // 3. SEATBELT — snapshot the current store first; abort on failure (store untouched).
+        let snapshot: URL
+        do { snapshot = try writePreRestoreSnapshot() }
+        catch { throw RestoreError.seatbeltFailed(error) }
+
+        // 4. Clear, then repopulate from the already-validated payload.
+        try clearAllData()
+        let referenced = try applyPayload(payload)   // store empty → inserts everything
+        importAudioFiles(from: source.appendingPathComponent(Self.audioDirName, isDirectory: true),
+                         referenced: referenced)
+        return snapshot
+    }
+
+    /// Export the CURRENT store to a fresh, timestamped, audio-inclusive snapshot under
+    /// `PreRestoreSnapshots/` (a COMPLETE snapshot so recovery is total). Never deleted by restore.
+    private func writePreRestoreSnapshot() throws -> URL {
+        let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let snap = base.appendingPathComponent("pre-restore-\(Int(Date().timeIntervalSince1970))",
+                                               isDirectory: true)
+        var seatbelt = self
+        seatbelt.includeAudio = true                 // full snapshot regardless of the export toggle
+        return try seatbelt.exportContainer(to: snap)
+    }
+
+    /// Explicitly delete all rows of every model (no cascade — mirrors `deleteSession`/`deleteVariation`)
+    /// and wipe the audio dir of `.m4a` (the backup's audio replaces it). Restore's OWN clear path —
+    /// it does NOT change the shared delete/sweep funnels.
+    private func clearAllData() throws {
+        try context.fetch(FetchDescriptor<WorkoutSet>()).forEach { context.delete($0) }
+        try context.fetch(FetchDescriptor<ExerciseNote>()).forEach { context.delete($0) }
+        try context.fetch(FetchDescriptor<WorkoutSession>()).forEach { context.delete($0) }
+        // New models — guarded for partial-schema parity with export/apply.
+        ((try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []).forEach { context.delete($0) }
+        ((try? context.fetch(FetchDescriptor<Routine>())) ?? []).forEach { context.delete($0) }
+        ((try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []).forEach { context.delete($0) }
+        try context.save()
+
+        let audioDir = appAudioDirectory()
+        if let files = try? FileManager.default.contentsOfDirectory(at: audioDir, includingPropertiesForKeys: nil) {
+            for f in files where f.pathExtension == "m4a" { try? FileManager.default.removeItem(at: f) }
         }
     }
 }

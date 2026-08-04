@@ -13,6 +13,16 @@ pointer and roadmap.md carries any deferred hardening items.
 - **Out of scope:** inter-app leakage (iOS sandbox), network MITM (no network
   until Phase 3).
 
+**Restore-replace input vector (Build B2, 2026-08-04).** Restore-replace is a NEW import vector: it
+reads a user-chosen local 4.0 backup CONTAINER and rebuilds the store from it. The container's audio
+filenames are UNTRUSTED (a tampered/hand-edited container could carry a traversing/non-UUID `.m4a`
+name). This is covered by the SAME Security-review-#5 guard as Import: every restored `.m4a` filename
+is validated by `VoiceNoteStore.isValidAudioFilename` (accept ONLY `"<UUID>.m4a"`); a rejected name is
+skipped (text note kept), so a traversing path is never constructed inside `VoiceNotes/`. Restore also
+**validates + version-checks the payload before any clear** (a bad container can't wipe data) and
+**auto-writes a pre-restore snapshot** before replacing — the recovery path is never hard-deleted.
+Still single-user / single-device / offline; no networking (Drive is B3).
+
 ---
 
 ## Security review #5 — voice-note file-handling (2026-08-01)

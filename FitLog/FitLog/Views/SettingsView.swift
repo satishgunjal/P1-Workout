@@ -22,6 +22,12 @@ struct SettingsView: View {
     @State private var importSuccess = false
     @State private var showHealthPrimer = false
     @State private var showNoPasscodeWarning = false
+    // Restore-replace (Build B2) — distinct from add/merge Import.
+    @State private var showRestoreConfirm = false
+    @State private var showRestorePicker = false
+    @State private var showRestoreSuccess = false
+    @State private var restoreErrorText: String? = nil
+    @State private var showRestoreError = false
 
     /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
     private let health = HealthKitManager.shared
@@ -51,6 +57,30 @@ struct SettingsView: View {
             // Accept a single .json (3.0/4.0-payload) OR a 4.0 container folder.
             .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json, .folder]) { result in
                 handleImport(result: result)
+            }
+            // Restore-replace: a single deliberate-action confirm, THEN the source picker.
+            .confirmationDialog(
+                "Restore from Backup?",
+                isPresented: $showRestoreConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Continue", role: .destructive) { showRestorePicker = true }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This replaces ALL current data with the backup you choose next. Your current data is backed up first. This can't be undone from within the app.")
+            }
+            .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.folder, .json]) { result in
+                handleRestore(result: result)
+            }
+            .alert("Restore Complete", isPresented: $showRestoreSuccess) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Your data was replaced with the backup. A snapshot of your previous data was saved first.")
+            }
+            .alert("Restore Failed", isPresented: $showRestoreError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(restoreErrorText ?? "Unknown error")
             }
             .alert("Import Failed", isPresented: $showImportError) {
                 Button("OK", role: .cancel) {}
@@ -186,6 +216,31 @@ struct SettingsView: View {
                     Text("Import Workout Data")
                         .font(.subheadline)
                         .foregroundStyle(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Divider().padding(.leading)
+
+            // Restore-REPLACE (distinct from Import above, which merges). Replaces ALL data.
+            Button(action: { showRestoreConfirm = true }) {
+                HStack {
+                    Image(systemName: "arrow.clockwise.circle")
+                        .foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Restore from Backup")
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Text("Replaces all current data with a backup — your current data is backed up first")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption2)
@@ -489,6 +544,26 @@ struct SettingsView: View {
         case .failure(let error):
             importError = error.localizedDescription
             showImportError = true
+        }
+    }
+
+    /// Restore-REPLACE from the chosen source (validate-before-clear + automatic pre-restore
+    /// seatbelt live inside `BackupService.restoreReplace`). Failures surface to the user.
+    private func handleRestore(result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            guard url.startAccessingSecurityScopedResource() else { return }
+            defer { url.stopAccessingSecurityScopedResource() }
+            do {
+                try BackupService(context: modelContext).restoreReplace(from: url)
+                showRestoreSuccess = true
+            } catch {
+                restoreErrorText = error.localizedDescription
+                showRestoreError = true
+            }
+        case .failure(let error):
+            restoreErrorText = error.localizedDescription
+            showRestoreError = true
         }
     }
 }
