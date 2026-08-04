@@ -92,3 +92,20 @@ write-while-locked path (rest-timer persistence, notification-driven updates) pl
 `.completeUnlessOpen` rather than `.complete`, and possibly a Data Protection entitlement. It is
 tracked as a Phase 3 item (`docs/roadmap.md` → Phase 3) to schedule deliberately, NOT bolted onto
 the audio-file change.
+
+---
+
+## Deferred hardening — privacy cover over a presented modal during grace (raised 2026-08-03, Phase 3 Build 2b)
+
+**Item.** The app-switcher privacy cover (Build 2b) is a `ContentView`-level SwiftUI ZStack overlay,
+so — like any such overlay — it cannot sit above a presented `.fullScreenCover`/`.sheet` in the
+app-switcher snapshot. When the app is **locked** this is moot (the replacement gate unmounts the
+presenter, so no modal survives). The sole uncovered case is a switcher snapshot taken **during the
+60s grace window while an active-workout `fullScreenCover` or the Settings `.sheet` is open** — that
+snapshot could show the modal's content rather than the cover.
+
+**Status: DEFERRED follow-up — not dropped.** Fully closing it needs a separate high-level `UIWindow`
+privacy screen (the classic pattern) shown/hidden on resign/become-active, which covers modals too.
+That is a deliberate follow-up, out of the Build 2b scope (which implemented the specified
+`ContentView` ZStack cover). Tracked in `docs/features/app-lock.md` → Open items and
+`docs/roadmap.md` → Phase 3.

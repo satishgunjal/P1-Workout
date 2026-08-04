@@ -62,13 +62,21 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   `HistoryView` session-detail header through `SessionFormatting`. Three items carried into Phase 3
   (seeded below).
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
-  **CURRENT PHASE.** Carries exactly 3 items from Phase 2b (below); everything else this session was
-  completed. **Face ID app-lock — ✅ SHIPPED 2026-08-03 (Build 2b):** opt-in LocalAuthentication
-  (`.deviceOwnerAuthentication`) lock gating the whole app (cold launch + background-return past a 60s
-  in-memory grace), replacement gate at the `ContentView` root seam, app-switcher privacy cover, Settings
-  Security toggle (auth-gated enable/disable), `NSFaceIDUsageDescription`; composes with Build 2a's
-  compare-and-consume route. LOCKED spec in `docs/features/app-lock.md`; device sign-off pending
-  (`docs/device-signoff.md` → Phase 3). Remaining Phase 3 work: Google Drive backup + the 3 carried items.
+  **CURRENT PHASE — the SECURITY gate is ✅ COMPLETE (device-signed 2026-08-04, build `0a5b633`); Phase 3
+  is NOT fully closed** — the **Backup gate** (item 2) and the **CRUD-failure UX gate** (item 3) remain.
+  **Security gate shipped + device-signed:** (Build 1) `.complete` file protection on `VoiceNotes/*.m4a`;
+  (Build 2a) the notification-route compare-and-consume fix; (Build 2b) the opt-in Face ID app-lock —
+  LocalAuthentication (`.deviceOwnerAuthentication`) gating the whole app (cold launch + background-return
+  past a 60s in-memory grace), replacement gate at the `ContentView` root seam, app-switcher privacy cover,
+  Settings Security toggle (auth-gated enable/disable), `NSFaceIDUsageDescription`. LOCKED spec in
+  `docs/features/app-lock.md`; all Phase 3 Security sign-off items ticked in `docs/device-signoff.md`.
+  **Two Security deferrals (follow-ups, NOT Phase 3 carries):** (i) the SwiftData **store-at-rest**
+  protection class stays at container-default `CompleteUntilFirstUserAuthentication` — raising it is
+  deferred (store held open; write-while-locked paths); (ii) the **app-switcher privacy cover** (a
+  `ContentView` ZStack) cannot cover a presented `.fullScreenCover`/`.sheet` in the snapshot during the
+  60s grace — moot while locked; fully closing needs a separate high-level `UIWindow` privacy screen. Both
+  in `docs/security.md` → "Deferred hardening". Remaining Phase 3 work: **Google Drive backup** + the 3
+  carried items below.
   - **1. File-protection hardening (from security review #5, finding #3, Med) — ✅ RESOLVED
     (2026-08-03).** `VoiceNotes/*.m4a` are now written with `.complete` file protection
     (unreadable/unwritable while the device is locked), via the centralized `VoiceNoteStore` write
@@ -108,6 +116,12 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     — staleness / time-since-last-review is. Optional ADDITIVE-only nicety, only if `decisions.md` ever
     becomes hard to NAVIGATE (not "too big"): a top-of-file index (date → one-line title → anchor) that
     touches no existing entry. Slot when convenient in Phase 3/4; unscheduled.
+  - **Candidate track (unscheduled — NOT a Phase 3 carry): voice-notes touch-up.** Two device-surfaced
+    voice-notes items logged during Phase 3 (they are Phase 2b / voice-notes items, deferred — see
+    `docs/features/voice-notes.md` Open items + `docs/decisions.md` 2026-08-04): (a) **BUG** — long-note
+    transcription sometimes doesn't appear (short notes are reliable); needs an INVESTIGATION-only pass
+    before any fix. (b) **ENHANCEMENT** — no playback control for already-logged notes in History
+    (session detail) or the Today card (text only); needs a design gate. Slot when convenient; unscheduled.
   - **Entering Phase 3 (next-session seed):** Phase 3 = Security & Backup (Face ID, Google Drive
     backup). Starts CLEAN — no incidental cleanup tax carried in. First decisions likely: the
     **backup-inclusion gate** (audio / routines / settings — item 2) and **file-protection

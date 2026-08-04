@@ -27,8 +27,8 @@ final class SettingsScreenshotTests: XCTestCase {
 
         // Full settings sheet
         shot("settings-01-light")
-        // Committed light overview — scroll the Routines card (added 2026-08-02) into frame first.
-        revealRoutinesCard(in: app)
+        // Committed light overview — scroll the Security card (App Lock, added 2026-08-03) into frame.
+        revealSecurityCard(in: app)
         shot("settings-02-overview-light")
 
         // Scroll if anything is below the fold
@@ -51,8 +51,8 @@ final class SettingsScreenshotTests: XCTestCase {
         tapSegment(label: "Dark")
         sleep(1)
         shot("settings-02-dark-selected")
-        // Committed dark overview — scroll the Routines card (added 2026-08-02) into frame first.
-        revealRoutinesCard(in: app)
+        // Committed dark overview — scroll the Security card (App Lock, added 2026-08-03) into frame.
+        revealSecurityCard(in: app)
         shot("settings-01-overview-dark")
         closeSettings()
 
@@ -166,11 +166,13 @@ final class SettingsScreenshotTests: XCTestCase {
         _ = app.staticTexts["FitLog"].waitForExistence(timeout: 3)
     }
 
-    /// Scroll the Settings sheet until the "Manage Routines" card is on screen (robust
+    /// Scroll the Settings sheet until the Security card's "App Lock" row is on screen (robust
     /// label-contains match + hittable check — no fixed swipe count). No-op if already visible.
-    @MainActor private func revealRoutinesCard(in a: XCUIApplication) {
+    /// Reveals the new Security section (Face ID app-lock toggle) so the committed overview shots
+    /// show it. The Security card sits above Routines, so this is the near-top of the sheet.
+    @MainActor private func revealSecurityCard(in a: XCUIApplication) {
         let target = a.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Manage Routines")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "App Lock")).firstMatch
         var tries = 0
         while !target.isHittable && tries < 6 {
             a.swipeUp()

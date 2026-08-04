@@ -6,6 +6,82 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-04 — v2 Phase 3 Security gate CLOSE: shipped + device-signed; two deferrals + two voice-notes reports parked
+**Status:** Adopted
+
+**Decision:** Closed the **Security portion** of Phase 3 (docs + screenshots only — no app/schema/logic
+change). Phase 3 is NOT fully closed: the **Backup gate** and the **CRUD-failure UX gate** remain.
+
+**Shipped this gate (all device-signed 2026-08-04 on build `0a5b633`, `docs/device-signoff.md` → Phase 3
+fully ticked):**
+- **Build 1 —** `.complete` file protection on `VoiceNotes/*.m4a` (centralized write funnel + idempotent
+  launch re-protect). The live `NSFileProtectionKey`-read and pre-existing-upgrade items were **accepted
+  on the strict device-only test + code review** — iOS does not reliably expose the class value back via
+  `attributesOfItem` on-device (by design), so acceptance rests on the functional record→lock→unlock→
+  play→re-record→delete pass + the single write path.
+- **Build 2a —** notification route made compare-and-consume (a tap while the consumer is unmounted is
+  held and applied on return; marker on the `AppRouter` singleton).
+- **Build 2b —** opt-in Face ID app-lock: replacement gate at the `ContentView` root seam,
+  `.deviceOwnerAuthentication` (passcode fallback), 60s in-memory grace (dies on kill), cold-launch-locks,
+  auth-gated enable/disable, opaque app-switcher privacy cover, `NSFaceIDUsageDescription`. All 9 device
+  items ticked, including notification-through-lock (routes after unlock).
+
+**Screenshots:** recaptured `settings-01-overview-dark` / `settings-02-overview-light` (they predated the
+new Security card). Added a `revealSecurityCard` UITest helper (label-contains "App Lock" + isHittable, no
+fixed swipe count), swapped the two committed overview shots from `revealRoutinesCard` to it, and captured
+via simulator (lock defaults OFF → toggle shown off). `git status` confirmed ONLY those two screenshots
+(and the UITest file) changed — no other screenshot folder touched. Folds in chip `task_4d458a25`.
+
+**Two Security deferrals persisted (follow-ups, NOT Phase 3 carries)** — `docs/security.md` "Deferred
+hardening" + one-line roadmap pointers each:
+1. **Store-at-rest protection class** — the SwiftData store file stays at container-default
+   `CompleteUntilFirstUserAuthentication`; raising it is riskier (store held open; write-while-locked
+   paths → likely `.completeUnlessOpen` + its own investigation). This gate was `.m4a`-only.
+2. **Privacy cover over a presented modal during grace** — the cover is a `ContentView` ZStack and can't
+   cover a presented `.fullScreenCover`/`.sheet` in the switcher snapshot; moot while locked (replacement
+   unmounts the modal); the sole gap is a snapshot during the 60s grace with an active-workout cover /
+   Settings sheet open. Fully closing needs a separate high-level `UIWindow` privacy screen.
+
+**Two voice-notes reports logged-and-deferred** (Phase 2b / voice-notes items surfaced on device during
+Phase 3 — NOT Phase 3 scope; see the sibling entry below + `docs/features/voice-notes.md`).
+
+**Scope:** docs + screenshots + one UITest-helper rename. No app/schema/behavior change. Because it stays
+within the `docs/`-only gate exemption EXCEPT for the two `.png` + the UITest `.swift`, the commit needed
+the FULL `/gate` (screenshots/UITest are off the docs-only allowlist).
+
+**Alternatives rejected:** keeping the overview shots on `revealRoutinesCard` (rejected — they must show
+the NEW Security card; Security sits above Routines, so a dedicated reveal frames it); running the whole
+`regen-screenshots.sh` (rejected — would risk incidental drift on the other 5 folders; a targeted
+2-test run + copy touches only settings-01/02); closing Phase 3 entirely (rejected — Backup + CRUD-UX
+gates are still open).
+
+---
+
+## 2026-08-04 — Two voice-notes reports surfaced on device (Phase 2b items, logged during Phase 3, DEFERRED)
+**Status:** Deferred
+
+**Decision:** Two voice-notes items surfaced during Phase 3 device testing (build `0a5b633`). Both are
+**Phase 2b / voice-notes** items — logged and parked, NOT Phase 3 scope. Recorded in
+`docs/features/voice-notes.md` (Open items) + a roadmap candidate-track pointer.
+
+1. **BUG — long-note transcription sometimes missing (INVESTIGATION-only pass required first).** Audio
+   records and plays back fine, but for LONGER recordings the transcription text sometimes does not appear;
+   short single-sentence notes transcribe reliably. Cause UNCONFIRMED. Unverified hypothesis (do NOT act on
+   it without investigation): an on-device recognition duration/timeout limit, or the recognizer completing
+   AFTER the audio file is saved. **A fix must be preceded by an investigation-only pass** — relates to the
+   existing "Transcription hang guard" note (`transcribe` resolves only on `isFinal`/error).
+2. **ENHANCEMENT — no playback for logged notes in History / Today (design gate needed).** Voice-note
+   playback exists during the ACTIVE workout (logger control row + finish sheet), but History (session
+   detail) and the Today card show only the note TEXT — no play button for the recorded audio in either
+   place. A read-only playback control for already-logged notes is missing in both. Enhancement, not a
+   defect; needs a design gate (placement, reuse of the shared `VoiceNotePlayer`, missing-file degradation).
+
+**Why deferred, not fixed now:** the Security gate close is docs/screenshots-only; the bug needs a
+dedicated investigation pass and the enhancement needs a design gate — neither belongs in a docs close.
+Unscheduled candidate track in `docs/roadmap.md`.
+
+---
+
 ## 2026-08-03 — v2 Phase 3 Security gate, Build 2b: opt-in Face ID app-lock (replacement gate)
 **Status:** Adopted
 
