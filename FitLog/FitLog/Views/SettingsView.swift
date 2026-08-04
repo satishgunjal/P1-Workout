@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
     @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
     @AppStorage(UserDefaultsKeys.lockEnabled) private var lockEnabled = false
+    @AppStorage(UserDefaultsKeys.backupIncludeAudio) private var backupIncludeAudio = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -47,7 +48,8 @@ struct SettingsView: View {
                     Button("Done") { saveBarWeight(); dismiss() }
                 }
             }
-            .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json]) { result in
+            // Accept a single .json (3.0/4.0-payload) OR a 4.0 container folder.
+            .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json, .folder]) { result in
                 handleImport(result: result)
             }
             .alert("Import Failed", isPresented: $showImportError) {
@@ -193,6 +195,20 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+
+            Divider().padding(.leading)
+
+            Toggle(isOn: $backupIncludeAudio) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Include voice recordings in backup")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Text("Off = text and transcripts only. On = also copy the audio files (larger backup).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding()
         }
     }
 
@@ -445,9 +461,9 @@ struct SettingsView: View {
     }
 
     private func exportWorkouts() {
-        let service = BackupService(context: modelContext)
-        guard let data = try? service.export(),
-              let url = writeExportFile(data: data) else { return }
+        // 4.0 container (folder) — payload.json + an optional VoiceNotes/ dir when audio is included.
+        let service = BackupService(context: modelContext, includeAudio: backupIncludeAudio)
+        guard let url = try? service.exportContainer() else { return }
         let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         guard let scene = UIApplication.shared.connectedScenes
             .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
@@ -457,24 +473,14 @@ struct SettingsView: View {
         presenter.present(av, animated: true)
     }
 
-    private func writeExportFile(data: Data) -> URL? {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        let filename = "fitlog-backup-\(formatter.string(from: Date())).json"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
-        try? data.write(to: url)
-        return url
-    }
-
     private func handleImport(result: Result<URL, Error>) {
         switch result {
         case .success(let url):
             guard url.startAccessingSecurityScopedResource() else { return }
             defer { url.stopAccessingSecurityScopedResource() }
             do {
-                let data = try Data(contentsOf: url)
-                let service = BackupService(context: modelContext)
-                try service.importData(from: data)
+                // Auto-detects a 4.0 container folder vs. a single 3.0/4.0-payload .json.
+                try BackupService(context: modelContext).importBackup(at: url)
                 importSuccess = true
             } catch {
                 importError = error.localizedDescription

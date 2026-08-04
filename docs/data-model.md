@@ -106,6 +106,15 @@ Single continuous signed scale; bodyweight is the zero point.
 - `externalLoadKg == 0` → "BW"; `> 0` → "+N"; `< 0` → "−N" (assisted).
 - Notation `BW × 8 · +25 × 5 · −20 × 6` everywhere sets appear (logger, Today, recap, History, Progress).
 
+## Backup payload format (distinct from the store schema version)
+
+The exported **backup payload format** is versioned SEPARATELY from the SwiftData store schema
+(store is at v8). It is now **`"4.0"`** (Phase 3, Backup gate B1) — a CONTAINER (a directory:
+`payload.json` + optional `VoiceNotes/*.m4a`) carrying all six models + optional audio + a
+`{displayUnit, appearance, barWeightKg}` settings whitelist. 3.0 (single `.json`, history-only)
+still imports (back-compat). Full detail lives in `docs/features/settings-export.md` (the owner
+doc). Do NOT conflate `schemaVersion "4.0"` (payload) with the store schema `v8`.
+
 ## Repository (WorkoutRepository)
 
 All queries implemented and tested. Key methods: `previousWorkoutSets`, `smartDefault`, `loggedSets`, `progressSets`, `movedLoadKg`, `e1RM`, `variationVolume`, PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). `deleteSession` and `deleteVariation` handle explicit multi-table cleanup (no SwiftData cascade). Routine CRUD + entry methods added in v8 (see `docs/features/routines.md`). 198 unit tests green.

@@ -12,6 +12,9 @@ struct SessionBackup: Codable {
     let lastInteractionAt: Date
     let note: String?
     let bodyweightKg: Double?
+    // v4.0 audio (optional + defaulted → 3.0 constructions/decodes stay valid).
+    var audioFilename: String? = nil    // "<session.id>.m4a"; nil when audio not included / text-only
+    var audioDurationSec: Double? = nil
 }
 
 struct SetBackup: Codable {
@@ -35,6 +38,41 @@ struct NoteBackup: Codable {
     let variationKey: String?   // nil in schema 2.x backups; those notes are skipped on import
     let text: String
     let createdAt: Date
+    // v4.0 audio (optional + defaulted → 3.0 constructions/decodes stay valid).
+    var audioFilename: String? = nil    // "<note.id>.m4a"; nil when audio not included / text-only
+    var audioDurationSec: Double? = nil
+}
+
+// v4.0 — new model payloads (all standalone; NOT scoped to finished sessions).
+
+struct BodyweightEntryBackup: Codable {
+    let id: UUID
+    let weightKg: Double
+    let loggedAt: Date
+    let note: String?
+}
+
+struct RoutineBackup: Codable {
+    let id: UUID
+    let name: String
+    let createdAt: Date
+    let sortOrder: Int
+}
+
+struct RoutineExerciseBackup: Codable {
+    let id: UUID
+    let routineID: UUID
+    let orderIndex: Int
+    let exerciseID: String
+    let variationKey: String
+}
+
+/// v4.0 settings whitelist — the ONLY settings a backup carries. Deliberately excludes
+/// `lockEnabled`, transient/one-time flags, `lastSelectedExerciseID`, and `hasRequestedHealthAuth`.
+struct SettingsBackup: Codable {
+    let displayUnit: String?
+    let appearance: String?
+    let barWeightKg: Double?
 }
 
 struct BackupPayload: Codable {
@@ -44,14 +82,94 @@ struct BackupPayload: Codable {
     let sets: [SetBackup]
     /// Optional so older backups (schema 2.0, no notes key) decode cleanly as nil.
     let notes: [NoteBackup]?
+    // v4.0 additions — all optional so 3.0 (and older) files decode cleanly as nil.
+    let bodyweightEntries: [BodyweightEntryBackup]?
+    let routines: [RoutineBackup]?
+    let routineExercises: [RoutineExerciseBackup]?
+    let settings: SettingsBackup?
 }
 
 // MARK: - BackupService
-
+//
+// **Payload format v4.0** (distinct from the store schema version, currently v8). A 4.0 backup is
+// a CONTAINER — a directory holding `payload.json` + an optional `VoiceNotes/` dir of `.m4a` files
+// — because JSON alone can't carry the audio binaries. (Folder, not zip: there is no dependency-free
+// unzip in Foundation and this build ships zero networking / zero third-party deps; a directory
+// round-trips cleanly in tests and shares via the folder-capable share sheet / `.folder` importer.)
+//
+// Back-compat: `importData(from:)` still reads a single 3.0 `.json` (history only). `export()` returns
+// the 4.0 payload JSON (no audio) for the Data path; `exportContainer(...)` writes the full container.
+// This build is ADD/MERGE, skip-existing-by-id — NOT replace (that's B2). No networking (that's B3).
 struct BackupService {
     let context: ModelContext
+    /// From the "Include voice recordings in backup" toggle (default off).
+    var includeAudio: Bool = false
+    /// App audio directory override — for tests only (avoids polluting the real
+    /// `Application Support/VoiceNotes/`, which `VoiceNoteStore.directory()` is not injectable for).
+    /// nil in production → the real store directory.
+    var audioDirectoryOverride: URL? = nil
 
+    static let currentFormatVersion = "4.0"
+    static let payloadFilename = "payload.json"
+    static let audioDirName = "VoiceNotes"
+
+    private var encoder: JSONEncoder {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = .prettyPrinted
+        return e
+    }
+    private var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }
+
+    private func appAudioDirectory() -> URL { audioDirectoryOverride ?? VoiceNoteStore.directory() }
+
+    // MARK: - Export
+
+    /// The 4.0 payload JSON (no audio files — audio needs the container). Kept as the Data path
+    /// (share of a plain JSON, and the migration/round-trip tests).
     func export() throws -> Data {
+        try encoder.encode(try buildPayload().payload)
+    }
+
+    /// Write a 4.0 CONTAINER into `containerURL` (a directory, created if needed): `payload.json`
+    /// plus, when `includeAudio`, a `VoiceNotes/` dir with each finished session's/note's `.m4a`.
+    @discardableResult
+    func exportContainer(to containerURL: URL) throws -> URL {
+        let fm = FileManager.default
+        try fm.createDirectory(at: containerURL, withIntermediateDirectories: true)
+
+        let built = try buildPayload()
+        try encoder.encode(built.payload)
+            .write(to: containerURL.appendingPathComponent(Self.payloadFilename))
+
+        if includeAudio && !built.audioFilenames.isEmpty {
+            let audioDir = containerURL.appendingPathComponent(Self.audioDirName, isDirectory: true)
+            try fm.createDirectory(at: audioDir, withIntermediateDirectories: true)
+            let srcDir = appAudioDirectory()
+            for name in built.audioFilenames where VoiceNoteStore.isValidAudioFilename(name) {
+                let src = srcDir.appendingPathComponent(name)
+                guard fm.fileExists(atPath: src.path) else { continue }   // missing → skip; text still restores
+                try? fm.copyItem(at: src, to: audioDir.appendingPathComponent(name))
+            }
+        }
+        return containerURL
+    }
+
+    /// Build the container in a fresh temp directory (for the share sheet). Returns the dir URL.
+    func exportContainer() throws -> URL {
+        let stamp = DateFormatter.localDayKey(from: Date())
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fitlog-backup-\(stamp)", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)   // clear a stale same-day container
+        return try exportContainer(to: dir)
+    }
+
+    /// Assemble the 4.0 payload + the list of audio filenames to bundle (empty when `!includeAudio`).
+    private func buildPayload() throws -> (payload: BackupPayload, audioFilenames: [String]) {
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.status == "finished" }
         ))
@@ -60,113 +178,202 @@ struct BackupService {
             .filter { finishedIDs.contains($0.sessionID) }
         let notes = try context.fetch(FetchDescriptor<ExerciseNote>())
             .filter { finishedIDs.contains($0.sessionID) }
+        // New models are standalone (not finished-scoped). Guarded so a partial-schema test
+        // container (without these models) degrades to empty rather than throwing.
+        let bwEntries = (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []
+        let routines = (try? context.fetch(FetchDescriptor<Routine>())) ?? []
+        let routineEx = (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []
 
-        let payload = BackupPayload(
-            schemaVersion: "3.0",
-            exportedAt: Date(),
-            sessions: sessions.map {
-                SessionBackup(
-                    id: $0.id,
-                    startedAt: $0.startedAt,
-                    finishedAt: $0.finishedAt,
-                    dayKey: $0.dayKey,
-                    status: $0.status,
-                    lastInteractionAt: $0.lastInteractionAt,
-                    note: $0.note,
-                    bodyweightKg: $0.bodyweightKg
-                )
-            },
-            sets: sets.map {
-                SetBackup(
-                    id: $0.id,
-                    sessionID: $0.sessionID,
-                    exerciseID: $0.exerciseID,
-                    variationKey: $0.variationKey,
-                    attributes: $0.attributes,
-                    externalLoadKg: $0.externalLoadKg,
-                    reps: $0.reps,
-                    rir: $0.rir,
-                    orderIndex: $0.orderIndex,
-                    setKind: $0.setKind,
-                    loggedAt: $0.loggedAt
-                )
-            },
-            notes: notes.map {
-                NoteBackup(
-                    id: $0.id,
-                    sessionID: $0.sessionID,
-                    exerciseID: $0.exerciseID,
-                    variationKey: $0.variationKey,
-                    text: $0.text,
-                    createdAt: $0.createdAt
-                )
-            }
-        )
+        var audioFilenames: [String] = []
 
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = .prettyPrinted
-        return try encoder.encode(payload)
-    }
-
-    func importData(from data: Data) throws {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let payload = try decoder.decode(BackupPayload.self, from: data)
-
-        // Fetch existing IDs to skip duplicates
-        let existingSessions = try context.fetch(FetchDescriptor<WorkoutSession>())
-        let existingSessionIDs = Set(existingSessions.map { $0.id })
-
-        let existingSets = try context.fetch(FetchDescriptor<WorkoutSet>())
-        let existingSetIDs = Set(existingSets.map { $0.id })
-
-        let existingNotes = try context.fetch(FetchDescriptor<ExerciseNote>())
-        let existingNoteIDs = Set(existingNotes.map { $0.id })
-
-        for s in payload.sessions where !existingSessionIDs.contains(s.id) {
-            context.insert(WorkoutSession(
-                id: s.id,
-                startedAt: s.startedAt,
-                finishedAt: s.finishedAt,
-                dayKey: s.dayKey,
-                status: s.status,
-                lastInteractionAt: s.lastInteractionAt,
-                note: s.note,
-                bodyweightKg: s.bodyweightKg
-            ))
+        let sessionBackups = sessions.map { s -> SessionBackup in
+            let audio = (includeAudio ? s.audioPath : nil)
+            if let a = audio { audioFilenames.append(a) }
+            return SessionBackup(
+                id: s.id, startedAt: s.startedAt, finishedAt: s.finishedAt, dayKey: s.dayKey,
+                status: s.status, lastInteractionAt: s.lastInteractionAt, note: s.note,
+                bodyweightKg: s.bodyweightKg,
+                audioFilename: audio, audioDurationSec: (includeAudio ? s.durationSec : nil)
+            )
+        }
+        let noteBackups = notes.map { n -> NoteBackup in
+            let audio = (includeAudio ? n.audioPath : nil)
+            if let a = audio { audioFilenames.append(a) }
+            return NoteBackup(
+                id: n.id, sessionID: n.sessionID, exerciseID: n.exerciseID,
+                variationKey: n.variationKey, text: n.text, createdAt: n.createdAt,
+                audioFilename: audio, audioDurationSec: (includeAudio ? n.durationSec : nil)
+            )
         }
 
+        let payload = BackupPayload(
+            schemaVersion: Self.currentFormatVersion,
+            exportedAt: Date(),
+            sessions: sessionBackups,
+            sets: sets.map {
+                SetBackup(id: $0.id, sessionID: $0.sessionID, exerciseID: $0.exerciseID,
+                          variationKey: $0.variationKey, attributes: $0.attributes,
+                          externalLoadKg: $0.externalLoadKg, reps: $0.reps, rir: $0.rir,
+                          orderIndex: $0.orderIndex, setKind: $0.setKind, loggedAt: $0.loggedAt)
+            },
+            notes: noteBackups,
+            bodyweightEntries: bwEntries.map {
+                BodyweightEntryBackup(id: $0.id, weightKg: $0.weightKg, loggedAt: $0.loggedAt, note: $0.note)
+            },
+            routines: routines.map {
+                RoutineBackup(id: $0.id, name: $0.name, createdAt: $0.createdAt, sortOrder: $0.sortOrder)
+            },
+            routineExercises: routineEx.map {
+                RoutineExerciseBackup(id: $0.id, routineID: $0.routineID, orderIndex: $0.orderIndex,
+                                      exerciseID: $0.exerciseID, variationKey: $0.variationKey)
+            },
+            settings: currentSettings()
+        )
+        return (payload, audioFilenames)
+    }
+
+    private func currentSettings() -> SettingsBackup {
+        let d = UserDefaults.standard
+        return SettingsBackup(
+            displayUnit: d.string(forKey: UserDefaultsKeys.displayUnit),
+            appearance: d.string(forKey: UserDefaultsKeys.appearance),
+            barWeightKg: d.object(forKey: UserDefaultsKeys.barWeightKg) as? Double
+        )
+    }
+
+    // MARK: - Import
+
+    /// Import a backup by URL — auto-detects a 4.0 CONTAINER directory vs. a single `.json` (3.0/4.0
+    /// payload-only). Add/merge, skip-existing-by-id.
+    func importBackup(at url: URL) throws {
+        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        if isDir {
+            try importContainer(at: url)
+        } else {
+            try importData(from: Data(contentsOf: url))
+        }
+    }
+
+    /// Import a 4.0 container directory: apply `payload.json`, then write its `VoiceNotes/` audio.
+    func importContainer(at dir: URL) throws {
+        let data = try Data(contentsOf: dir.appendingPathComponent(Self.payloadFilename))
+        let payload = try decoder.decode(BackupPayload.self, from: data)
+        let referenced = try applyPayload(payload)
+        importAudioFiles(from: dir.appendingPathComponent(Self.audioDirName, isDirectory: true),
+                         referenced: referenced)
+    }
+
+    /// Import a single JSON payload (3.0 legacy OR a 4.0 payload without its container → no audio).
+    func importData(from data: Data) throws {
+        let payload = try decoder.decode(BackupPayload.self, from: data)
+        _ = try applyPayload(payload)
+    }
+
+    /// Insert all model rows (skip-existing-by-id) + apply the settings whitelist. Returns the set of
+    /// VALID audio filenames referenced by NEWLY-inserted owners (for the container to copy).
+    @discardableResult
+    private func applyPayload(_ payload: BackupPayload) throws -> Set<String> {
+        var referencedAudio = Set<String>()
+
+        let existingSessionIDs = Set(try context.fetch(FetchDescriptor<WorkoutSession>()).map { $0.id })
+        for s in payload.sessions where !existingSessionIDs.contains(s.id) {
+            let audio = validatedAudio(s.audioFilename, s.audioDurationSec)
+            context.insert(WorkoutSession(
+                id: s.id, startedAt: s.startedAt, finishedAt: s.finishedAt, dayKey: s.dayKey,
+                status: s.status, lastInteractionAt: s.lastInteractionAt, note: s.note,
+                bodyweightKg: s.bodyweightKg, audioPath: audio.filename, durationSec: audio.duration
+            ))
+            if let name = audio.filename { referencedAudio.insert(name) }
+        }
+
+        let existingSetIDs = Set(try context.fetch(FetchDescriptor<WorkoutSet>()).map { $0.id })
         for s in payload.sets where !existingSetIDs.contains(s.id) {
             context.insert(WorkoutSet(
-                id: s.id,
-                sessionID: s.sessionID,
-                exerciseID: s.exerciseID,
-                variationKey: s.variationKey,
-                attributes: s.attributes,
-                externalLoadKg: s.externalLoadKg,
-                reps: s.reps,
-                rir: s.rir,
-                orderIndex: s.orderIndex,
-                setKind: s.setKind,
-                loggedAt: s.loggedAt
+                id: s.id, sessionID: s.sessionID, exerciseID: s.exerciseID, variationKey: s.variationKey,
+                attributes: s.attributes, externalLoadKg: s.externalLoadKg, reps: s.reps, rir: s.rir,
+                orderIndex: s.orderIndex, setKind: s.setKind, loggedAt: s.loggedAt
             ))
         }
 
         // Older backups (schema 2.x) have no variationKey → skip those notes entirely.
-        // Schema 3.0+ notes carry a variationKey and import normally.
+        let existingNoteIDs = Set(try context.fetch(FetchDescriptor<ExerciseNote>()).map { $0.id })
         for n in (payload.notes ?? []) where !existingNoteIDs.contains(n.id) {
             guard let vk = n.variationKey else { continue }
+            let audio = validatedAudio(n.audioFilename, n.audioDurationSec)
             context.insert(ExerciseNote(
-                id: n.id,
-                sessionID: n.sessionID,
-                exerciseID: n.exerciseID,
-                variationKey: vk,
-                text: n.text,
-                createdAt: n.createdAt
+                id: n.id, sessionID: n.sessionID, exerciseID: n.exerciseID, variationKey: vk,
+                text: n.text, createdAt: n.createdAt, audioPath: audio.filename, durationSec: audio.duration
             ))
+            if let name = audio.filename { referencedAudio.insert(name) }
         }
 
+        // v4.0 new models — only fetch/insert when the payload carries them (3.0 → nil → skipped).
+        let bwBackups = payload.bodyweightEntries ?? []
+        if !bwBackups.isEmpty {
+            let existing = Set(((try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []).map { $0.id })
+            for b in bwBackups where !existing.contains(b.id) {
+                context.insert(BodyweightEntry(id: b.id, weightKg: b.weightKg, loggedAt: b.loggedAt, note: b.note))
+            }
+        }
+        let routineBackups = payload.routines ?? []
+        if !routineBackups.isEmpty {
+            let existing = Set(((try? context.fetch(FetchDescriptor<Routine>())) ?? []).map { $0.id })
+            for r in routineBackups where !existing.contains(r.id) {
+                context.insert(Routine(id: r.id, name: r.name, createdAt: r.createdAt, sortOrder: r.sortOrder))
+            }
+        }
+        let routineExBackups = payload.routineExercises ?? []
+        if !routineExBackups.isEmpty {
+            let existing = Set(((try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []).map { $0.id })
+            for e in routineExBackups where !existing.contains(e.id) {
+                context.insert(RoutineExercise(id: e.id, routineID: e.routineID, orderIndex: e.orderIndex,
+                                               exerciseID: e.exerciseID, variationKey: e.variationKey))
+            }
+        }
+
+        if let settings = payload.settings { applySettings(settings) }
+
         try context.save()
+        return referencedAudio
+    }
+
+    /// Accept an audio reference ONLY if it is the exact `<UUID>.m4a` shape (Security review #5 guard).
+    /// A malformed/traversing name resolves to (nil, nil) → the note stays text-only (graceful).
+    private func validatedAudio(_ filename: String?, _ duration: Double?) -> (filename: String?, duration: Double?) {
+        guard let filename, VoiceNoteStore.isValidAudioFilename(filename) else { return (nil, nil) }
+        return (filename, duration)
+    }
+
+    /// Settings whitelist import = OVERWRITE the present values (add/merge semantics: a backup's
+    /// settings replace the current ones for the three whitelisted keys; absent values are left as-is).
+    private func applySettings(_ s: SettingsBackup) {
+        let d = UserDefaults.standard
+        if let v = s.displayUnit { d.set(v, forKey: UserDefaultsKeys.displayUnit) }
+        if let v = s.appearance { d.set(v, forKey: UserDefaultsKeys.appearance) }
+        if let v = s.barWeightKg { d.set(v, forKey: UserDefaultsKeys.barWeightKg) }
+    }
+
+    /// Copy the container's `.m4a` files into the app audio dir + apply `.complete` protection.
+    /// Every filename is run through `isValidAudioFilename` (reject traversal/non-UUID); only files
+    /// referenced by a newly-inserted owner are written; existing destinations are left untouched.
+    private func importAudioFiles(from audioDir: URL, referenced: Set<String>) {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: audioDir.path),
+              let files = try? fm.contentsOfDirectory(at: audioDir, includingPropertiesForKeys: nil)
+        else { return }
+        let destDir = appAudioDirectory()
+        for file in files where file.pathExtension == "m4a" {
+            let name = file.lastPathComponent
+            guard VoiceNoteStore.isValidAudioFilename(name) else { continue }   // reject traversal/non-UUID
+            guard referenced.contains(name) else { continue }                   // only referenced-by-new-owner
+            let dest = destDir.appendingPathComponent(name)
+            guard !fm.fileExists(atPath: dest.path) else { continue }           // skip-existing parity
+            do {
+                try fm.copyItem(at: file, to: dest)
+                VoiceNoteStore.setCompleteProtection(at: dest)                  // reuse Build 1 protection
+            } catch {
+                print("[FitLog] ⚠️ Backup audio import failed for \(name): \(error)")
+            }
+        }
     }
 }

@@ -25,6 +25,10 @@ enum UserDefaultsKeys {
     /// toggle (`AppLock.setEnabled`), never written directly by a view binding.
     static let lockEnabled = "lockEnabled"
 
+    /// Opt-in: include voice-recording `.m4a` files in the backup container (Phase 3, Backup
+    /// gate B1). Default false → backups carry text/transcript only (words live in `text`/`note`).
+    static let backupIncludeAudio = "backupIncludeAudio"
+
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41
 }

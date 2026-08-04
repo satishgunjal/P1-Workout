@@ -6,6 +6,76 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-04 — v2 Phase 3 Backup gate, Build B1: backup format 3.0 → 4.0 (full-restore container, local only)
+**Status:** Adopted
+
+**Decision:** Expanded the backup payload format from **3.0 → 4.0** so a later restore can fully
+rebuild a device: all six models + optional audio + a settings whitelist, in a CONTAINER. NO Drive,
+NO restore-replace (B2/B3); import stays add/merge, skip-existing-by-id. Owner doc:
+`docs/features/settings-export.md`.
+
+**Shape (4.0):**
+- **Container, not a single `.json`** = a **directory** (`payload.json` + optional `VoiceNotes/*.m4a`).
+  Chose a **folder over a zip** because there is NO dependency-free unzip in Foundation and this build
+  ships zero networking / zero third-party deps; a directory round-trips in unit tests and shares via
+  the folder-capable share sheet / `.fileImporter([.json, .folder])`. `BackupService.exportContainer()`
+  builds it in a temp dir; `importBackup(at:)` auto-detects folder vs. `.json`.
+- **payload.json (schemaVersion "4.0")** gains `bodyweightEntries`, `routines`, `routineExercises`,
+  a `settings` whitelist, and audio references (`audioFilename`/`audioDurationSec`) on the note/session
+  transfer structs. Finished-only scoping for sessions/sets/notes is UNCHANGED; the new-model arrays
+  are standalone (all rows).
+- **Settings whitelist = `{displayUnit, appearance, barWeightKg}` ONLY.** Deliberately EXCLUDES
+  `lockEnabled` (restoring a lock-on flag onto a different device — without the same biometrics — is a
+  footgun, not a setting to carry), the transient/one-time flags, `lastSelectedExerciseID`, and
+  `hasRequestedHealthAuth`.
+- **Audio opt-in** — Settings "Include voice recordings in backup" toggle
+  (`@AppStorage(UserDefaultsKeys.backupIncludeAudio)`, default **OFF**). OFF = text/transcript only
+  (words live in `text`/`note`); ON = copy each finished owner's `.m4a` into the container. Bodyweight
+  is SwiftData (`BodyweightEntry`) so it rides the data restore, not the settings whitelist.
+
+**Import decisions:**
+- **Add/merge, skip-existing-by-id** for ALL six model types (replace is B2). New-model fetch+insert is
+  guarded `if !array.isEmpty`, and new-model fetches in `export`/`applyPayload` are `try?`-guarded, so a
+  partial-schema store (e.g. the legacy 3-model `BackupServiceTests`) degrades to empty instead of
+  throwing — the existing backup tests stay green unedited.
+- **Back-compat retained:** a 3.0 single `.json` still imports (history only; new arrays nil → skipped).
+- **Audio filename safety (Security review #5):** every imported `.m4a` name is validated by
+  `VoiceNoteStore.isValidAudioFilename`; a non-`<UUID>.m4a`/traversing name is rejected (text note kept,
+  audioPath nil — graceful), only referenced-by-new-owner files are written, `.complete` protection is
+  reused from Build 1. A bad name never constructs a path outside `VoiceNotes/`.
+- **Settings-import = OVERWRITE** the three whitelisted keys (present values replace current; absent
+  left as-is) — chosen to match add/merge intent (flagged: overwrite, not fill-unset).
+
+**Testability:** `BackupService` gained a test-only `audioDirectoryOverride` (nil in production →
+`VoiceNoteStore.directory()`) so the audio copy round-trips in a temp dir WITHOUT polluting the real
+`Application Support/VoiceNotes/` (which `VoiceNoteStore.directory()` is not injectable for — the
+documented voice-notes testing limitation). New `BackupFormatTests`: 6-model+settings round-trip
+(audio off), audio-on bundle+restore, audio-off text-only, 3.0 back-compat, filename-safety
+(non-UUID skipped, text kept, no file written), and skip-existing for the new models. 232 → 238 unit tests.
+
+**Foundation for later:** this 4.0 full-restore payload is what **restore-replace (B2)** clears+repopulates
+from, and what **Google Drive (B3)** transports. `SessionBackup`/`NoteBackup` audio fields were added as
+trailing DEFAULTED properties so existing positional constructions in tests still compile.
+
+**Scope fences honored:** NO networking/Google/OAuth/Drive; NO restore-replace or pre-restore seatbelt;
+NO `@Model`/schema change (backup format only — no store field added, no v9); finished-only scoping,
+delete/sweep funnels, and file-protection behavior all unchanged (only the `.complete` apply is reused on
+restored files); `lockEnabled` and all excluded keys stay out of the whitelist.
+
+**DEVICE SIGN-OFF: not required this build** — local format work provable by simulator round-trip tests.
+The real audio restore + `.complete` on restored files becomes device-verifiable when B2/B3 make restore
+end-to-end (forward-referenced).
+
+**Alternatives rejected:** a real ZIP container (rejected — no dependency-free unzip; would need a
+third-party lib, breaking the zero-deps rule); base64-embedding audio in the JSON (rejected — the prompt
+wants a real container; bloats the JSON); including `lockEnabled` in the whitelist (rejected — footgun
+across devices); fill-unset settings import (rejected — add/merge intent favors applying the backup's
+values); editing the legacy `BackupServiceTests`/`BodyweightMigrationTests` schemas (rejected — the
+`try?`/`if !empty` guards let them pass unedited, a smaller blast radius); a store field for audio-in-backup
+(rejected — backup format only; a store field would be a v9 with the full ritual — STOP-condition not hit).
+
+---
+
 ## 2026-08-04 — AppLock singleton actor-isolation warning fixed; 0-warning baseline restored
 **Status:** Adopted
 
