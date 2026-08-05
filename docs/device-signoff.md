@@ -312,3 +312,17 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: _______ / _______
 - [ ] Import (add/merge) still works unchanged alongside the new Restore.
   signed off: _______ / _______
+
+### Voice-note transcription fix (`shouldReportPartialResults = false`) — device-only (genuine on-device recognition)
+
+> The simulator can't run genuine on-device speech recognition against a long file — only a device
+> proves the truncation fix. Read the `[FitLog] 🎤` success-path diagnostic from the run log.
+
+- [ ] Record a LONG voice note (several sentences, well past the length that previously truncated) → the FULL text transcribes, not just the last few words.
+  signed off: _______ / _______
+- [ ] Read the `[FitLog] 🎤 Transcription final` log line: report callbacks, isFinal, textLength. ONE isFinal + full length → fix COMPLETE. Multiple isFinal → flag it (multi-utterance accumulation follow-up needed).
+  signed off: _______ / _______
+- [ ] A short note still transcribes correctly (no regression).
+  signed off: _______ / _______
+- [ ] Audio still records and plays back (unchanged path — sanity check).
+  signed off: _______ / _______

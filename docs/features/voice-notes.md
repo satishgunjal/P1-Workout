@@ -109,7 +109,14 @@ runtime (its absolute path is not stable across installs).
 7. **Permissions: mic THEN speech, both at the FIRST record tap** (not launch, not
    workout-start). Mic denied → no recording (mic-needed alert). Mic granted but speech
    denied/unsupported → recording still works, transcript skipped, `text` left as-is.
-8. **On-device transcription only** (`requiresOnDeviceRecognition = true`). If on-device
+8. **On-device transcription only** (`requiresOnDeviceRecognition = true`), with
+   **`shouldReportPartialResults = false` (LOCKED, 2026-08-05)**. Partials MUST stay off: the flag
+   defaults to `true`, and with partials ON the on-device `SFSpeechURLRecognitionRequest` streams
+   segmented results whose `isFinal` reflects only the LAST recognition segment — so a longer note
+   transcribed to just its last few words (duration-independent, no error). Disabling partials
+   delivers ONE cumulative final over the whole file. The request is built by the testable
+   `VoiceNoteRecorder.makeRecognitionRequest(url:)`. (The earlier "~1-minute on-device ceiling"
+   hypothesis was DISPROVEN — the real cause was this flag.) If on-device
    recognition is unavailable/unsupported → keep the audio, skip the transcript. Audio is
    never sent off device.
 9. **Format = `.m4a` (AAC), mono, 44.1 kHz, medium quality.**
@@ -266,6 +273,15 @@ coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) 
 
 ## Changelog
 
+- 2026-08-05 — **Transcription truncation FIXED:** set `shouldReportPartialResults = false` on the
+  recognition request (was defaulting to `true`), so the on-device recognizer returns ONE cumulative
+  final over the whole file instead of only the last segment (the "only the last few words transcribe"
+  bug — duration-independent, no error). Root cause confirmed by investigation #2; the earlier
+  ~1-min-ceiling hypothesis was DISPROVEN. Extracted a testable `makeRecognitionRequest(url:)` (asserted
+  by `VoiceNoteRecorderTests`) and added a success-path `[FitLog] 🎤` diagnostic (callback count /
+  isFinal count / text LENGTH only — never content) so the device test confirms the fix is COMPLETE
+  (one isFinal + full length) vs. reveals a multiple-isFinal follow-up. The error-branch `[FitLog] ⚠️`
+  diagnostic is retained. No change to recording/save/playback/note-save. See [[decisions]] 2026-08-05.
 - 2026-08-05 — Read-only voice-note PLAYBACK added to `SessionDetailView` (both the Today last-workout
   card and History open it). Per-variation (v6) and session-level (v7) notes with `audioPath` show a
   play/pause + duration control (`Views/NotePlaybackControl.swift`) driving the shared `VoiceNotePlayer`

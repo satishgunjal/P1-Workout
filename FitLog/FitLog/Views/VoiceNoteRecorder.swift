@@ -140,24 +140,43 @@ final class VoiceNoteRecorder {
 
     // MARK: - Transcription (on-device only)
 
+    /// Builds the on-device recognition request. Extracted so its config is unit-assertable.
+    ///
+    /// `shouldReportPartialResults = false` is the FIX for the transcription-truncation bug: the flag
+    /// defaults to `true`, and with partials ON the on-device `SFSpeechURLRecognitionRequest` streams
+    /// segmented results whose `isFinal` reflects only the LAST recognition segment (the last few
+    /// words) — duration-independent, no error thrown. Disabling partials delivers ONE cumulative
+    /// final over the whole file. (The earlier ~1-min on-device-ceiling hypothesis was DISPROVEN.)
+    nonisolated static func makeRecognitionRequest(url: URL) -> SFSpeechURLRecognitionRequest {
+        let request = SFSpeechURLRecognitionRequest(url: url)
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = false
+        return request
+    }
+
     private static func transcribe(url: URL) async -> String? {
         guard SFSpeechRecognizer.authorizationStatus() == .authorized,
               let recognizer = SFSpeechRecognizer(), recognizer.isAvailable,
               recognizer.supportsOnDeviceRecognition else { return nil }
 
-        let request = SFSpeechURLRecognitionRequest(url: url)
-        request.requiresOnDeviceRecognition = true
+        let request = Self.makeRecognitionRequest(url: url)
 
         return await withCheckedContinuation { (cont: CheckedContinuation<String?, Never>) in
             var resumed = false
+            var callbackCount = 0
+            var finalCount = 0
             recognizer.recognitionTask(with: request) { result, error in
+                callbackCount += 1
                 if let result, result.isFinal {
+                    finalCount += 1
+                    // SUCCESS-path diagnostic: counts + text LENGTH only (never the note content), so a
+                    // device run can confirm the fix is COMPLETE — expect ONE isFinal + full length.
+                    // Multiple isFinal lines → the multi-utterance accumulation follow-up is needed.
+                    print("[FitLog] 🎤 Transcription final — callbacks: \(callbackCount), isFinal: \(finalCount), textLength: \(result.bestTranscription.formattedString.count)")
                     if !resumed { resumed = true; cont.resume(returning: result.bestTranscription.formattedString) }
                 } else if let error = error as NSError? {
-                    // DIAGNOSTIC (long-note transcription bug): capture the otherwise-discarded
-                    // error so a device run reveals it (suspected ~1-min on-device ceiling →
-                    // kAFAssistantErrorDomain). Log-only — still resolves nil; the attach paths'
-                    // `guard let transcript else return` behavior is unchanged.
+                    // DIAGNOSTIC (kept from the earlier build): capture the otherwise-discarded error.
+                    // Log-only — still resolves nil; the attach paths' `guard let transcript` unchanged.
                     print("[FitLog] ⚠️ Voice-note transcription failed — domain: \(error.domain), code: \(error.code), \(error.localizedDescription)")
                     if !resumed { resumed = true; cont.resume(returning: nil) }
                 }

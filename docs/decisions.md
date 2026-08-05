@@ -6,6 +6,55 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-05 — Voice-note transcription truncation fixed: `shouldReportPartialResults = false`
+**Status:** Adopted
+
+**Decision:** Fixed the transcription-truncation bug in `VoiceNoteRecorder.transcribe(url:)` by setting
+`request.shouldReportPartialResults = false` (it was left at its default `true`), alongside a testable
+request builder and a success-path diagnostic.
+
+**Root cause (confirmed by investigation #2):** with partials ON (the default), the on-device
+`SFSpeechURLRecognitionRequest` streams segmented results and the `isFinal` result the code returned
+reflected only the LAST recognition segment — so longer notes transcribed to just their last few words,
+independent of duration, with NO error thrown (so the earlier error-branch `[FitLog] ⚠️` diagnostic
+stayed silent; the operator saw only unrelated `FigApplicationStateMonitor err=-19431` audio-session
+noise). The read itself (`bestTranscription.formattedString`) was correct — the flag was the problem.
+Disabling partials delivers ONE cumulative final over the whole file.
+
+**DISPROVEN hypothesis (reverted-approaches discipline):** investigation #1's "Apple ~1-minute on-device
+`SFSpeechURLRecognitionRequest` ceiling → `kAFAssistantErrorDomain`" was WRONG — the symptom occurs under
+a minute and throws no error. Recorded so it isn't re-proposed. The 2026-08-04 diagnostic build (logging
+the error branch) is what let the device run rule it out (no `⚠️` fired).
+
+**Changes:** extracted `makeRecognitionRequest(url:)` (`nonisolated static`) that sets
+`requiresOnDeviceRecognition = true` + `shouldReportPartialResults = false`, so the config is
+unit-assertable (`VoiceNoteRecorderTests`); `transcribe` calls it. Added a SUCCESS-path `[FitLog] 🎤`
+diagnostic logging callback count, isFinal count, and text LENGTH only (never note content) so the device
+test confirms the fix is COMPLETE.
+
+**Conditional follow-up (NOT built now):** the resume-once `resumed` guard keeps only the FIRST `isFinal`.
+If the recognizer emits MULTIPLE `isFinal` callbacks per note (multi-utterance), later utterances would be
+dropped — the diagnostic's isFinal count reveals this on device. Full multi-utterance accumulation is a
+follow-up to pursue ONLY IF the device shows isFinal > 1; deliberately not over-engineered here (the flag
+flip is the primary fix, confirmed via the diagnostic first).
+
+**Scope fences honored:** only `transcribe()` + its request config touched; no change to
+recording/save/playback, file protection, the note-save/target-field logic, or the empty-note delete
+rules; the error-branch `[FitLog] ⚠️` diagnostic retained; no multi-utterance accumulation machinery; no
+schema/backup change.
+
+**DEVICE SIGN-OFF REQUIRED — only a real device runs genuine on-device recognition:** record a LONG note
+(several sentences) → full text transcribes (not just the tail); read the `[FitLog] 🎤` line (expect
+callbacks 1 / isFinal 1 / full textLength — multiple isFinal ⇒ pursue the accumulation follow-up); short
+note still transcribes (no regression); audio still records/plays. Recorded in `docs/device-signoff.md`.
+
+**Alternatives rejected:** keeping partials on + accumulating the longest/most-complete text across
+callbacks (rejected as the primary fix — more complex, and it's what SFSpeech's own cumulative final is
+supposed to provide; disabling partials is the direct, minimal fix); building multi-utterance
+accumulation now (deferred — conditional on the device diagnostic, per above).
+
+---
+
 ## 2026-08-05 — Voice-note playback added to session detail (closes the History/Today no-playback gap)
 **Status:** Adopted
 
