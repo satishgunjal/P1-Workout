@@ -193,6 +193,26 @@ flow as per-variation notes, in `FinishWorkoutSheet` beside the existing note te
   can't build an old-shaped store in-process. Every field-adding migration needs its own
   captured store fixture + its own test, and that test must be added to the clear-script run.
 
+## Read-only playback in session detail (History + Today)
+
+The read-only `SessionDetailView` (`HistoryView.swift` — opened by BOTH the Today last-workout card
+AND History rows, one shared view) offers **listen-only** playback for any note that has audio:
+
+- **Both owner kinds:** each per-variation `ExerciseNote` (v6, in its `VariationCard`) and the
+  session-level note on `WorkoutSession` (v7, in the detail header) show a play control when
+  `audioPath != nil` — placed on the right, so the note text stays visible.
+- **Reuses the engine, not a second path:** the control (`Views/NotePlaybackControl.swift`) drives the
+  SAME shared `VoiceNotePlayer` and the SAME `VoiceNoteStore.url(forFilename:)` resolver (so the
+  `isValidAudioFilename` guard + `.complete`-protected files are unchanged). Play/pause + `durationSec`,
+  matching the active-workout player.
+- **One at a time:** `SessionDetailView` holds ONE `VoiceNotePlayer`, so starting one note stops any
+  other playing on the screen. Playback is stopped on view teardown and backgrounding (`onDisappear` +
+  `onChange(scenePhase)`), so audio never outlives the screen (LOCKED stop-on-leave, decision #12).
+- **Missing / guard-fail → "Audio unavailable"** (the existing degradation), never a dead button —
+  relevant after an audio-OFF restore (text/transcript restored, no files).
+- **LISTEN-ONLY (LOCKED):** NO record / re-record / delete / note editing from session detail. Editing
+  notes in history is a separate, unopened question.
+
 ## Open items
 
 - **Device sign-off (gate cannot prove):** mic/speech permission prompts + order, real
@@ -246,6 +266,13 @@ coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) 
 
 ## Changelog
 
+- 2026-08-05 — Read-only voice-note PLAYBACK added to `SessionDetailView` (both the Today last-workout
+  card and History open it). Per-variation (v6) and session-level (v7) notes with `audioPath` show a
+  play/pause + duration control (`Views/NotePlaybackControl.swift`) driving the shared `VoiceNotePlayer`
+  + `VoiceNoteStore` resolver (same `isValidAudioFilename` guard, `.complete` files); one-at-a-time,
+  stop-on-leave; missing/guard-fail → "Audio unavailable". LISTEN-ONLY (no record/re-record/delete/edit).
+  Closes the "no playback in History/Today" enhancement gap. +5 `NotePlaybackControlTests`. No schema
+  change. See [[decisions]] 2026-08-05.
 - 2026-08-03 — File protection raised to `.complete` on `VoiceNotes/*.m4a` (security review #5,
   finding #3a; Phase 3 Security gate). New centralized write funnel `VoiceNoteStore.store(tempURL:as:)`
   (move + `.protectionKey = .complete`) — both attach sites route their move through it (no protection

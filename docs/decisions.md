@@ -6,6 +6,60 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-05 — Voice-note playback added to session detail (closes the History/Today no-playback gap)
+**Status:** Adopted
+
+**Decision:** Added **read-only voice-note playback** to `SessionDetailView` (`HistoryView.swift`),
+closing the enhancement logged 2026-08-04 (voice-notes Open items / decisions). Voice notes were
+capturable and (via B2) restorable, but only playable during an active workout — the read-only detail
+view showed text only. Now any note with `audioPath` is playable there.
+
+**Seam confirmed (the design's precondition):** BOTH entry points open the SAME view — the Today
+last-workout card (`TodayView.swift:348`) and each Today earlier-session row (`:396`) and History rows
+(`HistoryView.swift:78`) all present `SessionDetailView(session:)`. So a single change covers both; no
+STOP-and-report was needed.
+
+**Changes:**
+- New `Views/NotePlaybackControl.swift` — a LISTEN-ONLY control: play/pause + `durationSec`, reusing the
+  shared `VoiceNotePlayer` engine and the `VoiceNoteStore.url(forFilename:)` resolver (so the
+  `isValidAudioFilename` guard + `.complete` files are unchanged — NOT a second playback path). A pure
+  `state(audioFilename:durationSec:exists:)` decides none / playable / unavailable (unit-testable).
+- `SessionDetailView` holds ONE `VoiceNotePlayer` (@State) shared across the header + all variation
+  cards, so one note plays at a time. Playback is stopped on `onDisappear` + `onChange(scenePhase)`
+  (stop-on-leave, mirroring the logger — LOCKED voice-notes #12).
+- Both owner kinds: the session-level note (v7, `WorkoutSession.audioPath`) gets the control in the
+  detail header; each per-variation note (v6, `ExerciseNote.audioPath`) gets it in its `VariationCard`.
+  `VariationCard`'s `note:` param changed from `String?` to the `ExerciseNote?` entity so the card can
+  render text AND audio; a voice-only note (audio, empty text) now shows the row (previously hidden).
+- Missing file / guard-fail → the existing "Audio unavailable" degradation (relevant after an audio-OFF
+  restore: text/transcript present, no files).
+
+**Scope fences honored:** LISTEN-ONLY — NO record/re-record/delete/note-editing from session detail
+(editing notes in history is a separate, explicitly-unopened question); no change to the active-workout
+playback path, the recorder, the delete/sweep funnels, file-protection, or backup/restore; no schema
+change (`audioPath`/`durationSec` already exist); NO play control on the Today card summary itself
+(playback lives on the shared detail view both entry points open); the Today card's content is untouched
+beyond confirming it routes to `SessionDetailView`.
+
+**Tests:** +5 `NotePlaybackControlTests` over the pure `state()` — no-audio → none, audio+exists →
+playable, audio+missing → unavailable, v7 session filename identical, traversing/non-UUID name →
+unavailable (guard routes to a non-existent sentinel inside `VoiceNotes/`, no traversal). History
+screenshot suite re-run green (seeds have text-only notes → no control renders → no layout/nav shift).
+
+**DEVICE SIGN-OFF:** on device, open a session with a voice note (both a RESTORED one and a
+freshly-recorded one) from BOTH the Today card and History and confirm it plays — this also closes the
+audio-playback half of B2 device-signoff item 1 (restored `.m4a` actually plays). The gate can't prove
+real audio.
+
+**Alternatives rejected:** reusing the full `VoiceNoteControlRow` (rejected — it carries record/re-record,
+but session detail is listen-only; a small dedicated control reuses the PLAYER without the capture
+affordances); a second playback engine (rejected — reuse the one `VoiceNotePlayer` for one-at-a-time +
+clean teardown); putting a play button on the Today card summary (rejected — out of scope; playback lives
+on the detail view both entry points already open); adding delete/re-record here (rejected — listen-only;
+editing-in-history is a separate unopened question).
+
+---
+
 ## 2026-08-04 — v2 Phase 3 Backup gate, Build B2.1: surface last pre-restore snapshot timestamp in Settings
 **Status:** Adopted
 

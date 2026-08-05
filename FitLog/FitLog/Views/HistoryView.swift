@@ -270,10 +270,13 @@ struct SessionDetailView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     @State private var variationToDelete: VariationGroup? = nil
     @State private var isLastVariationDelete = false
+    /// Shared read-only playback engine for this screen — one note plays at a time (v6 + v7).
+    @State private var player = VoiceNotePlayer()
 
     init(session: WorkoutSession) {
         self.session = session
@@ -295,7 +298,8 @@ struct SessionDetailView: View {
                         bodyweightKg: session.bodyweightKg,
                         e1RMKg: (try? repo.bestE1RM(variationKey: group.variationKey, sessionID: session.id)) ?? nil,
                         volume: (try? repo.variationVolume(variationKey: group.variationKey, sessionID: session.id)),
-                        note: noteForVariation(of: group),
+                        note: noteEntity(for: group),
+                        player: player,
                         displayUnit: displayUnit,
                         onDelete: {
                             isLastVariationDelete = variationGroups.count == 1
@@ -308,6 +312,9 @@ struct SessionDetailView: View {
         }
         .navigationTitle(shortDate)
         .navigationBarTitleDisplayMode(.inline)
+        // Playback must not outlive the screen (LOCKED stop-on-leave, mirrors the logger).
+        .onDisappear { player.stop() }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }
         .confirmationDialog(
             isLastVariationDelete ? "Delete Workout?" : "Delete Exercise?",
             isPresented: Binding(
@@ -361,14 +368,22 @@ struct SessionDetailView: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
 
-            // Whole-session note (written at finish time). Read-only; omitted when empty.
-            if let note = session.note, !note.isEmpty {
+            // Whole-session note (written at finish time). Read-only; shown when it has TEXT or AUDIO
+            // (a voice-only session note has audio + empty text). Listen-only playback (v7).
+            if (session.note?.isEmpty == false) || session.audioPath != nil {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "note.text")
                         .font(.caption).foregroundStyle(.secondary)
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if let note = session.note, !note.isEmpty {
+                        Text(note)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    NotePlaybackControl(audioKey: session.id.uuidString,
+                                        audioFilename: session.audioPath,
+                                        durationSec: session.durationSec,
+                                        player: player)
                 }
                 .padding(.top, 4)
             }
@@ -414,10 +429,10 @@ struct SessionDetailView: View {
         }
     }
 
-    /// Each variation card shows its own note, looked up by (exerciseID, variationKey).
-    private func noteForVariation(of group: VariationGroup) -> String? {
-        let text = notes.first { $0.exerciseID == group.exerciseID && $0.variationKey == group.variationKey }?.text
-        return (text?.isEmpty == false) ? text : nil
+    /// Each variation card shows its own note, looked up by (exerciseID, variationKey). The full
+    /// entity is passed so the card can render both its text AND (v6) its voice-note playback.
+    private func noteEntity(for group: VariationGroup) -> ExerciseNote? {
+        notes.first { $0.exerciseID == group.exerciseID && $0.variationKey == group.variationKey }
     }
 
     private var exerciseNames: [String] {
@@ -442,9 +457,16 @@ private struct VariationCard: View {
     let bodyweightKg: Double?
     let e1RMKg: Double?
     let volume: (volumeKg: Double, usedRepsOnlyFallback: Bool)?
-    let note: String?
+    let note: ExerciseNote?
+    let player: VoiceNotePlayer
     let displayUnit: String
     let onDelete: () -> Void
+
+    /// The note's text, or nil when empty (a voice-only note has audio + empty text).
+    private var noteText: String? {
+        guard let t = note?.text, !t.isEmpty else { return nil }
+        return t
+    }
 
     private var isBodyweight: Bool {
         ExerciseCatalog.exercise(id: group.exerciseID)?.loadType == "bodyweight"
@@ -500,14 +522,23 @@ private struct VariationCard: View {
                 }
             }
 
-            if let note {
+            // The note row shows when it has TEXT or AUDIO (a voice-only note has audio + empty
+            // text). Listen-only playback (v6) sits on the right; text stays visible.
+            if let note, (noteText != nil || note.audioPath != nil) {
                 Divider()
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "note.text")
                         .font(.caption).foregroundStyle(.secondary)
-                    Text(note)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if let noteText {
+                        Text(noteText)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    NotePlaybackControl(audioKey: note.id.uuidString,
+                                        audioFilename: note.audioPath,
+                                        durationSec: note.durationSec,
+                                        player: player)
                 }
             }
         }
