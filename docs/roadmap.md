@@ -117,11 +117,22 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     becomes hard to NAVIGATE (not "too big"): a top-of-file index (date → one-line title → anchor) that
     touches no existing entry. Slot when convenient in Phase 3/4; unscheduled.
   - **Candidate track (unscheduled — NOT a Phase 3 carry): voice-notes touch-up.** Two device-surfaced
-    voice-notes items logged during Phase 3 (they are Phase 2b / voice-notes items, deferred — see
-    `docs/features/voice-notes.md` Open items + `docs/decisions.md` 2026-08-04): (a) **BUG** — long-note
-    transcription sometimes doesn't appear (short notes are reliable); needs an INVESTIGATION-only pass
-    before any fix. (b) **ENHANCEMENT** — no playback control for already-logged notes in History
-    (session detail) or the Today card (text only); needs a design gate. Slot when convenient; unscheduled.
+    voice-notes items logged during Phase 3 (Phase 2b / voice-notes items): (a) **transcription
+    completeness — ✅ INVESTIGATED + RESOLVED-as-understood 2026-08-05.** Confirmed root cause: on-device
+    `SFSpeechURLRecognitionRequest` segments the saved file on silence and returns a last-segment-only
+    final → long/paused notes transcribe truncated/empty. Accepted as best-effort (audio is the reliable
+    artifact); the proper fix is PARKED below. (b) **playback for logged notes — ✅ SHIPPED 2026-08-05**
+    (read-only playback in the shared `SessionDetailView`, commit `ef61956`). See
+    `docs/features/voice-notes.md` + `docs/decisions.md` 2026-08-05.
+  - **PARKED future item (unscheduled — its own focused effort): streaming voice-note transcription.**
+    Replace the after-the-fact file recognition with LIVE transcription via
+    `SFSpeechAudioBufferRecognitionRequest` fed from an `AVAudioEngine` tap DURING recording (accumulate
+    the transcript live) — Apple's supported path for continuous/long-form dictation, which avoids the
+    file-segmentation truncation that makes long/paused notes transcribe incompletely today. Scope:
+    a real recorder rework (recording + recognition become coupled — engine-tap / lifecycle /
+    interruption / permission handling); build deliberately, not as a quick patch. Stays ON-DEVICE
+    (LOCKED decision #8 — server recognition is NOT adopted). See `docs/features/voice-notes.md`
+    ("Transcription behavior & limitation") + `docs/decisions.md` 2026-08-05.
   - **Entering Phase 3 (next-session seed):** Phase 3 = Security & Backup (Face ID, Google Drive
     backup). Starts CLEAN — no incidental cleanup tax carried in. First decisions likely: the
     **backup-inclusion gate** (audio / routines / settings — item 2) and **file-protection

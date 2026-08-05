@@ -200,6 +200,37 @@ flow as per-variation notes, in `FinishWorkoutSheet` beside the existing note te
   can't build an old-shaped store in-process. Every field-adding migration needs its own
   captured store fixture + its own test, and that test must be added to the clear-script run.
 
+## Transcription behavior & limitation (CONFIRMED — best-effort, proper fix parked)
+
+Confirmed over three device-diagnostic rounds (see [[decisions]] 2026-08-05):
+
+- **Root cause — file segmentation.** On-device `SFSpeechURLRecognitionRequest`
+  (`requiresOnDeviceRecognition = true`) segments the SAVED audio file on internal silence/pause
+  boundaries and returns a single `isFinal` result covering only the LAST segment (empty when the tail
+  is silence). So a note with mid-recording pauses transcribes **truncated or empty**; a single
+  continuous burst transcribes **fully**. **Duration-independent** — it correlates with how the
+  recording splits (the `[FitLog] 🎤` callback count), not its length. There is exactly ONE `isFinal`
+  per run (proven by the diagnostic), so this is the recognizer's per-(last-)segment final, NOT our
+  resume-once guard.
+- **Accepted current behavior (NOT a bug to keep chasing):** the recorded **audio always records and
+  plays back reliably** — it is the reliable artifact. Auto-transcription **text is best-effort** and
+  may be incomplete for longer/paused notes; the user can edit the note text. Transcription is a
+  convenience layer over the audio, not the source of truth.
+- **`shouldReportPartialResults = false`** (commit `640958f`, LOCKED #8) is kept — one cumulative final
+  rather than rolling partials, marginally better — but it does NOT solve the segmentation truncation
+  (flipping it only changed which fragment survives).
+- **Diagnostics retained in `VoiceNoteRecorder` for future debugging:** the success-path
+  `[FitLog] 🎤` log (callback count / isFinal count / text LENGTH — never content) and the error-branch
+  `[FitLog] ⚠️` log (domain/code/localizedDescription).
+- **PARKED PROPER FIX (unscheduled — see `docs/roadmap.md`):** live/streaming transcription via
+  `SFSpeechAudioBufferRecognitionRequest` fed from an `AVAudioEngine` tap DURING recording (accumulating
+  the transcript live) instead of recognizing the saved file afterward — Apple's supported path for
+  continuous/long-form dictation, which avoids the file-segmentation truncation. It is a real recorder
+  rework (recording + recognition become coupled: engine-tap / lifecycle / interruption / permission
+  handling), to be built as its own focused effort, not a quick patch. **On-device-only decision #8
+  stays LOCKED** — server-side recognition (which would transcribe whole files reliably) is explicitly
+  NOT adopted; the streaming fix keeps recognition on-device.
+
 ## Read-only playback in session detail (History + Today)
 
 The read-only `SessionDetailView` (`HistoryView.swift` — opened by BOTH the Today last-workout card
@@ -231,25 +262,13 @@ AND History rows, one shared view) offers **listen-only** playback for any note 
   produces neither would leave phase `.transcribing`. Not observed on-device; revisit if seen.
 - **Session-note surfacing:** the session voice note is captured/played in `FinishWorkoutSheet`;
   it is not yet surfaced in History detail (out of scope for this build).
-- **BUG — long-note transcription sometimes missing (needs an INVESTIGATION-only pass first).**
-  Observed on device (Phase 3, build `0a5b633`): audio records and plays back fine, but for LONGER
-  recordings the transcription text sometimes does not appear (short single-sentence notes transcribe
-  reliably). Cause UNCONFIRMED. Unverified hypothesis (do NOT act on it without investigation): an
-  on-device recognition duration/timeout limit, or the recognizer completing AFTER the audio file is
-  already saved. **Any fix must be preceded by an investigation-only pass.** (Relates to the existing
-  "Transcription hang guard" note above — `transcribe` resolves only on `isFinal`/error.) Logged
-  during Phase 3; it is a Phase 2b / voice-notes item, NOT Phase 3 scope. See [[decisions]] 2026-08-04.
-  **Diagnostic added 2026-08-04:** the previously-discarded recognition `NSError` is now logged
-  (`[FitLog] ⚠️ Voice-note transcription failed — domain/code/localizedDescription`) in the error
-  branch of `transcribe()` to confirm the cause on a device run (suspected ~1-min on-device ceiling →
-  `kAFAssistantErrorDomain`); log-only, behavior unchanged, fix still pending.
-- **ENHANCEMENT — no playback for logged notes in History / Today (needs a design gate).** Voice-note
-  playback exists during the ACTIVE workout (the logger control row + the finish sheet), but History
-  (session detail) and the Today card show only the note TEXT — there is no play button for the
-  recorded audio in either place. A read-only playback control for already-logged notes is missing in
-  both. Enhancement, not a defect; needs a design gate (where the control lives, how it reuses the
-  shared `VoiceNotePlayer`, missing-file degradation). Logged during Phase 3; NOT Phase 3 scope.
-  See [[decisions]] 2026-08-04.
+- **Transcription completeness — see "Transcription behavior & limitation" above.** The long-note
+  truncation is now a CONFIRMED, understood limitation (file segmentation → last-segment-only final),
+  accepted as best-effort with the proper fix (streaming) parked. Superseded the earlier "unconfirmed
+  bug / ~1-min ceiling" framing. See [[decisions]] 2026-08-05.
+- **ENHANCEMENT — playback for logged notes in History / Today — ✅ SHIPPED 2026-08-05.** Read-only
+  playback now exists in the shared `SessionDetailView` (both entry points) — see "Read-only playback
+  in session detail" above. Closed.
 
 ## Testing limitations (audio file cleanup)
 

@@ -6,6 +6,59 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-05 — Voice-note transcription: root cause CONFIRMED (file segmentation); best-effort accepted, streaming fix PARKED
+**Status:** Adopted
+
+**Decision:** After three device-diagnostic rounds, the voice-note transcription-truncation behavior is
+CONFIRMED and understood. Accept **best-effort transcription** for now (the recorded audio is the reliable
+artifact); DEFER the proper fix (streaming). No further blind fixes. Docs-only entry — no code change this
+round (the diagnostics + `shouldReportPartialResults = false` from `640958f` remain).
+
+**CONFIRMED ROOT CAUSE:** on-device `SFSpeechURLRecognitionRequest` (`requiresOnDeviceRecognition = true`)
+segments the SAVED audio file on internal silence/pause boundaries and returns a single `isFinal` result
+covering only the LAST segment (empty when the tail is silence). So notes with mid-recording pauses
+transcribe truncated/empty; single continuous bursts transcribe fully. **Duration-independent** — it
+correlates with how the recording splits (`[FitLog] 🎤` callback count: `callbacks: 1` → full;
+`callbacks: 3` → truncated/empty), not length. There is exactly ONE `isFinal` per run, so it is the
+recognizer's per-(last-)segment final — NOT our resume-once guard.
+
+**DISPROVEN / superseded hypotheses (reverted-approaches discipline — kept so they aren't re-proposed):**
+- (i) **~1-minute on-device duration ceiling → `kAFAssistantErrorDomain`** — DISPROVEN (investigation #1's
+  guess). Truncation happens well under a minute and throws NO error; the error-branch `[FitLog] ⚠️`
+  diagnostic never fired.
+- (ii) **the `shouldReportPartialResults` flag as the SOLE cause** — PARTIAL (investigation #2). Flipping
+  it to `false` changed WHICH fragment survives (from rolling-last-partial to last-segment final) but did
+  NOT stop the segmentation truncation. Kept `false` (marginally better: one cumulative final), not
+  reverted.
+
+**Diagnostics that pinned it (retained in `VoiceNoteRecorder` for future debugging):** the success-path
+`[FitLog] 🎤` log (callback count / isFinal count / text LENGTH — never content) and the error-branch
+`[FitLog] ⚠️` log. The `callbacks:1 → good / callbacks:3 → truncated`, always `isFinal:1` device evidence
+is what nailed segmentation.
+
+**Conditional follow-up from `640958f` — CLOSED as not-needed.** That build flagged a possible
+multiple-`isFinal` accumulation follow-up (resume-once dropping later finals). The diagnostic proved
+exactly ONE `isFinal` per run, so there are no later finals to accumulate — the truncation is inside the
+sole final. Closed.
+
+**PARKED PROPER FIX (unscheduled; `docs/roadmap.md`):** live/streaming transcription via
+`SFSpeechAudioBufferRecognitionRequest` fed from an `AVAudioEngine` tap DURING recording (accumulate the
+transcript live) instead of recognizing the saved file after — Apple's supported continuous/long-form
+path, which avoids file segmentation. A real recorder rework (recording + recognition coupled: tap /
+lifecycle / interruption / permission), built as its own focused effort. **On-device-only decision #8
+REAFFIRMED — LOCKED:** server-side recognition (which would transcribe whole files reliably) is explicitly
+NOT adopted; the streaming fix keeps recognition on-device.
+
+**Scope:** docs only (voice-notes.md "Transcription behavior & limitation" + Open-items supersede;
+roadmap parked item; this entry). No code/test/behavior change.
+
+**Alternatives rejected:** more blind transcription patches (rejected — two hypotheses already fell; the
+behavior is now understood, so the next move is the scoped streaming rework, not another guess);
+server-side recognition (rejected — violates LOCKED #8); treating it as an open bug to keep chasing
+(rejected — accepted as a documented best-effort limitation, audio being the reliable artifact).
+
+---
+
 ## 2026-08-05 — Voice-note transcription truncation fixed: `shouldReportPartialResults = false`
 **Status:** Adopted
 
