@@ -6,6 +6,32 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-04 — v2 Phase 3 Backup gate, Build B2.1: surface last pre-restore snapshot timestamp in Settings
+**Status:** Adopted
+
+**Decision:** Surfaced the **most recent pre-restore snapshot's timestamp** in Settings (Data card):
+"Last pre-restore backup: <date/time>" ("None yet" when absent). READ-ONLY —
+`BackupService.latestPreRestoreSnapshotDate()` enumerates `PreRestoreSnapshots/` and parses the newest
+`pre-restore-<unixTimestamp>` folder name; no mutation. WHY: B2's seatbelt writes into the app's private
+container, which isn't user-browsable (and Xcode container download is not available), so there was no on-device way to confirm the seatbelt ran — this line is that confirmation. It
+refreshes on Settings `.onAppear` and after a successful restore; dates use the app's medium-date +
+short-time style. This closes B2 device-signoff item 3 ("pre-restore snapshot present on device").
+
+**Explicitly NOT built (logged follow-up):** a **restore-FROM-snapshot / undo** action. That undo path
+is its own design gate (it is itself a restore-replace with its own seatbelt/confirm implications) and is
+deferred — this build is DISPLAY ONLY.
+
+**Scope:** +1 read-only `BackupService` method, +1 Settings line (+ `@State`), +4 `BackupFormatTests`
+(none/single/most-recent/written-by-restore). No mutation of snapshots, no change to restore/seatbelt
+logic, no networking, no schema. 244 → 248 unit tests.
+
+**Alternatives rejected:** parsing the folder's file-creation date instead of the name (rejected — the
+`pre-restore-<timestamp>` name is the authoritative, already-encoded time; no extra FS metadata read);
+adding an undo/restore-from-snapshot button now (rejected — separate design gate, out of scope);
+listing ALL snapshots (rejected — the ask is the LATEST as seatbelt confirmation; a full manager is future).
+
+---
+
 ## 2026-08-04 — v2 Phase 3 Backup gate, Build B2: restore-replace + pre-restore seatbelt (local only)
 **Status:** Adopted
 

@@ -28,6 +28,8 @@ struct SettingsView: View {
     @State private var showRestoreSuccess = false
     @State private var restoreErrorText: String? = nil
     @State private var showRestoreError = false
+    /// Read-only: timestamp of the most recent pre-restore snapshot (confirms the seatbelt ran).
+    @State private var lastSnapshotDate: Date? = nil
 
     /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
     private let health = HealthKitManager.shared
@@ -101,7 +103,7 @@ struct SettingsView: View {
                 // The user may have just connected in the primer → refresh the state.
                 if !presented { Task { await refreshHealth() } }
             }
-            .onAppear { loadBarWeight() }
+            .onAppear { loadBarWeight(); refreshLastSnapshotDate() }
         }
     }
 
@@ -264,7 +266,38 @@ struct SettingsView: View {
                 }
             }
             .padding()
+
+            Divider().padding(.leading)
+
+            // Read-only: confirms the automatic pre-restore snapshot ran (the seatbelt).
+            HStack(spacing: 12) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Last pre-restore backup")
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Text(lastSnapshotText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding()
         }
+    }
+
+    /// Displayed value for the last pre-restore snapshot (app's medium-date + short-time style).
+    private var lastSnapshotText: String {
+        guard let date = lastSnapshotDate else { return "None yet" }
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .short
+        return f.string(from: date)
+    }
+
+    private func refreshLastSnapshotDate() {
+        lastSnapshotDate = BackupService(context: modelContext).latestPreRestoreSnapshotDate()
     }
 
     // MARK: - Security section (Face ID app-lock, Build 2b)
@@ -556,6 +589,7 @@ struct SettingsView: View {
             defer { url.stopAccessingSecurityScopedResource() }
             do {
                 try BackupService(context: modelContext).restoreReplace(from: url)
+                refreshLastSnapshotDate()   // a fresh snapshot was just written
                 showRestoreSuccess = true
             } catch {
                 restoreErrorText = error.localizedDescription

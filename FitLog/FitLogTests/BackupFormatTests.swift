@@ -391,4 +391,51 @@ final class BackupFormatTests: XCTestCase {
         XCTAssertTrue((((try? FileManager.default.contentsOfDirectory(atPath: aAudio.path)) ?? []).isEmpty),
                       "no audio file written for a rejected filename")
     }
+
+    // MARK: - Last pre-restore snapshot timestamp (Build B2.1, read-only display)
+
+    private func seedSnapshotFolder(in base: URL, timestamp: TimeInterval) throws {
+        try FileManager.default.createDirectory(
+            at: base.appendingPathComponent("pre-restore-\(Int(timestamp))", isDirectory: true),
+            withIntermediateDirectories: true)
+    }
+
+    func testLatestSnapshot_none_returnsNil() throws {
+        let base = try makeTempDir()   // empty
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: base)
+        XCTAssertNil(svc.latestPreRestoreSnapshotDate(), "no snapshots → nil")
+    }
+
+    func testLatestSnapshot_single_returnsItsTimestamp() throws {
+        let base = try makeTempDir()
+        try seedSnapshotFolder(in: base, timestamp: 1_800_000_000)
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: base)
+        XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    func testLatestSnapshot_multiple_returnsMostRecent() throws {
+        let base = try makeTempDir()
+        try seedSnapshotFolder(in: base, timestamp: 1_800_000_000)
+        try seedSnapshotFolder(in: base, timestamp: 1_800_009_999)   // newest
+        try seedSnapshotFolder(in: base, timestamp: 1_800_005_000)
+        // A non-snapshot folder must be ignored.
+        try FileManager.default.createDirectory(
+            at: base.appendingPathComponent("something-else"), withIntermediateDirectories: true)
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: base)
+        XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_800_009_999))
+    }
+
+    func testLatestSnapshot_writtenByRestore_isReadable() throws {
+        // A real restore writes a snapshot whose timestamp the reader then finds.
+        let snapBase = try makeTempDir()
+        let b = try makeStore(); try seedAll(into: b)
+        let container = try buildContainer(from: b)
+        let a = try makeStore()
+        a.insert(WorkoutSession(dayKey: "2020", status: "finished")); try a.save()
+
+        let svc = BackupService(context: a, preRestoreDirectoryOverride: snapBase)
+        XCTAssertNil(svc.latestPreRestoreSnapshotDate(), "none before restore")
+        try svc.restoreReplace(from: container)
+        XCTAssertNotNil(svc.latestPreRestoreSnapshotDate(), "restore wrote a snapshot the reader finds")
+    }
 }

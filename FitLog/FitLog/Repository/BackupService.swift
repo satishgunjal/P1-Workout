@@ -417,6 +417,24 @@ struct BackupService {
         return base.appendingPathComponent("PreRestoreSnapshots", isDirectory: true)
     }
 
+    /// Timestamp of the MOST RECENT pre-restore snapshot, or nil if none exists yet. READ-ONLY —
+    /// enumerates `PreRestoreSnapshots/` and parses the `pre-restore-<unixTimestamp>` folder names;
+    /// no mutation. Surfaced in Settings so the seatbelt is confirmable on device (the app container
+    /// isn't user-browsable). Does NOT create the directory.
+    func latestPreRestoreSnapshotDate() -> Date? {
+        let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: base, includingPropertiesForKeys: nil) else { return nil }
+        let prefix = "pre-restore-"
+        let stamps = entries.compactMap { url -> TimeInterval? in
+            let name = url.lastPathComponent
+            guard name.hasPrefix(prefix) else { return nil }
+            return TimeInterval(name.dropFirst(prefix.count))
+        }
+        guard let latest = stamps.max() else { return nil }
+        return Date(timeIntervalSince1970: latest)
+    }
+
     /// RESTORE-REPLACE from a 4.0 container: clear ALL data and rebuild from the backup ("new phone
     /// = my app back"). Distinct from add/merge `importBackup`. ORDERING (validate-before-clear):
     ///   1. Refuse anything that isn't a 4.0 container — a 3.0/`.json` source routes the user to Import.

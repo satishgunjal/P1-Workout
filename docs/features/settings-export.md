@@ -76,6 +76,14 @@ format version is DISTINCT from the store schema version, currently v8.)
   is the real safety net; the confirm is the intent gate.
 - **Failures** (bad container, parse error, seatbelt-export failure) surface via the SettingsView
   `.alert` mechanism (same shape as import errors) — never swallowed.
+- **Last pre-restore backup line (Build B2.1, read-only).** The Settings Data card shows
+  **"Last pre-restore backup: <date/time>"** (medium date + short time; "None yet" when there are
+  no snapshots), derived by `BackupService.latestPreRestoreSnapshotDate()` — a read-only enumeration
+  of `PreRestoreSnapshots/` that parses the newest `pre-restore-<timestamp>` folder name. WHY: the
+  snapshot lives in the app's private container, which isn't user-browsable (and Xcode container
+  download is not available), so this line is the on-device confirmation that the
+  seatbelt ran. DISPLAY ONLY — there is NO restore-from-snapshot / undo action here (that undo path
+  is a separate logged follow-up, not built).
 
 - Not built here (later gate): **Google Drive** sync (B3). No networking in this build (Restore reads a
   LOCAL 4.0 container).
