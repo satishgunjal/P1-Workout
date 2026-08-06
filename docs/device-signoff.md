@@ -4,21 +4,65 @@ Per-phase list of every item that the `/gate` verification **structurally CANNOT
 permission sheets, haptics, notification delivery, tap routing, real HealthKit values, and
 visual navigation results. The gate proves build + unit + UI-smoke; it cannot feel a haptic,
 tap a notification, drive a system permission sheet, or read a real Apple Watch. Each item
-below must be **physically ticked on a real device** before its phase can close.
+below must be signed off before its phase can close.
+
+## Two-tier sign-off model (LOCKED)
+
+Sign-off is split into two tiers by what actually verifies the item. This is because we
+validated (capability spike, 2026-08-06) that Claude Code's inbuilt iOS Simulator works in
+this setup and **faithfully reproduces** visual/layout, modal layering,
+window-levels, and tap/present navigation — it agreed with the physical device on a
+known-answer case (the CRUD toast's modal-layering class). It does NOT reproduce hardware
+behavior. See `docs/decisions.md` 2026-08-06 (two-tier sign-off adoption) for the full
+rationale and the boundary.
+
+- **Tier 1 — Simulator sign-off.** Claude Code clears these via the inbuilt simulator panel +
+  screenshots, **no physical device**: visual/layout, modal layering, window-levels,
+  tab/present/push navigation and flow, new-UI screenshots, light/dark appearance.
+- **Tier 2 — Device-only sign-off.** Requires the **physical device** — the simulator fakes or
+  cannot produce these: real biometric hardware behavior (passcode fallback, no-passcode-set
+  refusal, real biometric match/fail), data file-protection class (simulator returns nil for
+  the protection attribute), app-switcher privacy-cover OS snapshot, real HealthKit/Watch
+  values, haptics, and push/APNs delivery.
+
+**Classification rules (LOCKED):**
+
+1. **Split ambiguous items WITHIN the item — do not lump.** Worked examples:
+   - **Face ID:** the flow/UI (lock screen appears, auth prompt, success routes in, cancel
+     stays on lock) = **Tier 1** (simulator Features → Face ID → Matching Face); the security
+     edges (passcode fallback works, no-passcode-set refusal, real biometric match/fail) =
+     **Tier 2**.
+   - **Face ID privacy-cover** (and its parked PassthroughWindow migration): the cover's
+     **rendering** = **Tier 1**; whether it actually **prevents the app-switcher snapshot leak**
+     = **Tier 2**.
+   - **File-protection on `.m4a`:** the functional record→lock→unlock→play behavior can be
+     shown = **Tier 1**; the actual `.complete` protection-class **VALUE** = **Tier 2**
+     (simulator returns nil — established in Build 1).
+2. **Simulator captures default to DARK theme** — matches the app's dark-mode-first design and
+   the `-dark`/unsuffixed screenshot convention. Set the simulator Appearance to Dark and/or
+   launch with `-uitestDark`. Light captured only where a suite ships both modes.
 
 **Phase-close rule (LOCKED — see CLAUDE.md Conventions):** a phase is NOT marked DONE at
-phase-close until its section here is **fully ticked**.
+phase-close until its section here is **fully ticked**. The tier split does NOT weaken this —
+it only moves genuinely-visual items to a Claude-clearable tier. **Tier-2 hardware items still
+require a real device and still block phase close.**
 
 **Item format:**
 
 ```
-- [ ] <what to verify> — <why the gate can't prove it>
-  signed off: <date> / <device>        ← fill in ONLY when ticked
+- [ ] **[T1]**/**[T2]** <what to verify> — <why the gate can't prove it>
+  signed off: <date> / <device or "Simulator …">   ← fill in ONLY when ticked
 ```
 
 `- [ ]` = not yet verified · `- [x]` = verified (with the date/device on the sign-off line).
+`**[T1]**` = Tier 1 (simulator) · `**[T2]**` = Tier 2 (device-only). An item whose strands
+span both tiers carries the tier of its STRICTEST strand plus an inline split note.
 Source of each item is the matching `docs/decisions.md` DEVICE SIGN-OFF block or the
 `docs/roadmap.md` carried-forward section — items are pulled from the record, never invented.
+
+> **Tier labels are applied to Phase 3 onward** (adopted 2026-08-06). Phase 2 / 2b items above
+> predate the model and are left as-was (their sign-off state is unchanged); apply the tiers to
+> any future re-verification of them.
 
 ---
 
@@ -264,11 +308,11 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > path (move / replace / re-protect) and the `.complete` VALUE only where a platform reports
 > it. The real on-disk class is device-only — these items prove it.
 
-- [x] After recording a voice note, read the live `NSFileProtectionKey` on that `VoiceNotes/<id>.m4a` on device → it is `NSFileProtectionComplete` — the simulator returns nil, so only a device confirms the class was applied. **ACCEPTED on the strict device-only test + code review** — iOS does not reliably expose the class value back through `attributesOfItem` on-device either (by design), so acceptance rests on the functional lock-behavior test below + the single `setCompleteProtection` write path.
+- [x] **[T2]** After recording a voice note, read the live `NSFileProtectionKey` on that `VoiceNotes/<id>.m4a` on device → it is `NSFileProtectionComplete` — the simulator returns nil, so only a device confirms the class was applied. (Protection-class VALUE = Tier 2 per the file-protection rule.) **ACCEPTED on the strict device-only test + code review** — iOS does not reliably expose the class value back through `attributesOfItem` on-device either (by design), so acceptance rests on the functional lock-behavior test below + the single `setCompleteProtection` write path.
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] Functional: record a voice note → lock the device → unlock → playback still works; re-record over it; delete it → no regression (the `.complete` class does not break the foreground record/play/re-record/delete flow).
+- [x] **[T1]** Functional: record a voice note → lock the device → unlock → playback still works; re-record over it; delete it → no regression (the `.complete` class does not break the foreground record/play/re-record/delete flow). (Functional record→lock→unlock→play flow = Tier 1; the simulator can show the flow but does not enforce the protection class — that VALUE is the Tier-2 item above.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] A pre-existing `.m4a` (recorded on a build BEFORE this change, so container-default protection) is upgraded to `.complete` by the launch re-protect sweep — **ACCEPTED on the strict device-only test + code review** (the class value is not exposed on-device by design; the `reprotectAll` launch pass + functional no-regression cover it).
+- [x] **[T2]** A pre-existing `.m4a` (recorded on a build BEFORE this change, so container-default protection) is upgraded to `.complete` by the launch re-protect sweep — **ACCEPTED on the strict device-only test + code review** (the class value is not exposed on-device by design; the `reprotectAll` launch pass + functional no-regression cover it). (Protection-class VALUE = Tier 2.)
   signed off: operator / 2026-08-04 (build 0a5b633)
 
 ### Face ID app-lock (Build 2b) — all device-only (biometric auth + app-switcher snapshots)
@@ -276,23 +320,23 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > The gate/simulator cannot present a real Face ID prompt or inspect the app-switcher snapshot.
 > `AppLockTests` cover the grace/toggle/state-machine logic; these prove the on-device behavior.
 
-- [x] Enable the App Lock toggle → it requires a successful Face ID FIRST before turning on.
+- [x] **[T1]** Enable the App Lock toggle → it requires a successful Face ID FIRST before turning on. (Auth-prompt flow → success routes = Tier 1; simulator Features → Face ID → Matching Face.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] On a device/profile with NO passcode set → enabling refuses and shows the "Passcode Required" warning; toggle stays off. (If testable.)
+- [x] **[T2]** On a device/profile with NO passcode set → enabling refuses and shows the "Passcode Required" warning; toggle stays off. (If testable.) (No-passcode-set refusal = security edge = Tier 2.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] Cold launch with lock ON → the Lock screen shows and auto-prompts Face ID; success enters the app.
+- [x] **[T1]** Cold launch with lock ON → the Lock screen shows and auto-prompts Face ID; success enters the app. (Lock-screen appears + auth prompt + success routes in = Tier 1.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] Background > 60s → return re-locks (Lock screen). Background < 60s → return does NOT lock.
+- [x] **[T1]** Background > 60s → return re-locks (Lock screen). Background < 60s → return does NOT lock. (Grace + lock-screen-on-return is app logic/flow = Tier 1; `AppLockTests` also cover the grace state machine.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] Failed / cancelled Face ID → stays on the Lock screen, does not fall through into the app; Unlock re-prompts.
+- [x] **[T1]** Failed / cancelled Face ID → stays on the Lock screen, does not fall through into the app; Unlock re-prompts. (Cancel / simulated-non-match stays on lock = Tier 1; a REAL biometric match/fail on hardware = Tier 2.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] Passcode fallback works when Face ID fails/unavailable (enter device passcode → unlocks).
+- [x] **[T2]** Passcode fallback works when Face ID fails/unavailable (enter device passcode → unlocks). (Passcode fallback = security edge = Tier 2.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] App-switcher preview shows the privacy cover (opaque), NOT app content — check BOTH during the 60s grace AND while locked. (Known limitation: a snapshot during grace with an active-workout cover / Settings sheet OPEN may still show that modal — deferred, see docs/security.md.)
+- [x] **[T2]** App-switcher preview shows the privacy cover (opaque), NOT app content — check BOTH during the 60s grace AND while locked. (Known limitation: a snapshot during grace with an active-workout cover / Settings sheet OPEN may still show that modal — deferred, see docs/security.md.) (Cover RENDERING = Tier 1, but whether the OS app-switcher snapshot actually shows the cover instead of app content = Tier 2 — this item is the snapshot behavior.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] Notification-through-lock (carries Build 2a's deferred check): with lock ON and the app locked, tap a rest-done notification → after unlock it routes into the active workout (route held, not dropped).
+- [x] **[T2]** Notification-through-lock (carries Build 2a's deferred check): with lock ON and the app locked, tap a rest-done notification → after unlock it routes into the active workout (route held, not dropped). (Notification delivery + tap routing = Tier 2.)
   signed off: operator / 2026-08-04 (build 0a5b633)
-- [x] Disabling the App Lock toggle → requires a successful auth (Face ID/passcode) before it turns off.
+- [x] **[T1]** Disabling the App Lock toggle → requires a successful auth (Face ID/passcode) before it turns off. (Auth-prompt flow = Tier 1; the real passcode-fallback strand is the Tier-2 item above.)
   signed off: operator / 2026-08-04 (build 0a5b633)
 
 ### Backup restore-replace (Build B2) — first time real data is REPLACED (seatbelt + audio restore + `.complete`)
@@ -300,17 +344,17 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > The gate proves the restore logic on the simulator; only a device can prove the real
 > replace-your-data flow, audio playback of restored recordings, and `.complete` on restored files.
 
-- [ ] Restore-replace on device from a real 4.0 container (audio ON): current data is replaced; restored history / routines / settings all present; restored voice notes PLAY BACK (proves the audio files restored correctly).
+- [ ] **[T1]** Restore-replace on device from a real 4.0 container (audio ON): current data is replaced; restored history / routines / settings all present; restored voice notes PLAY BACK (proves the audio files restored correctly). (Functional restore + data-replace + audio playback all show on the simulator = Tier 1; the `.complete` on restored files is the Tier-2 item below.)
   signed off: _______ / _______
-- [ ] Restored `.m4a` carry `.complete` protection — functional: playback works while unlocked (or the accepted-on-strict-test approach from Build 1, since iOS doesn't expose the class value on-device).
+- [ ] **[T2]** Restored `.m4a` carry `.complete` protection — functional: playback works while unlocked (or the accepted-on-strict-test approach from Build 1, since iOS doesn't expose the class value on-device). (Protection-class VALUE = Tier 2; the functional playback strand is Tier 1, covered above.)
   signed off: _______ / _______
-- [ ] Seatbelt: a pre-restore snapshot was written BEFORE the replace — find it on device at `Application Support/PreRestoreSnapshots/pre-restore-<timestamp>/`.
+- [ ] **[T1]** Seatbelt: a pre-restore snapshot was written BEFORE the replace — find it at `Application Support/PreRestoreSnapshots/pre-restore-<timestamp>/`. (Deterministic filesystem artifact, inspectable in the simulator container = Tier 1.)
   signed off: _______ / _______
-- [ ] Audio-OFF container restore: text/transcript restored, no audio, no crash.
+- [ ] **[T1]** Audio-OFF container restore: text/transcript restored, no audio, no crash. (Functional restore = Tier 1.)
   signed off: _______ / _______
-- [ ] Cancel the confirm dialog → nothing changes (no clear, no snapshot needed).
+- [ ] **[T1]** Cancel the confirm dialog → nothing changes (no clear, no snapshot needed). (Flow/UI = Tier 1.)
   signed off: _______ / _______
-- [ ] Import (add/merge) still works unchanged alongside the new Restore.
+- [ ] **[T1]** Import (add/merge) still works unchanged alongside the new Restore. (Functional = Tier 1.)
   signed off: _______ / _______
 
 ### Voice-note transcription fix (`shouldReportPartialResults = false`) — device-only (genuine on-device recognition)
@@ -318,13 +362,13 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > The simulator can't run genuine on-device speech recognition against a long file — only a device
 > proves the truncation fix. Read the `[FitLog] 🎤` success-path diagnostic from the run log.
 
-- [ ] Record a LONG voice note (several sentences, well past the length that previously truncated) → the FULL text transcribes, not just the last few words.
+- [ ] **[T2]** Record a LONG voice note (several sentences, well past the length that previously truncated) → the FULL text transcribes, not just the last few words. (Genuine on-device Speech recognition = Tier 2.)
   signed off: _______ / _______
-- [ ] Read the `[FitLog] 🎤 Transcription final` log line: report callbacks, isFinal, textLength. ONE isFinal + full length → fix COMPLETE. Multiple isFinal → flag it (multi-utterance accumulation follow-up needed).
+- [ ] **[T2]** Read the `[FitLog] 🎤 Transcription final` log line: report callbacks, isFinal, textLength. ONE isFinal + full length → fix COMPLETE. Multiple isFinal → flag it (multi-utterance accumulation follow-up needed). (Real recognition callbacks = Tier 2.)
   signed off: _______ / _______
-- [ ] A short note still transcribes correctly (no regression).
+- [ ] **[T2]** A short note still transcribes correctly (no regression). (Real recognition = Tier 2.)
   signed off: _______ / _______
-- [ ] Audio still records and plays back (unchanged path — sanity check).
+- [ ] **[T2]** Audio still records and plays back (unchanged path — sanity check). (Real mic capture = Tier 2; playback alone is Tier 1, but this pairs with the record path.)
   signed off: _______ / _______
 
 ### CRUD-failure toast — UIWindow host (Build 3) — over-modal layering is device-only
@@ -336,13 +380,13 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > 2026-08-06; the whole `#if DEBUG` scaffold has since been REMOVED (cleanup build). The toast host, the
 > `ErrorReporter`, and every production catch-and-report call site remain in place.
 
-- [x] Start an active workout (fullScreenCover) → tap the 🐞 in the active-workout toolbar → the toast appears OVER the active-workout screen, not hidden behind it. (THE FIX'S PROOF.)
+- [x] **[T1]** Start an active workout (fullScreenCover) → tap the 🐞 in the active-workout toolbar → the toast appears OVER the active-workout screen, not hidden behind it. (THE FIX'S PROOF.) (Window-level layering over a fullScreenCover = Tier 1 — the exact class the 2026-08-06 spike validated the simulator reproduces faithfully.)
   signed off: satishgunjal / 2026-08-06
-- [x] Open Settings (a .sheet) → tap the 🐞 in the Settings toolbar → the toast appears OVER the sheet.
+- [x] **[T1]** Open Settings (a .sheet) → tap the 🐞 in the Settings toolbar → the toast appears OVER the sheet. (Window-over-sheet layering = Tier 1.)
   signed off: satishgunjal / 2026-08-06
-- [x] Toast still: generic message, ~3s auto-dismiss, does NOT block touches under it (tap-through works), no layout shift.
+- [x] **[T1]** Toast still: generic message, ~3s auto-dismiss, does NOT block touches under it (tap-through works), no layout shift. (Window touch-passthrough + timing + layout = Tier 1.)
   signed off: satishgunjal / 2026-08-06
-- [x] Face ID: with lock ON, lock the app / background it → NO toast draws over the lock screen or the app-switcher privacy cover.
+- [x] **[T1]** Face ID: with lock ON, lock the app / background it → NO toast draws over the lock screen or the app-switcher privacy cover. (Toast self-gating off the lock/cover = window-level app logic = Tier 1; the app-switcher OS snapshot itself is the Tier-2 privacy-cover item in the Face ID section.)
   signed off: satishgunjal / 2026-08-06
-- [x] Bare-tab toast (Today 🐞) still works as before (no regression).
+- [x] **[T1]** Bare-tab toast (Today 🐞) still works as before (no regression). (Overlay render on a bare tab = Tier 1.)
   signed off: satishgunjal / 2026-08-06

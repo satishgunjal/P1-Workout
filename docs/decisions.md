@@ -6,6 +6,63 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-06 — Two-tier device sign-off: adopted the inbuilt iOS Simulator for Tier-1 sign-off
+**Status:** Adopted
+
+**Decision:** Split "device sign-off" into two tiers and adopted Claude Code's inbuilt iOS Simulator as
+the clearing mechanism for the visual tier. `docs/device-signoff.md` is reshaped accordingly; this is a
+docs/process change — no app code, schema, test, or gate change.
+
+- **Tier 1 — Simulator sign-off** (Claude Code clears via the inbuilt simulator panel + screenshots, no
+  physical device): visual/layout, modal layering, window-levels, tab/present/push navigation and flow,
+  new-UI screenshots, light/dark appearance.
+- **Tier 2 — Device-only sign-off** (physical device required): real biometric hardware behavior (passcode
+  fallback, no-passcode-set refusal, real biometric match/fail), data file-protection class (simulator
+  returns nil for the protection attribute), app-switcher privacy-cover OS snapshot, real HealthKit/Watch
+  values, haptics, push/APNs delivery.
+
+**Why now:** a capability spike this session confirmed the inbuilt simulator is PRESENT and callable in
+this Claude Code setup, and FAITHFUL — it agreed with the physical device on a
+known-answer case: the active-workout `fullScreenCover` fully occludes the tab bar and a `.sheet` presents
+over dimmed content, the exact UIKit presentation/window-level classes the CRUD toast's UIWindow host was
+built to beat. Modal presentation and window-levels are Core Animation / UIKit behaviors that render
+identically on simulator and device, so genuinely-visual sign-off items no longer need a physical-device
+round-trip.
+
+**Split-within-item rule (LOCKED):** ambiguous items are split WITHIN the item, not lumped. Worked examples
+recorded in the doc: **Face ID** — flow/UI (lock screen appears, auth prompt, success routes in, cancel
+stays on lock) = Tier 1 (simulator Features → Face ID → Matching Face); security edges (passcode fallback,
+no-passcode-set refusal, real biometric match/fail) = Tier 2. **Face ID privacy-cover** (incl. the parked
+PassthroughWindow migration) — the cover's rendering = Tier 1; whether it actually prevents the app-switcher
+snapshot leak = Tier 2. **File-protection on `.m4a`** — functional record→lock→unlock→play flow = Tier 1;
+the actual `.complete` protection-class VALUE = Tier 2 (simulator returns nil, established Build 1).
+
+**Dark-theme default:** simulator captures default to DARK (matches the app's dark-mode-first design + the
+`-dark`/unsuffixed screenshot convention) — set Appearance to Dark and/or launch with `-uitestDark`. Light
+captured only where a suite ships both modes.
+
+**Boundary on record (so the tier can't be hollowed out later):** the simulator CANNOT verify — real
+biometric hardware (Face ID is menu-simulated, no real match/anti-spoof), data file-protection class value
+(nil on sim), app-switcher OS snapshot / privacy-cover leak prevention, real HealthKit/Watch values, haptics
+(no taptic engine), push/APNs delivery. Anything in that list stays Tier 2.
+
+**Unchanged:** the LOCKED "phase not DONE until its `docs/device-signoff.md` section is fully ticked" rule
+stands. The split only moves visual items to a Claude-clearable tier — **Tier-2 hardware items still require
+a real device and still block phase close.** Existing Phase 3 entries were retroactively tier-labeled;
+nothing already device-signed was un-ticked. Tier labels apply Phase 3 onward; Phase 2/2b items predate the
+model and are left as-was. CLAUDE.md's sign-off STANDING RULE now carries a one-line pointer to this model
+(not a duplication).
+
+**Alternatives rejected:** keeping every sign-off item device-only (rejected — forces physical-device
+round-trips for purely-visual checks the simulator provably reproduces, the exact friction blocking the
+screenshots batch); trusting the simulator for hardware items too (rejected — it fakes file-protection
+class, biometrics, HealthKit, haptics, push; the Tier-2 boundary is explicit precisely so it can't be
+eroded); a single "simulator OR device" tier with no split (rejected — ambiguous items like Face ID and
+file-protection have both a showable-flow strand and a hardware strand; lumping them would either over-claim
+simulator coverage or waste device passes on visual strands).
+
+---
+
 ## 2026-08-06 — CRUD-failure UX gate: CLOSED (device-signed, debug scaffold removed)
 **Status:** Adopted
 
