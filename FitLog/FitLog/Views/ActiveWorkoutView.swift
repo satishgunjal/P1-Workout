@@ -108,7 +108,11 @@ struct ActiveWorkoutView: View {
                                 onStartRecord: { startVoiceRecording(for: group.variationKey) },
                                 onStopRecord: { stopVoiceRecording() },
                                 onTapSet: beginEditing,
-                                onDeleteSet: { s in setToDelete = s; showDeleteConfirm = true }
+                                // Issue 3: the per-row trash control deletes IMMEDIATELY (no confirm —
+                                // a logged set is quick to re-add). Routes to the same `deleteSet`
+                                // (rest-teardown + CRUD toast) as the edit-mode Delete, just without the
+                                // confirmationDialog. The edit-mode Delete button KEEPS its confirm.
+                                onDeleteSet: { s in deleteSet(s) }
                             )
                             .id(group.variationKey)
                         }
@@ -1313,13 +1317,14 @@ private struct LoggerVariationCard: View {
                         isExpanded: expandedRIRSetID == set.id,
                         onToggleRIR: {
                             expandedRIRSetID = expandedRIRSetID == set.id ? nil : set.id
-                        }
+                        },
+                        // Issue 3: visible trailing trash control (matches History's variation-delete
+                        // affordance), immediate delete. Additive — tap-to-edit still works. (A prior
+                        // `.swipeActions` here was inert: these rows are a VStack ForEach, not a List.)
+                        onDelete: { onDeleteSet(set) }
                     )
                     .contentShape(Rectangle())
                     .onTapGesture { onTapSet(set) }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("Delete", role: .destructive) { onDeleteSet(set) }
-                    }
                 }
                 Text("Tap a set to edit it")
                     .font(.caption2).foregroundStyle(.tertiary)
@@ -1460,6 +1465,7 @@ private struct LoggedSetRow: View {
     var isEditing: Bool = false
     let isExpanded: Bool
     let onToggleRIR: () -> Void
+    let onDelete: () -> Void
 
     @Environment(\.modelContext) private var modelContext
 
@@ -1485,6 +1491,17 @@ private struct LoggedSetRow: View {
 
                 Button { onToggleRIR() } label: { rirTagView }
                     .buttonStyle(.plain)
+
+                // Visible per-set delete (Issue 3) — same trash affordance History uses for a
+                // variation, here scoped to ONE set + immediate. Sits after the RIR pill on the
+                // trailing edge; its own tap doesn't trigger the row's tap-to-edit.
+                Button(action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete set \(position)")
             }
 
             if isExpanded {

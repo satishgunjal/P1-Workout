@@ -1697,6 +1697,40 @@ final class WorkoutDeleteTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "Session must still exist")
     }
 
+    /// Issue 3 (logger per-set delete): deleting a SINGLE logged set — the same
+    /// `context.delete(set)` + save the logger's `deleteSet` performs (there is no repository
+    /// set-delete method; a set is a flat row with no dependent cleanup, and History deletes whole
+    /// VARIATIONS not individual sets) — leaves sibling sets intact and the live-derived metrics
+    /// (volume, best e1RM) recompute over the remainder.
+    func testDeleteSingleSet_recomputesDerivedValuesLeavesSiblings() throws {
+        let session = WorkoutSession(dayKey: "2026-03-01", status: "finished")
+        context.insert(session)
+        let sid = session.id
+        let vk = "bench_press|angle=flat|equipment=barbell"
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: "bench_press",
+                                  variationKey: vk, externalLoadKg: 100, reps: 5, orderIndex: 1))
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: "bench_press",
+                                  variationKey: vk, externalLoadKg: 60, reps: 5, orderIndex: 2))
+        try context.save()
+
+        // Baseline over BOTH sets: volume = 100×5 + 60×5 = 800; best e1RM = 100×(1+5/30) = 116.667.
+        XCTAssertEqual(try repo.sessionVolume(sessionID: sid).volumeKg, 800, accuracy: 0.001)
+        XCTAssertEqual(try repo.bestE1RM(variationKey: vk)!, 116.6667, accuracy: 0.001)
+
+        // Delete the heavier set exactly as the logger does: fetch it, context.delete, save.
+        let heavy = try context.fetch(FetchDescriptor<WorkoutSet>())
+            .first { $0.externalLoadKg == 100 }
+        context.delete(try XCTUnwrap(heavy))
+        try context.save()
+
+        // Sibling survives; derived values recompute over the remaining 60×5 set.
+        let remaining = try context.fetch(FetchDescriptor<WorkoutSet>())
+        XCTAssertEqual(remaining.count, 1)
+        XCTAssertEqual(remaining.first?.externalLoadKg, 60)
+        XCTAssertEqual(try repo.sessionVolume(sessionID: sid).volumeKg, 300, accuracy: 0.001)
+        XCTAssertEqual(try repo.bestE1RM(variationKey: vk)!, 70.0, accuracy: 0.001)
+    }
+
     func testGhostCleanup_removesDiscardedLeavesFinished() throws {
         let discarded = WorkoutSession(dayKey: "2026-02-01", status: "discarded")
         context.insert(discarded)

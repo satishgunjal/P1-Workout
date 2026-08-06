@@ -6,6 +6,44 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-06 — Logger per-set delete (Issue 3): visible trash control, immediate (D1 revised from swipe)
+**Status:** Adopted
+
+**Decision:** Added a visible per-set delete to the logger: each `LoggedSetRow` now shows a trailing
+**trash** button that deletes that ONE set IMMEDIATELY (no confirm). It is additive — tap-to-edit is
+unchanged. Applies to any logged set of the shown exercise (all variations, warmup + working). Failures
+surface via the app-wide `ErrorReporter` toast ("Couldn't delete — please try again"); the list + derived
+volume/e1RM/PR recompute automatically (live off the `allSessionSets` @Query).
+
+**D1 REVISED (swipe → visible trash button).** Issue 3's locked design D1 said "swipe-to-delete." That was
+UNBUILDABLE as specced here: a `.swipeActions` modifier was already present on the rows but INERT — the
+logged-set rows live in a `VStack`/`ForEach` card (`LoggerVariationCard`), and `.swipeActions` only works
+inside a `List`/`Form`. Confirmed structurally AND empirically (three on-simulator drags revealed nothing).
+Rather than convert the card to a `List` (rejected — high regression risk on the LOCKED logger layout:
+nested-List sizing/scroll, the footer + note field) or hand-roll a `DragGesture` (rejected — must not fight
+tap-to-edit or vertical scroll), we adopted a **visible trailing trash control matching History's existing
+variation-delete affordance** (`Image(systemName: "trash")`, `.subheadline`/`.tertiary`/`.plain`). Same
+end outcome (fast in-logger set delete); the inert `.swipeActions` was removed.
+
+**D4 corrected (no History set-delete method to reuse).** The design said "reuse History's set-delete
+repository method." There is none — History deletes whole VARIATIONS (`repo.deleteVariation`, with a
+confirm), never individual sets. A single-set delete needs no multi-table cleanup (sets are flat rows;
+`ExerciseNote` attaches to the (session, exercise, variation) triple; siblings + the note remain), so the
+logger's existing view-level `deleteSet` (`context.delete(set)` + save + rest-teardown + CRUD toast) is
+correct and complete. Per the scope fence, NO repository method was added; only History's VISUAL affordance
+is matched, plus its identical failure-toast copy. The edit-mode Delete button keeps its confirm
+(logger.md LOCKED) — Issue 3 is scoped to the row-level quick delete.
+
+**Tests:** +1 unit test (`testDeleteSingleSet_recomputesDerivedValuesLeavesSiblings`) — deleting one set via
+the same `context.delete(set)` the logger uses leaves siblings and recomputes volume + best e1RM.
+
+**Alternatives rejected:** swipe-to-delete (the inert `.swipeActions` — not functional in a non-List card);
+converting the card's row list to a `List` (layout/regression risk on the LOCKED logger); a custom
+`DragGesture` swipe (conflicts with tap-to-edit + scroll); a confirm on the trash tap (locked D2 — friction);
+adding a `WorkoutRepository.deleteSet` (scope fence; a flat single-row delete needs none).
+
+---
+
 ## 2026-08-06 — Parked Settings/voice-note screenshots batch captured (first Tier-1 simulator sign-off)
 **Status:** Adopted
 
