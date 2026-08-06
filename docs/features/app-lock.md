@@ -147,3 +147,10 @@ survives to leak. The trade-off replacement introduces — `TodayView` unmountin
   no-passcode warning), `NSFaceIDUsageDescription`, and `-uitestNoLock`. Composes with Build 2a's
   compare-and-consume so a notification tapped while locked routes after unlock. 17 `AppLockTests`.
   Biometric auth + app-switcher snapshots are device-signoff items.
+
+## Screenshots (simulator, dark)
+
+The **Security** card (App Lock toggle) is captured in the refreshed Settings overview shots
+(`screenshots/settings/settings-01-overview-dark.png` / `settings-02-overview-light.png`) and shares
+the frame of `settings-03-data-card-dark.png` — Tier-1 simulator captures (2026-08-06). The card's
+RENDER is Tier 1; the real biometric auth + app-switcher snapshot behaviour stay Tier-2 device-signoff.

@@ -6,6 +6,23 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-06 — Parked Settings/voice-note screenshots batch captured (first Tier-1 simulator sign-off)
+**Status:** Adopted
+
+**Decision:** Captured the parked Phase 3 screenshots batch via the inbuilt iOS Simulator — the FIRST
+use of the Tier-1 simulator sign-off adopted earlier today. Refreshed the Settings overview shots
+(`settings-01-overview-dark`, `settings-02-overview-light`) to include the Security card, and added
+`settings-03-data-card-dark` (Restore row + audio toggle + pre-restore-timestamp line) and
+`voice-notes-01-playback-control-dark` (session-detail play control). Dark default per the standing
+rule; light only for the overview, which already ships both modes. Screenshot/test/seed infra only
+(`#if DEBUG`/UITest): two composable seeds (`-uitestSeedPreRestore` snapshot folder,
+`-uitestSeedVoiceNote` note-with-audio + dummy `.m4a`), a new `VoiceNotesScreenshotTests`, a Settings
+data-card test, and the regen suite-map wiring — no app/production code, schema, or behaviour change.
+Each shot verified live in the inbuilt simulator panel (Tier 1, no device). A dedicated Security-card
+shot was dropped as a byte-dup of the refreshed overview.
+
+---
+
 ## 2026-08-06 — Two-tier device sign-off: adopted the inbuilt iOS Simulator for Tier-1 sign-off
 **Status:** Adopted
 

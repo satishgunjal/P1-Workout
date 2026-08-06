@@ -16,6 +16,17 @@ enum UITestSeed {
         if ProcessInfo.processInfo.arguments.contains("-uitestDark") {
             UserDefaults.standard.set("dark", forKey: UserDefaultsKeys.appearance)
         }
+        // COMPOSING (not early-returning, like -uitestDark): drop a real `pre-restore-<ts>` folder
+        // into the app's PreRestoreSnapshots/ so Settings' read-only "Last pre-restore backup" line
+        // shows a timestamp (the seatbelt-confirm row, B2.1) instead of "None yet". Pairs with a
+        // data seed (e.g. -uitestSeedHistory) for the Settings capture.
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedPreRestore") {
+            seedPreRestoreSnapshotFolder()
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedVoiceNote") {
+            seedVoiceNote(into: container)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitestClean") {
             let context = ModelContext(container)
             for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
@@ -548,6 +559,66 @@ enum UITestSeed {
         entry(push, 1, "overhead_press", ["position": "Standing", "equipment": "Barbell"])
 
         try? context.save()
+    }
+
+    // MARK: - Pre-restore snapshot folder (`-uitestSeedPreRestore`) — B2.1 Settings line
+
+    /// Creates a real (empty) `PreRestoreSnapshots/pre-restore-<unixTimestamp>/` folder in the app's
+    /// Application Support dir. `BackupService.latestPreRestoreSnapshotDate()` only PARSES the folder
+    /// name — it needs no contents — so this is enough for Settings' "Last pre-restore backup" line to
+    /// render a timestamp. Timestamp is fixed at ~2 days ago so the displayed date is stable-ish.
+    private static func seedPreRestoreSnapshotFolder() {
+        let base = BackupService.preRestoreSnapshotsDirectory()
+        let stamp = Int(Date().addingTimeInterval(-2 * 86_400).timeIntervalSince1970)
+        let folder = base.appendingPathComponent("pre-restore-\(stamp)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    // MARK: - Voice-note seed (`-uitestSeedVoiceNote`) — session-detail playback control
+
+    /// One finished bench session whose per-variation `ExerciseNote` carries a voice recording
+    /// (`audioPath` + `durationSec`), plus a dummy `.m4a` on disk so `NotePlaybackControl` resolves to
+    /// `.playable` (a play button + duration), not `.unavailable`. Drives the session-detail playback
+    /// screenshot. The dummy file is NOT valid audio — the screenshot never taps Play.
+    static func seedVoiceNote(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+        for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+        for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+
+        let lb = { (x: Double) in x / 2.20462 }
+        let twoDaysAgo = Calendar.current.date(byAdding: .day, value: -2, to: Date()) ?? Date()
+        let session = WorkoutSession(
+            startedAt: twoDaysAgo.addingTimeInterval(-3600), finishedAt: twoDaysAgo,
+            dayKey: DateFormatter.localDayKey(from: twoDaysAgo), status: "finished",
+            lastInteractionAt: twoDaysAgo, bodyweightKg: 80
+        )
+        context.insert(session)
+
+        let flatBarbell = "bench_press|angle=flat|equipment=barbell"
+        let attrs = ["angle": "Flat", "equipment": "Barbell"]
+        for (i, entry) in [(lb(135), 8), (lb(145), 6)].enumerated() {
+            context.insert(WorkoutSet(
+                sessionID: session.id, exerciseID: "bench_press", variationKey: flatBarbell,
+                attributes: attrs, externalLoadKg: entry.0, reps: entry.1,
+                orderIndex: i + 1, setKind: "working", loggedAt: twoDaysAgo))
+        }
+
+        // Note with a voice recording: pre-generate the id so audioPath = "<id>.m4a" (the write shape).
+        let noteID = UUID()
+        let filename = VoiceNoteStore.filename(for: noteID)
+        context.insert(ExerciseNote(
+            id: noteID, sessionID: session.id, exerciseID: "bench_press", variationKey: flatBarbell,
+            text: "Voice memo — form felt smooth, keep the tempo.", createdAt: twoDaysAgo,
+            audioPath: filename, durationSec: 12))
+
+        try? context.save()
+
+        // Dummy on-disk audio so NotePlaybackControl sees the file → `.playable`.
+        let url = VoiceNoteStore.url(forFilename: filename)
+        FileManager.default.createFile(atPath: url.path, contents: Data([0, 0, 0, 0]))
+
+        UserDefaults.standard.set(80.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
     }
 }
 #endif

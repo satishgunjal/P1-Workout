@@ -13,10 +13,14 @@
 # creates new ones), so the committed set is the source of truth for what to keep.
 #
 # --- The per-suite map (NOT one uniform transform — this is the core structure) ---
-#   * Analytics / History / Progress / Settings: IDENTITY — a committed file
-#     <name>.png is produced by the shot named "<name>". (Settings needs the two
+#   * Analytics / History / Progress / Settings / VoiceNotes: IDENTITY — a committed
+#     file <name>.png is produced by the shot named "<name>". (Settings needs the two
 #     shots `settings-01-overview-dark` / `settings-02-overview-light`, added to
-#     SettingsScreenshotTests for exactly this.)
+#     SettingsScreenshotTests for exactly this; it also emits `settings-03-data-card-dark`
+#     for the Phase 3 Data card (Restore row + audio toggle + pre-restore line; Security card
+#     shares the frame), seeded with `-uitestSeedPreRestore` so the pre-restore line shows a
+#     timestamp. VoiceNotes emits `voice-notes-01-playback-control-dark`, seeded with
+#     `-uitestSeedVoiceNote`.)
 #   * Logger: EXPLICIT map — testRecaptureLogger emits UN-numbered names; the
 #     committed NN order is a frozen human curation (see loggerShot below).
 #
@@ -86,6 +90,7 @@ echo "[1/4] running screenshot UI suites (boots a simulator; slow)…"
     -only-testing:FitLogUITests/SettingsScreenshotTests \
     -only-testing:FitLogUITests/HomeScreenshotTests \
     -only-testing:FitLogUITests/RoutinesScreenshotTests \
+    -only-testing:FitLogUITests/VoiceNotesScreenshotTests \
     test -resultBundlePath "$XCRESULT" ) >"$WORK/xcodebuild.log" 2>&1 \
   || { echo "ABORT: xcodebuild test failed — see $WORK/xcodebuild.log" >&2; tail -30 "$WORK/xcodebuild.log" >&2; exit 1; }
 echo "[1/4] tests done."

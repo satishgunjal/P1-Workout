@@ -338,3 +338,11 @@ coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) 
   `VoiceNoteStore` (storage + delete funnel + orphan sweep), `VoiceNoteRecorder`
   (record + on-device transcription), logger capture UI, permissions, v6 migration test +
   committed v5 fixture, clear-script rewired to run both migration tests.
+
+## Screenshots (simulator, dark)
+
+- `screenshots/voice-notes/voice-notes-01-playback-control-dark.png` — the session-detail
+  **playback control** (play button + `0:12` duration) on a note with audio. Tier-1 simulator capture
+  (`VoiceNotesScreenshotTests`, seeded with `-uitestSeedVoiceNote`: a finished session whose
+  per-variation `ExerciseNote` carries `audioPath`/`durationSec` + a dummy on-disk `.m4a` so
+  `NotePlaybackControl` resolves to `.playable`). Verified on the inbuilt iOS Simulator (dark).

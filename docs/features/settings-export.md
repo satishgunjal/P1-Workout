@@ -140,3 +140,15 @@ format version is DISTINCT from the store schema version, currently v8.)
 
 - Not built here (later gate): **Google Drive** sync (B3). No networking in this build (Restore reads a
   LOCAL 4.0 container).
+
+## Screenshots (simulator, dark)
+
+Tier-1 simulator captures (see `docs/device-signoff.md` two-tier model; `SettingsScreenshotTests`
+via `scripts/regen-screenshots.sh`):
+
+- `screenshots/settings/settings-01-overview-dark.png` / `settings-02-overview-light.png` —
+  refreshed 2026-08-06 to include the **Security** card (App Lock), which the pre-2026-08-03 shots predated.
+- `screenshots/settings/settings-03-data-card-dark.png` — the Phase 3 **Data** card: Export · Import ·
+  **Restore from Backup** row (B2) · **Include voice recordings in backup** toggle · **Last pre-restore
+  backup** line (B2.1, shown with a timestamp via the `-uitestSeedPreRestore` snapshot-folder seed).
+  Captured/verified on the inbuilt iOS Simulator (dark).

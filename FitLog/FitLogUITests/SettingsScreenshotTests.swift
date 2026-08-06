@@ -118,7 +118,47 @@ final class SettingsScreenshotTests: XCTestCase {
         dismissWorkout()
     }
 
+    // MARK: - 4. Backup + Security cards (dark) — Phase 3 Settings additions
+
+    /// Captures the Phase 3 Data card the committed overview shots predate: the Restore-from-Backup
+    /// row (B2) + "Include voice recordings" audio toggle + "Last pre-restore backup" line (B2.1),
+    /// with the Security card (Face ID App Lock, 2b) sharing the frame at the top. Dark (app-forced
+    /// via `-uitestDark`); a seeded pre-restore folder makes the snapshot line show a timestamp
+    /// rather than "None yet". (The Security card also appears in the refreshed overview shots, so no
+    /// separate Security capture is needed — it would be a byte-dup of settings-01-overview-dark.)
+    @MainActor
+    func testBackupDataCardDark() throws {
+        app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+
+        openSettings()
+
+        // Scroll the pre-restore line (the Data card's last row) into frame; from Security down the
+        // sheet fits one screen, so this one shot shows Security + Restore row + audio toggle + line.
+        reveal(labelContaining: "Last pre-restore backup", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from Backup")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Include voice recordings")).firstMatch.exists)
+        shot("settings-03-data-card-dark")
+
+        closeSettings()
+    }
+
     // MARK: - Helpers
+
+    /// Robust reveal: swipe up until an element whose label CONTAINS `text` is hittable (label-contains
+    /// + isHittable, NOT a fixed swipe count). No-op if already visible.
+    @MainActor private func reveal(labelContaining text: String, in a: XCUIApplication) {
+        let target = a.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+        var tries = 0
+        while !target.isHittable && tries < 8 {
+            a.swipeUp()
+            tries += 1
+        }
+    }
 
     @MainActor private func openSettings() {
         openSettingsIn(app)
