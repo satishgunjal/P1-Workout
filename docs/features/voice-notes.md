@@ -110,15 +110,21 @@ runtime (its absolute path is not stable across installs).
    workout-start). Mic denied → no recording (mic-needed alert). Mic granted but speech
    denied/unsupported → recording still works, transcript skipped, `text` left as-is.
 8. **On-device transcription only** (`requiresOnDeviceRecognition = true`), with
-   **`shouldReportPartialResults = false` (LOCKED, 2026-08-05)**. Partials MUST stay off: the flag
-   defaults to `true`, and with partials ON the on-device `SFSpeechURLRecognitionRequest` streams
-   segmented results whose `isFinal` reflects only the LAST recognition segment — so a longer note
-   transcribed to just its last few words (duration-independent, no error). Disabling partials
-   delivers ONE cumulative final over the whole file. The request is built by the testable
-   `VoiceNoteRecorder.makeRecognitionRequest(url:)`. (The earlier "~1-minute on-device ceiling"
-   hypothesis was DISPROVEN — the real cause was this flag.) If on-device
-   recognition is unavailable/unsupported → keep the audio, skip the transcript. Audio is
-   never sent off device.
+   **`shouldReportPartialResults = false` (LOCKED, 2026-08-05; commit `640958f`)**. Partials stay off:
+   the flag defaults to `true`; off, the recognizer returns ONE cumulative final rather than rolling
+   partials. Kept off because it's marginally cleaner — **but it does NOT fix the truncation.** The
+   CONFIRMED root cause (three device-diagnostic rounds; see [[decisions]] 2026-08-05) is FILE
+   SEGMENTATION: the on-device
+   `SFSpeechURLRecognitionRequest` segments the SAVED audio file on internal silence/pause boundaries and
+   its single `isFinal` covers only the LAST segment (empty when the tail is silence) — so paused/longer
+   notes transcribe truncated or empty **regardless of this flag** (flipping it only changed WHICH
+   fragment survived). Duration-independent — it tracks how the recording splits, not its length. The
+   request is built by the testable `VoiceNoteRecorder.makeRecognitionRequest(url:)`. **Two hypotheses are
+   DISPROVEN and on record (do not re-propose):** the "~1-minute on-device duration ceiling," and
+   "`shouldReportPartialResults` as the sole cause" — see [[decisions]] 2026-08-05 (root cause CONFIRMED)
+   and "Transcription behavior & limitation" below. Transcription is BEST-EFFORT; the recorded AUDIO is
+   the reliable artifact. If on-device recognition is unavailable/unsupported → keep the audio, skip the
+   transcript. Audio is never sent off device.
 9. **Format = `.m4a` (AAC), mono, 44.1 kHz, medium quality.**
 10. **Playback = inline play/pause + duration only** (Build 2). NO scrubber, waveform, or
     speed control.
@@ -292,15 +298,31 @@ coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) 
 
 ## Changelog
 
-- 2026-08-05 — **Transcription truncation FIXED:** set `shouldReportPartialResults = false` on the
-  recognition request (was defaulting to `true`), so the on-device recognizer returns ONE cumulative
-  final over the whole file instead of only the last segment (the "only the last few words transcribe"
-  bug — duration-independent, no error). Root cause confirmed by investigation #2; the earlier
-  ~1-min-ceiling hypothesis was DISPROVEN. Extracted a testable `makeRecognitionRequest(url:)` (asserted
-  by `VoiceNoteRecorderTests`) and added a success-path `[FitLog] 🎤` diagnostic (callback count /
-  isFinal count / text LENGTH only — never content) so the device test confirms the fix is COMPLETE
-  (one isFinal + full length) vs. reveals a multiple-isFinal follow-up. The error-branch `[FitLog] ⚠️`
-  diagnostic is retained. No change to recording/save/playback/note-save. See [[decisions]] 2026-08-05.
+- 2026-08-06 — **Transcription root cause CONFIRMED; docs reconciled to best-effort + parked streaming
+  fix (docs only).** Three device-diagnostic rounds nailed the cause as FILE SEGMENTATION, not the
+  partials flag: the on-device `SFSpeechURLRecognitionRequest` segments the saved file on silence/pause
+  boundaries and its single `isFinal` covers only the LAST segment (`[FitLog] 🎤` showed `callbacks:1` →
+  full text, `callbacks:3` → truncated/empty, always exactly ONE `isFinal`). Accepted current behavior:
+  audio always records/plays reliably (the reliable artifact); auto-transcription is best-effort and may
+  be incomplete for longer/paused notes. `shouldReportPartialResults = false` (commit `640958f`) is KEPT
+  but reframed — marginally cleaner, does NOT solve segmentation. TWO disproven hypotheses on record
+  (do not re-propose): the "~1-minute duration ceiling" (DISPROVEN — truncation is duration-independent)
+  and "the partials flag as sole cause" (PARTIAL — flipping it only changed which fragment survived). The
+  conditional multiple-`isFinal` accumulation follow-up flagged in `640958f` is CLOSED as not-needed
+  (exactly one `isFinal` per run). Proper fix parked: streaming `SFSpeechAudioBufferRecognitionRequest`
+  (see below + `docs/roadmap.md`); on-device-only decision #8 stays LOCKED. No code/behavior change —
+  reconciled decision #8's prose and the superseded 2026-08-05 changelog entry below. See [[decisions]]
+  2026-08-05 (root cause CONFIRMED).
+- 2026-08-05 — **Transcription truncation — attempted fix (SUPERSEDED 2026-08-06, see above):** set
+  `shouldReportPartialResults = false` on the recognition request (was defaulting to `true`), so the
+  on-device recognizer returns ONE cumulative final rather than rolling partials. At the time this was
+  believed to fix the "only the last few words transcribe" truncation and the earlier ~1-min-ceiling
+  hypothesis was DISPROVEN — but the 2026-08-06 device rounds showed the flag does NOT solve it (real
+  cause = file segmentation; the flag only changed which fragment survived). Extracted a testable
+  `makeRecognitionRequest(url:)` (asserted by `VoiceNoteRecorderTests`) and added a success-path
+  `[FitLog] 🎤` diagnostic (callback count / isFinal count / text LENGTH only — never content); the
+  error-branch `[FitLog] ⚠️` diagnostic is retained. No change to recording/save/playback/note-save.
+  See [[decisions]] 2026-08-05.
 - 2026-08-05 — Read-only voice-note PLAYBACK added to `SessionDetailView` (both the Today last-workout
   card and History open it). Per-variation (v6) and session-level (v7) notes with `audioPath` show a
   play/pause + duration control (`Views/NotePlaybackControl.swift`) driving the shared `VoiceNotePlayer`
