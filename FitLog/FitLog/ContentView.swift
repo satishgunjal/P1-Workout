@@ -36,18 +36,15 @@ struct ContentView: View {
             if lock.showPrivacyCover {
                 PrivacyCoverView()
             }
-
-            // App-wide passive error toast (CRUD-save failures). Only while unlocked AND not covered
-            // by the privacy screen — so it never draws over the lock or the app-switcher snapshot.
-            // Non-blocking overlay.
-            if !lock.isLocked && !lock.showPrivacyCover {
-                ErrorToastHost(reporter: errorReporter)
-            }
+            // NOTE: the CRUD error toast is NO LONGER a ZStack layer here — it moved to a
+            // UIWindow-level passthrough overlay (ToastWindowManager, Build 3) so it renders over
+            // presented sheets/covers. The host self-gates on the lock/privacy cover.
         }
         .preferredColorScheme(preferredColorScheme)
         .onChange(of: scenePhase) { _, phase in
             lock.handleScenePhase(phase)
         }
+        .onAppear { ToastWindowManager.shared.install(reporter: errorReporter) }
     }
 
     private var appTabs: some View {

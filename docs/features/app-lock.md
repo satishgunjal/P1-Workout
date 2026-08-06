@@ -120,10 +120,20 @@ survives to leak. The trade-off replacement introduces — `TodayView` unmountin
   the app-switcher snapshot taken **during the grace window while an active-workout cover or the
   Settings sheet is open** — there the snapshot could show that modal's content. Closing this
   fully needs a separate high-level `UIWindow` privacy screen (the classic pattern). Flagged for a
-  follow-up; verify the actual snapshot behavior on device (device sign-off).
+  follow-up; verify the actual snapshot behavior on device (device sign-off). **The mechanism now
+  EXISTS** — the CRUD error toast moved to exactly such a passthrough `UIWindow` in Build 3
+  (`Utilities/ToastWindow.swift`); the privacy cover can reuse `PassthroughWindow`/`ToastWindowManager`
+  when this follow-up is scheduled. Note it needs its OWN security re-test (an opaque cover in a window
+  is a stronger guarantee but must be proven not to leak during the scene snapshot).
 - **Auth reason strings** are English-only (no localization pass yet).
 
 ## Changelog
+- 2026-08-06 — The CRUD error toast left the root ZStack for a UIWindow-level passthrough host
+  (`ToastWindowManager`, CRUD-UX Build 3) so it renders over sheets/covers. The lock/privacy-cover
+  gating moved INTO `ErrorToastHost` (self-suppresses when `isLocked || showPrivacyCover`), so the
+  toast still never draws over the lock or privacy cover. The privacy cover itself STAYS in the root
+  ZStack this build; its UIWindow migration (reusing `PassthroughWindow`) is the logged follow-up above.
+  See docs/decisions.md 2026-08-06.
 
 - 2026-08-04 — Fixed a Swift-6 actor-isolation build warning: `AppLock.init`'s `= LABiometricAuth()`
   default arg (main-actor-inferred via its `BiometricAuthenticating` conformance) was constructed in the

@@ -1,21 +1,29 @@
 import SwiftUI
 
-/// Passive, non-blocking toast host for `ErrorReporter` (Phase 3, CRUD-UX gate). Rendered as the
-/// top layer of `ContentView`'s root ZStack, above the TabView. A CRUD-save failure surfaces a brief
-/// bottom banner that auto-dismisses; it NEVER intercepts touches (`allowsHitTesting(false)`) and is
-/// an overlay (no layout shift). Not shown while the app is locked (no CRUD happens there).
+/// Passive, non-blocking toast host for `ErrorReporter` (Phase 3, CRUD-UX gate). Hosted in a
+/// UIWindow-level passthrough overlay (`ToastWindowManager`, Build 3) so it renders ABOVE presented
+/// `.sheet`/`.fullScreenCover`s. A CRUD-save failure surfaces a brief bottom banner that
+/// auto-dismisses; it NEVER intercepts touches (`allowsHitTesting(false)`) and is an overlay (no
+/// layout shift). SELF-GATES on the lock: because the window sits above everything, the host itself
+/// suppresses the toast while the Face ID lock screen OR the app-switcher privacy cover is up (that
+/// gating used to live in ContentView's ZStack).
 struct ErrorToastHost: View {
     let reporter: ErrorReporter
+    let lock: AppLock
 
     @State private var shown: String? = nil
     @State private var dismissTask: Task<Void, Never>? = nil
 
     private static let visibleSeconds: Double = 3
 
+    /// Suppress the toast over the lock screen / privacy cover (no CRUD happens behind them, but an
+    /// async save could resolve during the grace window — never draw over those layers).
+    private var suppressed: Bool { lock.isLocked || lock.showPrivacyCover }
+
     var body: some View {
         VStack {
             Spacer()
-            if let shown {
+            if let shown, !suppressed {
                 Text(shown)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white)

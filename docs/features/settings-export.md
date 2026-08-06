@@ -24,10 +24,21 @@ FitLog surfaces failures two ways; both are documented here as the cross-cutting
 - **PASSIVE toast — for non-actionable CRUD-save failures.** A create/save/rename/delete/reorder that
   throws is a rare store/disk failure the user can't fix by editing input — they should just KNOW it
   didn't persist. These route to the app-wide **`ErrorReporter.shared`** (`@Observable` singleton, same
-  pattern as `AppRouter`/`AppLock`), rendered by **`ErrorToastHost`** as the top layer of `ContentView`'s
-  root ZStack: a brief, auto-dismissing (~3s), NON-blocking (`allowsHitTesting(false)`) bottom banner
-  that shifts no layout and is shown only while unlocked AND not privacy-covered (`!lock.isLocked &&
-  !lock.showPrivacyCover`), so it never draws over the lock screen or the app-switcher snapshot.
+  pattern as `AppRouter`/`AppLock`), rendered by **`ErrorToastHost`**: a brief, auto-dismissing (~3s),
+  NON-blocking (`allowsHitTesting(false)`) bottom banner that shifts no layout.
+- **Toast host = a UIWindow-level passthrough overlay (Build 3, LOCKED).** The toast is hosted in its
+  OWN `UIWindow` at `.alert` level (`ToastWindowManager` + `PassthroughWindow`, `Utilities/ToastWindow.swift`),
+  NOT the `ContentView` root ZStack. WHY: the root ZStack sits BELOW any presented `.sheet`/`.fullScreenCover`,
+  so mid-workout (active-workout fullScreenCover) and Routines/Settings/Finish-sheet failures rendered the
+  toast HIDDEN behind their modal. A separate window at `.alert` level renders above the main window's
+  modals + the keyboard, in every context. **Passthrough:** `PassthroughWindow.hitTest` returns nil for the
+  (non-interactive) toast content, so every touch falls through to the app beneath — the window never blocks
+  the UI. Installed once from `ContentView.onAppear` (`ToastWindowManager.shared.install`), torn down on
+  scene-disconnect. **Lock gating moved INTO the host:** `ErrorToastHost` self-suppresses when
+  `lock.isLocked || lock.showPrivacyCover`, so — even though the window is physically above everything — the
+  toast never draws over the Face ID lock screen or the app-switcher privacy cover. This UIWindow overlay is
+  the app's standard TOP-LEVEL transient-surface mechanism (the privacy-cover's own UIWindow migration is a
+  logged follow-up that reuses it, with its own security re-test).
 - **Standard call-site pattern (LOCKED convention):** a CRUD mutation is
   `do { try … } catch { print("[FitLog] ⚠️ … \(error)"); ErrorReporter.shared.report("Couldn't save — please try again") }`.
   The toast message is GENERIC and user-facing; the raw `error.localizedDescription` stays in the

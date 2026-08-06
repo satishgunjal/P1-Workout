@@ -6,6 +6,60 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-06 — CRUD-UX gate, Build 3: moved the failure toast to a UIWindow-level passthrough host (visible over sheets/covers)
+**Status:** Adopted
+
+**Decision:** Re-hosted the CRUD-failure toast from `ContentView`'s root ZStack into its OWN UIWindow
+(`ToastWindowManager` + `PassthroughWindow`, `Utilities/ToastWindow.swift`) at `.alert` window level, so it
+renders ABOVE presented `.sheet`/`.fullScreenCover`s. Reporter API + toast content + all Build-1/2 call
+sites are UNCHANGED — only WHERE the toast is hosted changed.
+
+**Why:** the root ZStack sits BELOW any presented modal, so the MOST IMPORTANT failures were invisible —
+mid-workout set/note/RIR/voice saves fire from inside the active-workout `fullScreenCover`, and
+Routines/Settings/Finish failures fire from inside the Settings sheet; their toasts drew BEHIND the modal.
+The Build-2 debug eyeball (commit `78a1d45`) confirmed this occlusion (the debug trigger had to be placed on
+the bare Today tab to be seen at all). A secondary window at `.alert` level is above the main window's modals
+AND the keyboard, in every context.
+
+**Passthrough / non-blocking:** `PassthroughWindow.hitTest` returns nil for the (non-interactive,
+`allowsHitTesting(false)`) toast content — every touch falls through to the app beneath, so the overlay window
+never blocks the UI (verified by the 24 UI-smoke tests still passing with the window installed). Installed once
+from `ContentView.onAppear`; torn down on `UIScene.didDisconnectNotification` (no leak).
+
+**Face ID layering preserved (option 1a):** the `!isLocked && !showPrivacyCover` gate moved from the ContentView
+ZStack INTO `ErrorToastHost` (`suppressed` computed from `AppLock.shared`). Even though the toast window is
+physically above everything, the host renders nothing while the lock screen or privacy cover is up — so the
+toast never draws over them. The **privacy cover itself STAYS in the root ZStack this build** — its own UIWindow
+migration is DEFERRED (option 1a: toast now; cover later reusing the same `PassthroughWindow` mechanism, with its
+OWN security re-test, since an opaque cover in a window is a different guarantee that must be proven not to leak
+the scene snapshot). See `docs/features/app-lock.md` Open items.
+
+**Testing limitation:** the UIWindow host + its over-modal layering are UIKit window-lifecycle + device
+behavior — NOT unit-testable and NOT provable on the simulator/gate. Coverage: `ErrorReporterTests` (the
+unchanged reporter the host observes), build-green (Debug+Release, 0 warnings), the 24 UI-smoke tests proving the
+passthrough window doesn't intercept touches, and MANDATORY device sign-off (the whole point of the build).
+
+**KEPT the Build-2 debug trigger** (`78a1d45`) for this build's device test — removed in the cleanup build after.
+
+**Scope fences honored:** no `ErrorReporter` API / message / call-site change (Build 1/2 intact); the privacy
+cover NOT moved/re-hosted/changed (stays in the root ZStack); Face ID lock screen + replacement gate unchanged;
+debug trigger kept; no schema/backup/transcription change.
+
+**DEVICE SIGN-OFF REQUIRED (the whole point):** toast now appears OVER the active-workout fullScreenCover (fire
+the 🐞 from inside the workout — if it only fires from Today, induce a real in-workout save-failure or temporarily
+reach the trigger from the cover) and OVER a presented sheet; still generic message + ~3s auto-dismiss +
+tap-through (non-blocking) + no layout shift; with lock ON, NO toast over the lock screen or app-switcher privacy
+cover; bare-tab Today 🐞 still works. Recorded in `docs/device-signoff.md` → Phase 3.
+
+**Alternatives rejected:** keeping the root-ZStack host (rejected — can't cover modals, the actual bug);
+per-modal toast hosts inside each sheet/cover (rejected — N duplicated hosts, drift-prone, still misses future
+modals; one window covers all); migrating the privacy cover in the SAME build (rejected — it needs its own
+security re-test; option 1a ships the toast now and defers the cover to reuse this mechanism); a lower window
+level like `.normal + 1` (rejected — `.alert` also clears the keyboard, so a toast fired while a note/bodyweight
+field is focused isn't hidden behind the keyboard).
+
+---
+
 ## 2026-08-05 — CRUD-failure UX gate, Build 2: swept remaining CRUD sites onto the reporter (user-data toasts, transient stays quiet)
 **Status:** Adopted
 
