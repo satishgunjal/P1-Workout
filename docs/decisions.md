@@ -6,6 +6,41 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-06 — Bodyweight load direct-edit (Issue 2): mode selector + positive magnitude
+**Status:** Adopted
+
+**Decision:** Added a direct-entry editor for the SIGNED load on bodyweight lifts (pull-up, dip). Tapping
+the BW/+N/−N display opens a small sheet with a segmented **mode selector (BW / Added / Assisted)** + a
+**positive-only magnitude** field. Mapping: BW → 0, Added → +magnitude, Assisted → −magnitude — matching
+the `externalLoadKg` convention (0 = BW, > 0 = added, < 0 = assisted). The +/− steppers are KEPT for quick
+nudges; direct-edit is additive. Opening pre-selects mode + magnitude from the current value (−20 →
+Assisted / 20).
+
+**Sign comes from the MODE, never typed (the whole point).** The magnitude field is positive-only — a
+stray typed sign is ignored (`abs`), so the sign is a property of the chosen mode, not a character the user
+can forget or get backwards. This makes "forgot the sign / logged added-vs-assisted backwards" (which would
+corrupt load data and every downstream volume/e1RM) structurally impossible. Rejected: a single signed
+numeric field (the exact failure mode we're removing).
+
+**Reuses everything downstream — no new storage or metrics change.** The editor resolves to the SAME
+`inputWeightDisplay` (display units) the steppers write; the existing `logSet` path converts it to kg and
+stores `externalLoadKg` with its existing CRUD toast on save failure. Volume/e1RM are unchanged. Barbell +
+dumbbell load entry is untouched (plain positive field). The BW/+N/−N display formatting (`SetFormatting`)
+is unchanged — only a new INPUT method was added.
+
+**Pure, testable mapping.** `Utilities/BodyweightLoadInput.swift` holds `signedValue(mode:magnitude:)` and
+`decompose(signedValue:)` (unit-agnostic Doubles), so the sign math is asserted in isolation
+(`BodyweightLoadInputTests`: mode→value, reverse pre-select, positive-only, round-trip, stepper parity)
+rather than buried in the view. Sign convention was CONFIRMED against data-model.md + the existing
+steppers/`logSet` before building (BW→0 / Added→+ / Assisted→− is clean — no mismatch to escalate).
+
+**Alternatives rejected:** signed numeric entry (reintroduces the forgotten-sign bug); an inline editor
+inside the half-width load card (too cramped for a 3-way selector + field — a small detented sheet matches
+the logger's variation-sheet pattern); a new repository/storage path (unnecessary — the signed value flows
+through the existing `externalLoadKg` log path).
+
+---
+
 ## 2026-08-06 — Logger per-set delete (Issue 3): visible trash control, immediate (D1 revised from swipe)
 **Status:** Adopted
 

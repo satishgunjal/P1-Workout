@@ -44,6 +44,10 @@ struct ActiveWorkoutView: View {
     @State private var setToDelete: WorkoutSet? = nil
     @State private var showDeleteConfirm = false
     @State private var variationSheetContentHeight: CGFloat = 320
+    // Issue 2: direct-edit the SIGNED load on bodyweight lifts (mode selector + positive magnitude).
+    @State private var showLoadEditor = false
+    @State private var editorMode: BodyweightLoadInput.Mode = .bodyweight
+    @State private var editorMagnitudeText = ""
     /// Foreground rest-end cue (Notifications Stage 2): fire the haptic + card pulse exactly
     /// once per rest period. `restCueFiredFor` holds the `restEndsAt` we already fired for;
     /// `restPulse` drives the one-shot scale animation.
@@ -63,6 +67,7 @@ struct ActiveWorkoutView: View {
     @State private var restPulse = false
 
     @FocusState private var isWeightFocused: Bool
+    @FocusState private var isLoadMagnitudeFocused: Bool
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -152,6 +157,7 @@ struct ActiveWorkoutView: View {
                 Button("Cancel", role: .cancel) {}
             }
             .sheet(isPresented: $showVariationSheet) { variationSheet }
+            .sheet(isPresented: $showLoadEditor) { loadEditorSheet }
             .sheet(isPresented: $showFinishSheet) {
                 FinishWorkoutSheet(session: session, onEnded: { workoutEnded = true })
                     .onDisappear {
@@ -577,12 +583,19 @@ struct ActiveWorkoutView: View {
                     .buttonStyle(.plain).foregroundStyle(.blue)
 
                 if loadMode == .bodyweight {
+                    // Issue 2: tap the BW/+N/−N display to direct-edit via mode + magnitude (the
+                    // steppers on either side still nudge). Display formatting is unchanged.
                     Text(bodyweightInputLabel)
                         .font(.title3)
                         .fontWeight(.semibold)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture { openLoadEditor() }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("Edit load")
+                        .accessibilityHint("Choose bodyweight, added, or assisted, then a weight")
                 } else {
                     TextField("0", text: $weightText)
                         .keyboardType(.decimalPad)
@@ -770,6 +783,85 @@ struct ActiveWorkoutView: View {
         let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
         let label = SetFormatting.loadLabel(kg: kg, isBodyweight: true, displayUnit: displayUnit)
         return label == "BW" ? label : "\(label) \(displayUnit)"
+    }
+
+    // MARK: - Bodyweight load direct-editor (Issue 2)
+
+    /// Direct-entry for a bodyweight lift's SIGNED load: a mode selector (BW / Added / Assisted) +
+    /// a POSITIVE magnitude. The sign comes from the mode (never typed), so it can't be forgotten.
+    /// Writes the resolved signed value into `inputWeightDisplay` (display units) — the SAME field the
+    /// steppers write — so the existing log/save path (`logSet` → `externalLoadKg`, CRUD toast) is
+    /// reused with no new storage. Barbell lifts never open this (their card is the plain field).
+    private var loadEditorSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Picker("Load type", selection: $editorMode) {
+                    Text("BW").tag(BodyweightLoadInput.Mode.bodyweight)
+                    Text("Added").tag(BodyweightLoadInput.Mode.added)
+                    Text("Assisted").tag(BodyweightLoadInput.Mode.assisted)
+                }
+                .pickerStyle(.segmented)
+
+                if editorMode == .bodyweight {
+                    Text("Bodyweight only — no added or assisted load.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(editorMode == .added ? "Added (\(displayUnit))" : "Assisted (\(displayUnit))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        TextField("0", text: $editorMagnitudeText)
+                            .keyboardType(.decimalPad)
+                            .focused($isLoadMagnitudeFocused)
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                            .padding(12)
+                            .background(Color(.secondarySystemBackground))
+                            .cornerRadius(12)
+                        Text(editorMode == .added
+                             ? "Extra weight on top of bodyweight."
+                             : "Assistance that reduces the load. Enter a positive number — the sign is set by the mode.")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Load")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { showLoadEditor = false }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { commitLoadEditor() }.fontWeight(.semibold)
+                }
+            }
+            .onAppear { isLoadMagnitudeFocused = editorMode != .bodyweight }
+            .onChange(of: editorMode) { _, mode in
+                isLoadMagnitudeFocused = mode != .bodyweight
+            }
+        }
+        .presentationDetents([.height(260)])
+    }
+
+    /// Pre-select the mode + positive magnitude from the current signed input value, then present.
+    private func openLoadEditor() {
+        let (mode, magnitude) = BodyweightLoadInput.decompose(signedValue: inputWeightDisplay)
+        editorMode = mode
+        editorMagnitudeText = magnitude == 0 ? "" : UnitConversion.formatValue(magnitude)
+        showLoadEditor = true
+    }
+
+    /// Resolve (mode, positive magnitude) → signed display value into `inputWeightDisplay`; dismiss.
+    private func commitLoadEditor() {
+        let typed = Double(editorMagnitudeText.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let magnitude = editorMode == .bodyweight ? 0 : typed   // signedValue applies abs()
+        inputWeightDisplay = BodyweightLoadInput.signedValue(mode: editorMode, magnitude: magnitude)
+        weightText = UnitConversion.formatValue(inputWeightDisplay)
+        showLoadEditor = false
     }
 
     // LOCKED (docs/features/logger.md): a STATIC reminder to enter the TOTAL weight
