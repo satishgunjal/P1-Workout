@@ -80,10 +80,10 @@ struct TodayView: View {
                 }
                 #if DEBUG
                 // TEMPORARY (throwaway — remove after the toast eyeball). Fires a REAL forced CRUD
-                // failure from the bare Today tab (so the root-ZStack toast is visible, not behind a
-                // sheet/cover) via the same catch → ErrorReporter path a real create-failure uses.
+                // failure from the bare Today tab. Same trigger is on the active-workout cover +
+                // Settings sheet (via DebugCRUDTrigger) to prove the toast renders OVER modals.
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { debugForceCRUDFailure() } label: {
+                    Button { DebugCRUDTrigger.fire(context: modelContext) } label: {
                         Image(systemName: "ladybug.fill")
                     }
                     .accessibilityLabel("Debug: force CRUD failure")
@@ -570,20 +570,6 @@ struct TodayView: View {
         startSession(routineQueue: queue)
     }
 
-    #if DEBUG
-    /// TEMPORARY (throwaway — remove after the toast eyeball). Arms the repo's forced-failure flag,
-    /// then runs a real `createRoutine` through the SAME catch → `ErrorReporter.shared.report` path a
-    /// genuine create-failure uses. The flag throws BEFORE any insert, so no routine is created.
-    private func debugForceCRUDFailure() {
-        WorkoutRepository.debugForceNextRoutineSaveFailure = true
-        do {
-            try repo.createRoutine(name: "Debug")
-        } catch {
-            print("[FitLog] ⚠️ (debug) forced CRUD failure: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
-        }
-    }
-    #endif
 
     private func startSession(routineQueue: [RoutineQueueEntry] = []) {
         guard activeSessions.isEmpty else { return }

@@ -330,11 +330,13 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 ### CRUD-failure toast — UIWindow host (Build 3) — over-modal layering is device-only
 
 > A UIWindow overlay's layering over a `.fullScreenCover` and its touch-passthrough are device behavior
-> the simulator/gate can't prove. The Build-2 🐞 debug trigger (commit `78a1d45`) is kept for this test.
+> the simulator/gate can't prove. The 🐞 debug trigger is now on THREE screens (`DebugCRUDTrigger`, the
+> Build-2 trigger extended): the bare Today toolbar, the active-workout cover toolbar, AND the Settings
+> sheet toolbar — so the over-modal cases are directly firable. Whole `#if DEBUG` scaffold removed in cleanup.
 
-- [ ] Start an active workout (fullScreenCover), fire a CRUD failure from INSIDE it (the 🐞 fires from Today; for this test induce a real in-workout save-failure OR temporarily reach the trigger from the cover) → the toast appears OVER the active-workout screen, not hidden behind it. (THE FIX'S PROOF.)
+- [ ] Start an active workout (fullScreenCover) → tap the 🐞 in the active-workout toolbar → the toast appears OVER the active-workout screen, not hidden behind it. (THE FIX'S PROOF.)
   signed off: _______ / _______
-- [ ] Toast appears OVER a presented sheet too (Settings / Routines).
+- [ ] Open Settings (a .sheet) → tap the 🐞 in the Settings toolbar → the toast appears OVER the sheet.
   signed off: _______ / _______
 - [ ] Toast still: generic message, ~3s auto-dismiss, does NOT block touches under it (tap-through works), no layout shift.
   signed off: _______ / _______
