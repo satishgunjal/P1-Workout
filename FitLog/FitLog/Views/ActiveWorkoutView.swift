@@ -122,17 +122,6 @@ struct ActiveWorkoutView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close") { player.stop(); flushAllNotes(); dismiss() }
                 }
-                #if DEBUG
-                // TEMPORARY (throwaway — remove after the toast eyeball). Fires a REAL forced CRUD
-                // failure from INSIDE the active-workout fullScreenCover — proves the UIWindow toast
-                // host renders OVER the cover (the whole point of Build 3). Remove in cleanup.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { DebugCRUDTrigger.fire(context: modelContext) } label: {
-                        Image(systemName: "ladybug.fill")
-                    }
-                    .accessibilityLabel("Debug: force CRUD failure")
-                }
-                #endif
                 ToolbarItem(placement: .principal) {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text(sessionElapsedString(at: context.date))

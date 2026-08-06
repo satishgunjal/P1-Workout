@@ -330,17 +330,19 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 ### CRUD-failure toast — UIWindow host (Build 3) — over-modal layering is device-only
 
 > A UIWindow overlay's layering over a `.fullScreenCover` and its touch-passthrough are device behavior
-> the simulator/gate can't prove. The 🐞 debug trigger is now on THREE screens (`DebugCRUDTrigger`, the
+> the simulator/gate can't prove. The 🐞 debug trigger was on THREE screens (`DebugCRUDTrigger`, the
 > Build-2 trigger extended): the bare Today toolbar, the active-workout cover toolbar, AND the Settings
-> sheet toolbar — so the over-modal cases are directly firable. Whole `#if DEBUG` scaffold removed in cleanup.
+> sheet toolbar — so the over-modal cases were directly firable. All items below device-confirmed
+> 2026-08-06; the whole `#if DEBUG` scaffold has since been REMOVED (cleanup build). The toast host, the
+> `ErrorReporter`, and every production catch-and-report call site remain in place.
 
-- [ ] Start an active workout (fullScreenCover) → tap the 🐞 in the active-workout toolbar → the toast appears OVER the active-workout screen, not hidden behind it. (THE FIX'S PROOF.)
-  signed off: _______ / _______
-- [ ] Open Settings (a .sheet) → tap the 🐞 in the Settings toolbar → the toast appears OVER the sheet.
-  signed off: _______ / _______
-- [ ] Toast still: generic message, ~3s auto-dismiss, does NOT block touches under it (tap-through works), no layout shift.
-  signed off: _______ / _______
-- [ ] Face ID: with lock ON, lock the app / background it → NO toast draws over the lock screen or the app-switcher privacy cover.
-  signed off: _______ / _______
-- [ ] Bare-tab toast (Today 🐞) still works as before (no regression).
-  signed off: _______ / _______
+- [x] Start an active workout (fullScreenCover) → tap the 🐞 in the active-workout toolbar → the toast appears OVER the active-workout screen, not hidden behind it. (THE FIX'S PROOF.)
+  signed off: satishgunjal / 2026-08-06
+- [x] Open Settings (a .sheet) → tap the 🐞 in the Settings toolbar → the toast appears OVER the sheet.
+  signed off: satishgunjal / 2026-08-06
+- [x] Toast still: generic message, ~3s auto-dismiss, does NOT block touches under it (tap-through works), no layout shift.
+  signed off: satishgunjal / 2026-08-06
+- [x] Face ID: with lock ON, lock the app / background it → NO toast draws over the lock screen or the app-switcher privacy cover.
+  signed off: satishgunjal / 2026-08-06
+- [x] Bare-tab toast (Today 🐞) still works as before (no regression).
+  signed off: satishgunjal / 2026-08-06

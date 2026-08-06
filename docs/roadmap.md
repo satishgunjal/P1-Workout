@@ -61,9 +61,13 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   `VoiceNoteRecorder.swift:114`, the `analytics-04` screenshot recapture, and routing the
   `HistoryView` session-detail header through `SessionFormatting`. Three items carried into Phase 3
   (seeded below).
-- "FitLog v2 — Phase 3 (Security & Backup)": Face ID, Google Drive backup. (Parallelizable, low-UI.)
-  **CURRENT PHASE — the SECURITY gate is ✅ COMPLETE (device-signed 2026-08-04, build `0a5b633`); Phase 3
-  is NOT fully closed** — the **Backup gate** (item 2) and the **CRUD-failure UX gate** (item 3) remain.
+- "FitLog v2 — Phase 3 (Security & Backup)": Face ID, cloud backup. (Parallelizable, low-UI.)
+  **CURRENT PHASE — the SECURITY gate is ✅ COMPLETE (device-signed 2026-08-04, build `0a5b633`) and the
+  CRUD-failure UX gate is ✅ COMPLETE (device-signed 2026-08-06, debug scaffold removed — see item 3 +
+  `docs/decisions.md` 2026-08-06 CRUD-UX CLOSE). Phase 3 close is now gated ONLY on the iCloud cloud-backup
+  layer, which is BLOCKED on a paid Apple Developer account** — see the Backup gate (item 2). The LOCAL
+  backup+restore is complete and device-signed; Google Drive was REJECTED (OAuth verification burden), and
+  the cloud layer is iCloud, pending the paid account before its investigation→build.
   **Security gate shipped + device-signed:** (Build 1) `.complete` file protection on `VoiceNotes/*.m4a`;
   (Build 2a) the notification-route compare-and-consume fix; (Build 2b) the opt-in Face ID app-lock —
   LocalAuthentication (`.deviceOwnerAuthentication`) gating the whole app (cold launch + background-return
@@ -92,15 +96,21 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     (`Routine`/`RoutineExercise`), and **(c) Settings values** belongs in the backup. All three are
     currently **OUT** (backup scope = finished-log history only: `status == "finished"` sessions +
     their sets/notes). For audio: include = survives restore, exclude = device-local by design (set
-    `isExcludedFromBackup` for the iCloud/Finder device-backup channel). Pairs with the Drive-backup
+    `isExcludedFromBackup` for the iCloud/Finder device-backup channel). Pairs with the cloud-backup
     format work — and note `BackupService`'s payload format `schemaVersion "3.0"` is being
-    reconsidered in this phase. See `docs/security.md` → review #5, #3.
-  - **3. App-wide CRUD-failure UX (NEW — from the `try?` cleanup):** no user-facing error surfacing
-    exists for CRUD mutations app-wide — create/rename/delete/reorder failures are logged-swallowed
-    (`print("[FitLog] ⚠️ …")`), and only JSON **import** surfaces errors to the user. Design an
-    app-wide pattern to surface a save failure to the user, and unify the mixed `try?` / `do-catch`
-    swallow style (e.g. `RoutinesView`'s sibling bare-`try?` CRUD calls). Its own design gate. See
-    `docs/decisions.md` 2026-08-02 (the RoutinesView `try?` fix).
+    reconsidered in this phase. **Backup-gate status (2026-08-06):** LOCAL backup+restore is complete and
+    device-signed; Google Drive was REJECTED (OAuth verification burden); the cloud layer is now iCloud,
+    BLOCKED on a paid Apple Developer account (investigation→build pending the account). See
+    `docs/security.md` → review #5, #3.
+  - **3. App-wide CRUD-failure UX — ✅ COMPLETE (gate CLOSED 2026-08-06, device-signed).** Shipped:
+    `ErrorReporter` + a passive toast (Build 1, `ed42656`); every silent-`try?` CRUD site swept onto it per
+    the USER-DATA-vs-TRANSIENT classification rule (Build 2, `84d50e1`); the toast re-hosted in its own
+    UIWindow passthrough host so it renders OVER `.sheet`/`.fullScreenCover`s (Build 3, `b8e4796`). Device
+    sign-off complete (toast over cover + sheet + bare tab, ~3s auto-dismiss, tap-through, NOT over the Face
+    ID lock/privacy cover — `docs/device-signoff.md` Phase 3 CRUD Build-3, all items ticked). The `#if DEBUG`
+    eyeball scaffold (`78a1d45` + `0eb0b65`) has been REMOVED in the cleanup build. The classification rule
+    is now the LOCKED CRUD-failure-surfacing convention in CLAUDE.md. See `docs/decisions.md` 2026-08-06
+    (CRUD-UX CLOSE + Builds 1–3) and `docs/features/settings-export.md` "Error surfacing".
   - **RESOLVED this session (not a carry):** the `url(forFilename:)` UUID-shape filename guard
     (review #5, finding #2, Low) — added 2026-08-02, `VoiceNoteStore.isValidAudioFilename`. See
     `docs/security.md` → review #5, #2 (marked RESOLVED).

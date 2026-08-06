@@ -6,6 +6,35 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-06 — CRUD-failure UX gate: CLOSED (device-signed, debug scaffold removed)
+**Status:** Adopted
+
+**Decision:** The CRUD-failure UX gate is CLOSED. The full mechanism ships: `ErrorReporter` + the passive
+toast (Build 1, `ed42656`), every silent-`try?` CRUD site swept onto it per the USER-DATA-vs-TRANSIENT
+classification rule (Build 2, `84d50e1`), and the toast re-hosted in its own UIWindow passthrough host so it
+renders OVER `.sheet`/`.fullScreenCover`s (Build 3, `b8e4796`). Device sign-off is COMPLETE (2026-08-06):
+toast proven OVER the active-workout cover, OVER the Settings sheet, and on the bare tab; generic message +
+~3s auto-dismiss + tap-through (non-blocking) + no layout shift; NOT drawn over the Face ID lock screen or
+the app-switcher privacy cover. Recorded in `docs/device-signoff.md` → Phase 3, CRUD Build-3 section, all
+items ticked.
+
+**Cleanup:** the ENTIRE `#if DEBUG` debug-eyeball scaffold (`78a1d45` + `0eb0b65`) is now REMOVED —
+`Utilities/DebugCRUDTrigger.swift` deleted, the three 🐞 toolbar buttons (TodayView, ActiveWorkoutView,
+SettingsView) stripped, and `WorkoutRepository`'s `debugForceNextRoutineSaveFailure` flag + `DebugForcedError`
+removed. KEPT: the toast host, `ErrorReporter`, and every production catch-and-report call site. Both Debug
+and Release build clean, 0 warnings; no 🐞 appears anywhere.
+
+**Phase 3 status after this build:** Phase 3 close is now gated ONLY on the iCloud cloud-backup layer, which is
+BLOCKED on a paid Apple Developer account. Security gate CLOSED; local backup+restore device-signed; CRUD-UX
+gate CLOSED (this entry).
+
+**Why:** the debug scaffold existed solely to fire a real forced failure through the production
+catch→reporter path for the on-device over-modal eyeball; once device sign-off landed it is dead weight and
+the standing rule is that no debug trigger ships. The classification rule and CRUD-failure surfacing behavior
+are now the LOCKED convention in CLAUDE.md.
+
+---
+
 ## 2026-08-06 — Gate-harness fix: explicit timeout on verify-fitlog's long steps + a stall-fallback rule
 **Status:** Adopted
 

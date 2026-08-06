@@ -78,17 +78,6 @@ struct TodayView: View {
                     }
                     .accessibilityLabel("Settings")
                 }
-                #if DEBUG
-                // TEMPORARY (throwaway — remove after the toast eyeball). Fires a REAL forced CRUD
-                // failure from the bare Today tab. Same trigger is on the active-workout cover +
-                // Settings sheet (via DebugCRUDTrigger) to prove the toast renders OVER modals.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { DebugCRUDTrigger.fire(context: modelContext) } label: {
-                        Image(systemName: "ladybug.fill")
-                    }
-                    .accessibilityLabel("Debug: force CRUD failure")
-                }
-                #endif
             }
             .overlay(alignment: .bottomTrailing) {
                 fabButton.padding([.bottom, .trailing], 24)

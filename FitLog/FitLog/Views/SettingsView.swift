@@ -55,16 +55,6 @@ struct SettingsView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { saveBarWeight(); dismiss() }
                 }
-                #if DEBUG
-                // TEMPORARY (throwaway — remove after the toast eyeball). Fires a REAL forced CRUD
-                // failure from INSIDE the Settings .sheet — proves the toast renders OVER a sheet.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { DebugCRUDTrigger.fire(context: modelContext) } label: {
-                        Image(systemName: "ladybug.fill")
-                    }
-                    .accessibilityLabel("Debug: force CRUD failure")
-                }
-                #endif
             }
             // Accept a single .json (3.0/4.0-payload) OR a 4.0 container folder.
             .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json, .folder]) { result in

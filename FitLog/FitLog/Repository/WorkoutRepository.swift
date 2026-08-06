@@ -880,24 +880,9 @@ struct WorkoutRepository {
     }
 
     /// Create a routine appended after the current last (next `sortOrder`). Empty routines
-    #if DEBUG
-    /// TEMPORARY (throwaway): armed by the Today-screen debug button to force the next
-    /// `createRoutine` to throw, so the CRUD-failure toast can be eyeballed on device. REMOVE.
-    nonisolated(unsafe) static var debugForceNextRoutineSaveFailure = false
-    enum DebugForcedError: Error { case forcedForToastEyeball }
-    #endif
-
     /// (no entries) are valid — there is no ≥1 validation.
     @discardableResult
     func createRoutine(name: String) throws -> Routine {
-        #if DEBUG
-        // TEMPORARY (throwaway — remove after the toast eyeball, see decisions/handback): when armed,
-        // the next create throws BEFORE any mutation so the CRUD-failure toast can be seen on device.
-        if WorkoutRepository.debugForceNextRoutineSaveFailure {
-            WorkoutRepository.debugForceNextRoutineSaveFailure = false
-            throw DebugForcedError.forcedForToastEyeball
-        }
-        #endif
         let maxSort = try context.fetch(FetchDescriptor<Routine>()).map(\.sortOrder).max() ?? -1
         let routine = Routine(name: name, sortOrder: maxSort + 1)
         context.insert(routine)
