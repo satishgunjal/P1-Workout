@@ -567,7 +567,12 @@ struct TodayView: View {
             bodyweightKg: mostRecentBodyweightKg()
         )
         modelContext.insert(session)
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("[FitLog] ⚠️ Start-session save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
         // Ask for notification permission at WORKOUT START (not cold launch). iOS shows
         // the system prompt only once; repeat calls are safe no-ops.
         NotificationService.requestPermission()
@@ -590,14 +595,24 @@ struct TodayView: View {
         guard let session = activeSessions.first else { return }
         session.status = "finished"
         session.finishedAt = Date()
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("[FitLog] ⚠️ Finish-session save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()
     }
 
     private func discardSession() {
         guard let session = activeSessions.first else { return }
-        try? repo.deleteSession(session)
+        do {
+            try repo.deleteSession(session)
+        } catch {
+            print("[FitLog] ⚠️ Discard delete failed: \(error)")
+            ErrorReporter.shared.report("Couldn't discard — please try again")
+        }
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()
     }

@@ -79,7 +79,7 @@ struct RoutinesView: View {
                         try repo.deleteRoutine(r)
                     } catch {
                         print("[FitLog] ⚠️ Failed to delete routine. Error: \(error)")
-                        ErrorReporter.shared.report("Couldn't save — please try again")
+                        ErrorReporter.shared.report("Couldn't delete — please try again")
                     }
                 }
                 routineToDelete = nil
@@ -268,7 +268,7 @@ struct RoutineDetailView: View {
                 failed = true
             }
         }
-        if failed { ErrorReporter.shared.report("Couldn't save — please try again") }
+        if failed { ErrorReporter.shared.report("Couldn't delete — please try again") }
     }
 
     private func moveEntries(from source: IndexSet, to destination: Int) {

@@ -523,7 +523,12 @@ struct SettingsView: View {
         guard let display = Double(trimmed), display > 0 else { return }
         let kg = UnitConversion.fromDisplay(display, unit: displayUnit)
         modelContext.insert(BodyweightEntry(weightKg: kg, loggedAt: Date()))
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("[FitLog] ⚠️ Bodyweight log save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
         weightInput = ""
         dismissKeyboard()
     }

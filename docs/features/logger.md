@@ -62,6 +62,14 @@ whose content is `if let session = activeSessions.first { ActiveWorkoutView(...)
 - Covered by `FitLogUITests/DiscardWorkoutUITests` (empty-discard, with-set-discard,
   finish — each asserts a clean return to Today).
 
+## Error surfacing (CRUD-UX gate, Build 2)
+- **USER-DATA saves toast on failure; the rest-timer stays quiet.** Set log/edit/delete, note
+  save/empty-delete, voice-note attach + transcript, and the row RIR toggle now `catch` a failed
+  `context.save()` and surface the app-wide toast (`ErrorReporter.shared.report(...)`, keeping the
+  `[FitLog] ⚠️` log). The **rest-timer `restEndsAt` persistence** (startRest/adjustRest/endRest) is
+  classified TRANSIENT — a failed persist is not lost user data and recomputes — so it logs only, NO
+  toast. See docs/features/settings-export.md "Error surfacing" for the mechanism + classification rule.
+
 ## Open items
 
 - **SetFormatting routing — live input echo — ✅ RESOLVED (2026-07-27).**

@@ -26,6 +26,11 @@ History views, delete/discard, or export.
   - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`.
 - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically. This includes the History **session-detail header** (`SessionDetailView.header`, `HistoryView.swift:353`) — it routes its exercise line through `SessionFormatting.exerciseTitle` (cap-at-2 + `· +N more`), NOT a full uncapped `joined(", ")`, so the detail header matches the list rows / Today card. (Resolved 2026-08-03 — was the open 2026-07-30 consistency item.)
 
+## Error surfacing
+- Session delete (whole-workout) and variation delete in `SessionDetailView` now surface a failed
+  delete via the app-wide toast ("Couldn't delete — please try again", keeping the `[FitLog] ⚠️` log)
+  instead of a silent `try?` (CRUD-UX gate Build 2). Mechanism + classification: docs/features/settings-export.md.
+
 ## Session detail — voice-note playback
 - The session-detail view (`SessionDetailView`, opened by BOTH the Today last-workout card and
   History rows) now offers **read-only voice-note playback**: any per-variation note (v6) or the

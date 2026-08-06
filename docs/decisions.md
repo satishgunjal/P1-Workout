@@ -6,6 +6,71 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-05 — CRUD-failure UX gate, Build 2: swept remaining CRUD sites onto the reporter (user-data toasts, transient stays quiet)
+**Status:** Adopted
+
+**Decision:** Swept every remaining silent `try?` CRUD site onto the Build-1 `ErrorReporter`+toast, applying
+a per-site classification rule (NOT blanket). This completes the CRUD-UX gate. Errors already propagate to
+these call sites (investigation Q5), so each was a local catch change — no repo signature/throwing change.
+
+**Classification rule (now the STANDING convention for future CRUD):**
+- **USER DATA → toast** — the user's logged data (sets, notes, session start/finish/delete/discard,
+  bodyweight entries). A failed save = their action didn't persist; surface it.
+- **TRANSIENT / recomputable → QUIET (log-only)** — high-frequency background state that self-heals
+  (rest-timer `restEndsAt`). A toast there is noise; still convert bare `try?` → `do/catch` that LOGS
+  (`[FitLog] ⚠️`) so nothing is silent.
+Delete/discard ops use "Couldn't delete/discard — please try again"; saves use "Couldn't save — please try again".
+
+**What was toasted vs. quiet vs. excluded (the boundary, on record):**
+- **TOASTED — USER DATA (19 sites):** ActiveWorkoutView ×10 (set log/edit/delete, note save/empty-delete,
+  voice-note attach + transcript, RIR toggle, note-replace-confirm), TodayView ×3 (startSession, finishSession,
+  discardSession), HistoryView ×2 (deleteSession, deleteVariation — the Bool return preserved), FinishWorkoutSheet
+  ×2 (saveWorkout, discardWorkout), AnalyticsView ×1 (weigh-in delete), SettingsView ×1 (bodyweight log).
+- **QUIET — TRANSIENT (3 sites):** ActiveWorkoutView rest-timer `restEndsAt` persistence (startRest / adjustRest /
+  endRest) — log-only, NO toast.
+- **EXCLUDED (unchanged):** import/restore stay blocking `.alert`s (actionable); `@AppStorage`/UserDefaults
+  settings writes (units/appearance/bar weight/toggles) don't throw; the `VoiceNoteStore` file-delete `try?`
+  (file cleanup, orphan-swept, low severity). RoutinesView was done in Build 1.
+
+**Plan-vs-code correction (recorded):** the build plan labeled TodayView `:570`/`:593` as "bodyweight" saves;
+the actual code is `startSession`/`finishSession` (workout-session create/finish). Both are user-data → toast, so
+the outcome is unchanged — noted so the record is accurate. No ActiveWorkoutView site was unclassifiable.
+
+**Rest-timer-stays-quiet rationale (LOCKED):** `restEndsAt` is derived, high-frequency (every log/adjust/end),
+and self-healing — a failed persist loses at most a few seconds of timer accuracy, not user data; a toast per
+rest tick would be background noise that erodes the toast's signal for real data-loss.
+
+**Testing limitation (documented, matches the file-cleanup precedent):** the view catch paths are NOT directly
+unit-tested — SwiftData `ModelContext` cannot be forced to throw on `save()` in a unit test without flaky store
+hacks (it isn't mockable). Coverage rests on: (a) `ErrorReporterTests` (Build 1, the reporter state the catches
+drive); (b) the mechanical, uniform `do/catch { report }` pattern (auditable by reading — verified no bare `try?
+modelContext.save()`/`try? repo.delete` remains in the swept views); (c) a clean build (0 warnings, 257/257 unit,
+24/24 UI smoke); (d) device sign-off for the live toast. No fake "assert the catch calls report" test was added
+because it couldn't exercise the real sites — flagged rather than faked.
+
+**Scope fences honored:** no repo signature/throwing change; no change to WHAT any op does (only how a failure is
+caught/surfaced); rest-timer saves kept quiet (not toasted); Build-1 reporter/toast mechanism reused unchanged;
+import/restore/VoiceNoteStore-file-delete/@AppStorage untouched; no schema/backup/Face ID/transcription change.
+
+**Reviewer-driven follow-ups folded in (ui-reviewer MINOR-DRIFT pass):** (1) RoutinesView's Build-1
+delete/removeEntry catches were reporting the generic "Couldn't save …" — corrected to "Couldn't delete …"
+for cross-screen message consistency with the convention this build adopted. (2) the voice-note AUDIO-WRITE
+failure catch (`VoiceNoteStore.store` in `attachRecording` + `attachSessionRecording`) previously swallowed
+silently (temp-file cleanup only) — now logs `[FitLog] ⚠️` and toasts, since a failed audio write is lost
+user data ("nothing is silent"). Both were adjacent to the sweep, not new scope.
+
+**DEVICE SIGN-OFF:** eyeball one real user-data CRUD-failure toast end-to-end (or via a temporary forced failure)
+— this also closes Build 1's outstanding live-toast check — and confirm the rest timer shows NO toast in normal
+use. Recorded in `docs/device-signoff.md`.
+
+**Alternatives rejected:** blanket-toasting every save incl. rest-timer (rejected — noise on transient state
+dilutes the signal); a `saveOrReport` helper extension instead of inline `do/catch` (rejected — Build 1
+established inline catch as the documented convention; a new abstraction mid-sweep would be inconsistent and
+out of scope); faking a ModelContext-save-failure unit test (rejected — not feasible without flaky hacks;
+documented as a limitation instead).
+
+---
+
 ## 2026-08-05 — CRUD-failure UX gate, Build 1: app-wide error reporter + passive toast (proven on Routines)
 **Status:** Adopted
 

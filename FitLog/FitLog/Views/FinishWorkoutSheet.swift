@@ -240,7 +240,12 @@ struct FinishWorkoutSheet: View {
         session.note = note.isEmpty ? nil : note
         session.audioPath = sessionAudioFilename
         session.durationSec = sessionAudioDuration
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("[FitLog] ⚠️ Finish-workout save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()
         onEnded()
@@ -252,7 +257,12 @@ struct FinishWorkoutSheet: View {
         // deleteSession deletes the session-note `.m4a` via the funnel (keyed by session id),
         // covering a recording that was made in this sheet then discarded.
         onEnded()
-        try? repo.deleteSession(session)
+        do {
+            try repo.deleteSession(session)
+        } catch {
+            print("[FitLog] ⚠️ Discard delete failed: \(error)")
+            ErrorReporter.shared.report("Couldn't discard — please try again")
+        }
         NotificationService.cancelStaleWorkoutAlert()
         NotificationService.cancelRestDoneAlert()
         dismiss()
@@ -288,6 +298,8 @@ struct FinishWorkoutSheet: View {
             sessionAudioDuration = rec.duration
         } catch {
             try? FileManager.default.removeItem(at: rec.tempURL)
+            print("[FitLog] ⚠️ Session voice-note audio write failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")   // the recording is user data
             return
         }
 

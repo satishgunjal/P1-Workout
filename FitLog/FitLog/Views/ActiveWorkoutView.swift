@@ -170,7 +170,12 @@ struct ActiveWorkoutView: View {
                 Button("Replace", role: .destructive) {
                     noteTexts[pending.vk] = pending.text
                     noteEntities[pending.vk]?.text = pending.text
-                    try? modelContext.save()
+                    do {
+                        try modelContext.save()
+                    } catch {
+                        print("[FitLog] ⚠️ Note replace save failed: \(error)")
+                        ErrorReporter.shared.report("Couldn't save — please try again")
+                    }
                     pendingTranscript = nil
                 }
                 Button("Keep current", role: .cancel) { pendingTranscript = nil }
@@ -925,7 +930,12 @@ struct ActiveWorkoutView: View {
             existing.rir = inputRIR
             existing.loggedAt = Date()
             session.lastInteractionAt = Date()
-            try? modelContext.save()
+            do {
+                try modelContext.save()
+            } catch {
+                print("[FitLog] ⚠️ Set save failed: \(error)")
+                ErrorReporter.shared.report("Couldn't save — please try again")
+            }
             NotificationService.scheduleStaleWorkoutAlert()
             cancelEditing()
         } else {
@@ -942,7 +952,12 @@ struct ActiveWorkoutView: View {
             )
             modelContext.insert(set)
             session.lastInteractionAt = Date()
-            try? modelContext.save()
+            do {
+                try modelContext.save()
+            } catch {
+                print("[FitLog] ⚠️ Set save failed: \(error)")
+                ErrorReporter.shared.report("Couldn't save — please try again")
+            }
             NotificationService.scheduleStaleWorkoutAlert()
             inputRIR = nil
             startRest(for: set)
@@ -972,7 +987,12 @@ struct ActiveWorkoutView: View {
             endRest()
         }
         modelContext.delete(set)
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("[FitLog] ⚠️ Set delete failed: \(error)")
+            ErrorReporter.shared.report("Couldn't delete — please try again")
+        }
     }
 
     // MARK: - Rest timer
@@ -982,7 +1002,9 @@ struct ActiveWorkoutView: View {
         let seconds = currentExercise?.defaultRestSeconds ?? 120
         let endsAt = Date().addingTimeInterval(Double(seconds))
         session.restEndsAt = endsAt
-        try? modelContext.save()
+        // TRANSIENT (rest timer): quiet log-only — no toast. restEndsAt recomputes; a failed
+        // persist is not lost user data.
+        do { try modelContext.save() } catch { print("[FitLog] ⚠️ Rest-timer persist failed: \(error)") }
         restCueFiredFor = nil   // re-arm the foreground cue for the new rest period
         NotificationService.scheduleRestDoneAlert(at: endsAt)
     }
@@ -991,7 +1013,8 @@ struct ActiveWorkoutView: View {
         guard let end = session.restEndsAt else { return }
         let endsAt = end.addingTimeInterval(Double(delta))
         session.restEndsAt = endsAt
-        try? modelContext.save()
+        // TRANSIENT (rest timer): quiet log-only — no toast.
+        do { try modelContext.save() } catch { print("[FitLog] ⚠️ Rest-timer persist failed: \(error)") }
         // The new restEndsAt already re-arms the cue (guard is keyed to restEndsAt); reset
         // explicitly too so an adjust-past-zero fires once at the new zero.
         restCueFiredFor = nil
@@ -1001,7 +1024,8 @@ struct ActiveWorkoutView: View {
 
     private func endRest() {
         session.restEndsAt = nil
-        try? modelContext.save()
+        // TRANSIENT (rest timer): quiet log-only — no toast.
+        do { try modelContext.save() } catch { print("[FitLog] ⚠️ Rest-timer persist failed: \(error)") }
         restCueFiredFor = nil
         NotificationService.cancelRestDoneAlert()
     }
@@ -1061,11 +1085,21 @@ struct ActiveWorkoutView: View {
                 } else {
                     existing.text = ""
                 }
-                try? modelContext.save()
+                do {
+                    try modelContext.save()
+                } catch {
+                    print("[FitLog] ⚠️ Note save failed: \(error)")
+                    ErrorReporter.shared.report("Couldn't save — please try again")
+                }
             }
         } else if let existing = noteEntities[vk] {
             existing.text = trimmed
-            try? modelContext.save()
+            do {
+                try modelContext.save()
+            } catch {
+                print("[FitLog] ⚠️ Note save failed: \(error)")
+                ErrorReporter.shared.report("Couldn't save — please try again")
+            }
         } else {
             let note = ExerciseNote(
                 sessionID: session.id,
@@ -1075,7 +1109,12 @@ struct ActiveWorkoutView: View {
             )
             modelContext.insert(note)
             noteEntities[vk] = note
-            try? modelContext.save()
+            do {
+                try modelContext.save()
+            } catch {
+                print("[FitLog] ⚠️ Note save failed: \(error)")
+                ErrorReporter.shared.report("Couldn't save — please try again")
+            }
         }
     }
 
@@ -1134,8 +1173,15 @@ struct ActiveWorkoutView: View {
             note.durationSec = rec.duration
         } catch {
             try? FileManager.default.removeItem(at: rec.tempURL)   // couldn't persist; drop temp
+            print("[FitLog] ⚠️ Voice-note audio write failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")   // the recording is user data
         }
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("[FitLog] ⚠️ Voice-note attach save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
 
         // Transcript → text. Confirm before overwriting a non-empty note; keep audio either way.
         guard let transcript = rec.transcript?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1144,7 +1190,12 @@ struct ActiveWorkoutView: View {
         if current.isEmpty {
             noteTexts[vk] = transcript
             note.text = transcript
-            try? modelContext.save()
+            do {
+                try modelContext.save()
+            } catch {
+                print("[FitLog] ⚠️ Transcript save failed: \(error)")
+                ErrorReporter.shared.report("Couldn't save — please try again")
+            }
         } else {
             pendingTranscript = (vk, transcript)
             showReplaceConfirm = true
@@ -1441,7 +1492,12 @@ private struct LoggedSetRow: View {
                     ForEach(0..<5) { value in
                         Button {
                             set.rir = (set.rir == value) ? nil : value
-                            try? modelContext.save()
+                            do {
+                                try modelContext.save()
+                            } catch {
+                                print("[FitLog] ⚠️ RIR save failed: \(error)")
+                                ErrorReporter.shared.report("Couldn't save — please try again")
+                            }
                             onToggleRIR()
                         } label: {
                             Text(value == 4 ? "4+" : "\(value)")

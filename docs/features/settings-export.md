@@ -33,10 +33,27 @@ FitLog surfaces failures two ways; both are documented here as the cross-cutting
   The toast message is GENERIC and user-facing; the raw `error.localizedDescription` stays in the
   `[FitLog] ⚠️` log ONLY (never in the toast). Errors already propagate to the view layer (repo methods
   and `context.save()` throw), so this is a call-site catch — NO repository re-plumbing.
-- **Rollout:** the mechanism + the call-site pattern are proven on **RoutinesView** CRUD (Build 1). The
-  sweep of the remaining silent `try?` sites (ActiveWorkoutView set/note saves, History/Today/Finish
-  deletes, bodyweight logs) is **Build 2**. The `VoiceNoteStore` file-delete `try?` is deliberately
-  EXCLUDED (file cleanup, orphan-swept — not a user-facing save).
+- **Classification rule (STANDING convention for all future CRUD):** at each catch, classify the op —
+  **USER DATA → toast** (the user's logged data: sets, notes, session start/finish/delete/discard,
+  bodyweight entries — a failed persist means their action was lost, so surface it), vs. **TRANSIENT /
+  recomputable → QUIET, log-only** (high-frequency background state that self-heals — e.g. the rest-timer
+  `restEndsAt` persistence — a toast there would be noise). Both styles LOG via `[FitLog] ⚠️`; only USER
+  DATA toasts. Convert even the quiet ones from bare `try?` to `do/catch` (log-only) so nothing is silent.
+- **Rollout — COMPLETE (Build 2, 2026-08-05).** Build 1 proved it on RoutinesView; Build 2 swept every
+  remaining silent CRUD `try?`:
+  - **Toasted (USER DATA), 21 sites:** ActiveWorkoutView ×10 (set log/edit/delete, note save/empty-delete,
+    voice-note attach + transcript, RIR toggle, note-replace) + the voice-note AUDIO-WRITE failure catch
+    (a failed `VoiceNoteStore.store` = the recording didn't persist); TodayView ×3 (start/finish/discard
+    session), HistoryView ×2 (session + variation delete), FinishWorkoutSheet ×2 (finish save + discard) +
+    its session-voice-note audio-write catch, AnalyticsView ×1 (weigh-in delete), SettingsView ×1
+    (bodyweight log). Delete/discard ops use a "Couldn't delete — please try again" / "Couldn't discard …"
+    variant; saves use "Couldn't save …". (RoutinesView's delete/remove ops from Build 1 were corrected to
+    the "Couldn't delete …" variant in this build for cross-screen message consistency.)
+  - **Quiet (TRANSIENT), 3 sites:** ActiveWorkoutView rest-timer `restEndsAt` persistence (startRest /
+    adjustRest / endRest) — log-only, NO toast.
+  - **EXCLUDED (unchanged):** import/restore (`SettingsView`) stay blocking alerts; `@AppStorage`/UserDefaults
+    settings writes (units/appearance/bar weight/toggles) don't throw; the `VoiceNoteStore` file-delete
+    `try?` (file cleanup, orphan-swept, low-severity).
 
 ## Export / import
 

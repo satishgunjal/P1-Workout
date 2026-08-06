@@ -325,14 +325,25 @@ struct SessionDetailView: View {
         ) {
             if isLastVariationDelete {
                 Button("Delete Workout", role: .destructive) {
-                    try? repo.deleteSession(session)
+                    do {
+                        try repo.deleteSession(session)
+                    } catch {
+                        print("[FitLog] ⚠️ Session delete failed: \(error)")
+                        ErrorReporter.shared.report("Couldn't delete — please try again")
+                    }
                     variationToDelete = nil
                     dismiss()
                 }
             } else {
                 Button("Delete", role: .destructive) {
                     if let group = variationToDelete {
-                        let gone = (try? repo.deleteVariation(variationKey: group.variationKey, from: session)) ?? false
+                        var gone = false
+                        do {
+                            gone = try repo.deleteVariation(variationKey: group.variationKey, from: session)
+                        } catch {
+                            print("[FitLog] ⚠️ Variation delete failed: \(error)")
+                            ErrorReporter.shared.report("Couldn't delete — please try again")
+                        }
                         variationToDelete = nil
                         if gone { dismiss() }
                     }

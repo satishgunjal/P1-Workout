@@ -328,7 +328,12 @@ struct AnalyticsView: View {
     private func deleteEntries(at offsets: IndexSet) {
         let targets = offsets.map { entriesInRange[$0] }
         for entry in targets { modelContext.delete(entry) }
-        try? modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("[FitLog] ⚠️ Weigh-in delete failed: \(error)")
+            ErrorReporter.shared.report("Couldn't delete — please try again")
+        }
     }
 
     // MARK: - Formatting
