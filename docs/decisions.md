@@ -6,6 +6,52 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-06 — Gate-harness fix: explicit timeout on verify-fitlog's long steps + a stall-fallback rule
+**Status:** Adopted
+
+**Decision:** Fixed the `verify-fitlog` subagent stalling on its UI-smoke step, and closed the gate's
+undefined-behavior gap for a stalled subagent. `.claude/**` + docs only — no app change.
+
+**Root cause:** `verify-fitlog.md`'s long `xcodebuild` steps (build, unit build+run, and especially the
+`--full` UI-smoke suite) were bare foreground commands with NO explicit Bash timeout, so they inherited the
+subagent Bash tool's DEFAULT 120000ms cap. Full `FitLogUITests` runs ~100–150s (cold sim boot + 2
+clone-runners + ~24 tests) — STRADDLING that cap. When it exceeded, the harness moved the job to the
+background, and the background-completion notification re-invokes the MAIN session, NOT the ephemeral
+subagent — so the subagent could never observe the run finish and STALLED (yielding a "pausing — waiting for
+the background task" message that never resumed). This forced inline `verify-fitlog` on four builds, which
+`gate.md` explicitly forbids.
+
+**Fix:** step 5 (UI-smoke) and steps 1–2 (clean build; unit build+run) now carry an explicit **600000ms
+(10 min)** Bash-timeout instruction, well above their real runtime, so they stay foreground to completion
+inside the subagent and never hit the auto-background→stall trap. Only the timeout changed — scheme,
+destination, skip-list, and worker count are untouched. `README.md` documents the requirement so future
+agent steps don't reintroduce a bare long `xcodebuild`.
+
+**New gate.md stall-fallback rule (closes the undefined-behavior gap):** if a spawned subagent stalls or
+can't finish, the gate result is **INCOMPLETE, not PASS** — report which subagent stalled at which step,
+write NO green marker, and do NOT silently substitute inline execution. Inline running of a subagent's steps
+bypasses the independent-context guarantee the gate exists for and can NEVER be reported as a clean
+`HEALTHY`; it is permitted ONLY as a loud, operator-accepted emergency fallback reported as a **DEVIATION**,
+never a normal PASS. This supersedes the ad-hoc inline substitution used on the four prior builds.
+
+**Trust note (on record):** the four inline-verify builds' RESULTS were VALID — the SAME `xcodebuild`
+build/unit/UI-smoke commands genuinely ran and reported real output (BUILD SUCCEEDED, 257/257, 24/24, 0
+warnings), and `ui-reviewer` ran as a real subagent each time; nothing was faked or skipped. The only
+casualty was STRUCTURAL: the independent-context boundary for the build/unit/UI half was bypassed. No reason
+to doubt any of those four builds' pass/fail conclusions.
+
+**Proof is the NEXT build:** the fix can't be unit-tested — validation is that the next `/gate` runs
+`verify-fitlog` as a spawned subagent that completes through UI-smoke WITHOUT stalling and WITHOUT inline
+fallback. (This build's own gate is degraded/exempt — see the commit note.)
+
+**Alternatives rejected:** simulator pre-boot to keep UI-smoke under 120s (rejected — fragile; boot variance
+keeps it near the threshold); splitting UI-smoke into its own agent/step (rejected — restructures the gate;
+the timeout is the minimal fix); making inline a permanent documented fallback (rejected — it defeats the
+gate's independence; the fix removes the need); backgrounding UI-smoke in the subagent with a bounded poll
+loop (rejected — adds polling complexity when a generous foreground timeout suffices).
+
+---
+
 ## 2026-08-06 — CRUD-UX gate, Build 3: moved the failure toast to a UIWindow-level passthrough host (visible over sheets/covers)
 **Status:** Adopted
 

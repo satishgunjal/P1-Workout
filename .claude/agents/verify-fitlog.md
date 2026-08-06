@@ -39,6 +39,10 @@ a human or another agent can act on it.
 Run each step, capture the result, continue even if one fails (report all).
 
 ### 1. Build clean
+
+**Run with an explicit Bash timeout of `600000` (10 min).** A cold/clean build can exceed the
+default 120000ms cap; the same auto-background→subagent-stall trap as step 5 applies. Set the
+timeout generously so the build stays foreground to completion.
 ```bash
 cd FitLog
 xcodebuild -scheme FitLog \
@@ -49,6 +53,10 @@ PASS = `** BUILD SUCCEEDED **`. Also scan for `warning:` lines — report the
 count; a clean build has zero. New warnings are a soft-fail worth surfacing.
 
 ### 2. Unit tests green
+
+**Run with an explicit Bash timeout of `600000` (10 min).** This builds AND runs the full unit
+suite, which can exceed the default 120000ms cap on a cold build; the same auto-background→subagent-stall
+trap applies. Set the timeout generously.
 ```bash
 cd FitLog
 xcodebuild -scheme FitLog \
@@ -141,6 +149,14 @@ ERROR` is never a pass — it means the check itself did not run; fix the invoca
 and re-run before trusting the step.
 
 ### 5. Key-flow smoke (ONLY with `--full`)
+
+**Run this step with an explicit Bash timeout of `600000` (10 min) — this is MANDATORY, not
+optional.** The full UI-smoke suite takes ~100–150s (cold sim boot + 2 clone-runners + ~24 tests),
+which STRADDLES the Bash tool's DEFAULT 120000ms cap. If it exceeds the default cap the harness
+moves the job to the background, and the completion notification re-invokes the MAIN session, NOT
+this ephemeral subagent — so you (the subagent) can never observe it finish and you STALL. The
+`600000` timeout keeps the command foreground through completion inside the subagent. Do NOT change
+the scheme/destination/skip-list/worker-count — only the timeout.
 ```bash
 cd FitLog
 # Excludes testRecaptureLogger (a screenshot-REGENERATION utility, ~165 attachments,

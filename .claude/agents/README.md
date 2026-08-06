@@ -47,6 +47,17 @@ verdicts. Use this instead of running the two agents by hand.
   - **PASS** only if `HEALTHY` **and** `CONSISTENT`.
 - **Reports only** — like the agents, `/gate` never fixes what it finds.
 
+**Long-running subagent steps MUST set an explicit Bash timeout.** A subagent's Bash tool
+inherits the DEFAULT 120000ms cap. Any `xcodebuild` that can run longer — the clean build, the
+unit build+run, and especially the `--full` UI-smoke suite (~100–150s, straddling the cap) — must
+be run with an explicit generous timeout (verify-fitlog uses **600000ms / 10 min**). WHY: when a
+foreground command exceeds the cap the harness backgrounds it and the completion notification
+re-invokes the MAIN session, not the ephemeral subagent — so the subagent can never observe it
+finish and STALLS. This trap forced inline `verify-fitlog` on four builds (a `gate.md` violation);
+the explicit timeout prevents it. Do NOT reintroduce a bare (un-timed) long `xcodebuild` in any
+future agent step. If a subagent stalls anyway, `/gate` treats it as **INCOMPLETE** (not PASS) —
+see `gate.md`.
+
 Note: `/gate`, not `/loop` — `/loop` is a bundled Claude Code skill (recurring
 interval runner) and is intentionally left untouched.
 

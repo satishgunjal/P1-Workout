@@ -35,6 +35,18 @@ verdict line, which is one of: **HEALTHY**, **HEALTHY-WITH-WARNINGS**, **BROKEN*
 
 Do not modify or re-run its shell steps yourself — the subagent owns them.
 
+**If the subagent STALLS or cannot complete** (e.g. it yields a "pausing — waiting for a
+background task" message and does not return a Verdict, or otherwise fails to finish its
+sequence): the gate result is **INCOMPLETE**, NOT a pass. Report to the operator that the gate
+did NOT run cleanly (which subagent stalled and at which step), and do NOT write a green gate
+marker. **Do NOT silently substitute inline execution of the subagent's shell steps** — that
+bypasses the independent-context guarantee the gate exists to provide, and a `verify-fitlog` step
+run inline can NEVER be reported as a clean `HEALTHY`. Inline execution is permitted ONLY as a
+LOUD, explicit emergency fallback the operator has accepted, and it MUST be reported as a
+**DEVIATION** (the gate ran degraded, not as designed) — never as a normal PASS. (verify-fitlog's
+long steps now carry an explicit 600000ms timeout to prevent the auto-background→stall trap that
+forced inline runs on four prior builds; if a stall recurs anyway, it is INCOMPLETE, not PASS.)
+
 ## Step 2 — spawn `ui-reviewer` (real subagent)
 
 After verify-fitlog returns, call the **Agent tool** with
