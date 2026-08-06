@@ -136,7 +136,17 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
   scheduled days, supersets, progression/auto-advance.
 - **Backup scope** (routines + settings OUT) is decided at the Phase 3 backup/format gate.
 
+## Error surfacing
+- All 8 `RoutinesView` CRUD sites (create / rename / delete / reorder-routines / add-entry ×2 /
+  remove-entry / reorder-entries) now surface a save failure via the app-wide passive toast
+  (`ErrorReporter.shared.report("Couldn't save — please try again")` in the `catch`, keeping the
+  `[FitLog] ⚠️` technical log). This is the PROOF site for the app-wide CRUD-failure convention (Build 1);
+  the mechanism + alert-vs-toast split are documented in `docs/features/settings-export.md`
+  ("Error surfacing"). No repository signature change — the repo methods already throw.
+
 ## Changelog
+- 2026-08-05 — RoutinesView CRUD now surfaces failures via the app-wide error toast (CRUD-UX gate,
+  Build 1 proof site). See docs/features/settings-export.md + docs/decisions.md 2026-08-05.
 
 - 2026-08-02 — Fix: the "Next in routine" advance cue now shows the resolved VARIATION, not just the
   exercise name — new canonical `RoutineFormatting.entryLabel` (name + `entrySubtitle`, middle-dot

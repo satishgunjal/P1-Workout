@@ -9,6 +9,8 @@ struct ContentView: View {
     /// root-level scenePhase observer — it drives the grace timestamp + privacy cover. Per-screen
     /// scenePhase handlers (ActiveWorkoutView / FinishWorkoutSheet audio) are separate & untouched.
     @State private var lock = AppLock.shared
+    /// App-wide passive error surface (CRUD-save failures) — rendered as the top ZStack layer.
+    @State private var errorReporter = ErrorReporter.shared
 
     private var preferredColorScheme: ColorScheme? {
         switch appearance {
@@ -33,6 +35,13 @@ struct ContentView: View {
             // app-switcher snapshot the instant the app is non-active (even during grace).
             if lock.showPrivacyCover {
                 PrivacyCoverView()
+            }
+
+            // App-wide passive error toast (CRUD-save failures). Only while unlocked AND not covered
+            // by the privacy screen — so it never draws over the lock or the app-switcher snapshot.
+            // Non-blocking overlay.
+            if !lock.isLocked && !lock.showPrivacyCover {
+                ErrorToastHost(reporter: errorReporter)
             }
         }
         .preferredColorScheme(preferredColorScheme)

@@ -6,6 +6,63 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-05 — CRUD-failure UX gate, Build 1: app-wide error reporter + passive toast (proven on Routines)
+**Status:** Adopted
+
+**Decision:** Established the app-wide CRUD-failure surfacing convention and proved it on `RoutinesView`.
+TWO surfaces (investigation confirmed errors already propagate to the view layer — no repo re-plumbing):
+- **BLOCKING `.alert` for user-ACTIONABLE failures** — import/restore in `SettingsView`, UNCHANGED (the
+  user can pick another file). The toast does NOT replace these.
+- **PASSIVE toast for non-actionable CRUD-save failures** — create/save/rename/delete/reorder throws are
+  rare store/disk errors the user can't fix by editing input; they should just KNOW it didn't persist.
+
+**Mechanism:** `ErrorReporter.shared` — a tiny `@MainActor @Observable` singleton (same pattern as
+`AppRouter`/`AppLock`) with `report(_:)` setting `message` + bumping a monotonic `token` (so a REPEATED
+identical message still re-triggers the toast), and `clear()`. Rendered by `ErrorToastHost` as the TOP
+layer of `ContentView`'s root ZStack (the seam Face ID Build 2b added): a brief, auto-dismissing (~3s),
+NON-blocking (`allowsHitTesting(false)`), no-layout-shift bottom banner, shown only while
+`!lock.isLocked && !lock.showPrivacyCover` — so it never draws over the lock screen OR the app-switcher
+privacy snapshot (the latter gate added after ui-reviewer flagged that the grace-window privacy cover
+shows while `isLocked` is still false).
+
+**Standard call-site pattern (LOCKED convention):**
+`do { try … } catch { print("[FitLog] ⚠️ … \(error)"); ErrorReporter.shared.report("Couldn't save — please try again") }`.
+GENERIC user-facing message in the toast; raw `error.localizedDescription` stays in the log ONLY.
+
+**Proven on Routines (this build):** all 8 `RoutinesView` CRUD sites converted — the 3 prior
+`do-catch`+print (createRoutine, addEntry ×2) gained a `report`, and the 5 bare `try?` (deleteRoutine,
+reorderRoutines, renameRoutine, removeEntry, reorderEntries) became `do-catch` that logs + reports. No
+repository signature change (the methods already `throws`).
+
+**Excluded (deliberate):** the `VoiceNoteStore` file-delete `try?` — file cleanup, orphan-swept, not a
+user-facing save. Import/restore alerts — actionable, correct as blocking.
+
+**Rollout:** Build 1 = mechanism + Routines proof. **Build 2 = sweep** the remaining silent `try?` sites
+(ActiveWorkoutView set/note saves ~13, History/Today/FinishWorkoutSheet deletes, bodyweight logs) to the
+same pattern. Severity note driving the alert-vs-toast split: those swept sites are non-actionable →
+passive toast (a blocking modal mid-workout would be worse than the failure); import/restore stay alerts.
+
+**Tests:** +3 `ErrorReporterTests` (report sets message + bumps token; repeated identical message still
+re-triggers; clear resets message without bumping token). 254 → 257. The RoutinesView catch → report path
+isn't directly unit-tested (injecting a real `context.save()` failure is heavy); it's mechanical and the
+reporter state is fully covered — flagged. UI smoke stays green (toast absent with no error; the root
+ZStack layer doesn't disturb the 24 smoke tests).
+
+**Scope fences honored:** import/restore surfacing unchanged; only RoutinesView call sites converted (no
+other view swept — that's Build 2); no repo signature/throwing change; VoiceNoteStore file-delete `try?`
+untouched; no schema/backup/Face ID/transcription change; toast is passive + non-layout-shifting.
+
+**CLAUDE.md:** added a one-line universal rule (catch-and-report for CRUD saves via `ErrorReporter`) +
+routing pointer to `settings-export.md` "Error surfacing" — this is a cross-cutting convention now.
+
+**Alternatives rejected:** a blocking `.alert` for CRUD saves (rejected — non-actionable + would interrupt
+a workout; passive toast fits); per-view toast state (rejected — one app-wide reporter at the root avoids
+plumbing every screen); changing repo methods to surface internally (rejected — they already throw; the
+view catch is the right layer); a delete/reorder-specific message (rejected — one generic
+"Couldn't save — please try again" per the locked design; wording can specialize later if needed).
+
+---
+
 ## 2026-08-05 — Voice-note transcription: root cause CONFIRMED (file segmentation); best-effort accepted, streaming fix PARKED
 **Status:** Adopted
 

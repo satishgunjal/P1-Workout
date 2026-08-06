@@ -74,7 +74,14 @@ struct RoutinesView: View {
         }
         .alert("Delete Routine?", isPresented: deleteAlertBinding) {
             Button("Delete", role: .destructive) {
-                if let r = routineToDelete { try? repo.deleteRoutine(r) }
+                if let r = routineToDelete {
+                    do {
+                        try repo.deleteRoutine(r)
+                    } catch {
+                        print("[FitLog] ⚠️ Failed to delete routine. Error: \(error)")
+                        ErrorReporter.shared.report("Couldn't save — please try again")
+                    }
+                }
                 routineToDelete = nil
             }
             Button("Cancel", role: .cancel) { routineToDelete = nil }
@@ -106,13 +113,19 @@ struct RoutinesView: View {
             try repo.createRoutine(name: name)
         } catch {
             print("[FitLog] ⚠️ Failed to create routine. Error: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
         }
     }
 
     private func moveRoutines(from source: IndexSet, to destination: Int) {
         var ordered = routines
         ordered.move(fromOffsets: source, toOffset: destination)
-        try? repo.reorderRoutines(ordered)
+        do {
+            try repo.reorderRoutines(ordered)
+        } catch {
+            print("[FitLog] ⚠️ Failed to reorder routines. Error: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
     }
 }
 
@@ -191,6 +204,7 @@ struct RoutineDetailView: View {
                     try repo.addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
                 } catch {
                     print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
+                    ErrorReporter.shared.report("Couldn't save — please try again")
                 }
             }
         }
@@ -224,6 +238,7 @@ struct RoutineDetailView: View {
                 try repo.addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
             } catch {
                 print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
+                ErrorReporter.shared.report("Couldn't save — please try again")
             }
         } else {
             pendingExercise = ex
@@ -233,17 +248,38 @@ struct RoutineDetailView: View {
     private func renameRoutine() {
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
-        try? repo.renameRoutine(routine, to: name)
+        do {
+            try repo.renameRoutine(routine, to: name)
+        } catch {
+            print("[FitLog] ⚠️ Failed to rename routine. Error: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
     }
 
     private func removeEntries(at offsets: IndexSet) {
-        for i in offsets { try? repo.removeEntry(entries[i]) }
+        // Per-item try so one failure doesn't skip the rest (preserves the original independent-
+        // delete semantics); surface once if any failed.
+        var failed = false
+        for i in offsets {
+            do {
+                try repo.removeEntry(entries[i])
+            } catch {
+                print("[FitLog] ⚠️ Failed to remove routine entry. Error: \(error)")
+                failed = true
+            }
+        }
+        if failed { ErrorReporter.shared.report("Couldn't save — please try again") }
     }
 
     private func moveEntries(from source: IndexSet, to destination: Int) {
         var ordered = entries
         ordered.move(fromOffsets: source, toOffset: destination)
-        try? repo.reorderEntries(ordered)
+        do {
+            try repo.reorderEntries(ordered)
+        } catch {
+            print("[FitLog] ⚠️ Failed to reorder routine entries. Error: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
     }
 }
 

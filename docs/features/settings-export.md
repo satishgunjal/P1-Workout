@@ -13,6 +13,31 @@ units.
 - **Apple Health card** (v2 Phase 2, shipped): a per-access-state entry point (Connect → primer / Connected → Readiness detail / access-off → iOS Settings) inserted between the Profile and Data cards. See docs/features/healthkit.md ("Stage 5"). (Superseded the earlier v1 "Connect Apple Health" placeholder note.)
 - **App Lock toggle** (v2 Phase 3, shipped): a **Security** card with a single "App Lock" toggle (`@AppStorage(UserDefaultsKeys.lockEnabled)`, default off) that turns on the opt-in Face ID / passcode app-lock. The toggle NEVER writes the flag directly — it routes through `AppLock.setEnabled`, which requires a successful auth (and, when enabling, an enrolled passcode; otherwise a "Passcode Required" warning and the toggle stays off). See docs/features/app-lock.md.
 
+## Error surfacing — two surfaces (app-wide convention)
+
+FitLog surfaces failures two ways; both are documented here as the cross-cutting UI convention.
+
+- **BLOCKING `.alert` — for user-ACTIONABLE failures.** Import and Restore failures (bad/incompatible
+  file, parse error, restore seatbelt/validation) use a per-view `@State String?` + `@State Bool` +
+  `.alert` in `SettingsView` (`Import Failed` / `Restore Failed`). The user can act (choose another
+  file), so a modal is right. **These stay exactly as-is** — the passive toast does NOT replace them.
+- **PASSIVE toast — for non-actionable CRUD-save failures.** A create/save/rename/delete/reorder that
+  throws is a rare store/disk failure the user can't fix by editing input — they should just KNOW it
+  didn't persist. These route to the app-wide **`ErrorReporter.shared`** (`@Observable` singleton, same
+  pattern as `AppRouter`/`AppLock`), rendered by **`ErrorToastHost`** as the top layer of `ContentView`'s
+  root ZStack: a brief, auto-dismissing (~3s), NON-blocking (`allowsHitTesting(false)`) bottom banner
+  that shifts no layout and is shown only while unlocked AND not privacy-covered (`!lock.isLocked &&
+  !lock.showPrivacyCover`), so it never draws over the lock screen or the app-switcher snapshot.
+- **Standard call-site pattern (LOCKED convention):** a CRUD mutation is
+  `do { try … } catch { print("[FitLog] ⚠️ … \(error)"); ErrorReporter.shared.report("Couldn't save — please try again") }`.
+  The toast message is GENERIC and user-facing; the raw `error.localizedDescription` stays in the
+  `[FitLog] ⚠️` log ONLY (never in the toast). Errors already propagate to the view layer (repo methods
+  and `context.save()` throw), so this is a call-site catch — NO repository re-plumbing.
+- **Rollout:** the mechanism + the call-site pattern are proven on **RoutinesView** CRUD (Build 1). The
+  sweep of the remaining silent `try?` sites (ActiveWorkoutView set/note saves, History/Today/Finish
+  deletes, bodyweight logs) is **Build 2**. The `VoiceNoteStore` file-delete `try?` is deliberately
+  EXCLUDED (file cleanup, orphan-swept — not a user-facing save).
+
 ## Export / import
 
 **Backup format v4.0 (Phase 3, Backup gate B1) — the authoritative reference.** (The payload
