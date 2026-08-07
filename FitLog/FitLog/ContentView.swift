@@ -21,30 +21,25 @@ struct ContentView: View {
     }
 
     var body: some View {
-        ZStack {
-            // Replacement gate: while locked, render the Lock screen INSTEAD of the tab tree so
-            // the lock covers an in-progress workout and the Settings sheet (both presented from
-            // inside TodayView — an overlay could not cover them).
-            if lock.isLocked {
-                LockScreenView(lock: lock)
-            } else {
-                appTabs
+        // C1 (2026-08-07): the tab tree is rendered UNCONDITIONALLY — there is deliberately NO
+        // `if lock.isLocked` branch here. The lock + the app-switcher privacy cover now live in an
+        // opaque UIWindow ABOVE this tree (LockWindowManager), so locking no longer unmounts the
+        // TabView. That eliminates the Issue-1 unmount (unlock lands back in the live logger with the
+        // in-progress variation intact). A lingering `isLocked`-conditional render here would
+        // reintroduce the unmount — do NOT add one. The CRUD toast likewise lives in its own
+        // UIWindow (ToastWindowManager); nothing lock/cover/toast-related renders in this tree.
+        appTabs
+            .preferredColorScheme(preferredColorScheme)
+            .onChange(of: scenePhase) { _, phase in
+                lock.handleScenePhase(phase)
+                LockWindowManager.shared.refresh()   // sync window with the new phase (snapshot-critical on background)
             }
-
-            // Privacy cover — net-new root overlay, DISTINCT from the lock; hides content in the
-            // app-switcher snapshot the instant the app is non-active (even during grace).
-            if lock.showPrivacyCover {
-                PrivacyCoverView()
+            .onChange(of: lock.isLocked) { _, _ in LockWindowManager.shared.refresh() }
+            .onChange(of: lock.showPrivacyCover) { _, _ in LockWindowManager.shared.refresh() }
+            .onAppear {
+                ToastWindowManager.shared.install(reporter: errorReporter)
+                LockWindowManager.shared.install(lock: lock)   // installs + refreshes (cold-launch-locked shows now)
             }
-            // NOTE: the CRUD error toast is NO LONGER a ZStack layer here — it moved to a
-            // UIWindow-level passthrough overlay (ToastWindowManager, Build 3) so it renders over
-            // presented sheets/covers. The host self-gates on the lock/privacy cover.
-        }
-        .preferredColorScheme(preferredColorScheme)
-        .onChange(of: scenePhase) { _, phase in
-            lock.handleScenePhase(phase)
-        }
-        .onAppear { ToastWindowManager.shared.install(reporter: errorReporter) }
     }
 
     private var appTabs: some View {

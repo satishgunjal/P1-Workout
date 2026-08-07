@@ -43,9 +43,10 @@ struct LABiometricAuth: BiometricAuthenticating {
 
 /// Root controller for the opt-in Face ID app-lock (Phase 3, Build 2b).
 ///
-/// - **Replacement gate:** `ContentView` renders the Lock screen INSTEAD of the TabView while
-///   `isLocked` — an overlay would not cover the Settings sheet or the active-workout
-///   `fullScreenCover` (both presented from inside `TodayView`), so replacement is required.
+/// - **Lock presentation (C1, 2026-08-07):** the lock + privacy cover render in an opaque `UIWindow`
+///   (`LockWindowManager`) ABOVE the still-mounted app — NOT a `ContentView` replacement (the old
+///   replacement unmounted the tab tree, the Issue-1 root cause). This state machine is UNCHANGED;
+///   it just drives the window's show/hide via `isLocked`/`showPrivacyCover`.
 /// - **Grace:** `backgroundedAt` is in-memory ONLY (never persisted); a cold launch starts nil,
 ///   so a kill-then-relaunch always locks. Return within `graceInterval` skips the re-lock.
 /// - **Privacy cover:** DISTINCT from the lock — shown the instant the app is non-active so the

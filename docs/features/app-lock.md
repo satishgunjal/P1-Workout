@@ -25,8 +25,14 @@ the Settings "App Lock" toggle, or any LocalAuthentication use. Shipped Phase 3 
   `LAContext`, policy `.deviceOwnerAuthentication`) and the pure `shouldLockOnForeground`.
 - `Views/LockScreenView.swift` — the replacement Lock screen; auto-prompts on appear, Unlock re-prompts.
 - `Views/PrivacyCoverView.swift` — the opaque app-switcher cover.
-- `ContentView.swift` — the ROOT seam: the replacement gate (`if lock.isLocked` → Lock screen
-  else the TabView), the privacy-cover overlay, and the ONLY root-level `scenePhase` observer.
+- `ContentView.swift` — the ROOT seam: renders the TabView UNCONDITIONALLY (NO `isLocked` branch —
+  C1, 2026-08-07), hosts the ONLY root-level `scenePhase` observer, and drives `LockWindowManager`
+  via `.onChange(of: lock.isLocked)` / `.onChange(of: lock.showPrivacyCover)` + `.onAppear` install.
+- `Utilities/LockWindow.swift` — `LockWindowManager` + the opaque, touch-CAPTURING lock `UIWindow`
+  (C1): ONE window hosting either the lock UI or the privacy cover (precedence via the pure
+  `content(isLocked:showPrivacyCover:)`), at a level above `.alert`. Mirrors `ToastWindowManager`'s
+  scaffolding (scene lookup / hosting controller / scene-disconnect teardown) but is opaque +
+  capturing — the INVERSE of the toast's `PassthroughWindow`.
 - `Views/SettingsView.swift` — the Security section toggle (routes through `AppLock.setEnabled`).
 - `Utilities/UserDefaultsKeys.swift` — `lockEnabled` (the opt-in flag).
 - `FitLogTests/AppLockTests.swift` — grace / cold-launch / toggle transitions / unlock / scenePhase.
@@ -44,8 +50,9 @@ the Settings "App Lock" toggle, or any LocalAuthentication use. Shipped Phase 3 
   peek that never backgrounds must not lock). The cover is suppressed while `isAuthenticating`
   so the Face ID sheet (which itself makes the app `.inactive`) doesn't flash the cover.
 - **Unlock:** `LockScreenView.task` auto-calls `AppLock.unlock()` → `auth.authenticate` with
-  `.deviceOwnerAuthentication`. Success → `isLocked = false` (the TabView mounts). Failure/cancel
-  → stays locked; the Unlock button re-invokes.
+  `.deviceOwnerAuthentication`. Success → `isLocked = false` → `LockWindowManager.refresh()` HIDES
+  the lock window, revealing the still-mounted TabView (NO remount, no `onAppear` re-fire — the
+  user is exactly where they were). Failure/cancel → stays locked; the Unlock button re-invokes.
 - **Toggle:** the Settings `Toggle` binding never writes `lockEnabled` directly — its setter
   calls `AppLock.setEnabled(desired)`, which does the auth and writes the flag only on success.
   The `@AppStorage`-backed toggle reflects the committed flag, so a refusal snaps it back.
@@ -62,11 +69,21 @@ the Settings "App Lock" toggle, or any LocalAuthentication use. Shipped Phase 3 
 4. **Grace = 60s, in-memory ONLY.** Recorded on `.background`, evaluated on `.active`. NEVER
    persisted — a cold launch always locks (grace can't survive an app-kill). WHY: convenience for
    quick app-switches without weakening the kill/cold-launch guarantee.
-5. **Replacement gate at the root seam, NOT an overlay.** While locked, `ContentView` renders the
-   Lock screen INSTEAD of the TabView (unmounts the tab tree). WHY: the active-workout
-   `fullScreenCover` and the Settings `.sheet` are presented from inside `TodayView`; a SwiftUI
-   overlay/ZStack at `ContentView` sits BELOW those presentations and would not cover them.
-   Replacement removes the presenter, so nothing is left presented over the lock.
+5. **Lock is an opaque UIWindow ABOVE the app — NOT a ContentView replacement (REVISED 2026-08-07,
+   C1 — supersedes the original replacement gate).** `ContentView` renders the TabView
+   UNCONDITIONALLY; the lock + the privacy cover live in an opaque, touch-CAPTURING `UIWindow`
+   (`LockWindowManager`, level above `.alert`) driven by the SAME `AppLock` state. **WHY revised:**
+   the original replacement gate rendered `LockScreenView` INSTEAD of the TabView, which UNMOUNTED
+   the tab tree — destroying the active-workout `fullScreenCover` and the logger's transient
+   selection. That was the confirmed root cause of both Issue-1 bugs (unlock landed on Today+Resume;
+   the in-progress variation reverted to default). A window sits ABOVE the still-mounted tree, so
+   unlock just removes it — nothing unmounts, nothing remounts, no `onAppear` re-fire → the live
+   logger (with e.g. squat High bar) is intact on unlock. The original justification for replacement
+   ("a SwiftUI ZStack overlay at `ContentView` can't cover a presented `.sheet`/`.fullScreenCover`")
+   is RESOLVED by using a WINDOW — a window sits above presented modals too. **Do NOT reintroduce
+   ANY `isLocked`-conditional rendering in the app view tree — it would restore the unmount and the
+   bug.** (The state machine — `isLocked`, grace, unlock, toggle — is UNCHANGED; only how its state
+   is PRESENTED changed: window show/hide instead of a SwiftUI branch.)
 6. **Lock screen auto-prompts on appear; failed/cancelled auth STAYS on the Lock screen** (never
    falls through into the app). Unlock re-prompts.
 7. **Passcode fallback ON** (via `.deviceOwnerAuthentication`) — the user can never lock
@@ -79,7 +96,11 @@ the Settings "App Lock" toggle, or any LocalAuthentication use. Shipped Phase 3 
 10. **Privacy cover is DISTINCT from the lock.** Shown the instant the app is non-active
     (`.inactive`/`.background`), removed on `.active`. It fires EVEN during the grace window (when
     the return won't re-lock, the app-switcher preview must still be covered). Opaque (not merely
-    blurred) so nothing shows through. Net-new root ZStack overlay.
+    blurred) so nothing shows through. **Hosting moved 2026-08-07 (C1):** the cover no longer lives
+    in a `ContentView` ZStack — it shares the SAME opaque `UIWindow` as the lock (one window, two
+    visual states; precedence: foreground-locked → lock UI, else non-active → cover, else the window
+    hides). This is what lets the cover sit above a presented `.sheet`/`.fullScreenCover` in the
+    app-switcher snapshot (the ZStack cover could not — see Open items, now closed).
 11. **The root `scenePhase` observer is net-new at the root seam.** It drives the grace timestamp
     + privacy cover. The per-screen scenePhase handlers in `ActiveWorkoutView` and
     `FinishWorkoutSheet` (audio teardown) are UNTOUCHED and independent.
@@ -88,16 +109,26 @@ the Settings "App Lock" toggle, or any LocalAuthentication use. Shipped Phase 3 
     re-mounts and `TodayView` reconciles the pending token (compare-and-consume — see
     `docs/features/notifications.md`). The route is applied after unlock, not dropped.
 
-## Replacement vs. overlay (rationale)
+## Replacement → window (rationale, REVISED 2026-08-07 / C1)
 
-An overlay (ZStack sibling above the TabView) is simpler but **cannot cover a presented
-`.fullScreenCover` or `.sheet`** — SwiftUI presents those on top of the presenter's context,
-above any `ContentView`-level overlay. The active workout and Settings are both presented from
-inside `TodayView`, so an overlay lock would leave them visible/reachable. **Replacement**
-(render the Lock screen instead of the TabView) removes the presenter entirely, so no modal
-survives to leak. The trade-off replacement introduces — `TodayView` unmounting resets its
-`@State` — is exactly why the notification route was made compare-and-consume in Build 2a
-(decision 12); the marker lives on the `AppRouter` singleton, not view `@State`.
+Three options were considered for "cover the whole app while locked":
+- **In-tree ZStack overlay** (ZStack sibling above the TabView) — SIMPLE but **cannot cover a
+  presented `.fullScreenCover`/`.sheet`** (SwiftUI presents those above any `ContentView`-level
+  overlay). The active workout + Settings are presented from inside `TodayView`, so an overlay lock
+  would leave them visible/reachable. Rejected.
+- **Replacement gate** (render the Lock screen INSTEAD of the TabView) — the ORIGINAL choice (Build
+  2b). It removes the presenter so no modal leaks, BUT unmounting the tab tree resets `TodayView`'s
+  `@State` — which is why the notification route was made compare-and-consume in Build 2a (decision
+  12), and, more seriously, is the confirmed ROOT CAUSE of both Issue-1 bugs (unlock lands on
+  Today+Resume; the in-progress logger variation reverts). SUPERSEDED by C1.
+- **Opaque UIWindow above the app** (C1, ADOPTED) — a separate window sits above EVERYTHING
+  including presented modals (so it covers them, solving the overlay's problem) WITHOUT unmounting
+  the tab tree (so it avoids the replacement's state loss). Unlock removes the window, revealing the
+  live tree unchanged. This is the classic iOS privacy-screen pattern and the same mechanism the
+  CRUD toast uses (`ToastWindowManager`), inverted to opaque + touch-capturing. It subsumed the
+  deferred privacy-cover→window migration (both now share the one window). The one residual: a true
+  process kill / cold launch still loses transient `@State` (expected — cold launch always locks and
+  legitimately starts fresh; grace is in-memory only).
 
 ## Edge cases & nuances
 
@@ -114,20 +145,28 @@ survives to leak. The trade-off replacement introduces — `TodayView` unmountin
 
 ## Open items
 
-- **Privacy cover vs. presented modals (KNOWN LIMITATION).** The cover is a `ContentView`-level
-  ZStack, so like any such overlay it does not sit above a presented `.fullScreenCover`/`.sheet`.
-  When the app is LOCKED this is moot (replacement removes the modal). The only uncovered case is
-  the app-switcher snapshot taken **during the grace window while an active-workout cover or the
-  Settings sheet is open** — there the snapshot could show that modal's content. Closing this
-  fully needs a separate high-level `UIWindow` privacy screen (the classic pattern). Flagged for a
-  follow-up; verify the actual snapshot behavior on device (device sign-off). **The mechanism now
-  EXISTS** — the CRUD error toast moved to exactly such a passthrough `UIWindow` in Build 3
-  (`Utilities/ToastWindow.swift`); the privacy cover can reuse `PassthroughWindow`/`ToastWindowManager`
-  when this follow-up is scheduled. Note it needs its OWN security re-test (an opaque cover in a window
-  is a stronger guarantee but must be proven not to leak during the scene snapshot).
+- **Privacy cover vs. presented modals — ✅ RESOLVED (C1, 2026-08-07).** The cover (and the lock)
+  now live in an opaque high-level `UIWindow` (`LockWindowManager`), which DOES sit above a presented
+  `.fullScreenCover`/`.sheet`, so the app-switcher snapshot is covered even with a modal open during
+  the grace window (the gap the old `ContentView`-ZStack cover could not close). This closes the
+  deferred privacy-cover→`UIWindow` migration. **The opaque-window snapshot guarantee is Tier-2
+  device-only** — it cannot be simulator-proven and MUST be re-verified on device (see
+  `docs/device-signoff.md` → C1: background with a modal open → app-switcher shows the opaque cover,
+  not app content).
 - **Auth reason strings** are English-only (no localization pass yet).
 
 ## Changelog
+- 2026-08-07 — **C1: lock restructured onto an opaque UIWindow** (`Utilities/LockWindow.swift`,
+  `LockWindowManager`) above the still-mounted app; `ContentView` now renders the TabView
+  UNCONDITIONALLY (both the `if isLocked` replacement branch AND the `showPrivacyCover` ZStack
+  removed). Fixes both Issue-1 bugs (unlock lands back in the live logger with the in-progress
+  variation intact — root cause was the replacement-gate unmount). Subsumes the deferred
+  privacy-cover→UIWindow migration (lock + cover share ONE window, two visual states; level above the
+  `.alert` toast window). AppLock state machine UNCHANGED (window show/hide is driven by the same
+  `isLocked`/`showPrivacyCover` via ContentView `.onChange`); all LOCKED behaviors preserved;
+  `AppLockTests` unchanged + `LockWindowTests` added (content precedence). LOCKED #5 revised
+  (replacement → window) and #10's hosting moved. Riskiest part = the Tier-2 device re-test of the
+  opaque app-switcher snapshot (+ real Face ID). See docs/decisions.md 2026-08-07.
 - 2026-08-06 — The CRUD error toast left the root ZStack for a UIWindow-level passthrough host
   (`ToastWindowManager`, CRUD-UX Build 3) so it renders over sheets/covers. The lock/privacy-cover
   gating moved INTO `ErrorToastHost` (self-suppresses when `isLocked || showPrivacyCover`), so the

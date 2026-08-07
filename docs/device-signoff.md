@@ -390,3 +390,27 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: satishgunjal / 2026-08-06
 - [x] **[T1]** Bare-tab toast (Today 🐞) still works as before (no regression). (Overlay render on a bare tab = Tier 1.)
   signed off: satishgunjal / 2026-08-06
+
+### C1 — Face ID lock restructured onto an opaque UIWindow (2026-08-07) — reopens device-signed security work
+
+> C1 moved the lock + privacy cover into an opaque, touch-capturing UIWindow above the still-mounted
+> app (see docs/features/app-lock.md #5/#10 revised, docs/decisions.md 2026-08-07). This REOPENS the
+> Build-2b Face ID device sign-off: the opaque app-switcher snapshot guarantee (now over modals too),
+> real biometric edges, and the Issue-1 fix all need a real device. Tier-1 (simulator) confirmed the
+> mechanism as far as sanctioned tools allow: the opaque window stays hidden when nothing should show
+> (app renders normally), ContentView renders tabs unconditionally, and a background→foreground
+> round-trip keeps the live logger + in-progress variation intact (the window hide reveals the live
+> tree — the same teardown unlock uses). The Face ID legs below are Simulator-menu-only, hence Tier-2.
+
+- [ ] **[T2]** App-switcher snapshot over a MODAL (the C1 security payoff): with lock ON, open an active workout (or the Settings sheet), background → open the app-switcher → the opaque cover hides app content INCLUDING the modal (the case the old ContentView-ZStack cover could NOT). Prove the opaque UIWindow prevents the OS snapshot leak.
+  signed off: _______ / _______
+- [ ] **[T2]** Real Face ID match/fail + passcode fallback + no-passcode-set refusal still behave per Build 2b (state machine unchanged; re-confirm through the window presentation).
+  signed off: _______ / _______
+- [ ] **[T2]** Cold launch with lock ON → the lock WINDOW shows (opaque, full-screen) and a successful auth unlocks into the app.
+  signed off: _______ / _______
+- [ ] **[T2]** Grace boundary: background >60s → return re-locks (lock window appears); background <60s → return does NOT lock (window stays hidden).
+  signed off: _______ / _______
+- [ ] **[T2]** Issue-1 fix on device (the headline): start an active workout, select a NON-default variation (squat High bar), trigger a REAL lock (grace-expiry or Features→Face ID), unlock → land back in the ACTIVE LOGGER (not Today+Resume) with High bar INTACT (not reverted). Proves the window (vs. the old replacement gate) preserves the live tree through a real lock→unlock.
+  signed off: _______ / _______
+- [ ] **[T2]** No app-content flash on cold-launch-locked: the opaque lock window covers before any app frame is visible (window installs on ContentView.onAppear — verify no one-frame flash of Today/logger before the cover).
+  signed off: _______ / _______

@@ -6,6 +6,64 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-07 — C1: Face ID lock restructured onto an opaque UIWindow (fixes Issue-1; subsumes privacy-cover migration)
+**Status:** Adopted
+
+**Decision:** The Face ID lock is no longer a `ContentView` replacement gate. `ContentView` now renders
+the TabView UNCONDITIONALLY; the lock AND the app-switcher privacy cover render in a single opaque,
+touch-CAPTURING `UIWindow` (`Utilities/LockWindow.swift` → `LockWindowManager`) ABOVE the still-mounted
+app, at a level above the `.alert` toast window. The window mirrors `ToastWindowManager`'s scaffolding
+(scene lookup, hosting controller, scene-disconnect teardown) but is opaque + capturing — the INVERSE of
+the toast's `PassthroughWindow`. One window, two visual states via the pure
+`content(isLocked:showPrivacyCover:)` (precedence: foreground-locked → lock UI, else non-active → cover,
+else hidden). It is driven from `ContentView` `.onChange(of: lock.isLocked)` / `.onChange(of:
+lock.showPrivacyCover)` + `.onAppear` install.
+
+**Why (fixes both Issue-1 bugs at the root).** The replacement gate rendered `LockScreenView` INSTEAD of
+the TabView, which UNMOUNTED the tab tree — destroying the active-workout `fullScreenCover`, TodayView's
+`showActiveWorkout`, and the logger's transient `selectedAttributes`. Confirmed root cause of Issue-1: (a)
+unlock landed on Today+Resume (the cover state was gone), (b) the in-progress variation reverted to default
+(`.onAppear`→`selectExercise` re-seeded on remount). A window sits ABOVE the still-mounted tree, so unlock
+just removes it — nothing unmounts/remounts, no `onAppear` re-fire → the live logger (with e.g. squat High
+bar) is intact on unlock. The original reason replacement was chosen ("a SwiftUI ZStack overlay can't cover
+a presented `.sheet`/`.fullScreenCover`") is RESOLVED by using a WINDOW, which sits above modals too — so
+revising LOCKED #5 (replacement → window) is principled, not a reversal.
+
+**Subsumes the deferred privacy-cover→UIWindow migration.** The privacy cover moved into the SAME window
+(LOCKED #10's hosting changed; behavior preserved). This closes the long-standing gap where the old
+`ContentView`-ZStack cover could not cover a presented modal in the app-switcher snapshot — the opaque
+window covers everything including modals.
+
+**State machine UNCHANGED (scope-fenced).** `AppLock` (isLocked, grace, `handleScenePhase`, `unlock`,
+`setEnabled`) is untouched — it only drives a window show/hide now instead of a SwiftUI branch. ALL LOCKED
+app-lock behaviors preserved: opt-in default off, cold-launch + grace-expired-return locking, 60s
+in-memory-only grace, `.deviceOwnerAuthentication` passcode fallback, auth-to-enable/disable, no-passcode
+warning, failed/cancelled stays locked, Unlock re-prompt, auto-prompt-on-appear, `isAuthenticating`
+cover-suppression. `AppLockTests` unchanged; `LockWindowTests` added (content precedence). LOCKED #5 revised;
+#10 hosting moved.
+
+**`isLocked`-branch removal (the sharp edge).** The fix ONLY works if NO `isLocked`-conditional rendering
+remains in the app view tree — a lingering branch would reintroduce the unmount. Verified: both the `if
+lock.isLocked { LockScreenView } else { appTabs }` replacement AND the `if lock.showPrivacyCover` ZStack
+were removed from `ContentView` (renders `appTabs` unconditionally); a grep for `isLocked`/`LockScreenView`
+in the view tree finds only `AppLock.swift`, `LockWindow.swift`, and `AppLockTests` (state-machine reads).
+
+**Tier-2 device re-test REQUIRED (reopens device-signed security work).** The security payoff — an opaque
+high-level window preventing the OS app-switcher snapshot from capturing app content, INCLUDING over a
+presented modal — is device-only (not simulator-provable) and MUST be re-signed on a real device, along
+with real Face ID edges (match/fail, passcode fallback, no-passcode refusal), cold-launch-locked, grace
+boundary, and the Issue-1 fix on device. Recorded in `docs/device-signoff.md` → C1. Riskiest part = this
+snapshot/opacity re-test + snapshot timing (window shown opaque on `.inactive` before the OS snapshot).
+
+**Alternatives rejected:** keeping the replacement gate (the Issue-1 root cause); an in-tree ZStack overlay
+(can't cover presented modals — the original reason replacement was chosen); TWO windows (lock + cover
+separately — more level-ordering + teardown races, and a frame with no cover during the
+background→grace→lock swap; one window with two states avoids that); reusing `PassthroughWindow` as-is for
+the lock (its hitTest passes touches through — the lock must CAPTURE them, so a plain opaque `UIWindow` is
+used).
+
+---
+
 ## 2026-08-06 — Bodyweight load direct-edit (Issue 2): mode selector + positive magnitude
 **Status:** Adopted
 
