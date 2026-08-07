@@ -16,7 +16,12 @@ struct FitLogApp: App {
 
     var sharedModelContainer: ModelContainer = {
         let schema = Schema(fitLogModels)
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        // CloudKit OPT-OUT (LOCKED: iCloud Drive, NOT CloudKit). Adding the iCloud entitlement (for the
+        // iCloud DOCUMENTS file-backup transport, ICloudBackup) makes SwiftData auto-enable CloudKit
+        // MIRRORING of this store — which requires every attribute to be optional or defaulted (ours
+        // are not), so the store fails to load and the app can't launch. We do NOT sync the store via
+        // CloudKit (only push/pull the 4.0 container file), so explicitly opt out with `.none`.
+        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .none)
 
         func makeContainer() throws -> ModelContainer {
             try ModelContainer(for: schema, configurations: [modelConfiguration])

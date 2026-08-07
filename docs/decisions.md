@@ -6,6 +6,61 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-07 — iCloud backup (Build A, WRITE): 4.0 container → iCloud Drive as a `.fitlogbackup` package
+**Status:** Adopted
+
+**Decision:** Added "Back up to iCloud" — a manual, single-latest WRITE of the existing 4.0 backup container
+to the app's iCloud Documents ubiquity container (`iCloud.com.satish.FitLog`). It is TRANSPORT-ONLY: the new
+`Repository/ICloudBackup.swift` REUSES `BackupService.exportContainer(to:)` verbatim to build the container
+into a temp `.fitlogbackup` dir, then coordinated-writes it into the ubiquity Documents dir at the FIXED
+name `FitLogBackup.fitlogbackup` (each backup OVERWRITES the single latest; NSFileCoordinator `.forReplacing`).
+`BackupService`/`exportContainer` and all local export/import/restore are UNCHANGED (keep-both). Restore-from-
+iCloud is Build B. Owner doc: `docs/features/settings-export.md` ("iCloud backup").
+
+**CRITICAL — SwiftData CloudKit opt-out (`cloudKitDatabase: .none`).** Adding the iCloud entitlement (for the
+iCloud DOCUMENTS file transport) makes SwiftData AUTO-ENABLE CloudKit mirroring of the persistent store, which
+requires every attribute to be optional or defaulted — FitLog's are not → the store fails to load (CoreData
+134060) → `fatalError` at launch (crash-loop; also breaks the unit-test host). Fixed by setting
+`ModelConfiguration(..., cloudKitDatabase: .none)` in `FitLogApp.sharedModelContainer`. This ENFORCES the
+LOCKED "iCloud Drive, NOT CloudKit" decision: we push/pull the container FILE via iCloud Documents; we do NOT
+mirror the SwiftData store via CloudKit. Not a schema change (models + store format unchanged) — it disables a
+mirroring that was never intended. Discovered via a launch crash during Tier-1 (the entitlement is the trigger,
+not any of the transport code, which doesn't run at launch).
+
+**IC1 — package format.** The container is written as the registered `.fitlogbackup` Exported Type (UTI
+`com.satish.fitlog.backup`, conforms to `com.apple.package`), so iCloud/NSFileCoordinator/NSMetadataQuery treat
+the folder (payload.json + VoiceNotes/) as ONE atomic item — no zip (the app has no dependency-free unzip), no
+change to the container's internal layout. (Infra — entitlement, Exported Type, Info.plist + synchronized-group
+exception — was done by the operator in Xcode; this build only CONFIRMED it and added the code.)
+
+**IC2 — iCloud copy is NOT `.complete`.** A `.complete` file is unreadable while the device is locked, so
+iCloud's upload daemon could stall until unlock. `copyItem` (used by `exportContainer` and the transport) does
+not carry the source's `.complete` over, so the iCloud-bound container inherits the container-default class, not
+`.complete`. The LOCAL originals stay `.complete`; the iCloud copy is account-protected. Asserted where
+observable (sim can't read the protection value); device-verified upload-while-locked in Tier-2.
+
+**IC4/IC5/IC6.** Single-latest fixed name (overwrite, no app history). Availability-gated UI (IC5): a Settings
+Data row disabled with "Sign into iCloud to back up" when `FileManager.ubiquityIdentityToken == nil`
+(observing `NSUbiquityIdentityDidChange` for mid-session changes), mirroring the Health card's per-state pattern
+— never attempt-and-fail. Surfacing (IC6): not-signed-in / unavailable → blocking `.alert` (Import/Restore
+pattern); transient write failure → the app-wide `ErrorReporter` toast; success → a confirmation alert.
+App-private (NOT Files-visible; no `NSUbiquitousContainers`).
+
+**Sign-off:** Tier 1 (sim) — the row renders + gates disabled (sim has no iCloud account) + the app launches
+(post-CloudKit-fix); the enabled backup path is device-only. Tier 2 (MANDATORY, device) — backup reaches
+iCloud, `.complete`×upload-while-locked, unavailable path. Recorded in `docs/device-signoff.md` → iCloud A.
+
+**Known infra gap (flagged, NOT fixed here — scope fence "don't modify infra"):** the RELEASE build config's
+`CODE_SIGN_ENTITLEMENTS` still points at `FitLog.entitlements` (HealthKit only, NO iCloud); only DEBUG
+(`FitLogDebug.entitlements`) has the iCloud entitlement. Debug/sim + the gate build fine; a Release/production
+build would lack iCloud at runtime. Operator to reconcile (point Release at an iCloud-bearing entitlements file).
+
+**Alternatives rejected:** CloudKit record modeling (LOCKED against — no record schema; and it would force every
+attribute optional/defaulted, a real schema change); zipping the container (no dependency-free unzip); auto-sync
+(manual button only); a second BackupService container-build path (transport reuses `exportContainer` verbatim).
+
+---
+
 ## 2026-08-07 — C1: Face ID lock restructured onto an opaque UIWindow (fixes Issue-1; subsumes privacy-cover migration)
 **Status:** Adopted
 

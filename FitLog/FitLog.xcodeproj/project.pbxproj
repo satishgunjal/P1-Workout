@@ -29,9 +29,22 @@
 		A3A1F4132F8B6B9E0075C77C /* FitLogUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FitLogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A34902203026767C006A4531 /* Exceptions for "FitLog" folder in "FitLog" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A3A1F3F92F8B6B9C0075C77C /* FitLog */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A3A1F3FC2F8B6B9C0075C77C /* FitLog */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A34902203026767C006A4531 /* Exceptions for "FitLog" folder in "FitLog" target */,
+			);
 			path = FitLog;
 			sourceTree = "<group>";
 		};
@@ -393,12 +406,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = FitLog/FitLog.entitlements;
+				CODE_SIGN_ENTITLEMENTS = FitLog/FitLogDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = L9397R75CS;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FitLog/Info.plist;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitLog uses Face ID to lock the app so only you can open your workout history.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitLog reads your sleep, heart rate, and recovery data to show how recovered you are before training. This data is only read — never stored or shared.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FitLog records a short voice note for a set when you tap the microphone. Audio stays on your device.";
@@ -436,6 +450,7 @@
 				DEVELOPMENT_TEAM = L9397R75CS;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FitLog/Info.plist;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitLog uses Face ID to lock the app so only you can open your workout history.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitLog reads your sleep, heart rate, and recovery data to show how recovered you are before training. This data is only read — never stored or shared.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FitLog records a short voice note for a set when you tap the microphone. Audio stays on your device.";

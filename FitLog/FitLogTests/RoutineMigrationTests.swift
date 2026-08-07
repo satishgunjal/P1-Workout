@@ -45,7 +45,7 @@ final class RoutineMigrationTests: XCTestCase {
 
         // Open under the CURRENT (v8) schema → real SwiftData lightweight migration.
         let schema = Schema(fitLogModels)
-        let config = ModelConfiguration(schema: schema, url: dst)
+        let config = ModelConfiguration(schema: schema, url: dst, cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, configurations: [config])
         let ctx = ModelContext(container)
 

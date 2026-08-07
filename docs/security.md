@@ -6,12 +6,24 @@ pointer and roadmap.md carries any deferred hardening items.
 
 ## Threat model
 
-- **Model:** single-user, single-device, offline.
+- **Model:** single-user, single-device, offline — with ONE user-initiated off-device flow: iCloud backup
+  (see below). Still no custom network endpoints.
 - **In scope:** device-backup extraction, lock-screen data-at-rest, path/filename
   injection from a corrupted store OR an imported backup, unintended off-device
-  audio.
-- **Out of scope:** inter-app leakage (iOS sandbox), network MITM (no network
-  until Phase 3).
+  audio, and the iCloud backup off-device data flow (below).
+- **Out of scope:** inter-app leakage (iOS sandbox); network MITM against a CUSTOM endpoint (there is none —
+  the only off-device flow is Apple-managed iCloud, which handles its own transport security).
+
+**iCloud backup — first off-device data flow (Backup gate iCloud Build A, 2026-08-07).** This SUPERSEDES the
+former "no network until Phase 3 / off-device flow out of scope" note. "Back up to iCloud" writes the 4.0
+container to the user's OWN iCloud Documents container (`iCloud.com.satish.FitLog`) — Apple-managed transport,
+NO custom server/endpoint, no third-party. The data leaves the device only to the user's personal iCloud (the
+same trust boundary as an iCloud device backup). NOTE: the iCloud-bound container copy is **account-protected,
+NOT device `.complete`** (IC2) — a `.complete` file can't be read by iCloud's upload daemon while locked, so
+the copy inherits the container-default class; the LOCAL `VoiceNotes/*.m4a` originals stay `.complete`. We use
+iCloud **Documents (file), NOT CloudKit** — the SwiftData store is explicitly opted out of CloudKit mirroring
+(`cloudKitDatabase: .none`), so no store data is synced as CloudKit records. Restore-from-iCloud (Build B) will
+re-use the existing restore-replace input guards (filename-safety + validate-before-clear + seatbelt).
 
 **Restore-replace input vector (Build B2, 2026-08-04).** Restore-replace is a NEW import vector: it
 reads a user-chosen local 4.0 backup CONTAINER and rebuilds the store from it. The container's audio

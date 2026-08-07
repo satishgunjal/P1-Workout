@@ -414,3 +414,31 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: _______ / _______
 - [ ] **[T2]** No app-content flash on cold-launch-locked: the opaque lock window covers before any app frame is visible (window installs on ContentView.onAppear — verify no one-frame flash of Today/logger before the cover).
   signed off: _______ / _______
+
+### iCloud backup — Build A (write) (2026-08-07) — real sync is device-only
+
+> "Back up to iCloud" writes the 4.0 container to iCloud Documents as the `.fitlogbackup` package (see
+> docs/features/settings-export.md "iCloud backup", docs/decisions.md 2026-08-07). Tier-1 (sim) confirmed only
+> the UI: the app launches (after the `cloudKitDatabase: .none` fix), and the row renders DISABLED with
+> "Sign into iCloud to back up" (the sim has no iCloud account, so ubiquityIdentityToken is nil). Everything
+> that proves the backup actually WORKS needs a signed-in real device.
+
+- [ ] **[T2]** Signed into iCloud on device → "Back up to iCloud" → the backup reaches iCloud (persists so
+  Build B's restore can find `FitLogBackup.fitlogbackup` in the app's iCloud Documents container).
+  signed off: _______ / _______
+- [ ] **[T2]** `.complete` × upload-while-locked (IC2, THE key check): back up, then immediately LOCK the
+  device → the upload still COMPLETES while locked (the iCloud copy is not `.complete`, so it must upload; a
+  stall means IC2 needs revisiting).
+  signed off: _______ / _______
+- [ ] **[T2]** Single-latest overwrite on device: a second "Back up to iCloud" REPLACES the previous one (one
+  `FitLogBackup.fitlogbackup`, not two).
+  signed off: _______ / _______
+- [ ] **[T2]** iCloud-unavailable path on device: sign OUT of iCloud → the row disables + shows "Sign into
+  iCloud to back up" (and back in → re-enables, via NSUbiquityIdentityDidChange).
+  signed off: _______ / _______
+- [ ] **[T2]** Storage-full / write-failure surfacing if inducible (blocking alert for actionable, toast for
+  transient).
+  signed off: _______ / _______
+- [ ] **[T2]** RELEASE build carries the iCloud entitlement (currently only the Debug config does — see
+  decisions.md 2026-08-07 "Known infra gap"); confirm a Release/TestFlight build can back up to iCloud.
+  signed off: _______ / _______

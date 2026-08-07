@@ -29,7 +29,7 @@ final class RIRTrendTests: XCTestCase {
 
     override func setUpWithError() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)

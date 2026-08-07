@@ -95,7 +95,7 @@ final class BodyweightMigrationTests: XCTestCase {
         var expected = (sessions: 0, sets: 0, notes: 0, nonNilBW: 0)
         try autoreleasepool {
             let v4Schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-            let v4Config = ModelConfiguration(schema: v4Schema, url: storeURL)
+            let v4Config = ModelConfiguration(schema: v4Schema, url: storeURL, cloudKitDatabase: .none)
             let v4Container = try ModelContainer(for: v4Schema, configurations: [v4Config])
             let v4ctx = ModelContext(v4Container)
             expected = try seedV4Fixture(into: v4ctx)
@@ -104,7 +104,7 @@ final class BodyweightMigrationTests: XCTestCase {
         // --- Phase 2: reopen the SAME file with the v5 schema. This is the real
         //     SwiftData lightweight migration (adds the BodyweightEntry table). ---
         let v5Schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self, BodyweightEntry.self])
-        let v5Config = ModelConfiguration(schema: v5Schema, url: storeURL)
+        let v5Config = ModelConfiguration(schema: v5Schema, url: storeURL, cloudKitDatabase: .none)
         let v5Container = try ModelContainer(for: v5Schema, configurations: [v5Config])
         let v5ctx = ModelContext(v5Container)
 
@@ -157,7 +157,7 @@ final class BodyweightMigrationTests: XCTestCase {
 
     func testExport_writesValidBackupFileWithCounts() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, configurations: [config])
         let ctx = ModelContext(container)
         try seedV4Fixture(into: ctx) // all 4 sessions are "finished" → all exported
@@ -187,7 +187,7 @@ final class BodyweightMigrationTests: XCTestCase {
     func testRollback_reimportBackupIntoFreshStore() throws {
         // Source store → export.
         let srcSchema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let srcConfig = ModelConfiguration(schema: srcSchema, isStoredInMemoryOnly: true)
+        let srcConfig = ModelConfiguration(schema: srcSchema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let srcContainer = try ModelContainer(for: srcSchema, configurations: [srcConfig])
         let srcCtx = ModelContext(srcContainer)
         try seedV4Fixture(into: srcCtx)
@@ -195,7 +195,7 @@ final class BodyweightMigrationTests: XCTestCase {
 
         // Fresh empty store → import.
         let dstSchema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let dstConfig = ModelConfiguration(schema: dstSchema, isStoredInMemoryOnly: true)
+        let dstConfig = ModelConfiguration(schema: dstSchema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let dstContainer = try ModelContainer(for: dstSchema, configurations: [dstConfig])
         let dstCtx = ModelContext(dstContainer)
 

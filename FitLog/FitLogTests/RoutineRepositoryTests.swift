@@ -19,7 +19,7 @@ final class RoutineRepositoryTests: XCTestCase {
         // Include workout models so the "deleteRoutine leaves history intact" test is real.
         let schema = Schema([Routine.self, RoutineExercise.self,
                              WorkoutSession.self, WorkoutSet.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)

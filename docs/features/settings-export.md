@@ -138,8 +138,39 @@ format version is DISTINCT from the store schema version, currently v8.)
   seatbelt ran. DISPLAY ONLY — there is NO restore-from-snapshot / undo action here (that undo path
   is a separate logged follow-up, not built).
 
-- Not built here (later gate): **Google Drive** sync (B3). No networking in this build (Restore reads a
-  LOCAL 4.0 container).
+## iCloud backup (write) — Backup gate, iCloud Build A (2026-08-07)
+
+The app's FIRST cloud transport. **"Back up to iCloud"** (Settings → Data) writes the existing 4.0 container
+to the app's iCloud **Documents** container. TRANSPORT-ONLY — it reuses the local backup verbatim; local
+export/import/restore are UNCHANGED alongside it (keep-both). **Restore-from-iCloud is Build B (not built).**
+
+- **iCloud Documents, NOT CloudKit (LOCKED).** We push/pull the container FILE; we do NOT mirror the SwiftData
+  store via CloudKit. **`FitLogApp.sharedModelContainer` sets `ModelConfiguration(cloudKitDatabase: .none)`** —
+  REQUIRED, because merely having the iCloud entitlement makes SwiftData auto-enable CloudKit mirroring, which
+  demands all attributes be optional/defaulted (ours aren't) → the store won't load → launch crash. `.none`
+  opts out and upholds the NOT-CloudKit decision. See docs/decisions.md 2026-08-07.
+- **Transport helper:** `Repository/ICloudBackup.swift` (`ICloudBackup`). Resolves the ubiquity URL
+  (`url(forUbiquityContainerIdentifier: "iCloud.com.satish.FitLog")`, OFF-main — first access can block),
+  builds the container via `BackupService.exportContainer(to:)` into a temp `.fitlogbackup` dir, then
+  coordinated-writes it into the ubiquity Documents dir. `BackupService`/`exportContainer` UNCHANGED.
+- **Package format (IC1).** Written as the registered **`.fitlogbackup`** Exported Type (`com.satish.fitlog.backup`
+  conforming to `com.apple.package`) — the folder (payload.json + VoiceNotes/) is ONE atomic item to
+  iCloud/NSFileCoordinator/NSMetadataQuery. No zip (no dependency-free unzip); internal layout unchanged.
+- **Single-latest overwrite (IC4).** A FIXED name `FitLogBackup.fitlogbackup`; each backup OVERWRITES it via
+  NSFileCoordinator `.forReplacing` (no app-managed history). iCloud uploads in the background afterward.
+- **App-private (IC10).** NOT Files.app-visible (no `NSUbiquitousContainers`).
+- **iCloud copy is NOT `.complete` (IC2).** `copyItem` doesn't carry the source's `.complete` over, so the
+  iCloud-bound container inherits the container-default class (account-protected), letting iCloud's daemon
+  upload it while the device is locked. LOCAL `VoiceNotes/*.m4a` originals stay `.complete` (unchanged).
+- **Availability-gating (IC5).** `FileManager.ubiquityIdentityToken != nil` gates the row (observing
+  `NSUbiquityIdentityDidChange`). Unavailable → the row is DISABLED with "Sign into iCloud to back up"
+  (`icloud.slash`), mirroring the Health card's per-state pattern — never attempt-and-fail.
+- **Surfacing (IC6).** not-signed-in / unavailable → blocking `.alert` (the Import/Restore pattern); a transient
+  write failure → the app-wide `ErrorReporter` toast ("Couldn't back up to iCloud — please try again"); success
+  → a confirmation alert. (Background-upload success/failure is not observed in Build A — Build B/Tier-2.)
+- **Tier-2 device-only:** the actual sync (backup reaches iCloud), `.complete`×upload-while-locked, and the
+  unavailable path are device-only (the sim has no iCloud account) — see docs/device-signoff.md → iCloud A.
+- Superseded: **Google Drive was REJECTED** (OAuth verification burden); iCloud Drive is the cloud transport.
 
 ## Screenshots (simulator, dark)
 

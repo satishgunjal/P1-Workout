@@ -21,7 +21,7 @@ final class WorkoutRepositoryTests: XCTestCase {
 
     override func setUpWithError() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)
@@ -575,7 +575,7 @@ final class WorkoutSetAttributesTests: XCTestCase {
 
     func testAttributesRoundTripThroughStore() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, configurations: [config])
         let context = ModelContext(container)
 
@@ -617,7 +617,7 @@ final class WorkoutMetricsTests: XCTestCase {
 
     override func setUpWithError() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)
@@ -989,7 +989,7 @@ final class HistoryDerivationsTests: XCTestCase {
 
     override func setUpWithError() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)
@@ -1168,7 +1168,7 @@ final class ProgressHelpersTests: XCTestCase {
 
     override func setUpWithError() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)
@@ -1320,7 +1320,7 @@ final class HomeDerivationsTests: XCTestCase {
 
     override func setUpWithError() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)
@@ -1451,7 +1451,7 @@ final class BackupServiceTests: XCTestCase {
 
     private func makeContext() throws -> ModelContext {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, configurations: [config])
         return ModelContext(container)
     }
@@ -1589,7 +1589,7 @@ final class WorkoutDeleteTests: XCTestCase {
 
     override func setUpWithError() throws {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)

@@ -30,6 +30,13 @@ struct SettingsView: View {
     @State private var showRestoreError = false
     /// Read-only: timestamp of the most recent pre-restore snapshot (confirms the seatbelt ran).
     @State private var lastSnapshotDate: Date? = nil
+    // iCloud backup (Build A — write only). Availability gates the row; success/failure surface via
+    // an alert (actionable) or the app-wide toast (transient), matching the Import/Restore pattern.
+    @State private var iCloudAvailable = ICloudBackup.isAvailable
+    @State private var iCloudInFlight = false
+    @State private var showICloudBackupSuccess = false
+    @State private var iCloudBackupErrorText: String? = nil
+    @State private var showICloudBackupError = false
 
     /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
     private let health = HealthKitManager.shared
@@ -92,6 +99,16 @@ struct SettingsView: View {
             .alert("Import Successful", isPresented: $importSuccess) {
                 Button("OK", role: .cancel) {}
             }
+            .alert("Backed Up to iCloud", isPresented: $showICloudBackupSuccess) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("A copy of your data was saved to iCloud. It uploads in the background when you're online.")
+            }
+            .alert("iCloud Backup Failed", isPresented: $showICloudBackupError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(iCloudBackupErrorText ?? "Unknown error")
+            }
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
             .alert("Passcode Required", isPresented: $showNoPasscodeWarning) {
                 Button("OK", role: .cancel) {}
@@ -103,7 +120,36 @@ struct SettingsView: View {
                 // The user may have just connected in the primer → refresh the state.
                 if !presented { Task { await refreshHealth() } }
             }
-            .onAppear { loadBarWeight(); refreshLastSnapshotDate() }
+            .onAppear { loadBarWeight(); refreshLastSnapshotDate(); iCloudAvailable = ICloudBackup.isAvailable }
+            // Mid-session iCloud sign-in/out (IC5): re-gate the row live.
+            .onReceive(NotificationCenter.default.publisher(for: .NSUbiquityIdentityDidChange)) { _ in
+                iCloudAvailable = ICloudBackup.isAvailable
+            }
+        }
+    }
+
+    /// Back up the current data to iCloud (Build A — write). Builds the 4.0 container via the existing
+    /// export and transports it as the `.fitlogbackup` package. notSignedIn/unavailable → actionable
+    /// alert; any transient write failure → the app-wide toast; success → a confirmation alert.
+    private func backUpToICloud() {
+        guard !iCloudInFlight else { return }
+        iCloudInFlight = true
+        Task {
+            defer { iCloudInFlight = false }
+            do {
+                try await ICloudBackup.backUp(context: modelContext, includeAudio: backupIncludeAudio)
+                showICloudBackupSuccess = true
+            } catch ICloudBackup.CloudError.notSignedIn {
+                iCloudAvailable = false
+                iCloudBackupErrorText = "You're not signed into iCloud. Sign in from the iOS Settings app, then try again."
+                showICloudBackupError = true
+            } catch ICloudBackup.CloudError.unavailable {
+                iCloudBackupErrorText = "iCloud isn't available right now. Check that iCloud Drive is on for FitLog in the iOS Settings app."
+                showICloudBackupError = true
+            } catch {
+                print("[FitLog] ⚠️ iCloud backup failed: \(error)")
+                ErrorReporter.shared.report("Couldn't back up to iCloud — please try again")
+            }
         }
     }
 
@@ -266,6 +312,54 @@ struct SettingsView: View {
                 }
             }
             .padding()
+
+            Divider().padding(.leading)
+
+            // Back up to iCloud (Build A — write). Availability-gated (IC5): disabled + explained when
+            // iCloud is unavailable, rather than attempt-and-fail. Mirrors the Health card's per-state row.
+            if iCloudAvailable {
+                Button(action: backUpToICloud) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "icloud.and.arrow.up")
+                            .foregroundStyle(.blue)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Back up to iCloud")
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+                            Text("Save a copy to your iCloud (replaces the last iCloud backup)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if iCloudInFlight {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .padding()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(iCloudInFlight)
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: "icloud.slash")
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Back up to iCloud")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Text("Sign into iCloud to back up")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding()
+            }
 
             Divider().padding(.leading)
 

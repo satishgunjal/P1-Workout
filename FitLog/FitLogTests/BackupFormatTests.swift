@@ -11,7 +11,7 @@ final class BackupFormatTests: XCTestCase {
 
     private func makeStore() throws -> ModelContext {
         let schema = Schema(fitLogModels)
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         return ModelContext(try ModelContainer(for: schema, configurations: [config]))
     }
 
