@@ -96,4 +96,51 @@ final class ICloudBackupTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: dest.appendingPathComponent("stale.txt").path),
                        "overwrite must fully replace, not merge, the previous package")
     }
+
+    // MARK: IC3 download-gate (Build B) — mockable, no real iCloud
+
+    func testAwaitDownload_alreadyCurrent_returnsWithoutTriggeringDownload() async throws {
+        var started = false
+        try await ICloudBackup.awaitDownload(
+            status: { .current },
+            startDownload: { started = true },
+            maxPolls: 5, poll: { _ in }
+        )
+        XCTAssertFalse(started, "an already-local package must NOT trigger a download")
+    }
+
+    func testAwaitDownload_becomesCurrent_triggersOnceThenReturns() async throws {
+        var started = 0
+        var polls = 0
+        try await ICloudBackup.awaitDownload(
+            status: { polls += 1; return polls >= 3 ? .current : .notDownloaded },
+            startDownload: { started += 1 },
+            maxPolls: 10, poll: { _ in }
+        )
+        XCTAssertEqual(started, 1, "a placeholder must trigger the download exactly once, then wait for .current")
+    }
+
+    func testAwaitDownload_neverCurrent_throwsDownloadFailed() async {
+        do {
+            try await ICloudBackup.awaitDownload(
+                status: { .notDownloaded },
+                startDownload: {},
+                maxPolls: 3, poll: { _ in }
+            )
+            XCTFail("a package that never becomes local must throw .downloadFailed (so restore is NOT reached)")
+        } catch {
+            XCTAssertEqual(error as? ICloudBackup.CloudError, .downloadFailed)
+        }
+    }
+
+    // MARK: locate → no-backup-found (Build B)
+
+    func testIsUbiquitousItemPresent_falseWhenAbsent_trueWhenPresent() throws {
+        let dir = try makeTempDir()
+        let pkg = dir.appendingPathComponent(ICloudBackup.backupPackageName, isDirectory: true)
+        XCTAssertFalse(ICloudBackup.isUbiquitousItemPresent(at: pkg),
+                       "absent package → not present (restore surfaces the informational no-backup-found)")
+        try FileManager.default.createDirectory(at: pkg, withIntermediateDirectories: true)
+        XCTAssertTrue(ICloudBackup.isUbiquitousItemPresent(at: pkg), "downloaded package → present")
+    }
 }

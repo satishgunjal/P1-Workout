@@ -64,10 +64,15 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 - "FitLog v2 — Phase 3 (Security & Backup)": Face ID, cloud backup. (Parallelizable, low-UI.)
   **CURRENT PHASE — the SECURITY gate is ✅ COMPLETE (device-signed 2026-08-04, build `0a5b633`) and the
   CRUD-failure UX gate is ✅ COMPLETE (device-signed 2026-08-06, debug scaffold removed — see item 3 +
-  `docs/decisions.md` 2026-08-06 CRUD-UX CLOSE). Phase 3 close is now gated ONLY on the iCloud cloud-backup
-  layer, which is BLOCKED on a paid Apple Developer account** — see the Backup gate (item 2). The LOCAL
-  backup+restore is complete and device-signed; Google Drive was REJECTED (OAuth verification burden), and
-  the cloud layer is iCloud, pending the paid account before its investigation→build.
+  `docs/decisions.md` 2026-08-06 CRUD-UX CLOSE). The iCloud cloud-backup layer is now BUILT — iCloud Build A
+  (backup, `2f12142`) + Build B (restore, 2026-08-07) ship "Back up to iCloud" + "Restore from iCloud" over
+  iCloud Documents (the paid Apple Developer account + container are now provisioned). LOCAL backup+restore
+  was already complete/device-signed; Google Drive was REJECTED (OAuth burden); iCloud Drive is the cloud
+  transport. **Phase 3 close is now gated ONLY on the combined iCloud device round-trip sign-off** (Tier-2:
+  back up → restore → data + audio round-trip; seatbelt fired; upload-while-locked; no-backup-found — see
+  `docs/device-signoff.md` → iCloud A & B) plus the logged Release-entitlement reconcile (Debug has the
+  iCloud entitlement; Release config's entitlements file does not — operator task, `docs/decisions.md`
+  2026-08-07). Code + Tier-1 are done; the Backup gate is feature-complete pending that device pass.
   **Security gate shipped + device-signed:** (Build 1) `.complete` file protection on `VoiceNotes/*.m4a`;
   (Build 2a) the notification-route compare-and-consume fix; (Build 2b) the opt-in Face ID app-lock —
   LocalAuthentication (`.deviceOwnerAuthentication`) gating the whole app (cold launch + background-return
@@ -98,10 +103,12 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     their sets/notes). For audio: include = survives restore, exclude = device-local by design (set
     `isExcludedFromBackup` for the iCloud/Finder device-backup channel). Pairs with the cloud-backup
     format work — and note `BackupService`'s payload format `schemaVersion "3.0"` is being
-    reconsidered in this phase. **Backup-gate status (2026-08-06):** LOCAL backup+restore is complete and
-    device-signed; Google Drive was REJECTED (OAuth verification burden); the cloud layer is now iCloud,
-    BLOCKED on a paid Apple Developer account (investigation→build pending the account). See
-    `docs/security.md` → review #5, #3.
+    reconsidered in this phase. **Backup-gate status (2026-08-07):** LOCAL backup+restore complete +
+    device-signed; Google Drive REJECTED; the iCloud cloud layer is BUILT — Build A (backup, `2f12142`) +
+    Build B (restore) over iCloud Documents (`.fitlogbackup` package, single-latest, IC3 download-gate,
+    reuses exportContainer/restoreReplace verbatim). Remaining: the combined iCloud device round-trip
+    (Tier-2, `docs/device-signoff.md` → iCloud A & B) + the Release-entitlement reconcile. See
+    `docs/decisions.md` 2026-08-07 (iCloud Build A & B) and `docs/security.md` → review #5, #3.
   - **3. App-wide CRUD-failure UX — ✅ COMPLETE (gate CLOSED 2026-08-06, device-signed).** Shipped:
     `ErrorReporter` + a passive toast (Build 1, `ed42656`); every silent-`try?` CRUD site swept onto it per
     the USER-DATA-vs-TRANSIENT classification rule (Build 2, `84d50e1`); the toast re-hosted in its own

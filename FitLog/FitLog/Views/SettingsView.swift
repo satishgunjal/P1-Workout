@@ -37,6 +37,11 @@ struct SettingsView: View {
     @State private var showICloudBackupSuccess = false
     @State private var iCloudBackupErrorText: String? = nil
     @State private var showICloudBackupError = false
+    // iCloud restore (Build B — pull + feed the existing restoreReplace). Same confirm + success/failed
+    // alerts as local restore; a distinct informational "no backup found" alert; a downloading indicator.
+    @State private var showICloudRestoreConfirm = false
+    @State private var iCloudRestoreInFlight = false
+    @State private var showICloudNoBackup = false
 
     /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
     private let health = HealthKitManager.shared
@@ -99,16 +104,16 @@ struct SettingsView: View {
             .alert("Import Successful", isPresented: $importSuccess) {
                 Button("OK", role: .cancel) {}
             }
-            .alert("Backed Up to iCloud", isPresented: $showICloudBackupSuccess) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("A copy of your data was saved to iCloud. It uploads in the background when you're online.")
-            }
-            .alert("iCloud Backup Failed", isPresented: $showICloudBackupError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(iCloudBackupErrorText ?? "Unknown error")
-            }
+            // iCloud backup/restore alerts + the restore confirm are grouped in one ViewModifier so this
+            // (already long) body chain stays under the SwiftUI type-checker's limit.
+            .modifier(ICloudSurfaces(
+                showBackupSuccess: $showICloudBackupSuccess,
+                showBackupError: $showICloudBackupError,
+                backupErrorText: iCloudBackupErrorText,
+                showRestoreConfirm: $showICloudRestoreConfirm,
+                showNoBackup: $showICloudNoBackup,
+                onRestoreConfirmed: restoreFromICloud
+            ))
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
             .alert("Passcode Required", isPresented: $showNoPasscodeWarning) {
                 Button("OK", role: .cancel) {}
@@ -149,6 +154,42 @@ struct SettingsView: View {
             } catch {
                 print("[FitLog] ⚠️ iCloud backup failed: \(error)")
                 ErrorReporter.shared.report("Couldn't back up to iCloud — please try again")
+            }
+        }
+    }
+
+    /// Restore from iCloud (Build B — pull + feed the existing restoreReplace). The transport (locate +
+    /// IC3 download-gate) runs BEFORE restoreReplace, so any transport failure leaves the store untouched.
+    /// no-backup-found → informational alert; download fail/timeout → actionable alert; a bad container →
+    /// restoreReplace's RestoreError → the same Restore-Failed alert as local; success → the same
+    /// Restore-Complete alert (the seatbelt fired inside restoreReplace, source-agnostic).
+    private func restoreFromICloud() {
+        guard !iCloudRestoreInFlight else { return }
+        iCloudRestoreInFlight = true
+        Task {
+            defer { iCloudRestoreInFlight = false }
+            do {
+                try await ICloudBackup.restore(context: modelContext)
+                refreshLastSnapshotDate()      // an iCloud restore wrote a pre-restore snapshot too
+                showRestoreSuccess = true      // reuse the local "Restore Complete" alert
+            } catch ICloudBackup.CloudError.notSignedIn {
+                iCloudAvailable = false
+                iCloudBackupErrorText = "You're not signed into iCloud. Sign in from the iOS Settings app, then try again."
+                showICloudBackupError = true
+            } catch ICloudBackup.CloudError.noBackupFound {
+                showICloudNoBackup = true      // informational, not an error
+            } catch ICloudBackup.CloudError.downloadFailed {
+                restoreErrorText = "Couldn't download the iCloud backup — try again when connected."
+                showRestoreError = true
+            } catch ICloudBackup.CloudError.unavailable {
+                restoreErrorText = "iCloud isn't available right now. Check that iCloud Drive is on for FitLog in the iOS Settings app."
+                showRestoreError = true
+            } catch {
+                // RestoreError from restoreReplace (non-4.0 / corrupt / seatbelt) or any other → the
+                // same Restore-Failed alert as a local restore. Store is intact (validate-before-clear).
+                print("[FitLog] ⚠️ iCloud restore failed: \(error)")
+                restoreErrorText = error.localizedDescription
+                showRestoreError = true
             }
         }
     }
@@ -315,51 +356,13 @@ struct SettingsView: View {
 
             Divider().padding(.leading)
 
-            // Back up to iCloud (Build A — write). Availability-gated (IC5): disabled + explained when
-            // iCloud is unavailable, rather than attempt-and-fail. Mirrors the Health card's per-state row.
-            if iCloudAvailable {
-                Button(action: backUpToICloud) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "icloud.and.arrow.up")
-                            .foregroundStyle(.blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Back up to iCloud")
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                            Text("Save a copy to your iCloud (replaces the last iCloud backup)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if iCloudInFlight {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .padding()
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(iCloudInFlight)
-            } else {
-                HStack(spacing: 12) {
-                    Image(systemName: "icloud.slash")
-                        .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Back up to iCloud")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Text("Sign into iCloud to back up")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding()
-            }
+            // iCloud backup + restore rows extracted to computed views (keeps this ViewBuilder small
+            // enough for the type-checker). Both availability-gated; see the row definitions below.
+            iCloudBackupRow
+
+            Divider().padding(.leading)
+
+            iCloudRestoreRow
 
             Divider().padding(.leading)
 
@@ -379,6 +382,72 @@ struct SettingsView: View {
             }
             .padding()
         }
+    }
+
+    /// Back up to iCloud (Build A — write). Availability-gated (IC5): disabled + explained when iCloud
+    /// is unavailable, rather than attempt-and-fail. Mirrors the Health card's per-state row.
+    @ViewBuilder private var iCloudBackupRow: some View {
+        if iCloudAvailable {
+            Button(action: backUpToICloud) {
+                HStack(spacing: 12) {
+                    Image(systemName: "icloud.and.arrow.up").foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Back up to iCloud").font(.subheadline).foregroundStyle(.primary)
+                        Text("Save a copy to your iCloud (replaces the last iCloud backup)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if iCloudInFlight { ProgressView() }
+                    else { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
+                }
+                .padding().contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(iCloudInFlight)
+        } else {
+            iCloudUnavailableRow(title: "Back up to iCloud", detail: "Sign into iCloud to back up")
+        }
+    }
+
+    /// Restore from iCloud (Build B — pull + feed the existing restoreReplace). Availability-gated like
+    /// the backup row; routes through the SAME restore-replace (seatbelt fires). "Downloading…" while the
+    /// package is pulled from iCloud (IC3 download-gate).
+    @ViewBuilder private var iCloudRestoreRow: some View {
+        if iCloudAvailable {
+            Button(action: { showICloudRestoreConfirm = true }) {
+                HStack(spacing: 12) {
+                    Image(systemName: "icloud.and.arrow.down").foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Restore from iCloud").font(.subheadline).foregroundStyle(.primary)
+                        Text(iCloudRestoreInFlight
+                             ? "Downloading backup…"
+                             : "Replace all current data with your iCloud backup — current data backed up first")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if iCloudRestoreInFlight { ProgressView() }
+                    else { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
+                }
+                .padding().contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(iCloudRestoreInFlight)
+        } else {
+            iCloudUnavailableRow(title: "Restore from iCloud", detail: "Sign into iCloud to restore")
+        }
+    }
+
+    /// Shared disabled/unavailable iCloud row (icloud.slash + explanation).
+    private func iCloudUnavailableRow(title: String, detail: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "icloud.slash").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline).foregroundStyle(.secondary)
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding()
     }
 
     /// Displayed value for the last pre-restore snapshot (app's medium-date + short-time style).
@@ -701,3 +770,42 @@ struct SettingsView: View {
     }
 }
 
+
+/// iCloud backup/restore alerts + the restore confirm, grouped so the (long) `SettingsView` body
+/// modifier chain stays under the SwiftUI type-checker's expression limit (Build B). Behavior-identical
+/// to applying these four modifiers inline. See docs/features/settings-export.md "iCloud backup".
+private struct ICloudSurfaces: ViewModifier {
+    @Binding var showBackupSuccess: Bool
+    @Binding var showBackupError: Bool
+    let backupErrorText: String?
+    @Binding var showRestoreConfirm: Bool
+    @Binding var showNoBackup: Bool
+    let onRestoreConfirmed: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Backed Up to iCloud", isPresented: $showBackupSuccess) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("A copy of your data was saved to iCloud. It uploads in the background when you're online.")
+            }
+            .alert("iCloud Backup Failed", isPresented: $showBackupError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(backupErrorText ?? "Unknown error")
+            }
+            // SAME deliberate-action wording as local restore (routes through the same restoreReplace, so
+            // the pre-restore seatbelt fires). Continue → download-gate + restore.
+            .confirmationDialog("Restore from iCloud Backup?", isPresented: $showRestoreConfirm, titleVisibility: .visible) {
+                Button("Continue", role: .destructive) { onRestoreConfirmed() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This replaces ALL current data with your iCloud backup. Your current data is backed up first. This can't be undone from within the app.")
+            }
+            .alert("No iCloud Backup Found", isPresented: $showNoBackup) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Back up to iCloud first, then you can restore here.")
+            }
+    }
+}

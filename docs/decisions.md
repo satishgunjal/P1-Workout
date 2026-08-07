@@ -6,6 +6,51 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-07 — iCloud restore (Build B): pull the package (download-gated) → feed the existing restoreReplace
+**Status:** Adopted
+
+**Decision:** Added "Restore from iCloud" — TRANSPORT-ONLY. `ICloudBackup.restore(context:)` locates the
+single-latest `FitLogBackup.fitlogbackup` package in the ubiquity Documents dir, ensures it is FULLY
+downloaded (IC3), then feeds its URL to the EXISTING `BackupService.restoreReplace(from:)`. `restoreReplace`
++ the pre-restore seatbelt + validate-before-clear + `importAudioFiles` are reused VERBATIM (no changes).
+With Build A (write) + B (restore), the iCloud cloud layer is feature-complete (pending the device round-trip).
+
+**IC3 download-gate (MANDATORY — correctness, the riskiest part).** The package may exist only as a `.icloud`
+placeholder. `restore` checks `resourceValues([.ubiquitousItemDownloadingStatusKey])`; if not `.current`, it
+calls `startDownloadingUbiquitousItem` and WAITS (polls to `.current`, timeout) BEFORE `restoreReplace`. WHY:
+a placeholder read would make `importAudioFiles`' `fileExists` skip not-yet-downloaded `.m4a` → **audio
+silently drops**. The wait/trigger/timeout logic is the injectable `awaitDownload(status:startDownload:
+maxPolls:poll:)` — unit-tested without real iCloud (already-current → no trigger; becomes-current → triggers
+once; never → `.downloadFailed`).
+
+**Safety ordering (reuses B2's guarantees).** Every transport failure (not-signed-in, no-backup-found,
+download fail/timeout) throws BEFORE `restoreReplace` runs → the store is NEVER half-mutated (validate-before-
+clear + seatbelt only run once the package is confirmed fully local). The seatbelt fires for an iCloud restore
+exactly as for a local one (source-agnostic) — the "Last pre-restore backup" timestamp updates too.
+
+**No-backup-found = informational, NOT an error (IC4).** `isUbiquitousItemPresent` distinguishes ABSENT
+(→ friendly "No iCloud Backup Found — back up first" alert) from present-but-placeholder (→ download it).
+First-run gets the message, not a failure.
+
+**Surfacing (IC6).** Same deliberate-action confirm wording as local restore (routes through the same
+`restoreReplace`); a "Downloading backup…" indication while pulling. Actionable → blocking `.alert`
+(not-signed-in; download fail/timeout; `restoreReplace`'s RestoreError for non-4.0/corrupt — reuses the local
+Restore-Failed alert); no-backup-found → the informational alert; success → the local Restore-Complete alert.
+The Settings "Restore from iCloud" row is availability-gated like the backup row. (The two iCloud rows were
+extracted to `@ViewBuilder` computed views — the inline dataSection body overflowed the SwiftData/SwiftUI
+type-checker; behavior-identical refactor.)
+
+**Alternatives rejected:** restoring from a placeholder without the download-gate (the audio-drop bug); an
+NSMetadataQuery-based wait (a bounded resource-value poll is simpler for one fixed item and equally correct);
+duplicating any parse/validate/seatbelt logic (restore reuses `restoreReplace` verbatim).
+
+**Sign-off:** Tier 1 (sim) — the row renders + gates disabled (no iCloud account) + confirm wording matches
+local restore. Tier 2 (MANDATORY, device) — the COMBINED round-trip (back up → change data → restore →
+data round-trips; audio round-trips + plays; seatbelt fired; no-backup-found; IC2 upload-while-locked).
+Recorded in `docs/device-signoff.md` → iCloud B.
+
+---
+
 ## 2026-08-07 — iCloud backup (Build A, WRITE): 4.0 container → iCloud Drive as a `.fitlogbackup` package
 **Status:** Adopted
 

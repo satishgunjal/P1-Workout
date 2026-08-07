@@ -138,11 +138,11 @@ format version is DISTINCT from the store schema version, currently v8.)
   seatbelt ran. DISPLAY ONLY — there is NO restore-from-snapshot / undo action here (that undo path
   is a separate logged follow-up, not built).
 
-## iCloud backup (write) — Backup gate, iCloud Build A (2026-08-07)
+## iCloud backup (write + restore) — Backup gate, iCloud Builds A & B (2026-08-07)
 
 The app's FIRST cloud transport. **"Back up to iCloud"** (Settings → Data) writes the existing 4.0 container
 to the app's iCloud **Documents** container. TRANSPORT-ONLY — it reuses the local backup verbatim; local
-export/import/restore are UNCHANGED alongside it (keep-both). **Restore-from-iCloud is Build B (not built).**
+export/import/restore are UNCHANGED alongside it (keep-both). **Restore-from-iCloud shipped in Build B (below).**
 
 - **iCloud Documents, NOT CloudKit (LOCKED).** We push/pull the container FILE; we do NOT mirror the SwiftData
   store via CloudKit. **`FitLogApp.sharedModelContainer` sets `ModelConfiguration(cloudKitDatabase: .none)`** —
@@ -168,9 +168,41 @@ export/import/restore are UNCHANGED alongside it (keep-both). **Restore-from-iCl
 - **Surfacing (IC6).** not-signed-in / unavailable → blocking `.alert` (the Import/Restore pattern); a transient
   write failure → the app-wide `ErrorReporter` toast ("Couldn't back up to iCloud — please try again"); success
   → a confirmation alert. (Background-upload success/failure is not observed in Build A — Build B/Tier-2.)
-- **Tier-2 device-only:** the actual sync (backup reaches iCloud), `.complete`×upload-while-locked, and the
-  unavailable path are device-only (the sim has no iCloud account) — see docs/device-signoff.md → iCloud A.
+### Restore from iCloud (Build B, 2026-08-07)
+
+**"Restore from iCloud"** (Settings → Data, availability-gated like the backup row) LOCATES the single-latest
+`FitLogBackup.fitlogbackup` package in the ubiquity Documents dir, DOWNLOAD-GATES it fully local, then feeds
+its URL to the EXISTING `BackupService.restoreReplace(from:)`. TRANSPORT-ONLY — `restoreReplace` + the
+pre-restore seatbelt + validate-before-clear + `importAudioFiles` are reused VERBATIM (`ICloudBackup.restore`).
+
+- **IC3 download-gate (MANDATORY — correctness, not polish).** The package may exist only as a `.icloud`
+  placeholder. `ICloudBackup.restore` checks `resourceValues([.ubiquitousItemDownloadingStatusKey])`; if not
+  `.current`, it calls `startDownloadingUbiquitousItem` and WAITS (polls to `.current`, with a timeout) BEFORE
+  calling `restoreReplace`. WHY: a placeholder read would make `importAudioFiles`' `fileExists` skip
+  not-yet-downloaded `.m4a` → **audio silently drops**. The wait/trigger/timeout logic is the injectable
+  `awaitDownload(status:startDownload:maxPolls:poll:)` (unit-tested without iCloud).
+- **Safety ordering (reuses B2's guarantees).** EVERY transport failure (not-signed-in, no-backup-found,
+  download fail/timeout) throws BEFORE `restoreReplace` runs → the store is NEVER half-mutated. The seatbelt
+  fires for an iCloud restore exactly as for a local one (source-agnostic) — the "Last pre-restore backup"
+  timestamp updates on an iCloud restore too.
+- **No-backup-found (IC4) = informational, NOT an error.** `isUbiquitousItemPresent` distinguishes ABSENT
+  (→ "No iCloud Backup Found — back up to iCloud first" alert) from a present-but-placeholder (→ download it).
+  First-run / never-backed-up gets the friendly message, not a failure.
+- **IC7 audio on restore.** The downloaded package's `.m4a` feed the SAME `restoreReplace → importAudioFiles`:
+  `isValidAudioFilename` guard + `.complete` reapplied to the local restored files — identical to a local
+  container. The IC3 gate is what guarantees the files are present to import.
+- **Confirm + surfacing.** Same deliberate-action confirm wording as local restore (routes through the same
+  `restoreReplace`); a "Downloading backup…" indication while pulling. Actionable → blocking `.alert`
+  (not-signed-in, download fail/timeout, and `restoreReplace`'s RestoreError for non-4.0/corrupt — reuses the
+  local Restore-Failed alert); no-backup-found → the informational alert; success → the local Restore-Complete
+  alert.
+
+- **Tier-2 device-only (the combined round-trip):** backup→restore data round-trips; audio round-trips + plays
+  (proves IC3 + import + `.complete`); seatbelt fired; no-backup-found; `.complete`×upload-while-locked (IC2);
+  unavailable path. The sim can only show the availability-gated rows (no iCloud account). See
+  docs/device-signoff.md → iCloud A & iCloud B.
 - Superseded: **Google Drive was REJECTED** (OAuth verification burden); iCloud Drive is the cloud transport.
+  With Build A + B, the iCloud cloud layer (backup + restore) is feature-complete (pending the device round-trip).
 
 ## Screenshots (simulator, dark)
 

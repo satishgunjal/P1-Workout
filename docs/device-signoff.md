@@ -442,3 +442,35 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 - [ ] **[T2]** RELEASE build carries the iCloud entitlement (currently only the Debug config does — see
   decisions.md 2026-08-07 "Known infra gap"); confirm a Release/TestFlight build can back up to iCloud.
   signed off: _______ / _______
+
+### iCloud backup — Build B (restore) + the COMBINED round-trip (2026-08-07) — the definitive iCloud proof
+
+> "Restore from iCloud" locates the FitLogBackup.fitlogbackup package, download-gates it fully local (IC3),
+> then feeds it to the existing restoreReplace (seatbelt fires). Tier-1 (sim) confirmed only the UI (row
+> renders, disabled with "Sign into iCloud to restore" — no iCloud account on the sim; confirm wording
+> matches local restore). The round-trip below is the definitive proof that BOTH iCloud Build A (write) and
+> Build B (restore) work end-to-end — it also folds in the outstanding Build-A device checks.
+
+- [ ] **[T2]** Combined round-trip: on a device signed into iCloud, "Back up to iCloud" → change/add some
+  data locally → "Restore from iCloud" → the data ROUND-TRIPS (restored state matches the backup; the local
+  change is replaced). Proves A→B end-to-end (and that the backup reached iCloud).
+  signed off: _______ / _______
+- [ ] **[T2]** Audio round-trip (IC3 + import + `.complete`): with the audio-backup toggle ON, back up a
+  voice note, restore, and PLAY the restored note (proves the `.m4a` downloaded from iCloud + imported +
+  protected — the download-gate working; a placeholder read would have silently dropped it).
+  signed off: _______ / _______
+- [ ] **[T2]** Pre-restore seatbelt fired on an iCloud restore: the "Last pre-restore backup" timestamp
+  updates after "Restore from iCloud" (source-agnostic seatbelt).
+  signed off: _______ / _______
+- [ ] **[T2]** No-backup-found: on a fresh state with nothing in iCloud, "Restore from iCloud" → the
+  informational "No iCloud Backup Found — back up first" message (NOT an error).
+  signed off: _______ / _______
+- [ ] **[T2]** Download-gate (if inducible): restore on a device where the backup isn't yet downloaded → the
+  "Downloading backup…" path completes before restore runs.
+  signed off: _______ / _______
+- [ ] **[T2]** `.complete` × upload-while-locked (IC2, folds in from Build A): back up then immediately LOCK
+  the device → the upload still completes while locked (the iCloud copy is not `.complete`).
+  signed off: _______ / _______
+- [ ] **[T2]** Unavailable path: sign OUT of iCloud → BOTH the "Back up to iCloud" and "Restore from iCloud"
+  rows disable with their explanations; sign back in → both re-enable (NSUbiquityIdentityDidChange).
+  signed off: _______ / _______
