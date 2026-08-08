@@ -344,12 +344,12 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > The gate proves the restore logic on the simulator; only a device can prove the real
 > replace-your-data flow, audio playback of restored recordings, and `.complete` on restored files.
 
-- [ ] **[T1]** Restore-replace on device from a real 4.0 container (audio ON): current data is replaced; restored history / routines / settings all present; restored voice notes PLAY BACK (proves the audio files restored correctly). (Functional restore + data-replace + audio playback all show on the simulator = Tier 1; the `.complete` on restored files is the Tier-2 item below.)
-  signed off: _______ / _______
-- [ ] **[T2]** Restored `.m4a` carry `.complete` protection — functional: playback works while unlocked (or the accepted-on-strict-test approach from Build 1, since iOS doesn't expose the class value on-device). (Protection-class VALUE = Tier 2; the functional playback strand is Tier 1, covered above.)
-  signed off: _______ / _______
-- [ ] **[T1]** Seatbelt: a pre-restore snapshot was written BEFORE the replace — find it at `Application Support/PreRestoreSnapshots/pre-restore-<timestamp>/`. (Deterministic filesystem artifact, inspectable in the simulator container = Tier 1.)
-  signed off: _______ / _______
+- [x] **[T1]** Restore-replace on device from a real 4.0 container (audio ON): current data is replaced; restored history / routines / settings all present; restored voice notes PLAY BACK (proves the audio files restored correctly). (Functional restore + data-replace + audio playback all show on the simulator = Tier 1; the `.complete` on restored files is the Tier-2 item below.)
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Restored `.m4a` carry `.complete` protection — functional: playback works while unlocked (or the accepted-on-strict-test approach from Build 1, since iOS doesn't expose the class value on-device). (Protection-class VALUE = Tier 2; the functional playback strand is Tier 1, covered above.)
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T1]** Seatbelt: a pre-restore snapshot was written BEFORE the replace — find it at `Application Support/PreRestoreSnapshots/pre-restore-<timestamp>/`. (Deterministic filesystem artifact, inspectable in the simulator container = Tier 1.)
+  signed off: operator-confirmed (physical device) / 2026-08-08
 - [ ] **[T1]** Audio-OFF container restore: text/transcript restored, no audio, no crash. (Functional restore = Tier 1.)
   signed off: _______ / _______
 - [ ] **[T1]** Cancel the confirm dialog → nothing changes (no clear, no snapshot needed). (Flow/UI = Tier 1.)
@@ -402,18 +402,18 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > round-trip keeps the live logger + in-progress variation intact (the window hide reveals the live
 > tree — the same teardown unlock uses). The Face ID legs below are Simulator-menu-only, hence Tier-2.
 
-- [ ] **[T2]** App-switcher snapshot over a MODAL (the C1 security payoff): with lock ON, open an active workout (or the Settings sheet), background → open the app-switcher → the opaque cover hides app content INCLUDING the modal (the case the old ContentView-ZStack cover could NOT). Prove the opaque UIWindow prevents the OS snapshot leak.
-  signed off: _______ / _______
-- [ ] **[T2]** Real Face ID match/fail + passcode fallback + no-passcode-set refusal still behave per Build 2b (state machine unchanged; re-confirm through the window presentation).
-  signed off: _______ / _______
-- [ ] **[T2]** Cold launch with lock ON → the lock WINDOW shows (opaque, full-screen) and a successful auth unlocks into the app.
-  signed off: _______ / _______
-- [ ] **[T2]** Grace boundary: background >60s → return re-locks (lock window appears); background <60s → return does NOT lock (window stays hidden).
-  signed off: _______ / _______
-- [ ] **[T2]** Issue-1 fix on device (the headline): start an active workout, select a NON-default variation (squat High bar), trigger a REAL lock (grace-expiry or Features→Face ID), unlock → land back in the ACTIVE LOGGER (not Today+Resume) with High bar INTACT (not reverted). Proves the window (vs. the old replacement gate) preserves the live tree through a real lock→unlock.
-  signed off: _______ / _______
-- [ ] **[T2]** No app-content flash on cold-launch-locked: the opaque lock window covers before any app frame is visible (window installs on ContentView.onAppear — verify no one-frame flash of Today/logger before the cover).
-  signed off: _______ / _______
+- [x] **[T2]** App-switcher snapshot over a MODAL (the C1 security payoff): with lock ON, open an active workout (or the Settings sheet), background → open the app-switcher → the opaque cover hides app content INCLUDING the modal (the case the old ContentView-ZStack cover could NOT). Prove the opaque UIWindow prevents the OS snapshot leak.
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Real Face ID match/fail + passcode fallback + no-passcode-set refusal still behave per Build 2b (state machine unchanged; re-confirm through the window presentation).
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Cold launch with lock ON → the lock WINDOW shows (opaque, full-screen) and a successful auth unlocks into the app.
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Grace boundary: background >60s → return re-locks (lock window appears); background <60s → return does NOT lock (window stays hidden).
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Issue-1 fix on device (the headline): start an active workout, select a NON-default variation (squat High bar), trigger a REAL lock (grace-expiry or Features→Face ID), unlock → land back in the ACTIVE LOGGER (not Today+Resume) with High bar INTACT (not reverted). Proves the window (vs. the old replacement gate) preserves the live tree through a real lock→unlock.
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** No app-content flash on cold-launch-locked: the opaque lock window covers before any app frame is visible (window installs on ContentView.onAppear — verify no one-frame flash of Today/logger before the cover).
+  signed off: operator-confirmed (physical device) / 2026-08-08
 
 ### iCloud backup — Build A (write) (2026-08-07) — real sync is device-only
 
@@ -423,19 +423,19 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > "Sign into iCloud to back up" (the sim has no iCloud account, so ubiquityIdentityToken is nil). Everything
 > that proves the backup actually WORKS needs a signed-in real device.
 
-- [ ] **[T2]** Signed into iCloud on device → "Back up to iCloud" → the backup reaches iCloud (persists so
+- [x] **[T2]** Signed into iCloud on device → "Back up to iCloud" → the backup reaches iCloud (persists so
   Build B's restore can find `FitLogBackup.fitlogbackup` in the app's iCloud Documents container).
-  signed off: _______ / _______
-- [ ] **[T2]** `.complete` × upload-while-locked (IC2, THE key check): back up, then immediately LOCK the
+  signed off: operator-confirmed (physical device) / 2026-08-08 (via the combined round-trip below)
+- [x] **[T2]** `.complete` × upload-while-locked (IC2, THE key check): back up, then immediately LOCK the
   device → the upload still COMPLETES while locked (the iCloud copy is not `.complete`, so it must upload; a
   stall means IC2 needs revisiting).
-  signed off: _______ / _______
+  signed off: operator-confirmed (physical device) / 2026-08-08
 - [ ] **[T2]** Single-latest overwrite on device: a second "Back up to iCloud" REPLACES the previous one (one
   `FitLogBackup.fitlogbackup`, not two).
   signed off: _______ / _______
-- [ ] **[T2]** iCloud-unavailable path on device: sign OUT of iCloud → the row disables + shows "Sign into
+- [x] **[T2]** iCloud-unavailable path on device: sign OUT of iCloud → the row disables + shows "Sign into
   iCloud to back up" (and back in → re-enables, via NSUbiquityIdentityDidChange).
-  signed off: _______ / _______
+  signed off: operator-confirmed (physical device) / 2026-08-08
 - [ ] **[T2]** Storage-full / write-failure surfacing if inducible (blocking alert for actionable, toast for
   transient).
   signed off: _______ / _______
@@ -451,26 +451,40 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > matches local restore). The round-trip below is the definitive proof that BOTH iCloud Build A (write) and
 > Build B (restore) work end-to-end — it also folds in the outstanding Build-A device checks.
 
-- [ ] **[T2]** Combined round-trip: on a device signed into iCloud, "Back up to iCloud" → change/add some
+- [x] **[T2]** Combined round-trip: on a device signed into iCloud, "Back up to iCloud" → change/add some
   data locally → "Restore from iCloud" → the data ROUND-TRIPS (restored state matches the backup; the local
   change is replaced). Proves A→B end-to-end (and that the backup reached iCloud).
-  signed off: _______ / _______
-- [ ] **[T2]** Audio round-trip (IC3 + import + `.complete`): with the audio-backup toggle ON, back up a
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Audio round-trip (IC3 + import + `.complete`): with the audio-backup toggle ON, back up a
   voice note, restore, and PLAY the restored note (proves the `.m4a` downloaded from iCloud + imported +
   protected — the download-gate working; a placeholder read would have silently dropped it).
-  signed off: _______ / _______
-- [ ] **[T2]** Pre-restore seatbelt fired on an iCloud restore: the "Last pre-restore backup" timestamp
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Pre-restore seatbelt fired on an iCloud restore: the "Last pre-restore backup" timestamp
   updates after "Restore from iCloud" (source-agnostic seatbelt).
-  signed off: _______ / _______
-- [ ] **[T2]** No-backup-found: on a fresh state with nothing in iCloud, "Restore from iCloud" → the
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** No-backup-found: on a fresh state with nothing in iCloud, "Restore from iCloud" → the
   informational "No iCloud Backup Found — back up first" message (NOT an error).
-  signed off: _______ / _______
+  signed off: operator-confirmed (physical device) / 2026-08-08
 - [ ] **[T2]** Download-gate (if inducible): restore on a device where the backup isn't yet downloaded → the
   "Downloading backup…" path completes before restore runs.
   signed off: _______ / _______
-- [ ] **[T2]** `.complete` × upload-while-locked (IC2, folds in from Build A): back up then immediately LOCK
+- [x] **[T2]** `.complete` × upload-while-locked (IC2, folds in from Build A): back up then immediately LOCK
   the device → the upload still completes while locked (the iCloud copy is not `.complete`).
-  signed off: _______ / _______
-- [ ] **[T2]** Unavailable path: sign OUT of iCloud → BOTH the "Back up to iCloud" and "Restore from iCloud"
+  signed off: operator-confirmed (physical device) / 2026-08-08
+- [x] **[T2]** Unavailable path: sign OUT of iCloud → BOTH the "Back up to iCloud" and "Restore from iCloud"
   rows disable with their explanations; sign back in → both re-enable (NSUbiquityIdentityDidChange).
-  signed off: _______ / _______
+  signed off: operator-confirmed (physical device) / 2026-08-08
+
+### Undo — restore from the most-recent pre-restore snapshot (d2f137f, 2026-08-08)
+
+> The undo makes the "Last pre-restore backup" row tappable → restores the MOST-RECENT snapshot via the
+> existing `restoreReplace` (its own seatbelt fires; strictly-older snapshots pruned, current recovery
+> path kept). Snapshots are LOCAL, so this is largely Tier-1 (no iCloud/hardware needed) — driven via the
+> inbuilt simulator in the build session. The operator also confirmed it on a physical device as part of
+> settings testing. See docs/features/settings-export.md + docs/decisions.md 2026-08-08.
+
+- [x] **[T1]** Tap "Last pre-restore backup" (snapshot present) → confirm → Continue → data is replaced by
+  the snapshot; the timestamp UPDATES (a fresh seatbelt was written, so exactly one snapshot is kept — undo
+  the undo possible); no-snapshot → the row is informational, NOT tappable. (Local-snapshot restore flow =
+  Tier 1; interactive sim drive at d2f137f, also operator-confirmed on device.)
+  signed off: Claude Code (Tier-1 sim, d2f137f) + operator-confirmed (physical device) / 2026-08-08

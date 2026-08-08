@@ -68,11 +68,14 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   (backup, `2f12142`) + Build B (restore, 2026-08-07) ship "Back up to iCloud" + "Restore from iCloud" over
   iCloud Documents (the paid Apple Developer account + container are now provisioned). LOCAL backup+restore
   was already complete/device-signed; Google Drive was REJECTED (OAuth burden); iCloud Drive is the cloud
-  transport. **Phase 3 close is now gated ONLY on the combined iCloud device round-trip sign-off** (Tier-2:
-  back up → restore → data + audio round-trip; seatbelt fired; upload-while-locked; no-backup-found — see
-  `docs/device-signoff.md` → iCloud A & B) plus the logged Release-entitlement reconcile (Debug has the
-  iCloud entitlement; Release config's entitlements file does not — operator task, `docs/decisions.md`
-  2026-08-07). Code + Tier-1 are done; the Backup gate is feature-complete pending that device pass.
+  transport. **The Phase 3 [T2] device sign-offs are now ✅ COMPLETE (operator-confirmed on a physical
+  device, 2026-08-08):** C1 (Face ID UIWindow lock — all 6 items), Backup B2 local restore-replace, and
+  iCloud A+B (combined back-up→restore round-trip incl. audio round-trip, seatbelt, IC2 upload-while-locked,
+  unavailable + no-backup-found) — see `docs/device-signoff.md` and `docs/decisions.md` 2026-08-08. **Phase 3
+  close is no longer gated on device sign-offs.** The only remaining pre-Release item is the logged
+  Release-entitlement reconcile (Debug has the iCloud entitlement; the Release config's entitlements file does
+  not — a Phase-5 release-prep operator task, `docs/decisions.md` 2026-08-07), which does NOT block the Phase 3
+  close. Code + Tier-1 + the [T2] device pass are all done; the Backup gate is feature-complete.
   **Security gate shipped + device-signed:** (Build 1) `.complete` file protection on `VoiceNotes/*.m4a`;
   (Build 2a) the notification-route compare-and-consume fix; (Build 2b) the opt-in Face ID app-lock —
   LocalAuthentication (`.deviceOwnerAuthentication`) gating the whole app (cold launch + background-return

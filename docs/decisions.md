@@ -6,6 +6,27 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-08 — Phase 3 [T2] device sign-offs recorded (operator-confirmed on a physical device)
+**Status:** Adopted
+
+**Decision:** Recorded the completed Phase 3 device-only ([T2]) sign-offs in `docs/device-signoff.md`,
+operator-confirmed on a physical device (attested in the design session): **C1** (Face ID lock on the
+opaque UIWindow — all 6 items: app-switcher snapshot over a modal, real biometric edges/passcode fallback,
+cold-launch lock + no app-content flash, grace boundary, and the Issue-1 variation-survives-lock headline);
+**Backup B2** local restore-replace (data replaced + restored voice notes play back, pre-restore seatbelt
+fired, restored `.m4a` `.complete`); and **iCloud A+B** (combined back-up→restore round-trip, audio
+round-trip, seatbelt-on-iCloud-restore, IC2 upload-while-locked, iCloud-unavailable path, no-backup-found).
+The undo path (d2f137f) is also recorded (Tier-1 sim drive + operator device confirmation). Docs-only — no
+code/test/behavior change. This clears the device-signoff gate that Phase 3 close was waiting on.
+
+**Still open (NOT ticked — not in the confirmed set):** iCloud single-latest-overwrite, storage-full
+surfacing, download-gate (if-inducible), and the RELEASE-build iCloud-entitlement reconcile (the known
+Phase-5 infra gap, decisions.md 2026-08-07); Backup B2's remaining [T1] items (audio-off restore /
+cancel-confirm / import-unchanged); and the voice-note transcription [T2] items (parked feature). These
+remain unchecked because the operator did not attest them here.
+
+---
+
 ## 2026-08-08 — Undo: restore from the most-recent pre-restore snapshot (the safety net is now usable, U1–U7)
 **Status:** Adopted
 
