@@ -6,6 +6,33 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view
+**Status:** Adopted
+
+**Decision:** Consolidated the Settings view's TWO `.fileImporter` modifiers (one for Import, one for
+Restore) into a SINGLE shared `.fileImporter` keyed by a `FilePickerMode` enum
+(`.importMerge` → `handleImport` → `BackupService.importBackup` add/merge; `.restoreReplace` →
+`handleRestore` → `BackupService.restoreReplace` destructive). The Import row sets `.importMerge` and
+presents directly; the Restore row still opens the "Restore from Backup?" confirm, and only its Continue
+(destructive) sets `.restoreReplace` + presents — so the deliberate-action confirm AND the pre-restore
+seatbelt are UNCHANGED and NOT bypassed.
+
+**Bug + root cause:** "Import Workout Data" did nothing when tapped. SwiftUI honors only ONE
+`.fileImporter` per view; with two attached to the same Settings view, the later-attached one (Restore)
+silently won, so tapping Import toggled its own `showImportPicker` but no picker ever presented. Same
+class of single-slot-modifier gotcha as `.alert`/`.sheet`. Confirmed by the fix: one mode-keyed importer
+presents for both.
+
+**Safety verified:** the mode→action mapping is correct — Import routes to the add/merge `importBackup`
+and NEVER to the destructive `restoreReplace`; Restore keeps its confirm + seatbelt. A crossed mapping
+would have been dangerous (Import silently wiping data), so it was explicitly checked.
+
+**Alternatives rejected:** two importers on separate subviews (fragile — still one-per-presentation-context
+and easy to reintroduce); a document-picker `UIViewControllerRepresentable` (heavier; the mode-keyed
+`.fileImporter` is minimal and idiomatic). Owner doc: `docs/features/settings-export.md`.
+
+---
+
 ## 2026-08-07 — iCloud restore (Build B): pull the package (download-gated) → feed the existing restoreReplace
 **Status:** Adopted
 

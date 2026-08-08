@@ -107,6 +107,15 @@ format version is DISTINCT from the store schema version, currently v8.)
   history into the current store. *Restore* (`BackupService.restoreReplace`) **replaces ALL data**:
   clear all six tables + the audio dir, then rebuild from the backup. Two separate Settings → Data
   affordances ("Import Workout Data" vs "Restore from Backup").
+- **ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view).** Import and Restore
+  share a SINGLE `.fileImporter` on the Settings view, keyed by a `FilePickerMode`
+  (`.importMerge` → `handleImport`/`importBackup`; `.restoreReplace` → `handleRestore`/`restoreReplace`).
+  Import sets the mode and presents directly; Restore sets the mode from the confirm dialog's Continue
+  (so the deliberate-action confirm + the pre-restore seatbelt still gate it). **WHY:** SwiftUI honors
+  only ONE `.fileImporter` per view — a second one attached to the same view silently wins, so having
+  separate Import and Restore importers made **"Import Workout Data" do nothing** (Restore's importer
+  shadowed it and never presented Import's picker). Do NOT re-add a second `.fileImporter` to this view.
+  See docs/decisions.md 2026-08-07.
 - **4.0 container ONLY for Restore.** A 3.0 (or any single `.json`) source is REFUSED with a message
   routing the user to Import ("This looks like an older single-file backup … use Import to merge its
   history instead"). WHY: a 3.0 file carries only 3 of 6 models — replacing from it would wipe

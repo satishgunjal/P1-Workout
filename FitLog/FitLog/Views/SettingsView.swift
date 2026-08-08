@@ -16,15 +16,19 @@ struct SettingsView: View {
 
     @State private var weightInput: String = ""
     @State private var barWeightText: String = ""
-    @State private var showImportPicker = false
     @State private var importError: String? = nil
     @State private var showImportError = false
     @State private var importSuccess = false
     @State private var showHealthPrimer = false
     @State private var showNoPasscodeWarning = false
+    // Import (add/merge) and Restore (replace) share ONE `.fileImporter` keyed by this mode. SwiftUI
+    // honors only a single file-importer per view — two on the same view silently broke Import (the
+    // later-attached Restore won, so Import's picker never presented). See docs/features/settings-export.md.
+    private enum FilePickerMode { case importMerge, restoreReplace }
+    @State private var filePickerMode: FilePickerMode = .importMerge
+    @State private var showFilePicker = false
     // Restore-replace (Build B2) — distinct from add/merge Import.
     @State private var showRestoreConfirm = false
-    @State private var showRestorePicker = false
     @State private var showRestoreSuccess = false
     @State private var restoreErrorText: String? = nil
     @State private var showRestoreError = false
@@ -68,23 +72,27 @@ struct SettingsView: View {
                     Button("Done") { saveBarWeight(); dismiss() }
                 }
             }
-            // Accept a single .json (3.0/4.0-payload) OR a 4.0 container folder.
-            .fileImporter(isPresented: $showImportPicker, allowedContentTypes: [.json, .folder]) { result in
-                handleImport(result: result)
+            // ONE file-importer for both Import (add/merge) and Restore (replace) — keyed by
+            // `filePickerMode`. Accepts a single .json (3.0/4.0-payload) OR a 4.0 container folder.
+            .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.json, .folder]) { result in
+                switch filePickerMode {
+                case .importMerge:    handleImport(result: result)
+                case .restoreReplace: handleRestore(result: result)
+                }
             }
-            // Restore-replace: a single deliberate-action confirm, THEN the source picker.
+            // Restore-replace: a single deliberate-action confirm, THEN the shared source picker.
             .confirmationDialog(
                 "Restore from Backup?",
                 isPresented: $showRestoreConfirm,
                 titleVisibility: .visible
             ) {
-                Button("Continue", role: .destructive) { showRestorePicker = true }
+                Button("Continue", role: .destructive) {
+                    filePickerMode = .restoreReplace
+                    showFilePicker = true
+                }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This replaces ALL current data with the backup you choose next. Your current data is backed up first. This can't be undone from within the app.")
-            }
-            .fileImporter(isPresented: $showRestorePicker, allowedContentTypes: [.folder, .json]) { result in
-                handleRestore(result: result)
             }
             .alert("Restore Complete", isPresented: $showRestoreSuccess) {
                 Button("OK", role: .cancel) {}
@@ -298,7 +306,7 @@ struct SettingsView: View {
 
             Divider().padding(.leading)
 
-            Button(action: { showImportPicker = true }) {
+            Button(action: { filePickerMode = .importMerge; showFilePicker = true }) {
                 HStack {
                     Image(systemName: "square.and.arrow.down")
                         .foregroundStyle(.blue)
