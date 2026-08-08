@@ -6,6 +6,48 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-08 — v2 Phase 3 (Security & Backup) CLOSE
+**Status:** Adopted — phase closed; current phase advanced to Phase 4 (Schema expansions).
+
+**Decision:** Closed v2 Phase 3. All three gates shipped, device-signed, and gate-green; the marker moves to
+Phase 4. Summary of what shipped:
+- **Security gate:** opt-in Face ID app-lock, restructured in C1 onto an opaque touch-capturing `UIWindow`
+  above the still-mounted app (superseded the original `ContentView` replacement gate — also fixed the
+  lock→unlock state loss and subsumed the privacy-cover→UIWindow migration); `.complete` file-protection on
+  `VoiceNotes/*.m4a`.
+- **Backup gate:** full LOCAL backup + restore (4.0 container package; restore-replace + mandatory
+  pre-restore seatbelt; undo-from-snapshot with strictly-older pruning; audio playback) AND iCloud backup +
+  restore (iCloud Documents, single-latest `.fitlogbackup`, download-gated restore IC3, IC2
+  upload-while-locked). Google Drive investigated + REJECTED (OAuth verification burden); iCloud Drive is the
+  cloud transport.
+- **CRUD-UX gate:** app-wide `ErrorReporter` + a UIWindow passthrough toast (renders over sheets/covers);
+  ~24 CRUD sites swept onto catch-and-report per the USER-DATA-vs-TRANSIENT rule (now the LOCKED convention).
+- **Reported issues fixed:** C1 UIWindow lock; bodyweight direct-edit signed-load; delete-set-in-logger; the
+  "Import does nothing" file-importer bug (→ one mode-keyed `.fileImporter`); local-vs-iCloud Settings wording
+  (On-This-Device / iCloud subheaders + "Restore from a File" rename).
+- **Tooling:** gate harness repaired (verify-fitlog 600000ms timeouts; stalled-subagent = INCOMPLETE); the
+  two-tier sign-off model (Tier-1 simulator / Tier-2 device) was ADOPTED.
+- **Final baselines:** 285 unit tests, 26 UI smoke, 0 warnings, gate green (verify-fitlog HEALTHY +
+  ui-reviewer CONSISTENT). ALL Phase 3 device sign-offs (C1, Backup B2, iCloud A+B) operator-confirmed on a
+  physical device (see `docs/device-signoff.md` → Phase 3 and `docs/decisions.md` 2026-08-08 device-signoff
+  entry).
+
+**Carried forward to Phase 4+ (explicitly NOT Phase 3 blockers — all logged + kept visible in
+`docs/roadmap.md`):** (a) History overscroll flicker (calendar open) — OPEN/unresolved, three root-cause
+theories disproven, next attempt must start from an empirical repro (see the 2026-08-08 OPEN entry below);
+(b) Release-entitlement reconcile (Release config lacks the iCloud keys Debug has — Phase-5 release-prep,
+operator task; see 2026-08-07 "Known infra gap"); (c) transcription streaming fix
+(`SFSpeechAudioBufferRecognitionRequest` during recording — parked; on-device-only #8 stays LOCKED; see
+2026-08-05); (d) analytics-07/08 shared-frame (distinct committed 08 re-converges on a full regen without an
+app-layout/seed change — optional, low-stakes); (e) minor untested [T1]/edge device-signoff items (audio-off
+restore, storage-full, etc.) — non-blocking.
+
+**Release/push:** the Phase-3 held pushes (gate-open push-hold rule) — `506f5b0`, `d2f137f`, `2df27ff`,
+`514a912`, `ffd7505`, and this close commit — are pushed to `origin/main` at close, reverting to normal
+auto-push going forward.
+
+---
+
 ## 2026-08-08 — OPEN / UNRESOLVED: History-tab overscroll flicker — three theories disproven; next attempt must start from an empirical repro
 **Status:** Open (unresolved) — deferred to Phase 4; does NOT block the Phase 3 close.
 

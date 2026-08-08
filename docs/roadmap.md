@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 3 (Security & Backup).** (Phase 2b Routines + Voice notes closed 2026-08-03 — see the phase sequence below; the 3 items carried into Phase 3 are seeded under the Phase 3 entry. Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 4 (Schema expansions).** (Phase 3 Security & Backup closed 2026-08-08 — see the phase sequence below; its carried-forward items are indexed under the Phase 3 entry + "Known bugs / to investigate". Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -61,8 +61,42 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   `VoiceNoteRecorder.swift:114`, the `analytics-04` screenshot recapture, and routing the
   `HistoryView` session-detail header through `SessionFormatting`. Three items carried into Phase 3
   (seeded below).
-- "FitLog v2 — Phase 3 (Security & Backup)": Face ID, cloud backup. (Parallelizable, low-UI.)
-  **CURRENT PHASE — the SECURITY gate is ✅ COMPLETE (device-signed 2026-08-04, build `0a5b633`) and the
+- "FitLog v2 — Phase 3 (Security & Backup)": ✅ DONE (2026-08-08). Face ID, cloud backup.
+  **CLOSE SUMMARY (2026-08-08):**
+  - **Security gate:** opt-in Face ID app-lock — restructured in C1 onto an opaque, touch-capturing
+    `UIWindow` above the still-mounted app (superseding the original `ContentView` replacement gate; this
+    also fixed the lock→unlock state loss and subsumed the privacy-cover→UIWindow migration) — plus
+    `.complete` file-protection on `VoiceNotes/*.m4a`.
+  - **Backup gate:** full LOCAL backup + restore (4.0 container package; restore-replace + mandatory
+    pre-restore seatbelt; undo-from-snapshot with strictly-older pruning; audio playback) AND iCloud backup +
+    restore (iCloud Documents, single-latest `.fitlogbackup`, download-gated restore (IC3), IC2
+    upload-while-locked). Google Drive was investigated and REJECTED (OAuth verification burden); iCloud Drive
+    is the cloud transport.
+  - **CRUD-UX gate:** app-wide `ErrorReporter` + a passive toast hosted in a UIWindow passthrough overlay (so
+    it renders over sheets/covers); ~24 CRUD sites classified and swept onto catch-and-report (USER-DATA toast
+    vs TRANSIENT quiet-log) — now the LOCKED CRUD-failure-surfacing convention in CLAUDE.md.
+  - **Reported issues fixed:** C1 UIWindow lock (lock→unlock state loss + privacy-cover migration);
+    bodyweight direct-edit signed-load; delete-set-in-logger; the "Import Workout Data does nothing"
+    file-importer bug (two `.fileImporter`s on one view → one mode-keyed importer); local-vs-iCloud Settings
+    wording (On-This-Device / iCloud subheaders + "Restore from a File" rename).
+  - **Gate harness repaired:** verify-fitlog long steps carry 600000ms timeouts; a stalled subagent =
+    INCOMPLETE (never a silent inline PASS). **Two-tier sign-off (Tier-1 simulator / Tier-2 device) ADOPTED.**
+  - **Final baselines:** 285 unit tests, 26 UI smoke, 0 build warnings, gate green (verify-fitlog HEALTHY +
+    ui-reviewer CONSISTENT). ALL Phase 3 device sign-offs (C1, Backup B2, iCloud A+B) operator-confirmed on a
+    physical device (`docs/device-signoff.md` → Phase 3; `docs/decisions.md` 2026-08-08).
+  - **CARRIED FORWARD to Phase 4+ (NOT Phase 3 blockers — logged, kept visible in "Known bugs / to
+    investigate" + below):** (a) History overscroll flicker (calendar open) — OPEN/unresolved, THREE
+    root-cause theories disproven; next attempt MUST start from an empirical repro (instrumented sim /
+    operator device), candidate = nav large-title collapse × calendar (UNCONFIRMED; not reproducible in the
+    sim panel — sub-second bounce, non-ProMotion) — `docs/decisions.md` 2026-08-08. (b) Release-entitlement
+    reconcile (Release config lacks the iCloud keys Debug has — Phase-5 release-prep, operator Xcode-GUI task).
+    (c) Transcription streaming fix (`SFSpeechAudioBufferRecognitionRequest` during recording; parked proper
+    fix; on-device-only #8 stays LOCKED). (d) analytics-07/08 shared-frame (the distinct committed
+    analytics-08 re-converges on a full regen without an app-layout/seed change — optional, low-stakes).
+    (e) Minor untested [T1]/edge sign-off items in `docs/device-signoff.md` (audio-off restore, storage-full,
+    etc.) — non-blocking.
+
+  **HISTORICAL (during-phase detail, retained):** the SECURITY gate was ✅ COMPLETE (device-signed 2026-08-04, build `0a5b633`) and the
   CRUD-failure UX gate is ✅ COMPLETE (device-signed 2026-08-06, debug scaffold removed — see item 3 +
   `docs/decisions.md` 2026-08-06 CRUD-UX CLOSE). The iCloud cloud-backup layer is now BUILT — iCloud Build A
   (backup, `2f12142`) + Build B (restore, 2026-08-07) ship "Back up to iCloud" + "Restore from iCloud" over
@@ -160,7 +194,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     hardening** (item 1, pairs with the Face ID gate). Parked pre-Phase-3 fact: `BackupService`'s
     payload format `schemaVersion "3.0"` is being reconsidered in this phase, so treat the JSON
     payload shape as in-flux, not fixed.
-- "FitLog v2 — Phase 4 (Schema expansions)": explicit load-type, custom exercises. One at a time, full migration care.
+- "FitLog v2 — Phase 4 (Schema expansions)": **← CURRENT PHASE (opened 2026-08-08).** explicit load-type, custom exercises. One at a time, full migration care.
 - "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
 
