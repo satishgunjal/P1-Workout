@@ -6,6 +6,52 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-08 — Undo: restore from the most-recent pre-restore snapshot (the safety net is now usable, U1–U7)
+**Status:** Adopted
+
+**Decision:** Made the B2.1 "Last pre-restore backup" row an UNDO action, closing the follow-up B2.1
+explicitly logged ("restore-FROM-snapshot / undo … deferred — this build is DISPLAY ONLY"). Every restore
+(local or iCloud) already auto-writes the current store to `PreRestoreSnapshots/pre-restore-<timestamp>/`
+before clearing (the seatbelt); B2.1 only showed its TIMESTAMP. Now:
+- **Tappable row → undo (U5/U6).** With a snapshot present the row is a Button ("… · Tap to restore" +
+  chevron) → deliberate-action confirm ("Restore from Last Backup?" / "Restore your data from before the
+  last restore? Your current data is backed up first.") → `undoRestoreFromSnapshot()`. With NO snapshot the
+  row is informational / NOT tappable ("None yet").
+- **Reuses `restoreReplace` VERBATIM (U4).** New entry point `BackupService.restoreFromLatestPreRestoreSnapshot()`
+  resolves the MOST-RECENT snapshot URL (`latestPreRestoreSnapshotURL()`, U2 — most-recent ONLY, NOT a
+  history list/picker) and feeds it to the existing `restoreReplace(from:)`. That path is unchanged: it
+  validates-before-clear, writes its OWN pre-restore seatbelt FIRST (so the user can undo the undo), clears,
+  and rebuilds (audio via `importAudioFiles`, `.complete` reapplied). A corrupt/unreadable snapshot is
+  refused by the same validate-before-clear (store untouched); a `RestoreError.noSnapshot` case guards the
+  rare read→tap race. Success reuses the local "Restore Complete" alert; failures the "Restore Failed" alert.
+
+**DELIBERATE revision of the B2 "never hard-delete a snapshot" rule (U3).** Previously a snapshot was NEVER
+hard-deleted (rename-aside). The undo now calls `pruneOldPreRestoreSnapshots(keepLatest: 1)` — but ONLY after
+`restoreReplace` returns successfully (the new seatbelt is confirmed written), so: (a) the CURRENT recovery
+path (newest snapshot) is NEVER deleted, (b) there is NEVER a zero-snapshot window (`keepLatest` floored to
+1; prune runs after a newer one exists), (c) a FAILED undo prunes nothing (the last snapshot survives). This
+refines, not repeals, the seatbelt's safety stance: we still never delete the current recovery path; we do
+prune superseded older snapshots so they don't accumulate forever. `restoreReplace` itself is UNCHANGED and
+still never deletes — the prune lives in the undo wrapper. (The snapshot rule lives here in decisions.md, not
+CLAUDE.md; CLAUDE.md's data-safety rule is about the SQLite STORE rename-preserve, a different thing, and is
+untouched.)
+
+**Scope:** +1 `RestoreError.noSnapshot`, +`latestPreRestoreSnapshotURL()`, +`restoreFromLatestPreRestoreSnapshot()`,
++`pruneOldPreRestoreSnapshots(keepLatest:)`, a shared private `preRestoreSnapshots()` reader (the B2.1 date
+reader now derives from it — behavior identical, existing tests green); SettingsView row → Button + confirm +
+`undoRestoreFromSnapshot()`. +8 `BackupFormatTests` (URL reader, undo round-trip + new-seatbelt + prune-to-one,
+no-snapshot throws, corrupt refused/not-pruned, prune keeps-newest/single-no-op/keepLatest-0-floored). NO change
+to `restoreReplace`/seatbelt/validate-before-clear/`importAudioFiles`, local/iCloud flows, file-importer,
+schema, Face ID, or transcription. Owner doc: `docs/features/settings-export.md`.
+
+**Alternatives rejected:** a snapshot-history LIST / picker (rejected — most-recent-only is the ask, U2; a
+manager is future); pruning INSIDE `restoreReplace` (rejected — the undo reuses `restoreReplace` verbatim; the
+prune is a wrapper concern, and putting it in the shared path would also silently prune on every local/iCloud
+restore, out of scope); keeping the strict never-delete rule and letting snapshots accumulate (rejected — undo
+churns snapshots; unbounded growth in the app-private container with no user visibility).
+
+---
+
 ## 2026-08-08 — Settings → Data split into "On This Device" / "iCloud" subheaders + "Restore from a File" rename
 **Status:** Adopted
 

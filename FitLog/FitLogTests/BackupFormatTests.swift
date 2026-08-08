@@ -438,4 +438,132 @@ final class BackupFormatTests: XCTestCase {
         try svc.restoreReplace(from: container)
         XCTAssertNotNil(svc.latestPreRestoreSnapshotDate(), "restore wrote a snapshot the reader finds")
     }
+
+    // MARK: - Undo: restore from the most-recent pre-restore snapshot (Phase 3 cleanup, U1–U7)
+
+    func testLatestSnapshotURL_returnsMostRecentFolder() throws {
+        let base = try makeTempDir()
+        try seedSnapshotFolder(in: base, timestamp: 1_800_000_000)
+        try seedSnapshotFolder(in: base, timestamp: 1_800_009_999)   // newest
+        try seedSnapshotFolder(in: base, timestamp: 1_800_005_000)
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: base)
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, "pre-restore-1800009999")
+    }
+
+    func testLatestSnapshotURL_none_returnsNil() throws {
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: try makeTempDir())
+        XCTAssertNil(svc.latestPreRestoreSnapshotURL())
+    }
+
+    /// The core undo: tapping the row (with a snapshot present) restores the MOST-RECENT snapshot via
+    /// `restoreReplace` (reuse, not a reimplementation) — data is replaced with the snapshot's content,
+    /// `restoreReplace`'s own seatbelt writes a NEW snapshot (so the user can undo the undo), and
+    /// strictly-older snapshots are pruned to the current recovery path only.
+    func testUndo_restoresMostRecentSnapshot_viaRestoreReplace_writesNewSeatbelt() throws {
+        let snapBase = try makeTempDir()
+
+        // Seed a REAL 4.0 container as the most-recent pre-restore snapshot (the "before last restore"
+        // data): a single session dated 2001-01-01. Named with an OLD timestamp so it's distinguishable
+        // from the fresh seatbelt the undo will write.
+        let before = try makeStore()
+        before.insert(WorkoutSession(dayKey: "2001-01-01", status: "finished")); try before.save()
+        let seededSnap = snapBase.appendingPathComponent("pre-restore-1700000000", isDirectory: true)
+        try BackupService(context: before, audioDirectoryOverride: try makeTempDir())
+            .exportContainer(to: seededSnap)
+
+        // Store A currently holds the post-restore data the user wants to undo (seedAll → 2026-06-01 +
+        // set + note + bodyweight + routine + routineExercise).
+        let a = try makeStore(); try seedAll(into: a)
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).first?.dayKey, "2026-06-01")
+
+        let svc = BackupService(context: a, audioDirectoryOverride: try makeTempDir(),
+                                preRestoreDirectoryOverride: snapBase)
+
+        try svc.restoreFromLatestPreRestoreSnapshot()
+
+        // Data is back to the snapshot's content → proves it routed through restoreReplace(from: snapshot).
+        let sessions = try a.fetch(FetchDescriptor<WorkoutSession>())
+        XCTAssertEqual(sessions.count, 1)
+        XCTAssertEqual(sessions.first?.dayKey, "2001-01-01", "undo restored the pre-restore snapshot")
+
+        // restoreReplace wrote its OWN fresh seatbelt (a new folder), and pruning kept exactly ONE.
+        let remaining = try FileManager.default.contentsOfDirectory(at: snapBase, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("pre-restore-") }
+        XCTAssertEqual(remaining.count, 1, "strictly-older pruned; only the current recovery path remains")
+        XCTAssertNotEqual(remaining[0].lastPathComponent, "pre-restore-1700000000",
+                          "the seeded (now-superseded) snapshot was pruned; the kept one is the fresh seatbelt")
+
+        // The fresh seatbelt captured the PRE-UNDO data (2026-06-01) → undo-the-undo is possible.
+        let verify = try makeStore()
+        try BackupService(context: verify, audioDirectoryOverride: try makeTempDir())
+            .importContainer(at: remaining[0])
+        XCTAssertEqual(try verify.fetch(FetchDescriptor<WorkoutSession>()).first?.dayKey, "2026-06-01",
+                       "the undo's seatbelt captured the pre-undo state")
+    }
+
+    func testUndo_noSnapshot_throwsNoSnapshot_storeUntouched() throws {
+        let a = try makeStore(); try seedAll(into: a)
+        let svc = BackupService(context: a, audioDirectoryOverride: try makeTempDir(),
+                                preRestoreDirectoryOverride: try makeTempDir())   // empty snapshot dir
+        XCTAssertThrowsError(try svc.restoreFromLatestPreRestoreSnapshot()) { err in
+            guard case BackupService.RestoreError.noSnapshot = err else {
+                return XCTFail("expected .noSnapshot, got \(err)")
+            }
+        }
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "store untouched")
+    }
+
+    /// A corrupt most-recent snapshot is refused by restoreReplace's validate-before-clear — the store
+    /// is untouched AND the corrupt snapshot is NOT pruned (pruning runs only after a SUCCESSFUL restore,
+    /// so we never wipe the last snapshot on a failed undo).
+    func testUndo_corruptSnapshot_refused_storeIntact_notPruned() throws {
+        let snapBase = try makeTempDir()
+        try seedSnapshotFolder(in: snapBase, timestamp: 1_800_009_999)   // dir with NO payload.json
+        let a = try makeStore(); try seedAll(into: a)
+        let svc = BackupService(context: a, audioDirectoryOverride: try makeTempDir(),
+                                preRestoreDirectoryOverride: snapBase)
+
+        XCTAssertThrowsError(try svc.restoreFromLatestPreRestoreSnapshot()) { err in
+            guard case BackupService.RestoreError.unreadableContainer = err else {
+                return XCTFail("expected .unreadableContainer, got \(err)")
+            }
+        }
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "store untouched")
+        let remaining = try FileManager.default.contentsOfDirectory(at: snapBase, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("pre-restore-") }
+        XCTAssertEqual(remaining.count, 1, "failed undo pruned nothing; the (corrupt) snapshot survives")
+    }
+
+    func testPrune_keepsMostRecentOnly_neverDeletesRecoveryPath() throws {
+        let base = try makeTempDir()
+        try seedSnapshotFolder(in: base, timestamp: 1_800_000_000)
+        try seedSnapshotFolder(in: base, timestamp: 1_800_009_999)   // newest
+        try seedSnapshotFolder(in: base, timestamp: 1_800_005_000)
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: base)
+
+        XCTAssertEqual(svc.pruneOldPreRestoreSnapshots(keepLatest: 1), 2, "two strictly-older pruned")
+        let remaining = try FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("pre-restore-") }
+        XCTAssertEqual(remaining.count, 1, "only the most-recent kept")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_800_009_999),
+                       "the kept snapshot is the newest — the recovery path is never deleted")
+    }
+
+    func testPrune_singleSnapshot_isNoOp() throws {
+        let base = try makeTempDir()
+        try seedSnapshotFolder(in: base, timestamp: 1_800_000_000)
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: base)
+        XCTAssertEqual(svc.pruneOldPreRestoreSnapshots(keepLatest: 1), 0, "nothing older to prune")
+        XCTAssertNotNil(svc.latestPreRestoreSnapshotDate())
+    }
+
+    func testPrune_keepLatestZero_flooredToOne_neverZeroWindow() throws {
+        let base = try makeTempDir()
+        try seedSnapshotFolder(in: base, timestamp: 1_800_000_000)
+        try seedSnapshotFolder(in: base, timestamp: 1_800_009_999)
+        let svc = BackupService(context: try makeStore(), preRestoreDirectoryOverride: base)
+        // Even asked to keep zero, the guard floors at 1 → the current recovery path is never deleted.
+        XCTAssertEqual(svc.pruneOldPreRestoreSnapshots(keepLatest: 0), 1)
+        XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_800_009_999))
+    }
 }

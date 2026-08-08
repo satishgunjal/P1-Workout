@@ -388,6 +388,7 @@ struct BackupService {
         case unsupportedVersion(String)    // a container whose payload isn't 4.0
         case unreadableContainer           // payload.json missing / undecodable
         case seatbeltFailed(Error)         // the pre-restore safety export failed → aborted, no clear
+        case noSnapshot                    // undo requested but no pre-restore snapshot exists (race guard)
 
         var errorDescription: String? {
             switch self {
@@ -407,6 +408,8 @@ struct BackupService {
             case .seatbeltFailed:
                 return "Couldn't create a safety backup of your current data, so the restore was "
                     + "cancelled. Nothing was changed."
+            case .noSnapshot:
+                return "There's no pre-restore backup to restore from. Your current data was not changed."
             }
         }
     }
@@ -417,22 +420,67 @@ struct BackupService {
         return base.appendingPathComponent("PreRestoreSnapshots", isDirectory: true)
     }
 
-    /// Timestamp of the MOST RECENT pre-restore snapshot, or nil if none exists yet. READ-ONLY —
-    /// enumerates `PreRestoreSnapshots/` and parses the `pre-restore-<unixTimestamp>` folder names;
-    /// no mutation. Surfaced in Settings so the seatbelt is confirmable on device (the app container
-    /// isn't user-browsable). Does NOT create the directory.
-    func latestPreRestoreSnapshotDate() -> Date? {
+    /// All pre-restore snapshots as `(timestamp, url)`, unsorted. READ-ONLY — enumerates
+    /// `PreRestoreSnapshots/` and parses the `pre-restore-<unixTimestamp>` folder names (non-matching
+    /// entries ignored); no mutation, does NOT create the directory. Shared by the timestamp reader,
+    /// the undo's most-recent-URL lookup, and the pruner so all three see the same set.
+    private func preRestoreSnapshots() -> [(timestamp: TimeInterval, url: URL)] {
         let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
         guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: base, includingPropertiesForKeys: nil) else { return nil }
+            at: base, includingPropertiesForKeys: nil) else { return [] }
         let prefix = "pre-restore-"
-        let stamps = entries.compactMap { url -> TimeInterval? in
+        return entries.compactMap { url -> (TimeInterval, URL)? in
             let name = url.lastPathComponent
-            guard name.hasPrefix(prefix) else { return nil }
-            return TimeInterval(name.dropFirst(prefix.count))
+            guard name.hasPrefix(prefix), let ts = TimeInterval(name.dropFirst(prefix.count)) else { return nil }
+            return (ts, url)
         }
-        guard let latest = stamps.max() else { return nil }
+    }
+
+    /// Timestamp of the MOST RECENT pre-restore snapshot, or nil if none exists yet. Surfaced in
+    /// Settings so the seatbelt is confirmable on device (the app container isn't user-browsable).
+    func latestPreRestoreSnapshotDate() -> Date? {
+        guard let latest = preRestoreSnapshots().map(\.timestamp).max() else { return nil }
         return Date(timeIntervalSince1970: latest)
+    }
+
+    /// URL of the MOST RECENT pre-restore snapshot container, or nil if none. The undo source (U2 —
+    /// most-recent only; older snapshots are never offered and are pruned once superseded).
+    func latestPreRestoreSnapshotURL() -> URL? {
+        preRestoreSnapshots().max(by: { $0.timestamp < $1.timestamp })?.url
+    }
+
+    /// UNDO (U1–U7): restore from the MOST-RECENT pre-restore snapshot — the safety net B2.1 only
+    /// displayed. Reuses `restoreReplace` VERBATIM (U4): it writes its OWN pre-restore seatbelt FIRST
+    /// (so the user can undo the undo), validates-before-clear, then rebuilds (audio included). ONLY
+    /// after `restoreReplace` returns successfully — i.e. the new seatbelt is confirmed written — are
+    /// strictly-older snapshots pruned (U3), so the current recovery path is never deleted and there is
+    /// never a zero-snapshot window. Throws `RestoreError.noSnapshot` if none exists (UI keeps the row
+    /// non-tappable; this guards the read→tap race). Returns the NEW seatbelt URL. See docs/decisions.md.
+    @discardableResult
+    func restoreFromLatestPreRestoreSnapshot() throws -> URL {
+        guard let snapshot = latestPreRestoreSnapshotURL() else { throw RestoreError.noSnapshot }
+        let newSeatbelt = try restoreReplace(from: snapshot)   // writes a NEW snapshot before clearing
+        pruneOldPreRestoreSnapshots(keepLatest: 1)             // prune ONLY after the newer one exists
+        return newSeatbelt
+    }
+
+    /// Prune STRICTLY-OLDER pre-restore snapshots, keeping the `keepLatest` most-recent. A DELIBERATE
+    /// revision of B2's "never hard-delete a snapshot" stance (see docs/decisions.md): superseded
+    /// older snapshots may be pruned, but the CURRENT recovery path (the newest) is NEVER deleted.
+    /// MUST be called only AFTER a newer snapshot is confirmed written (e.g. after `restoreReplace`
+    /// returns) so there is never a zero-snapshot window. A failed removal is logged, not fatal (the
+    /// snapshot simply lingers — safe). Returns how many were pruned.
+    @discardableResult
+    func pruneOldPreRestoreSnapshots(keepLatest: Int = 1) -> Int {
+        let keep = max(keepLatest, 1)                          // never prune down to zero
+        let newestFirst = preRestoreSnapshots().sorted { $0.timestamp > $1.timestamp }
+        guard newestFirst.count > keep else { return 0 }
+        var pruned = 0
+        for snap in newestFirst.dropFirst(keep) {
+            do { try FileManager.default.removeItem(at: snap.url); pruned += 1 }
+            catch { print("[FitLog] ⚠️ pre-restore snapshot prune failed for \(snap.url.lastPathComponent): \(error)") }
+        }
+        return pruned
     }
 
     /// RESTORE-REPLACE from a 4.0 container: clear ALL data and rebuild from the backup ("new phone

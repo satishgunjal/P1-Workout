@@ -29,6 +29,9 @@ struct SettingsView: View {
     @State private var showFilePicker = false
     // Restore-replace (Build B2) — distinct from add/merge Import.
     @State private var showRestoreConfirm = false
+    // Undo: restore from the most-recent pre-restore snapshot (U5). Tapping the "Last pre-restore
+    // backup" row raises this confirm; Continue routes through restoreFromLatestPreRestoreSnapshot.
+    @State private var showUndoRestoreConfirm = false
     @State private var showRestoreSuccess = false
     @State private var restoreErrorText: String? = nil
     @State private var showRestoreError = false
@@ -93,6 +96,18 @@ struct SettingsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This replaces ALL current data with the backup you choose next. Your current data is backed up first. This can't be undone from within the app.")
+            }
+            // Undo (U7): restore from the MOST-RECENT pre-restore snapshot. Routes through
+            // restoreFromLatestPreRestoreSnapshot → restoreReplace (its own seatbelt fires).
+            .confirmationDialog(
+                "Restore from Last Backup?",
+                isPresented: $showUndoRestoreConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Continue", role: .destructive) { undoRestoreFromSnapshot() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Restore your data from before the last restore? Your current data is backed up first.")
             }
             .alert("Restore Complete", isPresented: $showRestoreSuccess) {
                 Button("OK", role: .cancel) {}
@@ -379,23 +394,47 @@ struct SettingsView: View {
 
             Divider().padding(.leading)
 
-            // Read-only: confirms the automatic pre-restore snapshot ran (the seatbelt). A local
-            // on-device snapshot → stays under "On This Device".
-            HStack(spacing: 12) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Last pre-restore backup")
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                    Text(lastSnapshotText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            .padding()
+            // Confirms the seatbelt ran AND — new (U5/U6) — is the UNDO entry point. A local on-device
+            // snapshot → stays under "On This Device".
+            lastPreRestoreRow
         }
+    }
+
+    /// "Last pre-restore backup" — B2.1 display, now ALSO the undo entry point (U5/U6). Tappable when a
+    /// snapshot exists → confirm → restore the MOST-RECENT snapshot (routes through `restoreReplace`, so
+    /// its own seatbelt fires — undo-the-undo). Informational / NOT tappable when there is none (U6).
+    @ViewBuilder private var lastPreRestoreRow: some View {
+        if lastSnapshotDate != nil {
+            Button(action: { showUndoRestoreConfirm = true }) {
+                lastPreRestoreRowContent(tappable: true)
+            }
+            .buttonStyle(.plain)
+        } else {
+            lastPreRestoreRowContent(tappable: false)
+        }
+    }
+
+    private func lastPreRestoreRowContent(tappable: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "shield.lefthalf.filled")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Last pre-restore backup")
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+                Text(tappable ? "\(lastSnapshotText) · Tap to restore" : lastSnapshotText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if tappable {
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding()
+        .contentShape(Rectangle())
     }
 
     /// iCLOUD flows (availability-gated). Transport-only over the same 4.0 container. The rows are
@@ -771,6 +810,24 @@ struct SettingsView: View {
         case .failure(let error):
             importError = error.localizedDescription
             showImportError = true
+        }
+    }
+
+    /// UNDO (U5): restore from the MOST-RECENT pre-restore snapshot. Routes through
+    /// `BackupService.restoreFromLatestPreRestoreSnapshot`, which reuses `restoreReplace` verbatim —
+    /// its own seatbelt writes a fresh snapshot BEFORE clearing (so the user can undo the undo), then
+    /// strictly-older snapshots are pruned. Success reuses the local "Restore Complete" alert;
+    /// failures reuse the "Restore Failed" alert (validate-before-clear keeps the store intact on a
+    /// corrupt snapshot). No-snapshot can't normally reach here (the row isn't tappable then).
+    private func undoRestoreFromSnapshot() {
+        do {
+            try BackupService(context: modelContext).restoreFromLatestPreRestoreSnapshot()
+            refreshLastSnapshotDate()   // a fresh seatbelt snapshot was written; older ones pruned
+            showRestoreSuccess = true
+        } catch {
+            print("[FitLog] ⚠️ Undo restore-from-snapshot failed: \(error)")
+            restoreErrorText = error.localizedDescription
+            showRestoreError = true
         }
     }
 

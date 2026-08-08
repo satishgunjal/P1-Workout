@@ -131,8 +131,10 @@ format version is DISTINCT from the store schema version, currently v8.)
   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
-  restoring it back); it is **never hard-deleted by restore** (rename-aside philosophy; it persists in
-  Application Support, surviving relaunch — not tmp).
+  restoring it back); `restoreReplace` itself **never hard-deletes** a snapshot (rename-aside
+  philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
+  the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
+  recovery path — see the "Last pre-restore backup line" undo entry below.
 - **Order:** refuse-non-4.0 → validate payload → seatbelt export → clear all 6 tables + audio →
   repopulate (models + settings whitelist + audio). Audio on restore is filename-guarded
   (`isValidAudioFilename`) and `.complete`-protected, same as Import. `lockEnabled` is NOT in the
@@ -142,14 +144,31 @@ format version is DISTINCT from the store schema version, currently v8.)
   is the real safety net; the confirm is the intent gate.
 - **Failures** (bad container, parse error, seatbelt-export failure) surface via the SettingsView
   `.alert` mechanism (same shape as import errors) — never swallowed.
-- **Last pre-restore backup line (Build B2.1, read-only).** The Settings Data card shows
-  **"Last pre-restore backup: <date/time>"** (medium date + short time; "None yet" when there are
-  no snapshots), derived by `BackupService.latestPreRestoreSnapshotDate()` — a read-only enumeration
-  of `PreRestoreSnapshots/` that parses the newest `pre-restore-<timestamp>` folder name. WHY: the
-  snapshot lives in the app's private container, which isn't user-browsable (and Xcode container
-  download is not available), so this line is the on-device confirmation that the
-  seatbelt ran. DISPLAY ONLY — there is NO restore-from-snapshot / undo action here (that undo path
-  is a separate logged follow-up, not built).
+- **Last pre-restore backup line (Build B2.1) — display + UNDO (Phase 3 cleanup, U1–U7).** The
+  Settings → "On This Device" card shows **"Last pre-restore backup: <date/time>"** (medium date +
+  short time; "None yet" when there are no snapshots), derived by
+  `BackupService.latestPreRestoreSnapshotDate()` — a read-only enumeration of `PreRestoreSnapshots/`
+  that parses the newest `pre-restore-<timestamp>` folder name. WHY the display: the snapshot lives in
+  the app's private container, which isn't user-browsable (and Xcode container download is not available), so this line is the on-device confirmation that the seatbelt ran.
+  - **Now tappable → UNDO (U5).** When a snapshot exists the row is a Button ("… · Tap to restore" +
+    chevron) → a deliberate-action confirm ("Restore from Last Backup?" / "Restore your data from
+    before the last restore? Your current data is backed up first.") → `undoRestoreFromSnapshot()` →
+    `BackupService.restoreFromLatestPreRestoreSnapshot()`. **When there is NO snapshot the row is
+    informational / NOT tappable** ("None yet") (U6).
+  - **Reuses `restoreReplace` VERBATIM (U4).** `restoreFromLatestPreRestoreSnapshot()` resolves the
+    MOST-RECENT snapshot's URL (`latestPreRestoreSnapshotURL()`, U2 — most-recent only, no history
+    list/picker), feeds it to the existing `restoreReplace(from:)` — which validates-before-clear,
+    writes its OWN pre-restore seatbelt FIRST (so the user can **undo the undo**), clears, and rebuilds
+    (audio via `importAudioFiles`, `.complete` reapplied). A corrupt/unreadable snapshot is refused by
+    that same validate-before-clear (store untouched); a `RestoreError.noSnapshot` guards the rare
+    read→tap race. Success reuses the local "Restore Complete" alert; failures the "Restore Failed" alert.
+  - **Careful pruning (U3 — a DELIBERATE revision of the B2 "never hard-delete a snapshot" rule).**
+    ONLY after `restoreReplace` returns successfully (i.e. the new seatbelt is confirmed written) does
+    the undo call `pruneOldPreRestoreSnapshots(keepLatest: 1)` to delete STRICTLY-OLDER snapshots. The
+    invariant that HOLDS: **the CURRENT recovery path (the newest snapshot) is NEVER deleted**, and
+    there is **never a zero-snapshot window** (`keepLatest` is floored to 1; prune runs after a newer
+    one exists). Superseded older snapshots are pruned so they don't accumulate forever. This refines,
+    not repeals, the seatbelt's safety stance.
 
 ## iCloud backup (write + restore) — Backup gate, iCloud Builds A & B (2026-08-07)
 
