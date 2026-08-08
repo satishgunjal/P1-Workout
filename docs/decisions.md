@@ -6,6 +6,47 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-08 — OPEN / UNRESOLVED: History-tab overscroll flicker — three theories disproven; next attempt must start from an empirical repro
+**Status:** Open (unresolved) — deferred to Phase 4; does NOT block the Phase 3 close.
+
+**Symptom (device-reported):** In the History tab, with the calendar shown at the top, scrolling into the
+overscroll / rubber-band bounce zone produces an up/down flicker (jitter/oscillation) instead of a smooth
+bounce. Cosmetic — functionality intact. Pre-existing since the original History build (`64b2327`, Phase 2);
+NOT introduced by Phase 3.
+
+**No fix applied. Three successive root-cause theories were investigated and DISPROVEN** (recorded per the
+reverted-approaches discipline so they are not re-litigated):
+1. **`.scrollPosition(id:)` write during the bounce re-laying-out pinned/sticky month headers → oscillation.**
+   DISPROVEN — the mechanism does not exist: `HistoryView` has NO `.scrollPosition` binding and uses
+   `LazyVStack(pinnedViews: [])` (no sticky headers). See `HistoryView.swift:68`.
+2. **Session-list `LazyVStack` row-height estimation jitter → swap `LazyVStack`→`VStack`.** DISPROVEN /
+   rejected — wrong LOCATION (the flicker is calendar-specific, not the session list) AND the swap renders all
+   rows eagerly (perf/memory regression on a long history). The `-uitestSeedHistory` list is only ~5
+   fully-realized rows, and Today/Analytics use large-title ScrollViews with lazy content WITHOUT flickering.
+3. **Ragged `LazyVGrid` day-cell heights (workout-day cells taller than empty) re-measuring during the bounce.**
+   DISPROVEN — the day cells are ALREADY uniform fixed-height (34 pt for both trained and empty days); the
+   workout marker is a background `Circle` fill INSIDE the fixed 34×34 frame (not a size-increasing dot), and
+   "today" is an overlay stroke inside the frame. See `HistoryView.swift:198-218`. Nothing to change.
+
+All three came from reading-code-and-inferring, and all three were wrong. **DECISION: no fourth inferred
+fix.** The next attempt MUST begin with an EMPIRICAL reproduction — instrumented simulator and/or operator
+device observation — to identify the actual cause before any code change. The simulator could not reproduce
+the flicker via discrete screenshots (transient sub-second bounce oscillation; the sim's mouse-driven,
+non-ProMotion scroll physics differ from the device where it was reported).
+
+**Remaining candidate hypothesis (UNCONFIRMED — do NOT apply blind):** nav-bar LARGE-title collapse × the
+calendar block interaction. Cross-screen evidence: History overview, Today, and Analytics ALL use default
+LARGE collapsing titles over ScrollViews, but only History (the one with a tall fixed calendar + `LazyVGrid`
+directly under the title) was reported to flicker → large-title-alone is necessary-but-not-sufficient; the
+History-specific differentiator is the calendar. This is inference, NOT a repro; candidate fixes it would
+imply (`.navigationBarTitleDisplayMode(.inline)` on History, or de-lazying the calendar grid) must NOT be
+applied until an empirical repro confirms the cause.
+
+**Scope:** deferred to Phase 4 (indexed in `docs/roadmap.md` → "Known bugs / to investigate"). Pre-existing
+cosmetic glitch, NOT Phase 3 (Security & Backup) scope — does NOT block the Phase 3 close.
+
+---
+
 ## 2026-08-08 — Phase 3 [T2] device sign-offs recorded (operator-confirmed on a physical device)
 **Status:** Adopted
 

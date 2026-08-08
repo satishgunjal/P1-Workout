@@ -239,6 +239,14 @@ Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
 
 Investigate after Phase 2. Do NOT bundle into Phase 2 cleanup or notifications.
 
+- **OPEN (deferred to Phase 4) — History-tab overscroll flicker (calendar shown).** Scrolling into the
+  rubber-band overscroll zone on History flickers instead of bouncing smoothly (cosmetic; pre-existing since
+  `64b2327`, Phase 2). THREE code-inferred root causes were DISPROVEN (`.scrollPosition`+pinned-headers —
+  don't exist; `LazyVStack`→`VStack` — wrong location + perf risk; ragged day-cell heights — cells already
+  34pt fixed). Next attempt MUST start from an EMPIRICAL repro (instrumented sim / operator device), NOT
+  another inferred fix; remaining UNCONFIRMED hypothesis = large-title-collapse × calendar interaction. Full
+  detail + disproven theories in `docs/decisions.md` 2026-08-08. Does NOT block the Phase 3 close (not
+  Security/Backup scope).
 - **OPEN DECISION (not a bug) — session-title source on the History DETAIL header.**
   `SessionDetailView.header` (`FitLog/FitLog/Views/HistoryView.swift:353`) builds its
   exercise-name line as the FULL uncapped `exerciseNames.joined(separator: ", ")`, rather
