@@ -82,7 +82,7 @@ struct SettingsView: View {
             }
             // Restore-replace: a single deliberate-action confirm, THEN the shared source picker.
             .confirmationDialog(
-                "Restore from Backup?",
+                "Restore from a File?",
                 isPresented: $showRestoreConfirm,
                 titleVisibility: .visible
             ) {
@@ -285,8 +285,21 @@ struct SettingsView: View {
         }
     }
 
+    /// Data flows, split into two grouped subheaders so LOCAL (this device) vs iCLOUD is unambiguous —
+    /// a user otherwise cannot tell "Restore from a File" (local file-picker) from "Restore from iCloud".
+    /// Grouping + one label rename ONLY; no behavior change. See docs/features/settings-export.md.
     private var dataSection: some View {
-        settingsCard(header: "Data") {
+        VStack(spacing: 20) {
+            onThisDeviceCard
+            iCloudCard
+        }
+    }
+
+    /// LOCAL flows — Export/Import/Restore all move data through a FILE (the share sheet or the
+    /// file-picker). The "Include voice recordings" toggle governs what any backup this app writes
+    /// contains, and the pre-restore snapshot is a LOCAL on-device safety net, so both live here.
+    private var onThisDeviceCard: some View {
+        settingsCard(header: "On This Device") {
             Button(action: exportWorkouts) {
                 HStack {
                     Image(systemName: "square.and.arrow.up")
@@ -325,16 +338,18 @@ struct SettingsView: View {
 
             Divider().padding(.leading)
 
-            // Restore-REPLACE (distinct from Import above, which merges). Replaces ALL data.
+            // Restore-REPLACE from a local FILE (distinct from Import above, which merges; and from
+            // "Restore from iCloud" below). Replaces ALL data. Renamed "…from Backup" → "…from a File"
+            // so it reads unambiguously against the iCloud restore.
             Button(action: { showRestoreConfirm = true }) {
                 HStack {
                     Image(systemName: "arrow.clockwise.circle")
                         .foregroundStyle(.blue)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Restore from Backup")
+                        Text("Restore from a File")
                             .font(.subheadline)
                             .foregroundStyle(.primary)
-                        Text("Replaces all current data with a backup — your current data is backed up first")
+                        Text("Replaces all current data with a backup file — your current data is backed up first")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -364,17 +379,8 @@ struct SettingsView: View {
 
             Divider().padding(.leading)
 
-            // iCloud backup + restore rows extracted to computed views (keeps this ViewBuilder small
-            // enough for the type-checker). Both availability-gated; see the row definitions below.
-            iCloudBackupRow
-
-            Divider().padding(.leading)
-
-            iCloudRestoreRow
-
-            Divider().padding(.leading)
-
-            // Read-only: confirms the automatic pre-restore snapshot ran (the seatbelt).
+            // Read-only: confirms the automatic pre-restore snapshot ran (the seatbelt). A local
+            // on-device snapshot → stays under "On This Device".
             HStack(spacing: 12) {
                 Image(systemName: "shield.lefthalf.filled")
                     .foregroundStyle(.secondary)
@@ -389,6 +395,18 @@ struct SettingsView: View {
                 Spacer()
             }
             .padding()
+        }
+    }
+
+    /// iCLOUD flows (availability-gated). Transport-only over the same 4.0 container. The rows are
+    /// extracted to computed views (keeps each ViewBuilder small for the type-checker); see below.
+    private var iCloudCard: some View {
+        settingsCard(header: "iCloud") {
+            iCloudBackupRow
+
+            Divider().padding(.leading)
+
+            iCloudRestoreRow
         }
     }
 

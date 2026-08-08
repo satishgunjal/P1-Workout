@@ -6,6 +6,32 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-08 — Settings → Data split into "On This Device" / "iCloud" subheaders + "Restore from a File" rename
+**Status:** Adopted
+
+**Decision:** Split the single Settings → Data card into TWO grouped section-cards (same header style as
+ROUTINES / APPLE HEALTH / DATA): **"On This Device"** (Export Workout Data · Import Workout Data · Restore
+from a File · Include-voice-recordings toggle · read-only Last-pre-restore-backup line) and **"iCloud"**
+(Back up to iCloud · Restore from iCloud). Renamed the local **"Restore from Backup" → "Restore from a
+File"** (the row label AND its confirm-dialog title). `dataSection` now returns a `VStack(spacing: 20)` of
+`onThisDeviceCard` + `iCloudCard`; the iCloud rows stay in `iCloudBackupRow`/`iCloudRestoreRow`.
+
+**Why:** the Data card listed local flows (Export / Import / Restore from a file) and iCloud flows (Back up
+/ Restore from iCloud) with NOTHING distinguishing local from cloud — a user could not tell "Restore from
+Backup" (local file-picker) from "Restore from iCloud". Grouped subheaders + the one rename make local-vs-
+iCloud explicit. The audio toggle governs what ANY backup this app writes contains and the pre-restore
+snapshot is a LOCAL on-device safety net, so both sit under "On This Device".
+
+**Scope:** WORDING / grouping ONLY — no behavior, handler, flow, file-importer, seatbelt, or schema change
+(the Import fix at commit ce323b8 is untouched). Export/Import labels were LEFT unchanged (already clear
+under the header; no ambiguous iCloud twin). The screenshot test's `Restore from Backup` label assertion was
+updated to `Restore from a File`. Owner doc: `docs/features/settings-export.md`.
+
+**Alternatives rejected:** one flat card with inline caption rows (less iOS-idiomatic than real section
+headers); renaming Export/Import to "…from a File" too (over-rename — they have no ambiguous cloud twin).
+
+---
+
 ## 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view
 **Status:** Adopted
 

@@ -120,9 +120,9 @@ final class SettingsScreenshotTests: XCTestCase {
 
     // MARK: - 4. Backup + Security cards (dark) — Phase 3 Settings additions
 
-    /// Captures the Phase 3 Data card the committed overview shots predate: the Restore-from-Backup
-    /// row (B2) + "Include voice recordings" audio toggle + "Last pre-restore backup" line (B2.1),
-    /// with the Security card (Face ID App Lock, 2b) sharing the frame at the top. Dark (app-forced
+    /// Captures the Phase 3 Data area: the "On This Device" card — Restore-from-a-File row (B2) +
+    /// "Include voice recordings" audio toggle + "Last pre-restore backup" line (B2.1) — with the
+    /// Security card (Face ID App Lock, 2b) sharing the frame at the top. Dark (app-forced
     /// via `-uitestDark`); a seeded pre-restore folder makes the snapshot line show a timestamp
     /// rather than "None yet". (The Security card also appears in the refreshed overview shots, so no
     /// separate Security capture is needed — it would be a byte-dup of settings-01-overview-dark.)
@@ -138,7 +138,7 @@ final class SettingsScreenshotTests: XCTestCase {
         // sheet fits one screen, so this one shot shows Security + Restore row + audio toggle + line.
         reveal(labelContaining: "Last pre-restore backup", in: app)
         XCTAssertTrue(app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from Backup")).firstMatch.exists)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from a File")).firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] %@", "Include voice recordings")).firstMatch.exists)
         shot("settings-03-data-card-dark")

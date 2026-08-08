@@ -12,6 +12,10 @@ units.
 - **Units:** internal unit is kg (see Architecture decision #4 in CLAUDE.md); display converts to lbs at the view layer only.
 - **Apple Health card** (v2 Phase 2, shipped): a per-access-state entry point (Connect → primer / Connected → Readiness detail / access-off → iOS Settings) inserted between the Profile and Data cards. See docs/features/healthkit.md ("Stage 5"). (Superseded the earlier v1 "Connect Apple Health" placeholder note.)
 - **App Lock toggle** (v2 Phase 3, shipped): a **Security** card with a single "App Lock" toggle (`@AppStorage(UserDefaultsKeys.lockEnabled)`, default off) that turns on the opt-in Face ID / passcode app-lock. The toggle NEVER writes the flag directly — it routes through `AppLock.setEnabled`, which requires a successful auth (and, when enabling, an enrolled passcode; otherwise a "Passcode Required" warning and the toggle stays off). See docs/features/app-lock.md.
+- **Data area = TWO grouped cards (Phase 3 cleanup, wording-only).** The former single "Data" card is split into two section-headers so LOCAL vs iCLOUD is unambiguous (a user could not tell "Restore from a File" from "Restore from iCloud" when both sat unlabeled in one card):
+  - **"On This Device"** — *Export Workout Data*, *Import Workout Data*, *Restore from a File* (the renamed local restore), the *Include voice recordings in backup* toggle (governs what ANY backup this app writes contains, so it lives with the local backup controls), and the read-only *Last pre-restore backup* line (a LOCAL on-device snapshot).
+  - **"iCloud"** — *Back up to iCloud*, *Restore from iCloud* (both availability-gated).
+  - `dataSection` now returns a `VStack(spacing: 20)` of `onThisDeviceCard` + `iCloudCard`; the iCloud rows stay in `iCloudBackupRow`/`iCloudRestoreRow`. **Rename:** local "Restore from Backup" → **"Restore from a File"** (row + its confirm-dialog title) to read unambiguously against "Restore from iCloud". Export/Import labels were LEFT unchanged — under the "On This Device" header they're already clear and have no ambiguous iCloud twin. GROUPING + one rename only; NO behavior/flow/handler/schema change.
 
 ## Error surfacing — two surfaces (app-wide convention)
 
@@ -106,7 +110,7 @@ format version is DISTINCT from the store schema version, currently v8.)
 - **Import vs. Restore.** *Import* (add/merge, skip-existing) is unchanged — it merges a backup's
   history into the current store. *Restore* (`BackupService.restoreReplace`) **replaces ALL data**:
   clear all six tables + the audio dir, then rebuild from the backup. Two separate Settings → Data
-  affordances ("Import Workout Data" vs "Restore from Backup").
+  affordances ("Import Workout Data" vs "Restore from a File").
 - **ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view).** Import and Restore
   share a SINGLE `.fileImporter` on the Settings view, keyed by a `FilePickerMode`
   (`.importMerge` → `handleImport`/`importBackup`; `.restoreReplace` → `handleRestore`/`restoreReplace`).
@@ -221,6 +225,6 @@ via `scripts/regen-screenshots.sh`):
 - `screenshots/settings/settings-01-overview-dark.png` / `settings-02-overview-light.png` —
   refreshed 2026-08-06 to include the **Security** card (App Lock), which the pre-2026-08-03 shots predated.
 - `screenshots/settings/settings-03-data-card-dark.png` — the Phase 3 **Data** card: Export · Import ·
-  **Restore from Backup** row (B2) · **Include voice recordings in backup** toggle · **Last pre-restore
+  **Restore from a File** row (B2) · **Include voice recordings in backup** toggle · **Last pre-restore
   backup** line (B2.1, shown with a timestamp via the `-uitestSeedPreRestore` snapshot-folder seed).
   Captured/verified on the inbuilt iOS Simulator (dark).
