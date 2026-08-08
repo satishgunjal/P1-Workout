@@ -83,8 +83,9 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   protection class stays at container-default `CompleteUntilFirstUserAuthentication` — raising it is
   deferred (store held open; write-while-locked paths); (ii) the **app-switcher privacy cover** (a
   `ContentView` ZStack) cannot cover a presented `.fullScreenCover`/`.sheet` in the snapshot during the
-  60s grace — moot while locked; fully closing needs a separate high-level `UIWindow` privacy screen. Both
-  in `docs/security.md` → "Deferred hardening". Remaining Phase 3 work: **Google Drive backup** + the 3
+  60s grace — moot while locked; fully closing needs a separate high-level `UIWindow` privacy screen.
+  **(ii) is now ✅ RESOLVED by C1 (2026-08-07): the cover moved into a high-level opaque `UIWindow`; see
+  `docs/features/app-lock.md`.** (i) remains deferred; see `docs/security.md` → "Deferred hardening". Remaining Phase 3 work: **Google Drive backup** + the 3
   carried items below.
   - **1. File-protection hardening (from security review #5, finding #3, Med) — ✅ RESOLVED
     (2026-08-03).** `VoiceNotes/*.m4a` are now written with `.complete` file protection

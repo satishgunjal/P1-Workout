@@ -32,7 +32,10 @@ name). This is covered by the SAME Security-review-#5 guard as Import: every res
 is validated by `VoiceNoteStore.isValidAudioFilename` (accept ONLY `"<UUID>.m4a"`); a rejected name is
 skipped (text note kept), so a traversing path is never constructed inside `VoiceNotes/`. Restore also
 **validates + version-checks the payload before any clear** (a bad container can't wipe data) and
-**auto-writes a pre-restore snapshot** before replacing — the recovery path is never hard-deleted.
+**auto-writes a pre-restore snapshot** before replacing — the CURRENT recovery path is never
+hard-deleted. (Refined 2026-08-08 by the undo path: it may prune STRICTLY-OLDER superseded snapshots
+AFTER a newer one is written, but never the current recovery path and never down to zero — see
+`docs/features/settings-export.md` "Last pre-restore backup line" + `docs/decisions.md` 2026-08-08.)
 Still single-user / single-device / offline; no networking (Drive is B3).
 
 ---
@@ -117,7 +120,7 @@ the audio-file change.
 
 ---
 
-## Deferred hardening — privacy cover over a presented modal during grace (raised 2026-08-03, Phase 3 Build 2b)
+## Privacy cover over a presented modal during grace — ✅ RESOLVED by C1 (raised 2026-08-03 Build 2b; resolved 2026-08-07)
 
 **Item.** The app-switcher privacy cover (Build 2b) is a `ContentView`-level SwiftUI ZStack overlay,
 so — like any such overlay — it cannot sit above a presented `.fullScreenCover`/`.sheet` in the
@@ -126,8 +129,10 @@ presenter, so no modal survives). The sole uncovered case is a switcher snapshot
 60s grace window while an active-workout `fullScreenCover` or the Settings `.sheet` is open** — that
 snapshot could show the modal's content rather than the cover.
 
-**Status: DEFERRED follow-up — not dropped.** Fully closing it needs a separate high-level `UIWindow`
-privacy screen (the classic pattern) shown/hidden on resign/become-active, which covers modals too.
-That is a deliberate follow-up, out of the Build 2b scope (which implemented the specified
-`ContentView` ZStack cover). Tracked in `docs/features/app-lock.md` → Open items and
-`docs/roadmap.md` → Phase 3.
+**Status: ✅ RESOLVED (C1, 2026-08-07).** C1 moved the privacy cover (and the lock) out of the
+`ContentView` ZStack into a separate high-level opaque `UIWindow` (`LockWindowManager`) — exactly the
+"classic pattern" fix called for here — which DOES sit above a presented `.fullScreenCover`/`.sheet`,
+so the app-switcher snapshot is covered even during the 60s grace with a modal open. This closes the
+`ContentView`-ZStack limitation. (Code-resolved; the on-device app-switcher-snapshot-over-modal proof
+is the Tier-2 item in `docs/device-signoff.md` → "C1".) See `docs/features/app-lock.md` → Open items
+(marked RESOLVED) + `docs/decisions.md` 2026-08-07 (C1).
