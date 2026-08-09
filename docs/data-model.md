@@ -106,29 +106,13 @@ Committed pre-migration store snapshots, each opened by its migration test after
 
 ## Bundled catalog
 
-### ExerciseDefinition
-```
-id, name, category
-dimensions: [Dimension]         // ORDERED list (replaces the old attributes dict semantics)
-loadType: String                // "barbell" | "dumbbell-capable" | "bodyweight"
-loadKind: String                // "external" (total bar wt) | "externalAdded" (BW±)
-defaultIncrementKg: Double       // equipment-aware (barbell 2.5; dumbbell/bodyweight ~2.5kg ≈ 5lb)
-defaultRestSeconds: Int          // bench ~120; squat/deadlift ~180; adjustable in UI
-sortOrder: Int
-```
-`Dimension { key: String; label: String; options: [String]; defaultValue: String }`
-
-### The 6 exercises (dimension lists)
-```
-bench_press   : [angle (Flat/Incline/Decline), equipment (Barbell/Dumbbell)]
-squat         : [bar_position (Low bar/High bar/Front)]
-deadlift      : [bar_type (Standard/Trap bar)]
-overhead_press: [position (Standing/Seated), equipment (Barbell/Dumbbell)]
-pull_up       : [grip_width (Wide/Standard/Narrow), grip_direction (Overhand/Neutral/Underhand)]
-dip           : []                                  // no dimensions → no chip, no variation sheet
-```
-- A zero-dimension exercise (dip) renders no variation chip and no sheet; show the last-time recap inline on the logger.
-- `variationKey` is built from whatever dimensions the exercise declares (dip → bare `dip`).
+**Moved (Phase 4 Build 2) → `docs/features/exercise-catalog.md`** (the owner doc). The catalog is now a
+versioned JSON asset (`Resources/exercise-catalog.json`), NOT a hardcoded Swift array — still NOT
+SwiftData (Architecture #1 upheld). `ExerciseDefinition` (id, name, category, ORDERED `dimensions`,
+`loadType`, `loadKind`, `defaultIncrementKg`, `defaultRestSeconds`, `sortOrder`) and the six exercises,
+their dimension lists, the zero-dimension `dip` rule, and `catalogVersion` all live in that doc.
+`WorkoutSet.exerciseID` (String) keys into it; `variationKey` is built from the exercise's dimensions
+(dip → bare `dip`).
 
 ## Load model (bodyweight lifts)
 

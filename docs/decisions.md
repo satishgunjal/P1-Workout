@@ -6,6 +6,74 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-09 — Phase 4 Build 2: bundled catalog → versioned JSON asset (no schema change)
+**Status:** Adopted
+
+**Decision:** Relocated the exercise catalog from a hardcoded Swift array (`ExerciseCatalog.all`) to a
+versioned JSON asset bundled in the app (`Resources/exercise-catalog.json`,
+`{ catalogVersion: 1, exercises: [...] }`). `ExerciseCatalog` now decodes it ONCE (cached `static let`)
+via `Bundle(for: CatalogBundleToken.self)` and exposes `all` + `catalogVersion` + `defaultExerciseID`.
+A LOSSLESS relocation — the six exercises are unchanged. Owner doc: `docs/features/exercise-catalog.md`
+(catalog detail moved out of `docs/data-model.md`, which now carries a pointer). No schema change, no
+migration, no schema-guard token (the catalog is not `FitLogSchema.swift`/`Models/*`).
+
+**Architecture #1 UPHELD, not repealed (explicit).** The bundled catalog is STILL not SwiftData and is
+STILL not part of backup/migration. It moved from Swift SOURCE to a bundled READ-ONLY ASSET so growing
+the library becomes a DATA task (edit the JSON) with no code change and no migration. `ExerciseDefinition`
+remains a `Codable` struct keyed into by `WorkoutSet.exerciseID`.
+
+**No struct change needed (reported).** `ExerciseDefinition`/`Dimension` were already `Codable` +
+`Equatable` and had never been decoded from anything — this is their first real decode. JSON keys match
+the field names exactly, so NO `CodingKeys` mapping or nested-decode adjustment was required.
+
+**Lossless-move proof (the key test).** The pre-move hardcoded array is preserved VERBATIM as a
+test-only `legacyHardcodedCatalog` (in the test target, not production). `ExerciseCatalogJSONTests`
+asserts `ExerciseCatalog.all == legacyHardcodedCatalog` using the SYNTHESIZED `Equatable` (`==`) — a
+field-by-field compare including the `dimensions` array IN ORDER and each `Dimension`'s `options` +
+`defaultValue`. No new Equatable conformance was added (both types already had it). The hardcoded array
+was removed from production only after that test was green. Plus: decode/version test, dimension-ORDER
+test, and a variationKey test (the highest-risk regression — every set matches on `variationKey`)
+including the bare `dip` case and a real fixture combo.
+
+**Fail LOUD in BOTH Debug and Release (empty-fallback REJECTED).** A decode failure is a BUILD defect,
+never bad user data, so `ExerciseCatalog.load()` `fatalError`s in every config (naming the file + the
+decode error). An empty/partial catalog would silently BRICK the logger (no exercises to log) — strictly
+worse than a crash — so an empty-catalog fallback was explicitly rejected.
+
+**`catalogVersion` added as read-only / unused-by-design.** Build 2 only reads + exposes it. It is NOT
+stored on any set, NOT written into the backup payload, and NOT used for branching. Documented so a
+later build does not mistake it for dead code — it exists so future library revisions are identifiable.
+
+**Count pin KEPT now, slated for relaxation in Build 3.** `ExerciseCatalogTests` still asserts
+`all.count == 6` + `sortOrder [1…6]` — the strongest proof nothing was lost in the relocation. A comment
+at those assertions notes they relax in Build 3, when custom exercises make a fixed count meaningless.
+
+**Fold-in — catalog-derived default selection.** ActiveWorkoutView's three hardcoded `"bench_press"`
+literals (the `@AppStorage`/`@State` defaults + the empty-fallback) now use `ExerciseCatalog.defaultExerciseID`
+= the first exercise by `sortOrder`. NOT a "default exercise" concept in the data and NOT a user setting
+(out of scope). VERIFIED sortOrder 1 IS bench_press, so behaviour is unchanged today. No other exercise id
+is hardcoded anywhere in production (grep-confirmed).
+
+**Fold-in — LoadMode name collision resolved.** The pre-existing private `enum LoadMode`
+(barbell/dumbbell/bodyweight) in ActiveWorkoutView — which shadowed the global v9 `LoadMode`
+(external/bodyweight/added/assisted/stack/band) introduced in Build 1 — was renamed to **`LoadEntryStyle`**
+(and its property `loadMode` → `loadEntryStyle`). WHY that name: it describes how the weight is ENTERED
+(per-hand vs total vs bodyweight±), i.e. an input/entry-style concern, NOT the persisted load mode.
+Mechanical rename, no behaviour change (this closes the ui-reviewer readability-trap flag from Build 1).
+
+**Verification:** `/gate` green; Tier-1 simulator sign-off (logger opens on the same default exercise,
+variation chip renders, dip shows no chip — screenshot captured); runtime confirmation that logging a set
+still persists the correct `loadMode` (Build 1 not regressed — `resolveLoadMode` reads `loadKind` from the
+catalog). No Tier-2 item; no schema change → no migration sim, no schema-guard token.
+
+**Alternatives rejected:** empty-catalog fallback on decode failure (silent logger brick — worse than a
+crash); a `CodingKeys`/struct redesign (unnecessary — keys already match); decoding per call (cached once
+instead); keeping the count pin forever (relaxed in Build 3); a "default exercise" flag in the catalog data
+or a user setting (out of scope — first-by-sortOrder is derivable); loading via `Bundle.main` (differs for a
+non-hosted test runner — `Bundle(for:)` on a module token is robust across app + hosted test).
+
+---
+
 ## 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)
 **Status:** Adopted
 

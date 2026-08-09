@@ -1,0 +1,84 @@
+{
+  "catalogVersion": 1,
+  "exercises": [
+    {
+      "id": "bench_press",
+      "name": "Bench Press",
+      "category": "upper_push",
+      "dimensions": [
+        { "key": "angle", "label": "Angle", "options": ["Flat", "Incline", "Decline"], "defaultValue": "Flat" },
+        { "key": "equipment", "label": "Equipment", "options": ["Barbell", "Dumbbell"], "defaultValue": "Barbell" }
+      ],
+      "loadType": "dumbbell-capable",
+      "loadKind": "external",
+      "defaultIncrementKg": 2.5,
+      "defaultRestSeconds": 120,
+      "sortOrder": 1
+    },
+    {
+      "id": "squat",
+      "name": "Squat",
+      "category": "lower",
+      "dimensions": [
+        { "key": "bar_position", "label": "Bar Position", "options": ["Low bar", "High bar", "Front"], "defaultValue": "Low bar" }
+      ],
+      "loadType": "barbell",
+      "loadKind": "external",
+      "defaultIncrementKg": 2.5,
+      "defaultRestSeconds": 180,
+      "sortOrder": 2
+    },
+    {
+      "id": "deadlift",
+      "name": "Deadlift",
+      "category": "lower",
+      "dimensions": [
+        { "key": "bar_type", "label": "Bar Type", "options": ["Standard", "Trap bar"], "defaultValue": "Standard" }
+      ],
+      "loadType": "barbell",
+      "loadKind": "external",
+      "defaultIncrementKg": 2.5,
+      "defaultRestSeconds": 180,
+      "sortOrder": 3
+    },
+    {
+      "id": "overhead_press",
+      "name": "Overhead Press",
+      "category": "upper_push",
+      "dimensions": [
+        { "key": "position", "label": "Position", "options": ["Standing", "Seated"], "defaultValue": "Standing" },
+        { "key": "equipment", "label": "Equipment", "options": ["Barbell", "Dumbbell"], "defaultValue": "Barbell" }
+      ],
+      "loadType": "dumbbell-capable",
+      "loadKind": "external",
+      "defaultIncrementKg": 2.5,
+      "defaultRestSeconds": 120,
+      "sortOrder": 4
+    },
+    {
+      "id": "pull_up",
+      "name": "Pull-up",
+      "category": "upper_pull",
+      "dimensions": [
+        { "key": "grip_width", "label": "Grip Width", "options": ["Wide", "Standard", "Narrow"], "defaultValue": "Standard" },
+        { "key": "grip_direction", "label": "Grip Direction", "options": ["Overhand", "Neutral", "Underhand"], "defaultValue": "Neutral" }
+      ],
+      "loadType": "bodyweight",
+      "loadKind": "externalAdded",
+      "defaultIncrementKg": 2.5,
+      "defaultRestSeconds": 120,
+      "sortOrder": 5
+    },
+    {
+      "id": "dip",
+      "name": "Dip",
+      "category": "upper_push",
+      "dimensions": [],
+      "loadType": "bodyweight",
+      "loadKind": "externalAdded",
+      "defaultIncrementKg": 2.5,
+      "defaultRestSeconds": 120,
+      "sortOrder": 6
+    }
+  ]
+}

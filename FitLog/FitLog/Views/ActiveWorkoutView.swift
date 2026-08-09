@@ -13,10 +13,10 @@ struct ActiveWorkoutView: View {
     @Query private var allSessionSets: [WorkoutSet]
 
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
-    @AppStorage(UserDefaultsKeys.lastSelectedExerciseID) private var lastExerciseID: String = "bench_press"
+    @AppStorage(UserDefaultsKeys.lastSelectedExerciseID) private var lastExerciseID: String = ExerciseCatalog.defaultExerciseID
     @AppStorage(UserDefaultsKeys.barWeightKg) private var barWeightKg: Double = UserDefaultsKeys.defaultBarWeightKg
 
-    @State private var selectedExerciseID: String = "bench_press"
+    @State private var selectedExerciseID: String = ExerciseCatalog.defaultExerciseID
     @State private var selectedAttributes: [String: String] = [:]
     @State private var inputWeightDisplay: Double = 0.0
     @State private var weightText: String = "0"
@@ -217,7 +217,7 @@ struct ActiveWorkoutView: View {
                     selectQueueEntry(routineQueue[0], clearRest: false)
                     return
                 }
-                let id = lastExerciseID.isEmpty ? "bench_press" : lastExerciseID
+                let id = lastExerciseID.isEmpty ? ExerciseCatalog.defaultExerciseID : lastExerciseID
                 if let exercise = ExerciseCatalog.exercise(id: id) {
                     selectExercise(exercise, clearRest: false)
                 } else if let first = ExerciseCatalog.all.min(by: { $0.sortOrder < $1.sortOrder }) {
@@ -582,7 +582,7 @@ struct ActiveWorkoutView: View {
                     label: { Image(systemName: "minus.circle.fill").font(.title2) }
                     .buttonStyle(.plain).foregroundStyle(.blue)
 
-                if loadMode == .bodyweight {
+                if loadEntryStyle == .bodyweight {
                     // Issue 2: tap the BW/+N/−N display to direct-edit via mode + magnitude (the
                     // steppers on either side still nudge). Display formatting is unchanged.
                     Text(bodyweightInputLabel)
@@ -661,7 +661,7 @@ struct ActiveWorkoutView: View {
     }
 
     private var loadTitle: String {
-        switch loadMode {
+        switch loadEntryStyle {
         case .bodyweight: return "Load"
         case .dumbbell:   return "Per hand (\(displayUnit))"
         case .barbell:    return "Weight (\(displayUnit))"
@@ -669,7 +669,7 @@ struct ActiveWorkoutView: View {
     }
 
     private var loadCaption: String? {
-        switch loadMode {
+        switch loadEntryStyle {
         case .bodyweight: return "BW = bodyweight · + added · − assisted"
         case .dumbbell:   return "Per hand · both arms count toward volume"
         case .barbell:    return plateHintText
@@ -702,9 +702,13 @@ struct ActiveWorkoutView: View {
         currentExercise?.loadType == "bodyweight"
     }
 
-    private enum LoadMode { case barbell, dumbbell, bodyweight }
+    /// How the weight is ENTERED for the current exercise (input/entry style — per-hand vs total vs
+    /// bodyweight±). Distinct from the global `LoadMode` (the PERSISTED load mode:
+    /// external/bodyweight/added/assisted/stack/band). Renamed from `LoadMode` in Build 2 so it no
+    /// longer shadows that global type inside this view.
+    private enum LoadEntryStyle { case barbell, dumbbell, bodyweight }
 
-    private var loadMode: LoadMode {
+    private var loadEntryStyle: LoadEntryStyle {
         guard let ex = currentExercise else { return .barbell }
         if ex.loadType == "bodyweight" { return .bodyweight }
         if ex.loadType == "dumbbell-capable" && selectedAttributes["equipment"] == "Dumbbell" { return .dumbbell }
@@ -868,7 +872,7 @@ struct ActiveWorkoutView: View {
     // including the bar. barWeightKg is the displayed bar figure only — there is no
     // per-side calculation (that requirement was reverted, see docs/decisions.md).
     private var plateHintText: String? {
-        guard loadMode == .barbell else { return nil }
+        guard loadEntryStyle == .barbell else { return nil }
         let bar = UnitConversion.formatValue(UnitConversion.toDisplay(barWeightKg, unit: displayUnit))
         return "Enter total incl. \(bar) \(displayUnit) bar"
     }
@@ -907,7 +911,7 @@ struct ActiveWorkoutView: View {
 
     private func adjustWeight(by delta: Double) {
         let newValue = inputWeightDisplay + delta
-        inputWeightDisplay = (loadMode == .bodyweight) ? newValue : max(0, newValue)
+        inputWeightDisplay = (loadEntryStyle == .bodyweight) ? newValue : max(0, newValue)
         weightText = UnitConversion.formatValue(inputWeightDisplay)
     }
 
