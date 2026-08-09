@@ -151,10 +151,52 @@ model+persistence only — NO UI** (add/edit screens are Build 3b).
   "4.0"); restore inserts custom exercises independently of the sets that reference them (string-id).
   See docs/features/settings-export.md.
 
+## Custom-exercise CRUD UI (Build 3c)
+
+Surfaces the 3a/3b substrate — NO schema/model change. Key file: `Views/CustomExercisesView.swift`
+(list + add/edit); pure input logic in `Utilities/CustomExerciseInput.swift` (`CustomExerciseInput`,
+`LoadKindOption`).
+
+- **Settings entry.** An "Exercises" grouped card (`SettingsView.exercisesSection`, same
+  `settingsCard` idiom as ROUTINES) placed RIGHT AFTER Routines — both manage user-built library
+  content, above the account-level Apple Health / Data cards. Its subtitle mirrors the ROUTINES count
+  convention ("N custom exercises", or an invitation when none). Row → pushes `CustomExercisesView`.
+- **Management screen.** Lists CUSTOM exercises only (the bundled six never appear). Active exercises
+  first; each row shows name + a plain-language subtitle (load-kind label · variation count · `Used in
+  N sets` when referenced). Archived exercises live in a SEPARATE collapsed section at the bottom
+  ("Archived (N)", tap to expand) with an **Unarchive** swipe — not interleaved. EMPTY STATE (the
+  normal new-user case) is a friendly `ContentUnavailableView` ("the built-in library covers the
+  common exercises; add your own if something's missing") + an Add button — never a bare empty list. Add
+  affordance = a `+` toolbar button (ROUTINES idiom) opening the add sheet.
+- **Add / edit screen** (`CustomExerciseEditView`). Fields: **Name** (required, trimmed, empty
+  rejected, ALWAYS editable); **Load type** in PLAIN LANGUAGE (the user never sees a raw enum) —
+  `Barbell / plate weight`→external, `Bodyweight, can add or assist`→externalAdded, `Machine stack`→
+  stack, `Band`→band, each with a one-line explanation (mapping + derived `loadType` live in
+  `LoadKindOption`); **Variations** — up to 2, each a label + a comma-or-newline options list (first
+  option = default; label-without-options is rejected with an alert; zero dimensions is valid, mirrors
+  dip); **Defaults** — weight increment (pre-filled **2.5 kg**) and rest timer (pre-filled **120 s**),
+  both ignorable.
+- **Frozen fields — SHOWN, not hidden.** When `referenceCount > 0` the load-type control and the
+  variations editor render DISABLED (as read-only text) with the reason inline
+  (`CustomExerciseInput.frozenReason` → "Used in N sets. Load type and variations can't be changed.").
+  Name stays editable. The repo already throws `.loadKindFrozen`/`.dimensionsFrozen`; the UI makes them
+  unreachable, and any thrown error surfaces via the `ErrorReporter` toast (USER-DATA class).
+- **Delete vs archive (decided from `referenceCount` BEFORE rendering).** At 0 references → a
+  destructive **Delete** swipe + confirm. At ≥1 → NO delete; an **Archive** swipe + confirm ("history
+  is kept, hidden from the picker") instead. Un-archive from the archived section. A delete that would
+  fail is never presented.
+- **Error surfacing.** Every write (create/rename/set-dimensions/set-loadKind/set-defaults/archive/
+  unarchive/delete) is USER-DATA → `ErrorReporter.shared.report(...)` on failure per the LOCKED
+  convention; no new mechanism.
+- **Picker behaviour (verified, no new code):** a new active custom exercise appears in the logger
+  picker after the bundled six; archiving removes it while its logged history still renders its name
+  via `exercise(id:)`.
+
 ## Open items
 
-- **Build 3b — UI.** Add/edit/archive screens, the reference-count display, and the stack/band
-  declaration vocabulary for custom exercises.
+- **Build 3d — stack/band ENTRY in the logger.** A user can CREATE a stack/band exercise now, but the
+  kg logger can't log a set against one yet (no stackPosition/bandLabel input). See docs/decisions.md
+  for the observed logger behaviour when a stack exercise is selected.
 - Library growth (more than six bundled exercises) — a later data-only task.
 
 ## Changelog

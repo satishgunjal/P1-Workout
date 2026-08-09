@@ -1,0 +1,93 @@
+import XCTest
+
+/// Screenshot driver + UI smoke for the custom-exercise CRUD screens (schema v10, Build 3c). Mirrors
+/// `RoutinesScreenshotTests`: Settings → Custom Exercises → list/empty/add/edit. Uses `-uitestDark`
+/// plus (for the populated shots) `-uitestSeedCustomExercises`. Shot names match
+/// `screenshots/exercises/exercises-NN-*.png`.
+final class CustomExercisesScreenshotTests: XCTestCase {
+
+    let app = XCUIApplication()
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+    }
+
+    /// Settings card in context → empty management state → add screen (load-kind options visible).
+    @MainActor func testSettingsCardEmptyAndAdd() throws {
+        app.launchArguments = ["-uitestClean", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+
+        openSettings()
+        reveal(labelContaining: "Custom Exercises")
+        shot("exercises-01-settings-card-dark")
+
+        elementContaining("Custom Exercises").tap()
+        XCTAssertTrue(app.navigationBars["Exercises"].waitForExistence(timeout: 4))
+        XCTAssertTrue(elementContaining("No Custom Exercises").waitForExistence(timeout: 3),
+                      "empty state must show for a new user")
+        shot("exercises-02-empty-dark")
+
+        // Add screen — the plain-language load-kind options must be visible.
+        app.buttons["New Exercise"].tap()
+        XCTAssertTrue(elementContaining("Barbell / plate weight").waitForExistence(timeout: 4))
+        XCTAssertTrue(elementContaining("Machine stack").exists)
+        shot("exercises-03-add-dark")
+    }
+
+    /// Management list with an active + archived exercise, then the FROZEN edit screen (a referenced one).
+    @MainActor func testListArchivedAndFrozenEdit() throws {
+        app.launchArguments = ["-uitestSeedCustomExercises", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+
+        openSettings()
+        reveal(labelContaining: "Custom Exercises")
+        elementContaining("Custom Exercises").tap()
+        XCTAssertTrue(app.navigationBars["Exercises"].waitForExistence(timeout: 4))
+        XCTAssertTrue(elementContaining("Cable Fly").waitForExistence(timeout: 3))
+        XCTAssertTrue(elementContaining("Landmine Press").exists)
+        // Expand the archived section.
+        let archived = elementContaining("Archived")
+        if archived.waitForExistence(timeout: 3) { archived.tap() }
+        _ = elementContaining("Old Machine").waitForExistence(timeout: 3)
+        shot("exercises-04-list-with-archived-dark")
+
+        // Frozen edit — Landmine Press is referenced by a seeded set.
+        elementContaining("Landmine Press").tap()
+        XCTAssertTrue(app.navigationBars["Edit Exercise"].waitForExistence(timeout: 4))
+        XCTAssertTrue(elementContaining("can't be changed").waitForExistence(timeout: 3),
+                      "frozen reason must be shown, not hidden")
+        shot("exercises-05-edit-frozen-dark")
+    }
+
+    // MARK: - Helpers (mirror RoutinesScreenshotTests / SettingsScreenshotTests)
+
+    @MainActor private func openSettings() {
+        let gear = app.buttons["Settings"]
+        if gear.waitForExistence(timeout: 3) { gear.tap() }
+        _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
+    }
+
+    /// Robust reveal: swipe up until the label is hittable (no fixed swipe count). No-op if visible.
+    @MainActor private func reveal(labelContaining text: String) {
+        let target = elementContaining(text)
+        var tries = 0
+        while !target.isHittable && tries < 8 {
+            app.swipeUp()
+            tries += 1
+        }
+    }
+
+    @MainActor private func elementContaining(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    @MainActor private func shot(_ name: String) {
+        let s = XCTAttachment(screenshot: app.screenshot())
+        s.name = name
+        s.lifetime = .keepAlways
+        add(s)
+    }
+}

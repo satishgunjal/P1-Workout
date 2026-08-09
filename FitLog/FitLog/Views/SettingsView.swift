@@ -63,6 +63,7 @@ struct SettingsView: View {
                     profileSection
                     securitySection
                     routinesSection
+                    exercisesSection
                     healthSection
                     dataSection
                 }
@@ -588,6 +589,46 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    // MARK: - Exercises section (v10 entry point → pushed CustomExercisesView)
+
+    /// Entry point to the custom-exercise CRUD screen (schema v10, Build 3c). Placed right after
+    /// Routines — both manage the library/content a user builds on top of the bundled catalog, so they
+    /// sit together, above the account-level Apple Health / Data cards.
+    private var exercisesSection: some View {
+        settingsCard(header: "Exercises") {
+            NavigationLink {
+                CustomExercisesView()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "dumbbell")
+                        .foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Custom Exercises")
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Text(exercisesSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// Mirror the ROUTINES row's count convention: show the custom count, else an invitation.
+    private var exercisesSubtitle: String {
+        let count = (try? modelContext.fetch(FetchDescriptor<CustomExercise>()))?.count ?? 0
+        if count == 0 { return "Add your own if the library is missing one" }
+        return count == 1 ? "1 custom exercise" : "\(count) custom exercises"
     }
 
     // MARK: - Apple Health section (Stage 5 entry point)

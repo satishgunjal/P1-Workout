@@ -6,6 +6,77 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-09 — Phase 4 Build 3c: custom-exercise CRUD UI (Settings, no schema change)
+**Status:** Adopted
+
+**Decision:** Added the management UI for custom exercises — a Settings "Exercises" card → a
+`CustomExercisesView` list + add/edit screen. NO schema/model/persistence change; it only surfaces the
+3a/3b substrate (CustomExercise, merged catalog, dimension-freeze, loadKind-freeze, delete-vs-archive).
+Pure input logic is factored into `Utilities/CustomExerciseInput.swift` (tested view-free). Owner doc:
+docs/features/exercise-catalog.md.
+
+**Settings placement — right after Routines.** Card order is Display · Profile · Security · Routines ·
+**Exercises** · Apple Health · Data. Routines and Exercises both manage user-built LIBRARY content, so
+they sit together, above the account-level Apple Health / Data cards. Mirrors the ROUTINES card idiom
+(`settingsCard`, count subtitle, pushed CRUD screen).
+
+**Plain-language load-kind labels (REJECTED: exposing raw loadKind values).** The four values show as
+"Barbell / plate weight" (external), "Bodyweight, can add or assist" (externalAdded), "Machine stack"
+(stack), "Band" (band), each with a one-line explanation. The user NEVER sees `external`/`externalAdded`.
+The bidirectional mapping + the derived `loadType` (the UI doesn't ask for loadType separately: external
+→ barbell so e1RM computes; the rest → bodyweight; moot for stack/band) live in `LoadKindOption`.
+Rejected showing the raw enum — jargon, and it leaks an implementation detail.
+
+**Frozen fields SHOWN-disabled-with-reason (REJECTED: hide them; REJECTED: allow-edit-then-fail).** When
+`referenceCount > 0` the load-type control + variations editor render disabled with "Used in N sets.
+Load type and variations can't be changed." Name stays editable. Rejected HIDING them (the user wouldn't
+understand why the exercise looks different / can't tell it's locked vs absent) and rejected letting a
+save attempt the change and error (the repo throws `.loadKindFrozen`/`.dimensionsFrozen`, but surfacing a
+failure for something we could have prevented is worse UX than a visible-disabled control). A thrown
+freeze error still routes to the `ErrorReporter` toast as a backstop.
+
+**Delete-only-at-zero-references, archive otherwise (REJECTED: offer delete and let it error).** The row
+decides from `referenceCount` BEFORE rendering: 0 refs → destructive Delete swipe + confirm; ≥1 → NO
+delete, an Archive swipe + confirm ("history kept, hidden from picker") instead. Un-archive from the
+collapsed archived section. Rejected always offering Delete and letting `deleteCustomExercise` throw
+`.hasReferences` — never present an action that will fail.
+
+**2-dimension cap + comma/newline options format (REJECTED: a full per-option editor UI).** Variations
+are up to 2 rows, each a label + a comma-or-newline options list (first option = default; trimmed;
+empties dropped; a label with zero options is rejected; zero dimensions is valid, mirrors dip). Rejected
+a richer add/remove/reorder-per-option editor — the bundled exercises top out at 2 dimensions, a text
+list is far less UI for the same result, and the parser is pure + unit-tested.
+
+**Increment / rest defaults = 2.5 kg / 120 s** (pre-filled, ignorable) — the bundled-catalog defaults, so
+a custom exercise behaves like a bundled one unless the user cares. A small `setCustomExerciseDefaults`
+repo method was added for editing them (they are never frozen — neither affects `variationKey` or load
+mode).
+
+**Build 3d starting input — logger behaviour for a stack/band exercise (observed, NOT fixed here).** A
+user can now CREATE a stack/band exercise, but the kg logger cannot log a set against one (no
+stackPosition/bandLabel input). Observed at runtime (Tier-1): selecting a stack exercise ("Leg Press
+Machine") in the logger renders the BODYWEIGHT-style Load control (BW / +N / −N) — because a custom
+stack exercise's derived `loadType` is "bodyweight", the kg logger's `LoadEntryStyle` treats it as
+bodyweight-plus. There is NO stackPosition (or bandLabel) input, and on save the write-path normalizer
+(`LoadMode.normalizedLoadFields`) discards the entered load, so a `.stack` set would persist with
+`stackPosition` nil (incomplete but not corrupt). Left as-is per scope; Build 3d must add the
+stack/band input controls and extend `LoadEntryStyle` for them.
+
+**UI-test scroll robustness.** Adding the Exercises card pushes the Data/Health cards one row down. The
+existing Settings UI tests already use robust `while !isHittable` reveal loops (no fixed swipe counts),
+so NONE needed changing; the new `CustomExercisesScreenshotTests` uses the same helper. Confirmed green.
+
+**Verification:** `/gate` green; Tier-1 simulator sign-off (dark) with committed screenshots
+`exercises-01..05`; runtime e2e (create → appears in picker after the six → log a set → correct loadMode
+→ frozen edit → archive → leaves picker → history still names it). NO schema change → no migration sim,
+no schema-guard token, no fixture. No Tier-2 item.
+
+**Alternatives rejected (summary):** raw enum load-kind labels; hiding frozen controls; allow-edit-then-
+fail on save; offer-delete-and-error; a full per-option editor; a new error-presentation mechanism
+(reused ErrorReporter).
+
+---
+
 ## 2026-08-09 — Phase 4 Build 3b: stack & band load kinds reachable (no schema change, NO UI)
 **Status:** Adopted
 

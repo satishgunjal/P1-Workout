@@ -33,6 +33,7 @@ enum UITestSeed {
             for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
             for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
             for entry in (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? [] { context.delete(entry) }
+            for ex in (try? context.fetch(FetchDescriptor<CustomExercise>())) ?? [] { context.delete(ex) }
             try? context.save()
             // Reset UserDefaults keys written by seeds/navigation so tests start from the
             // same defaults regardless of what a prior test seeded or navigated to.
@@ -68,6 +69,10 @@ enum UITestSeed {
         }
         if ProcessInfo.processInfo.arguments.contains("-uitestSeedRoutines") {
             seedRoutines(into: container)
+            return
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCustomExercises") {
+            seedCustomExercises(into: container)
             return
         }
         guard ProcessInfo.processInfo.arguments.contains("-uitestSeedBench") else { return }
@@ -559,6 +564,43 @@ enum UITestSeed {
         // Push Day: a couple of entries so a second routine is present in the list.
         entry(push, 0, "bench_press", ["angle": "Flat", "equipment": "Barbell"])
         entry(push, 1, "overhead_press", ["position": "Standing", "equipment": "Barbell"])
+
+        try? context.save()
+    }
+
+    /// Custom exercises (`-uitestSeedCustomExercises`, Build 3c) for the management/add/edit shots:
+    /// an ACTIVE unreferenced one (deletable), an ACTIVE REFERENCED one (frozen edit), and an ARCHIVED
+    /// one. The referenced one gets a finished session + a set so its edit screen shows frozen fields.
+    private static func seedCustomExercises(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for e in (try? context.fetch(FetchDescriptor<CustomExercise>())) ?? [] { context.delete(e) }
+        for s in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(s) }
+        for s in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(s) }
+
+        // Active, unreferenced — a bodyweight-plus exercise with one variation.
+        context.insert(CustomExercise(
+            name: "Cable Fly",
+            dimensionsJSON: CustomExercise.encodeDimensions([
+                Dimension(key: "angle", label: "Angle", options: ["Low", "Mid", "High"], defaultValue: "Low")]),
+            loadType: "bodyweight", loadKind: "externalAdded"))
+
+        // Active, REFERENCED — a barbell exercise with a finished set (→ frozen edit).
+        let landmineID = "custom_\(UUID().uuidString)"
+        context.insert(CustomExercise(id: landmineID, name: "Landmine Press",
+                                      dimensionsJSON: "[]", loadType: "barbell", loadKind: "external"))
+        let day = Calendar.current.date(byAdding: .day, value: -2, to: Date()) ?? Date()
+        let sid = UUID()
+        context.insert(WorkoutSession(id: sid, startedAt: day.addingTimeInterval(-3000), finishedAt: day,
+                                      dayKey: DateFormatter.localDayKey(from: day), status: "finished",
+                                      lastInteractionAt: day, bodyweightKg: 80))
+        context.insert(WorkoutSet(sessionID: sid, exerciseID: landmineID, variationKey: landmineID,
+                                  externalLoadKg: 40, reps: 8, orderIndex: 0, setKind: "working",
+                                  loadMode: LoadMode.external.rawValue))
+
+        // Archived — a machine-stack exercise.
+        context.insert(CustomExercise(name: "Old Machine", dimensionsJSON: "[]",
+                                      loadType: "bodyweight", loadKind: "stack",
+                                      archivedAt: Date(timeIntervalSince1970: 1_800_000_000)))
 
         try? context.save()
     }

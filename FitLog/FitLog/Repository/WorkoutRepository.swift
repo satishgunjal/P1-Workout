@@ -996,6 +996,14 @@ struct WorkoutRepository {
         try context.save()
     }
 
+    /// Update the default increment / rest — ALWAYS allowed (neither affects `variationKey` or the
+    /// load mode, so they are never frozen).
+    func setCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int) throws {
+        ex.defaultIncrementKg = incrementKg
+        ex.defaultRestSeconds = restSeconds
+        try context.save()
+    }
+
     /// Archive — removes it from the pickable list (still resolvable by id so history renders).
     func archiveCustomExercise(_ ex: CustomExercise) throws {
         ex.archivedAt = Date()
