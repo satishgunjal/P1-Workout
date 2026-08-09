@@ -78,7 +78,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | Routines/templates, Routine + RoutineExercise, routine repository methods, RoutinesView | docs/features/routines.md |
 | History views, delete/discard, export | docs/features/history.md |
 | Settings, backup/import, units | docs/features/settings-export.md |
-| Exercise catalog, ExerciseDefinition, the JSON asset (`exercise-catalog.json`), catalogVersion, adding an exercise, dimension order | docs/features/exercise-catalog.md |
+| Exercise catalog, ExerciseDefinition, the JSON asset (`exercise-catalog.json`), catalogVersion, adding an exercise, dimension order, custom exercises (CustomExercise, merged catalog, dimension-freeze, archive) | docs/features/exercise-catalog.md |
 | Any schema/model/repository change | docs/data-model.md |
 | Load mode (external/bodyweight/added/assisted/stack/band), `WorkoutSet.loadMode`/`stackPosition`/`bandLabel`, `resolveLoadMode`, load-mode backfill, per-mode volume/e1RM/PR rules | docs/features/load-model.md |
 | Volume/e1RM/PR/analytics code | docs/metrics.md |

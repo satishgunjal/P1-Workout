@@ -73,6 +73,20 @@ struct RoutineExerciseBackup: Codable {
     let variationKey: String
 }
 
+/// v10 custom exercise. `dimensionsJSON` is the ORDER-PRESERVING encoded `[Dimension]` (round-trips
+/// verbatim). `archivedAt` non-nil = archived.
+struct CustomExerciseBackup: Codable {
+    let id: String
+    let name: String
+    let dimensionsJSON: String
+    let loadType: String
+    let loadKind: String
+    let defaultIncrementKg: Double
+    let defaultRestSeconds: Int
+    let createdAt: Date
+    let archivedAt: Date?
+}
+
 /// v4.0 settings whitelist — the ONLY settings a backup carries. Deliberately excludes
 /// `lockEnabled`, transient/one-time flags, `lastSelectedExerciseID`, and `hasRequestedHealthAuth`.
 struct SettingsBackup: Codable {
@@ -93,6 +107,10 @@ struct BackupPayload: Codable {
     let routines: [RoutineBackup]?
     let routineExercises: [RoutineExerciseBackup]?
     let settings: SettingsBackup?
+    /// v10 — user-defined exercises. Optional + defaulted + additive (pre-v10 backups decode as nil;
+    /// existing call sites omit it). Restore inserts these INDEPENDENTLY of the sets that reference
+    /// them (string-id, no relationship — order-independent).
+    var customExercises: [CustomExerciseBackup]? = nil
     /// INFORMATIONAL store schema version at export time (e.g. 8). Additive + OPTIONAL: older
     /// payloads (3.0, or 4.0 predating this field) decode as nil; older code ignores it as an
     /// unknown key. This does NOT bump `schemaVersion` (still "4.0") — no format change occurred.
@@ -197,6 +215,7 @@ struct BackupService {
         let bwEntries = (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []
         let routines = (try? context.fetch(FetchDescriptor<Routine>())) ?? []
         let routineEx = (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []
+        let customEx = (try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []
 
         var audioFilenames: [String] = []
 
@@ -243,6 +262,13 @@ struct BackupService {
                                       exerciseID: $0.exerciseID, variationKey: $0.variationKey)
             },
             settings: currentSettings(),
+            customExercises: customEx.map {
+                CustomExerciseBackup(
+                    id: $0.id, name: $0.name, dimensionsJSON: $0.dimensionsJSON,
+                    loadType: $0.loadType, loadKind: $0.loadKind,
+                    defaultIncrementKg: $0.defaultIncrementKg, defaultRestSeconds: $0.defaultRestSeconds,
+                    createdAt: $0.createdAt, archivedAt: $0.archivedAt)
+            },
             storeSchemaVersion: fitLogStoreSchemaVersion   // informational stamp (see StoreSchemaVersion.swift)
         )
         return (payload, audioFilenames)
@@ -290,6 +316,21 @@ struct BackupService {
     @discardableResult
     private func applyPayload(_ payload: BackupPayload) throws -> Set<String> {
         var referencedAudio = Set<String>()
+
+        // v10 custom exercises FIRST — inserted independently of the sets that reference them
+        // (string-id, no relationship, so order is not a correctness requirement; done first for
+        // clarity). Skip-existing by id; guarded so a partial-schema test container degrades to empty.
+        let customBackups = payload.customExercises ?? []
+        if !customBackups.isEmpty {
+            let existing = Set(((try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []).map { $0.id })
+            for c in customBackups where !existing.contains(c.id) {
+                context.insert(CustomExercise(
+                    id: c.id, name: c.name, dimensionsJSON: c.dimensionsJSON,
+                    loadType: c.loadType, loadKind: c.loadKind,
+                    defaultIncrementKg: c.defaultIncrementKg, defaultRestSeconds: c.defaultRestSeconds,
+                    createdAt: c.createdAt, archivedAt: c.archivedAt))
+            }
+        }
 
         let existingSessionIDs = Set(try context.fetch(FetchDescriptor<WorkoutSession>()).map { $0.id })
         for s in payload.sessions where !existingSessionIDs.contains(s.id) {
@@ -568,6 +609,7 @@ struct BackupService {
         ((try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []).forEach { context.delete($0) }
         ((try? context.fetch(FetchDescriptor<Routine>())) ?? []).forEach { context.delete($0) }
         ((try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []).forEach { context.delete($0) }
+        ((try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []).forEach { context.delete($0) }
         try context.save()
 
         let audioDir = appAudioDirectory()

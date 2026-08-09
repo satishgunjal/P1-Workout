@@ -506,11 +506,12 @@ final class VariationKeyGeneratorTests: XCTestCase {
 final class ExerciseCatalogTests: XCTestCase {
 
     func testCatalog_sixExercisesInSortOrder() {
-        // COUNT PIN (Build 2): kept as the strongest proof nothing was lost when the catalog moved
-        // from a hardcoded Swift array to the bundled JSON asset. TO BE RELAXED in Build 3 — once
-        // custom exercises can extend the library, a fixed count of 6 is no longer meaningful.
-        XCTAssertEqual(ExerciseCatalog.all.count, 6)
-        XCTAssertEqual(ExerciseCatalog.all.map { $0.sortOrder }, [1, 2, 3, 4, 5, 6])
+        // COUNT PIN — RELAXED in Build 3a to the BUNDLED side (the merged `all` may now contain custom
+        // exercises). The bundled JSON asset must still be exactly the six in sortOrder [1…6]; this is
+        // still the proof the asset is intact. Uses `.bundled` so a registered custom provider can't
+        // affect it.
+        XCTAssertEqual(ExerciseCatalog.bundled.count, 6)
+        XCTAssertEqual(ExerciseCatalog.bundled.map { $0.sortOrder }, [1, 2, 3, 4, 5, 6])
     }
 
     func testCatalog_dipHasNoDimensions() {

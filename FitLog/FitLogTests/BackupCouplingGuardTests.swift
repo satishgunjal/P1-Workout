@@ -92,6 +92,13 @@ final class BackupCouplingGuardTests: XCTestCase {
         ], dto: "RoutineExerciseBackup")
     }
 
+    func testCustomExerciseShape() {
+        assertModelShape(CustomExercise.self, expected: [
+            "id", "name", "dimensionsJSON", "loadType", "loadKind",
+            "defaultIncrementKg", "defaultRestSeconds", "createdAt", "archivedAt",
+        ], dto: "CustomExerciseBackup")
+    }
+
     // MARK: - Value round-trip — every DTO-carried field survives export → restore, field by field
 
     private func makeStore() throws -> ModelContext {

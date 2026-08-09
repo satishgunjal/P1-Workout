@@ -78,6 +78,7 @@ struct FitLogApp: App {
                 .onAppear {
                     // Notification permission is requested at WORKOUT START (TodayView),
                     // not at cold launch — see docs/features/notifications.md.
+                    registerCustomCatalogProvider()
                     runGhostCleanupIfNeeded()
                     runBodyweightBackfillIfNeeded()
                     runLoadModeBackfillIfNeeded()
@@ -85,6 +86,16 @@ struct FitLogApp: App {
                 }
         }
         .modelContainer(sharedModelContainer)
+    }
+
+    /// Register the merged-catalog custom-exercise provider (v10). Backs `ExerciseCatalog`'s custom
+    /// side with a dedicated context on the shared store, so `all` / `exercise(id:)` transparently
+    /// include user-defined exercises. Idempotent (just sets the closure).
+    private func registerCustomCatalogProvider() {
+        let ctx = ModelContext(sharedModelContainer)
+        ExerciseCatalog.registerCustomProvider {
+            (try? ctx.fetch(FetchDescriptor<CustomExercise>())) ?? []
+        }
     }
 
     /// One-time cleanup: delete all sessions that were discarded before the discard path

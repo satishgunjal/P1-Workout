@@ -33,6 +33,10 @@ import SwiftData
 ///          Proven by LoadModeMigrationTests against the committed real-device store-v8.sqlite.
 ///          The semantic store version is `fitLogStoreSchemaVersion` (Data/StoreSchemaVersion.swift),
 ///          kept in lockstep with this list + guarded by StoreSchemaStampTests' drift check.
+///   v10.0 — CustomExercise (user-defined exercises, Phase 4 Build 3a). Adding ONE new model is a
+///          lightweight migration (v5/v8 model-add pattern) — no field-add on an existing model, no
+///          plan, no backfill; pre-v10 stores gain one empty table. Proven by CustomExerciseMigrationTests
+///          against a DERIVED store-v9.sqlite fixture (migrated from the real store-v8 — see docs/data-model.md).
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,
@@ -40,4 +44,5 @@ let fitLogModels: [any PersistentModel.Type] = [
     BodyweightEntry.self,
     Routine.self,
     RoutineExercise.self,
+    CustomExercise.self,
 ]

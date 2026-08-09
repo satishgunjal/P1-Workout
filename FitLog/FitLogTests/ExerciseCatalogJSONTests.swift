@@ -71,7 +71,7 @@ final class ExerciseCatalogJSONTests: XCTestCase {
     // MARK: Lossless move — decoded JSON == legacy array, exactly
 
     func testDecodedCatalogEqualsLegacyHardcodedArray_exactly() {
-        XCTAssertEqual(ExerciseCatalog.all, legacyHardcodedCatalog,
+        XCTAssertEqual(ExerciseCatalog.bundled, legacyHardcodedCatalog,
             "The JSON-decoded catalog must equal the pre-move hardcoded array field-for-field "
             + "(every exercise, every Dimension in order, options + defaultValue). If this fails, the "
             + "relocation to exercise-catalog.json was NOT lossless.")
@@ -80,9 +80,9 @@ final class ExerciseCatalogJSONTests: XCTestCase {
     // MARK: Decode + version
 
     func testBundledJSONDecodes_sixExercises_versionOne() {
-        XCTAssertEqual(ExerciseCatalog.all.count, 6)
+        XCTAssertEqual(ExerciseCatalog.bundled.count, 6)
         XCTAssertEqual(ExerciseCatalog.catalogVersion, 1)
-        XCTAssertEqual(Set(ExerciseCatalog.all.map(\.id)),
+        XCTAssertEqual(Set(ExerciseCatalog.bundled.map(\.id)),
                        ["bench_press", "squat", "deadlift", "overhead_press", "pull_up", "dip"])
     }
 

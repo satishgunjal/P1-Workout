@@ -205,6 +205,15 @@ bump (still `"4.0"`).
   `loadMode` (a v9 backup, incl. `stack`/`band`) is kept verbatim. Payload format stays `"4.0"`
   (additive optional fields; the coupling guard's `WorkoutSet` expected list was extended to match).
   Owner doc: `docs/features/load-model.md`.
+- **v10 custom exercises in the payload (Phase 4 Build 3a).** `BackupPayload.customExercises:
+  [CustomExerciseBackup]?` (optional + defaulted → additive; pre-v10 backups decode as nil; payload
+  format stays `"4.0"`). The DTO carries `dimensionsJSON` verbatim (ORDER-PRESERVING), `loadKind`, and
+  `archivedAt`. **Restore ordering:** custom exercises are inserted in `applyPayload` FIRST (before
+  sessions/sets), but this is for clarity only — sets reference a custom exercise by its `exerciseID`
+  STRING (no SwiftData relationship, no FK), so insert order is not a correctness requirement; a set
+  resolves its custom exercise via the merged catalog at read time regardless. `clearAllData`
+  (restore-replace) deletes `CustomExercise` rows too. The Build 0 coupling guard's expected list was
+  extended for `CustomExercise`. Owner doc: docs/features/exercise-catalog.md.
 - **Store-schema stamp (`BackupPayload.storeSchemaVersion: Int?`).** The exported payload now records
   the current STORE schema version as INFORMATIONAL metadata, sourced from the single constant
   `fitLogStoreSchemaVersion` (`FitLog/Data/StoreSchemaVersion.swift`, currently 8) — never a hardcoded

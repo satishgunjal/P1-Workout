@@ -6,6 +6,85 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-09 — Phase 4 Build 3a: custom exercises — model + merged catalog (schema v10, NO UI)
+**Status:** Adopted
+
+**Decision:** Added `CustomExercise` (@Model, schema v10) + the merged bundled+custom catalog +
+repository guards. PERSISTENCE ONLY — no UI (add/edit screens are Build 3b); proven by tests. Bumped
+`fitLogStoreSchemaVersion` to 10 (drift guard updated: 7 models, 55 attributes). Owner doc:
+`docs/features/exercise-catalog.md`.
+
+**Architecture #1 SCOPED, not repealed (explicit).** The BUNDLED catalog stays a read-only JSON asset,
+NOT SwiftData. Custom exercises are USER DATA and therefore belong in the store, exactly like every
+other user-data model (sessions, sets, notes, bodyweight, routines). "Bundled = read-only asset; user
+content = store" is the clean line — #1 was always about the bundled library, and that is unchanged.
+
+**`custom_<uuid>` prefix = structural collision-proofing (runtime checking REJECTED).** Custom ids are
+always `custom_<uuid>`; bundled ids stay bare. A test asserts no bundled id starts with `custom_`, so
+future library growth can't collide. **Rejected: a runtime collision CHECK** — a check would imply
+collision is possible; the prefix makes it impossible by construction, which is strictly stronger and
+needs no code path.
+
+**Dimensions stored as an ORDER-PRESERVING JSON string (`dimensionsJSON`).** `Dimension` is already
+`Codable` and JSON arrays preserve order, which is load-bearing for `variationKey`. Chosen over storing
+`[Dimension]` directly in SwiftData because we did not want a data-integrity invariant (dimension ORDER)
+to depend on SwiftData's array element-order guarantees across migrations. A malformed string decodes to
+`[]` (graceful — this is USER DATA, unlike the bundled catalog's fail-loud policy).
+
+**Dimension-freeze-on-reference (key-rewrite migration REJECTED).** A custom exercise's NAME is always
+editable; its DIMENSIONS are FROZEN once any `WorkoutSet` references its id (`setCustomExerciseDimensions`
+throws `.dimensionsFrozen`). WHY: `variationKey` is derived from dimensions, so changing them after sets
+exist would orphan every logged set. **Rejected: allow dimension edits with a variationKey-rewrite
+migration** — too destructive/error-prone (a bulk rewrite of historical keys risks silent corruption of
+the one field all history matches on); freezing is safe and the reference count is exposed so 3b's UI can
+explain it.
+
+**Delete-blocked-with-archive (cascade-delete of history REJECTED).** `deleteCustomExercise` is allowed
+ONLY at zero references; with references it throws `.hasReferences` — **archive instead** (`archivedAt`),
+which removes it from the pickable list while leaving all history intact. Archived exercises stay
+RESOLVABLE by id (`exercise(id:)` searches incl. archived) so History/Progress/Analytics render the real
+name, never a placeholder. **Rejected: cascade-delete the referencing sets** — that would destroy
+irreplaceable workout history to remove a catalog entry; the archived-but-resolvable model preserves it.
+Follows the explicit-cleanup convention (no SwiftData cascade; delete is a flat single-row op).
+
+**Merged catalog via a provider (kept testable).** `ExerciseCatalog` merges bundled + custom through a
+registered provider closure (app wires it to the shared store at launch; nil in tests = bundled-only).
+`all` = pickable (bundled by sortOrder, then non-archived custom alphabetical case-insensitive);
+`exercise(id:)` = id lookup incl. archived. Every existing caller keeps working unchanged. Custom rows are
+fetched LIVE (not cached) — the table is tiny/empty in 3a; caching+invalidation is a 3b concern. Tests
+register a provider on their own context and CLEAR it in tearDown so the static never leaks between suites.
+
+**Derived (not captured) store-v9 fixture.** No v9 device store exists (Build 1 has not reached a device).
+`store-v9.sqlite` was DERIVED: a copy of the real `store-v8.sqlite` opened under the pre-v10 six-model
+schema (running the v8→v9 migration) + `LoadModeBackfill`, then `sqlite3` checkpointed. It is a true v9
+store (WorkoutSet has the v9 fields; NO CustomExercise table) so `CustomExerciseMigrationTests` exercises
+the real v9→v10 model-add. It INHERITS store-v8's coverage gap (no assisted, no nil). Provenance recorded
+in docs/data-model.md. WHY derive: the alternative (open store-v8 under the current v10 schema) would
+migrate v8→v10 directly and never produce a genuine v9 pre-state to test the model-add against.
+
+**DEFERRED — stack/band declaration for custom exercises.** `stack`/`band` load modes exist on
+`WorkoutSet` (Build 1), but HOW a custom exercise declares itself stack- or band-loaded is a Build 3b
+UI-and-vocabulary decision. `CustomExercise` gets NO stack/band-specific fields in 3a — the gap is noted,
+not guessed. `loadKind` ("external"/"externalAdded") is REQUIRED and flows through `resolveLoadMode`
+unchanged (a custom externalAdded exercise resolves .bodyweight/.added/.assisted by sign — verified).
+
+**Backup.** `CustomExerciseBackup` DTO in the 4.0 payload (additive optional; format stays "4.0"); restore
+inserts custom exercises independently of the referencing sets (string-id, order-independent);
+`clearAllData` deletes them; coupling-guard list extended.
+
+**Verification:** `/gate` green; v9→v10 migration-sim on a fixture COPY (per-model before/after counts);
+runtime smoke (app opens, logger works, picker shows exactly the 6 bundled exercises — no custom rows exist
+yet, so the merged list is identical to before). NO Tier-1 sign-off (no UI surface). Tier-2: operator must
+export a 4.0 backup before this build reaches a physical device (standing schema-change protocol). Token:
+the schema-guard clearance from Build 1 (same session, <24h) covered this edit.
+
+**Alternatives rejected (summary):** runtime collision checking (prefix is structural); direct SwiftData
+`[Dimension]` storage (order-guarantee dependency); dimension-edit-with-key-rewrite (destructive); cascade
+delete of history (destroys user data); caching custom rows in 3a (premature); capturing rather than
+deriving store-v9 (no device v9 store exists).
+
+---
+
 ## 2026-08-09 — Phase 4 Build 2: bundled catalog → versioned JSON asset (no schema change)
 **Status:** Adopted
 

@@ -944,6 +944,75 @@ struct WorkoutRepository {
         try context.save()
     }
 
+    // MARK: - Custom exercises (v10)
+
+    /// How many `WorkoutSet`s reference this exercise id (bundled OR custom). Drives BOTH the
+    /// dimension-freeze rule and the delete-vs-archive rule; exposed so Build 3b's UI can show it.
+    func referenceCount(forExerciseID id: String) throws -> Int {
+        let eid = id
+        return try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.exerciseID == eid })).count
+    }
+
+    /// Create a custom exercise (id auto-generated as `custom_<uuid>`). `dimensions` order is preserved.
+    @discardableResult
+    func createCustomExercise(
+        name: String, dimensions: [Dimension], loadType: String, loadKind: String,
+        defaultIncrementKg: Double = 2.5, defaultRestSeconds: Int = 120
+    ) throws -> CustomExercise {
+        let ex = CustomExercise(
+            name: name, dimensionsJSON: CustomExercise.encodeDimensions(dimensions),
+            loadType: loadType, loadKind: loadKind,
+            defaultIncrementKg: defaultIncrementKg, defaultRestSeconds: defaultRestSeconds)
+        context.insert(ex)
+        try context.save()
+        return ex
+    }
+
+    /// Rename — ALWAYS allowed (the name is never frozen).
+    func renameCustomExercise(_ ex: CustomExercise, to name: String) throws {
+        ex.name = name
+        try context.save()
+    }
+
+    /// Change dimensions — FROZEN once ANY `WorkoutSet` references the id (a dimension change would
+    /// re-shape `variationKey` and orphan every logged set). Throws `.dimensionsFrozen` otherwise.
+    func setCustomExerciseDimensions(_ ex: CustomExercise, to dimensions: [Dimension]) throws {
+        let refs = try referenceCount(forExerciseID: ex.id)
+        guard refs == 0 else { throw CustomExerciseError.dimensionsFrozen(referenceCount: refs) }
+        ex.dimensionsJSON = CustomExercise.encodeDimensions(dimensions)
+        try context.save()
+    }
+
+    /// Archive — removes it from the pickable list (still resolvable by id so history renders).
+    func archiveCustomExercise(_ ex: CustomExercise) throws {
+        ex.archivedAt = Date()
+        try context.save()
+    }
+
+    /// Un-archive — return it to the pickable list.
+    func unarchiveCustomExercise(_ ex: CustomExercise) throws {
+        ex.archivedAt = nil
+        try context.save()
+    }
+
+    /// Delete — allowed ONLY at zero references (a flat single-row delete, no cascade — sets reference
+    /// by id string). With references it is REFUSED (`.hasReferences`); archive instead to preserve
+    /// history. Mirrors the explicit-cleanup convention (`deleteSession`/`deleteVariation`).
+    func deleteCustomExercise(_ ex: CustomExercise) throws {
+        let refs = try referenceCount(forExerciseID: ex.id)
+        guard refs == 0 else { throw CustomExerciseError.hasReferences(count: refs) }
+        context.delete(ex)
+        try context.save()
+    }
+
+    /// All custom exercises (optionally excluding archived), name-sorted (case-insensitive).
+    func customExercises(includeArchived: Bool = true) throws -> [CustomExercise] {
+        let rows = try context.fetch(FetchDescriptor<CustomExercise>())
+        return (includeArchived ? rows : rows.filter { !$0.isArchived })
+            .sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
     // MARK: - Routine entries
 
     /// Entries for a routine, ordered by `orderIndex`.
@@ -1069,4 +1138,13 @@ struct PRSummary {
     let heaviest: PRRecord?
     let bestVolume: PRRecord?
     let mostReps: PRRecord?
+}
+
+/// Errors from custom-exercise edit/delete guards (v10). `referenceCount` = how many WorkoutSets
+/// reference the exercise; both carry it so Build 3b's UI can explain the refusal.
+enum CustomExerciseError: Error, Equatable {
+    /// Dimensions can't change once sets reference the id (would orphan logged sets). Rename instead.
+    case dimensionsFrozen(referenceCount: Int)
+    /// Delete refused because sets reference the id. Archive instead to preserve history.
+    case hasReferences(count: Int)
 }

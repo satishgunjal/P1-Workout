@@ -100,10 +100,52 @@ custom exercises make a fixed count meaningless.)
 - Unknown `exerciseID` (a set referencing an exercise not in the catalog): `exercise(id:)` returns nil;
   callers fall back (name → the raw id; loadKind → `"external"`).
 
+## Custom exercises + merged catalog (v10, Build 3a)
+
+User-defined exercises (`CustomExercise` @Model, schema v10) are USER DATA and live in the store. This
+SCOPES Architecture #1 (does not repeal it): the BUNDLED catalog stays a read-only JSON asset; only
+user-created exercises are persisted. `ExerciseCatalog` merges the two into ONE list. **Build 3a is
+model+persistence only — NO UI** (add/edit screens are Build 3b).
+
+- **`custom_<uuid>` id scheme — collision-proof BY CONSTRUCTION.** Custom ids are ALWAYS
+  `custom_<uuid>`; bundled ids stay bare (`bench_press`). A bundled id can never start with `custom_`
+  (asserted by test), so collision is structurally impossible — there is deliberately NO runtime
+  collision check (a check would imply collision is possible).
+- **Merged catalog.** `ExerciseCatalog` reads custom rows via a registered provider closure
+  (`registerCustomProvider`, wired at app launch to the shared store; nil in tests = bundled-only, so
+  the catalog stays testable and the bundled path needs no context). Two accessors:
+  - `all` (PICKABLE) = bundled by `sortOrder`, then NON-archived custom **alphabetical by name
+    (case-insensitive)**. Every existing picker caller uses this unchanged. Custom get a shared high
+    `sortOrder` so a caller's `sorted { sortOrder }` keeps them after bundled (Swift's stable sort
+    preserves the alphabetical tail).
+  - `exercise(id:)` = id lookup across bundled + ALL custom **including archived** — so a set logged
+    against an archived custom exercise still resolves its name/loadKind.
+  - Custom rows are fetched LIVE (not cached) — the table is tiny/empty in 3a; caching+invalidation is
+    a 3b concern.
+- **Dimension freeze (data-integrity rule).** A custom exercise's **name is ALWAYS editable**; its
+  **dimensions are FROZEN once ANY `WorkoutSet` references its id** (`repo.setCustomExerciseDimensions`
+  throws `.dimensionsFrozen(referenceCount:)`). WHY: `variationKey` is built from dimensions, so a
+  post-hoc dimension change would orphan every logged set. `repo.referenceCount(forExerciseID:)`
+  exposes the count for Build 3b's UI.
+- **Delete vs archive.** `repo.deleteCustomExercise` is allowed ONLY at zero references (flat single-row
+  delete, no cascade — sets reference by id string); with references it throws `.hasReferences(count:)`.
+  **Archive instead** (`archiveCustomExercise` sets `archivedAt`): removed from the pickable `all`, but
+  history stays intact and **still renderable** — `exercise(id:)` resolves archived exercises by id, so
+  History/Progress/Analytics show the real name, never a placeholder. `unarchiveCustomExercise` clears it.
+- **loadKind is REQUIRED** on every custom exercise and feeds `resolveLoadMode` unchanged — a custom
+  `externalAdded` exercise resolves `.bodyweight`/`.added`/`.assisted` by sign exactly like bundled ones
+  (see docs/features/load-model.md).
+- **DEFERRED (Build 3b) — stack/band declaration.** `stack`/`band` load modes exist on `WorkoutSet`
+  (Build 1), but HOW a custom exercise declares itself stack- or band-loaded is a 3b UI-and-vocabulary
+  decision; `CustomExercise` gets NO stack/band-specific fields in 3a. Noted, not guessed.
+- **Backup:** `CustomExerciseBackup` DTO in the 4.0 payload (additive optional; payload format stays
+  "4.0"); restore inserts custom exercises independently of the sets that reference them (string-id).
+  See docs/features/settings-export.md.
+
 ## Open items
 
-- **Build 3 — custom exercises + merged catalog.** A user-defined exercise store merged with this
-  bundled catalog (bundled + custom). This doc will own the merge rules. The count pin relaxes then.
+- **Build 3b — UI.** Add/edit/archive screens, the reference-count display, and the stack/band
+  declaration vocabulary for custom exercises.
 - Library growth (more than six bundled exercises) — a later data-only task.
 
 ## Changelog
