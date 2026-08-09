@@ -74,6 +74,27 @@ these rows explicitly BEFORE the `Routine` row (no cascade), mirroring `deleteSe
 
 - **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v8 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01; v8: Routine + RoutineExercise — routines/templates, Phase 2b 2026-08-02 — two NEW models, lightweight migration like the v5 model-add, proven by RoutineMigrationTests against a committed store-v7.sqlite). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
 
+### Migration-test fixtures (`FitLogTests/Fixtures/`)
+
+Committed pre-migration store snapshots, each opened by its migration test after a copy-to-temp
+(opening writes the migration, so the committed fixture must stay pristine):
+
+- `store-v5.sqlite`, `store-v6.sqlite`, `store-v7.sqlite` — earlier small captures (proving v6/v7/v8
+  migrations; see `VoiceNoteMigrationTests`, `SessionVoiceNoteMigrationTests`, `RoutineMigrationTests`).
+- `store-v8.sqlite` (added Phase 4 Build 0 — 335,872 B). **The first REAL-DATA fixture**, captured
+  from the operator's physical device and WAL-checkpointed via the `sqlite3` CLI
+  (`PRAGMA wal_checkpoint(TRUNCATE)`; the device store carried a 2.97 MB WAL that had to be folded in —
+  NEVER open a capture through SwiftData or it may auto-migrate/checkpoint it; work on a fresh copy).
+  Shape: **15 sessions (all finished), 135 sets, 16 exercise notes, 1 bodyweight entry, 6 routines,
+  22 routine-exercises**, dated **2026-07-06 → 2026-08-06**, all six exercises exercised, attributes
+  well-formed (keys match every catalog dimension; dip = `{}`). externalLoadKg distribution:
+  **56 zero (BW) / 79 positive (loaded) / 0 negative (assisted) / 0 nil.**
+  - **KNOWN COVERAGE GAP (LOCKED):** this fixture has **NO assisted (negative) and NO nil load sets**
+    (and no active sessions). Any migration/backfill logic that touches the negative-load, nil-load,
+    or active-session branches MUST be proven by SYNTHETIC unit tests — it cannot be validated by this
+    fixture alone. Real data ≠ exhaustive data.
+  - Not yet referenced by any test (its migration test lands in Build 1); it is an inert committed file.
+
 ## Bundled catalog
 
 ### ExerciseDefinition

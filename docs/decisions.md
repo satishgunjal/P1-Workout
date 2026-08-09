@@ -6,6 +6,55 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-09 — v8 migration fixture captured from REAL device data (committed as-is, with a coverage gap + privacy re-decision flag)
+**Status:** Adopted
+
+**Decision:** Committed `FitLogTests/Fixtures/store-v8.sqlite` (335,872 B) — a genuine v8 store captured
+from the operator's physical iPhone and checkpointed to a single standalone file. It is the pre-migration
+snapshot the Build 1 v8→v9 field-add migration test will open. Data + docs only; no code, no test yet.
+
+**Why real data, not the seeded store.** The seeded simulator store has ~13 sets and no
+audio/bodyweight/routines — it cannot realistically prove a migration. The real capture carries 15
+finished sessions / 135 sets / 16 exercise notes / 1 bodyweight / 6 routines / 22 routine-exercises,
+dated 2026-07-06→2026-08-06, all six exercises exercised, with audio, bodyweight, and routines present —
+the shape a v9 migration must survive intact. Per the standing rule, every field-add needs its OWN
+captured fixture; this is v8's.
+
+**WAL lesson (durable — recorded so it isn't relearned).** The device store arrived with a 2.97 MB WAL
+against a 286 KB main file, so most recent writes lived in the WAL. Fixtures MUST be checkpointed via the
+`sqlite3` CLI (`PRAGMA wal_checkpoint(TRUNCATE)`) BEFORE staging, and you must **work on a fresh copy,
+never the source**: opening a capture through SwiftData can auto-MIGRATE it (destroying its value as a
+pre-migration snapshot), and even an exploratory `sqlite3` open auto-CHECKPOINTS on close (observed here —
+an early open folded the WAL before an explicit pragma ran). Verified the checkpoint took by read-only
+merged-view row counts being identical before/after (15/135/16/1/6/22) with the WAL truncating 2.97 MB→0
+and the main file growing 286,720→335,872 B. NOTE: a large WAL does NOT imply a large row delta — this
+WAL was mostly page churn from an active edit session (main-file-only already held 132 sets), so the
+"post-checkpoint count must be substantially larger" heuristic did not apply; the WAL→0 + main-growth +
+count-parity evidence is the real proof.
+
+**KNOWN COVERAGE GAP (LOCKED).** The fixture's externalLoadKg distribution is 56 zero (BW) / 79 positive (loaded) / **0 negative (assisted) / 0 nil**, and all 15 sessions are finished (0 active). So it exercises
+only the BW and added-load branches. Any migration/backfill logic touching the **assisted (negative),
+nil-load, or active-session** branches MUST be proven by SYNTHETIC unit tests — this fixture cannot cover
+them. Real data ≠ exhaustive data; do not mistake "passes against the real fixture" for full coverage.
+
+**PRIVACY decision — committed AS-IS.** The fixture contains real personal training data: 31 short
+free-text notes (16 exercise + 15 session; ~80 chars avg, training annotations), a bodyweight value, 6 user-authored routine names, and 5 audio filenames (the `.m4a` blobs themselves are NOT in
+the store). A PII scan found no emails, URLs, or digit-runs. Committed unmodified.
+- **REJECTED — scrub the free text:** degrades realism, which is the fixture's entire value (a migration
+  test wants the messy real shape, not sanitized rows).
+- **REJECTED — keep it out of git as an operator-supplied local file:** a migration test that silently
+  SKIPS when its fixture is absent is not a test; the fixture must be in the repo so the test always runs.
+- **FLAG for later (deliberate re-decision point, not an oversight):** if this repo is ever made PUBLIC
+  for the App Store release, this committed real-data fixture is a conscious re-decision — revisit whether
+  to keep, redact, or replace it then.
+
+**Commit note:** the gate-commit-guard was expected to block (staged blobs changed since the last green
+gate) — but the fixture is an INERT file referenced by no code or test yet, so it cannot affect build or
+test outcomes; `GATE_OVERRIDE=1` was used deliberately (documented in the commit message). No full `/gate`
+re-run. Owner doc for fixture detail: `docs/data-model.md` → "Migration-test fixtures".
+
+---
+
 ## 2026-08-08 — Phase 4 Build 0: backup coupling guard + informational store-schema stamp
 **Status:** Adopted
 
