@@ -87,6 +87,11 @@ struct BackupPayload: Codable {
     let routines: [RoutineBackup]?
     let routineExercises: [RoutineExerciseBackup]?
     let settings: SettingsBackup?
+    /// INFORMATIONAL store schema version at export time (e.g. 8). Additive + OPTIONAL: older
+    /// payloads (3.0, or 4.0 predating this field) decode as nil; older code ignores it as an
+    /// unknown key. This does NOT bump `schemaVersion` (still "4.0") — no format change occurred.
+    /// Restore READS + LOGS it for diagnostics but NEVER gates/branches on it. See docs/decisions.md.
+    var storeSchemaVersion: Int? = nil
 }
 
 // MARK: - BackupService
@@ -230,7 +235,8 @@ struct BackupService {
                 RoutineExerciseBackup(id: $0.id, routineID: $0.routineID, orderIndex: $0.orderIndex,
                                       exerciseID: $0.exerciseID, variationKey: $0.variationKey)
             },
-            settings: currentSettings()
+            settings: currentSettings(),
+            storeSchemaVersion: fitLogStoreSchemaVersion   // informational stamp (see StoreSchemaVersion.swift)
         )
         return (payload, audioFilenames)
     }
@@ -507,6 +513,11 @@ struct BackupService {
         guard payload.schemaVersion == Self.currentFormatVersion else {
             throw RestoreError.unsupportedVersion(payload.schemaVersion)
         }
+        // Read + LOG the informational store-schema stamp. Diagnostics only — NEVER gate/branch/fail
+        // on it (a future value or a nil is fine; the payload FORMAT check above is the only gate).
+        print("[FitLog] ℹ️ Restore: backup store schema "
+            + "v\(payload.storeSchemaVersion.map(String.init) ?? "unknown") "
+            + "(current v\(fitLogStoreSchemaVersion), payload format \(payload.schemaVersion))")
 
         // 3. SEATBELT — snapshot the current store first; abort on failure (store untouched).
         let snapshot: URL

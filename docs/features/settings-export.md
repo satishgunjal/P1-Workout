@@ -170,6 +170,42 @@ format version is DISTINCT from the store schema version, currently v8.)
     one exists). Superseded older snapshots are pruned so they don't accumulate forever. This refines,
     not repeals, the seatbelt's safety stance.
 
+## Backup coupling guard + store-schema stamp (Phase 4, Build 0 — 2026-08-08)
+
+Two safety nets added BEFORE the Phase 4 schema work, in response to an investigation finding: a
+`@Model` can gain a field while its backup DTO does not, and **nothing catches it** — backup JSON
+decoding is lenient on unknown keys, so the new field is silently dropped from every export and
+restore with no error and no failing test. Code-only; no UI, no schema change, no payload-format
+bump (still `"4.0"`).
+
+- **Coupling guard (tests — `FitLogTests/BackupCouplingGuardTests.swift`).** For each of the six
+  models in the 4.0 payload (`WorkoutSession`, `WorkoutSet`, `ExerciseNote`, `BodyweightEntry`,
+  `Routine`, `RoutineExercise`) the guard enumerates the model's PERSISTED field names from the
+  SwiftData schema (`Schema([Model.self]).entities.first.attributes.map(\.name)`) and compares them
+  to an EXPLICIT literal list in the test. Any added or removed `@Model` field breaks the comparison
+  with an actionable message ("… gained field 'x' — add it to `<DTO>` AND this test's expected list,
+  or backups will silently drop it"). It uses the schema entity, NOT `Mirror`: the `@Model` macro
+  turns stored properties into computed accessors, so `Mirror(reflecting: instance)` returns only
+  hidden backing storage, never the logical fields (verified empirically). A per-model value
+  round-trip (fully-populated instance → export → restore → assert every field equals, incl. the
+  signed-load cases 0 / +N / −N / nil on `WorkoutSet`) backs the shape check.
+  - **THE RULE (LOCKED):** any NEW `@Model` field must be added to its backup DTO
+    (`SessionBackup`/`SetBackup`/`NoteBackup`/`BodyweightEntryBackup`/`RoutineBackup`/`RoutineExerciseBackup`)
+    **AND** to the guard's expected list — UNLESS it is deliberately transient and backup-excluded, in
+    which case keep it in the expected list and document the exclusion. Today the ONLY such exclusion is
+    **`WorkoutSession.restEndsAt`** (rest-timer state; intentionally not in `SessionBackup`) — it appears
+    in the expected list because the guard pins the MODEL shape and forces a conscious include-or-exclude
+    decision on every field-add.
+- **Store-schema stamp (`BackupPayload.storeSchemaVersion: Int?`).** The exported payload now records
+  the current STORE schema version as INFORMATIONAL metadata, sourced from the single constant
+  `fitLogStoreSchemaVersion` (`FitLog/Data/StoreSchemaVersion.swift`, currently 8) — never a hardcoded
+  literal at the call site. It is **additive + optional**: older payloads (3.0, or 4.0 predating the
+  field) decode it as nil; older code ignores it as an unknown key; the payload FORMAT version stays
+  `"4.0"` (no format change occurred). **Restore READS and LOGS it (`[FitLog] ℹ️ …`) but NEVER gates,
+  branches, or fails on it** — the only restore gate remains `schemaVersion == "4.0"`. Its purpose is
+  diagnostics and future migration decisions (e.g. a v9 backup restored on a v9 build). Distinct from
+  `BackupService.currentFormatVersion` (the payload format).
+
 ## iCloud backup (write + restore) — Backup gate, iCloud Builds A & B (2026-08-07)
 
 The app's FIRST cloud transport. **"Back up to iCloud"** (Settings → Data) writes the existing 4.0 container

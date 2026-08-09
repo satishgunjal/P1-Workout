@@ -115,6 +115,15 @@ The exported **backup payload format** is versioned SEPARATELY from the SwiftDat
 still imports (back-compat). Full detail lives in `docs/features/settings-export.md` (the owner
 doc). Do NOT conflate `schemaVersion "4.0"` (payload) with the store schema `v8`.
 
+**Store-schema stamp (Phase 4, Build 0).** The payload ALSO carries an optional, informational
+`storeSchemaVersion: Int?` — the store schema version at export time, sourced from the single
+constant `fitLogStoreSchemaVersion` (`Data/StoreSchemaVersion.swift`, currently 8; bump it in
+lockstep with `fitLogModels`). It does NOT bump the payload format (still `"4.0"`) and restore
+never gates on it (read + logged only). It exists so a future restore can tell which store schema
+produced a backup. Separately, a test guard (`BackupCouplingGuardTests`) fails if any `@Model`
+gains/loses a field without its backup DTO + the guard's expected list being updated — so a schema
+change can no longer silently drop a field from backups. See `docs/features/settings-export.md`.
+
 ## Repository (WorkoutRepository)
 
 All queries implemented and tested. Key methods: `previousWorkoutSets`, `smartDefault`, `loggedSets`, `progressSets`, `movedLoadKg`, `e1RM`, `variationVolume`, PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). `deleteSession` and `deleteVariation` handle explicit multi-table cleanup (no SwiftData cascade). Routine CRUD + entry methods added in v8 (see `docs/features/routines.md`). 198 unit tests green.

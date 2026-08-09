@@ -6,6 +6,72 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-08 — Phase 4 Build 0: backup coupling guard + informational store-schema stamp
+**Status:** Adopted
+
+**Decision:** Added two safety nets to the backup layer BEFORE the Phase 4 schema work (explicit
+load-type, custom exercises) that would trip them. Code + tests + docs only — NO schema change, no
+`@Model` change, no UI change, no payload-format bump.
+1. **Backup coupling guard (tests).** `BackupCouplingGuardTests` fails when a `@Model` gains or loses
+   a field whose backup DTO isn't kept in sync. For each of the six 4.0-payload models it enumerates
+   the PERSISTED field names from the SwiftData schema
+   (`Schema([Model.self]).entities.first.attributes.map(\.name)`) and compares to an EXPLICIT literal
+   list, with an actionable failure ("add it to `<DTO>` AND this test's expected list, or backups will
+   silently drop it"). Plus a per-model value round-trip (fully-populated → export → restore → assert
+   every field equals, incl. `WorkoutSet.externalLoadKg` 0 / +N / −N / nil).
+2. **Store-schema stamp.** `BackupPayload.storeSchemaVersion: Int?` records the store schema version at
+   export time, sourced from a new single constant `fitLogStoreSchemaVersion`
+   (`Data/StoreSchemaVersion.swift`, currently 8). Additive + optional; payload FORMAT stays `"4.0"`.
+   Restore READS + LOGS it, NEVER gates on it.
+
+**Why:** the Phase 4 pre-work investigation found a SILENT hazard — adding a field to a `@Model` (e.g.
+`WorkoutSet.loadType`) without adding it to its DTO (`SetBackup`) drops the field from every backup
+and restore, with NO error and NO failing test, because JSON decoding is lenient on unknown keys. The
+guard converts that silent drift into a red test at the moment the field is added. Separately, the
+payload never recorded which STORE schema produced it, so a future restore couldn't reason about
+version skew; the stamp captures it as diagnostics/forward-looking metadata without pretending a
+format change happened.
+
+**Mechanism note — schema entity, NOT `Mirror` (empirically forced).** `Mirror(reflecting: aModel)`
+was verified to return only the `@Model` macro's hidden backing storage (`_$backingData`, …), never
+the logical fields (`id`, `reps`, …) — a probe asserting `Mirror` contained `"id"` FAILED, while the
+SwiftData `Schema.Entity.attributes` route returned exactly the declared fields (11/11 for
+`WorkoutSet`, no relationships). So the guard uses the schema entity, which is also the semantically
+correct source (it reflects PERSISTED fields — precisely what a backup carries). The prompt suggested
+`Mirror`; it is unusable on `@Model`, so the intent (detect field-shape drift) was met via the schema.
+
+**Transient-field exclusion on record.** The guard pins the MODEL shape, not DTO parity. The one
+field deliberately in a model but NOT in its DTO is `WorkoutSession.restEndsAt` (rest-timer state);
+it stays in the guard's expected list so every future field-add forces a conscious
+include-or-exclude decision. The round-trip test asserts `restEndsAt` does NOT survive restore, documenting the exclusion.
+
+**Constant placement.** `fitLogStoreSchemaVersion` lives in its own `Data/StoreSchemaVersion.swift`,
+not `FitLogSchema.swift` — the schema-guard edit interlock locks `FitLogSchema.swift`/`Models/*.swift`,
+and stamping a version integer is not a schema change; putting it in a new adjacent file avoids
+tripping the interlock while still giving one canonical constant both the schema (by convention) and
+the backup read from. It must be bumped in lockstep with `fitLogModels`.
+
+**Alternatives rejected:**
+- **Bump the payload format to 4.1** — REJECTED. No format change occurred: the stamp is a single
+  additive OPTIONAL field, ignored by older code (unknown key) and read as nil by newer code from
+  older backups. Bumping would imply a breaking/format change that didn't happen and would need
+  back-compat plumbing for a non-event. The format version moves only when the container SHAPE changes.
+- **`Mirror`-over-instance for the guard** — REJECTED (unusable on `@Model`; see above).
+- **Gate/branch restore on `storeSchemaVersion`** — REJECTED for this build. It is informational only;
+  gating would be a behavior change and risks refusing valid backups. Future migration logic may read
+  it, but the field ships inert.
+- **Assert DTO field parity directly (compare `SetBackup` to `WorkoutSet`)** — REJECTED. DTOs
+  legitimately diverge from models (renamed audio fields; excluded `restEndsAt`), so parity would
+  false-fail. Pinning the model shape + forcing a human decision is the correct contract.
+
+**Verification:** `/gate` green (verify-fitlog HEALTHY + ui-reviewer CONSISTENT); 297 unit tests
+(285 baseline + 12: six shape guards, one all-model round-trip, one signed-load round-trip, four
+stamp tests). No simulator sign-off needed — no UI surface. Sanity confirmed by construction: adding
+a field to `WorkoutSet` now would make `testWorkoutSetShape` fail (the live schema attribute set would
+gain the field, `actual.subtracting(expected)` non-empty). Owner doc: `docs/features/settings-export.md`.
+
+---
+
 ## 2026-08-08 — v2 Phase 3 (Security & Backup) CLOSE
 **Status:** Adopted — phase closed; current phase advanced to Phase 4 (Schema expansions).
 
