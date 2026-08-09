@@ -154,6 +154,9 @@ struct WorkoutRepository {
     /// Returns nil when it cannot be computed (bodyweight lift with no bodyweight, or
     /// a loaded set with nil load) — callers must never substitute 0.
     func movedLoadKg(for set: WorkoutSet, bodyweightKg: Double?) -> Double? {
+        // stack / band carry NO kilograms (LOCKED v9): they contribute nothing to volume. Excluded
+        // centrally here so every kg consumer (sessionVolume, personalRecords, newPRs) inherits it.
+        guard set.resolvedLoadMode.isKgBearing else { return nil }
         let loadType = ExerciseCatalog.exercise(id: set.exerciseID)?.loadType
         if loadType == "bodyweight" {
             guard let bw = bodyweightKg else { return nil }
@@ -170,7 +173,13 @@ struct WorkoutRepository {
     /// `usedRepsOnlyFallback` is true if any working set could not be weighted
     /// (bodyweight lift with no `bodyweightKg`) — those sets are excluded from
     /// `volumeKg` rather than counted against 0.
-    func sessionVolume(sessionID: UUID) throws -> (volumeKg: Double, usedRepsOnlyFallback: Bool) {
+    /// `excludedNonKgSetCount` is how many working sets were `.stack`/`.band` (v9) — NON-kg by
+    /// design, so they contribute nothing to `volumeKg`. A caller must NOT present `volumeKg` as a
+    /// complete total when this is > 0 (the UI wording is a later build); the signal exists now so a
+    /// mixed kg+stack/band session never reports a silently-incomplete volume. Distinct from
+    /// `usedRepsOnlyFallback` (a kg-bearing set that merely lacked a bodyweight to weight it).
+    func sessionVolume(sessionID: UUID) throws
+        -> (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int) {
         let sid = sessionID
         let session = try context.fetch(
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == sid })
@@ -185,14 +194,17 @@ struct WorkoutRepository {
 
         var volume = 0.0
         var fallback = false
+        var excludedNonKg = 0
         for set in sets {
-            if let moved = movedLoadKg(for: set, bodyweightKg: bodyweight) {
+            if !set.resolvedLoadMode.isKgBearing {
+                excludedNonKg += 1                       // stack/band: non-kg, not a fallback
+            } else if let moved = movedLoadKg(for: set, bodyweightKg: bodyweight) {
                 volume += moved * Double(set.reps)
             } else {
-                fallback = true
+                fallback = true                          // kg-bearing but unweightable (no bodyweight)
             }
         }
-        return (volume, fallback)
+        return (volume, fallback, excludedNonKg)
     }
 
     // MARK: - e1RM (loaded lifts only)
@@ -201,9 +213,28 @@ struct WorkoutRepository {
     /// for bodyweight lifts (pull-up/dip) and for non-positive load/reps. Dumbbell uses
     /// per-hand weight (D7), never doubled.
     func e1RM(for set: WorkoutSet) -> Double? {
+        // Never for stack/band (no kilograms). Also nil for bodyweight lifts and non-positive load.
+        guard set.resolvedLoadMode.isKgBearing else { return nil }
         guard ExerciseCatalog.exercise(id: set.exerciseID)?.loadType != "bodyweight" else { return nil }
         guard let w = set.externalLoadKg, w > 0, set.reps > 0 else { return nil }
         return w * (1 + Double(set.reps) / 30.0)
+    }
+
+    // MARK: - Heaviest magnitude (mode-aware, for the "heaviest" PR)
+
+    /// The comparable "heaviest" magnitude for one set, aware of its load mode (v9):
+    /// - `.stack` → the ordinal `stackPosition` as a Double (ordered WITHIN the exercise only —
+    ///   safe because "heaviest" is always computed per `variationKey`, i.e. one exercise+variation).
+    /// - `.band`  → nil: band labels have NO inherent order, so there is no meaningful "heaviest".
+    /// - kg-bearing modes → `externalLoadKg` (unchanged pre-v9 behaviour).
+    /// NEVER compare across exercises (a stackPosition and a kg are different units) — the
+    /// per-variation scoping of every PR query already guarantees that.
+    func heaviestMagnitude(for set: WorkoutSet) -> Double? {
+        switch set.resolvedLoadMode {
+        case .stack: return set.stackPosition.map(Double.init)
+        case .band:  return nil
+        case .external, .bodyweight, .added, .assisted: return set.externalLoadKg
+        }
     }
 
     /// Best (max) e1RM across finished-session working sets matching `variationKey`.
@@ -237,8 +268,8 @@ struct WorkoutRepository {
             if let e = e1RM(for: set), e > (bestE1RM?.value ?? -.infinity) {
                 bestE1RM = PRRecord(value: e, set: set, dayKey: dayKey)
             }
-            if let load = set.externalLoadKg, load > (heaviest?.value ?? -.infinity) {
-                heaviest = PRRecord(value: load, set: set, dayKey: dayKey)
+            if let mag = heaviestMagnitude(for: set), mag > (heaviest?.value ?? -.infinity) {
+                heaviest = PRRecord(value: mag, set: set, dayKey: dayKey)
             }
             if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
                 let vol = moved * Double(set.reps)
@@ -285,7 +316,7 @@ struct WorkoutRepository {
         }
 
         let priorBestE1RM = prior.compactMap { e1RM(for: $0) }.max()
-        let priorHeaviest = prior.compactMap { $0.externalLoadKg }.max()
+        let priorHeaviest = prior.compactMap { heaviestMagnitude(for: $0) }.max()
         let priorBestVolume = prior.compactMap { candidate -> Double? in
             movedLoadKg(for: candidate, bodyweightKg: bodyweight(for: candidate.sessionID))
                 .map { $0 * Double(candidate.reps) }
@@ -296,7 +327,7 @@ struct WorkoutRepository {
         if let e = e1RM(for: set), e > (priorBestE1RM ?? -.infinity) {
             result.insert(.e1RM)
         }
-        if let load = set.externalLoadKg, load > (priorHeaviest ?? -.infinity) {
+        if let mag = heaviestMagnitude(for: set), mag > (priorHeaviest ?? -.infinity) {
             result.insert(.heaviest)
         }
         if let moved = movedLoadKg(for: set, bodyweightKg: ownBodyweight) {

@@ -29,6 +29,12 @@ struct SetBackup: Codable {
     let orderIndex: Int
     let setKind: String
     let loggedAt: Date
+    // v9 explicit load mode. Optional + defaulted → pre-v9 (3.0/4.0) payloads decode these as nil;
+    // on restore an absent loadMode is RESOLVED via `resolveLoadMode` (NOT defaulted). Payload
+    // format stays "4.0" (additive optional fields).
+    var loadMode: String? = nil
+    var stackPosition: Int? = nil
+    var bandLabel: String? = nil
 }
 
 struct NoteBackup: Codable {
@@ -222,7 +228,8 @@ struct BackupService {
                 SetBackup(id: $0.id, sessionID: $0.sessionID, exerciseID: $0.exerciseID,
                           variationKey: $0.variationKey, attributes: $0.attributes,
                           externalLoadKg: $0.externalLoadKg, reps: $0.reps, rir: $0.rir,
-                          orderIndex: $0.orderIndex, setKind: $0.setKind, loggedAt: $0.loggedAt)
+                          orderIndex: $0.orderIndex, setKind: $0.setKind, loggedAt: $0.loggedAt,
+                          loadMode: $0.loadMode, stackPosition: $0.stackPosition, bandLabel: $0.bandLabel)
             },
             notes: noteBackups,
             bodyweightEntries: bwEntries.map {
@@ -297,10 +304,16 @@ struct BackupService {
 
         let existingSetIDs = Set(try context.fetch(FetchDescriptor<WorkoutSet>()).map { $0.id })
         for s in payload.sets where !existingSetIDs.contains(s.id) {
+            // An ABSENT loadMode (any pre-v9 backup) is RESOLVED via the shared `resolveLoadMode`,
+            // NOT defaulted — so a restored assisted set comes back as .assisted, never as external
+            // with a negative weight. A present loadMode (v9 backup, incl. stack/band) is kept as-is.
+            let loadKind = ExerciseCatalog.exercise(id: s.exerciseID)?.loadKind ?? "external"
+            let mode = s.loadMode ?? resolveLoadMode(loadKind: loadKind, externalLoadKg: s.externalLoadKg).rawValue
             context.insert(WorkoutSet(
                 id: s.id, sessionID: s.sessionID, exerciseID: s.exerciseID, variationKey: s.variationKey,
                 attributes: s.attributes, externalLoadKg: s.externalLoadKg, reps: s.reps, rir: s.rir,
-                orderIndex: s.orderIndex, setKind: s.setKind, loggedAt: s.loggedAt
+                orderIndex: s.orderIndex, setKind: s.setKind, loggedAt: s.loggedAt,
+                loadMode: mode, stackPosition: s.stackPosition, bandLabel: s.bandLabel
             ))
         }
 

@@ -80,6 +80,7 @@ struct FitLogApp: App {
                     // not at cold launch — see docs/features/notifications.md.
                     runGhostCleanupIfNeeded()
                     runBodyweightBackfillIfNeeded()
+                    runLoadModeBackfillIfNeeded()
                     runVoiceNoteOrphanSweep()
                 }
         }
@@ -116,6 +117,23 @@ struct FitLogApp: App {
         } catch {
             // Leave the flag unset so the backfill retries on the next launch.
             print("[FitLog] ⚠️ Bodyweight backfill failed; will retry next launch. Error: \(error)")
+        }
+    }
+
+    /// One-time v8→v9 backfill: resolves and persists `WorkoutSet.loadMode` for every existing set
+    /// that has none yet (via the shared `resolveLoadMode`). Guarded by a UserDefaults flag so it
+    /// runs exactly once, mirroring `runBodyweightBackfillIfNeeded()`. Rows stay CORRECT before this
+    /// runs (the read accessor resolves nil on the fly); the backfill just persists the value.
+    private func runLoadModeBackfillIfNeeded() {
+        let key = UserDefaultsKeys.didBackfillLoadModeV9
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let ctx = ModelContext(sharedModelContainer)
+        do {
+            try LoadModeBackfill.run(context: ctx)
+            UserDefaults.standard.set(true, forKey: key)
+        } catch {
+            // Leave the flag unset so the backfill retries on the next launch.
+            print("[FitLog] ⚠️ Load-mode backfill failed; will retry next launch. Error: \(error)")
         }
     }
 

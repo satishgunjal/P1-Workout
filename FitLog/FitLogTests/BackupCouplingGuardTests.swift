@@ -63,6 +63,7 @@ final class BackupCouplingGuardTests: XCTestCase {
         assertModelShape(WorkoutSet.self, expected: [
             "id", "sessionID", "exerciseID", "variationKey", "attributes", "externalLoadKg",
             "reps", "rir", "orderIndex", "setKind", "loggedAt",
+            "loadMode", "stackPosition", "bandLabel",   // v9 explicit load mode
         ], dto: "SetBackup")
     }
 

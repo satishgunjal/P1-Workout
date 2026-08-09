@@ -518,11 +518,13 @@ enum UITestSeed {
         variationKey: String, attributes: [String: String],
         entries: [(Double, Int, Int)], startOrder: Int
     ) {
+        let loadKind = ExerciseCatalog.exercise(id: exerciseID)?.loadKind ?? "external"
         for (offset, entry) in entries.enumerated() {
             context.insert(WorkoutSet(
                 sessionID: session.id, exerciseID: exerciseID, variationKey: variationKey,
                 attributes: attributes, externalLoadKg: entry.0, reps: entry.1, rir: entry.2,
-                orderIndex: startOrder + offset, setKind: "working", loggedAt: session.finishedAt ?? session.startedAt
+                orderIndex: startOrder + offset, setKind: "working", loggedAt: session.finishedAt ?? session.startedAt,
+                loadMode: resolveLoadMode(loadKind: loadKind, externalLoadKg: entry.0).rawValue
             ))
         }
     }

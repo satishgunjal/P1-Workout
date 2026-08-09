@@ -196,6 +196,15 @@ bump (still `"4.0"`).
     **`WorkoutSession.restEndsAt`** (rest-timer state; intentionally not in `SessionBackup`) — it appears
     in the expected list because the guard pins the MODEL shape and forces a conscious include-or-exclude
     decision on every field-add.
+- **v9 load mode in `SetBackup` (Phase 4 Build 1).** `SetBackup` carries `loadMode`,
+  `stackPosition`, `bandLabel` (all optional + defaulted → additive; pre-v9 payloads decode them as
+  nil). Export populates them from the set. **RESTORE resolves, does NOT default:** when a payload's
+  `loadMode` is ABSENT (any pre-v9 backup), it is resolved via the SHARED `resolveLoadMode` (the same
+  function the migration backfill and the read accessor use) using the set's catalog `loadKind` — so a
+  restored **assisted** set comes back as `.assisted`, never as external+negative-kg. A PRESENT
+  `loadMode` (a v9 backup, incl. `stack`/`band`) is kept verbatim. Payload format stays `"4.0"`
+  (additive optional fields; the coupling guard's `WorkoutSet` expected list was extended to match).
+  Owner doc: `docs/features/load-model.md`.
 - **Store-schema stamp (`BackupPayload.storeSchemaVersion: Int?`).** The exported payload now records
   the current STORE schema version as INFORMATIONAL metadata, sourced from the single constant
   `fitLogStoreSchemaVersion` (`FitLog/Data/StoreSchemaVersion.swift`, currently 8) — never a hardcoded

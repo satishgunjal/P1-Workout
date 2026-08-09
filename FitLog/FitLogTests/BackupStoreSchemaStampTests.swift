@@ -62,8 +62,33 @@ final class BackupStoreSchemaStampTests: XCTestCase {
 
         let payload = try decodePayload(container.appendingPathComponent("payload.json"))
         XCTAssertEqual(payload.storeSchemaVersion, fitLogStoreSchemaVersion)
-        XCTAssertEqual(payload.storeSchemaVersion, 8, "current store schema is v8")
+        XCTAssertEqual(payload.storeSchemaVersion, 9, "current store schema is v9")
         XCTAssertEqual(payload.schemaVersion, "4.0", "payload FORMAT version is unchanged by the stamp")
+    }
+
+    // DRIFT GUARD (Build 1, item 7): the `fitLogStoreSchemaVersion` constant lives in
+    // Data/StoreSchemaVersion.swift while the schema lives in FitLogSchema.swift — they can drift
+    // silently, stamping every backup with a wrong version. This ties the constant to the ACTUAL
+    // persisted-attribute shape of the models: any field add/remove changes a count below, failing
+    // this test and FORCING a conscious version bump. (Field RENAMES are caught separately by
+    // BackupCouplingGuardTests' per-model name lists.)
+    func testStoreSchemaStamp_matchesSchemaShape_v9() {
+        XCTAssertEqual(fitLogStoreSchemaVersion, 9,
+                       "If the schema shape changed, bump fitLogStoreSchemaVersion AND the counts below.")
+        let schema = Schema(fitLogModels)
+        func attrCount(_ name: String) -> Int {
+            schema.entities.first { $0.name == name }?.attributes.count ?? -1
+        }
+        // Persisted-attribute counts per model at v9 (includes the model's own `id`).
+        XCTAssertEqual(attrCount("WorkoutSession"), 11)
+        XCTAssertEqual(attrCount("WorkoutSet"), 14, "11 v8 fields + loadMode/stackPosition/bandLabel")
+        XCTAssertEqual(attrCount("ExerciseNote"), 8)
+        XCTAssertEqual(attrCount("BodyweightEntry"), 4)
+        XCTAssertEqual(attrCount("Routine"), 4)
+        XCTAssertEqual(attrCount("RoutineExercise"), 5)
+        let names = ["WorkoutSession", "WorkoutSet", "ExerciseNote", "BodyweightEntry", "Routine", "RoutineExercise"]
+        XCTAssertEqual(names.map(attrCount).reduce(0, +), 46,
+                       "total persisted attributes across all six models at v9")
     }
 
     // (b) A 4.0 container WITHOUT the stamp restores cleanly (older 4.0 backups predate the field).

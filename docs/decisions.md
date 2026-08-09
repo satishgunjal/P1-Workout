@@ -6,6 +6,83 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)
+**Status:** Adopted
+
+**Decision:** Made a set's load MEANING explicit per set (schema v9), MODEL-ONLY (no UI, no catalog
+data). `WorkoutSet` gains `loadMode: String?`, `stackPosition: Int?`, `bandLabel: String?`. Six modes
+(`LoadMode`): external / bodyweight / added / assisted / stack / band. Owner doc:
+`docs/features/load-model.md`. Migration = three optional field-adds (lightweight, v6/v7 pattern) + a
+guarded one-time backfill (`LoadModeBackfill.run`, flag `didBackfillLoadModeV9`). Prepares FitLog for a
+public exercise library where machine stacks and bands can't be a signed kilogram value.
+
+**`externalLoadKg` is KILOGRAMS AND NOTHING ELSE (LOCKED, permanent).** stack/band store nil there and
+carry their value in `stackPosition` (ordinal) / `bandLabel` (free text). Documented as an invariant in
+data-model.md.
+
+**`loadMode` is OPTIONAL, never non-optional-with-default.** WHY: a non-optional default (e.g.
+"external") would make an un-backfilled pre-v9 row INDISTINGUISHABLE from a genuinely-external one; `nil`
+= "not yet resolved" is detectable and drives the read accessor + the one-time backfill. (This is the
+opposite of the CloudKit constraint that pushed other fields toward defaults — here detectability wins,
+and we're not on CloudKit.)
+
+**ONE `resolveLoadMode`, THREE call sites (no duplicated logic):** the migration backfill, the backup
+restore path, and the read-time accessor `WorkoutSet.resolvedLoadMode`. A row is therefore never wrong,
+only possibly not-yet-persisted. `resolveLoadMode` never returns stack/band — those arise only from
+genuinely-new v9 data.
+
+**The `nil` `externalLoadKg` case → `.external` (documented, deliberate).** `nil` is the reserved
+"no kilograms recorded" sentinel (it does NOT occur in any real row — bodyweight is stored as 0, not
+nil). Resolving it to `.external` is neutral: it does not FABRICATE a bodyweight/added/assisted meaning
+from absent data, and `.external`+nil-kg simply falls out of the kg-bearing volume/e1RM math (which
+already returns nil for a nil load) rather than being counted against 0. NOT resolved to `.bodyweight`
+because a nil load is a different signal than a logged 0.
+
+**Payload format stays "4.0" (NOT bumped to 4.1).** `SetBackup`'s three new fields are additive +
+OPTIONAL: older code ignores unknown keys, newer code reads a missing value as nil, and the Build 0
+`storeSchemaVersion` stamp (now 9) records provenance. No container-shape change occurred, so the format
+version does not move. **Restore RESOLVES an absent `loadMode` via `resolveLoadMode`, it does NOT
+default** — a pre-v9 backup's assisted set restores as `.assisted`, never as external+negative-kg.
+
+**Metrics per mode (amends the LOCKED docs/metrics.md rules):** volume = kg-bearing sets only, with a
+new `sessionVolume.excludedNonKgSetCount` signal so a mixed session never reports a silently-incomplete
+total; e1RM never for stack/band; PRs — stack gets heaviest (by ordinal `stackPosition`, within its own
+variation only) + most reps, band gets most reps ONLY. **Band gets NO "heaviest" PR** because band
+labels have no inherent order — there is no meaningful "heaviest band" (a red band isn't numerically >
+a blue one); `heaviestMagnitude` returns nil for band, so the heaviest PR simply never registers.
+Exclusion is centralised in `movedLoadKg` (nil for non-kg modes) so every kg consumer inherits it.
+
+**Fixture assisted/nil COVERAGE GAP + how synthetic tests close it.** The committed real-device
+`store-v8.sqlite` has ZERO assisted (negative-load) and ZERO nil-load rows (and 0 active sessions), so
+the `.assisted` and nil branches of `resolveLoadMode` have NO real-data coverage. `LoadModeTests`
+proves them SYNTHETICALLY (explicit `-20 → .assisted`, `nil → .external`), and `BackupLoadModeTests`
+restores a synthetic assisted set. The migration test asserts only what the fixture actually contains.
+Real data ≠ exhaustive data — the gap is closed by synthetic tests, not ignored.
+
+**Correction to the build prompt's stated fixture distribution (on record).** The prompt's migration-
+test expectation said the fixture resolves to "56 .bodyweight and 79 .added". The 79 is the count of
+POSITIVE-load sets, not `.added` sets. Under `resolveLoadMode`'s own rules, `loadKind == "external"`
+(bench/squat/deadlift/ohp = 67 sets) resolves to `.external`, and only the bodyweight-exercise positive
+sets (dip 6 + pull_up 6 = 12) are `.added`. Correct resolution: **67 .external + 56 .bodyweight + 12
+.added + 0 .assisted = 135**. Implementing "79 .added" would require making every barbell working set
+`.added`, which is semantically wrong (a 100 kg bench is external load, not "added to bodyweight"). The
+rules (prompt item 3) are authoritative; the test asserts the correct distribution. Flagged rather than
+silently reconciled.
+
+**Verification:** `/gate` green; migration-sim before/after per-model counts reported on a fixture COPY;
+a simulator runtime smoke (launch + log one set) confirming migration + write path. No UI surface → no
+Tier-1 visual sign-off. Tier-2 (standing schema-change protocol): the operator must export a 4.0 backup
+BEFORE this build reaches a physical device.
+
+**Alternatives rejected:** non-optional `loadMode` with a default (loses detectability of un-backfilled
+rows); duplicating the sign→mode logic at each call site (one shared `resolveLoadMode` instead); bumping
+the payload to 4.1 (no shape change; additive optional fields); encoding stack/band as a signed/scaled
+`externalLoadKg` (breaks the kg-only invariant and can't represent an unordered band); a "heaviest band"
+PR (band labels are unordered — meaningless); resolving nil-kg to `.bodyweight` (fabricates a 0 from
+absent data).
+
+---
+
 ## 2026-08-09 — v8 migration fixture captured from REAL device data (committed as-is, with a coverage gap + privacy re-decision flag)
 **Status:** Adopted
 

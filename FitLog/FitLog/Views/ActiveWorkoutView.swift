@@ -1019,12 +1019,22 @@ struct ActiveWorkoutView: View {
         commitWeightText()
         let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
 
+        // The kg logger only handles kg-bearing modes; resolve loadMode from the (new) load & the
+        // exercise's catalog loadKind. See docs/features/load-model.md (write path).
+        let loadKind = ExerciseCatalog.exercise(id: selectedExerciseID)?.loadKind ?? "external"
+
         if let existing = editingSet {
             existing.externalLoadKg = kg
             existing.reps = inputReps
             existing.setKind = inputSetKind
             existing.rir = inputRIR
             existing.loggedAt = Date()
+            // Recompute loadMode for kg-based sets only; never clobber a stack/band set (which the
+            // kg logger cannot create/edit today — future stack/band editing is out of scope here).
+            if existing.stackPosition == nil && existing.bandLabel == nil {
+                let editKind = ExerciseCatalog.exercise(id: existing.exerciseID)?.loadKind ?? "external"
+                existing.loadMode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg).rawValue
+            }
             session.lastInteractionAt = Date()
             do {
                 try modelContext.save()
@@ -1044,7 +1054,8 @@ struct ActiveWorkoutView: View {
                 reps: inputReps,
                 rir: inputRIR,
                 orderIndex: nextOrderIndex,
-                setKind: inputSetKind
+                setKind: inputSetKind,
+                loadMode: resolveLoadMode(loadKind: loadKind, externalLoadKg: kg).rawValue
             )
             modelContext.insert(set)
             session.lastInteractionAt = Date()

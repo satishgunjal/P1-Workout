@@ -29,14 +29,23 @@ funnel inside `deleteSession` (before the row is deleted), keyed by session `id`
 id: UUID; sessionID: UUID; exerciseID: String
 variationKey: String            // canonical match key (source of truth)
 attributes: [String: String]    // resolved dimensions (replaces the old 5 hardcoded columns)
-externalLoadKg: Double?         // SIGNED for bodyweight lifts: 0 = BW, >0 = added, <0 = assisted.
-                                //   For barbell lifts = total bar weight. nil reserved for future repsOnly.
+externalLoadKg: Double?         // KILOGRAMS AND NOTHING ELSE (LOCKED v9). Kg-bearing modes only:
+                                //   SIGNED for bodyweight-plus (0 = BW, >0 = added, <0 = assisted);
+                                //   barbell/external = total bar weight. stack/band store nil here.
 reps: Int
 rir: Int?                       // reps in reserve, per set
 orderIndex: Int
 setKind: String                 // "warmup" | "working"
 loggedAt: Date
+loadMode: String?               // v9: LoadMode.rawValue (external|bodyweight|added|assisted|stack|band).
+                                //   OPTIONAL: nil = not-yet-resolved (detectable). Read via resolvedLoadMode.
+stackPosition: Int?             // v9: machine-stack pin/plate ORDINAL (NOT kg). .stack only.
+bandLabel: String?              // v9: resistance-band identifier (free text, NOT ordered). .band only.
 ```
+**Load-mode invariant (LOCKED v9):** `externalLoadKg` is KILOGRAMS AND NOTHING ELSE, permanently.
+`stack`/`band` sets carry nil there and store their value in `stackPosition`/`bandLabel`. Every set's
+mode is EXPLICIT in `loadMode`; a nil `loadMode` (pre-v9 row) resolves at read time via
+`WorkoutSet.resolvedLoadMode` → `resolveLoadMode`. Owner doc: `docs/features/load-model.md`.
 
 ### ExerciseNote (@Model)
 ```
@@ -72,7 +81,7 @@ these rows explicitly BEFORE the `Routine` row (no cascade), mirroring `deleteSe
 
 ## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
 
-- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v8 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01; v8: Routine + RoutineExercise — routines/templates, Phase 2b 2026-08-02 — two NEW models, lightweight migration like the v5 model-add, proven by RoutineMigrationTests against a committed store-v7.sqlite). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v8 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01; v8: Routine + RoutineExercise — routines/templates, Phase 2b 2026-08-02 — two NEW models, lightweight migration like the v5 model-add, proven by RoutineMigrationTests against a committed store-v7.sqlite; v9: WorkoutSet.loadMode/stackPosition/bandLabel — explicit load mode, Phase 4 Build 1 2026-08-09 — three OPTIONAL field-adds (lightweight, v6/v7 pattern, pre-v9 rows migrate nil) PLUS a guarded one-time launch backfill (`LoadModeBackfill.run`, flag `didBackfillLoadModeV9`) resolving loadMode via the shared `resolveLoadMode`, proven by `LoadModeMigrationTests` against the committed real-device store-v8.sqlite. `fitLogStoreSchemaVersion` = 9, drift-guarded by StoreSchemaStampTests). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
 
 ### Migration-test fixtures (`FitLogTests/Fixtures/`)
 

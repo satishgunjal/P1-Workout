@@ -14,6 +14,9 @@ enum UserDefaultsKeys {
     /// Set to true once the one-time v4→v5 bodyweight backfill (per-session
     /// bodyweightKg → BodyweightEntry) has run. Guards BodyweightBackfill.run.
     static let didBackfillBodyweightV5 = "didBackfillBodyweight_v5"
+    /// Set to true once the one-time v8→v9 load-mode backfill (resolving `WorkoutSet.loadMode`
+    /// for existing rows) has run. Guards `LoadModeBackfill.run`.
+    static let didBackfillLoadModeV9 = "didBackfillLoadMode_v9"
     /// Set to true once we have presented the Health authorization sheet at least
     /// once. This is APP UI STATE (which card to show — Connect vs. readiness), NOT
     /// a Health reading, so it does not violate the no-storage rule. Used because

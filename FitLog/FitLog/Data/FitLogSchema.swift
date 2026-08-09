@@ -25,6 +25,14 @@ import SwiftData
 ///          no field-add on an existing model, no plan, no backfill; pre-v8 stores gain
 ///          two empty tables. Proven by RoutineMigrationTests against a committed v7
 ///          store fixture (store-v7.sqlite).
+///   v9.0 — WorkoutSet.loadMode: String?, stackPosition: Int?, bandLabel: String?
+///          (explicit load mode, Phase 4 Build 1). Three OPTIONAL field-adds =
+///          lightweight migration (v6/v7 pattern; pre-v9 rows migrate all nil), PLUS a
+///          guarded one-time launch backfill (LoadModeBackfill.run, flag
+///          didBackfillLoadModeV9) resolving loadMode for existing rows via resolveLoadMode.
+///          Proven by LoadModeMigrationTests against the committed real-device store-v8.sqlite.
+///          The semantic store version is `fitLogStoreSchemaVersion` (Data/StoreSchemaVersion.swift),
+///          kept in lockstep with this list + guarded by StoreSchemaStampTests' drift check.
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,
