@@ -6,6 +6,67 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-09 — Phase 4 Build 3b: stack & band load kinds reachable (no schema change, NO UI)
+**Status:** Adopted
+
+**Decision:** Made `.stack`/`.band` (added to the enum + `WorkoutSet.stackPosition`/`bandLabel` in
+Build 1) REACHABLE by extending the `loadKind` vocabulary and `resolveLoadMode`. No schema change (loadKind
+is already a String on `ExerciseDefinition` + `CustomExercise`), no UI (declaring stack/band in add/edit
+screens is Build 3c), `fitLogStoreSchemaVersion` stays 10, `catalogVersion` stays 1. Owner doc:
+docs/features/load-model.md.
+
+**Extend `loadKind` rather than add a parallel field (REJECTED: a separate declaration mechanism).**
+`loadKind` now accepts four values — `external`, `externalAdded`, `stack`, `band` — via a single shared
+`LoadKind` enum (`Utilities/LoadMode.swift`) used by BOTH bundled and custom exercises. **Rejected: a
+parallel stack/band declaration** (a second field/flag) — that would be TWO vocabularies for ONE concept
+("how is this exercise loaded?"), inviting contradictory states (loadKind=externalAdded + isStack=true).
+One field, one enum.
+
+**DELIBERATE revision of Build 1's "resolveLoadMode NEVER returns .stack/.band" invariant.** Build 1
+documented + TESTED that invariant. It is now NARROWER and still true: for the KG loadKinds
+(external/externalAdded) and any unrecognized value it never returns .stack/.band — so no existing kg data
+can be reinterpreted — but loadKind "stack"→.stack and "band"→.band (both IGNORE externalLoadKg entirely).
+The Build 1 test (`testResolveNeverReturnsStackOrBand`) was RENAMED + rewritten to the correct narrower
+statement (`testResolve_kgLoadKinds_neverReturnStackOrBand`), not deleted; the two new branches got their
+own tests. resolveLoadMode stays pure and the ONE function for all three call sites.
+
+**Write-path invariant = NORMALIZE-and-log (REJECTED: reject-and-throw).** The per-mode field consistency
+(stack→only stackPosition; band→only bandLabel; kg→only externalLoadKg) is enforced by the pure
+`LoadMode.normalizedLoadFields(...)`, wired into `ActiveWorkoutView.logSet()` (a no-op for today's kg-only
+logger; Build 3c's stack/band input routes through the same normalizer). Inconsistent fields are dropped
+to nil and logged `[FitLog] ⚠️`. **Rejected: reject-and-throw** — an inconsistent field is a PROGRAMMER
+error, not user error; normalizing is structurally safe (a persisted set can never carry inconsistent load
+fields) and needs no user-facing error path. Not a SwiftData constraint (kept at the write path, as asked).
+
+**loadKind-freeze-on-reference = a direct extension of the 3a dimension-freeze rule.** `loadKind` carries
+the same hazard dimensions do: flipping a REFERENCED exercise from externalAdded→stack would silently
+reinterpret every set already logged against it. So the SAME reference-count machinery applies —
+`repo.setCustomExerciseLoadKind` is editable at zero references, frozen at one+ (throws a NEW sibling case
+`CustomExerciseError.loadKindFrozen(referenceCount:)`, plus `.invalidLoadKind` for a value outside the
+vocabulary). Added a sibling case (not reusing `.dimensionsFrozen`) so 3c's UI can show a loadKind-specific
+message. Name stays always-editable.
+
+**No bundled exercise uses the new kinds yet.** The bundled six stay `external`/`externalAdded`
+(`catalogVersion` 1, no library expansion). The stack/band paths are proven by tests with synthetic
+`ExerciseDefinition`/`CustomExercise` values — documented so a reader doesn't expect a bundled stack/band
+exercise.
+
+**Metrics — verified, NOT redesigned.** The Build 1 rules already behaved correctly once stack/band became
+reachable (volume excludes them + `excludedNonKgSetCount`; e1RM never; PR stack=heaviest-by-stackPosition
+within-variation + most-reps; band=most-reps only). Confirmed end-to-end via loadKind resolution (a custom
+stack/band exercise, sets with NO stored loadMode → resolved via catalog). Nothing needed fixing.
+
+**Verification:** `/gate` green; runtime smoke (log a normal set → persists correct loadMode; picker still
+shows exactly the 6 bundled exercises). NO Tier-1 sign-off (no UI). NO migration sim / schema-guard token /
+fixture work (no schema change). Existing store-v9 data unaffected (test: all 135 sets resolve to their
+stored 67/56/12/0 loadModes). No Tier-2 item.
+
+**Alternatives rejected (summary):** a parallel stack/band declaration field (two vocabularies); silently
+deleting the Build 1 invariant test (revised instead); reject-and-throw at the write path (normalize is
+safer for a programmer error); reusing `.dimensionsFrozen` for loadKind (a distinct sibling reads clearer).
+
+---
+
 ## 2026-08-09 — Phase 4 Build 3a: custom exercises — model + merged catalog (schema v10, NO UI)
 **Status:** Adopted
 

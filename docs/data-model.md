@@ -84,7 +84,7 @@ these rows explicitly BEFORE the `Routine` row (no cascade), mirroring `deleteSe
 id: String (@unique, "custom_<uuid>"); name: String
 dimensionsJSON: String          // ORDER-PRESERVING encoded [Dimension]; decode via `dimensions`
 loadType: String                // mirrors ExerciseDefinition
-loadKind: String                // "external" | "externalAdded" — REQUIRED, feeds resolveLoadMode
+loadKind: String                // "external"|"externalAdded"|"stack"|"band" (LoadKind vocab, Build 3b) — REQUIRED, feeds resolveLoadMode
 defaultIncrementKg: Double; defaultRestSeconds: Int; createdAt: Date
 archivedAt: Date?               // non-nil = archived (excluded from pickable, still resolvable by id)
 ```

@@ -122,11 +122,20 @@ model+persistence only — NO UI** (add/edit screens are Build 3b).
     against an archived custom exercise still resolves its name/loadKind.
   - Custom rows are fetched LIVE (not cached) — the table is tiny/empty in 3a; caching+invalidation is
     a 3b concern.
-- **Dimension freeze (data-integrity rule).** A custom exercise's **name is ALWAYS editable**; its
-  **dimensions are FROZEN once ANY `WorkoutSet` references its id** (`repo.setCustomExerciseDimensions`
-  throws `.dimensionsFrozen(referenceCount:)`). WHY: `variationKey` is built from dimensions, so a
-  post-hoc dimension change would orphan every logged set. `repo.referenceCount(forExerciseID:)`
-  exposes the count for Build 3b's UI.
+- **`loadKind` vocabulary (FOUR values, Build 3b).** `loadKind` on BOTH bundled `ExerciseDefinition`
+  and `CustomExercise` accepts `external`, `externalAdded`, `stack`, `band` — one shared vocabulary,
+  the `LoadKind` enum (`Utilities/LoadMode.swift`) is the source of truth (feeds `resolveLoadMode`; see
+  docs/features/load-model.md). **No BUNDLED exercise declares `stack`/`band` yet** (`catalogVersion`
+  still 1); custom exercises can via `repo.setCustomExerciseLoadKind` (Build 3b), but there is no UI to
+  do so until Build 3c.
+- **Dimension freeze + loadKind freeze (data-integrity rules).** A custom exercise's **name is ALWAYS
+  editable**; its **dimensions are FROZEN once ANY `WorkoutSet` references its id**
+  (`repo.setCustomExerciseDimensions` throws `.dimensionsFrozen(referenceCount:)`) — `variationKey` is
+  built from dimensions, so a post-hoc change would orphan every logged set. **`loadKind` is FROZEN by
+  the SAME rule** (`repo.setCustomExerciseLoadKind` throws `.loadKindFrozen(referenceCount:)`, and
+  `.invalidLoadKind` for a value outside the vocabulary): flipping a referenced exercise from
+  `externalAdded` → `stack` would silently REINTERPRET the load mode of every set already logged
+  against it. Both reuse `repo.referenceCount(forExerciseID:)` (exposed for Build 3b/3c's UI).
 - **Delete vs archive.** `repo.deleteCustomExercise` is allowed ONLY at zero references (flat single-row
   delete, no cascade — sets reference by id string); with references it throws `.hasReferences(count:)`.
   **Archive instead** (`archiveCustomExercise` sets `archivedAt`): removed from the pickable `all`, but

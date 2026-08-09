@@ -33,6 +33,47 @@ enum LoadMode: String, CaseIterable {
         case .stack, .band: return false
         }
     }
+
+    /// Enforce the per-mode load-field invariant (Build 3b) — the WRITE-PATH normalizer. Given a
+    /// mode + candidate values, returns field-consistent values so a persisted `WorkoutSet` can NEVER
+    /// carry inconsistent load fields:
+    /// - kg-bearing modes (external/bodyweight/added/assisted): keep `externalLoadKg`; position/label nil.
+    /// - `.stack`: keep `stackPosition`; externalLoadKg/label nil.
+    /// - `.band`: keep `bandLabel`; externalLoadKg/position nil.
+    /// NORMALIZE-and-log (not reject): any inconsistent field is dropped to nil and logged `[FitLog] ⚠️`
+    /// (a programmer error, not user error — normalizing is structurally safe and never surfaces a
+    /// user-facing failure). See docs/features/load-model.md "Write-path invariant".
+    func normalizedLoadFields(
+        externalLoadKg: Double?, stackPosition: Int?, bandLabel: String?
+    ) -> (externalLoadKg: Double?, stackPosition: Int?, bandLabel: String?) {
+        let result: (externalLoadKg: Double?, stackPosition: Int?, bandLabel: String?)
+        switch self {
+        case .external, .bodyweight, .added, .assisted:
+            result = (externalLoadKg, nil, nil)
+        case .stack:
+            result = (nil, stackPosition, nil)
+        case .band:
+            result = (nil, nil, bandLabel)
+        }
+        if result.externalLoadKg != externalLoadKg || result.stackPosition != stackPosition
+            || result.bandLabel != bandLabel {
+            print("[FitLog] ⚠️ normalizedLoadFields dropped inconsistent load field(s) for mode \(rawValue)")
+        }
+        return result
+    }
+}
+
+/// The vocabulary of catalog `loadKind` values — the SINGLE source of truth (Build 3b). Applies to
+/// BOTH bundled `ExerciseDefinition` and `CustomExercise` (one vocabulary, not two). Stored as a
+/// String on both; this enum validates + drives `resolveLoadMode`. Do NOT scatter loadKind literals.
+enum LoadKind: String, CaseIterable {
+    case external            // a kg load that IS the total resistance
+    case externalAdded       // bodyweight-plus: 0 = BW, > 0 = added, < 0 = assisted (by sign)
+    case stack               // pin-loaded machine (ordinal stackPosition, NOT kg)
+    case band                // resistance band (free-text bandLabel, NOT kg, NOT ordered)
+
+    /// True if `raw` is a recognized loadKind.
+    static func isValid(_ raw: String) -> Bool { LoadKind(rawValue: raw) != nil }
 }
 
 /// Resolve the load mode for a KG-based set from its catalog `loadKind` and the sign of its
@@ -40,9 +81,13 @@ enum LoadMode: String, CaseIterable {
 /// THREE places (never duplicated): the migration backfill (`LoadModeBackfill`), the backup restore
 /// path (`BackupService.applyPayload`), and the read-time accessor (`WorkoutSet.resolvedLoadMode`).
 ///
-/// It NEVER returns `.stack` or `.band` — those modes only arise from genuinely-new v9 data (a set
-/// created as stack/band), never from resolving legacy kg rows.
+/// INVARIANT (revised Build 3b — was "never returns .stack/.band" in Build 1): for the kg loadKinds
+/// (`external`/`externalAdded`) it NEVER returns `.stack` or `.band` — no existing kg data can be
+/// reinterpreted as stack/band. `.stack`/`.band` arise ONLY from an exercise that DECLARES itself
+/// stack/band via `loadKind` (reachable from Build 3b). See docs/decisions.md 2026-08-09 (Build 3b).
 ///
+/// - `loadKind == "stack"`         → `.stack` (IGNORES externalLoadKg entirely — no sign/kg reading).
+/// - `loadKind == "band"`          → `.band`  (IGNORES externalLoadKg entirely).
 /// - `loadKind == "external"`      → `.external` (the kg IS the total resistance, any sign/none).
 /// - `loadKind == "externalAdded"` → `externalLoadKg == 0` → `.bodyweight`;
 ///                                   `> 0` → `.added`; `< 0` → `.assisted`;
@@ -58,10 +103,16 @@ enum LoadMode: String, CaseIterable {
 /// than being counted against 0. It is NOT resolved to `.bodyweight` because a nil load is not the
 /// same signal as a logged 0.
 func resolveLoadMode(loadKind: String, externalLoadKg: Double?) -> LoadMode {
-    guard loadKind == "externalAdded" else { return .external }
-    guard let kg = externalLoadKg else { return .external }
-    if kg == 0 { return .bodyweight }
-    return kg > 0 ? .added : .assisted
+    switch LoadKind(rawValue: loadKind) {
+    case .stack: return .stack   // declared stack — ignores externalLoadKg entirely
+    case .band:  return .band    // declared band  — ignores externalLoadKg entirely
+    case .externalAdded:
+        guard let kg = externalLoadKg else { return .external }
+        if kg == 0 { return .bodyweight }
+        return kg > 0 ? .added : .assisted
+    case .external, .none:       // "external" + any unrecognized loadKind → safe default
+        return .external
+    }
 }
 
 extension WorkoutSet {

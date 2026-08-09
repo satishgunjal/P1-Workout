@@ -42,7 +42,11 @@ final class LoadModeTests: XCTestCase {
         XCTAssertEqual(resolveLoadMode(loadKind: "", externalLoadKg: nil), .external)
     }
 
-    func testResolveNeverReturnsStackOrBand() {
+    /// REVISED in Build 3b (was "resolveLoadMode NEVER returns .stack/.band"). The invariant is now
+    /// narrower and still true: for the KG loadKinds (external/externalAdded) and any unrecognized
+    /// value, it never returns .stack/.band — no existing kg data can be reinterpreted. .stack/.band
+    /// arise ONLY from loadKind "stack"/"band" (tested in testStackLoadKind / testBandLoadKind).
+    func testResolve_kgLoadKinds_neverReturnStackOrBand() {
         for kind in ["external", "externalAdded", "weird"] {
             for kg: Double? in [nil, -30, -0.001, 0, 0.001, 5, 1000] {
                 let m = resolveLoadMode(loadKind: kind, externalLoadKg: kg)
@@ -50,6 +54,47 @@ final class LoadModeTests: XCTestCase {
                 XCTAssertNotEqual(m, .band)
             }
         }
+    }
+
+    // MARK: Build 3b — the two new declared-mode branches
+
+    func testStackLoadKind_isStack_ignoresExternalLoadKg() {
+        // loadKind "stack" → .stack for ANY externalLoadKg (incl. a stray non-nil kg value).
+        for kg: Double? in [nil, 0, 100, -20] {
+            XCTAssertEqual(resolveLoadMode(loadKind: "stack", externalLoadKg: kg), .stack,
+                           "stack ignores externalLoadKg entirely (kg=\(String(describing: kg)))")
+        }
+    }
+
+    func testBandLoadKind_isBand_ignoresExternalLoadKg() {
+        for kg: Double? in [nil, 0, 100, -20] {
+            XCTAssertEqual(resolveLoadMode(loadKind: "band", externalLoadKg: kg), .band,
+                           "band ignores externalLoadKg entirely (kg=\(String(describing: kg)))")
+        }
+    }
+
+    func testLoadKindVocabulary_isTheSourceOfTruth() {
+        XCTAssertEqual(LoadKind.allCases.map(\.rawValue), ["external", "externalAdded", "stack", "band"])
+        XCTAssertTrue(LoadKind.isValid("stack"))
+        XCTAssertTrue(LoadKind.isValid("band"))
+        XCTAssertFalse(LoadKind.isValid("machine"))
+    }
+
+    // MARK: Build 3b — write-path normalizer (per-mode field invariant)
+
+    func testNormalizedLoadFields_perMode() {
+        // kg-bearing: keep kg, drop position/label.
+        for mode in [LoadMode.external, .bodyweight, .added, .assisted] {
+            let f = mode.normalizedLoadFields(externalLoadKg: 50, stackPosition: 9, bandLabel: "Red")
+            XCTAssertEqual(f.externalLoadKg, 50)
+            XCTAssertNil(f.stackPosition); XCTAssertNil(f.bandLabel)
+        }
+        // stack: keep position, drop kg/label.
+        let s = LoadMode.stack.normalizedLoadFields(externalLoadKg: 50, stackPosition: 9, bandLabel: "Red")
+        XCTAssertNil(s.externalLoadKg); XCTAssertEqual(s.stackPosition, 9); XCTAssertNil(s.bandLabel)
+        // band: keep label, drop kg/position.
+        let b = LoadMode.band.normalizedLoadFields(externalLoadKg: 50, stackPosition: 9, bandLabel: "Red")
+        XCTAssertNil(b.externalLoadKg); XCTAssertNil(b.stackPosition); XCTAssertEqual(b.bandLabel, "Red")
     }
 
     // MARK: LoadMode.isKgBearing

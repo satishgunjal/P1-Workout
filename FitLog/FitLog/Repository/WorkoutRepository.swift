@@ -984,6 +984,18 @@ struct WorkoutRepository {
         try context.save()
     }
 
+    /// Change loadKind — FROZEN once ANY `WorkoutSet` references the id (a loadKind change would
+    /// silently REINTERPRET the load mode of every set already logged against it — e.g. flipping
+    /// "externalAdded" → "stack"). Same reference-count machinery as the dimension freeze (Build 3a).
+    /// Rejects a value outside the `LoadKind` vocabulary. Throws `.loadKindFrozen` / `.invalidLoadKind`.
+    func setCustomExerciseLoadKind(_ ex: CustomExercise, to loadKind: String) throws {
+        guard LoadKind.isValid(loadKind) else { throw CustomExerciseError.invalidLoadKind(loadKind) }
+        let refs = try referenceCount(forExerciseID: ex.id)
+        guard refs == 0 else { throw CustomExerciseError.loadKindFrozen(referenceCount: refs) }
+        ex.loadKind = loadKind
+        try context.save()
+    }
+
     /// Archive — removes it from the pickable list (still resolvable by id so history renders).
     func archiveCustomExercise(_ ex: CustomExercise) throws {
         ex.archivedAt = Date()
@@ -1145,6 +1157,10 @@ struct PRSummary {
 enum CustomExerciseError: Error, Equatable {
     /// Dimensions can't change once sets reference the id (would orphan logged sets). Rename instead.
     case dimensionsFrozen(referenceCount: Int)
+    /// loadKind can't change once sets reference the id (would silently reinterpret their load mode).
+    case loadKindFrozen(referenceCount: Int)
     /// Delete refused because sets reference the id. Archive instead to preserve history.
     case hasReferences(count: Int)
+    /// The loadKind value is not one of the recognized `LoadKind` cases.
+    case invalidLoadKind(String)
 }

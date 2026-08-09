@@ -1035,9 +1035,16 @@ struct ActiveWorkoutView: View {
             existing.loggedAt = Date()
             // Recompute loadMode for kg-based sets only; never clobber a stack/band set (which the
             // kg logger cannot create/edit today — future stack/band editing is out of scope here).
+            // Route through the write-path normalizer so the per-mode load-field invariant holds.
             if existing.stackPosition == nil && existing.bandLabel == nil {
                 let editKind = ExerciseCatalog.exercise(id: existing.exerciseID)?.loadKind ?? "external"
-                existing.loadMode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg).rawValue
+                let mode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg)
+                let fields = mode.normalizedLoadFields(externalLoadKg: kg,
+                                                       stackPosition: nil, bandLabel: nil)
+                existing.loadMode = mode.rawValue
+                existing.externalLoadKg = fields.externalLoadKg
+                existing.stackPosition = fields.stackPosition
+                existing.bandLabel = fields.bandLabel
             }
             session.lastInteractionAt = Date()
             do {
@@ -1049,17 +1056,22 @@ struct ActiveWorkoutView: View {
             NotificationService.scheduleStaleWorkoutAlert()
             cancelEditing()
         } else {
+            // Write-path normalizer enforces the per-mode load-field invariant (kg here → position/label nil).
+            let mode = resolveLoadMode(loadKind: loadKind, externalLoadKg: kg)
+            let fields = mode.normalizedLoadFields(externalLoadKg: kg, stackPosition: nil, bandLabel: nil)
             let set = WorkoutSet(
                 sessionID: session.id,
                 exerciseID: selectedExerciseID,
                 variationKey: currentVariationKey,
                 attributes: selectedAttributes,
-                externalLoadKg: kg,
+                externalLoadKg: fields.externalLoadKg,
                 reps: inputReps,
                 rir: inputRIR,
                 orderIndex: nextOrderIndex,
                 setKind: inputSetKind,
-                loadMode: resolveLoadMode(loadKind: loadKind, externalLoadKg: kg).rawValue
+                loadMode: mode.rawValue,
+                stackPosition: fields.stackPosition,
+                bandLabel: fields.bandLabel
             )
             modelContext.insert(set)
             session.lastInteractionAt = Date()

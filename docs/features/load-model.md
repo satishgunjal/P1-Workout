@@ -46,11 +46,21 @@ changes; the library entries that use `stack`/`band` arrive in later builds.
 ```
 resolveLoadMode(loadKind: String, externalLoadKg: Double?) -> LoadMode
 ```
+**`loadKind` vocabulary (the FOUR values, Build 3b) — one shared source of truth, the `LoadKind` enum
+(`Utilities/LoadMode.swift`), used by BOTH bundled `ExerciseDefinition` and `CustomExercise` (one
+vocabulary, not two):** `external`, `externalAdded`, `stack`, `band`.
+- `loadKind == "stack"`         → `.stack` (**IGNORES `externalLoadKg` entirely** — no sign/kg reading).
+- `loadKind == "band"`          → `.band`  (**IGNORES `externalLoadKg` entirely**).
 - `loadKind == "external"`      → `.external` (any sign / nil).
 - `loadKind == "externalAdded"` → `0` → `.bodyweight`; `> 0` → `.added`; `< 0` → `.assisted`;
   `nil` → `.external` (see the nil note below).
-- any other `loadKind`          → `.external`.
-- It **NEVER returns `.stack`/`.band`** — those arise only from genuinely-new v9 data.
+- any other (unrecognized) `loadKind` → `.external` (safe default).
+- **INVARIANT (revised Build 3b — was "never returns `.stack`/`.band`" in Build 1):** for the KG
+  loadKinds (`external`/`externalAdded`) and any unrecognized value, it never returns `.stack`/`.band`
+  — no existing kg data can be reinterpreted. `.stack`/`.band` arise ONLY from an exercise that
+  DECLARES itself stack/band via `loadKind`. **No BUNDLED exercise declares `stack`/`band` yet** (the
+  bundled six are `external`/`externalAdded`, `catalogVersion` still 1), so these paths are proven by
+  tests only until the library grows.
 
 The SAME function is the single source of the legacy→mode mapping, called from exactly three places
 (no duplicated logic): **(a)** the migration backfill (`LoadModeBackfill`), **(b)** the backup
@@ -65,9 +75,25 @@ only possibly not-yet-persisted**. The guarded one-time launch backfill (`LoadMo
 `didBackfillLoadModeV9`, wired in `FitLogApp`) then persists `loadMode` for every nil row exactly once
 (idempotent — only touches `loadMode == nil`, never overwrites a real `.stack`/`.band`).
 
+### Write-path invariant (Build 3b)
+
+The per-mode load-field consistency is enforced at the WRITE PATH (not as a SwiftData constraint) by
+the pure normalizer `LoadMode.normalizedLoadFields(externalLoadKg:stackPosition:bandLabel:)`:
+- kg-bearing modes (`external`/`bodyweight`/`added`/`assisted`): keep `externalLoadKg`; `stackPosition`
+  + `bandLabel` nil.
+- `.stack`: keep `stackPosition`; `externalLoadKg` + `bandLabel` nil.
+- `.band`: keep `bandLabel`; `externalLoadKg` + `stackPosition` nil.
+
+**Enforcement choice = NORMALIZE-and-log (not reject).** Any inconsistent field is dropped to nil and
+logged `[FitLog] ⚠️`. WHY: an inconsistent field is a PROGRAMMER error, not user error — normalizing is
+structurally safe (a persisted set can NEVER carry inconsistent load fields) and never surfaces a
+user-facing failure; rejecting would need a throwing write path + error UI for a condition users can't
+cause. `ActiveWorkoutView.logSet()` routes both branches through it (a no-op for today's kg sets — the
+kg logger produces no stack/band; Build 3c's stack/band input will route through the same normalizer).
+
 ### Write path
 
-Every production `WorkoutSet` creation sets `loadMode` via `resolveLoadMode`:
+Every production `WorkoutSet` creation sets `loadMode` via `resolveLoadMode` (then normalizes fields):
 - `ActiveWorkoutView.logSet()` — both the create branch (new set) and the edit branch (recomputes for
   kg-based sets; never clobbers a `.stack`/`.band` set, which the kg logger cannot create/edit today).
 - `BackupService.applyPayload` — restore (see Backup below).
