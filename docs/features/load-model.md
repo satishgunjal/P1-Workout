@@ -32,6 +32,12 @@ Build 3e). The rule that prevents recurrence:
   two catalog properties carry doc comments stating what each does and does NOT answer, and
   `LoadKindAuditTests` asserts the fixed decisions derive from loadKind (bundled = no-op; stack/band
   diverge). If you add a new load-semantics branch, key it off `loadKind`.
+- **Residual loadType on stack/band (dead for decisions).** A stack or band custom exercise still
+  carries a DERIVED `loadType` of `"bodyweight"` (`LoadKindOption` maps every non-external kind to it —
+  this is exactly how the 3c observation surfaced a stack exercise as "bodyweight"). After the 3e sweep
+  that value is DEAD for decision purposes: its sole remaining consumer is the barbell/dumbbell entry
+  split, which only runs when `loadKind == "external"` — so a stack/band exercise's `loadType` is never
+  read to decide anything. Recorded so a future reader does not mistake it for meaningful.
 
 ## Key files
 

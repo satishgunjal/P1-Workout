@@ -6,6 +6,60 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-10 — Phase 4 CLOSE (Schema expansions) — phase-level learnings
+**Status:** Adopted (docs-only close; no code/test/behavior change)
+
+**Decision:** Phase 4 is code-complete and DONE. Schema advanced v8→v10 (v9 explicit load mode; v10
+CustomExercise), the bundled catalog became a versioned JSON asset, stack/band load kinds shipped
+end-to-end (model → vocabulary → CRUD UI → logger entry), and a loadType/loadKind audit closed the
+confusion class. The **v8→v10 migration is operator-confirmed on a physical iPhone** against real
+training history (`docs/device-signoff.md` → Phase 4). Final baselines: 374 unit, 28 UI smoke, 0
+warnings, gate green. Build-by-build detail lives in the per-build entries below; this entry records the
+PHASE-LEVEL learnings so they aren't lost in the per-build noise.
+
+**Learnings (why they matter, not just what happened):**
+- **The loadType/loadKind confusion produced FOUR defects — THREE found by luck, not search.** loadType
+  (equipment) and loadKind (how load is expressed) coincide for the bundled six, so a wrong key is a
+  no-op there and only bites custom stack/band. A design review and two ui-reviewer passes caught three
+  (entry-style data loss, History BW tile, Progress picker); only the 3e sweep caught the last two — and
+  those were in `WorkoutRepository` (`movedLoadKg` and `e1RM` were keying off loadType). **The confusion
+  had reached the METRICS layer, not just display.** Lesson recorded as a standing rule in
+  `docs/features/load-model.md`: loadType answers equipment questions ONLY; every load-semantics decision
+  keys off loadKind. Finding defects by luck does not scale — an exhaustive search does.
+- **One-concern-per-build split (3 → 3a/3b/3c/3d/3e) was the right call.** Schema (3a), vocabulary (3b),
+  UI (3c), logger entry (3d), and the audit (3e) are separate gates: a schema migration, a data-model
+  vocabulary, and a UI surface each fail differently and deserve their own `/gate` + (for 3a) migration
+  sim + fixture. Bundling them would have hidden the 3c→3d data-loss path behind a bigger diff.
+- **WAL lesson (fixtures).** The real device store had a **2.97 MB WAL against a 286 KB main store** — most
+  of the data was uncheckpointed. Fixtures MUST be checkpointed via the **sqlite3 CLI** (`PRAGMA
+  wal_checkpoint(TRUNCATE)`), NEVER by opening the store through SwiftData (which would attempt a migration
+  on open and defeat capturing the pre-migration state). Verified row counts before AND after.
+- **`git add -A` swept the deliberately-excluded `.claude/settings.local.json` into Build 3d's commit.**
+  Prompts now stage EXPLICIT paths only. The file is now tracked — recorded as an ACCEPTED state (not an
+  open item); do not try to un-track it retroactively.
+- **The v9 fixture is DERIVED, not device-captured.** `store-v9.sqlite` was produced from the real
+  `store-v8.sqlite` by running the pre-v10 6-model schema + the v9 backfill and checkpointing — because no
+  v9 device store ever existed. It therefore INHERITS v8's coverage gap: **no `assisted`, no nil-load
+  rows** (those branches are proven synthetically in unit tests, not by the fixture). A future real-data
+  capture would strengthen this.
+
+**Carried forward to Phase 5+ (see roadmap "Known bugs / to investigate"):** History overscroll flicker
+(OPEN, needs empirical repro); Release-entitlement reconcile; streaming transcription (parked); analytics-
+07/08 shared-frame; minor [T1]/edge sign-off items; NEW: exercise-library expansion is now a data task
+(edit `exercise-catalog.json` + bump `catalogVersion`, no code/migration); and the store-v8/v9 real-data
+fixtures are a deliberate re-decision point if the repo is ever made public.
+
+**Residual loadType note:** a stack/band exercise still carries a DERIVED `loadType` of "bodyweight"; it
+is now DEAD for decision purposes (sole consumer is the barbell/dumbbell entry split, which runs only when
+`loadKind == "external"`). Recorded in `docs/features/load-model.md` so it is not mistaken for meaningful.
+
+**Alternatives rejected:** closing Phase 4 on a green gate alone (rejected — the two-tier rule requires the
+Tier-2 v8→v10 device pass, now done); shipping stack/band as one big Build 3 (rejected — the concern split
+surfaced the data-loss path); capturing a v9 fixture by opening the store through SwiftData (rejected — WAL
++ migration-on-open would corrupt the captured state).
+
+---
+
 ## 2026-08-10 — Phase 4 Build 3e: loadType / loadKind audit sweep (no schema change, no behavior change for bundled)
 **Status:** Adopted
 

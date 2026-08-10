@@ -488,3 +488,38 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   the undo possible); no-snapshot → the row is informational, NOT tappable. (Local-snapshot restore flow =
   Tier 1; interactive sim drive at d2f137f, also operator-confirmed on device.)
   signed off: Claude Code (Tier-1 sim, d2f137f) + operator-confirmed (physical device) / 2026-08-08
+
+---
+
+## Phase 4 (Schema expansions)
+
+> Phase 4 shipped schema v9 (explicit load mode) and v10 (CustomExercise) plus the JSON-catalog move,
+> stack/band load kinds, custom-exercise CRUD, stack/band logger entry, and the loadType/loadKind audit.
+> Every prior Phase 4 migration had run ONLY against captured fixtures + the simulator — the device was
+> at v8. These items prove the real **v8→v10** migration and the new features against the operator's
+> actual training history on a physical iPhone. All confirmed 2026-08-10.
+
+### Migration v8→v10 on the real device store — Tier-2 (real store + real personal data; the sim only ran fixtures)
+
+- [x] **[T2]** A 4.0 JSON backup was exported BEFORE install (standing schema-change protocol — no schema build reaches the device until a backup exists).
+  signed off: operator-confirmed (physical device) / 2026-08-10
+- [x] **[T2]** The v8→v10 migration ran on first launch; the app opened without crash. (Real on-device migration of the live store — sim/gate only proved it against captured fixtures.)
+  signed off: operator-confirmed (physical device) / 2026-08-10
+- [x] **[T2]** Existing data intact after migration: all sessions present; set notation correct (BW × 8, +25 × 5); Progress + Analytics render; voice notes play; all 6 routines present; a new set logs correctly. (Integrity of real migrated personal data is device-only.)
+  signed off: operator-confirmed (physical device) / 2026-08-10
+
+### Custom exercises + stack/band against real migrated data — flow is Tier-1-cleared; the real-data strands are Tier-2
+
+- [x] **[T2]** Custom exercise end-to-end: created via Settings → Exercises with 2 dimensions; appears in the logger picker AFTER the bundled six; a set logged; `loadMode` resolved from `loadKind`. (Create/pick/log FLOW = Tier 1, cleared in 3c/3d sim; loadMode RESOLUTION on a real logged set post-migration = Tier 2.)
+  signed off: operator-confirmed (physical device) / 2026-08-10
+- [x] **[T1]** Stack exercise: created, a set logged, renders `Stack N × R`, excluded from volume with the plain-language "N sets not counted (stack/band)" note, and NO e1RM tile. (Rendering/exclusion = Tier 1, simulator-proven in 3d/3e; also operator-confirmed on device this pass.)
+  signed off: Claude Code (Tier-1 sim, 3d/3e) + operator-confirmed (physical device) / 2026-08-10
+- [x] **[T2]** Dimension + loadKind FREEZE verified AGAINST REAL DATA: for an exercise that has real logged sets, the edit screen shows the frozen fields with the usage reason; the name is still editable. (Freeze UI = Tier 1; the reference count coming from real logged history = Tier 2.)
+  signed off: operator-confirmed (physical device) / 2026-08-10
+- [x] **[T2]** Delete-vs-archive against real data: a referenced exercise offered ARCHIVE (not delete); the archived exercise left the logger picker while its already-logged history still rendered its name. (Archive-vs-delete decision keys off real reference count; the retained-history render is real logged data = Tier 2.)
+  signed off: operator-confirmed (physical device) / 2026-08-10
+
+### Backup round-trip across the schema bump — Tier-2 (real restore + load-mode resolution)
+
+- [x] **[T2]** A PRE-v9 4.0 backup restored with load modes correctly RESOLVED (not defaulted) — proving restore-resolves survives the v9/v10 additive fields on a real device. (Real restore + per-set load-mode resolution is device-only.)
+  signed off: operator-confirmed (physical device) / 2026-08-10

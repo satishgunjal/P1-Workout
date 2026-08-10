@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 4 (Schema expansions).** (Phase 3 Security & Backup closed 2026-08-08 — see the phase sequence below; its carried-forward items are indexed under the Phase 3 entry + "Known bugs / to investigate". Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer).** (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -194,8 +194,21 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     hardening** (item 1, pairs with the Face ID gate). Parked pre-Phase-3 fact: `BackupService`'s
     payload format `schemaVersion "3.0"` is being reconsidered in this phase, so treat the JSON
     payload shape as in-flux, not fixed.
-- "FitLog v2 — Phase 4 (Schema expansions)": **← CURRENT PHASE (opened 2026-08-08).** explicit load-type, custom exercises. One at a time, full migration care.
-- "FitLog v2 — Phase 5 (Agent layer)": tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
+- "FitLog v2 — Phase 4 (Schema expansions)": ✅ DONE (2026-08-10). Explicit load-type + custom exercises, one concern per build, full migration care.
+  **CLOSE SUMMARY (2026-08-10):**
+  - **Build 0** — backup coupling guard (a test fails when a `@Model` gains a field its backup DTO lacks) + an informational `fitLogStoreSchemaVersion` stamp. No schema change. This guard then correctly forced DTO updates in every later schema-touching build.
+  - **Real-device v8 fixture capture** — the operator's actual training history checkpointed via the sqlite3 CLI (never opened through SwiftData) and staged as `store-v8.sqlite`; the only realistic v8 fixture.
+  - **Build 1** — explicit load mode, **schema v9**: `WorkoutSet.loadMode`/`stackPosition`/`bandLabel`, the `LoadMode` enum + `resolveLoadMode`, a guarded v8→v9 backfill, `SetBackup` extended (restore-resolves), and metrics per mode. Model-only. Proven against the real `store-v8.sqlite` (67 external / 56 bodyweight / 12 added).
+  - **Build 2** — bundled catalog moved from a hardcoded Swift array to a versioned JSON asset (`Resources/exercise-catalog.json`, `catalogVersion`). Lossless; fold-ins = catalog-derived bench default + `LoadMode`→`LoadEntryStyle` rename.
+  - **Build 3a** — custom exercises: `CustomExercise` `@Model` (**schema v10**) + merged catalog, dimension-freeze, delete-vs-archive, `custom_<uuid>` ids, backup DTO, derived `store-v9.sqlite` fixture. No UI.
+  - **Build 3b** — stack/band load kinds reachable: the four-value `LoadKind` vocabulary, `resolveLoadMode` branches, the write-path normalizer, loadKind-freeze. No schema change, no UI.
+  - **Build 3c** — custom-exercise CRUD UI (Settings → Exercises): management list + add/edit with plain-language load kinds, frozen fields shown-disabled, delete-vs-archive.
+  - **Build 3d** — stack/band ENTRY in the logger, closing a reachable DATA-LOSS path from 3c (a stack/band exercise fell into the bodyweight control and its input was discarded on save). Entry style keys off `loadKind`; stack stepper + band free-text with quick-pick chips; notation for all six modes; the excluded-volume note surfaces at every session-total site.
+  - **Build 3e** — loadType/loadKind audit sweep: enumerated every `loadType` read, re-keyed the load-semantics ones onto `loadKind` (incl. two in the METRICS layer), added the loadType-vs-loadKind STANDING RULE + `LoadKindAuditTests`.
+  - **Final baselines: 374 unit tests, 28 UI smoke, 0 build warnings, gate green** (verify-fitlog HEALTHY + ui-reviewer CONSISTENT). Schema at **v10**. The **v8→v10 device migration is operator-confirmed on a physical iPhone** (`docs/device-signoff.md` → Phase 4). LOCKED decisions in `docs/features/load-model.md` + `docs/features/exercise-catalog.md`; full per-build detail in `docs/decisions.md`.
+  - **CARRIED FORWARD to Phase 5+ (NOT blockers — kept visible in "Known bugs / to investigate"):** (a) History overscroll flicker (OPEN — three theories disproven; next attempt must start from an empirical repro); (b) Release-entitlement reconcile (Release config lacks the iCloud keys Debug has — release-prep, operator Xcode-GUI task); (c) transcription streaming fix (`SFSpeechAudioBufferRecognitionRequest` during recording; on-device-only #8 stays LOCKED); (d) analytics-07/08 shared-frame; (e) minor untested [T1]/edge device-signoff items.
+  - **NEW carried items (Phase 4):** (f) **exercise-library expansion** — growing the bundled catalog past six is now a **DATA task** (edit `Resources/exercise-catalog.json`, bump `catalogVersion`); NO code change and NO migration. Needed before public release. (g) **store-v8/v9 fixture re-decision** — the committed `store-v8.sqlite`/`store-v9.sqlite` fixtures contain the operator's REAL personal training data; if the repo is ever made public this is a deliberate re-decision point (scrub / synthesize / exclude).
+- "FitLog v2 — Phase 5 (Agent layer)": **← CURRENT PHASE (opened 2026-08-10).** tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
 
 ## Phase 2b carried-forward / deferred
@@ -273,14 +286,33 @@ Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
 
 Investigate after Phase 2. Do NOT bundle into Phase 2 cleanup or notifications.
 
-- **OPEN (deferred to Phase 4) — History-tab overscroll flicker (calendar shown).** Scrolling into the
+- **OPEN (carried past Phase 4, still unresolved) — History-tab overscroll flicker (calendar shown).** Scrolling into the
   rubber-band overscroll zone on History flickers instead of bouncing smoothly (cosmetic; pre-existing since
   `64b2327`, Phase 2). THREE code-inferred root causes were DISPROVEN (`.scrollPosition`+pinned-headers —
   don't exist; `LazyVStack`→`VStack` — wrong location + perf risk; ragged day-cell heights — cells already
   34pt fixed). Next attempt MUST start from an EMPIRICAL repro (instrumented sim / operator device), NOT
   another inferred fix; remaining UNCONFIRMED hypothesis = large-title-collapse × calendar interaction. Full
-  detail + disproven theories in `docs/decisions.md` 2026-08-08. Does NOT block the Phase 3 close (not
-  Security/Backup scope).
+  detail + disproven theories in `docs/decisions.md` 2026-08-08. Not in Phase 4 scope; carried to Phase 5+.
+
+### Carried past Phase 4 (indexed here for visibility — homes are authoritative)
+
+- **OPEN — Release-entitlement reconcile.** The Release config lacks the iCloud entitlement keys the Debug
+  config has; a Release/TestFlight build must be confirmed to back up to iCloud. Phase-5 release-prep,
+  operator Xcode-GUI task. See `docs/decisions.md` 2026-08-07 + `docs/device-signoff.md` iCloud Build A.
+- **PARKED — streaming voice-note transcription.** Replace after-the-fact file recognition with LIVE
+  `SFSpeechAudioBufferRecognitionRequest` during recording (fixes long/paused-note truncation). Its own
+  focused effort; stays ON-DEVICE (LOCKED decision #8). See `docs/features/voice-notes.md` + `docs/decisions.md` 2026-08-05.
+- **OPEN (low-stakes) — analytics-07/08 shared-frame.** The distinct committed `analytics-08` re-converges
+  on a full regen without an app-layout/seed change — optional. See Phase 3 close summary above.
+- **OPEN (non-blocking) — minor untested [T1]/edge device-signoff items** in `docs/device-signoff.md`
+  (audio-off restore, storage-full, single-latest iCloud overwrite, download-gate, etc.).
+- **NEW (Phase 4) — exercise-library expansion is now a DATA task.** Growing the bundled catalog past the
+  six is done by editing `Resources/exercise-catalog.json` and bumping `catalogVersion` — NO code change and
+  NO schema migration (Build 2 made the catalog a versioned asset; Build 3a/3b made stack/band reachable).
+  Needed before public release. See `docs/features/exercise-catalog.md`.
+- **NEW (Phase 4) — store-v8/v9 fixtures contain REAL personal data.** The committed `store-v8.sqlite` /
+  `store-v9.sqlite` migration fixtures are the operator's actual training history. If this repo is ever made
+  public, this is a deliberate re-decision point (scrub / synthesize / exclude), not an automatic keep.
 - **OPEN DECISION (not a bug) — session-title source on the History DETAIL header.**
   `SessionDetailView.header` (`FitLog/FitLog/Views/HistoryView.swift:353`) builds its
   exercise-name line as the FULL uncapped `exerciseNames.joined(separator: ", ")`, rather
