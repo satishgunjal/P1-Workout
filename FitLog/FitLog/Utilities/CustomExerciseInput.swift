@@ -98,8 +98,8 @@ enum LoadKindOption: String, CaseIterable, Identifiable {
         switch self {
         case .external:      return "You log the total weight lifted."
         case .externalAdded: return "Bodyweight base; log added or assisting weight."
-        case .stack:         return "A pin-selected weight stack (logging comes later)."
-        case .band:          return "A resistance band, identified by colour (logging comes later)."
+        case .stack:         return "A pin-selected weight stack — you log the pin position."
+        case .band:          return "A resistance band, identified by its colour or label."
         }
     }
 

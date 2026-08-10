@@ -52,47 +52,60 @@ struct WorkoutRepository {
     /// Returns (externalLoadKg, reps) for the last working set matching `variationKey`.
     /// Prefers current session; falls back to the most recent finished session.
     /// "Last performed" = highest orderIndex. Returns nil if no history.
-    func smartDefault(variationKey: String, currentSessionID: UUID) throws -> (externalLoadKg: Double, reps: Int)? {
+    /// The last working set for a variation used for carry-forward (Priority 1: latest in the current
+    /// session; Priority 2: latest in the most-recent finished session). Load-mode-AGNOSTIC — the
+    /// caller reads whichever of externalLoadKg / stackPosition / bandLabel applies (Build 3d, so
+    /// stack/band carry forward too, not just kg). Returns nil when there is no history.
+    func lastWorkingSet(variationKey: String, currentSessionID: UUID) throws -> WorkoutSet? {
         let vk = variationKey
         let csid = currentSessionID
 
-        // Priority 1: last working set in the current session
-        let currentDescriptor = FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == csid && $0.variationKey == vk && $0.setKind == "working" }
-        )
-        let currentSets = try context.fetch(currentDescriptor)
-        if let lastSet = currentSets.max(by: { $0.orderIndex < $1.orderIndex }),
-           let load = lastSet.externalLoadKg {
-            return (load, lastSet.reps)
-        }
+        // Priority 1: last working set in the current session.
+        let currentSets = try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == csid && $0.variationKey == vk && $0.setKind == "working" }))
+        if let lastSet = currentSets.max(by: { $0.orderIndex < $1.orderIndex }) { return lastSet }
 
-        // Priority 2: last working set across finished sessions
-        let allWorkingDescriptor = FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.variationKey == vk && $0.setKind == "working" }
-        )
-        let allWorkingSets = try context.fetch(allWorkingDescriptor)
-
-        let finishedDescriptor = FetchDescriptor<WorkoutSession>(
-            predicate: #Predicate { $0.status == "finished" }
-        )
-        let finishedSessions = try context.fetch(finishedDescriptor)
+        // Priority 2: last working set in the most-recent finished session.
+        let allWorking = try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.variationKey == vk && $0.setKind == "working" }))
+        let finishedSessions = try context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.status == "finished" }))
         let finishedSessionIDs = Set(finishedSessions.map { $0.id })
-
-        let historySets = allWorkingSets.filter { finishedSessionIDs.contains($0.sessionID) }
+        let historySets = allWorking.filter { finishedSessionIDs.contains($0.sessionID) }
         guard !historySets.isEmpty else { return nil }
-
         let sessionIDsWithHistory = Set(historySets.map { $0.sessionID })
         guard let bestSession = finishedSessions
             .filter({ sessionIDsWithHistory.contains($0.id) })
-            .max(by: { $0.dayKey < $1.dayKey }),
-              let lastSet = historySets
-            .filter({ $0.sessionID == bestSession.id })
-            .max(by: { $0.orderIndex < $1.orderIndex }),
-              let load = lastSet.externalLoadKg else {
-            return nil
-        }
+            .max(by: { $0.dayKey < $1.dayKey }) else { return nil }
+        return historySets
+            .filter { $0.sessionID == bestSession.id }
+            .max(by: { $0.orderIndex < $1.orderIndex })
+    }
 
-        return (load, lastSet.reps)
+    /// kg-only smart default (unchanged API) — delegates to `lastWorkingSet` and returns its kg load.
+    /// nil when there is no history OR the last set carries no kg (stack/band): kg callers use this;
+    /// stack/band carry-forward reads `lastWorkingSet` directly.
+    func smartDefault(variationKey: String, currentSessionID: UUID) throws -> (externalLoadKg: Double, reps: Int)? {
+        guard let last = try lastWorkingSet(variationKey: variationKey, currentSessionID: currentSessionID),
+              let load = last.externalLoadKg else { return nil }
+        return (load, last.reps)
+    }
+
+    /// Distinct band labels previously used FOR AN EXERCISE (quick-pick chips, Build 3d) — most-recent
+    /// first, de-duplicated CASE-INSENSITIVELY (so "Green"/"green" surface once, keeping the most
+    /// recent spelling) but NOT case-normalized on save. Queried from existing sets; no new storage.
+    func distinctBandLabels(exerciseID: String) throws -> [String] {
+        let eid = exerciseID
+        let sets = try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.exerciseID == eid }))
+            .sorted { $0.loggedAt > $1.loggedAt }   // most-recent first
+        var seen = Set<String>()
+        var labels: [String] = []
+        for s in sets {
+            guard let raw = s.bandLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { continue }
+            if seen.insert(raw.lowercased()).inserted { labels.append(raw) }
+        }
+        return labels
     }
 
     // MARK: - Query 3: Filtered Logged Sets
@@ -656,7 +669,8 @@ struct WorkoutRepository {
             let vol = try sessionVolume(sessionID: session.id)
             out.append(NotedSession(
                 id: session.id, date: session.startedAt, note: note,
-                volumeKg: vol.volumeKg, usedRepsOnlyFallback: vol.usedRepsOnlyFallback
+                volumeKg: vol.volumeKg, usedRepsOnlyFallback: vol.usedRepsOnlyFallback,
+                excludedNonKgSetCount: vol.excludedNonKgSetCount
             ))
         }
         return out.sorted { $0.date > $1.date }   // most recent first
@@ -1123,6 +1137,7 @@ struct NotedSession: Identifiable {
     let note: String
     let volumeKg: Double
     let usedRepsOnlyFallback: Bool
+    let excludedNonKgSetCount: Int   // Build 3d: stack/band sets omitted from volumeKg (for the note)
 }
 
 struct ExerciseRestAverage: Identifiable {

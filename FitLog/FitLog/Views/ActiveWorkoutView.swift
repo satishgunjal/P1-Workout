@@ -20,6 +20,8 @@ struct ActiveWorkoutView: View {
     @State private var selectedAttributes: [String: String] = [:]
     @State private var inputWeightDisplay: Double = 0.0
     @State private var weightText: String = "0"
+    @State private var inputStackPosition: Int = 1     // v10/Build 3d: .stack entry (ordinal, min 1)
+    @State private var inputBandLabel: String = ""     // v10/Build 3d: .band entry (free text)
     @State private var inputReps: Int = 5
     @State private var inputSetKind: String = "working"
     @State private var inputRIR: Int? = nil           // edit-only; nil = "not recorded" (≠ 0)
@@ -501,6 +503,24 @@ struct ActiveWorkoutView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
+            // Band quick-pick chips (full width) — reuse a prior label so casing doesn't fragment.
+            if loadEntryStyle == .band && !bandQuickPicks.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(bandQuickPicks, id: \.self) { label in
+                            Button { inputBandLabel = label } label: {
+                                Text(label)
+                                    .font(.caption)
+                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .background(Color(.tertiarySystemBackground))
+                                    .cornerRadius(14)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
             // RIR + action buttons wrapped in a card — shown in BOTH modes.
             VStack(spacing: 12) {
                 rirRow
@@ -529,12 +549,14 @@ struct ActiveWorkoutView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                         .tint(.blue)
+                        .disabled(!canLog)
                     }
                 } else {
                     Button(action: logSet) {
                         Text("Log Set")
                             .frame(maxWidth: .infinity)
                     }
+                    .disabled(!canLog)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                 }
@@ -577,6 +599,27 @@ struct ActiveWorkoutView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            if loadEntryStyle == .stack {
+                // Machine-stack position: ordinal Int stepper, min 1, NO upper cap (machines vary).
+                HStack(spacing: 4) {
+                    Button { adjustStack(by: -1) }
+                        label: { Image(systemName: "minus.circle.fill").font(.title2) }
+                        .buttonStyle(.plain).foregroundStyle(.blue)
+                    Text("\(inputStackPosition)")
+                        .font(.title3).fontWeight(.semibold).frame(maxWidth: .infinity)
+                        .accessibilityLabel("Stack position \(inputStackPosition)")
+                    Button { adjustStack(by: 1) }
+                        label: { Image(systemName: "plus.circle.fill").font(.title2) }
+                        .buttonStyle(.plain).foregroundStyle(.blue)
+                }
+            } else if loadEntryStyle == .band {
+                // Band label: free text (quick-pick chips render in a separate full-width row below).
+                TextField("e.g. Green", text: $inputBandLabel)
+                    .font(.title3).fontWeight(.semibold)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Band label")
+            } else {
             HStack(spacing: 4) {
                 Button { adjustWeight(by: -weightStep) }
                     label: { Image(systemName: "minus.circle.fill").font(.title2) }
@@ -611,6 +654,7 @@ struct ActiveWorkoutView: View {
                     label: { Image(systemName: "plus.circle.fill").font(.title2) }
                     .buttonStyle(.plain).foregroundStyle(.blue)
             }
+            }   // end else (kg-entry styles)
 
             if let caption = loadCaption {
                 Text(caption)
@@ -665,6 +709,8 @@ struct ActiveWorkoutView: View {
         case .bodyweight: return "Load"
         case .dumbbell:   return "Per hand (\(displayUnit))"
         case .barbell:    return "Weight (\(displayUnit))"
+        case .stack:      return "Stack position"
+        case .band:       return "Band"
         }
     }
 
@@ -673,7 +719,31 @@ struct ActiveWorkoutView: View {
         case .bodyweight: return "BW = bodyweight · + added · − assisted"
         case .dumbbell:   return "Per hand · both arms count toward volume"
         case .barbell:    return plateHintText
+        case .stack:      return "Machine pin/plate position (not counted in volume)"
+        case .band:       return "Name or colour (not counted in volume)"
         }
+    }
+
+    private func adjustStack(by delta: Int) {
+        inputStackPosition = max(1, inputStackPosition + delta)
+    }
+
+    /// Log/Update is blocked only when band mode has no label (empty/whitespace). kg + stack always OK.
+    private var canLog: Bool {
+        loadEntryStyle != .band || trimmedBandLabel != nil
+    }
+
+    /// Band label trimmed; nil/empty means "not ready to log".
+    private var trimmedBandLabel: String? {
+        let t = inputBandLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    /// Quick-pick chips: distinct band labels previously used for THIS exercise (case-insensitive
+    /// dedup, most-recent first). Empty for non-band or first-time.
+    private var bandQuickPicks: [String] {
+        guard loadEntryStyle == .band else { return [] }
+        return (try? repo.distinctBandLabels(exerciseID: selectedExerciseID)) ?? []
     }
 
     // MARK: - Computed: catalog / variation
@@ -702,17 +772,14 @@ struct ActiveWorkoutView: View {
         currentExercise?.loadType == "bodyweight"
     }
 
-    /// How the weight is ENTERED for the current exercise (input/entry style — per-hand vs total vs
-    /// bodyweight±). Distinct from the global `LoadMode` (the PERSISTED load mode:
-    /// external/bodyweight/added/assisted/stack/band). Renamed from `LoadMode` in Build 2 so it no
-    /// longer shadows that global type inside this view.
-    private enum LoadEntryStyle { case barbell, dumbbell, bodyweight }
-
+    /// Entry style for the current exercise — keyed off `loadKind` (Build 3d; the shared
+    /// `LoadEntryStyle` lives in LoadMode.swift). Distinct from the persisted `LoadMode`. loadType is
+    /// only consulted for the external kg → barbell/dumbbell split (equipment), never for stack/band.
     private var loadEntryStyle: LoadEntryStyle {
         guard let ex = currentExercise else { return .barbell }
-        if ex.loadType == "bodyweight" { return .bodyweight }
-        if ex.loadType == "dumbbell-capable" && selectedAttributes["equipment"] == "Dumbbell" { return .dumbbell }
-        return .barbell
+        return LoadEntryStyle.resolve(
+            loadKind: ex.loadKind, loadType: ex.loadType,
+            isDumbbellSelected: selectedAttributes["equipment"] == "Dumbbell")
     }
 
     // MARK: - Computed: sets / metrics
@@ -998,16 +1065,29 @@ struct ActiveWorkoutView: View {
 
         guard editingSet == nil else { return }
 
-        if let def = try? repo.smartDefault(variationKey: vk, currentSessionID: session.id) {
-            inputWeightDisplay = UnitConversion.toDisplay(def.externalLoadKg, unit: displayUnit)
-            inputReps = def.reps
-            weightText = UnitConversion.formatValue(inputWeightDisplay)
-            targetLoadKg = def.externalLoadKg
-            targetReps = def.reps
+        // Reset carry-forward inputs so a variation/equipment/exercise switch never bleeds the prior
+        // exercise's values into a nonsensical field (Build 3d: also the stack/band inputs).
+        inputStackPosition = 1
+        inputBandLabel = ""
+
+        if let last = try? repo.lastWorkingSet(variationKey: vk, currentSessionID: session.id) {
+            inputReps = last.reps
+            switch last.resolvedLoadMode {
+            case .stack:
+                inputStackPosition = last.stackPosition ?? 1
+                targetLoadKg = nil; targetReps = last.reps
+            case .band:
+                inputBandLabel = last.bandLabel ?? ""
+                targetLoadKg = nil; targetReps = last.reps
+            case .external, .bodyweight, .added, .assisted:
+                let load = last.externalLoadKg ?? 0
+                inputWeightDisplay = UnitConversion.toDisplay(load, unit: displayUnit)
+                weightText = UnitConversion.formatValue(inputWeightDisplay)
+                targetLoadKg = last.externalLoadKg
+                targetReps = last.reps
+            }
         } else {
-            // No history for this variation — reset to a fresh state so a variation/equipment
-            // switch never carries the prior variation's weight into a nonsensical field
-            // (e.g. 135 barbell → 135 per-hand dumbbell). Same as landing on it fresh.
+            // No history for this variation — reset to a fresh state.
             inputWeightDisplay = 0
             weightText = "0"
             inputReps = 5
@@ -1021,31 +1101,24 @@ struct ActiveWorkoutView: View {
         // The new-set working path below reschedules a fresh one via startRest.
         NotificationService.cancelRestDoneAlert()
         commitWeightText()
+        guard canLog else { return }   // band with no label
         let kg = UnitConversion.fromDisplay(inputWeightDisplay, unit: displayUnit)
 
-        // The kg logger only handles kg-bearing modes; resolve loadMode from the (new) load & the
-        // exercise's catalog loadKind. See docs/features/load-model.md (write path).
-        let loadKind = ExerciseCatalog.exercise(id: selectedExerciseID)?.loadKind ?? "external"
-
         if let existing = editingSet {
-            existing.externalLoadKg = kg
+            // Recompute the load fields from THIS exercise's loadKind + the current inputs, via the
+            // shared write-path normalizer — handles editing a kg, stack, OR band set (Build 3d).
+            let editKind = ExerciseCatalog.exercise(id: existing.exerciseID)?.loadKind ?? "external"
+            let mode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg)
+            let fields = mode.normalizedLoadFields(
+                externalLoadKg: kg, stackPosition: inputStackPosition, bandLabel: trimmedBandLabel)
+            existing.loadMode = mode.rawValue
+            existing.externalLoadKg = fields.externalLoadKg
+            existing.stackPosition = fields.stackPosition
+            existing.bandLabel = fields.bandLabel
             existing.reps = inputReps
             existing.setKind = inputSetKind
             existing.rir = inputRIR
             existing.loggedAt = Date()
-            // Recompute loadMode for kg-based sets only; never clobber a stack/band set (which the
-            // kg logger cannot create/edit today — future stack/band editing is out of scope here).
-            // Route through the write-path normalizer so the per-mode load-field invariant holds.
-            if existing.stackPosition == nil && existing.bandLabel == nil {
-                let editKind = ExerciseCatalog.exercise(id: existing.exerciseID)?.loadKind ?? "external"
-                let mode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg)
-                let fields = mode.normalizedLoadFields(externalLoadKg: kg,
-                                                       stackPosition: nil, bandLabel: nil)
-                existing.loadMode = mode.rawValue
-                existing.externalLoadKg = fields.externalLoadKg
-                existing.stackPosition = fields.stackPosition
-                existing.bandLabel = fields.bandLabel
-            }
             session.lastInteractionAt = Date()
             do {
                 try modelContext.save()
@@ -1056,9 +1129,12 @@ struct ActiveWorkoutView: View {
             NotificationService.scheduleStaleWorkoutAlert()
             cancelEditing()
         } else {
-            // Write-path normalizer enforces the per-mode load-field invariant (kg here → position/label nil).
+            // Write-path normalizer keeps only the field for this mode (kg → position/label nil;
+            // stack → stackPosition; band → bandLabel). See docs/features/load-model.md.
+            let loadKind = ExerciseCatalog.exercise(id: selectedExerciseID)?.loadKind ?? "external"
             let mode = resolveLoadMode(loadKind: loadKind, externalLoadKg: kg)
-            let fields = mode.normalizedLoadFields(externalLoadKg: kg, stackPosition: nil, bandLabel: nil)
+            let fields = mode.normalizedLoadFields(
+                externalLoadKg: kg, stackPosition: inputStackPosition, bandLabel: trimmedBandLabel)
             let set = WorkoutSet(
                 sessionID: session.id,
                 exerciseID: selectedExerciseID,
@@ -1091,6 +1167,8 @@ struct ActiveWorkoutView: View {
         editingSet = set
         inputWeightDisplay = UnitConversion.toDisplay(set.externalLoadKg ?? 0, unit: displayUnit)
         weightText = UnitConversion.formatValue(inputWeightDisplay)
+        inputStackPosition = set.stackPosition ?? 1     // Build 3d: seed stack/band when editing one
+        inputBandLabel = set.bandLabel ?? ""
         inputReps = set.reps
         inputSetKind = set.setKind
         inputRIR = set.rir

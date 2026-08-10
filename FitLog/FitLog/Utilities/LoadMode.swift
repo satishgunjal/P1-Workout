@@ -76,6 +76,31 @@ enum LoadKind: String, CaseIterable {
     static func isValid(_ raw: String) -> Bool { LoadKind(rawValue: raw) != nil }
 }
 
+/// How the LOGGER presents load ENTRY for an exercise (Build 3d) — keyed off `loadKind` (how load is
+/// EXPRESSED), NOT `loadType` (which is EQUIPMENT and only splits an external kg lift into total vs
+/// per-hand). Fixes the 3c data-loss path where a stack/band exercise fell into the bodyweight entry
+/// control and its input was discarded. See docs/decisions.md.
+enum LoadEntryStyle: Equatable {
+    case barbell       // total kg (single implement / barbell)
+    case dumbbell      // per-hand kg (×2 to volume)
+    case bodyweight    // BW / +added / −assisted (signed kg)
+    case stack         // machine-stack position (ordinal Int, NOT kg)
+    case band          // band label (free text, NOT kg)
+
+    /// Resolve from the catalog `loadKind` (+ `loadType`/equipment for the external split). The four
+    /// pre-3d cases are UNCHANGED: externalAdded→.bodyweight; external→.dumbbell iff a dumbbell-capable
+    /// exercise has "Dumbbell" selected, else .barbell.
+    static func resolve(loadKind: String, loadType: String, isDumbbellSelected: Bool) -> LoadEntryStyle {
+        switch LoadKind(rawValue: loadKind) {
+        case .stack: return .stack
+        case .band:  return .band
+        case .externalAdded: return .bodyweight
+        case .external, .none:
+            return (loadType == "dumbbell-capable" && isDumbbellSelected) ? .dumbbell : .barbell
+        }
+    }
+}
+
 /// Resolve the load mode for a KG-based set from its catalog `loadKind` and the sign of its
 /// `externalLoadKg`. This is the SINGLE source of truth for the pre-v9 → mode mapping, called from
 /// THREE places (never duplicated): the migration backfill (`LoadModeBackfill`), the backup restore

@@ -91,6 +91,44 @@ user-facing failure; rejecting would need a throwing write path + error UI for a
 cause. `ActiveWorkoutView.logSet()` routes both branches through it (a no-op for today's kg sets — the
 kg logger produces no stack/band; Build 3c's stack/band input will route through the same normalizer).
 
+### Logger entry (Build 3d) — entry style keys off loadKind
+
+How the logger presents load ENTRY is decided by `LoadEntryStyle.resolve(loadKind:loadType:isDumbbellSelected:)`
+(`Utilities/LoadMode.swift`), keyed off **loadKind** (how load is EXPRESSED), NOT loadType (equipment).
+This FIXES the 3c data-loss path where a stack/band exercise fell into the bodyweight control and its
+input was discarded on save. Mapping: `external` → total-weight field (or per-hand when a
+dumbbell-capable exercise has Dumbbell selected — loadType's ONLY entry role); `externalAdded` → the
+BW±  control; `stack` → an ordinal stepper; `band` → a free-text field.
+- **Stack input:** an Int stepper, **minimum 1, NO upper cap** (machines vary; a per-exercise max would
+  need schema). `externalLoadKg` stays nil — a position is an ORDINAL, never run through `UnitConversion`.
+- **Band input:** a free-text field + quick-pick chips of labels previously used FOR THAT EXERCISE
+  (`WorkoutRepository.distinctBandLabels(exerciseID:)`, most-recent-first, case-insensitive dedup). Case
+  is NOT normalized on save (the user's exact spelling is kept); the chips make reuse the easy path so
+  "Green"/"green" don't fragment. Label trimmed; empty/whitespace rejected (Log Set disabled).
+- Both save through the EXISTING Build-3b normalizer (`LoadMode.normalizedLoadFields`): stack → only
+  `stackPosition`; band → only `bandLabel`; kg → only `externalLoadKg`. No parallel write path.
+- Carry-forward: the last `stackPosition`/`bandLabel` for the exercise+variation is seeded via
+  `WorkoutRepository.lastWorkingSet` (the load-mode-agnostic sibling of `smartDefault`), exactly as kg
+  sets carry weight.
+- Custom-exercise load-type CAPTIONS (`Utilities/CustomExerciseInput.swift`) were reworded here — the 3c
+  "(logging comes later)" placeholders for Machine stack / Band are stale now that entry exists; they read
+  "A pin-selected weight stack — you log the pin position." and "A resistance band, identified by its
+  colour or label."
+
+### Set notation — all six modes (Build 3d)
+
+`SetFormatting.notation` renders every mode (route ALL render sites through it — logger, Today, recap,
+History, Progress): `70 × 5` (external) · `BW × 8` / `+25 × 5` / `−20 × 6` (bodyweight/added/assisted) ·
+**`Stack 7 × 10`** (stack) · **`Green × 12`** (band — label verbatim).
+
+### Excluded-volume note (Build 3d)
+
+`sessionVolume.excludedNonKgSetCount` (added Build 1) now SURFACES: wherever a session volume total is
+shown, when the count is > 0 a plain-language note appears — `SetFormatting.excludedVolumeNote(_:)` →
+"N sets not counted (stack/band)". Sites: `SessionRow` (Today "Earlier" + History list), History
+session-detail totals strip, and the Analytics noted-sessions list. So a mixed kg+stack/band session
+never reports a silently-incomplete total.
+
 ### Write path
 
 Every production `WorkoutSet` creation sets `loadMode` via `resolveLoadMode` (then normalizes fields):
@@ -121,8 +159,9 @@ a restored assisted set comes back as `.assisted`, never as external+negative-kg
   neutral choice — does not fabricate a bodyweight/added/assisted meaning; falls out of kg math as nil).
 - **Metrics per mode:**
   - **Volume** = kg-bearing sets only (`Σ movedLoad × reps`). `stack`/`band` contribute NOTHING.
-    `sessionVolume` returns `excludedNonKgSetCount` so a mixed session never reports a silently
-    incomplete total (UI wording is a later build).
+    `sessionVolume` returns `excludedNonKgSetCount`, and (Build 3d) a plain-language note
+    ("N sets not counted (stack/band)", `SetFormatting.excludedVolumeNote`) is shown wherever a
+    session volume total appears, so a mixed session never reports a silently incomplete total.
   - **e1RM** — unchanged; kg-bearing loaded lifts only; NEVER for `stack`/`band`.
   - **PRs** — `stack` gets **heaviest** (ordered by `stackPosition`, WITHIN its own variation/exercise
     only, never across exercises) and **most reps**. `band` gets **most reps ONLY** — band labels have
@@ -134,20 +173,30 @@ a restored assisted set comes back as `.assisted`, never as external+negative-kg
   for `.band`, `externalLoadKg` for kg modes. Never mix units — the per-`variationKey` scoping of every
   PR query guarantees one exercise, so a stackPosition is never compared to a kg.
 - The read accessor's catalog fallback: an unknown `exerciseID` → `loadKind "external"` → `.external`.
-- Editing a kg set's load recomputes its `loadMode` (e.g. a pull-up edited +25 → 0 becomes
-  `added` → `bodyweight`); stack/band sets are left untouched by the kg logger.
+- Editing a set recomputes its `loadMode` + fields from the exercise's loadKind via the normalizer
+  (Build 3d) — a stack set stays stack (position kept), a band set stays band, a kg set stays kg.
+- Progress/Analytics for a stack/band exercise: e1RM / added-load / volume series are EMPTY (these
+  carry no kg — `e1RM`/`movedLoadKg` return nil), so the chart renders its empty-state rather than
+  corrupt data; PRs still show heaviest-by-`stackPosition` (stack) / most-reps (both).
 
 ## Open items
 
-- **UI** for creating/editing `stack`/`band` sets (mode picker, stackPosition stepper, band-label
-  field) — a later build. Today no production path creates stack/band; they exist in the model + backup
-  + metrics only.
-- **Catalog** entries with `loadKind` "stack"/"band" (the public library) — later builds.
-- **Mixed-session volume WORDING** — the `excludedNonKgSetCount` signal exists; surfacing it in the UI
-  ("+N machine/band sets not in total") is a later build.
+- **Catalog** entries with `loadKind` "stack"/"band" (the public library) — later builds. No BUNDLED
+  exercise declares stack/band yet (`catalogVersion` 1); the paths are proven by tests + custom exercises.
+- A dedicated stack/band Progress/Analytics view (e.g. position-over-time) — a future analytics build.
 
 ## Changelog
 
+- 2026-08-09 — Build 3d: stack/band ENTRY in the logger (closes the 3c data-loss path). `LoadEntryStyle`
+  keys off loadKind; stack stepper (min 1, no cap) + band free-text with quick-pick chips; notation
+  extended (`Stack N × R` / `Label × R`); carry-forward via `lastWorkingSet`; the excluded-volume note
+  surfaces at every session-total site. Also reworded the now-stale custom-exercise load-type captions.
+  Tier-1 runtime e2e verified on-device-class simulator (dark): created a Machine-stack and a Band custom
+  exercise, logged both alongside a barbell set, confirmed `Stack 5 × 5` / `Green × 5` persisted and the
+  "2 sets not counted (stack/band)" note on the session total; stack/band cards show NO kg metrics row;
+  barbell/bodyweight controls unchanged. Screenshots in `screenshots/load-model/`. No schema change.
+- 2026-08-09 — Build 3b: stack/band load kinds reachable (loadKind vocabulary + resolveLoadMode branches
+  + write-path normalizer). No schema change.
 - 2026-08-09 — Created (Phase 4 Build 1). Schema v9: `WorkoutSet.loadMode`/`stackPosition`/`bandLabel`;
   `LoadMode` + `resolveLoadMode` + read accessor; guarded v8→v9 backfill; `SetBackup` extended
   (restore-resolves); metrics per mode. Model-only (no UI/catalog). Proven against the real-device

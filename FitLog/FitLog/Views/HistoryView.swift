@@ -414,9 +414,17 @@ struct SessionDetailView: View {
         let lifts = Set(sets.map { $0.exerciseID }).count
         var parts = [volText, "\(workingCount) sets", "\(lifts) \(lifts == 1 ? "exercise" : "exercises")"]
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
-        return Text(parts.joined(separator: " · "))
-            .font(.subheadline)
-            .foregroundStyle(.primary)
+        let note = SetFormatting.excludedVolumeNote(vol?.excludedNonKgSetCount ?? 0)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(parts.joined(separator: " · "))
+                .font(.subheadline)
+                .foregroundStyle(.primary)
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     // MARK: Grouping (per variation, first-appearance order)
@@ -479,9 +487,14 @@ private struct VariationCard: View {
         return t
     }
 
-    private var isBodyweight: Bool {
-        ExerciseCatalog.exercise(id: group.exerciseID)?.loadType == "bodyweight"
+    private var loadKind: String {
+        ExerciseCatalog.exercise(id: group.exerciseID)?.loadKind ?? "external"
     }
+    /// BW± display applies ONLY to bodyweight-plus (externalAdded) — NOT stack/band, which also have a
+    /// derived loadType of "bodyweight" but carry no kg (Build 3d fix — was keyed off loadType).
+    private var isBodyweight: Bool { loadKind == "externalAdded" }
+    /// Stack/band exercises carry no kg → no volume / e1RM / BW metric applies.
+    private var isNonKg: Bool { loadKind == "stack" || loadKind == "band" }
 
     private var exerciseName: String {
         ExerciseCatalog.exercise(id: group.exerciseID)?.name ?? group.exerciseID
@@ -560,9 +573,14 @@ private struct VariationCard: View {
 
     // MARK: metrics
 
+    @ViewBuilder
     private var metricsRow: some View {
         HStack(spacing: 20) {
-            if isBodyweight {
+            if isNonKg {
+                // stack/band: no kg metric (volume excluded, no e1RM). The set list shows the
+                // position/label via SetFormatting; nothing kg-based to show here.
+                EmptyView()
+            } else if isBodyweight {
                 metric(label: "BW", value: bodyweightKg.map { UnitConversion.formatWeight($0, unit: displayUnit) } ?? "—")
                 if bodyweightKg != nil, let volume, !(volume.usedRepsOnlyFallback && volume.volumeKg == 0) {
                     metric(label: "Volume", value: UnitConversion.formatWeight(volume.volumeKg, unit: displayUnit))

@@ -5,9 +5,20 @@ import Foundation
 /// `0` = "BW", `> 0` = "+N", `< 0` = "−N"; loaded lifts show the converted weight.
 enum SetFormatting {
 
-    /// Full notation for one set, e.g. "70 × 5", "BW × 8", "+25 × 5", "−20 × 6".
+    /// Full notation for one set, e.g. "70 × 5", "BW × 8", "+25 × 5", "−20 × 6", and (Build 3d)
+    /// "Stack 7 × 10" (stack) / "Green × 12" (band, label verbatim). Routes ALL six load modes so
+    /// every render site (logger, Today, recap, History, Progress) reads the same.
     static func notation(for set: WorkoutSet, displayUnit: String) -> String {
-        "\(loadLabel(for: set, displayUnit: displayUnit)) × \(set.reps)"
+        switch set.resolvedLoadMode {
+        case .stack:
+            let pos = set.stackPosition.map(String.init) ?? "—"
+            return "Stack \(pos) × \(set.reps)"
+        case .band:
+            let label = (set.bandLabel?.isEmpty == false) ? set.bandLabel! : "Band"
+            return "\(label) × \(set.reps)"
+        case .external, .bodyweight, .added, .assisted:
+            return "\(loadLabel(for: set, displayUnit: displayUnit)) × \(set.reps)"
+        }
     }
 
     /// The load portion only: "70", "BW", "+25", "−20", or "—" when no load.
@@ -26,6 +37,14 @@ enum SetFormatting {
             return kg > 0 ? "+\(magnitude)" : "−\(magnitude)"
         }
         return UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit: displayUnit))
+    }
+
+    /// Plain-language note for a session whose volume total OMITS stack/band sets (Build 3d — the
+    /// `sessionVolume.excludedNonKgSetCount` finally surfaces so a mixed total is never silently
+    /// incomplete). nil when nothing was excluded. Shown wherever a session volume total appears.
+    static func excludedVolumeNote(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return "\(count) \(count == 1 ? "set" : "sets") not counted (stack/band)"
     }
 
     /// A joined recap line: "BW × 8 · +25 × 5 · −20 × 6".

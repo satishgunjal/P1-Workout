@@ -26,6 +26,11 @@ struct SessionRow: View {
             Text(statLine)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let note = excludedNote {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
@@ -53,5 +58,11 @@ struct SessionRow: View {
         var parts = ["\(count) \(count == 1 ? "set" : "sets")", volText]
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
         return parts.joined(separator: " · ")
+    }
+
+    /// Build 3d: note that the volume total omits stack/band sets (nil when none excluded).
+    private var excludedNote: String? {
+        let vol = try? repo.sessionVolume(sessionID: session.id)
+        return SetFormatting.excludedVolumeNote(vol?.excludedNonKgSetCount ?? 0)
     }
 }

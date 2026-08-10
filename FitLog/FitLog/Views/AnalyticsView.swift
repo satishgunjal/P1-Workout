@@ -307,6 +307,11 @@ struct AnalyticsView: View {
                         Text(s.note)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                        if let note = SetFormatting.excludedVolumeNote(s.excludedNonKgSetCount) {
+                            Text(note)
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                     .padding(.vertical, 2)
                 }

@@ -98,7 +98,12 @@ struct ProgressChartView: View {
     private var interval: DateInterval? { range.interval() }
 
     private var lifts: [ExerciseDefinition] {
-        ExerciseCatalog.all.sorted { $0.sortOrder < $1.sortOrder }
+        // Progress charts kg/reps progression; stack/band carry no kg and have no chartable series
+        // (their PRs are position/reps only), so they are EXCLUDED here — a dedicated stack/band
+        // progress view is future work. They remain fully visible in History (Build 3d).
+        ExerciseCatalog.all
+            .filter { $0.loadKind == "external" || $0.loadKind == "externalAdded" }
+            .sorted { $0.sortOrder < $1.sortOrder }
     }
 
     var body: some View {

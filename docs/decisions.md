@@ -6,6 +6,88 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-09 — Phase 4 Build 3d: stack & band entry in the logger (no schema change)
+**Status:** Adopted
+
+**Decision:** Made the logger express `.stack` and `.band` sets — closing a REACHABLE data-loss path.
+No schema change (fields + modes exist from Build 1; vocabulary from 3b). Owner doc:
+docs/features/load-model.md.
+
+**Entry style keyed off loadKind, NOT loadType — the fix for a logged data-loss path.** `LoadEntryStyle`
+now resolves from `loadKind` (how load is EXPRESSED), not `loadType` (equipment). WHY (the 3c-observed
+defect): a custom "Machine stack" / "Band" exercise has a derived `loadType` of "bodyweight", so the
+logger showed the bodyweight BW± control, offered no stackPosition/bandLabel input, and the write-path
+normalizer DISCARDED the entered load on save — the set persisted with stackPosition nil, no kg, no
+error. This is silent data loss reachable from the 3c-shipped UI. Keying entry style off loadKind
+(external → total/per-hand; externalAdded → BW±; stack → position; band → label) makes each mode
+present its own control. loadType keeps its ONE legitimate entry role: splitting an external kg lift
+into total vs per-hand (dumbbell). The four bundled cases are behaviorally UNCHANGED — proven by
+`StackBandEntryTests.testEntryStyle_bundledSixUnchanged` (derives each bundled exercise's style and
+asserts it matches pre-3d).
+
+**Stack stepper — min 1, NO upper cap (REJECTED: per-exercise max).** A stack position is an ordinal
+Int ≥ 1; machines vary and a per-exercise maximum would require a schema field. No `UnitConversion` — a
+position is not a weight. Rejected a per-exercise max (schema cost for little value).
+
+**Band = free text + quick-pick chips; case NOT normalized on save (REJECTED: fixed colour enum).**
+Band labels are free text (trimmed, empty rejected). Quick-pick chips surface the exercise's prior
+labels (`distinctBandLabels`, most-recent-first, **case-insensitive dedup** so "Green"/"green" show
+once). **Case is NOT force-normalized on save** — the user's exact spelling is preserved (labels can be
+intentional, e.g. "Heavy Red"); the chips solve fragmentation by making REUSE the easy path rather than
+mangling input. Rejected a fixed band-colour enum — band systems aren't standardized across brands.
+
+**Notation `Stack 7 × 10` / `Green × 12` (REJECTED: terser `P7`).** Extended `SetFormatting.notation`
+(the single shared path all render sites use) for the two new modes. Rejected terser forms like `P7`
+which read as typos/errors; the spelled forms are unambiguous.
+
+**Excluded-volume note finally lands.** Build 1's `sessionVolume.excludedNonKgSetCount` now SURFACES:
+`SetFormatting.excludedVolumeNote(_:)` → "N sets not counted (stack/band)", shown at every session-total
+site — SessionRow (Today "Earlier" + History list), History session-detail totals strip, and the
+Analytics noted-sessions list (its `NotedSession` gained `excludedNonKgSetCount`). So a mixed session
+never reports a silently-incomplete total. Wording chosen: plain, no jargon, no asterisk-only hint.
+
+**Carry-forward + editing.** `WorkoutRepository.lastWorkingSet` (load-mode-agnostic sibling of
+`smartDefault`, which now delegates to it) carries the last stackPosition/bandLabel; `logSet` (create +
+edit) recomputes fields from the exercise's loadKind through the existing normalizer, so editing a
+stack/band set works too (no parallel write path).
+
+**Metrics rules — VERIFIED, not changed; two DISPLAY sites fixed (ui-reviewer catch).** Volume excludes
+stack/band (+ the note); e1RM never for them (nil kg → nil, plus the isKgBearing guard); PRs — stack
+heaviest-by-`stackPosition` (within-variation) + most reps, band most-reps-only. The ui-reviewer caught
+that two DISPLAY branches keyed off `loadType == "bodyweight"` (true for a custom stack/band exercise,
+whose derived loadType is "bodyweight"), so they MISLABELLED stack/band: History's per-variation card
+showed a spurious "BW: <bodyweight>" metric, and Progress offered a "Best Added Load" tile. FIXED the
+DISPLAY (not the rules): History's `isBodyweight` now keys off `loadKind == "externalAdded"` with a new
+`isNonKg` branch that shows NO kg metric row for stack/band; and stack/band exercises are EXCLUDED from
+the Progress exercise picker (they carry no kg-chartable series — a dedicated stack/band progress view
+is future work). They remain fully visible in History (correct notation + the exclusion note). (This
+corrects an over-strong "verified non-corrupt" claim in the first draft of this entry.)
+
+**Stale caption fixed (found during Tier-1 e2e).** The 3c custom-exercise load-type captions still said
+"(logging comes later)" for Machine stack / Band — now false. Reworded in
+`Utilities/CustomExerciseInput.swift` to "A pin-selected weight stack — you log the pin position." and
+"A resistance band, identified by its colour or label." Display copy only.
+
+**Verification (COMPLETE):** `/gate` green on the final tree (verify-fitlog HEALTHY — 367/367 unit,
+28/28 UI smoke, 0 warnings; ui-reviewer CONSISTENT after the two display fixes). Tier-1 sign-off (dark,
+iPhone-17-Pro-Max sim) with six screenshots in `screenshots/load-model/`: stack-position stepper, band
+field with Log Set disabled on empty label, logged `Stack 5 × 5`, logged `Green × 5` + carry-forward
+chip, session-detail total showing "2 sets not counted (stack/band)", and the unchanged bundled barbell
+control. Runtime e2e done end-to-end: created a Machine-stack ("Lat Pulldown") and a Band ("Band
+Pull-Apart") custom exercise via the 3c UI, logged both alongside a barbell bench set; stackPosition (5)
+and bandLabel ("Green") both PERSISTED and rendered; stack/band variation cards show NO kg-metrics row;
+session volume (2.5 lbs) excluded them with the plain-language note. **The 3c data-loss defect is
+CLOSED.** NO schema change → no migration sim / schema-guard token / fixture. Tier-2: none for this
+build, but Phase 4 as a whole carries the v8→v10 device migration Tier-2 item — a 4.0 backup must be
+exported before any Phase 4 build reaches a physical device.
+
+**Alternatives rejected (summary):** entry style off loadType (the data-loss root cause); a per-exercise
+stack max (schema cost); a fixed band-colour enum (not standardized); force-normalizing band case
+(mangles intentional labels); terser `P7` notation (reads as a typo); a parallel stack/band write path
+(reused the normalizer).
+
+---
+
 ## 2026-08-09 — Phase 4 Build 3c: custom-exercise CRUD UI (Settings, no schema change)
 **Status:** Adopted
 

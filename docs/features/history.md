@@ -40,6 +40,10 @@ History views, delete/discard, or export.
   docs/features/voice-notes.md ("Read-only playback in session detail").
 
 ## Changelog
+- 2026-08-09 — Build 3d: session rows + the session-detail totals strip now render stack/band set
+  notation (`Stack N × R` / `Label × R`, via the shared `SetFormatting`) and show the excluded-volume
+  note ("N sets not counted (stack/band)") when a session mixes kg with stack/band sets. Display-only;
+  no schema change. See docs/features/load-model.md.
 - 2026-08-05 — Session detail now offers read-only note playback (v6 + v7); listen-only, reuses
   `VoiceNotePlayer`. See docs/features/voice-notes.md + docs/decisions.md 2026-08-05.
 - 2026-08-03 — Session-detail header routed through `SessionFormatting.exerciseTitle` (was a hand-formatted uncapped `exerciseNames.joined(", ")`), closing the 2026-07-30 cross-screen-consistency open item. Display-only; no behavior/schema change.
