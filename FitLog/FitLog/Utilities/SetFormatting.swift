@@ -23,7 +23,10 @@ enum SetFormatting {
 
     /// The load portion only: "70", "BW", "+25", "−20", or "—" when no load.
     static func loadLabel(for set: WorkoutSet, displayUnit: String) -> String {
-        let isBodyweight = ExerciseCatalog.exercise(id: set.exerciseID)?.loadType == "bodyweight"
+        // "Show BW / +N / −N?" is a LOAD-SEMANTICS question → key off loadKind, NOT loadType (Build 3e
+        // audit). Only reached for kg modes (stack/band are handled in `notation` before this); no-op
+        // for the bundled six where externalAdded ⟺ loadType "bodyweight".
+        let isBodyweight = ExerciseCatalog.exercise(id: set.exerciseID)?.loadKind == "externalAdded"
         return loadLabel(kg: set.externalLoadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
     }
 

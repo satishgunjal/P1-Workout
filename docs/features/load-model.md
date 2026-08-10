@@ -12,6 +12,27 @@ prepares FitLog for a large public exercise library where machine stacks and res
 be expressed as a signed kilogram value at all. **Build 1 is MODEL-ONLY** — no UI, no catalog data
 changes; the library entries that use `stack`/`band` arrive in later builds.
 
+## loadType vs loadKind (STANDING RULE — LOCKED, Build 3e)
+
+Two catalog properties are easy to confuse and have caused four separate defects (see docs/decisions.md
+Build 3e). The rule that prevents recurrence:
+
+- **`loadType` answers EQUIPMENT questions ONLY** — `"barbell"` / `"dumbbell-capable"` / `"bodyweight"`.
+  Its ONE legitimate consumer is splitting an external kg lift into total vs per-hand (dumbbell counts
+  both hands for VOLUME; e1RM and the displayed load use the per-hand value — see docs/metrics.md).
+- **`loadKind` answers HOW LOAD IS EXPRESSED** — `"external"` / `"externalAdded"` / `"stack"` / `"band"`.
+  It is the source of truth for **every** load-semantics decision: which entry control to show, whether
+  a lift is bodyweight-style (BW/+/−), whether e1RM/volume applies, and every metric/label branch.
+- **Why the confusion hid so long:** for the bundled six, `loadType == "bodyweight"` ⟺
+  `loadKind == "externalAdded"`, so a loadType-keyed check is a no-op there. It only diverges for custom
+  **stack**/**band** exercises, whose derived `loadType` is `"bodyweight"` but which are NOT
+  bodyweight-style. Any load-semantics check keyed off `loadType` mislabels those.
+- **Enforcement is by convention + naming + tests**, deliberately not a new type (kept proportionate):
+  a derived "is this bodyweight-style?" helper is named `isBodyweightLoadKind` (states its basis), the
+  two catalog properties carry doc comments stating what each does and does NOT answer, and
+  `LoadKindAuditTests` asserts the fixed decisions derive from loadKind (bundled = no-op; stack/band
+  diverge). If you add a new load-semantics branch, key it off `loadKind`.
+
 ## Key files
 
 - `Utilities/LoadMode.swift` — the `LoadMode` enum (+ `isKgBearing`), the pure `resolveLoadMode`, and
@@ -187,6 +208,13 @@ a restored assisted set comes back as `.assisted`, never as external+negative-kg
 
 ## Changelog
 
+- 2026-08-10 — Build 3e: loadType/loadKind audit sweep. Enumerated every `loadType` read, classified
+  each EQUIPMENT / LOAD-SEMANTICS / plumbing, and re-keyed the load-semantics sites onto `loadKind`:
+  `movedLoadKg` bodyweight-add, `e1RM` applicability, `SetFormatting.loadLabel` BW/+/− choice,
+  `ProgressUI.isBodyweight`→`isBodyweightLoadKind`, and the logger card's e1RM gate (→ `showsE1RM`,
+  keyed on `loadKind == "external"`). No-op for the bundled six; correct for custom stack/band. Added
+  the loadType-vs-loadKind STANDING RULE (above), property doc comments, and `LoadKindAuditTests`.
+  Absorbed the ProgressUI + stale-comment follow-up chips. No schema/behavior change for bundled.
 - 2026-08-09 — Build 3d: stack/band ENTRY in the logger (closes the 3c data-loss path). `LoadEntryStyle`
   keys off loadKind; stack stepper (min 1, no cap) + band free-text with quick-pick chips; notation
   extended (`Stack N × R` / `Label × R`); carry-forward via `lastWorkingSet`; the excluded-volume note

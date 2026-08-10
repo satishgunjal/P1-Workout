@@ -491,8 +491,9 @@ private struct VariationCard: View {
         ExerciseCatalog.exercise(id: group.exerciseID)?.loadKind ?? "external"
     }
     /// BW± display applies ONLY to bodyweight-plus (externalAdded) — NOT stack/band, which also have a
-    /// derived loadType of "bodyweight" but carry no kg (Build 3d fix — was keyed off loadType).
-    private var isBodyweight: Bool { loadKind == "externalAdded" }
+    /// derived loadType of "bodyweight" but carry no kg (Build 3d fix — was keyed off loadType). Named
+    /// for its basis (loadKind, not loadType) per the Build 3e audit.
+    private var isBodyweightLoadKind: Bool { loadKind == "externalAdded" }
     /// Stack/band exercises carry no kg → no volume / e1RM / BW metric applies.
     private var isNonKg: Bool { loadKind == "stack" || loadKind == "band" }
 
@@ -580,7 +581,7 @@ private struct VariationCard: View {
                 // stack/band: no kg metric (volume excluded, no e1RM). The set list shows the
                 // position/label via SetFormatting; nothing kg-based to show here.
                 EmptyView()
-            } else if isBodyweight {
+            } else if isBodyweightLoadKind {
                 metric(label: "BW", value: bodyweightKg.map { UnitConversion.formatWeight($0, unit: displayUnit) } ?? "—")
                 if bodyweightKg != nil, let volume, !(volume.usedRepsOnlyFallback && volume.volumeKg == 0) {
                     metric(label: "Volume", value: UnitConversion.formatWeight(volume.volumeKg, unit: displayUnit))

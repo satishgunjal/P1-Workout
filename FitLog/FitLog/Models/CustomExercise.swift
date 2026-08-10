@@ -21,8 +21,11 @@ final class CustomExercise {
     var name: String
     /// JSON-encoded `[Dimension]`, ORDER-PRESERVING. Decode via `dimensions`.
     var dimensionsJSON: String
+    // EQUIPMENT only (see ExerciseDefinition.loadType). Derived from loadKind at create time; never
+    // read to make a load-semantics decision — that is always loadKind (Build 3e audit).
     var loadType: String        // mirrors ExerciseDefinition: "barbell" | "dumbbell-capable" | "bodyweight"
-    var loadKind: String        // REQUIRED: "external" | "externalAdded" — feeds resolveLoadMode
+    // HOW LOAD IS EXPRESSED — source of truth for entry-style/labelling/metrics. Feeds resolveLoadMode.
+    var loadKind: String        // REQUIRED: "external" | "externalAdded" | "stack" | "band" (FOUR, Build 3b)
     var defaultIncrementKg: Double
     var defaultRestSeconds: Int
     var createdAt: Date

@@ -43,11 +43,15 @@ enum ProgressRange: String, CaseIterable, Identifiable {
 // MARK: - Shared Progress helpers (generic — read exercise.dimensions, not the bridge)
 
 enum ProgressUI {
-    static func isBodyweight(_ ex: ExerciseDefinition) -> Bool { ex.loadType == "bodyweight" }
+    /// Is this a bodyweight-base (BW±) lift for DISPLAY purposes? Keys off `loadKind` (how load is
+    /// EXPRESSED), NOT `loadType` (equipment) — Build 3e audit. The name states its basis so it is
+    /// not confused for an equipment check. stack/band are excluded upstream (the `lifts` picker),
+    /// so this only ever sees external/externalAdded, where loadKind mirrors the old loadType check.
+    static func isBodyweightLoadKind(_ ex: ExerciseDefinition) -> Bool { ex.loadKind == "externalAdded" }
 
     /// Metric toggle options per lift. Bodyweight lifts never expose Est. 1RM.
     static func metricOptions(for ex: ExerciseDefinition) -> [ProgressMetric] {
-        isBodyweight(ex) ? [.addedLoad, .volume] : [.e1RM, .volume]
+        isBodyweightLoadKind(ex) ? [.addedLoad, .volume] : [.e1RM, .volume]
     }
 
     static func metricLabel(_ metric: ProgressMetric) -> String {
@@ -218,7 +222,7 @@ private struct LiftOverviewRow: View {
 
     /// Loaded: current Est. 1RM formatted. Bodyweight: heaviest added-load set as "+45 × 6".
     private var headline: (label: String, value: String)? {
-        if ProgressUI.isBodyweight(lift) {
+        if ProgressUI.isBodyweightLoadKind(lift) {
             guard let set = try? repo.topAddedLoadSet(variationKey: variationKey, range: interval) else { return nil }
             return ("TOP ADDED", SetFormatting.notation(for: set, displayUnit: displayUnit))
         } else {
@@ -318,7 +322,7 @@ struct ProgressDeepView: View {
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
     private var interval: DateInterval? { range.interval() }
     private var exercise: ExerciseDefinition? { ExerciseCatalog.exercise(id: exerciseID) }
-    private var isBodyweight: Bool { exercise.map { ProgressUI.isBodyweight($0) } ?? false }
+    private var isBodyweightLoadKind: Bool { exercise.map { ProgressUI.isBodyweightLoadKind($0) } ?? false }
 
     private var variationKey: String {
         VariationKeyGenerator.key(exerciseID: exerciseID, attributes: selectedAttributes)
@@ -481,7 +485,7 @@ struct ProgressDeepView: View {
 
     private func tiles(from prs: PRSummary) -> [TileData] {
         func dateStr(_ r: PRRecord?) -> String? { r.map { formatDayKey($0.dayKey) } }
-        if isBodyweight {
+        if isBodyweightLoadKind {
             // e1RM N/A → replaced by the added-load PR (heaviest signed load, shown as notation).
             return [
                 TileData(label: "Best Added Load",
@@ -549,7 +553,7 @@ struct ProgressDeepView: View {
             let inRange = group.sets.filter { interval?.contains($0.loggedAt) ?? true }
             guard !inRange.isEmpty else { return nil }
             let line: String
-            if isBodyweight {
+            if isBodyweightLoadKind {
                 if let top = inRange.max(by: { ($0.externalLoadKg ?? 0) < ($1.externalLoadKg ?? 0) }) {
                     line = "top \(SetFormatting.notation(for: top, displayUnit: displayUnit))"
                 } else { line = "" }

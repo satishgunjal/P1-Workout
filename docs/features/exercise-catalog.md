@@ -39,8 +39,8 @@ backup/migration; it moved from Swift source to a bundled read-only asset.
 ```
 id, name, category
 dimensions: [Dimension]         // ORDERED (see invariant); [] = zero-dimension (no chip)
-loadType: String                // "barbell" | "dumbbell-capable" | "bodyweight"
-loadKind: String                // "external" (total resistance) | "externalAdded" (BW±) — feeds resolveLoadMode
+loadType: String                // EQUIPMENT ONLY: "barbell" | "dumbbell-capable" | "bodyweight"
+loadKind: String                // HOW LOAD IS EXPRESSED (FOUR): "external" | "externalAdded" (BW±) | "stack" | "band" — feeds resolveLoadMode
 defaultIncrementKg: Double
 defaultRestSeconds: Int
 sortOrder: Int
@@ -71,6 +71,12 @@ dip           : []                                  // no dimensions → no chip
   is bench_press, so the default is unchanged.
 - **`loadKind`** feeds `resolveLoadMode` (see docs/features/load-model.md) — it must survive the move
   intact; the lossless-move test guarantees it.
+- **`loadType` vs `loadKind` (STANDING RULE — Build 3e audit).** `loadType` answers EQUIPMENT questions
+  ONLY; its one legitimate consumer is the external-kg total-vs-per-hand (dumbbell) split. Every
+  load-semantics, control-selection, labelling, or metric-applicability decision keys off `loadKind`.
+  They coincide for the bundled six (loadType "bodyweight" ⟺ loadKind "externalAdded"), which is why
+  confusing them stayed invisible until custom stack/band exercises existed. Full rationale + the site
+  inventory live in docs/features/load-model.md and docs/decisions.md (Build 3e).
 
 ## LOCKED decisions
 

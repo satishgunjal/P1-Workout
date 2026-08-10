@@ -16,8 +16,14 @@ struct ExerciseDefinition: Codable, Identifiable, Equatable {
     let name: String
     let category: String                 // upper_push, upper_pull, lower
     let dimensions: [Dimension]          // ORDERED; empty = no variation chip/sheet
+    // loadType answers EQUIPMENT questions ONLY (barbell vs dumbbell-capable vs bodyweight-base). Its
+    // ONE legitimate consumer is the external-kg total-vs-per-hand (dumbbell) split. NEVER use it to
+    // decide how load is expressed, which control/label/metric applies, or whether a lift is
+    // bodyweight-style — those are loadKind questions (Build 3e audit; see docs/features/load-model.md).
     let loadType: String                 // "barbell" | "dumbbell-capable" | "bodyweight"
-    let loadKind: String                 // "external" (total bar wt) | "externalAdded" (BW ±)
+    // loadKind answers HOW LOAD IS EXPRESSED — the source of truth for entry-style, labelling, and
+    // metric-applicability decisions. Feeds resolveLoadMode. FOUR values (Build 3b).
+    let loadKind: String                 // "external" | "externalAdded" (BW±) | "stack" | "band"
     let defaultIncrementKg: Double       // single scalar in v1 (see D3)
     let defaultRestSeconds: Int
     let sortOrder: Int

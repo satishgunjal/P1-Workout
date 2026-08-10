@@ -768,8 +768,11 @@ struct ActiveWorkoutView: View {
             .joined(separator: " · ")
     }
 
-    private var isBodyweight: Bool {
-        currentExercise?.loadType == "bodyweight"
+    /// Bodyweight-base (BW±) lift for the target-line label? Keys off `loadKind`, NOT `loadType`
+    /// (Build 3e audit — the name states its basis). No-op for bundled; stack/band never reach the
+    /// caller (their `targetLoadKg` is nil).
+    private var isBodyweightLoadKind: Bool {
+        currentExercise?.loadKind == "externalAdded"
     }
 
     /// Entry style for the current exercise — keyed off `loadKind` (Build 3d; the shared
@@ -946,7 +949,7 @@ struct ActiveWorkoutView: View {
 
     /// Compact "load × reps" with no trailing unit (e.g. "185 × 8", "BW × 8") for the target line.
     private func compactSet(loadKg: Double, reps: Int) -> String {
-        let load = SetFormatting.loadLabel(kg: loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
+        let load = SetFormatting.loadLabel(kg: loadKg, isBodyweight: isBodyweightLoadKind, displayUnit: displayUnit)
         return "\(load) × \(reps)"
     }
 
@@ -1439,8 +1442,12 @@ private struct LoggerVariationCard: View {
 
     private var exerciseID: String { sets.first?.exerciseID ?? "" }
 
-    private var isBodyweight: Bool {
-        ExerciseCatalog.exercise(id: exerciseID)?.loadType == "bodyweight"
+    /// e1RM applies ONLY to externally-loaded kg lifts. Hidden for bodyweight (BW±), stack, and band
+    /// — all decided by `loadKind`, never `loadType` (Build 3e audit). No-op for the bundled six
+    /// (external shows, pull-up/dip hide); keeps stack/band's e1RM tile hidden exactly as before,
+    /// where the old `loadType == "bodyweight"` check happened to suppress it.
+    private var showsE1RM: Bool {
+        ExerciseCatalog.exercise(id: exerciseID)?.loadKind == "external"
     }
 
     private var subtitle: String {
@@ -1462,7 +1469,7 @@ private struct LoggerVariationCard: View {
     }
 
     private var e1RMLabel: String? {
-        guard !isBodyweight else { return nil }
+        guard showsE1RM else { return nil }
         guard let best = workingSets.compactMap({ repo.e1RM(for: $0) }).max() else { return "—" }
         return "\(UnitConversion.formatValue(UnitConversion.toDisplay(best, unit: displayUnit))) \(displayUnit)"
     }

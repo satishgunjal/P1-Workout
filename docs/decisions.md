@@ -6,6 +6,88 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-10 — Phase 4 Build 3e: loadType / loadKind audit sweep (no schema change, no behavior change for bundled)
+**Status:** Adopted
+
+**Decision:** An exhaustive audit of every `loadType` read, replacing luck with search. `loadType`
+describes EQUIPMENT (barbell / dumbbell-capable / bodyweight); `loadKind` describes HOW LOAD IS
+EXPRESSED (external / externalAdded / stack / band). Confusing them had produced FOUR defects — and
+three of the four were found by luck (a design review + two ui-reviewer passes), only one by a search.
+This build finds EVERY reader, classifies each, and re-keys the load-semantics ones onto `loadKind`.
+Owner doc: docs/features/load-model.md (new "loadType vs loadKind" STANDING RULE).
+
+**The four motivating defects (all pre-this-build):** (1) Build 3d — `LoadEntryStyle` derived from
+loadType → stack exercises got the bodyweight control and entered values were discarded on save (data
+loss). (2) Build 3d ui-reviewer — History's bodyweight tile keyed off loadType → mislabelled stack/band.
+(3) Build 3d ui-reviewer — Progress picker keyed off loadType → mislabelled. (4) Spawned chip —
+`ProgressUI.isBodyweight` keyed off loadType, inert only because the picker already excluded stack/band.
+
+**Classification rule.** Each `loadType` read is exactly one of: EQUIPMENT (genuinely physical — the one
+legitimate case is the dumbbell per-hand ×2 for volume, docs/metrics.md — left alone); LOAD SEMANTICS
+(asks how load is expressed / whether a lift is bodyweight-style / which control-label-metric applies —
+must key off loadKind); or AMBIGUOUS (asks both or unclear — left unchanged and escalated). No site was
+AMBIGUOUS.
+
+**Full site inventory (every `loadType` read in the repo):**
+- FIXED (load-semantics → re-keyed to loadKind):
+  - `Repository/WorkoutRepository.swift` `movedLoadKg` — bodyweight-add branch: `loadType=="bodyweight"`
+    → `loadKind=="externalAdded"`.
+  - `Repository/WorkoutRepository.swift` `e1RM` — applicability guard: `loadType!="bodyweight"` →
+    `loadKind!="externalAdded"`.
+  - `Utilities/SetFormatting.swift` `loadLabel(for:)` — BW/+/− choice: `loadType=="bodyweight"` →
+    `loadKind=="externalAdded"`.
+  - `Views/ProgressChartView.swift` `ProgressUI.isBodyweight` → renamed `isBodyweightLoadKind`,
+    `loadType=="bodyweight"` → `loadKind=="externalAdded"` (absorbs the spawned chip; 4 call sites).
+  - `Views/ActiveWorkoutView.swift` `isBodyweight` (target line) → renamed `isBodyweightLoadKind`,
+    re-keyed to `loadKind=="externalAdded"`.
+  - `Views/ActiveWorkoutView.swift` `LoggerVariationCard.isBodyweight` (e1RM gate) → replaced with
+    `showsE1RM` = `loadKind=="external"`. NOTE: a naive rename to `loadKind=="externalAdded"` would have
+    REGRESSED stack/band (their e1RM tile would show "—" instead of staying hidden), because the old
+    loadType check suppressed e1RM for them by coincidence. Keying the *positive* on `loadKind=="external"`
+    preserves the hidden state. This is the one site where the fix is not a mechanical field swap.
+  - `Views/HistoryView.swift` `VariationCard.isBodyweight` → renamed `isBodyweightLoadKind` (already
+    loadKind-based from the Build 3d fix; renamed for a consistent, self-describing signal).
+- EQUIPMENT (correct as-is, left alone): `Utilities/LoadMode.swift` `LoadEntryStyle.resolve` (the
+  external kg → barbell/dumbbell split) and its caller `ActiveWorkoutView.loadEntryStyle`;
+  `WorkoutRepository.movedLoadKg` dumbbell `attributes["equipment"]=="Dumbbell"` ×2 (an ATTRIBUTE read,
+  not even loadType).
+- PLUMBING / WRITERS (store or derive loadType, make no decision — left alone): `BackupService.swift`
+  SetBackup/CustomExerciseBackup field + restore/export; `WorkoutRepository.createCustomExercise` params;
+  `CustomExerciseInput.LoadKindOption.loadType` (derives loadType FROM loadKind — the source that makes
+  stack/band = loadType "bodyweight"); `CustomExercisesView` writes; `ExerciseCatalog` merged-catalog
+  construction; the `loadType` field declarations on `ExerciseDefinition` + `CustomExercise`.
+- TESTS/SEEDS asserting the catalog's stored loadType (unchanged, still valid): `WorkoutRepositoryTests`
+  `testCatalog_loadTypes`, `CustomExerciseInputTests`, `ExerciseCatalogJSONTests`, the various
+  create-custom seeds. Left alone — they pin the stored value, not a semantic decision.
+
+**No-op-today property (verified).** For every bundled exercise `loadType=="bodyweight"` ⟺
+`loadKind=="externalAdded"` (and `loadType!="bodyweight"` ⟺ `loadKind=="external"`), so each re-key is a
+strict no-op for shipped data and only diverges for custom stack/band. `LoadKindAuditTests`
+`testBundled_loadKindMirrorsLoadType_forEverySite` asserts exactly this; the nil-catalog edge is
+preserved per site (movedLoadKg/e1RM use the same polarity as the old loadType check).
+
+**Hardening chosen (item 5 — deliberately minimal, no new abstraction).** (a) property doc comments on
+`ExerciseDefinition`/`CustomExercise` `loadType`/`loadKind` stating what each answers and must NOT be
+used for; (b) renamed the derived helper to `isBodyweightLoadKind` (and `showsE1RM`) so the name states
+its basis; (c) `LoadKindAuditTests` asserting the decisions derive from loadKind (bundled no-op +
+stack/band divergence + dumbbell-×2 untouched). Rejected a wrapper type / lint rule as disproportionate.
+
+**Stale comments fixed (item 4).** `ExerciseDefinition.loadKind` and `CustomExercise.loadKind` comments
+said only two values → now list all four; `docs/features/exercise-catalog.md` field comment updated to
+four. Other "external/externalAdded" mentions (decisions.md, load-model.md) are correct statements about
+the bundled six specifically, not vocabulary-size claims — left as-is.
+
+**Verification:** `/gate` green (verify-fitlog + ui-reviewer). Build clean, all tests green incl. the new
+`LoadKindAuditTests`. Tier-1 sign-off: bundled exercises render IDENTICALLY (barbell/bodyweight logger,
+History, Progress); a stack + band set confirmed labelled/treated correctly at every fixed site. NO
+schema change → no migration sim, no schema-guard token, no fixture. No Tier-2 item.
+
+**Alternatives rejected:** guessing on any AMBIGUOUS site (none existed, but the rule stands: escalate);
+a mechanical rename of the logger e1RM gate (would have regressed stack/band — see above); a new wrapper
+type or lint rule for the distinction (disproportionate — comments + naming + tests suffice).
+
+---
+
 ## 2026-08-09 — Phase 4 Build 3d: stack & band entry in the logger (no schema change)
 **Status:** Adopted
 

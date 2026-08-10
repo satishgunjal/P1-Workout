@@ -170,8 +170,12 @@ struct WorkoutRepository {
         // stack / band carry NO kilograms (LOCKED v9): they contribute nothing to volume. Excluded
         // centrally here so every kg consumer (sessionVolume, personalRecords, newPRs) inherits it.
         guard set.resolvedLoadMode.isKgBearing else { return nil }
-        let loadType = ExerciseCatalog.exercise(id: set.exerciseID)?.loadType
-        if loadType == "bodyweight" {
+        // "Does this lift add to bodyweight?" is a LOAD-SEMANTICS question → key off loadKind, NOT
+        // loadType (equipment) — Build 3e audit. For every real exercise loadKind "externalAdded"
+        // ⟺ loadType "bodyweight", so this is a no-op today and only diverges for a future custom
+        // exercise whose equipment/loadKind pairing differs. The dumbbell ×2 below stays on equipment.
+        let loadKind = ExerciseCatalog.exercise(id: set.exerciseID)?.loadKind
+        if loadKind == "externalAdded" {
             guard let bw = bodyweightKg else { return nil }
             return bw + (set.externalLoadKg ?? 0)
         }
@@ -227,8 +231,10 @@ struct WorkoutRepository {
     /// per-hand weight (D7), never doubled.
     func e1RM(for set: WorkoutSet) -> Double? {
         // Never for stack/band (no kilograms). Also nil for bodyweight lifts and non-positive load.
+        // "Is this a bodyweight lift?" keys off loadKind, NOT loadType (Build 3e audit); `!= externalAdded`
+        // mirrors the old `!= "bodyweight"` exactly for every kg-bearing set (nil catalog → proceeds, as before).
         guard set.resolvedLoadMode.isKgBearing else { return nil }
-        guard ExerciseCatalog.exercise(id: set.exerciseID)?.loadType != "bodyweight" else { return nil }
+        guard ExerciseCatalog.exercise(id: set.exerciseID)?.loadKind != "externalAdded" else { return nil }
         guard let w = set.externalLoadKg, w > 0, set.reps > 0 else { return nil }
         return w * (1 + Double(set.reps) / 30.0)
     }
