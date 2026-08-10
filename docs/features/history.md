@@ -39,6 +39,13 @@ History views, delete/discard, or export.
   record/re-record/delete/edit from here. Missing/invalid audio → "Audio unavailable". See
   docs/features/voice-notes.md ("Read-only playback in session detail").
 
+## Known issues
+- **Calendar flicker on momentum re-entry — PARKED (cosmetic).** Scrolling down through history then
+  pulling back to the top with momentum overlaps the calendar's day numbers for one frame. FOUR root-cause
+  theories disproven; a device probe measured the mechanism (the grid container is assigned a one-row-too-short
+  height by the parent scroll layout for one frame). Deliberately unfixed — see `docs/decisions.md` 2026-08-10
+  ("History calendar flicker: PARKED") for the measurement, front-runner cause, and reopen condition.
+
 ## Changelog
 - 2026-08-09 — Build 3d: session rows + the session-detail totals strip now render stack/band set
   notation (`Stack N × R` / `Label × R`, via the shared `SetFormatting`) and show the excluded-volume

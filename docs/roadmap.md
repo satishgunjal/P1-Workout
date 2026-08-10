@@ -206,7 +206,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   - **Build 3d** — stack/band ENTRY in the logger, closing a reachable DATA-LOSS path from 3c (a stack/band exercise fell into the bodyweight control and its input was discarded on save). Entry style keys off `loadKind`; stack stepper + band free-text with quick-pick chips; notation for all six modes; the excluded-volume note surfaces at every session-total site.
   - **Build 3e** — loadType/loadKind audit sweep: enumerated every `loadType` read, re-keyed the load-semantics ones onto `loadKind` (incl. two in the METRICS layer), added the loadType-vs-loadKind STANDING RULE + `LoadKindAuditTests`.
   - **Final baselines: 374 unit tests, 28 UI smoke, 0 build warnings, gate green** (verify-fitlog HEALTHY + ui-reviewer CONSISTENT). Schema at **v10**. The **v8→v10 device migration is operator-confirmed on a physical iPhone** (`docs/device-signoff.md` → Phase 4). LOCKED decisions in `docs/features/load-model.md` + `docs/features/exercise-catalog.md`; full per-build detail in `docs/decisions.md`.
-  - **CARRIED FORWARD to Phase 5+ (NOT blockers — kept visible in "Known bugs / to investigate"):** (a) History overscroll flicker (OPEN — three theories disproven; next attempt must start from an empirical repro); (b) Release-entitlement reconcile (Release config lacks the iCloud keys Debug has — release-prep, operator Xcode-GUI task); (c) transcription streaming fix (`SFSpeechAudioBufferRecognitionRequest` during recording; on-device-only #8 stays LOCKED); (d) analytics-07/08 shared-frame; (e) minor untested [T1]/edge device-signoff items.
+  - **CARRIED FORWARD to Phase 5+ (NOT blockers — kept visible in "Known bugs / to investigate"):** (a) History calendar flicker (PARKED 2026-08-10 — four theories disproven, mechanism measured as a one-row height squeeze proposed by the parent scroll layout; reopen condition + front-runner in `docs/decisions.md` 2026-08-10); (b) Release-entitlement reconcile (Release config lacks the iCloud keys Debug has — release-prep, operator Xcode-GUI task); (c) transcription streaming fix (`SFSpeechAudioBufferRecognitionRequest` during recording; on-device-only #8 stays LOCKED); (d) analytics-07/08 shared-frame; (e) minor untested [T1]/edge device-signoff items.
   - **NEW carried items (Phase 4):** (f) **exercise-library expansion** — growing the bundled catalog past six is now a **DATA task** (edit `Resources/exercise-catalog.json`, bump `catalogVersion`); NO code change and NO migration. Needed before public release. (g) **store-v8/v9 fixture re-decision** — the committed `store-v8.sqlite`/`store-v9.sqlite` fixtures contain the operator's REAL personal training data; if the repo is ever made public this is a deliberate re-decision point (scrub / synthesize / exclude).
 - "FitLog v2 — Phase 5 (Agent layer)": **← CURRENT PHASE (opened 2026-08-10).** tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
   - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
@@ -286,13 +286,19 @@ Not tied to a feature phase; action at Phase 2 close or in a between-phase pass.
 
 Investigate after Phase 2. Do NOT bundle into Phase 2 cleanup or notifications.
 
-- **OPEN (carried past Phase 4, still unresolved) — History-tab overscroll flicker (calendar shown).** Scrolling into the
-  rubber-band overscroll zone on History flickers instead of bouncing smoothly (cosmetic; pre-existing since
-  `64b2327`, Phase 2). THREE code-inferred root causes were DISPROVEN (`.scrollPosition`+pinned-headers —
-  don't exist; `LazyVStack`→`VStack` — wrong location + perf risk; ragged day-cell heights — cells already
-  34pt fixed). Next attempt MUST start from an EMPIRICAL repro (instrumented sim / operator device), NOT
-  another inferred fix; remaining UNCONFIRMED hypothesis = large-title-collapse × calendar interaction. Full
-  detail + disproven theories in `docs/decisions.md` 2026-08-08. Not in Phase 4 scope; carried to Phase 5+.
+- **PARKED (investigation closed 2026-08-10; defect open, cosmetic) — History-tab calendar flicker.** On a
+  momentum return to the top after scrolling down through history, the calendar's day NUMBERS overlap for one
+  frame, then snap back (pre-existing since `64b2327`, Phase 2). FOUR code/device root-cause theories now
+  DISPROVEN — the three from the 2026-08-08 entry (`.scrollPosition`+pinned-headers; `LazyVStack`→`VStack`;
+  ragged day-cell heights) plus THEORY 4, lazy realization (a device probe swapped the `LazyVGrid` for an
+  eager grid and the flicker PERSISTED). MECHANISM MEASURED: the grid container is assigned a one-row-too-short
+  height (6-row month: 244→202→244pt, delta = exactly one row) by the PARENT scroll layout for one frame, so
+  the fixed-height rows cram and overlap. UNCONFIRMED front-runner = the large collapsing nav title
+  under-proposing height to the tall block beneath it (never tested; the `.inline` diagnostic was DECLINED —
+  confirming it would not change the parked action). REOPEN if the artifact worsens (multi-frame / more
+  screens), if History is reworked anyway, or if a fix is found that preserves the large title; the next
+  attempt starts from the `.inline` diagnostic on top of the measured finding, NOT a fresh theory. Full detail
+  in `docs/decisions.md` 2026-08-10 ("History calendar flicker: PARKED"). Carried to Phase 5+.
 
 ### Carried past Phase 4 (indexed here for visibility — homes are authoritative)
 

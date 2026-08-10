@@ -6,6 +6,67 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-10 — History calendar flicker: PARKED (theory 4 disproven; mechanism measured — one-row height squeeze proposed by the parent)
+**Status:** PARKED (investigation closed; defect open, cosmetic). Amends and supersedes the 2026-08-08 entry below.
+
+**Decision:** The History-tab calendar flicker is PARKED — investigation closed, defect deliberately left
+unfixed. A device-instrumented probe (throwaway branch `probe/history-calendar-grid`, commit `5aa7877`, now
+DELETED local + origin) disproved a fourth root-cause theory AND measured the actual mechanism. The likely
+fix costs more than the defect (a sub-second, single-frame cosmetic artifact). This entry records the
+measurement so nobody re-runs the probe. **No code change shipped** (the eager-grid swap + the `[FLICKER]`
+log died with the branch); `HistoryView.swift` on `main` is unchanged.
+
+**Empirical repro (operator, physical iPhone — the first real repro data on this bug):** ONLY the calendar
+flickers; the visual is the day NUMBERS OVERLAPPING each other for one frame (cells collide, then snap back
+to correct layout — not a blank, not a redraw). Triggered ONLY when the calendar RE-ENTERS view with
+momentum after scrolling down through history. CLEAN on pull-down from rest at offset 0 (calendar never left
+view); CLEAN on the bottom bounce; IDENTICAL on an empty month and on both 5-row and 6-row months; Today and
+Analytics CLEAN on the same gesture.
+
+**THEORY 4 DISPROVEN — lazy realization.** Hypothesis: the calendar's `LazyVGrid` re-estimates its height on
+momentum re-entry, proposing a too-small height that compresses the rows. Test: the `LazyVGrid` was replaced
+with an EAGER `VStack`-of-`HStack`s (identical cells, 8pt row/column spacing, flexible equal-width 7-column
+layout, trailing week padded with clear cells) — and the flicker PERSISTED on device. The grid's own lazy
+height estimation is NOT the cause. **Do not re-attempt de-lazying the calendar grid.** This joins the three
+theories disproven in the 2026-08-08 entry (`.scrollPosition`+pinned-headers; `LazyVStack`→`VStack`; ragged
+day-cell heights) — **FOUR theories disproven total.**
+
+**THE MEASUREMENT (the durable value of this probe).** A `[FLICKER]` `onGeometryChange` log on the grid
+CONTAINER, 6-row month, recorded the container height across the flicker: **244.0 → 202.0 → 244.0**.
+- `244` = six week-rows (6 × 34pt cell + 5 × 8pt gap).
+- `202` = five week-rows (5 × 34 + 4 × 8).
+- delta **42pt = EXACTLY ONE ROW** (34 + 8).
+For one frame the container is ASSIGNED a 5-row height while still holding 6 rows of fixed-34pt cells, so the
+six rows cram into a five-row box and the numbers overlap. **Eager fixed-height cells cannot shrink
+themselves**, therefore the too-small height is being PROPOSED BY THE PARENT scroll layout — not produced by
+the grid. This is the finding a future attempt starts FROM.
+
+**UNCONFIRMED FRONT-RUNNER (candidate #2, never tested):** the default LARGE collapsing nav title
+re-evaluating scroll layout during the momentum return and under-proposing height to the tall intrinsic block
+sitting directly beneath it — the calendar. `HistoryView` sets no `.navigationBarTitleDisplayMode`. Today
+shares the large collapsing title but has no tall top block (its top element is small text), so
+large-title-alone is NECESSARY-BUT-NOT-SUFFICIENT; the calendar is the differentiator. Analytics is a `List`
+(different scroll engine). This is inference consistent with every observation, NOT a repro.
+
+**WHY PARKED.** The one-line `.navigationBarTitleDisplayMode(.inline)` diagnostic was considered and
+DECLINED — not because it is expensive, but because confirming it would NOT change the action. Both plausible
+fixes (dropping History's large title, or restructuring the ScrollView) cost more than a sub-second cosmetic
+artifact on the app's most data-heavy screen. Confirming the cause buys nothing we would act on today.
+
+**REOPEN CONDITION.** Reopen if (a) the artifact WORSENS — becomes multi-frame, or appears on more screens;
+(b) History's layout is being reworked for another reason anyway; or (c) a fix is identified that PRESERVES
+the large title. The next attempt starts from the `.inline` diagnostic on top of the measured one-row-squeeze
+finding — NOT from a fresh theory.
+
+**Standing rule intact:** no inferred fix. Any future attempt confirms cause on a physical device FIRST.
+`.inline` and de-lazying the grid must NEVER ship as blind fixes.
+
+**Alternatives rejected:** running the `.inline` diagnostic now (declined — would not change the parked
+action); shipping `.inline` or an eager grid as a fix (blind fix without confirmed cause; `.inline` also
+drops the large title, a real UX cost); a fifth inferred theory (the standing no-inferred-fix rule holds).
+
+---
+
 ## 2026-08-10 — Phase 4 CLOSE (Schema expansions) — phase-level learnings
 **Status:** Adopted (docs-only close; no code/test/behavior change)
 
