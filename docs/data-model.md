@@ -95,9 +95,32 @@ Dimensions are FROZEN once any `WorkoutSet` references the id (name stays editab
 only at zero references, else archive. NO stack/band declaration fields yet (Build 3b). Owner doc:
 `docs/features/exercise-catalog.md`.
 
+### AgentTurn (@Model) — schema v11
+```
+id: UUID; createdAt: Date
+userText: String                // the user's message this turn
+responseText: String            // the agent's final (visible) answer
+status: String                  // AgentTurnStatus.rawValue: completed|failed|cancelled|degraded (read via statusKind)
+errorMessage: String?           // present only when status == failed
+modelId: String                 // model that produced the answer (config-sourced, e.g. "gpt-5.6-terra")
+reasoningEffort: String         // effort in effect (e.g. "low") — stamped alongside modelId
+promptVersion: String           // system-prompt + primer version in effect
+toolCallsJSON: String           // ONE JSON string: tool names + arguments (+ truncated results). No child model.
+inputTokens: Int; outputTokens: Int; reasoningTokens: Int   // per-turn token accounting (reasoning is billed + invisible)
+durationMs: Int                 // wall-clock turn duration
+rating: Int?                    // +1 | -1 | nil (unrated) — drives retention
+```
+The agent turn/action log (Phase 5.1 Build A) — one record per agent response; component #16 in
+`docs/features/agent-layer.md`, and the action log (LOCKED #7) once write tools exist. **STANDALONE:
+no relationships to any model.** Three build decisions: **cost is NOT stored** (computed from tokens at
+read time); **tool calls are ONE JSON string** (`toolCallsJSON`, the `dimensionsJSON` pattern — no child
+model); and it is **EXCLUDED from backup** (diagnostic log, not user data — no `AgentTurn` DTO, not in the
+4.0 payload; the exclusion is asserted by `BackupCouplingGuardTests`). `AgentTurnStatus` is a String-backed
+enum for call sites. Owner doc: `docs/features/agent-layer.md`.
+
 ## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
 
-- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v8 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01; v8: Routine + RoutineExercise — routines/templates, Phase 2b 2026-08-02 — two NEW models, lightweight migration like the v5 model-add, proven by RoutineMigrationTests against a committed store-v7.sqlite; v9: WorkoutSet.loadMode/stackPosition/bandLabel — explicit load mode, Phase 4 Build 1 2026-08-09 — three OPTIONAL field-adds (lightweight, v6/v7 pattern, pre-v9 rows migrate nil) PLUS a guarded one-time launch backfill (`LoadModeBackfill.run`, flag `didBackfillLoadModeV9`) resolving loadMode via the shared `resolveLoadMode`, proven by `LoadModeMigrationTests` against the committed real-device store-v8.sqlite. `fitLogStoreSchemaVersion` = 9, drift-guarded by StoreSchemaStampTests; v10: CustomExercise — user-defined exercises, Phase 4 Build 3a 2026-08-09 — ONE NEW model (lightweight migration, v5/v8 model-add pattern; no field-add, no plan, no backfill; pre-v10 stores gain one empty table), proven by `CustomExerciseMigrationTests` against the DERIVED store-v9.sqlite; `fitLogStoreSchemaVersion` = 10). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v11 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01; v8: Routine + RoutineExercise — routines/templates, Phase 2b 2026-08-02 — two NEW models, lightweight migration like the v5 model-add, proven by RoutineMigrationTests against a committed store-v7.sqlite; v9: WorkoutSet.loadMode/stackPosition/bandLabel — explicit load mode, Phase 4 Build 1 2026-08-09 — three OPTIONAL field-adds (lightweight, v6/v7 pattern, pre-v9 rows migrate nil) PLUS a guarded one-time launch backfill (`LoadModeBackfill.run`, flag `didBackfillLoadModeV9`) resolving loadMode via the shared `resolveLoadMode`, proven by `LoadModeMigrationTests` against the committed real-device store-v8.sqlite. `fitLogStoreSchemaVersion` = 9, drift-guarded by StoreSchemaStampTests; v10: CustomExercise — user-defined exercises, Phase 4 Build 3a 2026-08-09 — ONE NEW model (lightweight migration, v5/v8 model-add pattern; no field-add, no plan, no backfill; pre-v10 stores gain one empty table), proven by `CustomExerciseMigrationTests` against the DERIVED store-v9.sqlite; `fitLogStoreSchemaVersion` = 10; v11: AgentTurn — agent turn/action log, Phase 5.1 Build A 2026-08-15 — ONE NEW model (lightweight migration, same v5/v8/v10 model-add pattern; no field-add, no plan, no backfill; pre-v11 stores gain one empty table), a STANDALONE log with no relationships, EXCLUDED from backup, proven by `AgentTurnMigrationTests` against a committed store-v10.sqlite fixture; `fitLogStoreSchemaVersion` = 11, drift-guarded by `BackupStoreSchemaStampTests` (per-model attribute counts, total 70 across eight models)). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
 
 ### Migration-test fixtures (`FitLogTests/Fixtures/`)
 
@@ -125,6 +148,13 @@ Committed pre-migration store snapshots, each opened by its migration test after
   rows + resolved loadMode (67 external / 56 bodyweight / 12 added), NO `CustomExercise` table. Proven by
   `CustomExerciseMigrationTests` (v9→v10). A true v9 store: WorkoutSet has the v9 fields but the store
   predates v10, so it exercises the real v9→v10 model-add migration.
+- `store-v10.sqlite` (added Phase 5.1 Build A — 356,352 B). **DERIVED, not device-captured**: the
+  committed `store-v9.sqlite` opened once under the v10 schema (the real v9→v10 `CustomExercise` model-add)
+  then WAL-checkpointed via the SQLite `PRAGMA wal_checkpoint(TRUNCATE)`. It carries store-v9's rows
+  (15 sessions / 135 sets / 16 notes / 1 bodyweight / 6 routines / 22 routine-exercises) PLUS an empty
+  `CustomExercise` table, and predates v11 (no `AgentTurn` table). Inherits store-v8's coverage gap (no
+  assisted, no nil loads, no active sessions). Proven by `AgentTurnMigrationTests` (v10→v11 model-add) —
+  this migration's OWN fixture (each schema change gets one; the derived-fixture recipe matches store-v9).
 
 ## Bundled catalog
 

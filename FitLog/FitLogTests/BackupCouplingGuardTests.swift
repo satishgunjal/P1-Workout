@@ -99,6 +99,20 @@ final class BackupCouplingGuardTests: XCTestCase {
         ], dto: "CustomExerciseBackup")
     }
 
+    /// AgentTurn (schema v11) is DELIBERATELY EXCLUDED from backup — it is a diagnostic/turn log, not
+    /// user data (see the data-model table in docs/features/agent-layer.md). There is NO AgentTurnBackup
+    /// DTO and it is NOT carried in the 4.0 payload. This still pins the model's shape so a future
+    /// field-add forces a conscious include-or-exclude decision (exactly like WorkoutSession.restEndsAt),
+    /// and it documents the exclusion so it is ASSERTED, not merely assumed. The behavioral proof that a
+    /// turn does not survive export→restore is testAgentTurn_excludedFromBackupRoundTrip below.
+    func testAgentTurnShape_excludedFromBackup() {
+        assertModelShape(AgentTurn.self, expected: [
+            "id", "createdAt", "userText", "responseText", "status", "errorMessage",
+            "modelId", "reasoningEffort", "promptVersion", "toolCallsJSON",
+            "inputTokens", "outputTokens", "reasoningTokens", "durationMs", "rating",
+        ], dto: "NONE — AgentTurn is intentionally excluded from backup (diagnostic log, not user data)")
+    }
+
     // MARK: - Value round-trip — every DTO-carried field survives export → restore, field by field
 
     private func makeStore() throws -> ModelContext {
@@ -279,5 +293,37 @@ final class BackupCouplingGuardTests: XCTestCase {
                 predicate: #Predicate { $0.id == target })).first, "set \(id) restored")
             XCTAssertEqual(s.externalLoadKg, expected, "signed load \(String(describing: expected)) round-trips")
         }
+    }
+
+    // MARK: - AgentTurn exclusion — a turn does NOT survive export → restore (behavioral proof)
+
+    /// Backup-EXCLUSION, asserted end-to-end: with an AgentTurn present in the source store, an
+    /// exported 4.0 container carries none of it, and a restore into a fresh store yields ZERO
+    /// AgentTurn rows — while a normal user-data row (the session) survives. This proves the
+    /// exclusion behaviorally, not just by the absence of a DTO.
+    func testAgentTurn_excludedFromBackupRoundTrip() throws {
+        let src = try makeStore()
+        let sid = UUID()
+        src.insert(WorkoutSession(id: sid, startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                                  finishedAt: Date(timeIntervalSince1970: 1_800_003_600),
+                                  dayKey: "2026-06-04", status: "finished"))
+        src.insert(AgentTurn(userText: "How did last week go?",
+                             responseText: "Volume up ~8% on squat.",
+                             status: .completed,
+                             modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v1"))
+        try src.save()
+        XCTAssertEqual(try src.fetch(FetchDescriptor<AgentTurn>()).count, 1, "turn present before export")
+
+        let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
+        try BackupService(context: src).exportContainer(to: container)
+
+        let dst = try makeStore()
+        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container)
+
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<AgentTurn>()).count, 0,
+                       "AgentTurn is excluded from backup — none restored")
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1,
+                       "user data still round-trips")
     }
 }

@@ -196,6 +196,24 @@ Real numbers: ~5 sessions/week × 9 sets ≈ 1,000 sessions / 9,400 sets over fo
 - `AgentTurn` = schema v11 (5.1); `AgentMemory` = schema v12 (5.2); rollup store = schema v13 (5.5).
   All three are the model-add lightweight-migration pattern already proven at v5/v8/v10.
 
+#### `AgentTurn` — AS BUILT (Phase 5.1 Build A, schema v11)
+
+`Models/AgentTurn.swift`. Standalone `@Model`, NO relationships. Fields: `id: UUID`, `createdAt: Date`,
+`userText: String`, `responseText: String`, `status: String`, `errorMessage: String?`, `modelId: String`,
+`reasoningEffort: String`, `promptVersion: String`, `toolCallsJSON: String`, `inputTokens: Int`,
+`outputTokens: Int`, `reasoningTokens: Int`, `durationMs: Int`, `rating: Int?` (+1/−1/nil). `status` is
+stored as a String backed by the `AgentTurnStatus` enum (`completed | failed | cancelled | degraded`),
+read via `statusKind`. Three decisions locked in Build A (see decisions 2026-08-15):
+- **Cost is NOT stored** — only token counts persist; spend is computed from tokens at read time (a
+  price change must not require rewriting history, and a stored cost would drift).
+- **Tool calls are ONE JSON string** (`toolCallsJSON`) — names + arguments (+ truncated results, later
+  + write-tool before/after summaries per LOCKED #7) — NOT a child model; the `dimensionsJSON` pattern.
+- **Excluded from backup** — a diagnostic log, not user data: no `AgentTurn` DTO, not in the 4.0 payload.
+  `BackupCouplingGuardTests` asserts the exclusion (shape pin + a behavioral export→restore = 0 turns).
+Migration: v10→v11 lightweight model-add, proven by `AgentTurnMigrationTests` against a committed
+`store-v10.sqlite` fixture. NOT built in Build A: the provider adapter, agent loop, tool registry,
+consent gate, and any UI (later 5.1 builds).
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -291,6 +309,12 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-15 — Phase 5.1 **Build A**: added the `AgentTurn` `@Model` and migrated the store to **schema
+  v11** (lightweight model-add; committed `store-v10.sqlite` fixture + `AgentTurnMigrationTests`). Recorded
+  the as-built field list and the three decisions (cost computed not stored; tool calls as one
+  `toolCallsJSON` string; `AgentTurn` excluded from backup, asserted by `BackupCouplingGuardTests`). Model
+  + migration only — no provider/loop/registry/consent/UI yet. See `docs/decisions.md` 2026-08-15 (Build A)
+  + `docs/data-model.md`.
 - 2026-08-15 — Q4 (model choice) RESOLVED: **gpt-5.6-terra at reasoning effort `low`** (both in
   configuration, both stamped per turn; Luna xhigh = documented cost fallback). Moved Q4 to the
   resolved list; noted the OpenAI Responses API target on #1; required #12's cap to count reasoning

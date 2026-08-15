@@ -37,6 +37,12 @@ import SwiftData
 ///          lightweight migration (v5/v8 model-add pattern) — no field-add on an existing model, no
 ///          plan, no backfill; pre-v10 stores gain one empty table. Proven by CustomExerciseMigrationTests
 ///          against a DERIVED store-v9.sqlite fixture (migrated from the real store-v8 — see docs/data-model.md).
+///   v11.0 — AgentTurn (agent turn/action log, Phase 5.1 Build A). Adding ONE new model is a
+///          lightweight migration (the same v5/v8/v10 model-add pattern) — no field-add on an existing
+///          model, no plan, no backfill; pre-v11 stores gain one empty table. AgentTurn is a standalone
+///          log with NO relationships and is EXCLUDED from backup (diagnostics, not user data). Proven by
+///          AgentTurnMigrationTests against a committed store-v10.sqlite fixture (its own fixture — each
+///          schema change gets one; see docs/data-model.md).
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,
@@ -45,4 +51,5 @@ let fitLogModels: [any PersistentModel.Type] = [
     Routine.self,
     RoutineExercise.self,
     CustomExercise.self,
+    AgentTurn.self,
 ]

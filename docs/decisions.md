@@ -6,6 +6,52 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-15 — Phase 5.1 Build A: AgentTurn model + schema v11
+**Status:** Adopted
+
+**Decision:** Added the `AgentTurn` `@Model` (`Models/AgentTurn.swift`) and migrated the store to
+**schema v11** — the agent turn/action log (agent-layer component #16; also the action log per LOCKED
+#7 once write tools exist). One concern only: model + migration. No provider adapter, agent loop, tool
+registry, consent gate, or UI (later 5.1 builds). Fields: `id, createdAt, userText, responseText,
+status, errorMessage?, modelId, reasoningEffort, promptVersion, toolCallsJSON, inputTokens,
+outputTokens, reasoningTokens, durationMs, rating?`. `status` is a String backed by `AgentTurnStatus`
+(`completed | failed | cancelled | degraded`); `rating` is +1/−1/nil. STANDALONE — no relationships.
+
+**Three decisions locked here:**
+1. **Cost is NOT stored — computed from tokens at read time.** Only `inputTokens`/`outputTokens`/
+   `reasoningTokens` persist. WHY: a model's price can change without rewriting history, and a stored
+   cost would drift out of sync with the rate. A cost helper is out of scope for this build.
+2. **Tool calls are ONE JSON string (`toolCallsJSON`), not a child model.** Names + arguments (+
+   truncated results, later + write-tool before/after summaries per LOCKED #7). WHY: a turn's tool
+   calls are read as a unit, never queried piecewise — the `dimensionsJSON` pattern on `CustomExercise`.
+   Avoids a second model + a cascade-delete relationship.
+3. **`AgentTurn` is EXCLUDED from backup.** It is a diagnostic/turn log, not user data (data-model
+   table in agent-layer.md): no `AgentTurn` backup DTO, not carried in the 4.0 payload, `BackupService`
+   untouched. WHY: backups are the user's irreplaceable training history; the turn log is local
+   diagnostics with its own retention (LOCKED #4). The exclusion is ASSERTED, not assumed —
+   `BackupCouplingGuardTests` pins the model shape (forcing a conscious decision on any future field-add,
+   like `WorkoutSession.restEndsAt`) AND proves it behaviorally (an exported→restored container yields
+   zero `AgentTurn` rows while user data round-trips).
+
+**Migration:** lightweight one-model-add (v5/v8/v10 pattern) — no plan, no backfill; pre-v11 stores gain
+one empty table. `fitLogStoreSchemaVersion` bumped 10→11; `BackupStoreSchemaStampTests` updated (AgentTurn
+= 15 attributes, total 70 across eight models). Its OWN fixture `store-v10.sqlite` was committed (each
+schema change gets one — the recorded lesson): DERIVED by opening the committed `store-v9.sqlite` under
+the v10 schema then WAL-checkpointing, so it carries v9's data + an empty CustomExercise table and predates
+v11. Proven by `AgentTurnMigrationTests` (v10→v11: all rows survive, loadMode unchanged, AgentTurn table
+empty + writable). Schema-guard interlock followed (operator re-cleared the token before schema edits).
+
+**Verification:** tests written (AgentTurn init/round-trip, v10→v11 migration, updated
+`BackupCouplingGuardTests`); the operator runs `/gate`.
+
+**Alternatives rejected:** storing an estimated cost per turn (drifts with rate changes — compute from
+tokens); a child `@Model` for tool calls (needless second model + cascade — one JSON string suffices);
+including `AgentTurn` in backups (it is diagnostics, not user data — would bloat backups with sensitive
+traces for no restore value); reusing store-v9 as the v10→v11 fixture (violates the one-fixture-per-change
+lesson and would test v9→v11, skipping the real v10 pre-image).
+
+---
+
 ## 2026-08-15 — Phase 5.1 — Q4 RESOLVED: model choice
 **Status:** Adopted (docs + evidence only; no app code, no schema, no behaviour change)
 
