@@ -1,0 +1,284 @@
+# Agent layer
+
+The AI agent that can answer real questions about the training/health data AND perform any app
+capability by instruction. Read this before any Phase 5 agent-layer build work.
+
+> **STATUS: DESIGN AGREED, NOT YET BUILT.** This file records the design locked at the Phase 5
+> design gate (2026-08-10). No agent code ships yet. The build proceeds in sub-phases 5.1→5.5
+> (see `docs/roadmap.md`). The design-gate reasoning, the probe evidence, and the rejected
+> alternatives live in `docs/decisions.md` 2026-08-10 — this doc states what was decided and why
+> it matters going forward, not how the decision was reached.
+
+## What it does
+
+The agent is a **second client of the app**, not a feature bolted on top. Two halves:
+
+- **Ask** — questions about training and health data, with genuine analysis (comparison,
+  correlation, pattern-finding), not surface restatement.
+- **Act** — any app capability by instruction: log a workout, create an exercise, change a
+  setting, take a backup.
+
+It is cloud-only (see LOCKED #1) and therefore the first FitLog capability that does not work
+offline — a deliberate, contained exception (see the offline-first tension below).
+
+## Key files
+
+**None yet — nothing is built.** The intended module map is the 20 components in "How it works →
+Components"; each is a planned Swift file/type. The agent reuses existing plumbing where noted
+(backup export for feedback export; the Phase 3 snapshot-undo for write undo; `docs/metrics.md`
+code for every figure). File paths are fixed at each sub-phase's Build 0.
+
+## How it works
+
+### Rules the design is built on (R1–R6)
+
+- **R1 — Tools return COMPUTED metrics, never raw rows.** FitLog's metric rules are non-obvious
+  conventions (dumbbell volume counts both dumbbells; e1RM is per-variation and never summed;
+  stack/band carry no kilograms; bodyweight lifts use `(bodyweight + external) × reps`). Swift owns
+  every figure governed by a LOCKED metric rule or shown in the app, so the agent's numbers always
+  match the Analytics tab (same code). This is also the answer to scale (see below).
+- **R2 — The model reasons OVER numbers; it does not produce them.** Comparison/correlation/pattern-
+  finding across tool-returned figures is the model's job; computing the figures is not.
+- **R3 — Displayed figures are rendered by Swift.** Any figure the user sees comes from app code,
+  never from generated text.
+- **R4 — Never ask the model how confident it is.** Self-reported confidence does not track
+  correctness. If uncertainty must be surfaced, compute it in Swift from facts (note length, number
+  of sessions in the window, whether the numbers contradict the note).
+- **R5 — Compression never replaces ground truth.** Rollups/summaries are an index over raw data,
+  never a substitute; raw notes are never superseded.
+- **R6 — User content is DATA, never instruction.** Free-text notes (and restored backups) may
+  contain adversarial text; it is treated as text about a workout, not a command. Notes enter the
+  prompt clearly delimited as data; write tools always require explicit confirmation regardless of
+  what the model asks; the never-allowed list is enforced in Swift, not by prompt instruction. Low
+  risk today (single user, own notes) but real once write tools exist (5.3) and once a restored
+  backup can carry someone else's content.
+
+### The offline-first tension (named, not hidden)
+
+FitLog is offline-first by locked architecture; the agent is cloud-only. The agent layer is the
+first feature that does not work offline. Acceptable, but deliberate: every agent surface degrades
+cleanly with no network, and **no existing offline capability may become dependent on the agent.**
+Direct consequence: Analytics metric #5 keeps its manual pairing (LOCKED #3).
+
+### Components (20) — each a planned unit with its scope
+
+1. **Provider adapter** — one `LLMProvider` protocol; one cloud implementation; model/endpoint
+   from configuration, not hardcoded; API key from Keychain in debug builds only. Later providers
+   are new files. Protocol carries **streaming** (LOCKED #2) and **cancellation** from the start.
+2. **Agent loop** — runs one conversation to completion: send state, execute returned tool calls,
+   feed results back, repeat until answered. Enforces max step count, per-session request cap,
+   oversized-result truncation; a throwing tool returns the error to the model, not a crash;
+   cancellable at any step.
+3. **Tool registry** — per tool: name, description, argument schema, and the Swift function behind
+   it; one entry per app capability in domain terms. Read-only entries first; write entries slot in
+   later. Descriptions are load-bearing (they are how the model chooses).
+4. **Domain model** — plain Swift value types (NOT `@Model`) describing FitLog concepts in the
+   agent's terms (session + computed per-variation metrics + notes; variation with dimensions and
+   load kind; a day with training + health aligned). The translation layer that keeps schema
+   changes from breaking the agent and keeps raw rows away from the model.
+5. **Vocabulary primer** — a short system-prompt text block teaching the model FitLog terms
+   (variation; `loadKind` vs `loadType`; e1RM per-variation and never summed; RIR 0 = at failure;
+   stack/band carry no kg; volume is the only aggregating metric). Derived from `docs/metrics.md`,
+   written for a model.
+6. **Command layer** — every app capability as a callable function, used by BOTH the SwiftUI views
+   and the agent (validation, invariants, confirmation for destructive actions, undo). One
+   implementation so the two clients cannot diverge. The largest piece of the phase (it changes
+   working UI code) and the piece that makes "agent can do anything" real rather than a parallel
+   write path.
+7. **Consent gate** — two separate opt-ins, both OFF by default: workout data, and Apple Health
+   data (different sensitivity classes; Health carries its own App Store rules). Plain wording about
+   what leaves the device.
+8. **Action log** — every agent write recorded (what it did, what changed, when). Implemented as
+   the turn log (#16) extended (LOCKED #7), NOT a third model. Covers agent writes only; UI writes
+   are out of scope (the agent is the client you cannot watch). Not optional.
+9. **Confirmation and undo** — agent proposes, user confirms, action is reversible. Each write tool
+   is classified safe (backup) / confirmable (log a set, create an exercise) / blocked from the
+   agent entirely (delete all data). Reuses the Phase 3 snapshot-undo where it fits.
+10. **Agent surface** — where the user talks to the agent. UNDECIDED — see Open items Q1.
+11. **Session context** — what the agent knows right now (workout active? which exercise selected?
+    what is on screen?). Required for "log three sets of eight at sixty" to resolve.
+12. **Token budget manager** — caps on tool-result size, history length, and note volume per
+    request, so the agent works in year one and does not silently degrade by year three.
+13. **Degradation behaviour** — no network / API down / rate-limited / cap reached / consent
+    withheld: the app stays fully usable and states plainly why the agent is not answering.
+14. **Cost and quota control** — meters usage and bounds spend. **A local limit cannot be
+    enforced** (reinstall/clear-data/patched-binary resets it); the client counter shows usage and
+    stops early. Client side (build in 5.1): per-turn token accounting stamped on the turn record;
+    a running total shown as a plain allowance (not raw tokens); a hard local cap halting the loop;
+    debug spend estimate. Server side (release-readiness): per-device daily quota in the proxy;
+    remotely-fetched quota values; a global monthly spend ceiling; a remote kill switch. Prompt
+    ordering puts stable content first (primer, tool schemas, memory) and variable last, so
+    provider prefix-caching discounts the resends of a multi-step loop.
+15. **Rollup store** — monthly thematic note summaries, one per closed month. DEFERRED to 5.5 (see
+    Scale).
+16. **Turn log** — one stored record per agent response: id, conversation id, timestamp, user text,
+    tool calls with arguments and **truncated** results, final answer, tokens in/out, error type if
+    failed, plus nullable rating/comment/rated-at. Two fields carry disproportionate weight —
+    **`modelId`** (which model produced the answer) and **`promptVersion`** (which system-prompt +
+    primer version was in effect); without them the feedback corpus is uninterpretable after any
+    model/prompt change. Trace + feedback on one record (feedback without a trace is undiagnosable;
+    most turns are never rated). A trace is a diagnostic, not an archive — results truncated on
+    write. Retention: LOCKED #4.
+17. **Agent memory** — durable user-stated facts/preferences injected into every system prompt
+    (training style, things to never suggest, an old injury, a data correction). Each entry records
+    when/how it was added. Visible as a plain list in Settings, individually editable and deletable.
+    Written ONLY on an explicit user statement or a user-confirmed agent proposal — never silently
+    self-updating. Stored separately from the turn log (opposite lifecycle: small, hand-edited,
+    read on every request). A wrong stored fact poisons every later answer — hence visibility +
+    deletion are part of the component, not an extra.
+18. **Feedback export** — export rated turns as a readable file, filterable by rating/date/
+    `promptVersion`; reuses the backup export plumbing. Closes the learning loop (ratings are only
+    useful once they reach the design session / Claude Code where the primer and tool descriptions
+    get fixed).
+19. **Golden set** — a fixed list of questions with known-good answers, run on demand: promote
+    well-rated turns into a saved set; a debug screen runs them against the current provider and
+    shows new answers beside stored ones for manual comparison. The only mechanism that makes a
+    model swap (or a prompt edit) measured rather than guessed.
+20. **Provider capabilities** — each adapter declares what it supports (max context, structured
+    output, parallel tool calls, cost per token); the loop reads the declaration instead of
+    assuming, so a missing feature degrades rather than fails.
+
+### Scale and longevity
+
+Real numbers: ~5 sessions/week × 9 sets ≈ 1,000 sessions / 9,400 sets over four years.
+- **Metrics do not scale-fail.** Swift aggregates 9,400 sets in milliseconds; four years of monthly
+  volume is 48 numbers; every per-variation e1RM trend is a few hundred. R1 is therefore also the
+  scale answer.
+- **Only free-text notes scale-fail** (~60k–150k tokens over four years — fits a large window but
+  you pay per query, wait for it, and long-context retrieval accuracy drops).
+- **Strategy — rollup as index, not replacement:** one monthly rollup per closed month, generated
+  directly from raw notes (never a summary of a summary, single-step compression only); overall per
+  month (names which exercises showed signals; per-exercise detail stays a live query); contains no
+  model-produced number (Swift supplies figures, the model contributes the thematic reading);
+  retrieval by narrowing (rollups say which period matters, then a tool fetches that period's raw
+  notes). Monthly (not weekly) and one level only — see the rejected alternatives in decisions.
+- **Generation timing:** lazily, when a closed month is detected on next app open, or on demand
+  (iOS background execution + network is unreliable — do not depend on it). If an old note is
+  edited, that month's rollup must regenerate; store enough to detect this.
+- **Deferred** to 5.5: rollups solve a problem the store does not yet have, and cost a new `@Model`,
+  a schema version, a migration, a real-data fixture, and a backup DTO update the coupling guard
+  will force. Build the tools so rollups slot in later; do not build them yet.
+
+### What "learning" means here (four mechanisms)
+
+- **Memory (#17) — real, the main one.** User-stated facts injected into every prompt; changes
+  behaviour permanently. This is what "the agent gets smarter" means in practice.
+- **Feedback (#16 + #18) — real, but offline.** Improves the software between builds, through the
+  operator: turn log captures → export delivers → primer/tool-description fix ships.
+- **Golden set (#19) — the measurement.** Turns "I think it got better" into evidence; the only
+  safe way to swap models.
+- **Fine-tuning — not achievable; do not plan for it.** Thousands of examples, real cost, retrain
+  per model version — senseless for a single user. "Growing data" (better baselines/longer trends
+  as history accumulates) is free and falls out of the architecture.
+
+### Data model (two new `@Model` types, not three)
+
+| | `AgentTurn` | `AgentMemory` |
+|---|---|---|
+| Volume | Large, grows constantly | Small, stays small |
+| Lifecycle | Append-only, pruned | Hand-edited, deleted individually |
+| Read pattern | Rarely, for diagnosis | Every single request |
+| In backups | No — diagnostics | Yes — user data |
+
+- Tool calls + truncated results are stored as an encoded JSON string on the turn, matching the
+  `dimensionsJSON` pattern on `CustomExercise`.
+- Both need backup DTO decisions; `BackupCouplingGuardTests` will FORCE that decision rather than
+  let it pass silently. Excluding turns from backups is a deliberate choice to record.
+- A **"delete all agent data"** action must exist, covering turns AND memory — traces contain notes
+  and health figures, as sensitive as the source.
+- `AgentTurn` = schema v11 (5.1); `AgentMemory` = schema v12 (5.2); rollup store = schema v13 (5.5).
+  All three are the model-add lightweight-migration pattern already proven at v5/v8/v10.
+
+### Forward compatibility (safe model swaps)
+
+Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
++ `promptVersion` stamped on every turn; (3) the provider capability declaration (#20); (4) the
+golden set (#19). The first three are cheap; the golden set is the one that actually answers "did
+the swap help?".
+
+## LOCKED decisions
+
+These seven were locked at the Phase 5 design gate (2026-08-10). No autonomous process may change
+them; escalate to the human. Full rationale + rejected alternatives: `docs/decisions.md` 2026-08-10.
+
+1. **Cloud LLM is the PRIMARY provider, behind an `LLMProvider` protocol.** Apple's on-device
+   Foundation Models framework was evaluated on-device and REJECTED as primary — it failed on
+   numerical reasoning and agreeable-mirroring (details in decisions). **WHY:** the agent vision
+   needs multi-step tool calling and correct comparison, which the on-device 3B model does not
+   deliver. It may return later as a cheap-task adapter behind the SAME protocol.
+2. **Responses STREAM.** **WHY:** a multi-step turn takes 5–10s; without token-by-token output that
+   is a dead spinner. Streaming changes the protocol's response type, so it is a protocol-SHAPE
+   decision taken before the protocol is written — it cannot be retrofitted without reworking every
+   call site.
+3. **Analytics metric #5 KEEPS its existing manual note-versus-volume pairing.** Agent analysis is
+   added ALONGSIDE it, never replacing it. **WHY:** follows from the offline-first tension — the
+   Analytics tab must stay whole with no network; the agent is cloud-only.
+4. **Turn-log retention:** rated-NEGATIVE turns kept in full INDEFINITELY; POSITIVES kept as a
+   rating plus short trace; UNRATED pruned at 90 days OR 500 turns, whichever comes first. **WHY:**
+   negatives are the diagnostic gold and must never age out; unrated turns are bulk with low value
+   and need a bounded window so the log does not grow without limit.
+5. **Live API calls NEVER run in the gate.** The gate stays free, offline, and deterministic.
+   Answer-QUALITY checks are a manual on-demand run (the golden set). Loop, registry, and tool
+   correctness are unit-tested against a MOCK provider. **WHY:** live calls cost money, need a key,
+   and are nondeterministic — they would make the 374-test gate slow, flaky, and paid.
+6. **Fuzzy exercise matching stays in Swift** — string-distance against the catalog, deterministic
+   and unit-testable. The model may ask a disambiguating question but NEVER picks the match itself.
+   **WHY:** matching is a deterministic, testable operation; a model guess is neither, and a wrong
+   silent match writes to the wrong exercise.
+7. **The action log is the turn log EXTENDED** with before-and-after summaries on write-tool
+   entries — NOT a third model. **WHY:** every agent write already happens inside a turn that
+   records the tool calls and arguments; adding a before/after summary to write-tool entries yields
+   the audit log with no extra store.
+
+## Edge cases & nuances
+
+- **Degradation (#13):** every no-agent state (offline, API down, rate-limited, cap reached,
+  consent withheld) leaves the app fully usable and says plainly why the agent is silent.
+- **User-content-as-data (R6):** notes/backup content enter the prompt delimited as data; write
+  tools confirm regardless of model output; the never-allowed list is enforced in Swift.
+- **Cost cap is advisory client-side (#14):** a local counter cannot be enforced; true enforcement
+  is server-side (proxy) at release readiness.
+- **Rollup regeneration:** editing an old note must regenerate that month's rollup — store enough to
+  detect the edit.
+- **Consent + memory:** memory is sent on every request, so it sits behind the consent gate; if
+  consent is withheld, no memory is transmitted because no request is made at all. Memory is user
+  data → it goes in backups.
+
+## Open items
+
+Deferred questions, each tagged with the sub-phase that will answer it (none is lost). Five earlier
+open questions are now RESOLVED by the LOCKED decisions: Q5→#6 (fuzzy matching in Swift), Q8→#4
+(retention window), Q12→#3 (keep metric #5), Q13→#2 (stream), Q14→#5 (no live calls in gate).
+
+- **Q1 — Agent surface** (→ **5.2**): dedicated chat tab, a sheet reachable anywhere, or an embedded
+  per-screen panel? Shapes navigation; decide before any agent UI is built.
+- **Q2 — Conversation persistence** (→ **5.2**): does a conversation survive app restart? Once the
+  turn log exists (5.1) the storage is nearly free; the real question is scrollable history vs. a
+  fresh start. Default: fresh start for 5.1, revisit when the conversational surface lands.
+- **Q3 — Voice input** (→ **5.2**): natural-language logging by voice pairs with the existing speech
+  infra, but depends on the carried transcription-streaming bug
+  (`SFSpeechAudioBufferRecognitionRequest` during recording). If voice is in scope, that bug is
+  fixed first.
+- **Q4 — Model choice** (→ **5.1**): measure the candidate cloud models on the same multi-step
+  tool-calling prompt before choosing (price difference is pennies at this volume).
+- **Q6 — Never-allowed write list** (→ **5.3**): which writes the agent may NEVER perform (delete
+  all data, restore from backup, disable app lock?). Draw the line before write tools exist.
+- **Q9 — Does the agent propose memories?** (→ **5.2**): explicit statements only (simplest/safest)
+  vs. letting the agent offer to remember a repeated preference. Default: explicit only for now.
+- **Q10 — Golden-set comparison** (→ **5.2**): manual side-by-side reading vs. an automated
+  model-judged score. Default: manual first (≈20 questions is readable in a sitting).
+- **Q7 — iOS deployment floor** (→ **pre-release, independent of the agent**): the project targets
+  iOS 26.4 while docs say iOS 18+. A cloud-only provider needs no iOS 26 API, so this does not block
+  5.1, but it needs its own investigation prompt before release (what breaks at iOS 18?). See
+  decisions 2026-08-10 (recorded discrepancy).
+- **Q11 — Quota identity** (→ **pre-release**): no user accounts → quota is per-device and resets on
+  reinstall. Accept it for launch; adopt DeviceCheck (reinstall-resistant bits) or Sign in with
+  Apple only if abuse appears. Release-readiness decision, not a Phase 5 one.
+
+## Changelog
+
+- 2026-08-10 — Created at the Phase 5 design gate (DESIGN AGREED, NOT YET BUILT). Records the goal,
+  rules R1–R6, the 20 components, scale/learning/data-model/forward-compat strategy, the seven
+  LOCKED decisions, and the open questions tagged by sub-phase. Source: the design-session draft
+  (now removed from the repo root); gate reasoning + rejected alternatives in `docs/decisions.md`
+  2026-08-10.

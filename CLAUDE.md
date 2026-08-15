@@ -86,6 +86,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | HealthKit, readiness, HealthKitManager, Health primer, readiness card/detail | docs/features/healthkit.md |
 | Notifications, NotificationService, rest-done/stale alerts, willPresent, rest-timer scheduling seams | docs/features/notifications.md |
 | App lock / Face ID / lock gate / LocalAuthentication, AppLock, LockScreenView, privacy cover, root scenePhase seam | docs/features/app-lock.md |
+| Agent layer, LLM provider/loop/tools, agent memory, turn log, note analysis, command layer, rollups (Phase 5) | docs/features/agent-layer.md |
 | Any architectural proposal | docs/decisions.md (check Rejected/Reverted first) |
 | Device sign-off, phase-close verification, gate-can't-prove items | docs/device-signoff.md |
 | Schema-guard hook, schema-edit interlock, clear-script | `.claude/hooks/schema-guard*.sh` + docs/decisions.md 2026-07-30 |

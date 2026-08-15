@@ -208,8 +208,53 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   - **Final baselines: 374 unit tests, 28 UI smoke, 0 build warnings, gate green** (verify-fitlog HEALTHY + ui-reviewer CONSISTENT). Schema at **v10**. The **v8→v10 device migration is operator-confirmed on a physical iPhone** (`docs/device-signoff.md` → Phase 4). LOCKED decisions in `docs/features/load-model.md` + `docs/features/exercise-catalog.md`; full per-build detail in `docs/decisions.md`.
   - **CARRIED FORWARD to Phase 5+ (NOT blockers — kept visible in "Known bugs / to investigate"):** (a) History calendar flicker (PARKED 2026-08-10 — four theories disproven, mechanism measured as a one-row height squeeze proposed by the parent scroll layout; reopen condition + front-runner in `docs/decisions.md` 2026-08-10); (b) Release-entitlement reconcile (Release config lacks the iCloud keys Debug has — release-prep, operator Xcode-GUI task); (c) transcription streaming fix (`SFSpeechAudioBufferRecognitionRequest` during recording; on-device-only #8 stays LOCKED); (d) analytics-07/08 shared-frame; (e) minor untested [T1]/edge device-signoff items.
   - **NEW carried items (Phase 4):** (f) **exercise-library expansion** — growing the bundled catalog past six is now a **DATA task** (edit `Resources/exercise-catalog.json`, bump `catalogVersion`); NO code change and NO migration. Needed before public release. (g) **store-v8/v9 fixture re-decision** — the committed `store-v8.sqlite`/`store-v9.sqlite` fixtures contain the operator's REAL personal training data; if the repo is ever made public this is a deliberate re-decision point (scrub / synthesize / exclude).
-- "FitLog v2 — Phase 5 (Agent layer)": **← CURRENT PHASE (opened 2026-08-10).** tool-layer first, then logging skill, coaching skill, app-control skill, hybrid runtime. Split into 5.x sub-sessions as needed.
-  - **PRIORITY — LLM note analysis (the real metric #5).** A dedicated note-analysis agent/skill that uses an LLM to read free-text session notes, perform genuine sentiment/theme analysis, and correlate notes with performance (volume, e1RM, density, RIR). This SUPERSEDES the interim shipped in Phase 1: Analytics metric #5 (note↔performance) currently ships as a **simple manual pairing** (finished noted sessions + their volume, user spots patterns — no computer judgment). The LLM version is the proper implementation and should be a priority item when Phase 5 begins. WHY interim-only now: real free-text analysis is an LLM job; an on-device keyword/sentiment pass would be crude and throwaway.
+- "FitLog v2 — Phase 5 (Agent layer)": **← CURRENT PHASE.** Design AGREED at the 2026-08-10 design
+  gate (`docs/features/agent-layer.md` = owner doc, DESIGN AGREED / NOT YET BUILT; seven LOCKED
+  decisions + rejected approaches in `docs/decisions.md` 2026-08-10). The agent is a SECOND CLIENT
+  of the app (Ask = analyse data; Act = any app capability by instruction), cloud-only behind an
+  `LLMProvider` protocol. Build proceeds in five sub-phases, ordered so each is independently useful
+  and testable with the risky (write) work as late as possible:
+  - **5.1 — Foundations + note analysis ← NEXT SUB-PHASE.** Provider adapter, agent loop, tool
+    registry, domain model, vocabulary primer, consent gate, degradation states, cost/quota control
+    (client side), token budget caps, provider-capability declaration; first read-only tools over
+    workout data; note analysis shipping ALONGSIDE metric #5; turn log + rating control. WHY FIRST:
+    it is the stated priority, it is read-only (nothing can be corrupted), and it proves the whole
+    stack end-to-end before anything writes. WHY the turn log ships here: trace data cannot be
+    collected retroactively. **Schema v11** — one new model (`AgentTurn`), model-add lightweight
+    migration (v5/v8/v10 pattern). (This deliberately accepts a schema change in 5.1 rather than
+    deferring it.)
+  - **5.2 — Conversational read + learning loop.** Agent surface (Q1), session context, full
+    breadth of read-only tools (history, PRs, trends, routines, custom exercises, settings
+    inspection), multi-step tool calling exercised properly; agent memory, feedback export, golden
+    set. WHY SECOND: this is where "deep answers" is proven, still read-only so mistakes are
+    harmless; memory + golden set need a body of rated turns from 5.1 to draw on. **Schema v12** —
+    one new model (`AgentMemory`), same model-add pattern.
+  - **5.3 — Command layer + write tools.** Extract app capabilities into the shared command layer;
+    add write tools with confirmation, undo, the action log, and the never-allowed list (Q6). WHY
+    THIRD AND ALONE: it touches working UI code and is the only part that can damage data — its own
+    sub-phase, its own device sign-off, a narrow one-concern-per-build split like Phase 4's 3a–3e.
+    **No schema change** — the action log rides the existing turn log (LOCKED #7).
+  - **5.4 — Apple Health tools.** Read-only health tools + per-day aligned training-plus-health
+    series (cross-domain questions: sleep vs. session quality). WHY FOURTH: independently useful and
+    it needs the read stack from 5.1/5.2 working first. **No schema change** (health is never
+    stored).
+  - **5.5 — Rollups.** Monthly rollup store, generation, regeneration-on-note-edit, retrieval-by-
+    narrowing. WHY LAST + DEFERRED: it solves a problem the store does not yet have; its value
+    depends entirely on data volume not yet accumulated. Build the 5.1 tools so rollups slot in
+    later; do not build them until data volume justifies it. **Schema v13** — one new model,
+    model-add pattern.
+  - **Prerequisite, OUTSIDE the phase:** the iOS-deployment-floor investigation (target is 26.4
+    while docs say iOS 18+ — see "Known bugs / to investigate" and agent-layer Q7). Not a blocker
+    for 5.1 (cloud-only provider needs no iOS 26 API); must be settled before release.
+  - **PRIORITY — LLM note analysis (the real metric #5), delivered in 5.1.** A dedicated
+    note-analysis capability that uses a cloud LLM to read free-text session notes and correlate
+    them with performance (volume, e1RM, density, RIR) with genuine analysis. Per LOCKED decision #3
+    it is added ALONGSIDE the existing interim, NOT replacing it: Analytics metric #5 (note↔
+    performance) ships today as a **simple manual pairing** (finished noted sessions + their volume,
+    user spots patterns — no computer judgment) and is KEPT so the Analytics tab stays whole with no
+    network (offline-first tension). WHY the interim stays: real free-text analysis is a cloud-LLM
+    job and the agent is cloud-only; the manual pairing is the offline baseline the agent layers on
+    top of.
 
 ## Phase 2b carried-forward / deferred
 
@@ -302,6 +347,11 @@ Investigate after Phase 2. Do NOT bundle into Phase 2 cleanup or notifications.
 
 ### Carried past Phase 4 (indexed here for visibility — homes are authoritative)
 
+- **OPEN (release-prep, independent of the agent layer) — iOS deployment-floor discrepancy.** The
+  project's `IPHONEOS_DEPLOYMENT_TARGET` is **26.4** while the docs state **iOS 18+**. Surfaced by the
+  FoundationModels feasibility probe. Needs its own investigation prompt before release (what breaks at
+  iOS 18?); does NOT block Phase 5.1 (the cloud-only agent provider needs no iOS 26 API). See
+  `docs/decisions.md` 2026-08-10 + `docs/features/agent-layer.md` (Q7).
 - **OPEN — Release-entitlement reconcile.** The Release config lacks the iCloud entitlement keys the Debug
   config has; a Release/TestFlight build must be confirmed to back up to iCloud. Phase-5 release-prep,
   operator Xcode-GUI task. See `docs/decisions.md` 2026-08-07 + `docs/device-signoff.md` iCloud Build A.

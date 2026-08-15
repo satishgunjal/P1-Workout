@@ -6,6 +6,81 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-10 — v2 Phase 5 Agent layer DESIGN GATE (docs-only; seven locked decisions + rejected approaches)
+**Status:** Adopted (design gate; docs-only, no code/test/behavior change)
+
+**Decision:** The Phase 5 agent-layer design is AGREED and locked. The agent is a SECOND CLIENT of
+the app — it can Ask (analyse the training/health data) and Act (any app capability by
+instruction). Full design in the new owner doc `docs/features/agent-layer.md` (goal, rules R1–R6,
+20 components, scale/learning/data-model/forward-compat, the seven locked decisions, open questions
+tagged by sub-phase). Build proceeds 5.1→5.5 (`docs/roadmap.md`), 5.1 next. This entry records the
+gate OUTCOME, the seven locked decisions, and — with equal weight — the REJECTED approaches so none
+is re-attempted. NOT YET BUILT.
+
+**The seven LOCKED decisions (agent-layer #1–#7):**
+1. **Cloud LLM is PRIMARY, behind an `LLMProvider` protocol.** On-device Foundation Models rejected
+   as primary (see below); may return as a cheap-task adapter behind the same protocol.
+2. **Responses STREAM** — a protocol-SHAPE decision taken before the protocol is written (5–10s
+   multi-step turns; cannot be retrofitted without reworking every call site).
+3. **Analytics metric #5 KEEPS its manual note-vs-volume pairing;** agent analysis is added
+   alongside, never replacing it (offline-first tension — the Analytics tab stays whole with no
+   network).
+4. **Turn-log retention:** rated-negative kept in full indefinitely; positives kept as a rating +
+   short trace; unrated pruned at 90 days OR 500 turns, whichever first.
+5. **Live API calls NEVER run in the gate** — it stays free, offline, deterministic. Answer-quality
+   is a manual on-demand golden-set run; loop/registry/tool correctness are unit-tested against a
+   MOCK provider.
+6. **Fuzzy exercise matching stays in Swift** — string-distance vs. the catalog, deterministic +
+   unit-testable; the model may ask a disambiguating question but never picks the match itself.
+7. **The action log is the turn log EXTENDED** with before/after summaries on write-tool entries —
+   NOT a third model.
+
+**REJECTED approaches (recorded so they are not re-attempted):**
+- **Apple on-device Foundation Models AS PRIMARY — REJECTED on device evidence.** Framework
+  integration verified working (Xcode 26.6, iOS 26.5 SDK, probe branch `probe/foundation-models-
+  feasibility`): availability, summarization, typed `@Generable` output, and tool calling all
+  PASSED, and guardrails did NOT refuse bodyweight or training numbers. It failed on NUMERICAL
+  REASONING: given a session of 1180 kg against a supplied 6-session average of 3050 kg it called
+  the session "slightly above" the average and "comparable" — confidently backwards. It also read
+  RIR 4–5 as strength, agreed with the note in every contradiction case, and rendered "1RM" as
+  "2RM". Retained as a possible cheap-task adapter behind the protocol; NOT viable for the agent
+  vision (multi-step tool calling + correct comparison).
+- **Apple Intelligence routing to ChatGPT — NOT AVAILABLE.** That integration is a Siri / Writing
+  Tools system feature; third-party Foundation Models calls reach only Apple's own on-device model.
+- **Model-computed metrics — REJECTED** on DOMAIN grounds (not arithmetic): FitLog's metric rules
+  are non-obvious conventions (dumbbell volume counts both dumbbells; e1RM never crosses variations;
+  stack/band carry no kg). A model handed raw rows re-derives them wrong. Swift owns every figure
+  governed by a LOCKED metric rule or shown in the app (rule R1).
+- **Model self-reported confidence — REJECTED.** Returned 1.0 on a factually backwards answer and
+  0.9 on a three-word note (rule R4). Compute uncertainty in Swift from facts instead.
+- **Vector search / embeddings — REJECTED at this scale.** Monthly rollups + targeted raw-note
+  fetch achieve retrieval-by-narrowing for a fraction of the work (embeddings + a vector store + a
+  similarity impl). Revisit only if narrowing proves insufficient in practice.
+- **MCP — REJECTED.** It exists to cross a process boundary; the tools are Swift functions in the
+  same binary. Provider-native function calling + an in-app registry is the correct shape.
+- **Weekly rollups — REJECTED in favour of monthly.** Weekly = ~208 low-signal records over four
+  years, each an API call; monthly = ~48, and a month is long enough to hold a real trend.
+- **Chained rollups (summary of a summary) — REJECTED.** Compression is one level from ground truth
+  only; raw notes are never superseded (rule R5).
+
+**Recorded DISCREPANCY (not resolved here):** the project's iOS DEPLOYMENT TARGET is **26.4** while
+the docs state **iOS 18+**. Surfaced by the FoundationModels probe. Not resolved at this gate — it
+needs its own investigation prompt before release, and it is INDEPENDENT of the agent layer (a
+cloud-only provider needs no iOS 26 API, so it does not block 5.1). Tracked as agent-layer open
+item Q7 and in `docs/roadmap.md`.
+
+**Verification:** docs-only; no code, test, or behavior change. Committed via the documented
+docs-only `GATE_OVERRIDE=1` exemption. The two feasibility probe branches
+(`probe/foundation-models-feasibility`, and the earlier `probe/history-calendar-grid`) are throwaway
+and not part of this change.
+
+**Alternatives rejected (meta):** deferring the schema change out of 5.1 (rejected — the turn log
+cannot collect trace data retroactively, so it must ship in 5.1 even though it means schema v11);
+keeping metric #5 out (rejected — see LOCKED #3); building rollups now (rejected — deferred to 5.5,
+solves a problem the store does not yet have).
+
+---
+
 ## 2026-08-10 — History calendar flicker: PARKED (theory 4 disproven; mechanism measured — one-row height squeeze proposed by the parent)
 **Status:** PARKED (investigation closed; defect open, cosmetic). Amends and supersedes the 2026-08-08 entry below.
 
