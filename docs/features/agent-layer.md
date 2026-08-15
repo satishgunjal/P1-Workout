@@ -65,6 +65,8 @@ Direct consequence: Analytics metric #5 keeps its manual pairing (LOCKED #3).
 1. **Provider adapter** — one `LLMProvider` protocol; one cloud implementation; model/endpoint
    from configuration, not hardcoded; API key from Keychain in debug builds only. Later providers
    are new files. Protocol carries **streaming** (LOCKED #2) and **cancellation** from the start.
+   **Target endpoint: the OpenAI Responses API** (not the legacy chat-completions endpoint), proven
+   end-to-end by the Build 1 benchmark harness (`tools/agent-benchmark/`, decisions 2026-08-15).
 2. **Agent loop** — runs one conversation to completion: send state, execute returned tool calls,
    feed results back, repeat until answered. Enforces max step count, per-session request cap,
    oversized-result truncation; a throwing tool returns the error to the model, not a crash;
@@ -98,7 +100,10 @@ Direct consequence: Analytics metric #5 keeps its manual pairing (LOCKED #3).
 11. **Session context** — what the agent knows right now (workout active? which exercise selected?
     what is on screen?). Required for "log three sets of eight at sixty" to resolve.
 12. **Token budget manager** — caps on tool-result size, history length, and note volume per
-    request, so the agent works in year one and does not silently degrade by year three.
+    request, so the agent works in year one and does not silently degrade by year three. **The cap
+    MUST count REASONING tokens, not just visible output** — the Q4 benchmark showed a run spend
+    10,725 output tokens on an answer no longer than a 1,452-token run, so a cap written against
+    visible output alone would let a turn run ~7× over budget without tripping (decisions 2026-08-15).
 13. **Degradation behaviour** — no network / API down / rate-limited / cap reached / consent
     withheld: the app stays fully usable and states plainly why the agent is not answering.
 14. **Cost and quota control** — meters usage and bounds spend. **A local limit cannot be
@@ -113,10 +118,12 @@ Direct consequence: Analytics metric #5 keeps its manual pairing (LOCKED #3).
     Scale).
 16. **Turn log** — one stored record per agent response: id, conversation id, timestamp, user text,
     tool calls with arguments and **truncated** results, final answer, tokens in/out, error type if
-    failed, plus nullable rating/comment/rated-at. Two fields carry disproportionate weight —
-    **`modelId`** (which model produced the answer) and **`promptVersion`** (which system-prompt +
-    primer version was in effect); without them the feedback corpus is uninterpretable after any
-    model/prompt change. Trace + feedback on one record (feedback without a trace is undiagnosable;
+    failed, plus nullable rating/comment/rated-at. Three fields carry disproportionate weight —
+    **`modelId`** (which model produced the answer), **`reasoningEffort`** (which effort level was in
+    effect — added at Q4 close, since the shipped choice is a model + an effort and the two vary
+    independently), and **`promptVersion`** (which system-prompt + primer version was in effect);
+    without them the feedback corpus is uninterpretable after any model/effort/prompt change. Trace +
+    feedback on one record (feedback without a trace is undiagnosable;
     most turns are never rated). A trace is a diagnostic, not an archive — results truncated on
     write. Retention: LOCKED #4.
 17. **Agent memory** — durable user-stated facts/preferences injected into every system prompt
@@ -192,8 +199,8 @@ Real numbers: ~5 sessions/week × 9 sets ≈ 1,000 sessions / 9,400 sets over fo
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
-+ `promptVersion` stamped on every turn; (3) the provider capability declaration (#20); (4) the
-golden set (#19). The first three are cheap; the golden set is the one that actually answers "did
++ `reasoningEffort` + `promptVersion` stamped on every turn; (3) the provider capability declaration
+(#20); (4) the golden set (#19). The first three are cheap; the golden set is the one that actually answers "did
 the swap help?".
 
 ## LOCKED decisions
@@ -243,12 +250,21 @@ them; escalate to the human. Full rationale + rejected alternatives: `docs/decis
 - **Consent + memory:** memory is sent on every request, so it sits behind the consent gate; if
   consent is withheld, no memory is transmitted because no request is made at all. Memory is user
   data → it goes in backups.
+- **5.1 build inputs from the Q4 benchmark (fix in the real tool registry #3):** (a) all seven runs
+  called `get_noted_sessions` and then pulled EVERY session's detail anyway — harmless at twelve
+  sessions, a token bomb at a thousand; either `get_noted_sessions` returns too little to reason from
+  or `get_session_detail` reads as cheap, so fix the TOOL DESCRIPTIONS. (b) `get_variation_trend` was
+  ignored by six of seven runs, which derived trends by hand from session details — a description
+  problem, not a model problem. See decisions 2026-08-15.
 
 ## Open items
 
-Deferred questions, each tagged with the sub-phase that will answer it (none is lost). Five earlier
-open questions are now RESOLVED by the LOCKED decisions: Q5→#6 (fuzzy matching in Swift), Q8→#4
-(retention window), Q12→#3 (keep metric #5), Q13→#2 (stream), Q14→#5 (no live calls in gate).
+Deferred questions, each tagged with the sub-phase that will answer it (none is lost). Six earlier
+open questions are now RESOLVED — five by the LOCKED decisions: Q5→#6 (fuzzy matching in Swift),
+Q8→#4 (retention window), Q12→#3 (keep metric #5), Q13→#2 (stream), Q14→#5 (no live calls in gate);
+and **Q4 (model choice) by the 2026-08-15 model-choice benchmark — gpt-5.6-terra at reasoning effort
+`low`** (both in configuration, both stamped per turn; Luna xhigh is the documented cost fallback).
+See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benchmark/results/`.
 
 - **Q1 — Agent surface** (→ **5.2**): dedicated chat tab, a sheet reachable anywhere, or an embedded
   per-screen panel? Shapes navigation; decide before any agent UI is built.
@@ -259,11 +275,6 @@ open questions are now RESOLVED by the LOCKED decisions: Q5→#6 (fuzzy matching
   infra, but depends on the carried transcription-streaming bug
   (`SFSpeechAudioBufferRecognitionRequest` during recording). If voice is in scope, that bug is
   fixed first.
-- **Q4 — Model choice** (→ **5.1**): measure the candidate cloud models on the same multi-step
-  tool-calling prompt before choosing (price difference is pennies at this volume). **MEASURED-PENDING**
-  — the benchmark harness that resolves this lives at `tools/agent-benchmark/` (throwaway, outside the
-  app target; OpenAI Responses API + streaming, five read-only tools over a trap-laden fixture). The
-  operator runs it and scores the results; no model is chosen yet. See `docs/decisions.md` 2026-08-15.
 - **Q6 — Never-allowed write list** (→ **5.3**): which writes the agent may NEVER perform (delete
   all data, restore from backup, disable app lock?). Draw the line before write tools exist.
 - **Q9 — Does the agent propose memories?** (→ **5.2**): explicit statements only (simplest/safest)
@@ -280,6 +291,12 @@ open questions are now RESOLVED by the LOCKED decisions: Q5→#6 (fuzzy matching
 
 ## Changelog
 
+- 2026-08-15 — Q4 (model choice) RESOLVED: **gpt-5.6-terra at reasoning effort `low`** (both in
+  configuration, both stamped per turn; Luna xhigh = documented cost fallback). Moved Q4 to the
+  resolved list; noted the OpenAI Responses API target on #1; required #12's cap to count reasoning
+  tokens; added `reasoningEffort` to #16's stamped fields (and to the forward-compat list); recorded
+  the two tool-description build inputs under Edge cases. Evidence: `tools/agent-benchmark/results/`
+  (seven runs, now tracked) + `docs/decisions.md` 2026-08-15.
 - 2026-08-10 — Created at the Phase 5 design gate (DESIGN AGREED, NOT YET BUILT). Records the goal,
   rules R1–R6, the 20 components, scale/learning/data-model/forward-compat strategy, the seven
   LOCKED decisions, and the open questions tagged by sub-phase. Source: the design-session draft

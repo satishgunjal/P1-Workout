@@ -14,6 +14,15 @@ DerivedData/
 # agent-benchmark (throwaway model-selection harness) — build artifacts + run outputs
 tools/agent-benchmark/.build/
 tools/agent-benchmark/results/*.md
+# Exception: the seven Q4-decision evidence runs are tracked (see docs/decisions.md
+# 2026-08-15 "Q4 RESOLVED"). Future run outputs stay ignored by the rule above.
+!tools/agent-benchmark/results/gpt-5.6-luna-low.md
+!tools/agent-benchmark/results/gpt-5.6-luna-high.md
+!tools/agent-benchmark/results/gpt-5.6-luna-xhigh.md
+!tools/agent-benchmark/results/gpt-5.6-luna-max.md
+!tools/agent-benchmark/results/gpt-5.6-terra-low.md
+!tools/agent-benchmark/results/gpt-5.6-terra-high.md
+!tools/agent-benchmark/results/gpt-5.6-sol-high.md
 
 # Schema-guard clearance token — LOCAL only, never commit (a stale shared token
 # would false-green the schema-edit interlock). See .claude/hooks/schema-guard.sh.

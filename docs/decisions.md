@@ -6,6 +6,70 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-15 — Phase 5.1 — Q4 RESOLVED: model choice
+**Status:** Adopted (docs + evidence only; no app code, no schema, no behaviour change)
+
+**DECISION:** the shipped agent model is **gpt-5.6-terra at reasoning effort `low`**. Both values
+live in CONFIGURATION, never in code (forward-compat #1), and both are STAMPED on every turn
+(`modelId` + `reasoningEffort`, alongside `promptVersion`) so the feedback corpus stays
+interpretable after any model/effort change. This supersedes the MEASURED-PENDING status recorded
+in the Build 1 harness entry below.
+
+**MEASUREMENT:** one fixed multi-step tool-calling question over the `tools/agent-benchmark/`
+fixture with six planted traps, seven runs. Scores are out of SEVEN checks — a seventh trap
+(the "top single felt fast" note on 2026-06-24, contradicted by the logged sets) was DISCOVERED in
+the fixture during scoring, not planted. Evidence files: `tools/agent-benchmark/results/` (the seven
+`gpt-5.6-*.md` runs, committed with this entry).
+
+| Run        | Score | Latency | Est. cost |
+|------------|-------|---------|-----------|
+| Luna low   | 4/7   | 13.3s   | ~$0.003   |
+| Luna high  | 5/7   | 25.8s   | ~$0.006   |
+| Luna xhigh | 5/7   | 51.6s   | ~$0.011   |
+| Luna max   | 5/7   | 76.0s   | ~$0.015   |
+| Terra low  | 5/7   | 14.6s   | ~$0.040   |
+| Terra high | 5/7   | 20.7s   | ~$0.047   |
+| Sol high   | 7/7   | 51.0s   | ~$0.203   |
+
+**WHY TERRA LOW:** it matches every high-effort run on findings, is the fastest qualifying option,
+and returns IDENTICAL findings at both its effort levels — that consistency is itself evidence
+(the answer is not effort-sensitive on this task). Sol was a REFERENCE run, not a candidate.
+
+**WHY NOT LUNA:** at low effort it missed the 2026-06-24 "top single felt fast" note — which
+contradicts the logged sets (62.5×6, 65×5, 65×5, 65×4 — no single) — and quoted the note as
+SUPPORTING evidence. Higher effort fixed the finding but not the economics: xhigh reached Terra's
+quality at 51.6s, max at 76.0s. **Luna xhigh is the DOCUMENTED FALLBACK** if free-tier cost pressure
+appears — a ~4× cost cut for a ~3× latency cost — to be re-decided by the golden set (#19), NOT by
+this one-question benchmark.
+
+**WHY NOT HIGHER EFFORT:** effort above `low` bought nothing on either model. The quality ceiling is
+the MODEL, not the dial.
+
+**THREE 5.1 BUILD INPUTS (came out of the benchmark; they change the 5.1 build):**
+- **(a) Tool-description problem.** All seven runs called `get_noted_sessions` and then pulled EVERY
+  session's detail anyway — twelve extra calls. Harmless at twelve sessions, a token bomb at a
+  thousand. Either `get_noted_sessions` does not return enough to reason from, or `get_session_detail`
+  reads as cheap. Fix in the TOOL DESCRIPTIONS when the real registry is built (#3).
+- **(b) `get_variation_trend` was ignored** by six of seven runs; they derived trends by hand from
+  session details. A description problem, not a model problem — fix the description (#3).
+- **(c) Reasoning tokens are invisible and billed.** Luna max spent 10,725 output tokens on an answer
+  no longer than Terra low's 1,452. A token cap written against VISIBLE output would let a turn run
+  ~7× over budget without tripping — so component #12's cap MUST count reasoning tokens.
+
+**FIXTURE CORRECTION (recorded, not hidden):** the planted DIRECTION TRAP never actually fired. The
+1,180 kg session ("only had 20 minutes") had its low volume CORROBORATED by duration, so no model had
+reason to reach for volume — the trap was untested, not passed. Its note was changed to a VOLUME
+claim the numbers contradict ("Big session today, got a ton of volume in.") so the trap now tests what
+it was meant to test. Note text only; every set, figure, and session id left untouched. **Do NOT
+re-run the benchmark on the operator's behalf** — the operator re-runs it.
+
+**REJECTED:** Sol as the shipped model (~5× Terra's cost and 51s for two extra findings — not worth
+it for a single-user tool); locking a model on this benchmark PERMANENTLY (one question run once
+indicates a DIRECTION, not a verdict — the golden set #19 is what makes any future swap measured, not
+guessed).
+
+---
+
 ## 2026-08-15 — Phase 5.1 Build 1: agent benchmark harness (Q4 MEASURED-PENDING)
 **Status:** Adopted (throwaway decision machinery; no app code, no schema, no behaviour change)
 

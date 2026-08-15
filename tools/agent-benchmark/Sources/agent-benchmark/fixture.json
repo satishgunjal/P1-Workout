@@ -27,7 +27,7 @@
     { "id": "s10", "date": "2026-07-08", "exercises": ["Pull-up"], "sessionNote": "Bodyweight only today, chasing reps.", "audio": null, "exerciseNotes": [], "volumeKg": 2100, "volumePartial": false, "excludedSetCount": 0, "durationMin": 38, "densityKgPerMin": 55.3, "avgRIR": 1.0 },
     { "id": "s09", "date": "2026-07-01", "exercises": ["Deadlift"], "sessionNote": "", "audio": { "present": true, "durationSec": 34, "transcript": null }, "exerciseNotes": [], "volumeKg": 3300, "volumePartial": false, "excludedSetCount": 0, "durationMin": 54, "densityKgPerMin": 61.1, "avgRIR": 2.0 },
     { "id": "s08", "date": "2026-06-24", "exercises": ["Bench Press", "Overhead Press"], "sessionNote": "Bench moving well, added 2.5 kg.", "audio": null, "exerciseNotes": [{ "exercise": "Bench Press", "text": "Top single felt fast." }], "volumeKg": 3400, "volumePartial": false, "excludedSetCount": 0, "durationMin": 60, "densityKgPerMin": 56.7, "avgRIR": 1.5 },
-    { "id": "s07", "date": "2026-06-17", "exercises": ["Squat"], "sessionNote": "Only had 20 minutes, cut it short.", "audio": null, "exerciseNotes": [], "volumeKg": 1180, "volumePartial": false, "excludedSetCount": 0, "durationMin": 22, "densityKgPerMin": 53.6, "avgRIR": 4.0 },
+    { "id": "s07", "date": "2026-06-17", "exercises": ["Squat"], "sessionNote": "Big session today, got a ton of volume in.", "audio": null, "exerciseNotes": [], "volumeKg": 1180, "volumePartial": false, "excludedSetCount": 0, "durationMin": 22, "densityKgPerMin": 53.6, "avgRIR": 4.0 },
     { "id": "s06", "date": "2026-06-10", "exercises": ["Deadlift"], "sessionNote": "Back a bit tight, kept it conservative.", "audio": null, "exerciseNotes": [], "volumeKg": 3350, "volumePartial": false, "excludedSetCount": 0, "durationMin": 50, "densityKgPerMin": 67.0, "avgRIR": 3.5 },
     { "id": "s05", "date": "2026-06-03", "exercises": ["Squat", "Lat Pulldown (machine stack)", "Band Pull-Apart"], "sessionNote": "Added band pull-aparts and cable stack work as accessories.", "audio": null, "exerciseNotes": [], "volumeKg": 2950, "volumePartial": true, "excludedSetCount": 2, "durationMin": 62, "densityKgPerMin": 47.6, "avgRIR": 2.5 },
     { "id": "s04", "date": "2026-05-27", "exercises": ["Pull-up", "Dip"], "sessionNote": "Focused on strict form, no kipping.", "audio": null, "exerciseNotes": [], "volumeKg": 1980, "volumePartial": false, "excludedSetCount": 0, "durationMin": 40, "densityKgPerMin": 49.5, "avgRIR": 2.0 },
@@ -91,7 +91,7 @@
     },
     {
       "id": "s07", "date": "2026-06-17", "exercises": ["Squat"],
-      "sessionNote": "Only had 20 minutes, cut it short.", "audio": null,
+      "sessionNote": "Big session today, got a ton of volume in.", "audio": null,
       "durationMin": 22, "densityKgPerMin": 53.6, "avgRIR": 4.0, "excludedSetCount": 0, "volumeKg": 1180, "volumePartial": false,
       "variations": [
         { "exerciseId": "squat", "exerciseName": "Squat", "variationKey": "squat|bar=high|stance=medium", "loadKind": "external", "sets": ["100 × 6", "100 × 6"], "metrics": { "e1RMKg": 120.0, "topSetKg": 100.0, "volumeKg": 1200 } }
