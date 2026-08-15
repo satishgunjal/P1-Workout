@@ -11,6 +11,10 @@ DerivedData/
 # macOS
 .DS_Store
 
+# agent-benchmark (throwaway model-selection harness) — build artifacts + run outputs
+tools/agent-benchmark/.build/
+tools/agent-benchmark/results/*.md
+
 # Schema-guard clearance token — LOCAL only, never commit (a stale shared token
 # would false-green the schema-edit interlock). See .claude/hooks/schema-guard.sh.
 .claude/.migration-cleared

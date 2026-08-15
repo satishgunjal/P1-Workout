@@ -6,6 +6,37 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-15 — Phase 5.1 Build 1: agent benchmark harness (Q4 MEASURED-PENDING)
+**Status:** Adopted (throwaway decision machinery; no app code, no schema, no behaviour change)
+
+**Decision:** Built a standalone, throwaway-but-committed command-line harness at
+`tools/agent-benchmark/` (a Swift Package executable) to resolve agent-layer open item Q4 — which
+cloud model to use. It measures candidate OpenAI models on ONE fixed multi-step tool-calling task
+using the OpenAI **Responses API** with **streaming** (proving the LOCKED #2 protocol shape now),
+provider-native function calling, and five read-only tool schemas whose calls are answered from a
+committed offline `fixture.json`. The fixture embeds six deliberate traps (direction: 1,180 kg vs a
+3,050 kg six-session average; a "felt weak" note on the highest-volume session; a voice-only note
+with no transcript; a session with stack/band sets excluded from volume; pull-up/dip with no e1RM;
+a session missing density). The operator runs five runs (luna low/high, terra low/high, sol high —
+sol reference) and scores the result files by hand. The API key is read only from `OPENAI_API_KEY`.
+
+**Q4 is MEASURED-PENDING, not resolved** — the harness is built and compiles, but no model has been
+chosen; that waits on the operator's scored runs.
+
+**Scope guarantees:** the package is OUTSIDE the Xcode project (repo-root `tools/`, outside the
+project's synchronized `FitLog/` folder), does not import FitLog, touches no store, is not wired into
+the gate (LOCKED #5: no live API calls in the gate), and made no schema/app change. `.build/` and run
+outputs (`results/*.md`) are git-ignored. The `SystemPrompt.swift` primer is a draft for
+benchmarking, not the shipped agent primer.
+
+**Alternatives rejected:** an in-app debug/benchmark screen (rejected — it needs the `LLMProvider`
+adapter, and Q4 is exactly the decision that adapter's model choice depends on, so it would be
+circular); benchmarking against the live SwiftData store (rejected — real history has no ground-truth
+"correct answer" to score against, whereas an authored fixture has known traps with known-correct
+handling).
+
+---
+
 ## 2026-08-10 — v2 Phase 5 Agent layer DESIGN GATE (docs-only; seven locked decisions + rejected approaches)
 **Status:** Adopted (design gate; docs-only, no code/test/behavior change)
 

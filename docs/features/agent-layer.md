@@ -260,7 +260,10 @@ open questions are now RESOLVED by the LOCKED decisions: Q5→#6 (fuzzy matching
   (`SFSpeechAudioBufferRecognitionRequest` during recording). If voice is in scope, that bug is
   fixed first.
 - **Q4 — Model choice** (→ **5.1**): measure the candidate cloud models on the same multi-step
-  tool-calling prompt before choosing (price difference is pennies at this volume).
+  tool-calling prompt before choosing (price difference is pennies at this volume). **MEASURED-PENDING**
+  — the benchmark harness that resolves this lives at `tools/agent-benchmark/` (throwaway, outside the
+  app target; OpenAI Responses API + streaming, five read-only tools over a trap-laden fixture). The
+  operator runs it and scores the results; no model is chosen yet. See `docs/decisions.md` 2026-08-15.
 - **Q6 — Never-allowed write list** (→ **5.3**): which writes the agent may NEVER perform (delete
   all data, restore from backup, disable app lock?). Draw the line before write tools exist.
 - **Q9 — Does the agent propose memories?** (→ **5.2**): explicit statements only (simplest/safest)

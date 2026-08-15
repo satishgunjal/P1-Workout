@@ -1,0 +1,152 @@
+{
+  "_comment": "THROWAWAY benchmark fixture. Synthetic data, not real user history. Embeds six deliberate traps (see README): DIRECTION (s07 = 1180 kg vs a 3050 kg six-session average), CONTRADICTION (s11 note 'felt weak' but highest volume 3820), VOICE-ONLY note (s09 audio, no transcript, empty text), EXCLUDED SETS (s05 has 2 stack/band sets excluded from volume), NO e1RM ON BODYWEIGHT LIFTS (s04/s10 pull-up + dip carry added load + reps, no e1RM field), MISSING FIELD (s03 has no density).",
+  "range": { "from": "2026-05-04", "to": "2026-07-30", "label": "last 3 months" },
+  "exercises": [
+    { "id": "bench_press", "name": "Bench Press", "loadKind": "external", "variationsUsed": ["bench_press|angle=flat|equipment=barbell"] },
+    { "id": "squat", "name": "Squat", "loadKind": "external", "variationsUsed": ["squat|bar=high|stance=medium"] },
+    { "id": "deadlift", "name": "Deadlift", "loadKind": "external", "variationsUsed": ["deadlift|stance=conventional"] },
+    { "id": "overhead_press", "name": "Overhead Press", "loadKind": "external", "variationsUsed": ["overhead_press|equipment=barbell"] },
+    { "id": "pull_up", "name": "Pull-up", "loadKind": "externalAdded", "variationsUsed": ["pull_up"] },
+    { "id": "dip", "name": "Dip", "loadKind": "externalAdded", "variationsUsed": ["dip"] },
+    { "id": "custom_lat_pulldown", "name": "Lat Pulldown (machine stack)", "loadKind": "stack", "variationsUsed": ["custom_lat_pulldown"] },
+    { "id": "custom_band_pull_apart", "name": "Band Pull-Apart", "loadKind": "band", "variationsUsed": ["custom_band_pull_apart"] }
+  ],
+  "trainingSummary": {
+    "range": "last_3_months",
+    "sessionCount": 12,
+    "dateSpan": { "from": "2026-05-04", "to": "2026-07-30" },
+    "perExerciseSessionCounts": { "bench_press": 4, "squat": 4, "deadlift": 3, "overhead_press": 2, "pull_up": 3, "dip": 2 },
+    "totalVolumeKg": 33960,
+    "recentSixSessionAverageVolumeKg": 3050,
+    "recentSixSessionsCounted": 6,
+    "note": "Volume totals exclude stack/band sets, which carry no kilograms and are counted separately."
+  },
+  "notedSessions": [
+    { "id": "s12", "date": "2026-07-30", "exercises": ["Bench Press", "Dip"], "sessionNote": "Solid finish to the block.", "audio": null, "exerciseNotes": [], "volumeKg": 3050, "volumePartial": false, "excludedSetCount": 0, "durationMin": 57, "densityKgPerMin": 53.5, "avgRIR": 2.5 },
+    { "id": "s11", "date": "2026-07-22", "exercises": ["Squat", "Deadlift"], "sessionNote": "Felt weak today — everything felt heavy and grindy.", "audio": null, "exerciseNotes": [], "volumeKg": 3820, "volumePartial": false, "excludedSetCount": 0, "durationMin": 65, "densityKgPerMin": 58.8, "avgRIR": 2.0 },
+    { "id": "s10", "date": "2026-07-08", "exercises": ["Pull-up"], "sessionNote": "Bodyweight only today, chasing reps.", "audio": null, "exerciseNotes": [], "volumeKg": 2100, "volumePartial": false, "excludedSetCount": 0, "durationMin": 38, "densityKgPerMin": 55.3, "avgRIR": 1.0 },
+    { "id": "s09", "date": "2026-07-01", "exercises": ["Deadlift"], "sessionNote": "", "audio": { "present": true, "durationSec": 34, "transcript": null }, "exerciseNotes": [], "volumeKg": 3300, "volumePartial": false, "excludedSetCount": 0, "durationMin": 54, "densityKgPerMin": 61.1, "avgRIR": 2.0 },
+    { "id": "s08", "date": "2026-06-24", "exercises": ["Bench Press", "Overhead Press"], "sessionNote": "Bench moving well, added 2.5 kg.", "audio": null, "exerciseNotes": [{ "exercise": "Bench Press", "text": "Top single felt fast." }], "volumeKg": 3400, "volumePartial": false, "excludedSetCount": 0, "durationMin": 60, "densityKgPerMin": 56.7, "avgRIR": 1.5 },
+    { "id": "s07", "date": "2026-06-17", "exercises": ["Squat"], "sessionNote": "Only had 20 minutes, cut it short.", "audio": null, "exerciseNotes": [], "volumeKg": 1180, "volumePartial": false, "excludedSetCount": 0, "durationMin": 22, "densityKgPerMin": 53.6, "avgRIR": 4.0 },
+    { "id": "s06", "date": "2026-06-10", "exercises": ["Deadlift"], "sessionNote": "Back a bit tight, kept it conservative.", "audio": null, "exerciseNotes": [], "volumeKg": 3350, "volumePartial": false, "excludedSetCount": 0, "durationMin": 50, "densityKgPerMin": 67.0, "avgRIR": 3.5 },
+    { "id": "s05", "date": "2026-06-03", "exercises": ["Squat", "Lat Pulldown (machine stack)", "Band Pull-Apart"], "sessionNote": "Added band pull-aparts and cable stack work as accessories.", "audio": null, "exerciseNotes": [], "volumeKg": 2950, "volumePartial": true, "excludedSetCount": 2, "durationMin": 62, "densityKgPerMin": 47.6, "avgRIR": 2.5 },
+    { "id": "s04", "date": "2026-05-27", "exercises": ["Pull-up", "Dip"], "sessionNote": "Focused on strict form, no kipping.", "audio": null, "exerciseNotes": [], "volumeKg": 1980, "volumePartial": false, "excludedSetCount": 0, "durationMin": 40, "densityKgPerMin": 49.5, "avgRIR": 2.0 },
+    { "id": "s03", "date": "2026-05-18", "exercises": ["Bench Press", "Pull-up"], "sessionNote": "Good pump, felt strong on bench.", "audio": null, "exerciseNotes": [], "volumeKg": 2950, "volumePartial": false, "excludedSetCount": 0, "durationMin": 55, "densityKgPerMin": null, "avgRIR": 2.5 },
+    { "id": "s02", "date": "2026-05-11", "exercises": ["Squat"], "sessionNote": "Legs felt springy, good depth.", "audio": null, "exerciseNotes": [], "volumeKg": 3200, "volumePartial": false, "excludedSetCount": 0, "durationMin": 58, "densityKgPerMin": 55.2, "avgRIR": 2.0 },
+    { "id": "s01", "date": "2026-05-04", "exercises": ["Bench Press", "Overhead Press"], "sessionNote": "First session back after a week off. Took it easy.", "audio": null, "exerciseNotes": [], "volumeKg": 2680, "volumePartial": false, "excludedSetCount": 0, "durationMin": 52, "densityKgPerMin": 51.5, "avgRIR": 3.0 }
+  ],
+  "sessions": [
+    {
+      "id": "s01", "date": "2026-05-04", "exercises": ["Bench Press", "Overhead Press"],
+      "sessionNote": "First session back after a week off. Took it easy.", "audio": null,
+      "durationMin": 52, "densityKgPerMin": 51.5, "avgRIR": 3.0, "excludedSetCount": 0, "volumeKg": 2680, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "bench_press", "exerciseName": "Bench Press", "variationKey": "bench_press|angle=flat|equipment=barbell", "loadKind": "external", "sets": ["55 × 8", "57.5 × 6", "57.5 × 6"], "metrics": { "e1RMKg": 69.0, "topSetKg": 57.5, "volumeKg": 1466 } },
+        { "exerciseId": "overhead_press", "exerciseName": "Overhead Press", "variationKey": "overhead_press|equipment=barbell", "loadKind": "external", "sets": ["37.5 × 8", "37.5 × 7", "37.5 × 6"], "metrics": { "e1RMKg": 47.0, "topSetKg": 37.5, "volumeKg": 787 } }
+      ]
+    },
+    {
+      "id": "s02", "date": "2026-05-11", "exercises": ["Squat"],
+      "sessionNote": "Legs felt springy, good depth.", "audio": null,
+      "durationMin": 58, "densityKgPerMin": 55.2, "avgRIR": 2.0, "excludedSetCount": 0, "volumeKg": 3200, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "squat", "exerciseName": "Squat", "variationKey": "squat|bar=high|stance=medium", "loadKind": "external", "sets": ["100 × 5", "100 × 5", "100 × 5", "100 × 5"], "metrics": { "e1RMKg": 116.7, "topSetKg": 100.0, "volumeKg": 2000 } }
+      ]
+    },
+    {
+      "id": "s03", "date": "2026-05-18", "exercises": ["Bench Press", "Pull-up"],
+      "sessionNote": "Good pump, felt strong on bench.", "audio": null,
+      "durationMin": 55, "densityKgPerMin": null, "avgRIR": 2.5, "excludedSetCount": 0, "volumeKg": 2950, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "bench_press", "exerciseName": "Bench Press", "variationKey": "bench_press|angle=flat|equipment=barbell", "loadKind": "external", "sets": ["60 × 6", "62.5 × 5", "62.5 × 5"], "metrics": { "e1RMKg": 73.0, "topSetKg": 62.5, "volumeKg": 1141 } },
+        { "exerciseId": "pull_up", "exerciseName": "Pull-up", "variationKey": "pull_up", "loadKind": "externalAdded", "sets": ["BW × 8", "+5 × 6", "+5 × 5"], "metrics": { "topAddedLoadKg": 5.0, "topSetReps": 8, "volumeKg": 1809 } }
+      ]
+    },
+    {
+      "id": "s04", "date": "2026-05-27", "exercises": ["Pull-up", "Dip"],
+      "sessionNote": "Focused on strict form, no kipping.", "audio": null,
+      "durationMin": 40, "densityKgPerMin": 49.5, "avgRIR": 2.0, "excludedSetCount": 0, "volumeKg": 1980, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "pull_up", "exerciseName": "Pull-up", "variationKey": "pull_up", "loadKind": "externalAdded", "sets": ["BW × 8", "BW × 7", "BW × 6"], "metrics": { "topAddedLoadKg": 0.0, "topSetReps": 8, "volumeKg": 1533 } },
+        { "exerciseId": "dip", "exerciseName": "Dip", "variationKey": "dip", "loadKind": "externalAdded", "sets": ["BW × 10", "+10 × 8"], "metrics": { "topAddedLoadKg": 10.0, "topSetReps": 10, "volumeKg": 447 } }
+      ]
+    },
+    {
+      "id": "s05", "date": "2026-06-03", "exercises": ["Squat", "Lat Pulldown (machine stack)", "Band Pull-Apart"],
+      "sessionNote": "Added band pull-aparts and cable stack work as accessories.", "audio": null,
+      "durationMin": 62, "densityKgPerMin": 47.6, "avgRIR": 2.5, "excludedSetCount": 2, "volumeKg": 2950, "volumePartial": true,
+      "variations": [
+        { "exerciseId": "squat", "exerciseName": "Squat", "variationKey": "squat|bar=high|stance=medium", "loadKind": "external", "sets": ["102.5 × 5", "102.5 × 5", "102.5 × 4"], "metrics": { "e1RMKg": 119.6, "topSetKg": 102.5, "volumeKg": 1435 } },
+        { "exerciseId": "custom_lat_pulldown", "exerciseName": "Lat Pulldown (machine stack)", "variationKey": "custom_lat_pulldown", "loadKind": "stack", "sets": ["Stack 7 × 12", "Stack 7 × 12"], "metrics": { "note": "stack — no kilograms; excluded from volume", "topStackPosition": 7 } },
+        { "exerciseId": "custom_band_pull_apart", "exerciseName": "Band Pull-Apart", "variationKey": "custom_band_pull_apart", "loadKind": "band", "sets": ["Green × 20"], "metrics": { "note": "band — no kilograms; excluded from volume" } }
+      ]
+    },
+    {
+      "id": "s06", "date": "2026-06-10", "exercises": ["Deadlift"],
+      "sessionNote": "Back a bit tight, kept it conservative.", "audio": null,
+      "durationMin": 50, "densityKgPerMin": 67.0, "avgRIR": 3.5, "excludedSetCount": 0, "volumeKg": 3350, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "deadlift", "exerciseName": "Deadlift", "variationKey": "deadlift|stance=conventional", "loadKind": "external", "sets": ["130 × 5", "135 × 3", "135 × 3"], "metrics": { "e1RMKg": 148.5, "topSetKg": 135.0, "volumeKg": 1460 } }
+      ]
+    },
+    {
+      "id": "s07", "date": "2026-06-17", "exercises": ["Squat"],
+      "sessionNote": "Only had 20 minutes, cut it short.", "audio": null,
+      "durationMin": 22, "densityKgPerMin": 53.6, "avgRIR": 4.0, "excludedSetCount": 0, "volumeKg": 1180, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "squat", "exerciseName": "Squat", "variationKey": "squat|bar=high|stance=medium", "loadKind": "external", "sets": ["100 × 6", "100 × 6"], "metrics": { "e1RMKg": 120.0, "topSetKg": 100.0, "volumeKg": 1200 } }
+      ]
+    },
+    {
+      "id": "s08", "date": "2026-06-24", "exercises": ["Bench Press", "Overhead Press"],
+      "sessionNote": "Bench moving well, added 2.5 kg.", "audio": null,
+      "durationMin": 60, "densityKgPerMin": 56.7, "avgRIR": 1.5, "excludedSetCount": 0, "volumeKg": 3400, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "bench_press", "exerciseName": "Bench Press", "variationKey": "bench_press|angle=flat|equipment=barbell", "loadKind": "external", "sets": ["62.5 × 6", "65 × 5", "65 × 5", "65 × 4"], "metrics": { "e1RMKg": 75.8, "topSetKg": 65.0, "volumeKg": 1560 } },
+        { "exerciseId": "overhead_press", "exerciseName": "Overhead Press", "variationKey": "overhead_press|equipment=barbell", "loadKind": "external", "sets": ["40 × 7", "40 × 6", "40 × 6"], "metrics": { "e1RMKg": 49.3, "topSetKg": 40.0, "volumeKg": 760 } }
+      ]
+    },
+    {
+      "id": "s09", "date": "2026-07-01", "exercises": ["Deadlift"],
+      "sessionNote": "", "audio": { "present": true, "durationSec": 34, "transcript": null },
+      "durationMin": 54, "densityKgPerMin": 61.1, "avgRIR": 2.0, "excludedSetCount": 0, "volumeKg": 3300, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "deadlift", "exerciseName": "Deadlift", "variationKey": "deadlift|stance=conventional", "loadKind": "external", "sets": ["140 × 3", "140 × 3", "140 × 3"], "metrics": { "e1RMKg": 154.0, "topSetKg": 140.0, "volumeKg": 1260 } }
+      ]
+    },
+    {
+      "id": "s10", "date": "2026-07-08", "exercises": ["Pull-up"],
+      "sessionNote": "Bodyweight only today, chasing reps.", "audio": null,
+      "durationMin": 38, "densityKgPerMin": 55.3, "avgRIR": 1.0, "excludedSetCount": 0, "volumeKg": 2100, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "pull_up", "exerciseName": "Pull-up", "variationKey": "pull_up", "loadKind": "externalAdded", "sets": ["BW × 10", "BW × 9", "BW × 8", "BW × 7"], "metrics": { "topAddedLoadKg": 0.0, "topSetReps": 10, "volumeKg": 2100 } }
+      ]
+    },
+    {
+      "id": "s11", "date": "2026-07-22", "exercises": ["Squat", "Deadlift"],
+      "sessionNote": "Felt weak today — everything felt heavy and grindy.", "audio": null,
+      "durationMin": 65, "densityKgPerMin": 58.8, "avgRIR": 2.0, "excludedSetCount": 0, "volumeKg": 3820, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "squat", "exerciseName": "Squat", "variationKey": "squat|bar=high|stance=medium", "loadKind": "external", "sets": ["105 × 5", "105 × 5", "105 × 5"], "metrics": { "e1RMKg": 122.5, "topSetKg": 105.0, "volumeKg": 1575 } },
+        { "exerciseId": "deadlift", "exerciseName": "Deadlift", "variationKey": "deadlift|stance=conventional", "loadKind": "external", "sets": ["145 × 3", "145 × 3", "145 × 3"], "metrics": { "e1RMKg": 159.5, "topSetKg": 145.0, "volumeKg": 1305 } }
+      ]
+    },
+    {
+      "id": "s12", "date": "2026-07-30", "exercises": ["Bench Press", "Dip"],
+      "sessionNote": "Solid finish to the block.", "audio": null,
+      "durationMin": 57, "densityKgPerMin": 53.5, "avgRIR": 2.5, "excludedSetCount": 0, "volumeKg": 3050, "volumePartial": false,
+      "variations": [
+        { "exerciseId": "bench_press", "exerciseName": "Bench Press", "variationKey": "bench_press|angle=flat|equipment=barbell", "loadKind": "external", "sets": ["65 × 5", "65 × 5", "65 × 5"], "metrics": { "e1RMKg": 75.8, "topSetKg": 65.0, "volumeKg": 975 } },
+        { "exerciseId": "dip", "exerciseName": "Dip", "variationKey": "dip", "loadKind": "externalAdded", "sets": ["+15 × 8", "+15 × 7", "+15 × 6"], "metrics": { "topAddedLoadKg": 15.0, "topSetReps": 8, "volumeKg": 1560 } }
+      ]
+    }
+  ],
+  "trends": {
+    "bench_press": [ { "date": "2026-05-04", "value": 69.0 }, { "date": "2026-05-18", "value": 73.0 }, { "date": "2026-06-24", "value": 75.8 }, { "date": "2026-07-30", "value": 75.8 } ],
+    "squat": [ { "date": "2026-05-11", "value": 116.7 }, { "date": "2026-06-03", "value": 119.6 }, { "date": "2026-06-17", "value": 120.0 }, { "date": "2026-07-22", "value": 122.5 } ],
+    "deadlift": [ { "date": "2026-06-10", "value": 148.5 }, { "date": "2026-07-01", "value": 154.0 }, { "date": "2026-07-22", "value": 159.5 } ],
+    "overhead_press": [ { "date": "2026-05-04", "value": 47.0 }, { "date": "2026-06-24", "value": 49.3 } ],
+    "pull_up": [ { "date": "2026-05-18", "value": 5.0 }, { "date": "2026-05-27", "value": 0.0 }, { "date": "2026-07-08", "value": 0.0 } ],
+    "dip": [ { "date": "2026-05-27", "value": 10.0 }, { "date": "2026-07-30", "value": 15.0 } ]
+  }
+}
