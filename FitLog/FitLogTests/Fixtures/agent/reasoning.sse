@@ -1,0 +1,7 @@
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","delta":"Done."}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_reasoning","usage":{"input_tokens":1234,"output_tokens":1452,"output_tokens_details":{"reasoning_tokens":10725}}}}
+
+data: [DONE]

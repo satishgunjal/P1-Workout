@@ -214,6 +214,41 @@ Migration: v10→v11 lightweight model-add, proven by `AgentTurnMigrationTests` 
 `store-v10.sqlite` fixture. NOT built in Build A: the provider adapter, agent loop, tool registry,
 consent gate, and any UI (later 5.1 builds).
 
+#### Provider adapter (#1) — AS BUILT (Phase 5.1 Build B)
+
+`FitLog/FitLog/Agent/`. The cloud seam, model + migration untouched. Files:
+- **`LLMProvider.swift`** — the protocol (ONE method, `func send(_:) async throws ->
+  AsyncThrowingStream<LLMEvent, Error>`; streaming per LOCKED #2, cancellable via stream termination)
+  plus the value types: `LLMRequest` (messages, tool schemas, `modelId`, `reasoningEffort`,
+  `maxOutputTokens`), `LLMMessage` (role ∈ system/developer/user/assistant + content), `LLMToolSchema`
+  (name, description, `parametersJSON` — tools are PASSED IN AS DATA; the adapter hardcodes none),
+  the **event enum** and the **error enum**.
+- **`OpenAIResponsesProvider.swift`** — concrete adapter targeting the OpenAI Responses API with
+  streaming (ports the Build 1 harness shape; does not import it). SSE parsing is factored into a pure,
+  synchronous `ResponsesStreamDecoder.events(forSSELine:)` so it is unit-testable against recorded
+  streams (LOCKED #5 — no live calls in the gate). Request-body building is a pure `requestBody(for:)`.
+- **`AgentConfiguration.swift`** (own file) — defaults `modelId "gpt-5.6-terra"`, `reasoningEffort
+  "low"`, `promptVersion "v1"`, `endpoint https://api.openai.com/v1/responses` (endpoint in config per
+  #1). These are the ONLY place model/effort/endpoint live.
+- **`KeyProvider.swift`** — `KeyProvider` protocol (one method) + `KeychainKeyProvider` reading a
+  generic-password item (`service "com.satish.FitLog.agent"`, `account "openai-api-key"`); a miss throws
+  `LLMError.missingKey`, never crashes, never logs the key. Populating the item is a DEBUG-only dev step
+  (#1); the shipping key path is a server proxy (release-readiness, out of scope).
+
+**Event shape** — `LLMEvent`: `textDelta(String)`, `toolCall(id, name, argumentsJSON)`,
+`usage(inputTokens, outputTokens, reasoningTokens)`, `completed`. **Reasoning tokens are their own
+field, never folded into output tokens** (the Q4 finding; feeds #12). A `response.completed` event emits
+`usage` (parsed from `usage.output_tokens_details.reasoning_tokens`) then `completed`.
+
+**Error taxonomy** — `LLMError`: `transient` (429 / 5xx / timeout — retryable), `permanent` (4xx / auth /
+bad request / an explicit `response.failed`/`error` event), `cancelled`, `missingKey`, `unavailable`
+(offline / host unreachable). **No retry or backoff here** — that is the loop's job (#2). The parser
+SKIPS undecodable `data:` lines (robust) and THROWS `permanent` only on an explicit error event.
+
+NOT built in Build B: the agent loop (#2), tool registry (#3), consent gate (#7), vocabulary primer
+(#5), any UI; nothing writes to `AgentTurn`. Message threading of tool RESULTS (function_call_output)
+is deferred to the loop build — Build B's `LLMMessage` is role+content only.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -309,6 +344,14 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-15 — Phase 5.1 **Build B**: built the provider adapter (component #1) in `FitLog/FitLog/Agent/`
+  — `LLMProvider` protocol (one streaming, cancellable, `async throws` method), `LLMRequest`/`LLMMessage`/
+  `LLMToolSchema` values, `LLMEvent` (textDelta / toolCall / usage-with-separate-reasoning-tokens /
+  completed), `LLMError` (transient / permanent / cancelled / missingKey / unavailable), the
+  `OpenAIResponsesProvider` + pure `ResponsesStreamDecoder`, `AgentConfiguration` (defaults gpt-5.6-terra
+  / low / v1 / OpenAI Responses endpoint), and `KeychainKeyProvider`. Tests drive the parser from recorded
+  `Fixtures/agent/*.sse` streams (no live network, LOCKED #5). Adapter only — no loop/registry/consent/UI,
+  nothing writes to `AgentTurn`. See `docs/decisions.md` 2026-08-15 (Build B).
 - 2026-08-15 — Phase 5.1 **Build A**: added the `AgentTurn` `@Model` and migrated the store to **schema
   v11** (lightweight model-add; committed `store-v10.sqlite` fixture + `AgentTurnMigrationTests`). Recorded
   the as-built field list and the three decisions (cost computed not stored; tool calls as one

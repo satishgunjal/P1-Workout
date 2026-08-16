@@ -6,6 +6,56 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-15 — Phase 5.1 Build B: LLM provider adapter
+**Status:** Adopted
+
+**Decision:** Built the provider adapter (agent-layer component #1) in `FitLog/FitLog/Agent/` — one
+concern, no loop/registry/consent/primer/UI, nothing writes to `AgentTurn`. `LLMProvider` is a
+single-method protocol, `func send(_ request: LLMRequest) async throws ->
+AsyncThrowingStream<LLMEvent, Error>` (streaming per LOCKED #2; cancellable via stream termination →
+the underlying URLSession task is cancelled). `OpenAIResponsesProvider` targets the OpenAI Responses
+API with streaming, porting (not importing) the Build 1 harness shape. Tests run entirely offline
+(LOCKED #5) against recorded `Fixtures/agent/*.sse` streams. Full field/type list in
+`docs/features/agent-layer.md` (#1 AS BUILT).
+
+**Build decisions worth recording:**
+- **Endpoint lives in `AgentConfiguration`, not hardcoded** (LOCKED #1 says model AND endpoint from
+  config). Defaults: `gpt-5.6-terra` / `low` / promptVersion `v1` / the OpenAI Responses URL. A future
+  server proxy is a one-line endpoint change.
+- **Reasoning tokens are a first-class, SEPARATE event field** (`usage(inputTokens, outputTokens,
+  reasoningTokens)`), parsed from `usage.output_tokens_details.reasoning_tokens`. Never folded into
+  output tokens — the Q4 finding (a short answer can hide a large reasoning spend) that the token
+  budget #12 depends on.
+- **Error taxonomy maps but does NOT retry** (retry/backoff is the loop's job, #2): 429/5xx/timeout →
+  `transient`; 4xx/auth/bad-request/explicit `response.failed`|`error` event → `permanent`; offline/
+  host-unreachable → `unavailable`; task-cancel → `cancelled`; no key → `missingKey`.
+- **Parser is robust-skip + explicit-throw:** undecodable `data:` lines are skipped (never crash);
+  only an explicit error event throws (`permanent`). Keeps a stray keepalive/garbage frame from
+  aborting a good stream.
+- **Key access = `KeychainKeyProvider`** (generic-password, service `com.satish.FitLog.agent`, account
+  `openai-api-key`); a miss throws `.missingKey`, never crashes, never logs the key. `send` reads the
+  key FIRST so a missing key fails before any network (also how the gate proves the key path offline).
+  Populating the item is a DEBUG-only dev step (#1); the shipping key path is a server proxy
+  (release-readiness).
+- **`LLMMessage` is role+content only for Build B;** threading tool RESULTS (function_call_output back
+  to the model) is DEFERRED to the loop build (#2) that owns multi-step state. Recorded so the loop
+  build extends the request model rather than being surprised by the gap.
+
+**Verification:** tests written (parser: plain text / tool call / usage-with-reasoning-tokens /
+malformed; stub `KeyProvider` missingKey; `send` throws missingKey before network; request-body carries
+the configured model/effort/tools/limit and omits reasoning when effort is "none"; configuration
+defaults). No live network call anywhere. The operator runs `/gate`.
+
+**Alternatives rejected:** a non-`async` protocol returning the stream directly (rejected — pre-flight
+failures like a missing key or an un-encodable body should throw before the stream exists, not fault an
+already-returned stream); folding reasoning into output tokens (rejected — hides the #12 budget risk);
+retry/backoff in the adapter (rejected — belongs to the loop, keeps the adapter a thin, testable seam);
+reading the key from an env var or a literal like the throwaway harness (rejected — Keychain per #1;
+never a literal); throwing on any undecodable SSE line (rejected — a single stray frame would abort a
+good stream; skip junk, throw only on an explicit error event).
+
+---
+
 ## 2026-08-15 — Phase 5.1 Build A: AgentTurn model + schema v11
 **Status:** Adopted
 

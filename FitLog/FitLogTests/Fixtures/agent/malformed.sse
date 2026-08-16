@@ -1,0 +1,7 @@
+event: response.output_text.delta
+data: {this is not valid json at all
+
+data: {"type":"response.output_text.delta","delta":"partial"}
+
+event: response.failed
+data: {"type":"response.failed","response":{"id":"resp_bad","error":{"message":"boom"}}}

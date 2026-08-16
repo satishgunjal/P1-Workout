@@ -1,0 +1,205 @@
+import Foundation
+
+/// Concrete `LLMProvider` targeting the OpenAI **Responses API** with **streaming** (LOCKED #1/#2),
+/// matching the shape proven by the Build 1 benchmark harness (`tools/agent-benchmark/`). The SSE
+/// parsing is factored into `ResponsesStreamDecoder` so it is unit-testable against RECORDED streams
+/// with NO live network (LOCKED #5). Cancellation is wired through the stream's termination.
+struct OpenAIResponsesProvider: LLMProvider {
+    let configuration: AgentConfiguration
+    let keyProvider: KeyProvider
+    let session: URLSession
+
+    init(configuration: AgentConfiguration = AgentConfiguration(),
+         keyProvider: KeyProvider,
+         session: URLSession = .shared) {
+        self.configuration = configuration
+        self.keyProvider = keyProvider
+        self.session = session
+    }
+
+    func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+        // Pre-flight (before any bytes stream): a missing key or an un-encodable body throws HERE.
+        let key = try keyProvider.apiKey()
+        let urlRequest = try Self.makeURLRequest(request, endpoint: configuration.endpoint, key: key)
+        let session = self.session
+
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (bytes, response) = try await session.bytes(for: urlRequest)
+                    guard let http = response as? HTTPURLResponse else {
+                        continuation.finish(throwing: LLMError.unavailable); return
+                    }
+                    guard http.statusCode == 200 else {
+                        var raw = ""
+                        for try await line in bytes.lines {
+                            raw += line + "\n"
+                            if raw.count > 4000 { break }   // bound the error body we read
+                        }
+                        continuation.finish(throwing: Self.mapStatus(http.statusCode, body: raw)); return
+                    }
+                    for try await line in bytes.lines {
+                        try Task.checkCancellation()
+                        for event in try ResponsesStreamDecoder.events(forSSELine: line) {
+                            continuation.yield(event)
+                        }
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish(throwing: LLMError.cancelled)
+                } catch let error as LLMError {
+                    continuation.finish(throwing: error)
+                } catch let urlError as URLError {
+                    continuation.finish(throwing: Self.mapURLError(urlError))
+                } catch {
+                    continuation.finish(throwing: LLMError.transient(String(describing: error)))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    // MARK: - Request building (pure — unit-testable without network)
+
+    /// The JSON request body for a Responses-API call. Uses the request's model/effort/tools/limit;
+    /// hardcodes no tool. `reasoningEffort == "none"` omits the reasoning field.
+    static func requestBody(for request: LLMRequest) -> [String: Any] {
+        var body: [String: Any] = [
+            "model": request.modelId,
+            "input": request.messages.map { ["role": $0.role.rawValue, "content": $0.content] },
+            "tools": request.tools.map { schema -> [String: Any] in
+                var tool: [String: Any] = [
+                    "type": "function",
+                    "name": schema.name,
+                    "description": schema.description,
+                ]
+                if let params = try? JSONSerialization.jsonObject(with: Data(schema.parametersJSON.utf8)) {
+                    tool["parameters"] = params
+                }
+                return tool
+            },
+            "stream": true,
+            "max_output_tokens": request.maxOutputTokens,
+        ]
+        if request.reasoningEffort != "none" {
+            body["reasoning"] = ["effort": request.reasoningEffort]
+        }
+        return body
+    }
+
+    static func makeURLRequest(_ request: LLMRequest, endpoint: URL, key: String) throws -> URLRequest {
+        let body = requestBody(for: request)
+        guard JSONSerialization.isValidJSONObject(body),
+              let data = try? JSONSerialization.data(withJSONObject: body) else {
+            throw LLMError.permanent("could not encode request body")
+        }
+        var r = URLRequest(url: endpoint)
+        r.httpMethod = "POST"
+        r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        r.httpBody = data
+        return r
+    }
+
+    // MARK: - Error mapping (no retry/backoff — that is the loop's job)
+
+    static func mapStatus(_ code: Int, body: String) -> LLMError {
+        switch code {
+        case 401, 403: return .permanent("auth failed (HTTP \(code))")
+        case 429: return .transient("rate limited (HTTP 429)")
+        case 400..<500: return .permanent("client error (HTTP \(code))")
+        case 500..<600: return .transient("server error (HTTP \(code))")
+        default: return .permanent("unexpected status \(code)")
+        }
+    }
+
+    static func mapURLError(_ error: URLError) -> LLMError {
+        switch error.code {
+        case .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost,
+             .networkConnectionLost, .dnsLookupFailed, .dataNotAllowed:
+            return .unavailable
+        case .timedOut:
+            return .transient("timed out")
+        case .cancelled:
+            return .cancelled
+        default:
+            return .transient("network error (\(error.code.rawValue))")
+        }
+    }
+}
+
+/// Parses OpenAI Responses-API server-sent-event lines into `LLMEvent`s. Pure + synchronous per line
+/// so it can be driven from recorded fixtures in tests (LOCKED #5: the gate never hits the network).
+enum ResponsesStreamDecoder {
+
+    private struct StreamEvent: Decodable {
+        let type: String
+        let delta: String?
+        let item: OutputItem?
+        let response: ResponseObject?
+    }
+    private struct OutputItem: Decodable {
+        let type: String?
+        let id: String?
+        let call_id: String?
+        let name: String?
+        let arguments: String?
+    }
+    private struct ResponseObject: Decodable {
+        let id: String?
+        let usage: Usage?
+    }
+    private struct Usage: Decodable {
+        let input_tokens: Int?
+        let output_tokens: Int?
+        let output_tokens_details: OutputTokensDetails?
+    }
+    private struct OutputTokensDetails: Decodable {
+        let reasoning_tokens: Int?
+    }
+
+    /// Decode ONE raw SSE line into zero-or-more events.
+    /// - Non-`data:` lines (`event:` prefixes, blanks, comments) and `[DONE]` → `[]`.
+    /// - Undecodable `data:` payloads (junk) are SKIPPED (`[]`) — robust, never crashes.
+    /// - An explicit `response.failed` / `error` event THROWS `LLMError.permanent`.
+    static func events(forSSELine line: String) throws -> [LLMEvent] {
+        guard line.hasPrefix("data:") else { return [] }
+        let payload = line.dropFirst("data:".count).trimmingCharacters(in: .whitespaces)
+        guard !payload.isEmpty, payload != "[DONE]" else { return [] }
+        guard let data = payload.data(using: .utf8),
+              let event = try? JSONDecoder().decode(StreamEvent.self, from: data) else {
+            return []   // junk line — skip, do not crash
+        }
+
+        switch event.type {
+        case "response.output_text.delta":
+            if let delta = event.delta { return [.textDelta(delta)] }
+            return []
+
+        case "response.output_item.done":
+            if let item = event.item, item.type == "function_call",
+               let name = item.name, let callID = item.call_id {
+                return [.toolCall(id: callID, name: name, argumentsJSON: item.arguments ?? "{}")]
+            }
+            return []
+
+        case "response.completed", "response.incomplete":
+            var events: [LLMEvent] = []
+            if let usage = event.response?.usage {
+                events.append(.usage(
+                    inputTokens: usage.input_tokens ?? 0,
+                    outputTokens: usage.output_tokens ?? 0,
+                    reasoningTokens: usage.output_tokens_details?.reasoning_tokens ?? 0))
+            }
+            events.append(.completed)
+            return events
+
+        case "response.failed", "error":
+            throw LLMError.permanent("stream error event: \(payload)")
+
+        default:
+            return []
+        }
+    }
+}

@@ -1,0 +1,13 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","delta":"Squat "}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","delta":"volume up 8%."}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_text","usage":{"input_tokens":120,"output_tokens":14,"output_tokens_details":{"reasoning_tokens":0}}}}
+
+data: [DONE]
