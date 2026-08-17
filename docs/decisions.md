@@ -6,6 +6,105 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-17 — Consent bypass closed: wrapped-entry approach REVERTED
+**Status:** Adopted (reverts part of the same-day Build F entry below)
+
+**Decision:** Made the consent gate UNBYPASSABLE by making the turn-execution core `private`. The sole
+public entry is now `AgentLoop.perform(userText:)` (the gate); the core it delegates to is
+`private func executeTurn(userText:)`. Because `@testable import` reaches `internal` but NOT `private`,
+there is no in-module entry point — test or production — that can reach the provider without passing the
+consent check. The gate is now enforced by the compiler, not by convention.
+
+**What was REVERTED and why.** The original Build F shape wrapped an ungated `internal` core (`run`) with
+a gated `perform`. That left `run` reachable directly: consent held only because production *happened* to
+call `perform`, and a later build wiring `run` directly would have bypassed consent with NO test failing.
+That made consent ADVISORY, not enforced — unacceptable for the one gate that governs whether personal
+training data leaves the device. The layering (perform wraps core) is kept; the hole (core was `internal`)
+is closed by making the core `private`.
+
+**Test changes (all sanctioned; no assertion weakened).** The existing Build C/E turn-execution tests
+(`AgentLoopTests`, `AgentLoopRegistryTests`) called the now-`private` core directly; they now drive turns
+through `perform` with the `workout` scope granted, via a small `runGated`/`grantedConsent` test helper
+that unwraps `.ran(turn)` — every prior assertion on the returned `AgentTurn` and on provider call counts
+is preserved exactly. Item 6 (the narrowed invariant) now carries a REAL assertion, not a comment:
+`AgentLoopTests.testConsentBlocked_writesNoAgentTurn_theNarrowedInvariant` asserts consent absent ⇒
+`.consentRequired`, zero provider calls, zero `AgentTurn`. A bypass-closed test states plainly what is
+proven at runtime (the gate blocks) versus by access control at compile time (no other door exists).
+
+**What is and is NOT proven.** Proven at runtime: the sole entry, without consent, makes zero provider
+calls and writes zero turns. Proven by the language: `private` means no other in-module caller can reach
+the provider — not expressible as a runtime assertion, so it is a compile-time guarantee. NOT prevented by
+a test: a future build ADDING a new non-private entry that skips the gate — that is guarded by keeping the
+core `private` (a new bypass would have to re-widen it deliberately).
+
+**Unchanged (were correct):** the consent store, the `workout` scope, the version logic, and the
+UserDefaults location (`fitlog.agent.consent.<scope>`).
+
+**Alternatives rejected:** gating inside the core with a not-granted default (rejected — would break every
+existing turn-execution test that calls it, and a granted default would be auto-granting, which LOCKED #7
+forbids); leaving the core `internal` with a lint/comment saying "don't call directly" (rejected — that is
+exactly the advisory-consent hole being closed; access control is the only real guarantee).
+
+---
+
+## 2026-08-17 — Phase 5.1 Build F: consent gate (store + check + loop enforcement)
+**Status:** Adopted
+
+**Decision:** Built the consent gate (agent-layer component #7): the consent store, the check, and
+enforcement in the loop — NOT the consent screen or any UI. Schema untouched (stays v11).
+- **Named scopes, one shipped.** Consent is per named `AgentConsentScope`, not a global flag. Only
+  `workout` ships now (sets, notes, dates → cloud). `health` (5.4) is a different sensitivity class with
+  its own App Store rules; it slots in later as a new enum case plus its `currentVersion`/`dataSummary`
+  lines, with NO retrofit of the store, protocol, or loop.
+- **Versioned consent.** Each decision persists `AgentConsentRecord { scope, granted, decidedAt,
+  version }`. The gate passes only when a record exists, is granted, and `record.version >=
+  scope.currentVersion`. An OLDER-version grant does not satisfy the current version — bumping a scope's
+  version (when what we send changes materially) forces re-consent so old consent never silently covers
+  new data. WHY the version field exists at all: without it, a materially changed data payload would be
+  covered by consent the user gave for something smaller.
+- **UserDefaults, not SwiftData.** Persisted as one JSON blob per scope under
+  `fitlog.agent.consent.<scope>` via `UserDefaultsAgentConsentStore`. It is a DEVICE PREFERENCE, not
+  user data: it stays out of the schema and out of backups. Behind the `AgentConsentStore` protocol so
+  tests inject `InMemoryAgentConsentStore` and never touch real UserDefaults.
+- **Never assumed / never auto-granted.** No record ⇒ not granted; a fresh store grants nothing; an
+  explicit decline is not consent. No default value grants — `AgentLoop`'s `consent` parameter defaults
+  to a fresh NOT-granted in-memory store. Granting happens only via an explicit `setDecision(...)` from
+  a real user action (the future screen).
+- **Enforcement point + distinct outcome.** Added `AgentLoop.perform(userText:)`, the consent-gated
+  public entry: it checks the `workout` scope BEFORE the first provider call. Without consent the turn
+  does not start (no provider call, no tokens, no tool execution) and returns
+  `.consentRequired(scope:)` — a new `AgentRunOutcome` case, deliberately NOT an error and NOT a
+  degraded turn. With consent it delegates to `run(userText:)` and returns `.ran(turn)`.
+  `AgentLoop.live(...)` wires the real `UserDefaultsAgentConsentStore`, so the shipping path is always
+  gated.
+
+**Invariant narrowing (deliberate, recorded):** Build C established "the loop always writes exactly one
+`AgentTurn`." This is NARROWED to "exactly one per turn that ACTUALLY STARTS." A consent-blocked turn
+writes NO `AgentTurn` because nothing happened; `run(userText:)` still always writes exactly one. Updated
+the single Build C test that documented the always-write invariant (the cancellation test in
+`AgentLoopTests`, "the record is never discarded") to state the narrowing; no assertion was weakened.
+
+**Layering choice (why `perform` wraps `run` rather than gating `run` in place):** existing Build C/D1/D/E
+tests call `run(userText:)` directly and must pass unmodified (only the one sanctioned Build C test may
+change). Gating inside `run` with a not-granted default would have broken every one of them; auto-granting
+a default to keep them green would violate "never auto-granted." So `run` stays the consent-already-checked
+core and `perform` is the gate. Production calls `perform`; `run` is internal (test-visible via `@testable`)
+and documented as post-consent. Recorded so the ungated `run` is understood as a deliberate layering, not a
+hole.
+
+**Verification (no live network, LOCKED #5):** `AgentConsentGateTests` — consent absent ⇒
+`.consentRequired`, zero provider calls (asserted via a counting stub), zero `AgentTurn`; consent granted
+⇒ `.ran`, one provider call, one `AgentTurn`; explicit decline ⇒ `.consentRequired`; an older-version
+grant ⇒ `.consentRequired`; the in-memory store round-trips granted/scope/date/version; a fresh store
+grants nothing. All prior Build B/C/D1/D/E tests pass unmodified except the one narrowed comment above.
+
+**Alternatives rejected:** one global consent flag (rejected — Health is a distinct sensitivity class
+with its own rules; scopes must be separable from the start); storing consent in SwiftData (rejected — it
+is a device preference, would pull into schema/migration/backups for no reason); an unversioned boolean
+(rejected — a later payload change would be silently covered by old consent).
+
+---
+
 ## 2026-08-17 — Over-fetch mitigation confirmed effective by live measurement
 **Status:** Adopted
 

@@ -1,11 +1,26 @@
 import Foundation
 import SwiftData
 
-/// The agent loop (component #2, Phase 5.1 Build C). ONE entry point, `run(userText:)`, that drives a
-/// single turn to completion: send → consume the event stream → execute any tool calls → thread the
-/// results back → repeat until the model answers with text and no tool calls. It OWNS the turn
-/// lifecycle: it always writes exactly one `AgentTurn` (component #16) — completed, degraded, failed,
-/// or cancelled — and NEVER discards the record.
+/// The agent loop (component #2, Phase 5.1 Build C). ONE public entry, `perform(userText:)` — the
+/// CONSENT gate is UNBYPASSABLE (Build F, revised): it checks the `workout` consent scope BEFORE the
+/// first provider call; without consent the turn never starts (no provider call, no tokens, no tool
+/// execution) and it returns `.consentRequired` — writing NO `AgentTurn`. With consent it delegates to
+/// the `private` core `executeTurn(userText:)`, which drives a single turn to completion: send →
+/// consume the event stream → execute any tool calls → thread the results back → repeat until the model
+/// answers with text and no tool calls.
+///
+/// **The core is `private`, not `internal`** (revised Build F): `@testable import` exposes `internal`
+/// but NOT `private`, so there is NO in-module entry — test or production — that reaches the provider
+/// without passing through the gate. The earlier wrapped-entry shape left the core `internal` and
+/// ungated, which made consent advisory (a later call site wiring the core directly would have bypassed
+/// it with no test failing). That is now a compile-time impossibility. See `docs/decisions.md`
+/// 2026-08-17 (consent bypass closed).
+///
+/// NARROWED INVARIANT (Build F): `executeTurn(userText:)` still ALWAYS writes exactly one `AgentTurn`
+/// (component #16) — completed, degraded, failed, or cancelled — and NEVER discards it. But a
+/// CONSENT-BLOCKED turn writes NO `AgentTurn`, because nothing happened: `perform` returns
+/// `.consentRequired` without ever calling the core. (Build C's "always exactly one per loop
+/// invocation" is thus narrowed to "one per turn that actually starts".)
 ///
 /// Bounds (LOCKED #12 + this build's spec):
 /// - **≤ 6 iterations.** An iteration is one provider round. Hitting the cap → `degraded` with the
@@ -30,6 +45,7 @@ final class AgentLoop {
     private let tools: [LLMToolSchema]
     private let configuration: AgentConfiguration
     private let context: ModelContext
+    private let consent: AgentConsentStore
     private let maxOutputTokens: Int
     private let now: () -> Date
     private let backoff: (Int) async -> Void
@@ -45,6 +61,11 @@ final class AgentLoop {
         // a default `AgentConfiguration()` is evaluated in a nonisolated context and warns under this
         // @MainActor initializer. Call sites that omit it are unchanged.
         configuration: AgentConfiguration? = nil,
+        // nil = a fresh NOT-GRANTED in-memory store (never auto-grants). The gate in the sole public
+        // entry `perform(userText:)` consults it before any provider call; the private core is
+        // unreachable without it. Resolved in the body to avoid the main-actor default-argument
+        // warning. `AgentLoop.live` wires the real UserDefaults store.
+        consent: AgentConsentStore? = nil,
         maxOutputTokens: Int = 4096,
         now: @escaping () -> Date = Date.init,
         backoff: @escaping (Int) async -> Void = { attempt in
@@ -56,6 +77,7 @@ final class AgentLoop {
         self.context = context
         self.tools = tools ?? toolExecutor.schemas   // one source of truth: the executor/registry
         self.configuration = configuration ?? AgentConfiguration()
+        self.consent = consent ?? InMemoryAgentConsentStore()
         self.maxOutputTokens = maxOutputTokens
         self.now = now
         self.backoff = backoff
@@ -71,12 +93,27 @@ final class AgentLoop {
         let config = configuration ?? AgentConfiguration()
         let registry = AgentToolRegistry(context: context)
         let provider = OpenAIResponsesProvider(configuration: config, keyProvider: KeychainKeyProvider())
-        return AgentLoop(provider: provider, toolExecutor: registry, context: context, configuration: config)
+        return AgentLoop(provider: provider, toolExecutor: registry, context: context,
+                         configuration: config, consent: UserDefaultsAgentConsentStore())
     }
 
-    /// Run one turn. Always returns (and persists) an `AgentTurn`; never throws.
+    /// The CONSENT-GATED public entry (Build F, component #7). Enforces the `workout` consent scope
+    /// BEFORE the first provider call: without consent the turn does not start (no provider call, no
+    /// tokens spent, no tool execution) and NO `AgentTurn` is written — a distinct `.consentRequired`
+    /// outcome, not an error and not a degraded turn. With consent it runs the turn normally.
+    func perform(userText: String) async -> AgentRunOutcome {
+        let scope = AgentConsentScope.workout
+        guard consent.isGranted(scope) else {
+            return .consentRequired(scope: scope.rawValue)
+        }
+        return .ran(await executeTurn(userText: userText))
+    }
+
+    /// The ungated turn-execution core. **`private` by design** — the ONLY caller is `perform`, so the
+    /// consent gate cannot be skipped by any in-module entry point (see the type doc). Always returns
+    /// (and persists) exactly one `AgentTurn`; never throws.
     @discardableResult
-    func run(userText: String) async -> AgentTurn {
+    private func executeTurn(userText: String) async -> AgentTurn {
         let start = now()
         // Build C sends just the user message; the vocabulary primer (#5) is prepended in a later build.
         var messages: [LLMMessage] = [LLMMessage(role: .user, content: userText)]
@@ -247,4 +284,15 @@ final class AgentLoop {
               let json = String(data: data, encoding: .utf8) else { return "\"\"" }
         return json
     }
+}
+
+/// The outcome of a consent-gated `AgentLoop.perform(userText:)` call. A distinct type so a
+/// consent block is NOT conflated with an error or a degraded turn: it is a normal, expected state in
+/// which nothing ran and no `AgentTurn` exists.
+enum AgentRunOutcome {
+    /// The turn ran (consent was present). Carries the single written `AgentTurn`.
+    case ran(AgentTurn)
+    /// The turn did not start — consent for `scope` is absent or out of date. No provider call was
+    /// made, no tokens were spent, and no `AgentTurn` was written.
+    case consentRequired(scope: String)
 }

@@ -356,6 +356,48 @@ The loop now sources its tool schemas from the executor — **one source of trut
   tool behaviour, descriptions, or result shapes.
 NOT built in Build E: consent gate (#7), vocabulary primer (#5), note-analysis card, rating, any UI.
 
+#### Consent gate (#7) — AS BUILT (Phase 5.1 Build F)
+
+`FitLog/FitLog/Agent/AgentConsent.swift` + enforcement in `AgentLoop.swift`. The store, the check, and
+loop enforcement — NOT the consent SCREEN (a later build). Schema untouched (stays v11).
+- **Named scopes.** Consent is per NAMED scope (`AgentConsentScope`), not one global flag. Exactly ONE
+  scope ships now — `workout` (sending sets, notes, dates to the cloud). The `health` scope (5.4) slots
+  in as a new enum case plus its `currentVersion`/`dataSummary` lines — NO retrofit of the store, the
+  protocol, or the loop.
+- **Versioned.** Each decision persists `AgentConsentRecord { scope, granted, decidedAt, version }`. The
+  gate (`isGranted`) passes only when a record exists, is granted, AND `record.version >=
+  scope.currentVersion`. **An older-version grant does NOT satisfy the current version** — if what we
+  send for a scope changes materially we bump `currentVersion`, and old consent no longer silently
+  covers the new data (the user is re-asked). `workout` is at version 1.
+- **UserDefaults, not SwiftData.** `UserDefaultsAgentConsentStore` persists one JSON blob per scope
+  under `fitlog.agent.consent.<scope>`. It is a DEVICE PREFERENCE, not user data: not in the schema,
+  not in backups. Behind the `AgentConsentStore` protocol so tests inject `InMemoryAgentConsentStore`
+  and never read real UserDefaults.
+- **Never assumed, never auto-granted.** A scope with no record is NOT granted; a fresh store grants
+  nothing; an explicit decline (`granted:false`) is not consent. Granting happens ONLY through an
+  explicit `setDecision(...)` from a real user action. No default value grants: `AgentLoop`'s `consent`
+  parameter defaults to a fresh NOT-granted in-memory store.
+- **Enforcement point — `AgentLoop.perform(userText:)`, the SOLE public entry; the gate is
+  UNBYPASSABLE.** `perform` checks the `workout` scope BEFORE the first provider call. Without consent
+  the turn does NOT start (no provider call, no tokens, no tool execution) and returns
+  `.consentRequired(scope:)` — a distinct `AgentRunOutcome` case, NOT an error and NOT a degraded turn.
+  With consent it delegates to the **`private`** core `executeTurn(userText:)` and returns `.ran(turn)`.
+  **The core is `private`, not `internal`** (revised): `@testable import` reaches `internal` but not
+  `private`, so there is NO in-module entry — test or production — that can hit the provider without the
+  gate. (The original Build F shape left the core `internal` and ungated, so consent held only because
+  production happened to call `perform`; a later call site wiring the core directly would have bypassed
+  it with no test failing. Closed — see `docs/decisions.md` 2026-08-17 "consent bypass closed".)
+  `AgentLoop.live(...)` wires the real `UserDefaultsAgentConsentStore`.
+- **NARROWED INVARIANT (deliberate).** Build C's "the loop always writes exactly one `AgentTurn`" is
+  narrowed to "one per turn that ACTUALLY STARTS": a consent-blocked turn writes NO `AgentTurn`, because
+  nothing happened. `executeTurn` still always writes exactly one. The narrowed rule carries a REAL
+  assertion (`AgentLoopTests.testConsentBlocked_writesNoAgentTurn_theNarrowedInvariant`): consent absent
+  ⇒ `.consentRequired`, zero provider calls, zero `AgentTurn`. The existing Build C/E turn-execution
+  tests now drive turns through `perform` with consent granted (a test-helper change) — every prior
+  assertion preserved.
+NOT built in Build F: the consent screen / any UI, the vocabulary primer (#5), cost/quota (#14),
+rating control, note-analysis card. Only the `workout` scope ships; `health` is 5.4.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -451,6 +493,24 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-17 — Phase 5.1 **Build F (revised) — consent bypass closed**: the turn-execution core is now
+  `private` (`executeTurn`) and `perform(userText:)` is the SOLE public entry, so the consent gate is
+  unbypassable — `@testable` cannot reach `private`, so no in-module caller can skip it. Reverts the
+  original wrapped-entry shape (an `internal`, ungated `run` that made consent advisory). Existing Build
+  C/E turn-execution tests now drive turns through `perform` with consent granted (helper change, all
+  assertions preserved); added a real narrowed-invariant assertion (consent-blocked ⇒ no `AgentTurn`,
+  zero provider calls) and a bypass-closed test. No change to the consent store, scope, version logic, or
+  UserDefaults location. See `docs/decisions.md` 2026-08-17 (consent bypass closed).
+- 2026-08-17 — Phase 5.1 **Build F**: built the consent gate (#7) — store, check, loop enforcement, no
+  UI. `AgentConsent.swift`: named `AgentConsentScope` (only `workout` ships; `health` is 5.4), versioned
+  `AgentConsentRecord` persisted in UserDefaults (`UserDefaultsAgentConsentStore`; a device preference,
+  not SwiftData, schema stays v11) behind the `AgentConsentStore` protocol (tests use
+  `InMemoryAgentConsentStore`). Enforcement in the new `AgentLoop.perform(userText:)`: without `workout`
+  consent the turn never starts (zero provider calls, no tokens, no tool run) and returns
+  `.consentRequired` — NO `AgentTurn` written; with consent it runs normally. `run(userText:)` stays the
+  consent-already-checked core. Consent is never assumed/auto-granted; an older-version grant does not
+  satisfy the current version. NARROWED the Build C always-write invariant to "one per turn that starts"
+  and updated the one Build C test that documented it. See `docs/decisions.md` 2026-08-17 (Build F).
 - 2026-08-17 — Phase 5.1 **second live smoke** (throwaway, no code/gate): measured the over-fetch
   mitigation through the REAL registry + loop over the 12-session data. **9 tool calls, zero
   `get_session_detail`** (vs **23** and all-details on the first run); `get_variation_trend` used 6×.

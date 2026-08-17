@@ -51,15 +51,35 @@ final class AgentLoopRegistryTests: XCTestCase {
         }
     }
 
+    /// The `workout` scope granted at the current version — these tests are about registry wiring, not
+    /// the gate, so they run through the (now sole) `perform` entry with consent present.
+    private func grantedConsent() -> InMemoryAgentConsentStore {
+        let c = InMemoryAgentConsentStore()
+        c.setDecision(granted: true, scope: .workout)
+        return c
+    }
+
+    /// Drive a turn through the consent-gated `perform` (the core is `private`) and return the turn.
+    private func runGated(_ loop: AgentLoop, _ userText: String,
+                          file: StaticString = #filePath, line: UInt = #line) async throws -> AgentTurn {
+        switch await loop.perform(userText: userText) {
+        case .ran(let turn): return turn
+        case .consentRequired(let scope):
+            XCTFail("consent unexpectedly required for scope '\(scope)'", file: file, line: line)
+            throw ConsentUnexpectedlyRequired()
+        }
+    }
+    private struct ConsentUnexpectedlyRequired: Error {}
+
     // MARK: - Schemas come from the registry (one source of truth)
 
     func testLoopSendsTheRegistrysFiveSchemas() async throws {
         let ctx = try makeContext()
         let provider = ScriptedProvider([[.textDelta("done"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed]])
         // No `tools:` override → the loop sources them from the registry.
-        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx)
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx, consent: grantedConsent())
 
-        _ = await loop.run(userText: "hi")
+        _ = try await runGated(loop, "hi")
 
         let requests = await provider.requests
         let sentNames = requests.first?.tools.map { $0.name } ?? []
@@ -78,9 +98,9 @@ final class AgentLoopRegistryTests: XCTestCase {
              .usage(inputTokens: 5, outputTokens: 2, reasoningTokens: 0), .completed],
             [.textDelta("Read the summary."), .usage(inputTokens: 3, outputTokens: 2, reasoningTokens: 0), .completed],
         ])
-        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx)
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx, consent: grantedConsent())
 
-        let turn = await loop.run(userText: "how's training?")
+        let turn = try await runGated(loop, "how's training?")
 
         XCTAssertEqual(turn.statusKind, .completed)
         let requests = await provider.requests
@@ -101,9 +121,9 @@ final class AgentLoopRegistryTests: XCTestCase {
              .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed],
             [.textDelta("ok"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed],
         ])
-        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx)
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx, consent: grantedConsent())
 
-        let turn = await loop.run(userText: "call a bogus tool")
+        let turn = try await runGated(loop, "call a bogus tool")
 
         XCTAssertEqual(turn.statusKind, .completed, "the turn completes; an unknown tool does not crash it")
         let requests = await provider.requests

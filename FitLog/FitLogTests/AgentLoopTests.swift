@@ -62,18 +62,44 @@ final class AgentLoopTests: XCTestCase {
         return ModelContext(try ModelContainer(for: schema, configurations: [config]))
     }
 
+    /// A consent store with the `workout` scope GRANTED at the current version — the default for the
+    /// turn-execution tests, which are about loop behaviour, not the gate. The gate itself is proven in
+    /// AgentConsentGateTests and in `testConsentBlocked_writesNoAgentTurn` below.
+    private func grantedConsent() -> InMemoryAgentConsentStore {
+        let c = InMemoryAgentConsentStore()
+        c.setDecision(granted: true, scope: .workout)
+        return c
+    }
+
     private func makeLoop(_ steps: [ScriptedProvider.Step],
                           context: ModelContext,
-                          executor: ToolExecutor = StubToolExecutor()) -> (AgentLoop, ScriptedProvider) {
+                          executor: ToolExecutor = StubToolExecutor(),
+                          consent: AgentConsentStore? = nil) -> (AgentLoop, ScriptedProvider) {
         let provider = ScriptedProvider(steps)
         let loop = AgentLoop(
             provider: provider, toolExecutor: executor, context: context,
             tools: [LLMToolSchema(name: "t", description: "d", parametersJSON: "{}")],
             configuration: AgentConfiguration(),
+            consent: consent ?? grantedConsent(),
             maxOutputTokens: 1000,
             backoff: { _ in })   // no real sleeping in tests
         return (loop, provider)
     }
+
+    /// The core is `private`; the only entry is the consent-gated `perform`. This drives a turn through
+    /// the gate (consent granted by `makeLoop`) and returns the written `AgentTurn`, so the existing
+    /// assertions on the turn are preserved exactly.
+    private func runGated(_ loop: AgentLoop, _ userText: String,
+                          file: StaticString = #filePath, line: UInt = #line) async throws -> AgentTurn {
+        switch await loop.perform(userText: userText) {
+        case .ran(let turn):
+            return turn
+        case .consentRequired(let scope):
+            XCTFail("consent unexpectedly required for scope '\(scope)'", file: file, line: line)
+            throw ConsentUnexpectedlyRequired()
+        }
+    }
+    private struct ConsentUnexpectedlyRequired: Error {}
 
     private func toolCall(_ id: String = "call_1") -> LLMEvent {
         .toolCall(id: id, name: "get_training_summary", argumentsJSON: #"{"range":"last_month"}"#)
@@ -87,7 +113,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("Squat "), .textDelta("volume up 8%."), .usage(inputTokens: 10, outputTokens: 5, reasoningTokens: 0), .completed])
         ], context: ctx)
 
-        let turn = await loop.run(userText: "how did last week go?")
+        let turn = try await runGated(loop, "how did last week go?")
 
         XCTAssertEqual(turn.statusKind, .completed)
         XCTAssertEqual(turn.responseText, "Squat volume up 8%.")
@@ -110,7 +136,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("Done."), .usage(inputTokens: 8, outputTokens: 4, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
-        let turn = await loop.run(userText: "summary?")
+        let turn = try await runGated(loop, "summary?")
 
         XCTAssertEqual(turn.statusKind, .completed)
         XCTAssertEqual(turn.responseText, "Done.")
@@ -130,7 +156,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("Both done."), .usage(inputTokens: 6, outputTokens: 3, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
-        let turn = await loop.run(userText: "two things")
+        let turn = try await runGated(loop, "two things")
 
         XCTAssertEqual(turn.statusKind, .completed)
         XCTAssertEqual(turn.responseText, "Both done.")
@@ -148,7 +174,7 @@ final class AgentLoopTests: XCTestCase {
             .events([toolCall(), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed])
         ], context: ctx)
 
-        let turn = await loop.run(userText: "loop forever")
+        let turn = try await runGated(loop, "loop forever")
 
         XCTAssertEqual(turn.statusKind, .degraded, "hitting the 6-iteration cap is degraded")
         let count = await provider.sendCount
@@ -164,7 +190,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("should never run"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
-        let turn = await loop.run(userText: "big")
+        let turn = try await runGated(loop, "big")
 
         XCTAssertEqual(turn.statusKind, .degraded)
         XCTAssertEqual(turn.responseText, "partial", "text received so far is preserved")
@@ -183,7 +209,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("x"), .usage(inputTokens: 0, outputTokens: 0, reasoningTokens: 150_000), .completed])
         ], context: ctx)
 
-        let turn = await loop.run(userText: "think hard")
+        let turn = try await runGated(loop, "think hard")
 
         XCTAssertEqual(turn.statusKind, .degraded, "reasoning tokens count toward the cap")
         XCTAssertEqual(turn.reasoningTokens, 150_000)
@@ -199,7 +225,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("ok"), .usage(inputTokens: 10, outputTokens: 5, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
-        let turn = await loop.run(userText: "retry me")
+        let turn = try await runGated(loop, "retry me")
 
         XCTAssertEqual(turn.statusKind, .completed)
         XCTAssertEqual(turn.responseText, "ok")
@@ -218,7 +244,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("never"), .completed]),
         ], context: ctx)
 
-        let turn = await loop.run(userText: "boom")
+        let turn = try await runGated(loop, "boom")
 
         XCTAssertEqual(turn.statusKind, .failed)
         XCTAssertEqual(turn.errorMessage, "bad request")
@@ -234,12 +260,38 @@ final class AgentLoopTests: XCTestCase {
             .streamError([.textDelta("partial ")], .cancelled)
         ], context: ctx)
 
-        let turn = await loop.run(userText: "cancel me")
+        let turn = try await runGated(loop, "cancel me")
 
         XCTAssertEqual(turn.statusKind, .cancelled)
         XCTAssertEqual(turn.responseText, "partial ", "partial text is preserved")
         XCTAssertNil(turn.errorMessage, "cancellation is not a failure")
+        // A turn that STARTS always writes exactly one AgentTurn and never discards it (even when
+        // cancelled). The NARROWED half — a consent-blocked turn writes NONE — is asserted in
+        // `testConsentBlocked_writesNoAgentTurn_theNarrowedInvariant` below.
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 1, "the record is never discarded")
+    }
+
+    // MARK: - 9b. NARROWED Build C invariant — a consent-blocked turn writes NO AgentTurn (real assertion)
+
+    /// Build C established "the loop always writes exactly one AgentTurn"; Build F NARROWS it to "one
+    /// per turn that actually STARTS." This is the real assertion for the narrowed half: with consent
+    /// absent, `perform` blocks the turn, makes ZERO provider calls, and writes ZERO AgentTurns.
+    func testConsentBlocked_writesNoAgentTurn_theNarrowedInvariant() async throws {
+        let ctx = try makeContext()
+        // A provider that would happily answer — the point is it is never reached.
+        let (loop, provider) = makeLoop([
+            .events([.textDelta("should never run"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed])
+        ], context: ctx, consent: InMemoryAgentConsentStore())   // NOT granted
+
+        let outcome = await loop.perform(userText: "blocked")
+
+        guard case .consentRequired = outcome else {
+            return XCTFail("expected .consentRequired, got \(outcome)")
+        }
+        let count = await provider.sendCount
+        XCTAssertEqual(count, 0, "the provider is never called when consent is absent")
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0,
+                       "a consent-blocked turn writes NO AgentTurn")
     }
 
     // MARK: - 10. Cumulative token totals + full field stamping across iterations
@@ -252,7 +304,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("final"), .usage(inputTokens: 30, outputTokens: 7, reasoningTokens: 3), .completed]),
         ], context: ctx)
 
-        let turn = await loop.run(userText: "three rounds")
+        let turn = try await runGated(loop, "three rounds")
 
         XCTAssertEqual(turn.statusKind, .completed)
         XCTAssertEqual(turn.responseText, "final")
@@ -283,7 +335,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("done"), .usage(inputTokens: 8, outputTokens: 4, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
-        _ = await loop.run(userText: "summary?")
+        _ = try await runGated(loop, "summary?")
 
         let requests = await provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
@@ -314,7 +366,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("both done"), .usage(inputTokens: 6, outputTokens: 3, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
-        _ = await loop.run(userText: "two things")
+        _ = try await runGated(loop, "two things")
 
         let requests = await provider.receivedRequests
         XCTAssertEqual(requests.count, 2)
@@ -338,7 +390,7 @@ final class AgentLoopTests: XCTestCase {
             .events([.textDelta("hi"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed])
         ], context: ctx)
 
-        _ = await loop.run(userText: "hello")
+        _ = try await runGated(loop, "hello")
 
         let requests = await provider.receivedRequests
         XCTAssertEqual(requests.count, 1)
