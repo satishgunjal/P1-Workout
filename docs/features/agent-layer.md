@@ -249,6 +249,40 @@ NOT built in Build B: the agent loop (#2), tool registry (#3), consent gate (#7)
 (#5), any UI; nothing writes to `AgentTurn`. Message threading of tool RESULTS (function_call_output)
 is deferred to the loop build — Build B's `LLMMessage` is role+content only.
 
+#### Agent loop (#2) — AS BUILT (Phase 5.1 Build C)
+
+`FitLog/FitLog/Agent/AgentLoop.swift` (+ `ToolExecutor.swift`). `@MainActor final class AgentLoop`,
+one entry point `run(userText:) async -> AgentTurn`. It drives a single turn: send → consume the
+event stream → execute tool calls via `ToolExecutor` → append results and re-send → repeat until the
+model returns text with no tool calls. It OWNS the turn lifecycle and ALWAYS writes exactly one
+`AgentTurn` (never discarded).
+- **Iteration cap = 6.** An iteration is one provider round. Running out of iterations without the
+  model finishing → status `degraded` with the text received so far.
+- **Token budget = 100,000 per turn**, summed as `inputTokens + outputTokens + reasoningTokens` across
+  EVERY iteration (not per call). Reasoning tokens count (#12) — reasoning alone can trip it. Exceeding
+  it stops the loop → `degraded` with partial text.
+- **Retries: `transient` only, ≤ 2, with (injectable) backoff.** Never retries `permanent` /
+  `missingKey` / `unavailable` / `cancelled`. A retry does NOT consume a loop iteration, but its tokens
+  DO count toward the budget (usage accumulates as it streams, even on a retried attempt).
+- **Cancellation** (task cancelled or a `.cancelled` stream) → status `cancelled` with whatever partial
+  text arrived, still written.
+- **A throwing tool** is fed back to the model as an `{"error":…}` tool-result (component #2), not a
+  crash.
+- **Turn stamping (#16):** cumulative `inputTokens`/`outputTokens`/`reasoningTokens`, `durationMs`,
+  `modelId`/`reasoningEffort`/`promptVersion` from `AgentConfiguration`, `toolCallsJSON` (an array of
+  `{name, arguments}` across all iterations), `status`, and `errorMessage` (only when `failed`).
+  `rating` stays nil.
+- **`LLMMessage` extension (the one sanctioned Build B change):** `LLMMessage` now carries a `kind` —
+  `.text(role, content)` or `.toolResult(callID, output)`; the adapter maps the latter to a Responses-API
+  `function_call_output` item. The `LLMMessage(role:content:)` initializer is preserved.
+- **DEFERRED (recorded):** faithful real-API multi-step threading (echoing the assistant's own
+  `function_call` items, or `previous_response_id`) is NOT wired — the Build B protocol exposes no
+  response id, and Build C is validated against a stub provider (LOCKED #5). The loop threads tool
+  RESULTS via the message list; the loop→real-provider wiring is a later concern.
+
+NOT built in Build C: the real tool registry (#3), consent gate (#7), vocabulary primer (#5), the
+note-analysis card, any UI.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -344,6 +378,14 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-16 — Phase 5.1 **Build C**: built the agent loop (component #2) — `AgentLoop.run(userText:)`
+  (@MainActor), driving send → tool-execute → re-send until a text-only answer; `ToolExecutor` protocol
+  (real registry later). Bounds: 6-iteration cap → degraded; 100k-token/turn budget summed over
+  input+output+**reasoning** across iterations → degraded; transient-only retry (≤2, backoff, does not
+  consume an iteration, tokens still count); mid-stream cancellation → cancelled with partial text.
+  Always writes one fully-stamped `AgentTurn` (#16). Extended `LLMMessage` with a `.toolResult` kind
+  (the sanctioned Build B change; adapter maps it to `function_call_output`). Tests drive a scripted
+  stub provider — no live network (LOCKED #5). See `docs/decisions.md` 2026-08-16 (Build C).
 - 2026-08-15 — Phase 5.1 **Build B**: built the provider adapter (component #1) in `FitLog/FitLog/Agent/`
   — `LLMProvider` protocol (one streaming, cancellable, `async throws` method), `LLMRequest`/`LLMMessage`/
   `LLMToolSchema` values, `LLMEvent` (textDelta / toolCall / usage-with-separate-reasoning-tokens /

@@ -6,6 +6,51 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-16 — Phase 5.1 Build C: agent loop
+**Status:** Adopted
+
+**Decision:** Built the agent loop (component #2) — `FitLog/FitLog/Agent/AgentLoop.swift` (@MainActor
+`final class`, entry point `run(userText:) async -> AgentTurn`) plus the `ToolExecutor` protocol. One
+concern: the loop. No real tool registry, consent gate, primer, note-analysis card, or UI. It drives a
+turn (send → consume stream → execute tool calls → thread results back → repeat until text-only), owns
+the turn lifecycle, and ALWAYS writes exactly one `AgentTurn` (#16) — never discarded. Full behaviour
+in `docs/features/agent-layer.md` (#2 AS BUILT).
+
+**Decisions worth recording:**
+- **Bounds are constants on the loop:** 6 iterations, 100,000-token budget/turn, ≤2 transient retries.
+  Cap-hit and budget-exceeded both yield status `degraded` with the text received so far (a partial
+  answer beats silence).
+- **The budget sums input + output + REASONING across all iterations, not per call** — this is the
+  whole point of #12 (the Q4 finding). Reasoning tokens alone can trip the cap.
+- **Retry policy: transient only, ≤2, injectable backoff.** A retry lives INSIDE a round, so it does
+  not consume a loop iteration; but usage accumulates as it streams, so a retried attempt's tokens DO
+  count toward the budget. permanent / missingKey / unavailable / cancelled are never retried.
+- **Cancellation always records.** A cancelled stream (or task) yields status `cancelled` with partial
+  text and still writes the `AgentTurn` — the trace is the point.
+- **A throwing tool is fed back as an `{"error":…}` tool-result**, not a crash (component #2).
+- **`LLMMessage` gained a `.toolResult(callID, output)` kind** (the one sanctioned Build B change);
+  the adapter maps it to a Responses-API `function_call_output` item. The `init(role:content:)` shape
+  is preserved so Build B call sites and tests are unchanged.
+- **`AgentLoop` is `@MainActor`** because it writes a SwiftData `ModelContext` (not Sendable); the
+  provider (modelled as an actor in tests) and tool executor are awaited across the actor boundary.
+
+**Verification:** 10 tests against a scripted stub provider + stub executor, no live network (LOCKED
+#5): single-turn text; one-tool round trip; multi-tool turn; 6-iteration cap → degraded; token budget
+exceeded → degraded and the loop stops; reasoning tokens alone exceed budget; transient retry then
+success (retry tokens counted); permanent not retried → failed with errorMessage; cancellation →
+cancelled with partial text preserved and recorded; cumulative token totals + full field stamping.
+The operator runs `/gate`.
+
+**Alternatives rejected:** retry/backoff inside the adapter (kept in the loop, per Build B — the
+adapter stays a thin classify-only seam); counting a retry as a loop iteration (rejected — a network
+blip should not burn the model's step budget; the token budget still bounds cost); discarding the turn
+on failure/cancel (rejected — the turn log is a diagnostic; a failed/cancelled turn is exactly what you
+want recorded); folding reasoning tokens into the visible-output count for the budget (rejected — hides
+the #12 risk); wiring real-API multi-step threading now (deferred — Build B exposes no response id and
+LOCKED #5 keeps live calls out of the gate; the loop is proven against a stub).
+
+---
+
 ## 2026-08-15 — Phase 5.1 Build B: LLM provider adapter
 **Status:** Adopted
 

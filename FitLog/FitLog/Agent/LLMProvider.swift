@@ -43,15 +43,30 @@ struct LLMRequest {
     }
 }
 
-/// One conversation message.
+/// One conversation message: either a role+content text turn, or a tool RESULT threaded back to the
+/// provider as a `function_call_output` (Build C extension — the one sanctioned change to Build B).
+/// The loop appends `.toolResult` entries after executing a tool so the model sees the outputs on the
+/// next request.
 struct LLMMessage {
     enum Role: String { case system, developer, user, assistant }
-    var role: Role
-    var content: String
 
+    enum Kind {
+        /// A normal message with a role and text content.
+        case text(role: Role, content: String)
+        /// A tool result to feed back: the id of the tool call it answers + the output JSON string.
+        case toolResult(callID: String, output: String)
+    }
+
+    let kind: Kind
+
+    /// A normal role+content message (unchanged Build B call shape).
     init(role: Role, content: String) {
-        self.role = role
-        self.content = content
+        self.kind = .text(role: role, content: content)
+    }
+
+    /// A tool result threaded back to the model as `function_call_output`.
+    init(toolResultCallID callID: String, output: String) {
+        self.kind = .toolResult(callID: callID, output: output)
     }
 }
 

@@ -66,7 +66,15 @@ struct OpenAIResponsesProvider: LLMProvider {
     static func requestBody(for request: LLMRequest) -> [String: Any] {
         var body: [String: Any] = [
             "model": request.modelId,
-            "input": request.messages.map { ["role": $0.role.rawValue, "content": $0.content] },
+            "input": request.messages.map { message -> [String: String] in
+                switch message.kind {
+                case .text(let role, let content):
+                    return ["role": role.rawValue, "content": content]
+                case .toolResult(let callID, let output):
+                    // Responses-API tool-result item (see the Build 1 harness loop).
+                    return ["type": "function_call_output", "call_id": callID, "output": output]
+                }
+            },
             "tools": request.tools.map { schema -> [String: Any] in
                 var tool: [String: Any] = [
                     "type": "function",
