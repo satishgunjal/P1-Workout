@@ -6,6 +6,49 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-17 — Over-fetch mitigation confirmed effective by live measurement
+**Status:** Adopted
+
+**Decision:** The tool-description over-fetch mitigation (agent-layer #4) is confirmed EFFECTIVE by
+live measurement, not merely assumed. Two live runs over the SAME 12-session data and the same
+"do my notes match my performance?" question bracket it:
+- **First live run: 23 tool calls** — the model pulled every session's `get_session_detail`, looping
+  over the whole history (the token bomb the mitigation targets).
+- **Second live run, through the REAL registry with the rewritten descriptions: 9 tool calls, ZERO
+  `get_session_detail`** — one `get_training_summary`, one `get_noted_sessions`, one `list_exercises`,
+  and `get_variation_trend` SIX times (the trend tool that six of seven earlier benchmark runs had
+  ignored). Status `completed`, 4 iterations, ~11k input / 1.7k output / ~0.5k reasoning tokens.
+
+Answer quality HELD: both planted note↔performance mismatches were still caught — the "felt weak"
+session that logged the period's best squat AND deadlift e1RMs, and the "ton of volume" session whose
+recorded volume was among the lowest — plus the untranscribed voice note was flagged.
+
+**Why:** the mitigation lives entirely in the tool descriptions (component #3); its only proof is
+behavioural. The before/after call counts on identical inputs are that proof.
+
+**Caveat (do NOT over-read this):** the second run went through the shipped loop, which does NOT yet
+send the vocabulary primer (#5, not built). The good behaviour was therefore achieved WITHOUT a primer,
+so the primer's marginal value is UNPROVEN and must be measured when #5 lands — not assumed from this run.
+
+**Two open items recorded (fixture hygiene, not defects in shipped code):**
+- **`tools/agent-benchmark/Sources/agent-benchmark/fixture.json` has internally inconsistent precomputed
+  session volumes** (e.g. a session's `volumeKg` does not equal Σ of its own listed sets). The live smoke
+  sidestepped this by seeding RAW sets into a real store and letting Swift compute every figure (R1). The
+  fixture's precomputed totals must NOT be trusted until fixed; fix the fixture (or drop the precomputed
+  totals and compute from the sets) before any future run relies on them.
+- **The fixture's absolute dates age out of relative ranges** like `last_3_months` — as wall-clock time
+  advances, its 2026-05/06/07 sessions fall outside a "last 3 months" window computed from the real
+  today. A live run therefore needs a FIXED reference date injected (the smoke injected `now = 2026-08-02`
+  so all 12 sessions stayed in range). This is expected behaviour of relative ranges, NOT a defect —
+  recorded so the next run knows to pin the date rather than debug "missing" sessions.
+
+**Alternatives rejected:** trusting the first run's 23-call behaviour as inherent to the model (rejected —
+the second run shows the descriptions change it); citing the earlier benchmark harness numbers as the
+measurement (rejected — that harness answers from the fixture with a primer and does not exercise the
+real registry, so it cannot prove the shipped tool's behaviour).
+
+---
+
 ## 2026-08-17 — Phase 5.1 Build E: wire the tool registry into the agent loop
 **Status:** Adopted
 

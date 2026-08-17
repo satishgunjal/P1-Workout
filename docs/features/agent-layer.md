@@ -312,11 +312,24 @@ from `WorkoutRepository`/`SetFormatting` (the LOCKED metric code); the model doe
   cap **20**, newest first, reports the true total when more match); `get_session_detail(sessionId)`
   (one session — every set in notation, per-variation metrics, all notes); `get_variation_trend
   (exerciseId, variationKey, metric, range)` (e1RM | top_set | volume over time, all kg).
-- **Over-fetch mitigation (#4), confirmed by the live smoke (23 tool calls on a 12-session fixture):**
-  the descriptions steer the model — `get_noted_sessions` states it ALREADY carries the rich
-  per-session facts so detail is usually unnecessary; `get_session_detail` states it is EXPENSIVE and
-  one-session-only; `get_variation_trend` states it is the correct, CHEAPER way to see change over
-  time than reading many sessions.
+- **Over-fetch mitigation (#4) — MEASURED effective, not assumed.** The descriptions steer the model —
+  `get_noted_sessions` states it ALREADY carries the rich per-session facts so detail is usually
+  unnecessary; `get_session_detail` states it is EXPENSIVE and one-session-only; `get_variation_trend`
+  states it is the correct, CHEAPER way to see change over time than reading many sessions. Two live
+  runs on the SAME 12-session data and question bracket the effect:
+  - **First live run (pre-mitigation behaviour): 23 tool calls** — it pulled EVERY session's detail
+    (`get_session_detail` looped over the whole history). This is the token bomb the mitigation targets.
+  - **Second live run, through the REAL registry with the rewritten descriptions: 9 tool calls, ZERO
+    `get_session_detail`.** The model instead called `get_training_summary` once, `get_noted_sessions`
+    once, `list_exercises` once, and `get_variation_trend` **six times** — the trend tool that six of
+    seven earlier benchmark runs had ignored. Answer quality HELD: both planted note↔performance
+    mismatches were still caught (the "felt weak" session that logged the period's best squat AND
+    deadlift e1RMs, and the "ton of volume" session whose recorded volume was actually among the lowest),
+    plus the untranscribed voice note was flagged. Status `completed`, 4 iterations, ~11k input / 1.7k
+    output / ~0.5k reasoning tokens. See `docs/decisions.md` 2026-08-17 (over-fetch confirmed).
+  - **Caveat — primer value is UNPROVEN.** The second run went through the shipped loop, which does NOT
+    yet send the vocabulary primer (#5, not built). So the good behaviour above was achieved WITHOUT a
+    primer; the primer's marginal value must be measured when #5 lands, not assumed from this run.
 - **Notes are DATA (R6):** user note text is returned DELIMITED (`⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`) so
   it cannot read as an instruction. A **voice-only note** returns `"voice note, Ns, no transcript"` —
   never an empty value that looks like no note exists.
@@ -438,6 +451,12 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-17 — Phase 5.1 **second live smoke** (throwaway, no code/gate): measured the over-fetch
+  mitigation through the REAL registry + loop over the 12-session data. **9 tool calls, zero
+  `get_session_detail`** (vs **23** and all-details on the first run); `get_variation_trend` used 6×.
+  Both planted note↔performance mismatches still caught; the run carried NO vocabulary primer (#5 not
+  built), so primer value stays unproven. Updated the Build D over-fetch bullet to MEASURED. See
+  `docs/decisions.md` 2026-08-17 (over-fetch confirmed) + the two fixture open items recorded there.
 - 2026-08-17 — Phase 5.1 **Build E**: wired the tool registry into the loop. The loop sources its tool
   schemas from the executor (`ToolExecutor.schemas`, default `[]`; `AgentToolRegistry` exposes its
   static `schemas`) — one source of truth, no duplicate list; `AgentLoop.init`'s `tools` is now optional
