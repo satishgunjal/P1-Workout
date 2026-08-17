@@ -70,6 +70,9 @@ struct OpenAIResponsesProvider: LLMProvider {
                 switch message.kind {
                 case .text(let role, let content):
                     return ["role": role.rawValue, "content": content]
+                case .functionCall(let callID, let name, let args):
+                    // The assistant's tool call, echoed back for stateless threading (Build D1).
+                    return ["type": "function_call", "call_id": callID, "name": name, "arguments": args]
                 case .toolResult(let callID, let output):
                     // Responses-API tool-result item (see the Build 1 harness loop).
                     return ["type": "function_call_output", "call_id": callID, "output": output]
@@ -88,6 +91,9 @@ struct OpenAIResponsesProvider: LLMProvider {
             },
             "stream": true,
             "max_output_tokens": request.maxOutputTokens,
+            // We thread statelessly (echoing items), so we do not need — or want — the provider to
+            // retain this request/response. Default false; see AgentConfiguration.storeServerSide.
+            "store": request.store,
         ]
         if request.reasoningEffort != "none" {
             body["reasoning"] = ["effort": request.reasoningEffort]

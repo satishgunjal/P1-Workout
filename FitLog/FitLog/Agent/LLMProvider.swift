@@ -32,27 +32,38 @@ struct LLMRequest {
     /// Hard ceiling on VISIBLE output tokens for this request (a request-level guard; the loop's
     /// token-budget manager #12, which must also count reasoning tokens, is a later build).
     var maxOutputTokens: Int
+    /// Whether the provider may retain this request/response server-side. Default `false`: FitLog
+    /// threads statelessly (it echoes items rather than using `previous_response_id`) so it does not
+    /// depend on server-side state, and it does not want personal training data retained. Sourced
+    /// from `AgentConfiguration.storeServerSide`.
+    var store: Bool
 
     init(messages: [LLMMessage], tools: [LLMToolSchema] = [],
-         modelId: String, reasoningEffort: String, maxOutputTokens: Int) {
+         modelId: String, reasoningEffort: String, maxOutputTokens: Int, store: Bool = false) {
         self.messages = messages
         self.tools = tools
         self.modelId = modelId
         self.reasoningEffort = reasoningEffort
         self.maxOutputTokens = maxOutputTokens
+        self.store = store
     }
 }
 
-/// One conversation message: either a role+content text turn, or a tool RESULT threaded back to the
-/// provider as a `function_call_output` (Build C extension — the one sanctioned change to Build B).
-/// The loop appends `.toolResult` entries after executing a tool so the model sees the outputs on the
-/// next request.
+/// One conversation message. Three kinds, so a stateless multi-step tool round is faithful to the
+/// Responses API (Build D1): a role+content text turn; the ASSISTANT's own `function_call` item
+/// (echoed back — no `previous_response_id`); or a tool RESULT (`function_call_output`). After a
+/// tool-calling iteration the loop appends the assistant's `.functionCall` items AND their matching
+/// `.toolResult` items before the next request.
 struct LLMMessage {
     enum Role: String { case system, developer, user, assistant }
 
     enum Kind {
         /// A normal message with a role and text content.
         case text(role: Role, content: String)
+        /// The ASSISTANT's tool call, echoed back so stateless threading reconstructs the turn: the
+        /// call id (matches the output), the tool name, and the arguments JSON. Serialized as a
+        /// Responses-API `function_call` item.
+        case functionCall(callID: String, name: String, argumentsJSON: String)
         /// A tool result to feed back: the id of the tool call it answers + the output JSON string.
         case toolResult(callID: String, output: String)
     }
@@ -62,6 +73,11 @@ struct LLMMessage {
     /// A normal role+content message (unchanged Build B call shape).
     init(role: Role, content: String) {
         self.kind = .text(role: role, content: content)
+    }
+
+    /// The assistant's `function_call` item, echoed back for stateless threading (Build D1).
+    init(functionCallID callID: String, name: String, argumentsJSON: String) {
+        self.kind = .functionCall(callID: callID, name: name, argumentsJSON: argumentsJSON)
     }
 
     /// A tool result threaded back to the model as `function_call_output`.

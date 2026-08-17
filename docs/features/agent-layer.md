@@ -272,13 +272,24 @@ model returns text with no tool calls. It OWNS the turn lifecycle and ALWAYS wri
   `modelId`/`reasoningEffort`/`promptVersion` from `AgentConfiguration`, `toolCallsJSON` (an array of
   `{name, arguments}` across all iterations), `status`, and `errorMessage` (only when `failed`).
   `rating` stays nil.
-- **`LLMMessage` extension (the one sanctioned Build B change):** `LLMMessage` now carries a `kind` —
-  `.text(role, content)` or `.toolResult(callID, output)`; the adapter maps the latter to a Responses-API
-  `function_call_output` item. The `LLMMessage(role:content:)` initializer is preserved.
-- **DEFERRED (recorded):** faithful real-API multi-step threading (echoing the assistant's own
-  `function_call` items, or `previous_response_id`) is NOT wired — the Build B protocol exposes no
-  response id, and Build C is validated against a stub provider (LOCKED #5). The loop threads tool
-  RESULTS via the message list; the loop→real-provider wiring is a later concern.
+- **`LLMMessage` kinds:** `.text(role, content)`, `.functionCall(callID, name, argumentsJSON)` (the
+  assistant's echoed tool call, Build D1), and `.toolResult(callID, output)`; the adapter maps the
+  latter two to Responses-API `function_call` / `function_call_output` items. All three initializers
+  (`init(role:content:)`, `init(functionCallID:name:argumentsJSON:)`, `init(toolResultCallID:output:)`)
+  coexist so Build B/C call sites are unchanged.
+- **`store: false` on every request (Build D1).** The request carries `store` (from
+  `AgentConfiguration.storeServerSide`, default false). We thread statelessly, so we do not depend on
+  server-side retention and do not want personal training data retained provider-side.
+- **Real-API tool-call threading — BUILT (Build D1).** After a tool-calling iteration the loop
+  appends, in the order the Responses API expects, the assistant's own `function_call` items (all of
+  them, in emission order) FOLLOWED BY their matching `function_call_output` items — so a real
+  multi-step turn is faithful. **STATELESS by item-echoing, NOT `previous_response_id`** (decision
+  below): the loop reconstructs the turn from the items it already has, so nothing provider-specific
+  leaks into `LLMProvider` and the whole thing stays offline-testable. `LLMEvent.toolCall`'s `id` is
+  the API `call_id` — sufficient to reconstruct both the `function_call` item and its matching output
+  (the server item id `fc_…` is not required on stateless input, so it is deliberately not threaded,
+  which also keeps the event stable). `LLMMessage` gained a `.functionCall(callID, name, argumentsJSON)`
+  kind; the adapter serialises `function_call` and `function_call_output` items.
 
 NOT built in Build C: the real tool registry (#3), consent gate (#7), vocabulary primer (#5), the
 note-analysis card, any UI.
@@ -378,6 +389,14 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-17 — Phase 5.1 **Build D1**: made the multi-step tool round faithful to the Responses API.
+  The loop now echoes the assistant's `function_call` items (then their matching `function_call_output`
+  items, grouped, in order) on the next request — STATELESS via item-echoing, NOT `previous_response_id`
+  (keeps the provider concept out of `LLMProvider` and stays offline-testable). Added
+  `LLMMessage.functionCall`; the adapter serialises both item kinds. Requests carry `store: false`
+  (`AgentConfiguration.storeServerSide`) — no server-side retention of personal data. Replaced the
+  Build C DEFERRED threading entry. No change to caps/budget/retry/AgentTurn. See `docs/decisions.md`
+  2026-08-17 (Build D1).
 - 2026-08-16 — Phase 5.1 **Build C**: built the agent loop (component #2) — `AgentLoop.run(userText:)`
   (@MainActor), driving send → tool-execute → re-send until a text-only answer; `ToolExecutor` protocol
   (real registry later). Bounds: 6-iteration cap → degraded; 100k-token/turn budget summed over

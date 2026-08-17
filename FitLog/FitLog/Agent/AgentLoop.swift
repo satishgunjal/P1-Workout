@@ -87,6 +87,12 @@ final class AgentLoop {
                 if toolCalls.isEmpty {
                     status = .completed; break iterations   // final text, no tools → done
                 }
+                // Stateless threading (Build D1 — no previous_response_id): echo the assistant's own
+                // function_call items FIRST, then their matching outputs, in the order the Responses
+                // API expects (assistant tool calls, then tool results).
+                for call in toolCalls {
+                    messages.append(LLMMessage(functionCallID: call.id, name: call.name, argumentsJSON: call.argumentsJSON))
+                }
                 var cancelledDuringTools = false
                 for call in toolCalls {
                     toolRecords.append(ToolCallRecord(name: call.name, arguments: call.argumentsJSON))
@@ -102,7 +108,7 @@ final class AgentLoop {
                     }
                 }
                 if cancelledDuringTools { status = .cancelled; break iterations }
-                // else: loop again, sending the appended tool results back to the model.
+                // else: loop again, sending the echoed function_call items + tool results back.
             }
         }
 
@@ -149,7 +155,8 @@ final class AgentLoop {
                 messages: messages, tools: tools,
                 modelId: configuration.modelId,
                 reasoningEffort: configuration.reasoningEffort,
-                maxOutputTokens: maxOutputTokens)
+                maxOutputTokens: maxOutputTokens,
+                store: configuration.storeServerSide)
             do {
                 let stream = try await provider.send(request)
                 var toolCalls: [ToolCallEvent] = []

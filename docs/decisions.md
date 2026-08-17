@@ -6,6 +6,54 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-17 — Phase 5.1 Build D1: real-API tool-call threading
+**Status:** Adopted
+
+**Decision:** Closed the DEFERRED gap from Build C (commit b1d7173): the multi-step tool round is now
+faithful to the OpenAI Responses API. After a tool-calling iteration the loop appends the assistant's
+own `function_call` items (all of them, in emission order) FOLLOWED BY their matching
+`function_call_output` items, then sends the next request. One concern: threading — no change to the
+loop's caps, budget, retry policy, or `AgentTurn` writing. Files: `Agent/LLMProvider.swift`,
+`Agent/OpenAIResponsesProvider.swift`, `Agent/AgentConfiguration.swift`, `Agent/AgentLoop.swift`.
+
+**Two decisions recorded:**
+1. **Stateless threading by ITEM-ECHOING, NOT `previous_response_id`.** WHY: `previous_response_id` is
+   provider-specific and would leak an OpenAI concept into the `LLMProvider` protocol; item-echoing
+   reconstructs the turn from items the loop already holds, keeps the protocol provider-agnostic, and
+   stays fully offline-testable (LOCKED #5). Rejected `previous_response_id` for exactly those reasons.
+2. **`store: false` on every request.** WHY: because threading is stateless we do not depend on
+   server-side retention, and we do not want personal training data retained provider-side. The flag
+   lives in `AgentConfiguration.storeServerSide` (default false — it reads as configuration/policy),
+   is carried on `LLMRequest.store`, and is serialised by the adapter.
+
+**Item-reconstruction detail:** `LLMEvent.toolCall`'s `id` IS the API `call_id` — sufficient to
+reconstruct both the `function_call` item (type is constant; name + arguments are carried) and its
+matching `function_call_output` (same `call_id`). The server-assigned item id (`fc_…`) is NOT required
+on stateless input, so it is deliberately not threaded — which also keeps `LLMEvent.toolCall` stable so
+Build B/C tests pass unmodified. `LLMMessage` gained a `.functionCall(callID, name, argumentsJSON)`
+kind (its `init(role:content:)` and `.toolResult` init preserved); the adapter serialises `function_call`
+and `function_call_output` items (both all-String dicts, so Build B's `[[String:String]]` input cast
+still holds).
+
+**Ordering:** all `function_call` items precede all `function_call_output` items (mirrors how the model
+delivered the assistant turn), each output matched to its call by `call_id`.
+
+**Verification:** +3 tests in `AgentLoopTests` (the stub provider now captures `receivedRequests`):
+the second request of a one-tool turn echoes the function_call then its matching output in order and
+carries `store:false`; a multi-tool iteration matches every call with its own output and puts all
+function_calls before all outputs; `store:false` on every request. No live network (LOCKED #5). All
+Build B and Build C tests pass UNMODIFIED (the `.toolCall` event and message inits are unchanged; the
+`store` field and `.functionCall` kind are additive with defaults). The operator runs `/gate`.
+
+**Alternatives rejected:** `previous_response_id` (provider-specific, leaks into the protocol, not
+offline-testable); adding the server item id `fc_…` to `LLMEvent.toolCall` (unnecessary for stateless
+input and would break Build B/C tests); interleaving each function_call with its output rather than
+grouping (the grouped order mirrors the delivered assistant turn; either is API-valid, grouped chosen
+for clarity); hardcoding `store:false` in the adapter (kept as `AgentConfiguration` policy so a future
+proxy can flip it).
+
+---
+
 ## 2026-08-16 — Phase 5.1 Build C: agent loop
 **Status:** Adopted
 

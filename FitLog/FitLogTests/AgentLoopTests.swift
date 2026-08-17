@@ -21,10 +21,13 @@ final class AgentLoopTests: XCTestCase {
         private let steps: [Step]
         private var index = 0
         private(set) var sendCount = 0
+        /// Every request the loop sent, in order — for asserting on threaded item echoing (Build D1).
+        private(set) var receivedRequests: [LLMRequest] = []
 
         init(_ steps: [Step]) { self.steps = steps }
 
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            receivedRequests.append(request)
             let step = steps[Swift.min(index, steps.count - 1)]
             index += 1
             sendCount += 1
@@ -266,5 +269,79 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(turn.promptVersion, "v1")
         XCTAssertNil(turn.rating)
         XCTAssertGreaterThanOrEqual(turn.durationMs, 0)
+    }
+
+    // MARK: - Build D1: stateless real-API tool-call threading
+
+    /// The SECOND request of a one-tool turn echoes the assistant's function_call item AND its
+    /// matching function_call_output (same call id), in the order the API expects (after the user
+    /// message), and carries store:false.
+    func testSecondRequest_echoesFunctionCall_thenMatchingOutput_inOrder() async throws {
+        let ctx = try makeContext()
+        let (loop, provider) = makeLoop([
+            .events([toolCall("call_1"), .usage(inputTokens: 10, outputTokens: 5, reasoningTokens: 0), .completed]),
+            .events([.textDelta("done"), .usage(inputTokens: 8, outputTokens: 4, reasoningTokens: 0), .completed]),
+        ], context: ctx)
+
+        _ = await loop.run(userText: "summary?")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
+
+        let body = OpenAIResponsesProvider.requestBody(for: requests[1])
+        let input = try XCTUnwrap(body["input"] as? [[String: String]])
+        // [0] user, [1] assistant function_call, [2] matching function_call_output.
+        XCTAssertEqual(input.count, 3)
+        XCTAssertEqual(input[0]["role"], "user")
+        XCTAssertEqual(input[1]["type"], "function_call")
+        XCTAssertEqual(input[1]["call_id"], "call_1")
+        XCTAssertEqual(input[1]["name"], "get_training_summary")
+        XCTAssertNotNil(input[1]["arguments"])
+        XCTAssertEqual(input[2]["type"], "function_call_output")
+        XCTAssertEqual(input[2]["call_id"], "call_1", "output matches the function_call's call id")
+        // Order is fixed by the indices above: function_call (input[1]) precedes its output (input[2]).
+
+        // store:false is on the request body.
+        XCTAssertEqual(body["store"] as? Bool, false)
+    }
+
+    /// A multi-tool iteration: the second request echoes a function_call for EVERY call, each matched
+    /// by a function_call_output with the same id, and all function_calls precede all outputs.
+    func testMultiTool_secondRequest_everyCallMatchedByOutput() async throws {
+        let ctx = try makeContext()
+        let (loop, provider) = makeLoop([
+            .events([toolCall("call_a"), toolCall("call_b"), .usage(inputTokens: 10, outputTokens: 5, reasoningTokens: 0), .completed]),
+            .events([.textDelta("both done"), .usage(inputTokens: 6, outputTokens: 3, reasoningTokens: 0), .completed]),
+        ], context: ctx)
+
+        _ = await loop.run(userText: "two things")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(requests.count, 2)
+        let input = try XCTUnwrap(OpenAIResponsesProvider.requestBody(for: requests[1])["input"] as? [[String: String]])
+
+        let functionCallIdx = input.indices.filter { input[$0]["type"] == "function_call" }
+        let outputIdx = input.indices.filter { input[$0]["type"] == "function_call_output" }
+        XCTAssertEqual(functionCallIdx.count, 2, "one function_call echoed per tool call")
+        XCTAssertEqual(outputIdx.count, 2, "one output per tool call")
+        XCTAssertEqual(Set(functionCallIdx.map { input[$0]["call_id"] }), ["call_a", "call_b"])
+        XCTAssertEqual(Set(outputIdx.map { input[$0]["call_id"] }), ["call_a", "call_b"],
+                       "every call gets its own matching output")
+        XCTAssertLessThan(functionCallIdx.max()!, outputIdx.min()!,
+                          "all function_call items precede all outputs")
+    }
+
+    /// store:false appears on the FIRST request body too (default from AgentConfiguration).
+    func testStoreFalse_onEveryRequest() async throws {
+        let ctx = try makeContext()
+        let (loop, provider) = makeLoop([
+            .events([.textDelta("hi"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed])
+        ], context: ctx)
+
+        _ = await loop.run(userText: "hello")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(OpenAIResponsesProvider.requestBody(for: requests[0])["store"] as? Bool, false)
     }
 }

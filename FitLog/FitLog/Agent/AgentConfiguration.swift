@@ -15,16 +15,22 @@ struct AgentConfiguration {
     /// The provider endpoint. In configuration (LOCKED #1: endpoint not hardcoded); defaults to the
     /// OpenAI Responses API. A future server proxy (release-readiness) just changes this URL.
     var endpoint: URL
+    /// Whether the provider may retain requests/responses server-side (the request's `store` flag).
+    /// Default `false`: the loop threads statelessly (echoing items, not `previous_response_id`), so
+    /// server-side retention is unnecessary and we do not want personal training data retained.
+    var storeServerSide: Bool
 
     init(
         modelId: String = "gpt-5.6-terra",
         reasoningEffort: String = "low",
         promptVersion: String = "v1",
-        endpoint: URL = URL(string: "https://api.openai.com/v1/responses")!
+        endpoint: URL = URL(string: "https://api.openai.com/v1/responses")!,
+        storeServerSide: Bool = false
     ) {
         self.modelId = modelId
         self.reasoningEffort = reasoningEffort
         self.promptVersion = promptVersion
         self.endpoint = endpoint
+        self.storeServerSide = storeServerSide
     }
 }
