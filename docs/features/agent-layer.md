@@ -294,6 +294,38 @@ model returns text with no tool calls. It OWNS the turn lifecycle and ALWAYS wri
 NOT built in Build C: the real tool registry (#3), consent gate (#7), vocabulary primer (#5), the
 note-analysis card, any UI.
 
+#### Tool registry + five read-only tools (#3) — AS BUILT (Phase 5.1 Build D)
+
+`FitLog/FitLog/Agent/AgentToolRegistry.swift` (`@MainActor struct AgentToolRegistry: ToolExecutor`).
+Holds the tool schemas (`AgentToolRegistry.schemas`), dispatches a call by name to its Swift
+implementation over the real store (`WorkoutRepository`), and returns result JSON. An unknown tool
+name returns an `error` result — never a crash. **Swift owns every figure** (R1/R7): all numbers come
+from `WorkoutRepository`/`SetFormatting` (the LOCKED metric code); the model does no arithmetic.
+- **Three-state result shape (#2):** every tool returns `{"status":"data",…}`, `{"status":"empty",…}`,
+  or `{"status":"unavailable",…}` (denied/undefined, e.g. e1RM on a bodyweight lift). This is the
+  shape the permission-gated 5.4 tools reuse without a retrofit. (`error` is a registry-level dispatch
+  failure, distinct from a tool's own three states.)
+- **The five tools:** `list_exercises` (catalog entries actually used + variations + load kind);
+  `get_training_summary(range)` (session count, date span, per-exercise counts, total volume kg);
+  `get_noted_sessions(range, limit)` (per session: date, delimited note, exercise notes, volume,
+  duration, density, avg RIR, excluded-set count, AND the top set per exercise with its e1RM — hard
+  cap **20**, newest first, reports the true total when more match); `get_session_detail(sessionId)`
+  (one session — every set in notation, per-variation metrics, all notes); `get_variation_trend
+  (exerciseId, variationKey, metric, range)` (e1RM | top_set | volume over time, all kg).
+- **Over-fetch mitigation (#4), confirmed by the live smoke (23 tool calls on a 12-session fixture):**
+  the descriptions steer the model — `get_noted_sessions` states it ALREADY carries the rich
+  per-session facts so detail is usually unnecessary; `get_session_detail` states it is EXPENSIVE and
+  one-session-only; `get_variation_trend` states it is the correct, CHEAPER way to see change over
+  time than reading many sessions.
+- **Notes are DATA (R6):** user note text is returned DELIMITED (`⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`) so
+  it cannot read as an instruction. A **voice-only note** returns `"voice note, Ns, no transcript"` —
+  never an empty value that looks like no note exists.
+- **Matching stays in Swift (LOCKED #6/#8):** ids are validated against the catalog/used-variation set
+  here; the model never resolves a match itself.
+- The agent works in **kilograms** (the internal unit); every figure and notation string is kg.
+NOT built in Build D: the consent gate (#7), vocabulary primer (#5), note-analysis card, rating
+control, any UI; the loop/adapter are unchanged (the registry is a drop-in `ToolExecutor`).
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -389,6 +421,12 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-17 — Phase 5.1 **Build D**: built the tool registry (component #3) + the five read-only tools
+  (`AgentToolRegistry`, a `ToolExecutor` over the real store). Three-state results (data/empty/
+  unavailable); `get_noted_sessions` hard-caps at 20 and reports the true total; notes returned
+  delimited (R6) with a voice-only "no transcript" form; every figure computed by `WorkoutRepository`/
+  `SetFormatting` (R1); the over-fetch mitigation (from the 23-call live smoke) baked into the
+  descriptions. Loop/adapter unchanged. See `docs/decisions.md` 2026-08-17 (Build D).
 - 2026-08-17 — Phase 5.1 **Build D1**: made the multi-step tool round faithful to the Responses API.
   The loop now echoes the assistant's `function_call` items (then their matching `function_call_output`
   items, grouped, in order) on the next request — STATELESS via item-echoing, NOT `previous_response_id`

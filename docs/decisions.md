@@ -6,6 +6,60 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-17 — Phase 5.1 Build D: tool registry + five read-only tools
+**Status:** Adopted
+
+**Decision:** Built the tool registry (component #3) — `FitLog/FitLog/Agent/AgentToolRegistry.swift`,
+a `@MainActor` `ToolExecutor` that holds the tool schemas, dispatches by name over the real store
+(`WorkoutRepository`), and returns result JSON. Five READ-ONLY tools: `list_exercises`,
+`get_training_summary`, `get_noted_sessions`, `get_session_detail`, `get_variation_trend`. One
+concern: the registry + tools. No consent gate, primer, note-analysis card, rating, or UI; the loop
+and adapter are unchanged (drop-in `ToolExecutor`). Full behaviour in `docs/features/agent-layer.md`
+(#3 AS BUILT).
+
+**Decisions recorded:**
+- **Over-fetch mitigation lives in the tool DESCRIPTIONS, confirmed by the live smoke.** The 2026-08-17
+  live smoke completed a real turn but made **23 tool calls on a 12-session fixture** — the model
+  pulled `get_session_detail` for every session even though `get_noted_sessions` already carried the
+  facts (build input (a)), and earlier benchmark runs ignored `get_variation_trend` (build input (b)).
+  Fix per R1-adjacent design: make `get_noted_sessions` rich (it now also returns the top set per
+  exercise with e1RM) and steer with descriptions — `get_noted_sessions` says detail is usually
+  unnecessary, `get_session_detail` says it is EXPENSIVE and one-session-only, `get_variation_trend`
+  says it is the CHEAPER way to see change over time. Descriptions are load-bearing (they are how the
+  model chooses); this is the cheapest lever and needs no code enforcement.
+- **Hard cap of 20 sessions on `get_noted_sessions`** (newest first), reporting `totalMatched` +
+  `truncated` when more match. WHY: bounds token cost at scale (the #12 concern) without hiding that
+  older data exists — the model can narrow the range.
+- **Three-state result shape (data / empty / unavailable) on every tool.** WHY: the permission-gated
+  5.4 tools need `denied/unavailable` to exist NOW so they slot in without a retrofit; `unavailable`
+  also carries "metric undefined" (e1RM on a bodyweight lift) today. `error` is a separate
+  registry-level dispatch failure (unknown tool → error, never a crash).
+- **Notes are DATA, delimited (R6).** User note text is wrapped `⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧` so it
+  cannot read as an instruction; a voice-only note returns `"voice note, Ns, no transcript"`, never an
+  empty value that reads as "no note". WHY: low risk today (own notes) but the delimiter is free and
+  the habit must exist before write tools (5.3) and restored third-party backups.
+- **Swift computes every figure (R1); the agent works in kilograms.** Volume/e1RM/density/top-set all
+  come from `WorkoutRepository`/`SetFormatting` (the LOCKED metric code), so the agent's numbers match
+  the Analytics tab. Notation uses `displayUnit "kg"` (the internal unit the primer teaches).
+- **Matching stays in Swift (LOCKED #6/#8):** ids are validated against the catalog here; an unknown
+  exercise id returns `unavailable`, not a model guess.
+
+**Verification:** 16 tests over an in-memory store (no live network, LOCKED #5): each tool's data +
+empty states; the 20-cap + true-total report; the top-set-with-e1RM enrichment; a voice-only note
+returning the no-transcript form; note delimiting; unknown-tool → error (no crash); computed figures
+matching docs/metrics.md (bench e1RM 76.0 Epley, external volume 855, bodyweight volume (bw+added)×reps
+= 1180, no e1RM for pull-up). The operator runs `/gate`.
+
+**Alternatives rejected:** enforcing the over-fetch fix in code (e.g. rate-limiting `get_session_detail`)
+— rejected, the description is the right lever and hard limits would break legitimate detail lookups;
+returning raw sets for the model to sum — rejected (R1: Swift owns the figures, non-obvious conventions
+like dumbbell-×2 and per-variation e1RM must not be re-derived by the model); an empty string for a
+voice-only note — rejected (reads as "no note"); no cap on `get_noted_sessions` — rejected (unbounded
+token cost at scale); a two-state (data/empty) shape — rejected (5.4 permission tools would need a
+retrofit).
+
+---
+
 ## 2026-08-17 — Phase 5.1 Build D1: real-API tool-call threading
 **Status:** Adopted
 

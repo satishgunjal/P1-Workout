@@ -1,0 +1,252 @@
+import XCTest
+import SwiftData
+@testable import FitLog
+
+/// Phase 5.1 Build D — tool registry + five read-only tools. No live network (LOCKED #5): every tool
+/// runs over an in-memory SwiftData store seeded here. Figures are checked against docs/metrics.md.
+@MainActor
+final class AgentToolRegistryTests: XCTestCase {
+
+    private var now = Date()
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func registry(_ ctx: ModelContext) -> AgentToolRegistry {
+        AgentToolRegistry(context: ctx, now: { self.now })
+    }
+
+    private func decode(_ s: String) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any] ?? [:]
+    }
+
+    @discardableResult
+    private func addSession(_ ctx: ModelContext, id: UUID = UUID(), daysAgo: Int = 3,
+                            durationMin: Int = 50, note: String? = nil,
+                            bodyweightKg: Double? = 80, audioPath: String? = nil,
+                            durationSec: Double? = nil) -> WorkoutSession {
+        let started = now.addingTimeInterval(Double(-daysAgo) * 86_400)
+        let s = WorkoutSession(
+            id: id, startedAt: started, finishedAt: started.addingTimeInterval(Double(durationMin) * 60),
+            dayKey: DateFormatter.localDayKey(from: started), status: "finished",
+            lastInteractionAt: started, note: note, bodyweightKg: bodyweightKg,
+            audioPath: audioPath, durationSec: durationSec)
+        ctx.insert(s)
+        return s
+    }
+
+    private func addSet(_ ctx: ModelContext, session: WorkoutSession, exerciseID: String, variationKey: String,
+                        load: Double?, reps: Int, order: Int, rir: Int? = nil, kind: String = "working") {
+        ctx.insert(WorkoutSet(
+            sessionID: session.id, exerciseID: exerciseID, variationKey: variationKey,
+            externalLoadKg: load, reps: reps, rir: rir, orderIndex: order, setKind: kind,
+            loggedAt: session.startedAt.addingTimeInterval(Double(order) * 120)))
+    }
+
+    private let benchKey = "bench_press|angle=flat|equipment=barbell"
+    private let pullKey = "pull_up|grip_direction=overhand|grip_width=wide"
+
+    /// A bench session (external, e1RM applies) with a note + two working sets. Volume 855, e1RM 76.
+    private func seedBench(_ ctx: ModelContext, note: String? = "Felt strong.") throws -> WorkoutSession {
+        let s = addSession(ctx, note: note)
+        addSet(ctx, session: s, exerciseID: "bench_press", variationKey: benchKey, load: 60, reps: 8, order: 0, rir: 2)
+        addSet(ctx, session: s, exerciseID: "bench_press", variationKey: benchKey, load: 62.5, reps: 6, order: 1, rir: 1)
+        try ctx.save()
+        return s
+    }
+
+    /// A pull-up session (externalAdded, NO e1RM). BW×8 + +10×6; bodyweight 80 → volume 1180.
+    private func seedPullup(_ ctx: ModelContext, note: String? = nil, audioPath: String? = nil, durationSec: Double? = nil) throws -> WorkoutSession {
+        let s = addSession(ctx, daysAgo: 5, note: note, audioPath: audioPath, durationSec: durationSec)
+        addSet(ctx, session: s, exerciseID: "pull_up", variationKey: pullKey, load: 0, reps: 8, order: 0)
+        addSet(ctx, session: s, exerciseID: "pull_up", variationKey: pullKey, load: 10, reps: 6, order: 1)
+        try ctx.save()
+        return s
+    }
+
+    // MARK: - list_exercises
+
+    func testListExercises_empty() async throws {
+        let ctx = try makeContext()
+        let r = decode(try await registry(ctx).execute(name: "list_exercises", argumentsJSON: "{}"))
+        XCTAssertEqual(r["status"] as? String, "empty")
+    }
+
+    func testListExercises_data() async throws {
+        let ctx = try makeContext()
+        _ = try seedBench(ctx); _ = try seedPullup(ctx)
+        let r = decode(try await registry(ctx).execute(name: "list_exercises", argumentsJSON: "{}"))
+        XCTAssertEqual(r["status"] as? String, "data")
+        let exercises = try XCTUnwrap(r["exercises"] as? [[String: Any]])
+        let ids = exercises.map { $0["exerciseId"] as? String }
+        XCTAssertTrue(ids.contains("bench_press"))
+        XCTAssertTrue(ids.contains("pull_up"))
+        let bench = try XCTUnwrap(exercises.first { $0["exerciseId"] as? String == "bench_press" })
+        XCTAssertEqual(bench["loadKind"] as? String, "external")
+        XCTAssertEqual(bench["name"] as? String, "Bench Press")
+        XCTAssertEqual((bench["variationsUsed"] as? [String]), [benchKey])
+        let pull = try XCTUnwrap(exercises.first { $0["exerciseId"] as? String == "pull_up" })
+        XCTAssertEqual(pull["loadKind"] as? String, "externalAdded")
+    }
+
+    // MARK: - get_training_summary
+
+    func testTrainingSummary_empty() async throws {
+        let ctx = try makeContext()
+        let r = decode(try await registry(ctx).execute(name: "get_training_summary", argumentsJSON: #"{"range":"all"}"#))
+        XCTAssertEqual(r["status"] as? String, "empty")
+    }
+
+    func testTrainingSummary_data_computesVolumePerMetrics() async throws {
+        let ctx = try makeContext()
+        _ = try seedBench(ctx); _ = try seedPullup(ctx)
+        let r = decode(try await registry(ctx).execute(name: "get_training_summary", argumentsJSON: #"{"range":"last_3_months"}"#))
+        XCTAssertEqual(r["status"] as? String, "data")
+        XCTAssertEqual(r["sessionCount"] as? Int, 2)
+        // Total volume = bench 855 + pull-up 1180 = 2035 (docs/metrics.md: load×reps; bodyweight (bw+added)×reps).
+        XCTAssertEqual(r["totalVolumeKg"] as? Double, 2035.0)
+        let counts = try XCTUnwrap(r["perExerciseSessionCounts"] as? [[String: Any]])
+        XCTAssertEqual(Set(counts.map { $0["exerciseId"] as? String }), ["bench_press", "pull_up"])
+    }
+
+    // MARK: - get_noted_sessions
+
+    func testNotedSessions_empty() async throws {
+        let ctx = try makeContext()
+        _ = try seedBench(ctx, note: nil)   // a finished session with NO note
+        let r = decode(try await registry(ctx).execute(name: "get_noted_sessions", argumentsJSON: #"{"range":"all"}"#))
+        XCTAssertEqual(r["status"] as? String, "empty")
+    }
+
+    func testNotedSessions_carriesTopSetAndE1RM_andDelimitsNote() async throws {
+        let ctx = try makeContext()
+        _ = try seedBench(ctx, note: "Felt strong.")
+        let r = decode(try await registry(ctx).execute(name: "get_noted_sessions", argumentsJSON: #"{"range":"all"}"#))
+        XCTAssertEqual(r["status"] as? String, "data")
+        let sessions = try XCTUnwrap(r["sessions"] as? [[String: Any]])
+        let s = try XCTUnwrap(sessions.first)
+        // Note is delimited (R6) — reads as data, not an instruction.
+        let noteText = ((s["sessionNote"] as? [String: Any])?["text"] as? String) ?? ""
+        XCTAssertTrue(noteText.contains("⟦USER_NOTE⟧"), "note text must be delimited")
+        XCTAssertTrue(noteText.contains("Felt strong."))
+        // Top set per exercise carries the e1RM (bench top set 60×8 → e1RM 76.0).
+        let tops = try XCTUnwrap(s["topSetsPerExercise"] as? [[String: Any]])
+        let bench = try XCTUnwrap(tops.first { $0["exerciseId"] as? String == "bench_press" })
+        XCTAssertEqual(bench["topSet"] as? String, "60 × 8")
+        XCTAssertEqual(bench["e1RMKg"] as? Double, 76.0)
+        // Rich per-session facts present.
+        XCTAssertEqual(s["volumeKg"] as? Double, 855.0)
+        XCTAssertNotNil(s["averageRIR"])
+    }
+
+    func testNotedSessions_voiceOnlyNote_returnsNoTranscript_notEmpty() async throws {
+        let ctx = try makeContext()
+        _ = try seedPullup(ctx, note: nil, audioPath: "abc.m4a", durationSec: 34)   // voice-only session note
+        let r = decode(try await registry(ctx).execute(name: "get_noted_sessions", argumentsJSON: #"{"range":"all"}"#))
+        XCTAssertEqual(r["status"] as? String, "data")
+        let s = try XCTUnwrap((r["sessions"] as? [[String: Any]])?.first)
+        let note = try XCTUnwrap(s["sessionNote"] as? [String: Any])
+        XCTAssertEqual(note["kind"] as? String, "voice")
+        XCTAssertEqual(note["text"] as? String, "voice note, 34s, no transcript")
+    }
+
+    func testNotedSessions_capsAt20_andReportsTrueTotal() async throws {
+        let ctx = try makeContext()
+        for i in 0..<25 {
+            let s = addSession(ctx, daysAgo: i + 1, note: "note \(i)")
+            addSet(ctx, session: s, exerciseID: "bench_press", variationKey: benchKey, load: 50, reps: 5, order: 0)
+        }
+        try ctx.save()
+        let r = decode(try await registry(ctx).execute(name: "get_noted_sessions", argumentsJSON: #"{"range":"all"}"#))
+        XCTAssertEqual(r["status"] as? String, "data")
+        XCTAssertEqual((r["sessions"] as? [[String: Any]])?.count, 20, "hard cap 20")
+        XCTAssertEqual(r["returnedCount"] as? Int, 20)
+        XCTAssertEqual(r["totalMatched"] as? Int, 25, "reports the true total when more match")
+        XCTAssertEqual(r["truncated"] as? Bool, true)
+    }
+
+    // MARK: - get_session_detail
+
+    func testSessionDetail_empty_unknownId() async throws {
+        let ctx = try makeContext()
+        let r = decode(try await registry(ctx).execute(name: "get_session_detail", argumentsJSON: #"{"sessionId":"not-a-real-id"}"#))
+        XCTAssertEqual(r["status"] as? String, "empty")
+    }
+
+    func testSessionDetail_data() async throws {
+        let ctx = try makeContext()
+        let s = try seedBench(ctx)
+        let json = "{\"sessionId\":\"\(s.id.uuidString)\"}"
+        let r = decode(try await registry(ctx).execute(name: "get_session_detail", argumentsJSON: json))
+        XCTAssertEqual(r["status"] as? String, "data")
+        let variations = try XCTUnwrap(r["variations"] as? [[String: Any]])
+        let bench = try XCTUnwrap(variations.first { $0["exerciseId"] as? String == "bench_press" })
+        XCTAssertEqual(bench["sets"] as? [String], ["60 × 8", "62.5 × 6"])
+        let metrics = try XCTUnwrap(bench["metrics"] as? [String: Any])
+        XCTAssertEqual(metrics["volumeKg"] as? Double, 855.0)
+        XCTAssertEqual(metrics["e1RMKg"] as? Double, 76.0)
+    }
+
+    // MARK: - get_variation_trend
+
+    func testVariationTrend_data() async throws {
+        let ctx = try makeContext()
+        _ = try seedBench(ctx)
+        let json = "{\"exerciseId\":\"bench_press\",\"variationKey\":\"\(benchKey)\",\"metric\":\"e1RM\",\"range\":\"all\"}"
+        let r = decode(try await registry(ctx).execute(name: "get_variation_trend", argumentsJSON: json))
+        XCTAssertEqual(r["status"] as? String, "data")
+        let series = try XCTUnwrap(r["series"] as? [[String: Any]])
+        XCTAssertEqual(series.count, 1)
+        XCTAssertEqual(series.first?["valueKg"] as? Double, 76.0, "day e1RM = max set e1RM (Epley)")
+    }
+
+    func testVariationTrend_empty_noData() async throws {
+        let ctx = try makeContext()
+        _ = try seedBench(ctx)
+        let json = "{\"exerciseId\":\"squat\",\"variationKey\":\"squat|bar_position=low bar\",\"metric\":\"volume\",\"range\":\"all\"}"
+        let r = decode(try await registry(ctx).execute(name: "get_variation_trend", argumentsJSON: json))
+        XCTAssertEqual(r["status"] as? String, "empty")
+    }
+
+    func testVariationTrend_e1RMOnBodyweight_isUnavailable() async throws {
+        let ctx = try makeContext()
+        _ = try seedPullup(ctx)
+        let json = "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"e1RM\",\"range\":\"all\"}"
+        let r = decode(try await registry(ctx).execute(name: "get_variation_trend", argumentsJSON: json))
+        XCTAssertEqual(r["status"] as? String, "unavailable", "e1RM is not defined for bodyweight-added lifts")
+    }
+
+    func testVariationTrend_unknownExercise_isUnavailable() async throws {
+        let ctx = try makeContext()
+        let json = #"{"exerciseId":"not_a_lift","variationKey":"x","metric":"volume","range":"all"}"#
+        let r = decode(try await registry(ctx).execute(name: "get_variation_trend", argumentsJSON: json))
+        XCTAssertEqual(r["status"] as? String, "unavailable")
+    }
+
+    // MARK: - Bodyweight lift: NO e1RM in the top set (metrics.md)
+
+    func testBodyweightTopSet_hasNoE1RM() async throws {
+        let ctx = try makeContext()
+        _ = try seedPullup(ctx, note: "Strict form.")
+        let r = decode(try await registry(ctx).execute(name: "get_noted_sessions", argumentsJSON: #"{"range":"all"}"#))
+        let s = try XCTUnwrap((r["sessions"] as? [[String: Any]])?.first)
+        let tops = try XCTUnwrap(s["topSetsPerExercise"] as? [[String: Any]])
+        let pull = try XCTUnwrap(tops.first { $0["exerciseId"] as? String == "pull_up" })
+        XCTAssertEqual(pull["topSet"] as? String, "BW × 8", "top by reps for a bodyweight lift")
+        XCTAssertNil(pull["e1RMKg"], "no e1RM for pull-up/dip")
+        // Bodyweight volume counts (bodyweight + added) × reps → 80×8 + 90×6 = 1180.
+        XCTAssertEqual(s["volumeKg"] as? Double, 1180.0)
+    }
+
+    // MARK: - Unknown tool
+
+    func testUnknownTool_returnsError_doesNotCrash() async throws {
+        let ctx = try makeContext()
+        let r = decode(try await registry(ctx).execute(name: "does_not_exist", argumentsJSON: "{}"))
+        XCTAssertEqual(r["status"] as? String, "error")
+        XCTAssertTrue((r["message"] as? String ?? "").contains("does_not_exist"))
+    }
+}
