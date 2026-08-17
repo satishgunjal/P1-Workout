@@ -36,6 +36,11 @@ struct AgentToolRegistry: ToolExecutor {
         self.now = now
     }
 
+    /// The `ToolExecutor` schemas requirement (Build E) — exposes the single source of truth
+    /// (`AgentToolRegistry.schemas`, the static list) so the loop sources its tools from here.
+    /// `nonisolated` (reads only the immutable Sendable static) so it can satisfy the protocol.
+    nonisolated var schemas: [LLMToolSchema] { Self.schemas }
+
     // MARK: - Dispatch
 
     func execute(name: String, argumentsJSON: String) async throws -> String {
@@ -341,7 +346,10 @@ struct AgentToolRegistry: ToolExecutor {
 
     // MARK: - Schemas (over-fetch mitigation baked into the descriptions, #4)
 
-    static let schemas: [LLMToolSchema] = [
+    // `nonisolated` so it is readable from a nonisolated context (the `nonisolated var schemas`
+    // witness): `@MainActor` on the type would otherwise isolate this static too. Safe — it is an
+    // immutable Sendable constant.
+    nonisolated static let schemas: [LLMToolSchema] = [
         LLMToolSchema(
             name: "list_exercises",
             description: "List every exercise the user has actually logged, with the variation keys used and each exercise's load kind (external | externalAdded | stack | band). Call this FIRST to learn the exact exerciseId and variationKey strings the other tools need. Returns no metrics.",

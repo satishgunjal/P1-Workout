@@ -89,7 +89,11 @@ struct LLMMessage {
 /// A tool offered to the model: a name, a load-bearing description (how the model chooses), and the
 /// argument JSON-schema as a STRING (data). The adapter parses `parametersJSON` into the request; it
 /// never inspects or hardcodes a tool's meaning.
-struct LLMToolSchema {
+///
+/// `nonisolated`: a pure `Sendable` value type that must NOT be main-actor-isolated (the module
+/// defaults to MainActor isolation). This lets the registry's `nonisolated static let schemas`
+/// construct its entries without a main-actor-isolated-init warning.
+nonisolated struct LLMToolSchema {
     var name: String
     var description: String
     /// The JSON-schema object for the tool's arguments, encoded as a JSON string, e.g.

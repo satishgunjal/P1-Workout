@@ -6,6 +6,47 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-17 — Phase 5.1 Build E: wire the tool registry into the agent loop
+**Status:** Adopted
+
+**Decision:** Joined the loop (#2) and the registry (#3). One concern; no change to the loop's caps,
+budget, retry policy, cancellation, or `AgentTurn` writing, and no change to tool behaviour,
+descriptions, or result shapes.
+- **Schemas have ONE source of truth — the executor.** `ToolExecutor` gained `var schemas:
+  [LLMToolSchema] { get }` with a default `[]` (so stub executors are unchanged); `AgentToolRegistry`
+  exposes its existing static `schemas` as that requirement (`nonisolated var schemas { Self.schemas }`
+  — nonisolated because it reads only the immutable Sendable static, so it satisfies the protocol from
+  the @MainActor type). `AgentLoop.init`'s `tools` is now `[LLMToolSchema]? = nil`, resolving to
+  `toolExecutor.schemas` when omitted. The five schemas are defined exactly once (in the registry) and
+  duplicated nowhere.
+- **Real composition path:** `AgentLoop.live(context:configuration:)` builds a live loop over the
+  shipped pieces (`OpenAIResponsesProvider` + `KeychainKeyProvider` + `AgentToolRegistry`), omitting
+  `tools` so schemas come from the registry. `configuration` is nil-defaulted and resolved in the body
+  (avoids the main-actor default-argument warning that bit Build C). Every dependency remains injectable
+  via the designated initializer, so existing tests build the loop with stubs unchanged.
+
+**Registry addition (per the prompt's allowance):** the only registry change is the additive
+`schemas` instance property exposing the static; no tool logic changed.
+
+**Verification:** 3 new tests (`AgentLoopRegistryTests`, no live network — scripted stub provider + the
+real registry over an in-memory store): the loop sends exactly the registry's five schemas in order; a
+tool call routes to the right tool (`get_training_summary` returns a real data result) and threads back
+as a `function_call_output` for the matching call id; an unknown tool name from the provider yields an
+`error` result and does not crash the turn. Build B/C/D1/D tests pass UNMODIFIED — the `schemas` default
+keeps stub executors unchanged, and the `tools` parameter stays present (now optional) so existing loop
+constructions that pass an explicit list are unaffected. The operator runs `/gate`.
+
+**Alternatives rejected:** keeping a separate schema list on the loop and hand-passing the registry's
+five (rejected — that is the duplication the prompt forbids; the executor is the single source);
+removing the `tools` parameter entirely and always reading `toolExecutor.schemas` (rejected — it would
+break Build C/D1 loop constructions that pass an explicit stub list, which the prompt requires stay
+unmodified; the optional parameter preserves the injection seam); a `static let AgentLoop.tools`
+mirroring the registry (rejected — a second definition to drift); a live default-argument
+`configuration = AgentConfiguration()` on `live(...)` (rejected — the exact main-actor warning fixed in
+Build C; nil-default + resolve-in-body instead).
+
+---
+
 ## 2026-08-17 — Phase 5.1 Build D: tool registry + five read-only tools
 **Status:** Adopted
 

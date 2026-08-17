@@ -1,0 +1,113 @@
+import XCTest
+import SwiftData
+@testable import FitLog
+
+/// Phase 5.1 Build E — the loop wired to the real tool registry. No live network (LOCKED #5): a
+/// scripted stub provider drives the loop while the REAL `AgentToolRegistry` executes over an
+/// in-memory store.
+@MainActor
+final class AgentLoopRegistryTests: XCTestCase {
+
+    /// Replays scripted event sequences and captures every request (to inspect the sent tools + the
+    /// threaded tool results). An actor → Sendable, satisfies the async `LLMProvider` requirement.
+    private actor ScriptedProvider: LLMProvider {
+        private let steps: [[LLMEvent]]
+        private var index = 0
+        private(set) var requests: [LLMRequest] = []
+        init(_ steps: [[LLMEvent]]) { self.steps = steps }
+        func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            requests.append(request)
+            let events = steps[Swift.min(index, steps.count - 1)]
+            index += 1
+            return AsyncThrowingStream { continuation in
+                for event in events { continuation.yield(event) }
+                continuation.finish()
+            }
+        }
+    }
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func seedOneFinishedSession(_ ctx: ModelContext) throws {
+        let started = Date().addingTimeInterval(-3 * 86_400)
+        let s = WorkoutSession(startedAt: started, finishedAt: started.addingTimeInterval(3_000),
+                               dayKey: DateFormatter.localDayKey(from: started), status: "finished",
+                               lastInteractionAt: started, bodyweightKg: 80)
+        ctx.insert(s)
+        ctx.insert(WorkoutSet(sessionID: s.id, exerciseID: "bench_press",
+                              variationKey: "bench_press|angle=flat|equipment=barbell",
+                              externalLoadKg: 60, reps: 8, orderIndex: 0))
+        try ctx.save()
+    }
+
+    private func toolResults(_ request: LLMRequest) -> [(callID: String, output: String)] {
+        request.messages.compactMap { message in
+            if case .toolResult(let callID, let output) = message.kind { return (callID, output) }
+            return nil
+        }
+    }
+
+    // MARK: - Schemas come from the registry (one source of truth)
+
+    func testLoopSendsTheRegistrysFiveSchemas() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([[.textDelta("done"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed]])
+        // No `tools:` override → the loop sources them from the registry.
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx)
+
+        _ = await loop.run(userText: "hi")
+
+        let requests = await provider.requests
+        let sentNames = requests.first?.tools.map { $0.name } ?? []
+        XCTAssertEqual(sentNames, AgentToolRegistry.schemas.map { $0.name }, "loop sends exactly the registry's schemas, in order")
+        XCTAssertEqual(Set(sentNames),
+                       ["list_exercises", "get_training_summary", "get_noted_sessions", "get_session_detail", "get_variation_trend"])
+    }
+
+    // MARK: - A tool call routes to the right tool and threads back
+
+    func testToolCallRoutesThroughRegistry_andThreadsResultBack() async throws {
+        let ctx = try makeContext()
+        try seedOneFinishedSession(ctx)
+        let provider = ScriptedProvider([
+            [.toolCall(id: "c1", name: "get_training_summary", argumentsJSON: #"{"range":"all"}"#),
+             .usage(inputTokens: 5, outputTokens: 2, reasoningTokens: 0), .completed],
+            [.textDelta("Read the summary."), .usage(inputTokens: 3, outputTokens: 2, reasoningTokens: 0), .completed],
+        ])
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx)
+
+        let turn = await loop.run(userText: "how's training?")
+
+        XCTAssertEqual(turn.statusKind, .completed)
+        let requests = await provider.requests
+        XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
+        // The SECOND request carries the real registry's result as a function_call_output for c1.
+        let result = try XCTUnwrap(toolResults(requests[1]).first)
+        XCTAssertEqual(result.callID, "c1", "output matches the tool call id")
+        XCTAssertTrue(result.output.contains("\"status\":\"data\""), "the registry returned a data result")
+        XCTAssertTrue(result.output.contains("sessionCount"), "get_training_summary actually ran (right tool)")
+    }
+
+    // MARK: - Unknown tool name from the provider → error result, no crash
+
+    func testUnknownToolFromProvider_yieldsErrorResult_doesNotCrashTheTurn() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([
+            [.toolCall(id: "c9", name: "does_not_exist", argumentsJSON: "{}"),
+             .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed],
+            [.textDelta("ok"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed],
+        ])
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx)
+
+        let turn = await loop.run(userText: "call a bogus tool")
+
+        XCTAssertEqual(turn.statusKind, .completed, "the turn completes; an unknown tool does not crash it")
+        let requests = await provider.requests
+        let result = try XCTUnwrap(toolResults(requests[1]).first)
+        XCTAssertTrue(result.output.contains("\"status\":\"error\""), "unknown tool yields an error result")
+    }
+}

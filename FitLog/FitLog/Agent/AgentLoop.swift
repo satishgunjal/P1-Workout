@@ -38,7 +38,9 @@ final class AgentLoop {
         provider: LLMProvider,
         toolExecutor: ToolExecutor,
         context: ModelContext,
-        tools: [LLMToolSchema] = [],
+        // nil = source the schemas from the executor (Build E: one source of truth — the registry).
+        // Pass an explicit list only to override (tests do this with a stub list).
+        tools: [LLMToolSchema]? = nil,
         // nil = use the shipped defaults. Resolved in the body rather than as a default argument:
         // a default `AgentConfiguration()` is evaluated in a nonisolated context and warns under this
         // @MainActor initializer. Call sites that omit it are unchanged.
@@ -52,11 +54,24 @@ final class AgentLoop {
         self.provider = provider
         self.toolExecutor = toolExecutor
         self.context = context
-        self.tools = tools
+        self.tools = tools ?? toolExecutor.schemas   // one source of truth: the executor/registry
         self.configuration = configuration ?? AgentConfiguration()
         self.maxOutputTokens = maxOutputTokens
         self.now = now
         self.backoff = backoff
+    }
+
+    /// The REAL composition (Build E): a live `AgentLoop` over the shipped pieces — the OpenAI
+    /// Responses-API provider (streaming), the Keychain key provider, and the `AgentToolRegistry` over
+    /// `context`. Tools are omitted, so the loop sources its schemas from the registry (one source of
+    /// truth). Every dependency is still injectable via the designated initializer, so tests build the
+    /// loop with stubs unchanged. `configuration` is nil-defaulted and resolved in the body to avoid the
+    /// main-actor default-argument warning.
+    static func live(context: ModelContext, configuration: AgentConfiguration? = nil) -> AgentLoop {
+        let config = configuration ?? AgentConfiguration()
+        let registry = AgentToolRegistry(context: context)
+        let provider = OpenAIResponsesProvider(configuration: config, keyProvider: KeychainKeyProvider())
+        return AgentLoop(provider: provider, toolExecutor: registry, context: context, configuration: config)
     }
 
     /// Run one turn. Always returns (and persists) an `AgentTurn`; never throws.

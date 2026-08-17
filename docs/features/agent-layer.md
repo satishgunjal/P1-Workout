@@ -326,6 +326,23 @@ from `WorkoutRepository`/`SetFormatting` (the LOCKED metric code); the model doe
 NOT built in Build D: the consent gate (#7), vocabulary primer (#5), note-analysis card, rating
 control, any UI; the loop/adapter are unchanged (the registry is a drop-in `ToolExecutor`).
 
+#### Loop ↔ registry wiring (#2 × #3) — AS BUILT (Phase 5.1 Build E)
+
+The loop now sources its tool schemas from the executor — **one source of truth**, no separate list:
+- `ToolExecutor` gained `var schemas: [LLMToolSchema] { get }` (default `[]`, so stub executors are
+  unchanged); `AgentToolRegistry` exposes its existing static `schemas` as that requirement
+  (`nonisolated var schemas { Self.schemas }`).
+- `AgentLoop.init`'s `tools` parameter is now `[LLMToolSchema]? = nil`; when nil it resolves to
+  `toolExecutor.schemas`. Schemas are defined exactly once (in the registry) and are NOT duplicated
+  anywhere. (Tests still pass an explicit stub list to override.)
+- **Real composition path:** `AgentLoop.live(context:configuration:)` builds a live loop over the
+  shipped pieces — `OpenAIResponsesProvider` (streaming) + `KeychainKeyProvider` + `AgentToolRegistry`
+  over the context — omitting `tools` so schemas come from the registry. Every dependency stays
+  injectable through the designated initializer, so existing tests build the loop with stubs unchanged.
+- No change to the loop's caps, budget, retry policy, cancellation, or `AgentTurn` writing; no change to
+  tool behaviour, descriptions, or result shapes.
+NOT built in Build E: consent gate (#7), vocabulary primer (#5), note-analysis card, rating, any UI.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -421,6 +438,13 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-17 — Phase 5.1 **Build E**: wired the tool registry into the loop. The loop sources its tool
+  schemas from the executor (`ToolExecutor.schemas`, default `[]`; `AgentToolRegistry` exposes its
+  static `schemas`) — one source of truth, no duplicate list; `AgentLoop.init`'s `tools` is now optional
+  and resolves to `toolExecutor.schemas`. Added the real composition path `AgentLoop.live(context:…)`
+  (real provider + Keychain + registry) with every dependency still injectable. No change to loop
+  caps/budget/retry/cancellation/AgentTurn, or to tool behaviour/descriptions/shapes. See
+  `docs/decisions.md` 2026-08-17 (Build E).
 - 2026-08-17 — Phase 5.1 **Build D**: built the tool registry (component #3) + the five read-only tools
   (`AgentToolRegistry`, a `ToolExecutor` over the real store). Three-state results (data/empty/
   unavailable); `get_noted_sessions` hard-caps at 20 and reports the true total; notes returned
