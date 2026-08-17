@@ -31,3 +31,4 @@ tools/agent-benchmark/results/*.md
 # Gate-passed marker — LOCAL only, never commit (a stale shared marker would
 # false-green the commit guard). See .claude/hooks/gate-commit-guard.sh.
 .claude/.gate-passed
+.agent-key
