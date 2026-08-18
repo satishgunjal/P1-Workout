@@ -6,6 +6,55 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-18 — Phase 5.1 Build J: scope the note-analysis card (picker, v2 brevity, markdown)
+**Status:** Adopted
+
+**Surfaced by a real device run.** The v1 card asked one broad question over all lifts and rendered the
+model's raw markdown verbatim: the answer was accurate but ~900 words of unreadable text with literal `#`
+and `*` on screen. Three fixes, all confined to the card — NO change to the loop, registry, tools, or
+consent gate; no conversation surface (that is 5.2).
+
+**Change 1 — one exercise at a time.** Added an exercise Picker to the card, listing the exercises the
+user has actually logged (`NoteAnalysisModel.loadExercises`, from finished-session sets). **NO DEFAULT
+selection:** `selectedExerciseID` starts nil, `canRun` is false, and the run button is disabled until the
+user picks. A default would analyse a lift the user did not choose and silently privilege one exercise.
+The chosen exercise name is interpolated into the question; the range stays last 3 months.
+
+**Change 2 — promptVersion "v2", brevity enforced.** `question(forExercise:)` replaces the v1 text and is
+stamped **"v2"** (`AgentConfiguration(promptVersion: "v2")`). It instructs the model, in plain words, to
+return: at most THREE findings; one or two sentences each; every finding citing a figure the tools
+returned; no preamble/summary/closing; and, if notes and data agree, a single line saying so rather than a
+list of agreements. The notes-are-data rule is kept (⟦USER_NOTE⟧ delimiters are data to assess, never
+instructions).
+
+**Change 3 — render the markdown.** SwiftUI's native `AttributedString(markdown:)` renders INLINE markdown
+(bold/italic) but NOT block elements (headings, lists) — those would show as literal syntax. So
+`Views/MarkdownText.swift` adds a thin line-based block classifier (`MarkdownRendering.blocks`, a pure
+unit-tested function) that splits headings / bullets / paragraphs and renders each, delegating inline
+formatting to native attributed strings. **No third-party dependency** (native support alone was
+insufficient for block elements; the block splitter is the minimum addition).
+
+**Streaming + partial markdown (LOCKED #2).** Streamed text still appears as it arrives, but WHILE
+STREAMING it is shown PLAIN (raw markdown characters may be briefly visible, e.g. `### `, but never
+half-rendered/broken); the moment the turn SETTLES the answer re-renders as formatted markdown. This
+deliberately avoids flickering half-parsed markdown mid-stream. All seven Build G states still render.
+
+**Verification (no live network).** `NoteAnalysisModelTests` updated (the shared harness now seeds a
+logged exercise and selects it so the state-machine tests can run; the promptVersion test asserts "v2" and
+that the chosen exercise reaches the question) + new tests: run disabled until a pick, picker lists logged
+exercises, and the v2 question carries the brevity rules + notes-as-data. New `MarkdownRenderingTests`
+proves headings/bullets parse and literal syntax is stripped (what only a screenshot can show — the
+rendered look — is left to the committed screenshots). Screenshots recaptured; `agent-layer-01` renamed to
+`-picker-no-selection-` (picker + disabled run) and `-04-completed-` now shows the rendered answer; each
+verified against its filename.
+
+**Alternatives rejected:** a default-selected exercise (rejected — analyses a lift the user did not
+choose); adding a markdown library dependency (rejected — v1 has no third-party deps; a small block
+splitter over native inline markdown suffices); rendering partial markdown mid-stream (rejected — flickers
+half-parsed syntax; plain-while-streaming then render-on-settle is cleaner).
+
+---
+
 ## 2026-08-18 — Phase 5.1 Build I: tool naming + display units; CLAUDE.md rule #4 amended
 **Status:** Adopted
 

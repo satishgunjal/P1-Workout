@@ -12,14 +12,17 @@ protocol DisplayUnitProviding {
 /// The shipping provider: reads `UserDefaultsKeys.displayUnit` (the SAME key the views' `@AppStorage`
 /// uses), defaulting to `"lbs"` to match that default. This is the only place the registry's unit comes
 /// from in production.
-struct UserDefaultsDisplayUnitProvider: DisplayUnitProviding {
+/// `nonisolated`: a pure value type (reads UserDefaults; no actor state), so its init is callable from
+/// the nonisolated default-argument context of the `@MainActor` registry without a warning — the same
+/// fix as `LLMToolSchema`, not a `nonisolated` static.
+nonisolated struct UserDefaultsDisplayUnitProvider: DisplayUnitProviding {
     var displayUnit: String {
         UserDefaults.standard.string(forKey: UserDefaultsKeys.displayUnit) ?? "lbs"
     }
 }
 
-/// A fixed-unit provider for tests.
-struct FixedDisplayUnitProvider: DisplayUnitProviding {
+/// A fixed-unit provider for tests. `nonisolated` pure value type (see above).
+nonisolated struct FixedDisplayUnitProvider: DisplayUnitProviding {
     let displayUnit: String
     init(_ unit: String) { self.displayUnit = unit }
 }

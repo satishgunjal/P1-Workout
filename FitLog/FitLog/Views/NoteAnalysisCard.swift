@@ -1,14 +1,15 @@
 import SwiftUI
 import SwiftData
 
-/// The note-analysis card (Phase 5.1 Build G), pinned at the BOTTOM of the Analytics tab, directly
-/// below the simple note↔performance pairing (metric #5, which is unchanged — LOCKED #3). It is the
-/// agent-layer's first user-facing surface: on-demand AI analysis of whether the user's session notes
-/// matched their measured performance.
+/// The note-analysis card (Phase 5.1 Build G; scoped in Build J), pinned at the BOTTOM of the Analytics
+/// tab, directly below the simple note↔performance pairing (metric #5, unchanged — LOCKED #3). It is the
+/// agent-layer's first user-facing surface: on-demand AI analysis of whether the user's notes matched
+/// their measured performance, for ONE exercise the user picks.
 ///
-/// ON-DEMAND ONLY — nothing runs until Run is tapped. First run asks for the `workout` consent scope in
-/// plain words; declining makes no call. Streamed text appears as it arrives (LOCKED #2). Tokens/cost
-/// are not shown in this build.
+/// ON-DEMAND ONLY — nothing runs until Run is tapped, and only after an exercise is picked (NO default).
+/// First run asks for the `workout` consent scope; declining makes no call. Streamed text appears as it
+/// arrives (LOCKED #2), shown PLAIN while streaming; the settled answer is rendered as markdown
+/// (headings/bold/lists). Tokens/cost are not shown.
 struct NoteAnalysisCard: View {
     @StateObject private var model: NoteAnalysisModel
 
@@ -19,7 +20,7 @@ struct NoteAnalysisCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             switch model.phase {
-            case .idle:            runPrompt(subtitle: "Check whether your notes matched how you actually performed.")
+            case .idle:            runPrompt(subtitle: "Pick an exercise to check whether your notes matched how you performed.")
             case .consentPrompt:   consentPrompt
             case .running:         runningView
             case .completed:       answerView(title: nil)
@@ -33,14 +34,31 @@ struct NoteAnalysisCard: View {
         .padding(.vertical, 4)
     }
 
-    // MARK: - Idle / re-run prompt
+    // MARK: - Start controls (exercise picker + run button)
 
-    private func runPrompt(subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(subtitle)
+    /// The picker (no default) + run button. Shown in every state that can start a run. If the user has
+    /// logged nothing, there is nothing to analyse.
+    @ViewBuilder
+    private func startControls(runTitle: String) -> some View {
+        if model.exercises.isEmpty {
+            Text("Log a workout first, then you can analyze it here.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            runButton(title: "Analyze my notes")
+        } else {
+            HStack {
+                Text("Exercise").font(.subheadline)
+                Spacer()
+                Picker("", selection: $model.selectedExerciseID) {
+                    Text("Choose an exercise").tag(String?.none)
+                    ForEach(model.exercises) { ex in
+                        Text(ex.name).tag(String?.some(ex.id))
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("exercisePicker")
+            }
+            runButton(title: runTitle)
         }
     }
 
@@ -52,7 +70,19 @@ struct NoteAnalysisCard: View {
                 .fontWeight(.semibold)
         }
         .buttonStyle(.borderedProminent)
+        .disabled(!model.canRun)                 // stays disabled until an exercise is picked (no default)
         .accessibilityIdentifier("analyzeNotesButton")
+    }
+
+    // MARK: - Idle / re-run prompt
+
+    private func runPrompt(subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            startControls(runTitle: "Analyze notes")
+        }
     }
 
     // MARK: - Consent prompt (first run) — plain wording about what leaves the device
@@ -75,7 +105,7 @@ struct NoteAnalysisCard: View {
         }
     }
 
-    // MARK: - Running (streaming + cancel)
+    // MARK: - Running (streaming + cancel) — PLAIN text while streaming (partial markdown never shown)
 
     private var runningView: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -86,6 +116,8 @@ struct NoteAnalysisCard: View {
                     .foregroundStyle(.secondary)
             }
             if !model.text.isEmpty {
+                // Plain while streaming: partial markdown (an unclosed ** or a lone #) must not look
+                // broken mid-stream. The settled answer re-renders as markdown once complete.
                 Text(model.text)
                     .font(.subheadline)
                     .textSelection(.enabled)
@@ -97,7 +129,7 @@ struct NoteAnalysisCard: View {
         .accessibilityIdentifier("noteAnalysisRunning")
     }
 
-    // MARK: - Completed / degraded (answer text, optional reason line)
+    // MARK: - Completed / degraded (RENDERED markdown answer, optional reason line)
 
     private func answerView(title: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -106,11 +138,9 @@ struct NoteAnalysisCard: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            Text(model.text)
-                .font(.subheadline)
-                .textSelection(.enabled)
+            MarkdownText(markdown: model.text)
                 .accessibilityIdentifier("noteAnalysisAnswer")
-            runButton(title: "Analyze again")
+            startControls(runTitle: "Analyze again")
         }
     }
 
@@ -122,7 +152,7 @@ struct NoteAnalysisCard: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("noteAnalysisError")
-            runButton(title: "Try again")
+            startControls(runTitle: "Try again")
         }
     }
 
@@ -134,12 +164,10 @@ struct NoteAnalysisCard: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if !model.text.isEmpty {
-                Text(model.text)
-                    .font(.subheadline)
+                MarkdownText(markdown: model.text)
                     .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
             }
-            runButton(title: "Analyze my notes")
+            startControls(runTitle: "Analyze notes")
         }
     }
 
@@ -151,7 +179,7 @@ struct NoteAnalysisCard: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("noteAnalysisDeclined")
-            runButton(title: "Analyze my notes")
+            startControls(runTitle: "Analyze notes")
         }
     }
 }

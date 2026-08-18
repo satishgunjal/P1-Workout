@@ -29,12 +29,16 @@ time, duration & density, RIR trend, and note↔performance.
   that have a note, each paired with that session's total volume. Deliberately a
   plain pairing — NO sentiment/theme analysis (that's the Phase 5 LLM version; see
   docs/roadmap.md). The user reads the note next to the number and spots patterns.
-- **AI note analysis (Phase 5 agent layer, Build G):** an on-demand card at the very
-  BOTTOM of the tab, directly BELOW the simple pairing above. It runs the agent over
-  the last three months and reports whether the notes matched measured performance.
-  It is ADDED ALONGSIDE the simple pairing, which is unchanged (LOCKED #3 in
-  [[agent-layer]]) — the plain pairing always works offline; the card is cloud-only.
-  See [[agent-layer]] for the card's states, consent, and streaming.
+- **AI note analysis (Phase 5 agent layer, Build G; scoped in Build J):** an on-demand
+  card at the very BOTTOM of the tab, directly BELOW the simple pairing above. It runs
+  the agent over the last three months for ONE exercise the user picks and reports
+  whether the notes matched measured performance. It is ADDED ALONGSIDE the simple
+  pairing, which is unchanged (LOCKED #3 in [[agent-layer]]) — the plain pairing always
+  works offline; the card is cloud-only. **Build J:** an exercise Picker with NO default
+  (run disabled until a pick — a default would analyse a lift the user did not choose);
+  a shorter promptVersion-v2 answer (≤3 findings, each citing a tool figure); and the
+  answer is rendered as markdown (headings/bold/lists), not raw syntax. See
+  [[agent-layer]] for the card's states, consent, streaming, and markdown rendering.
 - **Delete:** swipe-to-delete on the Recent weigh-ins list (Analytics). No edit
   or backdate in this version — log-at-now + delete only.
 
@@ -212,6 +216,10 @@ are positive, durations/RIR non-negative, density non-negative).
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-08-18 — **Scoped the AI note analysis card** (Phase 5.1 Build J): added an exercise Picker
+  (no default; run disabled until a pick), a shorter promptVersion-v2 answer (≤3 findings, each citing a
+  tool figure), and markdown rendering of the answer (was raw markdown on screen). Metric #5 unchanged.
+  Screenshots recaptured in `screenshots/agent-layer/`. Details in [[agent-layer]].
 - 2026-08-17 — Added the **AI note analysis card** (Phase 5.1 Build G) at the bottom of
   the tab, directly below metric #5 (unchanged — LOCKED #3). On-demand (a Run button;
   never on appearance); fixed question stamped promptVersion "v1"; consent prompt for the

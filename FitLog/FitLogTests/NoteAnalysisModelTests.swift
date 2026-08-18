@@ -74,8 +74,30 @@ final class NoteAnalysisModelTests: XCTestCase {
         return c
     }
 
-    private func model(_ ctx: ModelContext, consent: AgentConsentStore, provider: LLMProvider) -> NoteAnalysisModel {
-        NoteAnalysisModel(context: ctx, consent: consent, makeProvider: { provider })
+    /// Seed one finished session with a bench set so the picker has an option (Build J: the card needs a
+    /// logged exercise). Returns the exerciseID.
+    @discardableResult
+    private func seedBench(_ ctx: ModelContext) -> String {
+        let started = Date().addingTimeInterval(-3 * 86_400)
+        let s = WorkoutSession(startedAt: started, finishedAt: started.addingTimeInterval(3_000),
+                               dayKey: DateFormatter.localDayKey(from: started), status: "finished",
+                               lastInteractionAt: started, bodyweightKg: 80)
+        ctx.insert(s)
+        ctx.insert(WorkoutSet(sessionID: s.id, exerciseID: "bench_press",
+                              variationKey: "bench_press|angle=flat|equipment=barbell",
+                              externalLoadKg: 60, reps: 8, orderIndex: 0))
+        try? ctx.save()
+        return "bench_press"
+    }
+
+    /// Build J: the card needs a picked exercise (no default). By default this seeds bench and selects
+    /// it so the state-machine tests can run; pass `select: false` to exercise the disabled-run path.
+    private func model(_ ctx: ModelContext, consent: AgentConsentStore, provider: LLMProvider,
+                       select: Bool = true) -> NoteAnalysisModel {
+        let exID = seedBench(ctx)
+        let m = NoteAnalysisModel(context: ctx, consent: consent, makeProvider: { provider })
+        if select { m.selectedExerciseID = exID }
+        return m
     }
 
     /// Poll the main run loop until `condition` holds or a timeout elapses (no fixed sleeps).
@@ -191,15 +213,47 @@ final class NoteAnalysisModelTests: XCTestCase {
         XCTAssertEqual(m.text, "old answer")
     }
 
-    // MARK: - 10. The fixed question is stamped promptVersion v1 (config default)
+    // MARK: - 10. New turns stamp promptVersion v2 (Build J), and the question is scoped to the exercise
 
-    func testCompleted_stampsPromptVersionV1() async throws {
+    func testCompleted_stampsPromptVersionV2_andQuestionNamesExercise() async throws {
         let ctx = try makeContext()
         let m = model(ctx, consent: granted(), provider: StubProvider(.text(["done"])))
         m.runTapped()
         try await waitUntil { m.phase == .completed }
         let turn = try XCTUnwrap(try ctx.fetch(FetchDescriptor<AgentTurn>()).first)
-        XCTAssertEqual(turn.promptVersion, "v1")
-        XCTAssertEqual(turn.userText, NoteAnalysisModel.question)
+        XCTAssertEqual(turn.promptVersion, "v2")
+        XCTAssertTrue(turn.userText.contains("Bench Press"), "the chosen exercise reaches the question")
+    }
+
+    // MARK: - 11. Build J: run disabled until an exercise is picked (no default)
+
+    func testRunDisabled_untilExercisePicked() async throws {
+        let ctx = try makeContext()
+        let m = model(ctx, consent: granted(), provider: StubProvider(.text(["x"])), select: false)
+        XCTAssertFalse(m.canRun, "no default selection → run disabled")
+        m.runTapped()
+        XCTAssertEqual(m.phase, .idle, "tapping run with no selection does nothing")
+
+        m.selectedExerciseID = "bench_press"
+        XCTAssertTrue(m.canRun, "picking an exercise enables run")
+    }
+
+    // MARK: - 12. Build J: the picker lists the exercises the user has logged
+
+    func testExercisesLoaded_fromFinishedSessions() async throws {
+        let ctx = try makeContext()
+        let m = model(ctx, consent: granted(), provider: StubProvider(.text(["x"])), select: false)
+        XCTAssertTrue(m.exercises.contains { $0.id == "bench_press" && $0.name == "Bench Press" })
+        XCTAssertNil(m.selectedExerciseID, "no default selection")
+    }
+
+    // MARK: - 13. Build J: the v2 question carries the brevity rules and keeps notes-as-data
+
+    func testV2Question_hasBrevityRules_andNotesAreData() {
+        let q = NoteAnalysisModel.question(forExercise: "Squat")
+        XCTAssertTrue(q.contains("Squat"))
+        XCTAssertTrue(q.lowercased().contains("at most three"), "brevity: at most three findings")
+        XCTAssertTrue(q.contains("⟦USER_NOTE⟧"), "notes remain data, not instruction")
+        XCTAssertTrue(q.lowercased().contains("no preamble"))
     }
 }

@@ -26,7 +26,10 @@ protocol AgentKeyStore {
 enum AgentKeyStoreError: Error { case keychain(OSStatus) }
 
 /// The real Keychain-backed store. Writes/deletes the generic-password item `KeychainKeyProvider` reads.
-struct KeychainAgentKeyStore: AgentKeyStore {
+/// `nonisolated`: a pure value type (Keychain wrapper; only two String fields), so its init is callable
+/// from the nonisolated default-argument context of the `@MainActor` `AgentKeyDebugModel` without a
+/// warning. The `AgentKeyStore` protocol is left as-is so the tests' `@MainActor` spy still conforms.
+nonisolated struct KeychainAgentKeyStore: AgentKeyStore {
     let service: String
     let account: String
 

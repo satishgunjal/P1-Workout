@@ -39,16 +39,13 @@ struct AgentUITestScript {
             c.setDecision(granted: true, scope: .workout)
             return c
         }
+        // v2 shape: a SHORT markdown answer (heading + a few bold-led bullets) — exercises the renderer.
         let answer = """
-        Across the last three months your notes mostly matched your training, with two clear mismatches.
+        ### Squat · last 3 months
 
-        • Jul 22 — “Felt weak today.” Your logged work was strong: squat 105 × 5 (e1RM 122.5 kg) and \
-        deadlift 145 × 3 (e1RM 159.5 kg) were both period bests. The session felt hard but performance \
-        was high.
-        • Jun 17 — “Big session, a ton of volume.” Recorded volume was 1,200 kg, among the lowest in the \
-        window — the note reads bigger than the numbers.
-
-        The Jul 1 session has a voice note with no transcript, so it could not be checked.
+        - **Jul 22** — Your note said *"felt weak,"* but this was your best session: **105 kg × 5** (e1RM **122.5 kg**), a period high.
+        - **Jun 17** — *"Big session, a ton of volume"* overstates it: recorded volume was **1,200 kg**, among the lowest in the window.
+        - **May 18** — Note *"tweaked knee"* lines up with a drop to **90 kg × 3** from **100 kg × 5** the week before.
         """
         if args.contains("-uitestAgentConsentPrompt") {
             // Not granted → tapping Run shows the consent prompt. Provider is never reached.

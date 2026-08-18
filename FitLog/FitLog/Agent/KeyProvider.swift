@@ -11,7 +11,10 @@ protocol KeyProvider {
 /// The ONE source of truth for the agent Keychain item's identifiers. Both the READER
 /// (`KeychainKeyProvider`) and the DEBUG WRITER (`KeychainAgentKeyStore`) key off these, so a saved
 /// key and the key the agent reads can never point at different items. A generic-password item.
-enum AgentKeychain {
+/// `nonisolated`: pure immutable constants, so the nonisolated `KeychainAgentKeyStore` init can default
+/// off them without a warning (module-wide MainActor isolation would otherwise make these statics
+/// main-actor-isolated).
+nonisolated enum AgentKeychain {
     static let service = "com.satish.FitLog.agent"
     static let account = "openai-api-key"
 }

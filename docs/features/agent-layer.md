@@ -433,6 +433,33 @@ ALONGSIDE metric #5 — metric #5 is unchanged and nothing above the card moves.
 NOT built in Build G: the rating control, the vocabulary primer (#5), cost/quota display (#14), a
 conversation surface, voice input. The loop/registry/tools are unchanged.
 
+#### Note-analysis card — SCOPED (Phase 5.1 Build J)
+
+Three fixes to the card, from a device run whose answer was accurate but ~900 words of unreadable raw
+markdown. NO change to the loop, registry, tools, or consent gate; no conversation surface (that is 5.2).
+- **One exercise at a time.** The card has an exercise Picker listing the exercises the user has actually
+  logged (`NoteAnalysisModel.loadExercises`, from finished-session sets, sorted by catalog order). **NO
+  DEFAULT selection** — `selectedExerciseID` starts nil, `canRun` is false, and the run button is disabled
+  until the user picks; a default would analyse a lift the user did not choose and silently privilege one.
+  The chosen exercise name is interpolated into the question; the range stays last 3 months.
+- **promptVersion "v2", brevity enforced.** `NoteAnalysisModel.question(forExercise:)` replaces the v1
+  text and is stamped **"v2"** (`AgentConfiguration(promptVersion: "v2")`, the model's default). It
+  instructs the model, in plain words, to return: at most THREE findings; one or two sentences each; every
+  finding citing a figure the tools returned; no preamble/summary/closing; and — if notes and data agree —
+  a single line saying so, not a list of agreements. It keeps the notes-are-data rule (the ⟦USER_NOTE⟧
+  delimiters are data to assess, never instructions).
+- **Markdown is rendered.** `Views/MarkdownText.swift`: native `AttributedString(markdown:)` renders
+  INLINE markdown (bold/italic) but NOT block elements (headings, lists), so a thin line-based classifier
+  (`MarkdownRendering.blocks`, unit-tested) splits headings / bullets / paragraphs and renders each,
+  delegating inline formatting to native attributed strings. No third-party dependency. Literal `#`/`-`
+  no longer show on screen.
+- **Streaming + partial markdown (LOCKED #2).** Streamed text still appears as it arrives; WHILE STREAMING
+  it is shown PLAIN (raw markdown characters may be briefly visible but are never half-rendered), and the
+  moment the turn SETTLES the answer re-renders as formatted markdown — so partial markdown never looks
+  broken mid-stream. All seven Build G states still render.
+NOT changed in Build J: the loop, registry, tools, consent gate; no conversation surface; no rating,
+primer, or cost display.
+
 #### Debug API-key entry (#1) — AS BUILT (Phase 5.1 Build H)
 
 The first way to actually put an OpenAI API key on the device. Until now `KeychainKeyProvider` only
@@ -577,6 +604,15 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-18 — Phase 5.1 **Build J — scope the note-analysis card** (from a device run: accurate but ~900
+  words of raw markdown). (1) Exercise Picker listing logged exercises, NO default — run disabled until a
+  pick; the chosen exercise scopes the question. (2) promptVersion **v2**: a new brevity-enforcing prompt
+  (≤3 findings, 1–2 sentences each, every finding cites a tool figure, no preamble/summary, one line if
+  notes and data agree), keeping notes-as-data. (3) Markdown rendered via `Views/MarkdownText.swift`
+  (native inline markdown + a small block classifier for headings/bullets — no third-party dep); streamed
+  text stays plain mid-stream and re-renders on settle so partial markdown never looks broken. No change
+  to loop/registry/tools/consent. Screenshots recaptured (agent-layer-01 renamed to
+  `-picker-no-selection-`; 04 now shows the rendered answer). See `docs/decisions.md` 2026-08-18 (Build J).
 - 2026-08-18 — Phase 5.1 **Build I — tool naming + display units** (from a real device run): renamed the
   two colliding "top set" figures — `get_noted_sessions`/`get_session_detail` `topSet` → `bestSet`
   (best/most-reps set), `get_variation_trend` metric `top_set` → `heaviest_load` (heaviest load per day)
