@@ -72,6 +72,7 @@ struct AnalyticsView: View {
                 densitySection
                 rirSection
                 noteSection
+                agentNoteAnalysisSection
             }
             .navigationTitle("Analytics")
         }
@@ -318,6 +319,23 @@ struct AnalyticsView: View {
             }
         } header: {
             Text("Session notes · \(range.eyebrow)")
+        }
+    }
+
+    // MARK: - AI note analysis (Phase 5 agent layer) — ON-DEMAND, directly below metric #5
+
+    /// The agent-layer note-analysis card. Sits at the very bottom, BELOW the simple note↔performance
+    /// pairing (metric #5), which is unchanged (LOCKED #3): the LLM analysis is added ALONGSIDE it, not
+    /// in place of it. On-demand only — it never runs on appearance.
+    @ViewBuilder
+    private var agentNoteAnalysisSection: some View {
+        Section {
+            NoteAnalysisCard(context: modelContext)
+                .listRowSeparator(.hidden)
+        } header: {
+            Text("AI note analysis")
+        } footer: {
+            Text("On-demand. Sends workout data to the OpenAI API only when you run it.")
         }
     }
 

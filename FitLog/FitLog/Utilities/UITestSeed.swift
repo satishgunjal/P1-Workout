@@ -16,6 +16,18 @@ enum UITestSeed {
         if ProcessInfo.processInfo.arguments.contains("-uitestDark") {
             UserDefaults.standard.set("dark", forKey: UserDefaultsKeys.appearance)
         }
+        // COMPOSING (not early-returning, like -uitestDark): clear the agent turn log so each UI-test
+        // launch starts with NO last turn. The on-disk store persists AgentTurn rows across app.launch()
+        // calls within one UI-test run, so without this the note-analysis card's `loadLastTurn` would
+        // render a PRIOR test's turn (the isolation gap that made agent-layer-01 show the failed state).
+        // Deletes ONLY AgentTurn — it leaves seeded sessions/notes/bodyweight intact, so it pairs with a
+        // data seed (e.g. -uitestSeedAnalytics). DEBUG + arg-gated (this whole file is `#if DEBUG`), so it
+        // can never run in a production launch.
+        if ProcessInfo.processInfo.arguments.contains("-uitestClearAgentTurns") {
+            let context = ModelContext(container)
+            for turn in (try? context.fetch(FetchDescriptor<AgentTurn>())) ?? [] { context.delete(turn) }
+            try? context.save()
+        }
         // COMPOSING (not early-returning, like -uitestDark): drop a real `pre-restore-<ts>` folder
         // into the app's PreRestoreSnapshots/ so Settings' read-only "Last pre-restore backup" line
         // shows a timestamp (the seatbelt-confirm row, B2.1) instead of "None yet". Pairs with a

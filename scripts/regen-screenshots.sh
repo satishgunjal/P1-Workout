@@ -37,6 +37,10 @@
 #   NOTE: the readiness card's CONNECTED triad still needs real HealthKit a simulator can't
 #   produce — that specific state remains a device-signoff item; the committed home shots
 #   show the honest non-connected Today, which this script DOES regenerate.
+#   NoteAnalysisScreenshotTests captures the agent-layer note-analysis card states
+#   (run button / consent prompt / running / completed / degraded / failed) via scripted-provider
+#   `-uitestAgent…` args (no live network) — identity map, so `agent-layer-NN-…-dark.png` files
+#   are regenerated like the other identity features.
 #
 # Tooling/asset only: no app behavior, no schema. Simulator destination overridable
 # via REGEN_DEST.
@@ -92,6 +96,7 @@ echo "[1/4] running screenshot UI suites (boots a simulator; slow)…"
     -only-testing:FitLogUITests/RoutinesScreenshotTests \
     -only-testing:FitLogUITests/CustomExercisesScreenshotTests \
     -only-testing:FitLogUITests/VoiceNotesScreenshotTests \
+    -only-testing:FitLogUITests/NoteAnalysisScreenshotTests \
     test -resultBundlePath "$XCRESULT" ) >"$WORK/xcodebuild.log" 2>&1 \
   || { echo "ABORT: xcodebuild test failed — see $WORK/xcodebuild.log" >&2; tail -30 "$WORK/xcodebuild.log" >&2; exit 1; }
 echo "[1/4] tests done."

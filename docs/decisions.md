@@ -6,6 +6,55 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-17 — Phase 5.1 Build G: note-analysis card on Analytics
+**Status:** Adopted
+
+**Decision:** Built the note-analysis card — the agent layer's first user-facing surface — as an
+ON-DEMAND card at the BOTTOM of the Analytics tab, directly below metric #5. Metric #5 (the simple
+note↔performance pairing) is unchanged and nothing above the card moves (LOCKED #3: the LLM analysis is
+added ALONGSIDE metric #5, never replacing it — offline-first requires the simple pairing to remain).
+- **On-demand only.** A Run button; the turn starts only on tap — never on tab appearance, never
+  automatically. An automatic run would spend money on every visit and fire the consent prompt at a
+  moment the user did not choose.
+- **Fixed question, promptVersion "v1".** The question is a code constant (the user does not type it this
+  build); stamped promptVersion "v1" via `AgentConfiguration`'s default.
+- **Consent.** First tap with the `workout` scope ungranted shows an inline prompt stating plainly that
+  sets, notes, and dates are sent to the OpenAI API. Allow → record + run; decline → short explanation,
+  no call. Never auto-granted (goes through `AgentLoop.perform`, the sole gated entry).
+- **Seven distinct states:** idle / running (+cancel) / completed / degraded (partial + reason) / failed /
+  cancelled / consent-declined, plus the transient consent-prompt step.
+- **No token/cost display** this build.
+
+**Streaming without changing the loop (the key mechanism).** LOCKED #2 requires streamed text to appear as
+it arrives, but this build must NOT change the loop, registry, or tools. Resolved with a new provider
+DECORATOR, `StreamingTapProvider`, that wraps the real provider, forwards every event to the loop
+unchanged, and side-channels each `.textDelta` to the card. The loop never knows a tap is present. Deltas
+are consumed in order on the main actor via a serial `AsyncStream`. This is a new adapter (a provider), not
+a change to the loop/registry/tools — so both constraints hold.
+
+**Persistence.** The card reads the last `AgentTurn` on open and maps its status to the resting state
+shown; it adds NO new persistence (the turn log is the store).
+
+**Testing (no live API, LOCKED #5).** 10 unit tests drive `NoteAnalysisModel` through every state via a
+scripted stub provider, and assert consent-declined makes ZERO provider calls and writes no turn, plus
+streaming (text visible mid-run) and the promptVersion-"v1" stamp. Screenshots use app-target scripted
+providers selected by `-uitestAgent…` launch args (`NoteAnalysisComposition`), so the gate's UI run never
+hits the network.
+
+**UI-test robustness (recorded because it has bitten before).** Adding a section to Analytics has broken
+fixed-swipe-count UI tests in the past. The new screenshot suite uses a scroll-to-element helper (no fixed
+swipe counts); the existing `AnalyticsScreenshotTests` already used `scrollTo`, so no existing Analytics UI
+test needed a swipe-count fix. The one iteration needed: `testRunning` first asserted on an off-screen
+Cancel button (a List row at the bottom is not realized in the a11y tree until scrolled into view) — fixed
+by scrolling to the running indicator before asserting, not by a swipe count.
+
+**Alternatives rejected:** adding a streaming callback to `AgentLoop` (rejected — would change the loop,
+which this build forbids; the decorator achieves streaming without touching it); running on tab appearance
+(rejected — spends money per visit and hijacks the consent moment); a new store for the card's result
+(rejected — the turn log already persists it).
+
+---
+
 ## 2026-08-17 — Consent bypass closed: wrapped-entry approach REVERTED
 **Status:** Adopted (reverts part of the same-day Build F entry below)
 

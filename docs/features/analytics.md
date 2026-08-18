@@ -29,6 +29,12 @@ time, duration & density, RIR trend, and note↔performance.
   that have a note, each paired with that session's total volume. Deliberately a
   plain pairing — NO sentiment/theme analysis (that's the Phase 5 LLM version; see
   docs/roadmap.md). The user reads the note next to the number and spots patterns.
+- **AI note analysis (Phase 5 agent layer, Build G):** an on-demand card at the very
+  BOTTOM of the tab, directly BELOW the simple pairing above. It runs the agent over
+  the last three months and reports whether the notes matched measured performance.
+  It is ADDED ALONGSIDE the simple pairing, which is unchanged (LOCKED #3 in
+  [[agent-layer]]) — the plain pairing always works offline; the card is cloud-only.
+  See [[agent-layer]] for the card's states, consent, and streaming.
 - **Delete:** swipe-to-delete on the Recent weigh-ins list (Analytics). No edit
   or backdate in this version — log-at-now + delete only.
 
@@ -197,12 +203,25 @@ are positive, durations/RIR non-negative, density non-negative).
   `BodyweightEntry` rows are not duplicated by a launch backfill.
 
 ## Open items
-- **LLM note analysis (supersedes metric #5):** the real sentiment/theme + note↔
-  performance correlation is a **Phase 5 agent-layer priority** (see [[roadmap]]).
-  The shipped #5 is an interim simple pairing.
+- **LLM note analysis (ALONGSIDE metric #5, not superseding):** the real analysis
+  shipped as the on-demand **AI note analysis card** (Phase 5.1 Build G) at the bottom
+  of the tab. Per LOCKED #3 in [[agent-layer]] it sits BESIDE the simple pairing (metric
+  #5), which stays whole and offline — the card does NOT replace it. (The earlier note
+  here that the LLM version would "supersede" #5 is retracted: offline-first requires #5
+  to remain.)
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-08-17 — Added the **AI note analysis card** (Phase 5.1 Build G) at the bottom of
+  the tab, directly below metric #5 (unchanged — LOCKED #3). On-demand (a Run button;
+  never on appearance); fixed question stamped promptVersion "v1"; consent prompt for the
+  `workout` scope on first tap (decline = no call); seven distinct states (idle / consent
+  prompt / running+cancel / completed / degraded / failed / cancelled / consent declined);
+  streamed text via a provider tap (LOCKED #2); no token/cost display. New files
+  `Agent/NoteAnalysisModel.swift`, `Agent/NoteAnalysisComposition.swift`,
+  `Agent/StreamingTapProvider.swift`, `Views/NoteAnalysisCard.swift`; `AnalyticsView`
+  gains one trailing section. Details in [[agent-layer]]. Screenshots in
+  `screenshots/agent-layer/`.
 - 2026-07-25 — Added **note ↔ performance (simple pairing)** — the LAST Phase 1
   metric (read-only over note/status/startedAt + existing `sessionVolume`; no schema
   change): `notedSessionsWithVolume` + `NotedSession` + `NotePerformanceTests`; a

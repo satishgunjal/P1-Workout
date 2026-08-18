@@ -398,6 +398,41 @@ loop enforcement — NOT the consent SCREEN (a later build). Schema untouched (s
 NOT built in Build F: the consent screen / any UI, the vocabulary primer (#5), cost/quota (#14),
 rating control, note-analysis card. Only the `workout` scope ships; `health` is 5.4.
 
+#### Note-analysis card — AS BUILT (Phase 5.1 Build G)
+
+The agent layer's first user-facing surface: an ON-DEMAND card at the BOTTOM of the Analytics tab,
+directly BELOW the simple note↔performance pairing (Analytics metric #5). Per LOCKED #3 it is added
+ALONGSIDE metric #5 — metric #5 is unchanged and nothing above the card moves. Files:
+`Views/NoteAnalysisCard.swift` (the SwiftUI card), `Agent/NoteAnalysisModel.swift` (the state machine),
+`Agent/NoteAnalysisComposition.swift` (wires live vs. UI-test-scripted provider/consent),
+`Agent/StreamingTapProvider.swift` (the streaming tap). `AnalyticsView` gains ONE trailing section.
+- **On-demand only.** A Run button; the turn starts only on tap. NEVER on tab appearance and never
+  automatically — an automatic run would spend money on every visit and fire the consent prompt at a
+  moment the user did not choose.
+- **Fixed question, promptVersion "v1".** The question is a constant in code (`NoteAnalysisModel.question`;
+  the user does not type it this build). It is stamped `promptVersion` "v1" via `AgentConfiguration`'s
+  default, so the turn record carries it.
+- **Consent (component #7).** First tap with the `workout` scope ungranted shows an inline consent prompt
+  stating plainly that workout data — sets, notes, and dates — is sent to the OpenAI API. "Allow" records
+  consent and runs; "Not now" records a decline, shows a short explanation, and makes NO call. Never
+  auto-granted.
+- **Seven distinct states:** idle (Run button) · running (progress + streamed text + Cancel) · completed
+  (answer) · degraded (partial text + a plain one-line reason) · failed (plain error + Run again) ·
+  cancelled (partial text if any + Run) · consent-declined (short explanation + Run). The consent prompt
+  is the transient asking step between idle and running.
+- **Streaming (LOCKED #2) WITHOUT changing the loop.** `StreamingTapProvider` wraps the real provider and
+  side-channels each `.textDelta` to the card as it arrives, forwarding every event to the loop unchanged.
+  The loop, registry, and tools are untouched — the card drives them through the sole gated entry
+  `AgentLoop.perform`. Deltas are consumed in order on the main actor via a serial `AsyncStream`.
+- **Reads the last `AgentTurn` on open** (turn log is the store — no new persistence); its status maps to
+  the resting state shown (completed/degraded/failed/cancelled) or idle when there is none.
+- **No token/cost display** in this build.
+- **UI-test injection (LOCKED #5 — no live API).** `-uitestAgent{ConsentPrompt,Completed,Running,Degraded,
+  Failed}` select a scripted provider + consent state in `NoteAnalysisComposition`, so screenshots and the
+  gate never hit the network. Screenshots: `screenshots/agent-layer/agent-layer-01..06-…-dark.png`.
+NOT built in Build G: the rating control, the vocabulary primer (#5), cost/quota display (#14), a
+conversation surface, voice input. The loop/registry/tools are unchanged.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -493,6 +528,16 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-17 — Phase 5.1 **Build G — note-analysis card**: the agent's first user-facing surface, an
+  on-demand card at the bottom of Analytics directly below metric #5 (unchanged — LOCKED #3). On-demand
+  Run button; fixed question stamped promptVersion "v1"; inline `workout` consent prompt on first tap
+  (decline = no call, never auto-granted); seven distinct states; streamed text via a new
+  `StreamingTapProvider` that taps `.textDelta`s WITHOUT changing the loop/registry/tools; reads the last
+  `AgentTurn` on open (no new persistence); no token/cost shown. New files `NoteAnalysisCard.swift`,
+  `NoteAnalysisModel.swift`, `NoteAnalysisComposition.swift`, `StreamingTapProvider.swift`; `AnalyticsView`
+  gains one trailing section. 10 unit tests (all states + zero-calls-on-decline + streaming) and a
+  scripted-provider screenshot suite (no live API, LOCKED #5). Screenshots in `screenshots/agent-layer/`.
+  See `docs/decisions.md` 2026-08-17 (Build G).
 - 2026-08-17 — Phase 5.1 **Build F (revised) — consent bypass closed**: the turn-execution core is now
   `private` (`executeTurn`) and `perform(userText:)` is the SOLE public entry, so the consent gate is
   unbypassable — `@testable` cannot reach `private`, so no in-module caller can skip it. Reverts the
