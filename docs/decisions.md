@@ -6,6 +6,45 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-18 — Phase 5.1 Build H: debug-only API-key entry (Keychain writer)
+**Status:** Adopted
+
+**Decision:** Added the first in-app way to put the OpenAI API key on the device — a DEBUG-only Settings
+section that writes the key to the Keychain. Until now `KeychainKeyProvider` only READ; nothing wrote a
+key, so the agent always failed with `missingKey`. Scope: the writer, the section, and tests only — NOT
+cost display, the primer, the rating control, or any release key path.
+- **Identifiers are one source of truth.** `AgentKeychain` (in `Agent/KeyProvider.swift`) holds
+  `service = "com.satish.FitLog.agent"` and `account = "openai-api-key"`; the reader
+  (`KeychainKeyProvider`) and the debug writer (`KeychainAgentKeyStore`) both key off it, so a saved key
+  is exactly the item the agent reads. A unit test pins reader==writer==constants so they can never drift
+  (a mismatch would silently save a key the agent never sees).
+- **DEBUG-only, compiled out of release.** `Agent/AgentKeyDebugStore.swift` is entirely `#if DEBUG`
+  (`AgentKeyStore` protocol + `KeychainAgentKeyStore` + `AgentKeyDebugModel`), and the Settings section
+  (`SettingsView.agentDebugKeySection`) is `#if DEBUG`. None of it can compile into a release build. The
+  shipping key path stays a server proxy + App Attest (a later phase), untouched here.
+- **Accessibility: `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`** — available after first unlock,
+  THIS DEVICE ONLY, so the key never syncs to iCloud and never leaves the device.
+- **Save replaces, Clear removes.** `save` deletes-then-adds (a re-save never fails on a duplicate item);
+  `clear` deletes (no-op if absent, treats `errSecItemNotFound` as success).
+- **The key is never surfaced.** No status line, log, print, or error contains the key: the view-model
+  exposes only a presence `Bool` + a fixed status string; the paste field is a `SecureField`; errors
+  carry only the Keychain `OSStatus` and show a generic toast. This is enforced by a test asserting no
+  exposed string contains the key value.
+
+**Testability boundary (honest).** The store/model seam is a protocol, so unit tests inject a spy and
+prove save/clear route through with the right value and that presence reflects the store — WITHOUT a real
+Keychain. What is NOT unit-tested (a Tier-2 device sign-off, not a simulator one): that a real key
+actually persists in the Keychain, survives an app restart, and lets the note-analysis card complete a
+live turn. The simulator Keychain does not reliably prove device Keychain behaviour; that stays a device
+item and is not claimed.
+
+**Alternatives rejected:** hardcoding/duplicating the service+account in the writer (rejected — drift
+would silently break the agent; shared `AgentKeychain` constants + a pin test prevent it); showing a
+masked preview of the stored key (rejected — never display key material, not even partly); shipping the
+writer in release behind a hidden gate (rejected — `#if DEBUG` is the only guarantee it cannot ship).
+
+---
+
 ## 2026-08-17 — Phase 5.1 Build G: note-analysis card on Analytics
 **Status:** Adopted
 

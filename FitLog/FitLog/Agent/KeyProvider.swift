@@ -8,6 +8,14 @@ protocol KeyProvider {
     func apiKey() throws -> String
 }
 
+/// The ONE source of truth for the agent Keychain item's identifiers. Both the READER
+/// (`KeychainKeyProvider`) and the DEBUG WRITER (`KeychainAgentKeyStore`) key off these, so a saved
+/// key and the key the agent reads can never point at different items. A generic-password item.
+enum AgentKeychain {
+    static let service = "com.satish.FitLog.agent"
+    static let account = "openai-api-key"
+}
+
 /// Reads the API key from the Keychain (a generic-password item).
 ///
 /// Per component #1, populating this item is a DEBUG-only developer convenience; the shipping key
@@ -17,7 +25,7 @@ struct KeychainKeyProvider: KeyProvider {
     let service: String
     let account: String
 
-    init(service: String = "com.satish.FitLog.agent", account: String = "openai-api-key") {
+    init(service: String = AgentKeychain.service, account: String = AgentKeychain.account) {
         self.service = service
         self.account = account
     }

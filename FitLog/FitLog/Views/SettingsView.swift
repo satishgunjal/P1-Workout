@@ -50,6 +50,12 @@ struct SettingsView: View {
     @State private var iCloudRestoreInFlight = false
     @State private var showICloudNoBackup = false
 
+    #if DEBUG
+    // Debug-only agent API-key entry (Build H). Not compiled into release.
+    @State private var agentKeyInput = ""
+    @StateObject private var agentKeyModel = AgentKeyDebugModel()
+    #endif
+
     /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
     private let health = HealthKitManager.shared
     /// Root app-lock controller — the toggle routes enable/disable through its auth gate.
@@ -66,6 +72,9 @@ struct SettingsView: View {
                     exercisesSection
                     healthSection
                     dataSection
+                    #if DEBUG
+                    agentDebugKeySection
+                    #endif
                 }
                 .padding()
             }
@@ -747,6 +756,49 @@ struct SettingsView: View {
     }
 
     // MARK: - Card layout helper
+
+    #if DEBUG
+    /// Debug-only agent API-key entry (Build H). Wrapped in `#if DEBUG` so it never ships. Writes the
+    /// SAME Keychain item `KeychainKeyProvider` reads (via `AgentKeychain`). The stored key is NEVER
+    /// shown — only a presence status line — and the paste field is a `SecureField`.
+    private var agentDebugKeySection: some View {
+        settingsCard(header: "Agent API Key · Debug") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(agentKeyModel.statusText)
+                        .font(.subheadline)
+                        .accessibilityIdentifier("agentKeyStatus")
+                    Spacer()
+                    Image(systemName: agentKeyModel.isPresent ? "checkmark.seal.fill" : "key.slash")
+                        .foregroundStyle(agentKeyModel.isPresent ? Color.green : Color.secondary)
+                }
+                SecureField("Paste OpenAI API key", text: $agentKeyInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textContentType(.oneTimeCode)   // avoid the password-autofill accessory
+                    .accessibilityIdentifier("agentKeyField")
+                HStack {
+                    Button("Save") {
+                        agentKeyModel.save(agentKeyInput)
+                        agentKeyInput = ""            // never keep the pasted value around
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(agentKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("agentKeySave")
+
+                    Button("Clear", role: .destructive) { agentKeyModel.clear() }
+                        .buttonStyle(.bordered)
+                        .disabled(!agentKeyModel.isPresent)
+                        .accessibilityIdentifier("agentKeyClear")
+                }
+                Text("Debug builds only. Stored in the Keychain (after first unlock, this device only) — never synced to iCloud, never displayed. Release will use a server proxy instead.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+        }
+    }
+    #endif
 
     private func settingsCard<Content: View>(
         header: String,

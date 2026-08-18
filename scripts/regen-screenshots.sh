@@ -97,6 +97,7 @@ echo "[1/4] running screenshot UI suites (boots a simulator; slow)…"
     -only-testing:FitLogUITests/CustomExercisesScreenshotTests \
     -only-testing:FitLogUITests/VoiceNotesScreenshotTests \
     -only-testing:FitLogUITests/NoteAnalysisScreenshotTests \
+    -only-testing:FitLogUITests/AgentKeyScreenshotTests \
     test -resultBundlePath "$XCRESULT" ) >"$WORK/xcodebuild.log" 2>&1 \
   || { echo "ABORT: xcodebuild test failed — see $WORK/xcodebuild.log" >&2; tail -30 "$WORK/xcodebuild.log" >&2; exit 1; }
 echo "[1/4] tests done."

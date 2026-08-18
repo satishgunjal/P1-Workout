@@ -433,6 +433,28 @@ ALONGSIDE metric #5 — metric #5 is unchanged and nothing above the card moves.
 NOT built in Build G: the rating control, the vocabulary primer (#5), cost/quota display (#14), a
 conversation surface, voice input. The loop/registry/tools are unchanged.
 
+#### Debug API-key entry (#1) — AS BUILT (Phase 5.1 Build H)
+
+The first way to actually put an OpenAI API key on the device. Until now `KeychainKeyProvider` only
+READ; nothing wrote a key, so the agent always failed with `missingKey`. This adds a DEBUG-only writer.
+- **Keychain identifiers — ONE source of truth.** `AgentKeychain` (in `Agent/KeyProvider.swift`) holds
+  `service = "com.satish.FitLog.agent"` and `account = "openai-api-key"`; BOTH the reader
+  (`KeychainKeyProvider`) and the debug writer key off it, so a saved key is exactly the key the agent
+  reads (a unit test pins this).
+- **Writer + view-model (`Agent/AgentKeyDebugStore.swift`, ENTIRELY `#if DEBUG`).** `AgentKeyStore`
+  protocol (`hasKey` / `save` / `clear`) with `KeychainAgentKeyStore` (generic-password item). `save`
+  deletes-then-adds (replace, never fails on a dup); `clear` deletes (no-op if absent). Accessibility is
+  **`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`** — available after first unlock, THIS DEVICE
+  ONLY, so the key is never synced to iCloud and never leaves the device. `AgentKeyDebugModel`
+  (`ObservableObject`) exposes ONLY a presence `Bool` + a fixed status string.
+- **Settings section (`SettingsView.agentDebugKeySection`, `#if DEBUG`).** A `SecureField` to paste, a
+  Save, a Clear, and a presence status line. The stored key is **NEVER displayed** (not even masked),
+  never logged, never in an error — errors carry only the Keychain `OSStatus` and surface as a generic
+  toast. The whole section is compiled out of release.
+- **Release path is unchanged and still future:** the shipping key path is a server proxy + App Attest
+  (release-readiness), NOT this debug entry. This build does not touch it.
+NOT built in Build H: cost display, the vocabulary primer, the rating control, any release key path.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -528,6 +550,16 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-18 — Phase 5.1 **Build H — debug API-key entry**: the first in-app way to write the OpenAI key
+  to the Keychain (until now `KeychainKeyProvider` only read; nothing wrote). Added `AgentKeychain` (one
+  source of truth for `service`/`account`, shared by reader + writer), `Agent/AgentKeyDebugStore.swift`
+  (ENTIRELY `#if DEBUG`: `AgentKeyStore` + `KeychainAgentKeyStore` + `AgentKeyDebugModel`), and a
+  `#if DEBUG` Settings section (SecureField paste / Save / Clear / presence status). Accessibility
+  `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` — this device only, never iCloud-synced. The stored
+  key is never displayed/logged/put in an error. 6 unit tests (save/clear route-through, key never in any
+  exposed string, reader/writer share identifiers); Tier-1 screenshots (empty/present/cleared) in
+  `screenshots/settings/`. Tier-2 (real key persists across restart + a live turn using it) is a device
+  sign-off item, not claimed. Release still uses a proxy. See `docs/decisions.md` 2026-08-18 (Build H).
 - 2026-08-17 — Phase 5.1 **Build G — note-analysis card**: the agent's first user-facing surface, an
   on-demand card at the bottom of Analytics directly below metric #5 (unchanged — LOCKED #3). On-demand
   Run button; fixed question stamped promptVersion "v1"; inline `workout` consent prompt on first tap

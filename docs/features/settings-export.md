@@ -16,6 +16,18 @@ units.
   → pushes `CustomExercisesView` (custom-exercise CRUD). Subtitle mirrors the ROUTINES count
   convention. Owner doc: docs/features/exercise-catalog.md.
 - **App Lock toggle** (v2 Phase 3, shipped): a **Security** card with a single "App Lock" toggle (`@AppStorage(UserDefaultsKeys.lockEnabled)`, default off) that turns on the opt-in Face ID / passcode app-lock. The toggle NEVER writes the flag directly — it routes through `AppLock.setEnabled`, which requires a successful auth (and, when enabling, an enrolled passcode; otherwise a "Passcode Required" warning and the toggle stays off). See docs/features/app-lock.md.
+- **Agent API Key · DEBUG (v2 Phase 5.1 Build H) — `#if DEBUG` ONLY, compiled out of release.** A
+  card at the BOTTOM of Settings for putting the OpenAI API key on the device during development. A
+  `SecureField` to paste, a **Save** (replaces any existing key), a **Clear** (removes it), and a
+  presence status line ("API key stored on this device" / "No API key stored"). The stored key is
+  **NEVER displayed** (not even masked), never logged, never in an error message. It writes the SAME
+  Keychain generic-password item `KeychainKeyProvider` reads — identifiers in `Agent/KeyProvider.swift`
+  `AgentKeychain`: **service `com.satish.FitLog.agent`, account `openai-api-key`** — with accessibility
+  **`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`** (available after first unlock, THIS DEVICE
+  ONLY, never iCloud-synced). Implemented in `Agent/AgentKeyDebugStore.swift` (all `#if DEBUG`:
+  `AgentKeyStore` / `KeychainAgentKeyStore` / `AgentKeyDebugModel`). **Release uses a server proxy, not
+  this** — the debug entry is a developer convenience only. Owner doc for the agent layer:
+  docs/features/agent-layer.md.
 - **Data area = TWO grouped cards (Phase 3 cleanup, wording-only).** The former single "Data" card is split into two section-headers so LOCAL vs iCLOUD is unambiguous (a user could not tell "Restore from a File" from "Restore from iCloud" when both sat unlabeled in one card):
   - **"On This Device"** — *Export Workout Data*, *Import Workout Data*, *Restore from a File* (the renamed local restore), the *Include voice recordings in backup* toggle (governs what ANY backup this app writes contains, so it lives with the local backup controls), and the read-only *Last pre-restore backup* line (a LOCAL on-device snapshot).
   - **"iCloud"** — *Back up to iCloud*, *Restore from iCloud* (both availability-gated).
@@ -305,3 +317,8 @@ via `scripts/regen-screenshots.sh`):
   **Restore from a File** row (B2) · **Include voice recordings in backup** toggle · **Last pre-restore
   backup** line (B2.1, shown with a timestamp via the `-uitestSeedPreRestore` snapshot-folder seed).
   Captured/verified on the inbuilt iOS Simulator (dark).
+- `screenshots/settings/settings-04-agent-key-empty-dark.png` / `-05-agent-key-present-dark.png` /
+  `-06-agent-key-cleared-dark.png` — the Phase 5.1 Build H **Agent API Key · Debug** section: empty
+  ("No API key stored"), key-present (after Save; the key is NOT shown), and cleared (after Clear).
+  Driven by `AgentKeyScreenshotTests` with `-uitestClearAgentKey` for a deterministic empty start
+  (Tier-1 only; the real-Keychain persistence + a live turn using the key is a Tier-2 device sign-off).

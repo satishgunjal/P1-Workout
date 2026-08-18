@@ -28,6 +28,11 @@ enum UITestSeed {
             for turn in (try? context.fetch(FetchDescriptor<AgentTurn>())) ?? [] { context.delete(turn) }
             try? context.save()
         }
+        // COMPOSING: clear any stored agent API key so the debug key section starts EMPTY for the
+        // screenshot run (the simulator Keychain persists across launches). DEBUG + arg-gated.
+        if ProcessInfo.processInfo.arguments.contains("-uitestClearAgentKey") {
+            try? KeychainAgentKeyStore().clear()
+        }
         // COMPOSING (not early-returning, like -uitestDark): drop a real `pre-restore-<ts>` folder
         // into the app's PreRestoreSnapshots/ so Settings' read-only "Last pre-restore backup" line
         // shows a timestamp (the seatbelt-confirm row, B2.1) instead of "None yet". Pairs with a
