@@ -455,6 +455,33 @@ READ; nothing wrote a key, so the agent always failed with `missingKey`. This ad
   (release-readiness), NOT this debug entry. This build does not touch it.
 NOT built in Build H: cost display, the vocabulary primer, the rating control, any release key path.
 
+#### Tool naming + display units — AS BUILT (Phase 5.1 Build I)
+
+Two coupled fixes to the tool layer, both surfaced by a real device run (dips reported "+15.9 kg × 8"
+beside a top-set trend of "18.1 → 24.9 kg", in kg for a lbs user). NO metric computation changed; the
+selections are unchanged — only names and output units.
+- **"top set" named two different sets → renamed, not reconciled.** `get_noted_sessions` /
+  `get_session_detail` per-exercise field `topSet` → **`bestSet`**: the session's BEST working set for
+  that exercise = highest-e1RM set for loaded lifts, or the MOST-REPS set when e1RM doesn't apply
+  (pull-up/dip). `get_variation_trend`'s metric `top_set` → **`heaviest_load`**: the HEAVIEST working-set
+  load PER DAY. These are genuinely DIFFERENT sets; BOTH tool descriptions now say so explicitly so the
+  model never presents them as one. (`e1RM` and `volume` metrics unchanged; internal `ProgressMetric`
+  enum untouched.)
+- **Every weight figure is in the USER'S DISPLAY UNIT.** The registry no longer hardcodes kg. It reads
+  the preference through an injectable seam — `DisplayUnitProviding` (`Agent/DisplayUnitProvider.swift`);
+  production `UserDefaultsDisplayUnitProvider` reads `UserDefaultsKeys.displayUnit` (default "lbs"), tests
+  inject `FixedDisplayUnitProvider`. The registry never reads `UserDefaults` directly.
+- **Units are never implicit, never mixed.** Swift does every conversion (`UnitConversion.toDisplay`);
+  the model never converts. Each result carries a `unit` field ("kg"|"lbs") AND every weight field is
+  suffixed with that unit (`volumeKg`/`volumeLbs`, `e1RMKg`/`e1RMLbs`, `totalVolume…`, `density…PerMin`,
+  trend `value…`). Notation strings carry an explicit unit token ("132.5 lbs × 8", "+25 lbs × 6");
+  weightless notations are unchanged ("BW × 8", "Stack 7 × 12", "Green × 20"). No result mixes units.
+- **Rule amendment (recorded):** CLAUDE.md rule #4 now says display conversion happens at the view layer
+  AND the agent tool layer (tool output reaches the user directly). Storage stays kg. See
+  `docs/decisions.md` 2026-08-18.
+NOT changed in Build I: the note-analysis card, the prompt text, the loop, the consent gate, and any
+metric computation. Registry tests updated only where a field/metric name or the notation token changed.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -550,6 +577,16 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-18 — Phase 5.1 **Build I — tool naming + display units** (from a real device run): renamed the
+  two colliding "top set" figures — `get_noted_sessions`/`get_session_detail` `topSet` → `bestSet`
+  (best/most-reps set), `get_variation_trend` metric `top_set` → `heaviest_load` (heaviest load per day)
+  — and made both descriptions state they are different sets. Every weight figure now comes out in the
+  user's display unit via an injectable seam (`DisplayUnitProviding`; `UserDefaultsDisplayUnitProvider`
+  in prod, `FixedDisplayUnitProvider` in tests; registry never reads UserDefaults directly): a `unit`
+  field per result, unit-suffixed weight keys, and a unit token in notation strings; Swift converts, the
+  model never does, no result mixes units. Amended CLAUDE.md rule #4 (display conversion also happens in
+  the tool layer). No metric computation changed. Registry tests updated for the renames/token + new
+  lbs/kg/dip-different-sets/no-mixed-units tests. See `docs/decisions.md` 2026-08-18 (Build I).
 - 2026-08-18 — Phase 5.1 **Build H — debug API-key entry**: the first in-app way to write the OpenAI key
   to the Keychain (until now `KeychainKeyProvider` only read; nothing wrote). Added `AgentKeychain` (one
   source of truth for `service`/`account`, shared by reader + writer), `Agent/AgentKeyDebugStore.swift`

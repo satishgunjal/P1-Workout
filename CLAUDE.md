@@ -35,7 +35,7 @@ Swift 5.9+, SwiftUI, SwiftData, Swift Charts. iOS 18+, Xcode 16+. No third-party
 1. **Bundled catalog, not SwiftData.** `ExerciseDefinition` is a `Codable` struct in `Data/ExerciseCatalog.swift`. Not a `@Model`. Not in backup/migration.
 2. **exerciseID string, not relationship.** `WorkoutSet.exerciseID: String` keys into the catalog.
 3. **Canonical variation key is the source of truth for matching.** Every set stores `variationKey` (e.g. `bench_press|angle=flat|equipment=barbell`): all attributes expanded, sorted, lowercased, pipe-separated. All history/defaults/progress queries match on this key.
-4. **Internal unit is kg.** `externalLoadKg: Double?` always kg. Display→lbs at the view layer only.
+4. **Internal unit is kg.** `externalLoadKg: Double?` always kg. **Display conversion (kg→user unit) happens at the view layer AND in the agent tool layer** (amended 2026-08-18, Phase 5.1 Build I): agent tool output is copied verbatim by the model into text the user reads, so it is a DISPLAY surface and must be in the user's unit — the registry reads the display-unit preference through an injectable seam and returns every weight figure in that unit (unit-named fields + a unit token in notation). Internal STORAGE stays kg; nothing else converts. See docs/decisions.md 2026-08-18 + docs/features/agent-layer.md.
 5. **Smart defaults from history.** No cached weights/combos in UserDefaults. Last performed working set matching the key wins.
 6. **v1 = open workout only.** No routines/templates/planner.
 7. **One active session max** (app-layer enforced). Multiple finished sessions per day allowed.

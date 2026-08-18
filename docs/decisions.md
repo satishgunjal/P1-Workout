@@ -6,6 +6,54 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-18 — Phase 5.1 Build I: tool naming + display units; CLAUDE.md rule #4 amended
+**Status:** Adopted
+
+**Surfaced by a real device run.** For dips the agent's answer showed "+15.9 kg × 8" (a per-session top
+set) beside a top-set trend of "18.1 → 24.9 kg" — self-contradictory-looking — AND every figure was in
+kg for a user whose app displays lbs. Investigation (docs/decisions/handback prior) found two distinct
+root causes; both are fixed here WITHOUT changing any metric computation or which set a tool selects.
+
+**Correction 1 — "top set" named two different sets; renamed, not reconciled.**
+- `get_noted_sessions`/`get_session_detail` per-exercise `topSet` → **`bestSet`**: the BEST working set
+  that session = highest-e1RM set for loaded lifts, or the MOST-REPS set when e1RM doesn't apply
+  (pull-up/dip). (The old name implied "heaviest," which it was not for bodyweight lifts.)
+- `get_variation_trend` metric string `top_set` → **`heaviest_load`**: the HEAVIEST working-set load per
+  day (for bodyweight-added lifts, heaviest ADDED load, bodyweight excluded — consistent with
+  docs/metrics.md's "top added-load set / reps progression"). Internal `ProgressMetric.topSet` is
+  unchanged (metric computation untouched); only the tool's accepted string changed.
+- Both tool descriptions now state plainly that `bestSet` and `heaviest_load` are DIFFERENT sets, so the
+  model does not present them as one. `e1RM`/`volume` metrics unchanged.
+
+**Correction 2 — figures in the user's display unit.** The registry hardcoded kg; the user's preference
+is lbs (`UserDefaultsKeys.displayUnit`, default "lbs"). Now every weight figure is returned in the display
+unit, read through an INJECTABLE seam (`DisplayUnitProviding`; `UserDefaultsDisplayUnitProvider` in prod,
+`FixedDisplayUnitProvider` in tests — the registry NEVER reads UserDefaults directly). Swift performs
+every conversion (`UnitConversion.toDisplay`); the model never converts. Units are never implicit and
+never mixed in one result: each result has a `unit` field, every weight field is unit-suffixed
+(`volumeKg`/`volumeLbs`, `e1RM…`, `totalVolume…`, `density…PerMin`, trend `value…`), and notation strings
+carry a unit token ("132.5 lbs × 8", "+25 lbs × 6"); weightless notations are unchanged ("BW × 8",
+"Stack 7 × 12", "Green × 20").
+
+**Rule amendment (explicit).** CLAUDE.md rule #4 previously restricted display conversion to the VIEW
+layer. Tool output is copied verbatim by the model into text the user reads, so tool output is a DISPLAY
+surface. Rule #4 is amended: display conversion happens at the view layer AND in the agent tool layer.
+Internal storage stays kg; nothing else converts.
+
+**Verification (no live network).** Registry tests updated only where a field/metric name or notation
+token changed (`testNotedSessions_carriesTopSetAndE1RM…` topSet→bestSet + "60 kg × 8";
+`testSessionDetail_data` sets carry the "kg" token; `testBodyweightTopSet_hasNoE1RM` topSet→bestSet). The
+kg-value assertions still hold because the harness injects a "kg" provider. New tests: lbs conversion +
+naming + token, kg explicit unit + token, a dip fixture where `bestSet` (most-reps, +5 × 12) and
+`heaviest_load` (20) are DIFFERENT sets (both asserted), and no-mixed-units.
+
+**Alternatives rejected:** reconciling the two "top set" figures into one (rejected — both are legitimate,
+different sets; the fix is disambiguation, not collapsing them); keeping kg with a note telling the model
+to convert (rejected — the model must never convert; Swift owns every figure, R1/R7); reading UserDefaults
+directly in the registry (rejected — untestable; the seam lets tests set the unit).
+
+---
+
 ## 2026-08-18 — Phase 5.1 Build H: debug-only API-key entry (Keychain writer)
 **Status:** Adopted
 
