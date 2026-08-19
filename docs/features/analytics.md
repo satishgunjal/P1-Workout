@@ -207,15 +207,27 @@ are positive, durations/RIR non-negative, density non-negative).
   `BodyweightEntry` rows are not duplicated by a launch backfill.
 
 ## Open items
-- **LLM note analysis (ALONGSIDE metric #5, not superseding):** the real analysis
-  shipped as the on-demand **AI note analysis card** (Phase 5.1 Build G) at the bottom
-  of the tab. Per LOCKED #3 in [[agent-layer]] it sits BESIDE the simple pairing (metric
+- **LLM note analysis (ALONGSIDE metric #5, not superseding) — and MOVING OFF this tab in 5.2.**
+  The real analysis shipped as the on-demand **AI note analysis card** (Phase 5.1 Build G) at the
+  bottom of the tab. Per LOCKED #3 in [[agent-layer]] it sits BESIDE the simple pairing (metric
   #5), which stays whole and offline — the card does NOT replace it. (The earlier note
   here that the LLM version would "supersede" #5 is retracted: offline-first requires #5
-  to remain.)
+  to remain.) **The 2026-08-19 agent-first shell design gate (LOCK L7) decided the card's fate:
+  it MOVES off this tab into the new full-screen agent surface, Coach, in the SAME build that
+  ships Coach's answered state** — not before (no gap where a working feature is lost) and not
+  after (no window where two agent surfaces run different prompt versions). **Metric #5 STAYS on
+  this tab, unchanged** — LOCKED #3 is unaffected; it is the offline baseline, and once the card
+  leaves, no agent functionality remains here. The same gate also renames this tab **Analytics →
+  Stats**. See [[decisions]] 2026-08-19 + [[agent-layer]] ("Agent surface (#10) — AS DESIGNED").
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-08-19 — **Agent-first shell design gate (docs-only, nothing built): the AI note-analysis card
+  will MOVE off this tab.** LOCK L7 — the card relocates into **Coach** (the new full-screen agent
+  surface, a cover from a fifth tab slot) in the SAME build that ships Coach's answered state; the
+  simple note↔volume pairing (metric #5) STAYS here unchanged per LOCKED #3 in [[agent-layer]], so the
+  tab keeps working with no network. The gate also renames this tab **Analytics → Stats**. No code,
+  layout, or metric change in this commit. Full lock: [[decisions]] 2026-08-19.
 - 2026-08-18 — **Scoped the AI note analysis card** (Phase 5.1 Build J): added an exercise Picker
   (no default; run disabled until a pick), a shorter promptVersion-v2 answer (≤3 findings, each citing a
   tool figure), and markdown rendering of the answer (was raw markdown on screen). Metric #5 unchanged.

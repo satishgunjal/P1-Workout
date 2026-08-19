@@ -6,6 +6,124 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED
+**Status:** Adopted
+
+**Decision:** FitLog STAYS a tabbed app. It does NOT become an agent-first app. The agent
+gets ONE dedicated full-screen surface, named **Coach**, reached from a fifth tab slot.
+There is NO persistent agent bar anywhere in the app.
+
+**The shell**
+
+- **L1 — Coach is a full-screen cover presented from the fifth tab slot, NOT a tab switch.**
+  Tapping the slot presents a cover; the selected tab never changes. Close returns to the
+  tab the user came from. WHY: a cover can be presented from anywhere later (5.3, mid-workout);
+  a real tab cannot. The four existing tabs also keep their full height.
+- **L2 — Tab labels: Today · History · Progress · Stats · Coach.** Analytics is renamed
+  **Stats**. WHY: five slots on a 375pt device makes label width, not slot count, the
+  constraint. The Coach slot is always accent-tinted and never renders as selected.
+- **L3 — NO persistent agent bar. REJECTED.** WHY: a bar that opens a screen on tap is a
+  button dressed as a text field; a bar that accepts input must render its answer over
+  History or Progress. It costs ~56pt on all four tabs and needs mid-workout suppression
+  that the tab bar does not.
+- **L4 — Start/stop workout STAYS on Today, unmoved.** WHY: the core logging loop must work
+  with the agent completely dead — no key, no network, provider down. Coupling the most-used
+  control to the least-proven one buys nothing. The agent is read-only in 5.2 and cannot
+  start a workout regardless.
+- **L5 — Coach is UNREACHABLE mid-workout in 5.2.** The logger is a `fullScreenCover`; there
+  is no tab bar and no agent bar over it. WHY: the agent is read-only (it cannot log a set)
+  and session context (#11) is not built. Revisit in 5.3 — and note that presenting Coach
+  over the logger is a cover-over-cover, which must be decided deliberately against the
+  LOCKED dismissal machinery in docs/features/logger.md, not assumed.
+- **L6 — Today, History, Progress, and Stats are UNCHANGED in 5.2.**
+- **L7 — The AI note-analysis card MOVES off Analytics/Stats into Coach, in the SAME build
+  that ships Coach's answered state** — not before, not after. WHY: no gap where a working
+  feature is lost, and no window where two agent surfaces exist with different prompt
+  versions. **Analytics metric #5 (the simple note↔volume pairing) STAYS** — LOCKED #3 is
+  unaffected; it is the offline baseline. No agent functionality lives anywhere else in the app.
+
+**The conversation**
+
+- **L8 — ONE permanent thread. No new-conversation button anywhere in Coach.** The Coach
+  surface has exactly two controls: close, and send.
+- **L9 — Q2 RESOLVED: the conversation persists across app restart, with NO schema change.**
+  One conversation means the thread IS every `AgentTurn` in order — so no conversation id
+  field-add, no captured store fixture, no migration. `AgentTurn` stays excluded from backup,
+  so the thread does not survive a restore; agent memory does, because it is user data.
+- **L10 — Context rule: WINDOW AND PROMOTE, DO NOT SUMMARISE.**
+  (a) Send the last **10 exchanges**.
+  (b) **Past exchanges carry user text and final answer text ONLY. Their tool calls and tool
+      results are NOT resent.**
+  (c) The CURRENT turn threads tool results normally — the loop's existing behaviour is unchanged.
+  (d) Backstop: if the window still exceeds the token ceiling, drop oldest-first until it fits.
+  WHY (b) is the load-bearing clause: a past tool result is a stale figure indistinguishable
+  from a fresh one, so resending it re-introduces exactly the failure R1/R3 exist to prevent.
+  Excluding it removes the cost and the risk together — an exchange drops from ~2–5k tokens to
+  ~150–300, making a 10-exchange window roughly 3% of the 100k per-turn budget. The window size
+  is therefore not the lever; clause (b) is.
+- **L11 — NO chat summariser. REJECTED.** WHY: facts come from tools and can be re-queried
+  fresh at any time; a summary of chat would be a lossy second source of truth competing with
+  the store (R5 — compression never replaces ground truth).
+- **L12 — NO retrieval or embedding over old turns. REJECTED.** WHY: it recovers model-written
+  numbers that may be stale (undercutting R1) and misses nothing worth having — durable user
+  statements are memory's job, and memory is sent on EVERY request with no similarity threshold
+  and no chance of the retriever missing the one entry that mattered. Reopen only if the 5.5
+  rollup retrieval-by-narrowing pattern proves itself first.
+- **L13 — Q9 RESOLVED: the agent MAY PROPOSE a memory; the user confirms.** An inline card
+  offers the entry ("Remember this?") with Remember / No thanks. Never written silently. An
+  explicit user statement still writes directly. This is the mechanism that replaces summarising.
+- **L14 — Settings gains a "Clear conversation" row.** It sets a cutoff timestamp in
+  UserDefaults; Coach renders only turns after the cutoff. **Rows are NOT deleted** — LOCKED #4
+  keeps rated-negative turns indefinitely as the feedback corpus and the golden set's raw
+  material. No schema change. It lives in Settings, NOT in Coach, so nothing in the chat surface
+  implies threads exist as objects the user should go looking for. WHY it exists at all: with
+  one thread and no new-chat button there is otherwise no way to clear a bad assumption the
+  model has latched onto.
+
+**The surface**
+
+- **L15 — Four starter categories in the empty state: ASK (what happened) · ANALYSE (patterns)
+  · PLAN (what to do next) · ACT (change my data).** Ask, Analyse, and Plan ALL ship in 5.2 —
+  none needs a write tool. **ACT is shown, dimmed, tagged LATER, and INERT: tapping it explains
+  and sends nothing.** WHY inert rather than live: no write tools exist until 5.3, so a live Act
+  starter would spend real money to be refused, and worse, the model could claim it performed a
+  write it has no tool for. WHY shown rather than hidden: it states the product's direction
+  without pretending the capability exists.
+- **L16 — Send and stop are ONE button**, three states: dim arrow (empty field) → accent arrow
+  (text entered) → accent square (turn running). There is no separate Cancel control.
+- **L17 — Closing the cover does NOT cancel a running turn.** The conversation model is owned
+  ABOVE the cover, so a turn survives dismissal and the answer is present on reopen. This is the
+  one genuine architectural requirement of the design; everything else here is layout.
+- **L18 — NO microphone in Coach.** The system keyboard's dictation key already covers it. WHY:
+  a custom mic means live transcription — the parked `SFSpeechAudioBufferRecognitionRequest`
+  work — for no gain. **Q3 (voice input) therefore does NOT enter 5.2.**
+- **L19 — NO attachments (photos or files).** `LLMMessage` is text-only; images would need a
+  new request shape, a second consent question, and storage. No use case yet.
+
+**Consequence for 5.2 scope**
+
+- **L20 — The history-length cap (#12, remaining) and oversized-tool-result truncation in the
+  loop move OUT of deferred hardening and INTO required 5.2 scope.** An unbounded permanent
+  thread resent every turn is quadratic cost; L10(b) and (d) cannot be implemented without them.
+
+**Honest framing carried into the gate (recorded, not hidden):** at the time of this decision the
+agent was one card answering one fixed question, with about a day of real use behind it. The gate
+deliberately declined the large bet (agent-first shell) and took the reversible one (one dedicated
+surface, tabs untouched), because a single fixed card cannot generate the evidence an agent-first
+app would need — a free-text surface can.
+
+**Alternatives rejected:** agent-first app with a persistent bottom bar (rejected — L3); a real
+fifth tab with the tab bar visible inside Coach (rejected — a cover composes into 5.3's
+mid-workout case and gives close and new-thread separate controls; a tab does neither); merging
+Progress and Analytics to stay at four slots (rejected for 5.2 — a real refactor with its own
+gate; revisit only if usage shows the two are one thing); a chat summariser (rejected — L11);
+retrieval/embeddings over conversation history (rejected — L12); a new-chat button (rejected —
+L8/L14); a 5-exchange window (rejected — once L10(b) excludes tool traffic the cost argument for
+5 disappears and 10 holds a sitting together); a live ACT starter (rejected — L15); a custom
+microphone (rejected — L18).
+
+---
+
 ## 2026-08-18 — Phase 5.1 CLOSE: core complete, hardening deferred to 5.2
 **Status:** Adopted
 

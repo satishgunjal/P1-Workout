@@ -231,22 +231,31 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     (`AgentTurn`), model-add lightweight migration (v5/v8/v10 pattern). Full close: `docs/decisions.md`
     2026-08-18 (Phase 5.1 close) + `docs/features/agent-layer.md` "Phase 5.1 close".
   - **5.2 — Conversational read + learning loop.**
-    - **FIRST — agent-first shell DESIGN GATE (must lock before any 5.2 build prompt).** The open
-      question: does FitLog stay a **tabbed app with an agent inside it**, or become an **agent-first
-      app** with a persistent input surface and the tabs behind it? This gate must settle three things
-      before code: (1) what the **persistent agent bar** does, and whether it survives **mid-workout**
-      use; (2) where the **start/stop workout control** lives; (3) what happens to the **Home, History,
-      Progress, and Analytics** tabs. Note analysis moving OFF the Analytics tab is a *consequence* of
-      this decision, not the decision itself. This is a DESIGN GATE — a Claude web design session that
-      ends in a LOCKED decision (like the 2026-08-10 Phase 5 gate); **no build prompt until it is
-      locked.** Also settle the 5.1-deferred hardening scheduling here (primer measurement via the
-      golden set; token/cost caps; provider capabilities; rating control; tool-result truncation).
-    - Then: agent surface (Q1, resolved by the gate above), session context, full breadth of read-only
-      tools (history, PRs, trends, routines, custom exercises, settings inspection), multi-step tool
-      calling exercised properly; agent memory, feedback export, golden set. WHY SECOND: this is where
-      "deep answers" is proven, still read-only so mistakes are harmless; memory + golden set need a body
-      of rated turns from 5.1 to draw on. **Schema v12** — one new model (`AgentMemory`), same model-add
-      pattern.
+    - **Agent-first shell DESIGN GATE — ✅ LOCKED 2026-08-19.** FitLog **stays a tabbed app** (agent-first
+      REJECTED): the agent gets ONE dedicated full-screen surface, **Coach**, presented as a full-screen
+      COVER from a fifth tab slot (Today · History · Progress · **Stats** · Coach — Analytics renamed
+      Stats), with **NO persistent agent bar** anywhere. **Start/stop workout stays on Today, unmoved**,
+      and Coach is unreachable mid-workout in 5.2. **ONE permanent thread** (no new-conversation button;
+      context is windowed-and-promoted, never summarised); the **AI note-analysis card moves off
+      Analytics into Coach** in the SAME build that ships Coach's answered state, while Analytics metric
+      #5 stays (LOCKED #3 unaffected). Full lock — L1–L20, the WHYs, and the rejected alternatives — in
+      `docs/decisions.md` 2026-08-19; design of record in `docs/features/agent-layer.md` ("Agent surface
+      (#10) — AS DESIGNED").
+    - **STILL OPEN — the hardening-SCHEDULING half of the gate.** Which of the 5.1-deferred components
+      land in which 5.2 build (primer measurement via the golden set; the remaining token/cost caps;
+      provider capabilities; the rating control) is NOT settled by the 2026-08-19 lock. It is settled in
+      the design session **before the first 5.2 build prompt**.
+    - Then: agent surface (Q1, resolved by the gate above — Coach), session context, full breadth of
+      read-only tools (history, PRs, trends, routines, custom exercises, settings inspection), multi-step
+      tool calling exercised properly; agent memory, feedback export, golden set. **Q2 and Q9 are also now
+      resolved** by the same gate (the conversation persists across restart with NO schema change, since
+      one permanent thread needs no conversation id; and the agent MAY PROPOSE a memory that the user
+      confirms). **Q3 (voice input) has LEFT 5.2** — L18 put no microphone in Coach, so no live
+      transcription is needed. **Now in REQUIRED scope (L20), no longer deferred hardening: the
+      history-length cap (#12) and oversized-tool-result truncation in the loop** — a permanent thread
+      resent every turn is unbounded without them. WHY SECOND: this is where "deep answers" is proven,
+      still read-only so mistakes are harmless; memory + golden set need a body of rated turns from 5.1 to
+      draw on. **Schema v12** — one new model (`AgentMemory`), same model-add pattern.
   - **5.3 — Command layer + write tools.** Extract app capabilities into the shared command layer;
     add write tools with confirmation, undo, the action log, and the never-allowed list (Q6). WHY
     THIRD AND ALONE: it touches working UI code and is the only part that can damage data — its own
