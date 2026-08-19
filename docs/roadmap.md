@@ -209,26 +209,44 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   - **CARRIED FORWARD to Phase 5+ (NOT blockers — kept visible in "Known bugs / to investigate"):** (a) History calendar flicker (PARKED 2026-08-10 — four theories disproven, mechanism measured as a one-row height squeeze proposed by the parent scroll layout; reopen condition + front-runner in `docs/decisions.md` 2026-08-10); (b) Release-entitlement reconcile (Release config lacks the iCloud keys Debug has — release-prep, operator Xcode-GUI task); (c) transcription streaming fix (`SFSpeechAudioBufferRecognitionRequest` during recording; on-device-only #8 stays LOCKED); (d) analytics-07/08 shared-frame; (e) minor untested [T1]/edge device-signoff items.
   - **NEW carried items (Phase 4):** (f) **exercise-library expansion** — growing the bundled catalog past six is now a **DATA task** (edit `Resources/exercise-catalog.json`, bump `catalogVersion`); NO code change and NO migration. Needed before public release. (g) **store-v8/v9 fixture re-decision** — the committed `store-v8.sqlite`/`store-v9.sqlite` fixtures contain the operator's REAL personal training data; if the repo is ever made public this is a deliberate re-decision point (scrub / synthesize / exclude).
 - "FitLog v2 — Phase 5 (Agent layer)": **← CURRENT PHASE.** Design AGREED at the 2026-08-10 design
-  gate (`docs/features/agent-layer.md` = owner doc, DESIGN AGREED / NOT YET BUILT; seven LOCKED
-  decisions + rejected approaches in `docs/decisions.md` 2026-08-10). The agent is a SECOND CLIENT
+  gate; **sub-phase 5.1 is CORE COMPLETE (2026-08-18)**, now in 5.2 (which opens with an agent-first
+  shell design gate — see below). (`docs/features/agent-layer.md` = owner doc; seven LOCKED
+  decisions + rejected approaches in `docs/decisions.md` 2026-08-10.) The agent is a SECOND CLIENT
   of the app (Ask = analyse data; Act = any app capability by instruction), cloud-only behind an
   `LLMProvider` protocol. Build proceeds in five sub-phases, ordered so each is independently useful
   and testable with the risky (write) work as late as possible:
-  - **5.1 — Foundations + note analysis ← NEXT SUB-PHASE.** Provider adapter, agent loop, tool
-    registry, domain model, vocabulary primer, consent gate, degradation states, cost/quota control
-    (client side), token budget caps, provider-capability declaration; first read-only tools over
-    workout data; note analysis shipping ALONGSIDE metric #5; turn log + rating control. WHY FIRST:
-    it is the stated priority, it is read-only (nothing can be corrupted), and it proves the whole
-    stack end-to-end before anything writes. WHY the turn log ships here: trace data cannot be
-    collected retroactively. **Schema v11** — one new model (`AgentTurn`), model-add lightweight
-    migration (v5/v8/v10 pattern). (This deliberately accepts a schema change in 5.1 rather than
-    deferring it.)
-  - **5.2 — Conversational read + learning loop.** Agent surface (Q1), session context, full
-    breadth of read-only tools (history, PRs, trends, routines, custom exercises, settings
-    inspection), multi-step tool calling exercised properly; agent memory, feedback export, golden
-    set. WHY SECOND: this is where "deep answers" is proven, still read-only so mistakes are
-    harmless; memory + golden set need a body of rated turns from 5.1 to draw on. **Schema v12** —
-    one new model (`AgentMemory`), same model-add pattern.
+  - **5.1 — Foundations + note analysis → CORE COMPLETE (2026-08-18); hardening deferred to 5.2. NOT
+    DONE — six components remain.** BUILT: provider adapter (#1), agent loop (#2), tool registry + five
+    read-only tools (#3), consent gate (#7), the embedded note-analysis surface on Analytics (#10,
+    partial — one exercise at a time, promptVersion v2, markdown-rendered), degradation states (#13),
+    turn log (#16); plus the debug Keychain key path and display-unit handling in the tool layer. Device
+    sign-off COMPLETE for the shipped surface (real API turn on an iPhone 16 Pro Max: Keychain key
+    survived restart, consent once, streaming, markdown, display units). CARRIED TO 5.2 (hardening):
+    domain model (#4), vocabulary primer (#5 — value UNPROVEN: two live runs succeeded without it,
+    one catching both planted mismatches; MEASURE, don't assume), remaining token-budget caps (#12),
+    cost/quota control (#14), provider-capability declaration (#20), the rating control, and oversized-
+    tool-result truncation in the loop. WHY 5.1 FIRST: it is the stated priority, it is read-only
+    (nothing can be corrupted), and it proves the whole stack end-to-end before anything writes. WHY the
+    turn log ships here: trace data cannot be collected retroactively. **Schema v11** — one new model
+    (`AgentTurn`), model-add lightweight migration (v5/v8/v10 pattern). Full close: `docs/decisions.md`
+    2026-08-18 (Phase 5.1 close) + `docs/features/agent-layer.md` "Phase 5.1 close".
+  - **5.2 — Conversational read + learning loop.**
+    - **FIRST — agent-first shell DESIGN GATE (must lock before any 5.2 build prompt).** The open
+      question: does FitLog stay a **tabbed app with an agent inside it**, or become an **agent-first
+      app** with a persistent input surface and the tabs behind it? This gate must settle three things
+      before code: (1) what the **persistent agent bar** does, and whether it survives **mid-workout**
+      use; (2) where the **start/stop workout control** lives; (3) what happens to the **Home, History,
+      Progress, and Analytics** tabs. Note analysis moving OFF the Analytics tab is a *consequence* of
+      this decision, not the decision itself. This is a DESIGN GATE — a Claude web design session that
+      ends in a LOCKED decision (like the 2026-08-10 Phase 5 gate); **no build prompt until it is
+      locked.** Also settle the 5.1-deferred hardening scheduling here (primer measurement via the
+      golden set; token/cost caps; provider capabilities; rating control; tool-result truncation).
+    - Then: agent surface (Q1, resolved by the gate above), session context, full breadth of read-only
+      tools (history, PRs, trends, routines, custom exercises, settings inspection), multi-step tool
+      calling exercised properly; agent memory, feedback export, golden set. WHY SECOND: this is where
+      "deep answers" is proven, still read-only so mistakes are harmless; memory + golden set need a body
+      of rated turns from 5.1 to draw on. **Schema v12** — one new model (`AgentMemory`), same model-add
+      pattern.
   - **5.3 — Command layer + write tools.** Extract app capabilities into the shared command layer;
     add write tools with confirmation, undo, the action log, and the never-allowed list (Q6). WHY
     THIRD AND ALONE: it touches working UI code and is the only part that can damage data — its own

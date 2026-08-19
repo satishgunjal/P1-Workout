@@ -6,6 +6,46 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-18 — Phase 5.1 CLOSE: core complete, hardening deferred to 5.2
+**Status:** Adopted
+
+**Decision:** Close Phase 5.1 as **CORE COMPLETE** — NOT DONE. The read stack ships and is device-verified,
+but six components plus one loop hardening item are consciously carried to 5.2. The phase is not marked DONE
+because those remain.
+
+**BUILT in 5.1 (the read stack):** provider adapter (#1, `OpenAIResponsesProvider`, streaming/cancellable),
+agent loop (#2, iteration cap + reasoning-aware token budget + retries + cancellation + one `AgentTurn`),
+tool registry + five read-only tools (#3), consent gate (#7, unbypassable), the embedded note-analysis
+surface on Analytics (#10, PARTIAL — one exercise at a time, promptVersion v2, markdown-rendered),
+degradation behaviour (#13), and the turn log (#16, schema v11). Plus the debug Keychain key path
+(`AgentKeychain` + `KeychainAgentKeyStore`, `#if DEBUG`) and display-unit handling in the tool layer
+(injectable `DisplayUnitProviding` seam).
+
+**CARRIED TO 5.2 (hardening — not built):** domain model (#4), vocabulary primer (#5), remaining
+token-budget caps (#12 — per-tool-result-size / history-length / note-volume; the aggregate per-turn cap
+ships), cost and quota control (#14), provider-capability declaration (#20), the rating control (the
+`AgentTurn.rating` field exists but has no capture UI), and oversized-tool-result truncation in the loop.
+
+**Vocabulary primer value is UNPROVEN (do not assume it necessary).** Two live runs succeeded WITHOUT a
+primer, including the second smoke run that caught BOTH planted note mismatches (a "felt weak" session that
+was actually a period best, and a "ton of volume" session that was among the lowest). The primer (#5) must
+be MEASURED in 5.2 — run the golden set with and without it — before deciding it is needed. See the
+2026-08-17 "over-fetch confirmed" entry for that run.
+
+**Device sign-off COMPLETE for the shipped surface.** A real API turn ran on an **iPhone 16 Pro Max**
+against real training data: the key stored in the Keychain survived an app restart, consent was granted
+once (then not re-asked), text streamed as it arrived, the markdown rendered, and every figure came out in
+the user's display unit. The deferred components are not part of that sign-off.
+
+**Next (recorded in `docs/roadmap.md` as the first item of 5.2):** an agent-first shell DESIGN GATE —
+whether FitLog stays a tabbed app with an agent inside it or becomes an agent-first app with a persistent
+input surface and tabs behind it. That gate must settle: what the persistent agent bar does and whether it
+survives mid-workout use; where the start/stop workout control lives; and what happens to the Home,
+History, Progress, and Analytics tabs. Note analysis moving off the Analytics tab is a consequence of that
+decision, not the decision itself. It is a DESIGN GATE — no build prompt until locked.
+
+---
+
 ## 2026-08-18 — Phase 5.1 Build J: scope the note-analysis card (picker, v2 brevity, markdown)
 **Status:** Adopted
 

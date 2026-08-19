@@ -3,11 +3,13 @@
 The AI agent that can answer real questions about the training/health data AND perform any app
 capability by instruction. Read this before any Phase 5 agent-layer build work.
 
-> **STATUS: DESIGN AGREED, NOT YET BUILT.** This file records the design locked at the Phase 5
-> design gate (2026-08-10). No agent code ships yet. The build proceeds in sub-phases 5.1→5.5
-> (see `docs/roadmap.md`). The design-gate reasoning, the probe evidence, and the rejected
-> alternatives live in `docs/decisions.md` 2026-08-10 — this doc states what was decided and why
-> it matters going forward, not how the decision was reached.
+> **STATUS: Phase 5.1 CORE COMPLETE (2026-08-18); hardening deferred to 5.2 — NOT the whole phase.**
+> The read stack ships: provider adapter, agent loop, five read-only tools, consent gate, the embedded
+> note-analysis surface on Analytics, degradation, and the turn log — plus the debug Keychain key path
+> and display-unit handling in the tool layer. Six components are carried to 5.2 (see "Phase 5.1 close"
+> below). The original design was locked at the Phase 5 design gate (2026-08-10); its reasoning, probe
+> evidence, and rejected alternatives live in `docs/decisions.md` 2026-08-10. The build proceeds in
+> sub-phases 5.1→5.5 (see `docs/roadmap.md`).
 
 ## What it does
 
@@ -509,6 +511,47 @@ selections are unchanged — only names and output units.
 NOT changed in Build I: the note-analysis card, the prompt text, the loop, the consent gate, and any
 metric computation. Registry tests updated only where a field/metric name or the notation token changed.
 
+### Phase 5.1 close (2026-08-18) — CORE COMPLETE, hardening deferred to 5.2
+
+**BUILT in 5.1 (the read stack):**
+- **#1 Provider adapter** — `OpenAIResponsesProvider` (streaming, cancellable, config-driven endpoint).
+- **#2 Agent loop** — 6-iteration cap, 100k reasoning-aware token budget, transient retries, cancellation,
+  throwing-tool→error, writes exactly one `AgentTurn` (except a consent-blocked turn, which writes none).
+- **#3 Tool registry + five read-only tools** — `list_exercises`, `get_training_summary`,
+  `get_noted_sessions`, `get_session_detail`, `get_variation_trend`.
+- **#7 Consent gate** — the `workout` scope, versioned, unbypassable (the core is `private`).
+- **#10 Agent surface (PARTIAL)** — one embedded surface, the on-demand note-analysis card on Analytics,
+  scoped to one exercise. NOT a general/conversational surface (Q1 still open; see 5.2 shell gate).
+- **#13 Degradation behaviour** — failed / degraded / cancelled / consent-declined states render plainly.
+- **#16 Turn log** — `AgentTurn` (schema v11), all stamps incl. `modelId`/`reasoningEffort`/`promptVersion`.
+- Plus: the **debug Keychain key path** (`AgentKeychain` + `KeychainAgentKeyStore`, `#if DEBUG`) and
+  **display-unit handling in the tool layer** (every weight figure in the user's unit, via the injectable
+  `DisplayUnitProviding` seam).
+
+**NOT built — carried to 5.2 (hardening):**
+- **#4 Domain model** — no plain-value-type translation layer; the registry emits ad-hoc JSON inline.
+- **#5 Vocabulary primer** — the shipped loop sends only the user message.
+- **#12 Token-budget caps (REMAINING)** — the aggregate 100k reasoning-aware per-turn cap ships; the
+  per-tool-result-size, history-length, and note-volume caps do not.
+- **#14 Cost and quota control** — per-turn tokens are stamped on the turn; no allowance display, no
+  cross-turn spend cap, no debug spend estimate.
+- **#20 Provider capabilities** — the adapter declares no capability set; the loop assumes.
+- **Rating control** — `AgentTurn.rating` exists but has no capture UI.
+- **Oversized-tool-result truncation in the loop** — the loop does not truncate tool results before
+  threading them back (the registry self-caps `get_noted_sessions` at 20, but that is not general).
+
+**Vocabulary primer value is UNPROVEN.** Two live runs succeeded WITHOUT a primer, including the second
+smoke run that caught BOTH planted note mismatches (the "felt weak" session that was actually a period best,
+and the "ton of volume" session that was among the lowest). So the primer (#5) must be MEASURED in 5.2 —
+run the golden set with and without it — not assumed necessary. See `docs/decisions.md` 2026-08-17
+(over-fetch confirmed) for the run that exercised this.
+
+**Device sign-off COMPLETE for the shipped surface.** A real API turn ran on an **iPhone 16 Pro Max**
+against real training data: the key stored in the Keychain survived an app restart, consent was granted
+once (then not re-asked), text streamed as it arrived, the markdown rendered, and every figure came out in
+the user's display unit. The shipped note-analysis surface is device-verified; the deferred components
+above are not part of that sign-off.
+
 ### Forward compatibility (safe model swaps)
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
@@ -604,6 +647,14 @@ See `docs/decisions.md` 2026-08-15 "Q4 RESOLVED" + evidence in `tools/agent-benc
 
 ## Changelog
 
+- 2026-08-18 — **Phase 5.1 CLOSE — CORE COMPLETE.** The read stack ships (provider adapter, agent loop,
+  five read-only tools, consent gate, embedded note-analysis surface, degradation, turn log; plus the debug
+  Keychain key path and tool-layer display units). Six components carried to 5.2 (domain model #4, primer
+  #5, remaining token caps #12, cost/quota #14, provider capabilities #20, rating control) plus oversized-
+  tool-result truncation. Primer value UNPROVEN (two live runs succeeded without it; measure in 5.2).
+  Device sign-off COMPLETE for the shipped surface (real turn on iPhone 16 Pro Max: Keychain key survived
+  restart, consent once, streaming, markdown, display units). NOT marked DONE — see the "Phase 5.1 close"
+  section + `docs/decisions.md` 2026-08-18 (Phase 5.1 close).
 - 2026-08-18 — Phase 5.1 **Build J — scope the note-analysis card** (from a device run: accurate but ~900
   words of raw markdown). (1) Exercise Picker listing logged exercises, NO default — run disabled until a
   pick; the chosen exercise scopes the question. (2) promptVersion **v2**: a new brevity-enforcing prompt
