@@ -8,7 +8,7 @@ rest of v2 leans on. Nothing here changes app behavior — they **verify** and
 
 | Agent | File | What it does | Edits code? |
 |-------|------|--------------|-------------|
-| `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean → 128 unit tests → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
+| `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean (+ source-warning count) → unit tests (count compared to the last green gate) → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
 | `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + the committed `screenshots/` against the LOCKED decisions in CLAUDE.md + docs/** (notation, ordering, set numbering, RIR, logger layout, terminology, Analytics). Reports violations with `file:line`. | No |
 
 Both are read-only reviewers. Fixing anything they find is a separate, explicit
@@ -47,6 +47,40 @@ verdicts. Use this instead of running the two agents by hand.
   - **PASS** only if `HEALTHY` **and** `CONSISTENT`.
 - **Reports only** — like the agents, `/gate` never fixes what it finds.
 
+### What each check actually guarantees (audited 2026-08-20)
+
+Every automated check was validated by **planting a violation and observing the failure**. Reading
+a check is not validation — that reasoning is what let step 4b run inert for its entire life
+(it lacked `-E`, so `lifts?` meant a literal `?` and could never match). Status per check:
+
+| Check | Guarantee | Validated by plant |
+|---|---|---|
+| 1 build verdict | `** BUILD SUCCEEDED **` | ✅ |
+| 1b source-warning count | **0 source warnings**; only the toolchain's AppIntents notice is excluded | ✅ planted an unused-value warning |
+| 2 unit tests | `TEST SUCCEEDED`, 0 failures, and count **not lower** than the last green gate's `unitTests` | ✅ planted a failing test |
+| 3.1 discard-test present | fails distinctly on "test missing" (rc 1) vs "path unreadable" (rc 2) | ✅ both planted |
+| 3.2 `"discarded"` grep | **PARTIAL — judgement only.** Prints hits; asserts nothing | ✅ surfaces a planted write, but a human must weigh it |
+| 3.3 export filter | asserts the `status == "finished"` predicate itself | ✅ planted its removal |
+| 4a force-unwraps | catches trailing / chained / bracket / paren forms; ignores `!=`, `!Bool`, `!` in strings, comments | ✅ 7 must-catch + 7 must-not |
+| 4b user-facing "lift" | scoped to `Views` + `Agent`; tool RESULTS covered, DESCRIPTIONS excluded | ✅ |
+| 4c `externalLoadKg` | fails distinctly on "symbol absent" vs "file unreadable" | ✅ both planted |
+| 5 UI smoke | `TEST SUCCEEDED`, 0 failures, and **non-zero tests ran** | ✅ planted a failing UI test |
+
+**Known limits, stated rather than hidden:** 3.2 is the only check with no assertion. 4a and 4b use
+documented regex heuristics with named blind spots. `ui-reviewer` has **no** automated pass/fail
+check at all — one `ls` for enumeration, everything else model judgement; it cannot go inert, but it
+offers no mechanical guarantee and its thoroughness varies with how it is prompted (hence the
+gate-subagent-independence LOCK in CLAUDE.md).
+
+**Two false-greens were removed in the same audit:** a stale `-resultBundlePath` bundle made step 5
+abort in ~2s reporting 0 passed / 0 failed (now deleted before the run, and a zero-test run is an
+explicit ❌), and the step-1 warning count had no log to count from (now tee'd).
+
+**`grep` is PINNED to `/usr/bin/grep`** in every check, and step 4 opens with a SELF-TEST that
+proves the matcher matches a known positive before any "clean" result is trusted. The shell's
+`grep` here is a function resolving to ugrep; an unstated regex-mode assumption is exactly what
+made 4b inert.
+
 **Long-running subagent steps MUST set an explicit Bash timeout.** A subagent's Bash tool
 inherits the DEFAULT 120000ms cap. Any `xcodebuild` that can run longer — the clean build, the
 unit build+run, and especially the `--full` UI-smoke suite (~100–150s, straddling the cap) — must
@@ -57,6 +91,11 @@ finish and STALLS. This trap forced inline `verify-fitlog` on four builds (a `ga
 the explicit timeout prevents it. Do NOT reintroduce a bare (un-timed) long `xcodebuild` in any
 future agent step. If a subagent stalls anyway, `/gate` treats it as **INCOMPLETE** (not PASS) —
 see `gate.md`.
+
+**Step 5 has now outgrown even the maximum timeout.** Measured 2026-08-20: ~12.5 minutes for a
+clean UI-test build plus 43 tests on 2 workers, against a 600000 ms (10 min) ceiling that is the
+Bash tool's maximum. It must be run as a BACKGROUND job and polled to completion inside the
+subagent's turn. A truncated run is ⏭️ NOT RUN — never a pass.
 
 Note: `/gate`, not `/loop` — `/loop` is a bundled Claude Code skill (recurring
 interval runner) and is intentionally left untouched.

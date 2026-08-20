@@ -45,12 +45,24 @@ default 120000ms cap; the same auto-background→subagent-stall trap as step 5 a
 timeout generously so the build stays foreground to completion.
 ```bash
 cd FitLog
+# TEE to a log. `tail -30` alone DISCARDS the output the warning count needs — the count was
+# unrunnable as written, so every "0 warnings" ever reported was an artifact of the tail window,
+# not a measurement (validated by planting a warning; docs/decisions.md 2026-08-20).
 xcodebuild -scheme FitLog \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
-  build 2>&1 | tail -30
+  build 2>&1 | tee "$TMPDIR/fitlog-build.log" | tail -30
+
+G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
+$G -c 'warning:' "$TMPDIR/fitlog-build.log"                     # ALL warnings
+$G 'warning:' "$TMPDIR/fitlog-build.log" \
+  | $G -vc 'No AppIntents.framework dependency found'           # SOURCE warnings
 ```
-PASS = `** BUILD SUCCEEDED **`. Also scan for `warning:` lines — report the
-count; a clean build has zero. New warnings are a soft-fail worth surfacing.
+PASS = `** BUILD SUCCEEDED **` **and SOURCE warnings == 0**. Report both counts.
+
+**The AppIntents exclusion is deliberate and is the ONLY one.** `Metadata extraction skipped.
+No AppIntents.framework dependency found.` is emitted by the toolchain on every build and is not
+a source defect; it is why the ALL count has a floor of 1. Do not add exclusions to make a count
+go green — a new warning is a soft-fail worth surfacing, and silencing it here hides it forever.
 
 ### 2. Unit tests green
 
@@ -65,13 +77,32 @@ xcodebuild -scheme FitLog \
 # Count robustly. Xcode 26 dropped the classic "Executed N tests" line, and naive
 # counting of "Test case '…' passed" under-reports by 1 (interleaved-log line
 # splitting). Count the reliable per-test result marker instead:
-grep -c "' passed on '" "$TMPDIR/fitlog-unit.log"   # expect 145
-grep -c "' failed on '" "$TMPDIR/fitlog-unit.log"   # expect 0
+G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
+unit_pass=$($G -c "' passed on '" "$TMPDIR/fitlog-unit.log")
+unit_fail=$($G -c "' failed on '" "$TMPDIR/fitlog-unit.log")
+echo "unit: passed=$unit_pass failed=$unit_fail"
+# The verdict line can sit ABOVE the tail window — grep the LOG, never trust `tail`.
+$G -q '\*\* TEST FAILED \*\*' "$TMPDIR/fitlog-unit.log" && echo "** TEST FAILED ** present in log"
+
+# BASELINE = the count the LAST GREEN GATE measured, read from its marker. NOT a literal.
+prev=$(sed -n 's/.*"unitTests"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+        ../.claude/.gate-passed 2>/dev/null)
+if [ -z "$prev" ]; then
+  echo "ℹ️ no recorded unit baseline yet (first run since the marker gained counts) — record this run's $unit_pass"
+elif [ "$unit_pass" -lt "$prev" ]; then
+  echo "❌ STEP 2 — unit tests DECREASED: $unit_pass now vs $prev at the last green gate (tests removed?)"
+else
+  echo "OK: unit count $unit_pass >= last green gate's $prev"
+fi
 ```
-PASS = `** TEST SUCCEEDED **` with **145** `' passed on '` markers and **0**
-`' failed on '`. Baseline is **145 tests** (119 v1 + 3 bodyweight-migration + 6
-rest-time + 5 duration/density + 6 RIR-trend + 6 note-performance tests added in v2 Phase 1). Fewer than 145 with success = tests were removed
-(flag it); a failure = report the failing test names and messages.
+PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, and the passed count **not lower than
+the last green gate's**. Report the measured numbers; a failure = report the failing test names.
+
+**There is deliberately NO hardcoded baseline.** The old one said 145 while the suite had grown to
+484 — a 339-test drift in which the "fewer than baseline = tests were removed" tripwire could never
+fire. The baseline now comes from `.claude/.gate-passed` (`unitTests`), written by `gate-pass.sh`
+from the count the previous gate MEASURED, so it maintains itself. A MISSING value means "no
+baseline", never zero — do not treat an absent field as a passing comparison.
 Do NOT count a "Executed N tests" line — Xcode 26 no longer prints one.
 
 ### 3. No ghost-data regression
@@ -79,19 +110,40 @@ Do NOT count a "Executed N tests" line — Xcode 26 no longer prints one.
 **hard-deletes** (session + sets + notes, no retained `"discarded"` status), and
 export filters to `status == "finished"`. Verify the guards still exist:
 ```bash
-# The discard-deletes test must exist and be in the run above.
-grep -rn "testDiscard" FitLog/FitLogTests/
-# "discarded" should appear ONLY in the one-time ghost-cleanup in FitLogApp.swift,
-# which DELETES legacy discarded sessions (this is the fix, not a regression).
-grep -rn '"discarded"' FitLog/FitLog/
-# Export must scope to finished sessions.
-grep -n 'finished' FitLog/FitLog/Repository/BackupService.swift
+G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
+
+# 3.1 The discard-deletes test must EXIST. Exit code is captured so a missing test (1) and an
+# unreadable/renamed path (2) are DISTINGUISHED — previously both produced silent empty output
+# with no failure branch, so a deleted test read exactly like a clean run.
+$G -rn "func testDiscard" FitLog/FitLogTests/ >/dev/null 2>&1; rc=$?
+case "$rc" in
+  0) echo "OK: testDiscard* present" ;;
+  1) echo "❌ STEP 3.1 — testDiscard* NOT FOUND in FitLog/FitLogTests/ (the ghost-data guard test was removed or renamed)" ;;
+  *) echo "❌ STEP 3.1 GREP ERROR (exit $rc) — path missing/unreadable; the check did NOT run" ;;
+esac
+
+# 3.2 "discarded" should appear ONLY in the one-time ghost-cleanup in FitLogApp.swift, which
+# DELETES legacy discarded sessions (this is the fix, not a regression). JUDGEMENT step: it
+# prints hits for a human to weigh; it does not assert. Treat any hit outside FitLogApp.swift
+# as a probable regression (a status being WRITTEN instead of the row deleted).
+$G -rn '"discarded"' FitLog/FitLog/
+
+# 3.3 Export must scope to finished sessions — ASSERT THE FILTER ITSELF, not the word "finished".
+# The old check grepped for `finished` and matched 10 lines (finishedAt, finishedIDs, comments);
+# deleting the real predicate changed that to 9 with rc=0 both ways, so it could not tell present
+# from absent. It now matches the predicate text and acts on the exit code.
+$G -n 'status == "finished"' FitLog/FitLog/Repository/BackupService.swift; rc=$?
+case "$rc" in
+  0) echo "OK: BackupService filters export on status == \"finished\"" ;;
+  1) echo "❌ STEP 3.3 — export status filter ABSENT from BackupService.swift (unfinished sessions would be exported)" ;;
+  *) echo "❌ STEP 3.3 GREP ERROR (exit $rc) — the check did NOT run" ;;
+esac
 ```
-PASS = `testDiscard*` present; the only `"discarded"` hit is the guarded
-`runGhostCleanupIfNeeded()` in `FitLogApp.swift` (a delete). **FAIL** if
-`"discarded"` shows up as a *written/retained* status anywhere else (e.g. a
-session being set to `status = "discarded"` instead of deleted). BackupService
-must filter on `finished`.
+PASS = 3.1 prints OK; 3.3 prints OK; and 3.2's ONLY hit is the guarded
+`runGhostCleanupIfNeeded()` in `FitLogApp.swift`. **FAIL** if `"discarded"` shows up as a
+*written/retained* status anywhere else (e.g. a session being set to `status = "discarded"`
+instead of deleted). 3.1 and 3.3 now fail loudly; **3.2 remains a judgement call** — it has no
+assertion and depends on you reading its output.
 
 ### 4. Invariant grep (CLAUDE.md + docs/ invariants)
 Report any hit as a WARNING (a human decides), not an automatic fail:
@@ -103,12 +155,46 @@ Report any hit as a WARNING (a human decides), not an automatic fail:
 #   exit 1 = no matches (clean → OK) · exit 0 = hits (report) · exit >1 = FAIL LOUDLY.
 cd FitLog/FitLog
 
+# ── MATCHER PIN + SELF-TEST (added 2026-08-20) ──────────────────────────────────────────────
+# PIN: `grep` in this environment is a SHELL FUNCTION resolving to ugrep, not BSD grep. Every
+# pattern below was written against an unstated assumption about regex mode — exactly the class
+# of mistake that made 4b inert for its whole life (`lifts?` in a BASIC regex means a LITERAL
+# `?`). Use the absolute path and state the mode explicitly on every invocation.
+G=/usr/bin/grep
+# SELF-TEST: prove the matcher MATCHES a known positive before trusting any "clean" result.
+# A check that cannot match cannot fail, and a green result from it means nothing.
+#
+# The force-unwrap self-test exercises `$FU` ITSELF, not a hand-copied duplicate. It shipped on
+# 2026-08-20 with a re-typed literal that was missing its opening `[`, so it could never match and
+# fired ❌ on every run. A self-test that checks a COPY of a pattern does not test that pattern at
+# all — and cannot fail when the real one breaks, which is the only thing it is for.
+# NOTE the leading `]` in both bracket expressions: in POSIX ERE a `]` is literal ONLY as the
+# FIRST character of the class. Writing `[A-Za-z0-9_)\]]` does NOT mean "or a close-bracket" —
+# it means "or a backslash" — which is why `d["k"]!.m()` escaped the first attempt at this fix.
+FU='[]A-Za-z0-9_)]!([];.,)}]|[[:space:]]*$|[[:space:]]+[})])'
+
+printf 'planted lifts here\n' | $G -Eq '\blifts?\b' \
+  || echo "❌ STEP 4 SELF-TEST FAILED (ERE) — the matcher cannot match a known positive; NO result below is trustworthy"
+printf 'let x = a.b!\n'      | $G -Eq "$FU" \
+  || echo "❌ STEP 4 SELF-TEST FAILED (force-unwrap ERE) — \$FU cannot match a known force-unwrap; do NOT mark 4a OK"
+
 # 4a. No force-unwraps in production (code style rule). Ignore test files.
-raw=$(grep -rn --include='*.swift' '!\s*$\|![.) ]' Views Repository Models Data Utilities); rc=$?
+#
+# ⚠️ COVERAGE FIX (2026-08-20) — this check caught only 2 of 4 planted force-unwrap forms. The
+# primary grep DID match `let x = arr.first!`, then the secondary filter discarded it, because
+# that filter required something to FOLLOW the `!` (`)!`, `]!`, or `x!.`). A trailing
+# force-unwrap — the most common form — escaped every gate. Now ONE explicit ERE covers all of
+# them: a `!` immediately preceded by an identifier char, `)` or `]`, and followed by `.`, `;`,
+# `,`, `)` or end-of-line.
+#
+# DELIBERATELY NOT MATCHED (verified by plant): `a != b` and `a!=b` (`=` follows), `!flag` and
+# `(!flag)` (nothing identifier-like precedes), and `Text("Done!")` (a `"` follows). Whole-line
+# comments are dropped, so a comment discussing a force-unwrap is not a hit.
+raw=$($G -rEn --include='*.swift' "$FU" Views Repository Models Data Utilities); rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4a did not run cleanly; do NOT mark OK"
 else
-  hits=$(printf '%s\n' "$raw" | grep -vE '!=|// ' | grep -E '\)!|\]!|[a-zA-Z0-9_]!\.')
+  hits=$(printf '%s\n' "$raw" | $G -vE '^[^:]*:[0-9]+:[[:space:]]*//')
   if [ -n "$hits" ]; then
     echo "⚠️ STEP 4a — force-unwrap hits (review each against CLAUDE.md):"
     printf '%s\n' "$hits"
@@ -151,11 +237,11 @@ fi
 # The `//`-prefix exclusion drops WHOLE-LINE COMMENTS, which are never displayed copy. It matches only
 # lines whose SOURCE begins with `//`, so a real literal with a trailing comment (`Text("…") // note`)
 # is still caught. Added after a comment explaining this very rule tripped the check.
-raw=$(grep -rEn -i '"[^"]*\blifts?\b[^"]*"' Views Agent); rc=$?
+raw=$($G -rEn -i '"[^"]*\blifts?\b[^"]*"' Views Agent); rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4b did not run cleanly; do NOT mark OK"
 else
-  hits=$(printf '%s\n' "$raw" | grep -vi 'barbell lift' | grep -v 'description: "' | grep -v '\\(lift' | grep -vE '^[^:]*:[0-9]+:[[:space:]]*//')
+  hits=$(printf '%s\n' "$raw" | $G -vi 'barbell lift' | $G -v 'description: "' | $G -v '\\(lift' | $G -vE '^[^:]*:[0-9]+:[[:space:]]*//')
   if [ -n "$hits" ]; then
     echo "⚠️ STEP 4b — user-facing 'lift' literals (review):"
     printf '%s\n' "$hits"
@@ -165,7 +251,7 @@ else
 fi
 
 # 4c. Internal unit is kg; displays convert at the view layer only. MUST be present.
-grep -rn 'externalLoadKg' Models/WorkoutSet.swift; rc=$?
+$G -rn 'externalLoadKg' Models/WorkoutSet.swift; rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4c did not run cleanly"
 elif [ "$rc" -eq 1 ]; then
@@ -181,15 +267,24 @@ and re-run before trusting the step.
 
 ### 5. Key-flow smoke (ONLY with `--full`)
 
-**Run this step with an explicit Bash timeout of `600000` (10 min) — this is MANDATORY, not
-optional.** The full UI-smoke suite takes ~100–150s (cold sim boot + 2 clone-runners + ~24 tests),
-which STRADDLES the Bash tool's DEFAULT 120000ms cap. If it exceeds the default cap the harness
-moves the job to the background, and the completion notification re-invokes the MAIN session, NOT
-this ephemeral subagent — so you (the subagent) can never observe it finish and you STALL. The
-`600000` timeout keeps the command foreground through completion inside the subagent. Do NOT change
-the scheme/destination/skip-list/worker-count — only the timeout.
+**This step NO LONGER FITS a foreground Bash call — run it as a BACKGROUND job and poll.**
+Measured 2026-08-20: a clean UI-test build plus 43 tests on 2 workers needs **~12.5 minutes**.
+`600000` ms (10 min) is the Bash tool's MAXIMUM timeout, and the run is killed mid-suite at exactly
+that mark with `** BUILD INTERRUPTED **` and 0/0 counts. Raising the timeout is not available.
+
+So: start the command with `nohup … &` (or the tool's background mode) writing to
+`$TMPDIR/fitlog-ui.log`, then poll that log until the run terminates, and only then read the
+counts. **Do NOT end your turn while polling** — the completion notification re-invokes the MAIN
+session, not this ephemeral subagent, so you would never observe the result and would STALL. If you
+cannot observe completion, report step 5 as ⏭️ NOT RUN; never infer a pass from a truncated log.
+Do NOT change the scheme/destination/skip-list/worker-count.
 ```bash
 cd FitLog
+# ⚠️ DELETE THE STALE RESULT BUNDLE FIRST. `xcodebuild` REFUSES to overwrite an existing
+# -resultBundlePath and exits in ~2s with `error: Existing file at -resultBundlePath`. The counts
+# below then read 0 passed / 0 failed and no `** TEST FAILED **` line — i.e. the step reports NO
+# FAILURES for a suite that never ran. Found by plant on 2026-08-20; this rm is load-bearing.
+rm -rf "$TMPDIR/fitlog-verify.xcresult"
 # Excludes testRecaptureLogger (a screenshot-REGENERATION utility, ~165 attachments,
 # not a pass/fail assertion — it must never red the health verdict). Parallelism is
 # capped at 2 runners: 4-way cloning caused a flaky runner-launch failure
@@ -201,11 +296,37 @@ xcodebuild -scheme FitLog \
   -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
   -parallel-testing-worker-count 2 \
   test \
-  -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" 2>&1 | tail -40
+  -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" 2>&1 | tee "$TMPDIR/fitlog-ui.log" | tail -40
+
+# ⚠️ TAIL IS NOT A VERDICT (fix 2026-08-20). Measured: in the UNIT log `** TEST FAILED **` sat at
+# line 1242 of 1308 and fell OUTSIDE the tail window. In the UI log it landed at line 244 of 274 —
+# inside `tail -40`, but by a margin of only 9 lines, because xcodebuild flushes per-worker output
+# AFTER the verdict. The margin is incidental, not a guarantee. GREP THE LOG; the tail is for
+# human context only.
+G=/usr/bin/grep
+ui_pass=$($G -c "' passed on '" "$TMPDIR/fitlog-ui.log")
+ui_fail=$($G -c "' failed on '" "$TMPDIR/fitlog-ui.log")
+echo "ui: passed=$ui_pass failed=$ui_fail"
+# ZERO TESTS IS NOT A PASS. An aborted run (stale bundle, interrupted build, bad destination)
+# yields 0/0, which must never read as clean.
+if [ "$ui_pass" -eq 0 ]; then
+  echo "❌ STEP 5 — ZERO tests ran; the suite did NOT execute. This is NOT a pass. Check the log head for an xcodebuild error."
+  $G -m3 -i 'error:' "$TMPDIR/fitlog-ui.log"
+fi
+if $G -q '\*\* TEST FAILED \*\*' "$TMPDIR/fitlog-ui.log"; then
+  echo "❌ STEP 5 — ** TEST FAILED ** in the UI suite; failing tests:"
+  $G -A20 '^Failing tests:' "$TMPDIR/fitlog-ui.log" | head -25
+fi
 ```
-PASS = `** TEST SUCCEEDED **`. These screenshot suites double as smoke tests for
-the four screens (Logger/History/Progress/Settings). Deep UI-consistency review
-is a separate job — hand that to the **ui-reviewer** agent.
+PASS = `** TEST SUCCEEDED **` **and `' failed on '` == 0**. Report the measured counts; a
+DECREASE against the last green gate's `uiTests` in `.claude/.gate-passed` means UI tests were
+removed — same self-maintaining baseline as step 2, and a missing value means "no baseline",
+never zero. These screenshot suites double as smoke tests for the four screens
+(Logger/History/Progress/Settings). Deep UI-consistency review is a separate job — hand that to
+the **ui-reviewer** agent.
+
+**An XCTest assertion's MESSAGE never reaches this log** — only "test case … failed" plus the
+summary; the message lives in the `.xcresult`. Never grep stdout for assertion text.
 
 `testRecaptureLogger` is deliberately excluded from the gate above (it regenerates
 the full logger screenshot set and flakes under parallel load). To run it on

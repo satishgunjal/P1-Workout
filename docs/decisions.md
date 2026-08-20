@@ -6,6 +6,108 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-20 — Every gate check must be able to fail (audit + repair)
+**Status:** Adopted
+
+**Decision:** After step 4b was found INERT — it ran without `-E`, so `\blifts?\b` required a
+literal `?` and could never match — every automated check in `verify-fitlog` was audited by
+**planting a violation and observing the failure**. Five were broken or partial. All are repaired
+and validated the same way. Harness only: no product code, no schema change.
+
+**STANDING RULE (adopted here):** a new or repaired check is validated by planting a violation and
+observing the FAILURE. Reading the check is not validation. A check confirmed only by observing
+green may be computing nothing — 4b printed `OK: no user-facing 'lift' string literals` on every
+gate of its entire life without ever evaluating a match.
+
+**What was broken, and the mechanism of each failure**
+
+- **3.3, export `finished` filter — INERT BY NOISE.** It grepped for the word `finished` in
+  `BackupService.swift`, matching 10 lines (`finishedAt`, `finishedIDs`, comments). Deleting the
+  real predicate changed that to 9, rc=0 both ways: the check could not distinguish present from
+  absent. **Now** asserts `status == "finished"` itself and branches on the exit code (rc 1 =
+  filter absent, rc >1 = check did not run). Validated by removing the predicate, then by removing
+  the file.
+- **1b, build-warning count — UNRUNNABLE.** The step piped the build to `tail -30` with no log,
+  then the prose told the agent to count `warning:` lines. There was nothing to count; every
+  "0 warnings" ever reported was an artifact of the tail window. **Now** tees to a log and reports
+  ALL warnings and SOURCE warnings (the toolchain's AppIntents notice is the single documented
+  exclusion, and is why ALL has a floor of 1). Validated by planting an unused-value warning:
+  ALL=2, SOURCE=1, the planted line named.
+- **3.1, discard-test presence — NO FAILURE BRANCH.** A renamed test produced empty output with
+  rc=1 and a missing directory rc=2; neither was captured, so both read exactly like a clean run.
+  **Now** branches on the exit code and distinguishes "test missing" from "path unreadable".
+  Validated by planting both.
+- **4a, force-unwraps — PARTIAL, 2 of 4 forms.** The primary grep DID match `let x = arr.first!`;
+  the SECONDARY filter then discarded it because it required something to follow the `!`. The most
+  common force-unwrap form escaped every gate. A first repair attempt still missed 2 of 4 —
+  `d["k"]!.m()` among them — because in POSIX ERE a `]` is literal ONLY as the first character of a
+  bracket class, so `[A-Za-z0-9_)\]]` means "or a backslash", not "or a close-bracket". **Now** one
+  explicit ERE, validated against 14 cases: 7 must-catch (bang-semicolon, trailing at EOL, trailing
+  before ` }`, bracket-chained, paren-chained, `dict["key"]!`, `foo(bar!)`) and 7 must-not (`!=`,
+  `a!=b`, `!flag`, `(!flag)`, `Text("Done!")`, `"Hello! World"`, a comment). Zero false positives
+  across the 78 real source files.
+- **Step 2 baseline — a tripwire that could not fire.** It expected 145 tests against an actual
+  484: "fewer than 145 = tests were removed" was unreachable by 339. **Now** the baseline is the
+  count the LAST GREEN GATE measured, recorded by `gate-pass.sh` into `.claude/.gate-passed`
+  (`unitTests`/`uiTests`, `null` when absent) and passed by `/gate` from what verify-fitlog actually
+  measured. It maintains itself and cannot go stale. A MISSING value means "no baseline", never
+  zero. **A hardcoded number was rejected: it would go stale exactly the same way.**
+
+**Two false-greens found DURING the repair, both by plant rather than by reading**
+
+- **A stale `-resultBundlePath` bundle silently voids step 5.** `xcodebuild` refuses to overwrite an
+  existing result bundle and exits in ~2 seconds; the counts then read 0 passed / 0 failed with no
+  `** TEST FAILED **` line — the step reports NO FAILURES for a suite that never ran. **Now** the
+  bundle is deleted first, and **a zero-test run is an explicit ❌**, never an OK.
+- **Step 5 has outgrown the maximum timeout.** Measured ~12.5 minutes (clean UI-test build + 43
+  tests, 2 workers) against a 600000 ms ceiling that IS the Bash tool's maximum. The run is killed
+  mid-suite at exactly 10 minutes with `** BUILD INTERRUPTED **` and 0/0 counts. Raising the
+  timeout is not available, so the step is now documented as a BACKGROUND job polled to completion;
+  a truncated run is ⏭️ NOT RUN, never a pass.
+
+**`grep` is pinned, and the matcher self-tests.** The shell's `grep` here is a function resolving
+to **ugrep 7.5.0**, never pinned or stated — and an unstated regex-mode assumption is precisely
+what made 4b inert. Every check now calls `/usr/bin/grep` explicitly, and step 4 opens with a
+SELF-TEST that proves the matcher matches a known positive before any "clean" result below it is
+trusted. (Both implementations were confirmed to agree on the decisive patterns, so the original
+diagnosis holds either way.)
+
+**Corrected in the process:** the investigation inferred that step 5's `tail -40` would hide the
+verdict, reasoning from the unit log where `** TEST FAILED **` sat at line 1242 of 1308. Measured
+in the UI log it landed at line 244 of 274 — INSIDE the tail window, by a margin of 9 lines. The
+inference was directionally right and specifically wrong; the grep backstop is still justified,
+because the margin is incidental to how xcodebuild flushes per-worker output, not a guarantee.
+
+**Still PARTIAL, stated rather than hidden:** 3.2 (`"discarded"` grep) prints hits and asserts
+nothing — it remains a judgement call. 4a and 4b are documented regex heuristics with named blind
+spots. **`ui-reviewer` has no automated pass/fail check at all** — one `ls` for enumeration,
+everything else model judgement; it cannot go inert the way 4b did, but it offers no mechanical
+guarantee either.
+
+**Postscript — the self-test itself shipped malformed, and that is the point.** The force-unwrap
+self-test went out with a re-typed literal missing its opening `[`, so it could never match and
+fired ❌ on the very next gate. It failed **loudly**, which is the opposite of the 4b failure this
+entry is about: a broken guard that screams refuses to certify anything, while a broken check that
+prints OK certifies everything. Two corrections followed. **(a) A self-test must exercise the REAL
+pattern, not a copy** — it now runs `$FU` itself, so a hand-typed duplicate can no longer drift from
+the pattern it guards, and breaking `FU` now genuinely breaks the self-test (validated by planting
+two different breakages and observing the ❌ each time). **(b) A pattern edit is not complete until
+the pattern is READ BACK OUT OF THE FILE and exercised.** Two separate line-based edits to this file
+have now silently failed to apply, both caught only by read-back. All sibling patterns were then
+audited the same way — every literal, the two escaped-asterisk BREs, the ERE comment-line exclusion,
+the `\(lift` interpolation exclusion, and the `sed` baseline extraction (including that a `null` or
+absent count yields EMPTY, never `0`) — each exercised against a known positive; all sound, none
+changed.
+
+**Alternatives rejected:** a new hardcoded test baseline (rejected — goes stale identically; the
+one it replaced drifted by 339); counting tests from source with `grep` (rejected — that method
+already undercounted by 14 and by 2 on earlier builds); parsing Swift to make 4a exact (rejected —
+a grep-based health check should stay a grep; the heuristic is documented with its failure modes);
+silencing the AppIntents warning to make the count read zero (rejected — exclusions added to turn a
+count green are how a check stops measuring anything).
+
+---
+
 ## 2026-08-20 — Harness pass: gate corrections (inert invariant, selectable regen, reviewer independence)
 **Status:** Adopted
 

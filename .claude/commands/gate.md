@@ -90,8 +90,14 @@ content was cleared by a green gate). Run — with the exact merged verdict stri
 and `GATE_FULL=true` when this was a `--full` run:
 
 ```bash
-GATE_FULL=<true|false> ./.claude/hooks/gate-pass.sh "<PASS | PASS (with warnings) | FAIL>"
+GATE_FULL=<true|false> GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \
+  ./.claude/hooks/gate-pass.sh "<PASS | PASS (with warnings) | FAIL>"
 ```
+
+Pass the counts **verify-fitlog actually measured this run** (omit a variable if the step did not
+run — e.g. `GATE_UI_TESTS` on a non-`--full` gate). They are recorded in the marker so the NEXT
+run can detect a DECREASE in test count. Never substitute a remembered or estimated number: the
+previous hardcoded baseline drifted from 145 to an actual 484 without the tripwire ever firing.
 
 On PASS / PASS (with warnings) this snapshots the tested working tree and writes
 `.claude/.gate-passed`; on FAIL it deletes the marker so a now-red gate authorizes
