@@ -1,10 +1,12 @@
 import XCTest
 
-/// Screenshot driver for the Coach surface (Phase 5.2 Build 2a — the shell).
+/// Screenshot driver for the Coach surface. Coach RUNS REAL TURNS since Build 2b; this suite drives it
+/// deterministically instead.
 ///
-/// Each state is injected with a `-uitestCoach…` launch argument. **No network is possible here**: this
-/// build has no provider, no loop, and no tool call — the shell renders injected state only (LOCKED #5
-/// holds trivially). Dark via `-uitestDark`.
+/// Each state is injected with a `-uitestCoach…` launch argument, which selects a SCRIPTED provider via
+/// `CoachComposition` — so no live API is reached (LOCKED #5). That is a wiring guarantee now, not the
+/// trivial one the shell had: the loop, the registry, and the consent gate are all real here, only the
+/// provider is replaced. Dark via `-uitestDark`.
 ///
 /// Tabs are addressed BY LABEL through `app.tabBars.buttons[…]`, never by index — this build adds a
 /// fifth slot, so any index- or position-based tab access would now land on the wrong screen. Content is
@@ -57,11 +59,76 @@ final class CoachScreenshotTests: XCTestCase {
     // 3) Completed — the RENDERED markdown answer (heading + bold bullets), via the shared renderer.
     @MainActor func testCompletedRendersMarkdown() throws {
         openCoach("-uitestCoachCompleted")
-        XCTAssertTrue(scrollTo("best session of the window", timeout: 10), "rendered answer visible")
+        let answerLine = staticText(containing: "best session of the window", in: app)
+        XCTAssertTrue(answerLine.waitForExistence(timeout: 10), "the rendered answer arrives")
+        scrollUntilFullyVisible(answerLine, in: app)
         XCTAssertFalse(app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS %@", "###")).firstMatch.exists,
             "block markdown is rendered, not shown as literal syntax")
         shot("coach-03-completed-dark")
+    }
+
+    // 3b) Consent prompt — the highest-value capture: every user who sends a first message sees it.
+    @MainActor func testConsentPrompt() throws {
+        openCoach("-uitestCoachConsentPrompt")
+        app.buttons["coachStarter-ask-last-session"].tap()
+        app.buttons["coachSendButton"].tap()
+        let heading = staticText(containing: "Send workout data to AI?", in: app)
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "the inline consent prompt appears")
+        scrollUntilFullyVisible(heading, in: app)
+        XCTAssertTrue(app.buttons["coachConsentAllowButton"].exists)
+        XCTAssertTrue(app.buttons["coachConsentDeclineButton"].exists)
+        shot("coach-04-consent-prompt-dark")
+    }
+
+    // 3c) Consent declined — the explanation after "Not now"; NO provider call was made.
+    @MainActor func testConsentDeclined() throws {
+        openCoach("-uitestCoachConsentDeclined")
+        let line = staticText(containing: "Coach needs to send your workout data", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        scrollUntilFullyVisible(line, in: app)
+        shot("coach-05-consent-declined-dark")
+    }
+
+    // 3d) Degraded — a partial answer plus a plain one-line reason.
+    @MainActor func testDegraded() throws {
+        openCoach("-uitestCoachDegraded")
+        let reason = staticText(containing: "Stopped before finishing", in: app)
+        XCTAssertTrue(reason.waitForExistence(timeout: 10))
+        scrollUntilFullyVisible(reason, in: app)
+        shot("coach-06-degraded-dark")
+    }
+
+    // 3e) Failed — a plain error, no partial answer.
+    @MainActor func testFailed() throws {
+        openCoach("-uitestCoachFailed")
+        let reason = staticText(containing: "Couldn't reach the AI service", in: app)
+        XCTAssertTrue(reason.waitForExistence(timeout: 10))
+        scrollUntilFullyVisible(reason, in: app)
+        shot("coach-07-failed-dark")
+    }
+
+    // 3f) Cancelled — partial text the user stopped. Previously uncapturable (no launch argument).
+    @MainActor func testCancelled() throws {
+        openCoach("-uitestCoachCancelled")
+        let partial = staticText(containing: "Looking at your squat sessions", in: app)
+        XCTAssertTrue(partial.waitForExistence(timeout: 10))
+        scrollUntilFullyVisible(partial, in: app)
+        shot("coach-08-cancelled-dark")
+    }
+
+    // 3g) The THREAD — several exchanges, oldest at top, newest at bottom (L8).
+    @MainActor func testThreadWithSeveralExchanges() throws {
+        app.launchArguments = ["-uitestDark", "-uitestCoachCompleted", "-uitestSeedCoachThread"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        // The newest exchange must be the one in view when the thread opens.
+        let newest = staticText(containing: "Which exercises have stalled", in: app)
+        XCTAssertTrue(newest.waitForExistence(timeout: 5), "seeded thread rendered")
+        scrollUntilFullyVisible(newest, in: app)
+        shot("coach-09-thread-dark")
     }
 
     // 4) The fifth slot presents a COVER and does not switch tabs (L1) — asserted, not screenshotted.
@@ -119,15 +186,10 @@ final class CoachScreenshotTests: XCTestCase {
 
     // MARK: - Helpers
 
-    @MainActor private func scrollTo(_ label: String, timeout: TimeInterval = 5, maxSwipes: Int = 12) -> Bool {
-        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
-        if match.waitForExistence(timeout: timeout) && match.isHittable { return true }
-        for _ in 0..<maxSwipes {
-            if match.exists && match.isHittable { return true }
-            app.swipeUp()
-        }
-        return match.exists
-    }
+    // The local `isHittable`-based `scrollTo` was REMOVED here (Build 2c). That predicate is true for a
+    // view clipped at the edge of a scroll view, so it produced captures that reported success while
+    // showing the wrong thing. Use `ScreenshotVisibility`'s helpers, which test full containment in the
+    // safe content area and FAIL the test when they cannot get there.
 
     @MainActor private func shot(_ name: String) {
         let s = XCTAttachment(screenshot: app.screenshot())

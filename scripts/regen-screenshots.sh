@@ -37,13 +37,15 @@
 #   NOTE: the readiness card's CONNECTED triad still needs real HealthKit a simulator can't
 #   produce — that specific state remains a device-signoff item; the committed home shots
 #   show the honest non-connected Today, which this script DOES regenerate.
-#   NoteAnalysisScreenshotTests captures the agent-layer note-analysis card states
-#   (run button / consent prompt / running / completed / degraded / failed) via scripted-provider
-#   `-uitestAgent…` args (no live network) — identity map, so `agent-layer-NN-…-dark.png` files
-#   are regenerated like the other identity features.
-#   CoachScreenshotTests captures the Phase 5.2 Coach surface (empty state / running / completed)
-#   via `-uitestCoach…` args — identity map, `coach-NN-…-dark.png`. This build has no provider at
-#   all, so there is nothing to reach a network with.
+#   The note-analysis card and its `agent-layer/` shots were REMOVED at Phase 5.2 Build 2c (L7): the
+#   Coach surface replaced it, so `NoteAnalysisScreenshotTests` and the `agent-layer` feature are gone
+#   from this map. Do not re-add them — the card no longer exists.
+#   CoachScreenshotTests captures the Phase 5.2 Coach surface — NINE states (empty / running /
+#   completed / consent-prompt / consent-declined / degraded / failed / cancelled / thread) via
+#   `-uitestCoach…` args — identity map, `coach-NN-…-dark.png`. Coach RUNS REAL TURNS since Build 2b:
+#   the loop, registry and consent gate are all live here and only the PROVIDER is scripted (see
+#   Agent/CoachComposition.swift), so "no live network" is a wiring guarantee, not the trivial one the
+#   shell had.
 #
 # --- USAGE (selector added 2026-08-20) ---
 #   ./scripts/regen-screenshots.sh                  # everything (unchanged default)
@@ -126,7 +128,7 @@ shotNameFor() {
 }
 
 # --- selection (optional first argument) -------------------------------------------------
-ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes agent-layer coach load-model"
+ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach load-model"
 
 # feature folder -> the UI suite(s) that produce its shots.
 suitesFor() {
@@ -140,7 +142,6 @@ suitesFor() {
     routines)    echo "RoutinesScreenshotTests" ;;
     exercises)   echo "CustomExercisesScreenshotTests" ;;
     voice-notes) echo "VoiceNotesScreenshotTests" ;;
-    agent-layer) echo "NoteAnalysisScreenshotTests" ;;
     coach)       echo "CoachScreenshotTests" ;;
     load-model)  echo "" ;;   # manual capture only — see the header's coverage-gap note
     *)           echo "__UNKNOWN__" ;;

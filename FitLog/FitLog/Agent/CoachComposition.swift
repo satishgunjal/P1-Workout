@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 /// Composition root for the Coach surface's model (Phase 5.2 Build 2b), mirroring
-/// `NoteAnalysisComposition`. In production it wires the real OpenAI provider + Keychain key + the
+/// the retired note-analysis card's composition root. In production it wires the real OpenAI provider + Keychain key + the
 /// UserDefaults consent store. Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
 /// a chosen consent state instead, so screenshots and the gate never hit the live API (LOCKED #5). The
 /// scripted path is INERT unless its argument is present.
@@ -22,12 +22,67 @@ enum CoachComposition {
                               makeProvider: { script.provider },
                               phase: script.phase,
                               answer: script.answer,
-                              reason: script.reason)
+                              reason: script.reason,
+                              question: script.question)
         }
         return CoachModel(
             context: context,
             consent: UserDefaultsAgentConsentStore(),
             makeProvider: { OpenAIResponsesProvider(configuration: AgentConfiguration(),
                                                     keyProvider: KeychainKeyProvider()) })
+    }
+}
+
+/// A deterministic `LLMProvider` for UI-test screenshots. It answers with TEXT only (it ignores the
+/// offered tools), so the loop completes in one round — no tool execution, no network.
+struct ScriptedAgentProvider: LLMProvider {
+    enum Script {
+        case text(String)       // stream the text, then complete → completed
+        case stall(String)      // stream a little, then hang → stays running (for the running shot)
+        case degraded(String)   // stream partial, then report over-budget usage → degraded
+        case fail               // throw a permanent error → failed
+    }
+
+    let script: Script
+    init(_ script: Script) { self.script = script }
+
+    func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+        if case .fail = script { throw LLMError.permanent("scripted failure (UI test)") }
+        let script = self.script
+        return AsyncThrowingStream<LLMEvent, Error> { continuation in
+            let task = Task {
+                switch script {
+                case .fail:
+                    continuation.finish()
+                case .text(let s):
+                    for chunk in Self.chunks(s) {
+                        continuation.yield(.textDelta(chunk))
+                        try? await Task.sleep(nanoseconds: 40_000_000)
+                    }
+                    continuation.yield(.usage(inputTokens: 1200, outputTokens: 300, reasoningTokens: 80))
+                    continuation.yield(.completed)
+                    continuation.finish()
+                case .stall(let s):
+                    for chunk in Self.chunks(s).prefix(4) {
+                        continuation.yield(.textDelta(chunk))
+                        try? await Task.sleep(nanoseconds: 120_000_000)
+                    }
+                    try? await Task.sleep(nanoseconds: 120_000_000_000)   // hang: stays in `running`
+                    continuation.finish()
+                case .degraded(let s):
+                    continuation.yield(.textDelta(s))
+                    // Over the 100k per-turn budget → the loop stops and returns `degraded`.
+                    continuation.yield(.usage(inputTokens: 120_000, outputTokens: 0, reasoningTokens: 0))
+                    continuation.yield(.completed)
+                    continuation.finish()
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Split into word-ish chunks so the text visibly streams.
+    private static func chunks(_ s: String) -> [String] {
+        s.split(separator: " ", omittingEmptySubsequences: false).map { String($0) + " " }
     }
 }

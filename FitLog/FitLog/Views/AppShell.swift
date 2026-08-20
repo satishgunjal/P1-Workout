@@ -32,11 +32,14 @@ enum AppTab: Hashable, CaseIterable {
     }
 }
 
-/// Owns which tab is selected and whether the Coach cover is up.
+/// Owns which tab is selected, whether the Coach cover is up, **and the `CoachModel` itself**.
 ///
-/// **Why this is a model and not just `@State` in `ContentView`:** the L1 invariant — *selecting Coach
-/// presents a cover and leaves the selected tab untouched* — is the whole mechanism of the fifth slot,
-/// and a rule that load-bearing should be assertable in a unit test rather than only visible on screen.
+/// **Why this is a model and not just `@State` in `ContentView`:** two load-bearing rules live here, and
+/// both should be assertable in a unit test rather than only visible on screen.
+/// - **L1** — selecting Coach presents a cover and leaves the selected tab untouched. That is the whole
+///   mechanism of the fifth slot.
+/// - **L17** — the `CoachModel` is retained HERE, above the cover, so a running turn survives dismissal.
+///   If the cover owned it, closing Coach mid-answer would cancel the turn.
 @MainActor
 @Observable
 final class AppShellModel {

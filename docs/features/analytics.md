@@ -29,16 +29,12 @@ time, duration & density, RIR trend, and note↔performance.
   that have a note, each paired with that session's total volume. Deliberately a
   plain pairing — NO sentiment/theme analysis (that's the Phase 5 LLM version; see
   docs/roadmap.md). The user reads the note next to the number and spots patterns.
-- **AI note analysis (Phase 5 agent layer, Build G; scoped in Build J):** an on-demand
-  card at the very BOTTOM of the tab, directly BELOW the simple pairing above. It runs
-  the agent over the last three months for ONE exercise the user picks and reports
-  whether the notes matched measured performance. It is ADDED ALONGSIDE the simple
-  pairing, which is unchanged (LOCKED #3 in [[agent-layer]]) — the plain pairing always
-  works offline; the card is cloud-only. **Build J:** an exercise Picker with NO default
-  (run disabled until a pick — a default would analyse a lift the user did not choose);
-  a shorter promptVersion-v2 answer (≤3 findings, each citing a tool figure); and the
-  answer is rendered as markdown (headings/bold/lists), not raw syntax. See
-  [[agent-layer]] for the card's states, consent, streaming, and markdown rendering.
+- **AI note analysis — ✅ REMOVED from this tab (Phase 5.2 Build 2c, shell-gate L7).** The on-demand
+  card that used to sit at the bottom of Analytics is gone: `NoteAnalysisCard`, `NoteAnalysisModel`,
+  `NoteAnalysisComposition`, the `-uitestAgent…` launch arguments, its tests, and its
+  `screenshots/agent-layer/` set were all deleted. The **Coach** surface replaced it — same job, over a
+  free-text conversation instead of one fixed question. See [[coach]].
+  **Metric #5 (the simple note↔volume pairing) is UNAFFECTED and stays** — see the next bullet.
 - **Delete:** swipe-to-delete on the Recent weigh-ins list (Analytics). No edit
   or backdate in this version — log-at-now + delete only.
 
@@ -207,6 +203,8 @@ are positive, durations/RIR non-negative, density non-negative).
   `BodyweightEntry` rows are not duplicated by a launch backfill.
 
 ## Open items
+- **✅ CLOSED — the card has MOVED OFF this tab** (Phase 5.2 Build 2c). What follows is the historical
+  record of that decision; the card no longer exists.
 - **LLM note analysis (ALONGSIDE metric #5, not superseding) — and MOVING OFF this tab in 5.2.**
   The real analysis shipped as the on-demand **AI note analysis card** (Phase 5.1 Build G) at the
   bottom of the tab. Per LOCKED #3 in [[agent-layer]] it sits BESIDE the simple pairing (metric
@@ -222,6 +220,14 @@ are positive, durations/RIR non-negative, density non-negative).
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
+- 2026-08-20 — **The AI note-analysis card was REMOVED from this tab** (Phase 5.2 Build 2c, L7): Coach
+  replaced it. Deleted `Views/NoteAnalysisCard.swift`, `Agent/NoteAnalysisModel.swift`,
+  `Agent/NoteAnalysisComposition.swift`, `NoteAnalysisModelTests`, `NoteAnalysisScreenshotTests`, the
+  `-uitestAgent…` arguments, and `screenshots/agent-layer/`. **Metric #5 — the simple note↔volume
+  pairing — is UNTOUCHED and stays**: LOCKED #3 requires it, because it is the only note-versus-
+  performance view that works with NO network, and Coach is cloud-only. Removing it would leave this tab
+  broken offline. `StreamingTapProvider` and `MarkdownText` were KEPT — Coach uses both. Analytics
+  screenshots were regenerated to reflect the card's absence. See [[coach]] and [[decisions]] 2026-08-20.
 - 2026-08-19 — **Agent-first shell design gate (docs-only, nothing built): the AI note-analysis card
   will MOVE off this tab.** LOCK L7 — the card relocates into **Coach** (the new full-screen agent
   surface, a cover from a fifth tab slot) in the SAME build that ships Coach's answered state; the

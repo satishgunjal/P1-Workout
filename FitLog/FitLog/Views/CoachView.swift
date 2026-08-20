@@ -30,16 +30,25 @@ struct CoachView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ScrollView {
-                    if model.isAskingConsent {
-                        consentPrompt
-                    } else if model.showsEmptyState {
-                        emptyState
-                    } else {
-                        answerArea
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        if model.isAskingConsent {
+                            consentPrompt
+                        } else if model.showsEmptyState {
+                            emptyState
+                        } else {
+                            conversation
+                        }
+                        // Scroll anchor: the thread grows downward, so the newest content is the
+                        // thing to keep in view.
+                        Color.clear.frame(height: 1).id(Self.bottomAnchor)
                     }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onAppear { scrollToBottom(proxy, animated: false) }
+                    .onChange(of: model.thread.count) { scrollToBottom(proxy) }
+                    .onChange(of: model.answer) { scrollToBottom(proxy) }
+                    .onChange(of: model.phase) { scrollToBottom(proxy) }
                 }
-                .scrollDismissesKeyboard(.interactively)
 
                 inputRow
             }
@@ -132,30 +141,37 @@ struct CoachView: View {
         .accessibilityIdentifier("coachStarter-\(starter.id)")
     }
 
-    // MARK: - Answer area (states)
+    // MARK: - The conversation thread (L8) + the in-flight turn
 
-    private var answerArea: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private static let bottomAnchor = "coachThreadBottom"
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        guard animated else { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom); return }
+        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
+    }
+
+    /// The whole conversation: every settled exchange oldest-first, then the turn in flight. ONE
+    /// permanent thread (L8) — no selection, no per-conversation header.
+    ///
+    /// The user can scroll back FURTHER than the model receives: the prompt carries the last 10
+    /// exchanges (L10a) while this shows all of them. That asymmetry is deliberate — the window is a
+    /// cost bound, not a reason to hide the user's own history from them.
+    private var conversation: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ForEach(model.thread) { exchange in
+                exchangeView(question: exchange.userText, answer: exchange.answer, streaming: false)
+            }
+
+            if let pending = model.pendingUserText {
+                exchangeView(question: pending, answer: model.answer, streaming: model.phase == .running)
+            }
+
             if model.phase == .running {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("Thinking…")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Text("Thinking…").font(.subheadline).foregroundStyle(.secondary)
                 }
                 .accessibilityIdentifier("coachRunningIndicator")
-            }
-
-            if !model.answer.isEmpty {
-                // Plain WHILE STREAMING, rendered markdown once the turn SETTLES — the Build J rule, so
-                // partial markdown never renders half-parsed. Reuses `MarkdownText` verbatim.
-                if model.phase == .running {
-                    Text(model.answer)
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    MarkdownText(markdown: model.answer)
-                }
             }
 
             if let reason = model.reason {
@@ -169,6 +185,28 @@ struct CoachView: View {
         .padding(.top, 12)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// One question-and-answer pair. The answer is PLAIN while streaming and rendered markdown once
+    /// settled — the Build J rule, so partial markdown never renders half-parsed. `MarkdownText` is
+    /// reused verbatim.
+    private func exchangeView(question: String, answer: String, streaming: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(question)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+
+            if !answer.isEmpty {
+                if streaming {
+                    Text(answer).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    MarkdownText(markdown: answer)
+                }
+            }
+        }
     }
 
     // MARK: - Input row (L16)

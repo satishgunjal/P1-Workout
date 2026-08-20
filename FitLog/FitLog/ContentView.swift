@@ -13,8 +13,9 @@ struct ContentView: View {
     @State private var lock = AppLock.shared
     /// App-wide passive error surface (CRUD-save failures) — rendered as the top ZStack layer.
     @State private var errorReporter = ErrorReporter.shared
-    /// The five-slot shell (Phase 5.2 Build 2a). Owns the selected tab AND the Coach cover; selecting the
-    /// Coach slot presents the cover WITHOUT changing the selection (L1). See `AppShellModel`.
+    /// The five-slot shell. Owns the selected tab, the Coach cover, AND the `CoachModel` — the last of
+    /// those is what makes a running turn survive the cover being dismissed (L17). Selecting the Coach
+    /// slot presents the cover WITHOUT changing the selection (L1). See `AppShellModel`.
     @State private var shell = AppShellModel()
     /// The store the Coach model reads/writes through. Coach's model is owned by `shell` (L17), not by
     /// the cover, so a running turn survives dismissal.

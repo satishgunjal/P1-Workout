@@ -117,19 +117,34 @@ extension XCTestCase {
         var sawIt = false
         var stalled = 0
         var lastY = CGFloat.nan
+        // After half the budget, stop insisting on the TOP BAND and accept mere full visibility.
+        //
+        // ⚠️ FLAKE FIX (measured 2026-08-20): without this the helper could oscillate — nudge up,
+        // overshoot, the header is recycled so `exists` goes false, nudge back down, overshoot again —
+        // until the budget ran out, then fail with `frame=does not exist … sawIt=true`. Observed 1 pass
+        // / 2 fails on the SAME commit and simulator, which randomly reddened a regen. Full visibility
+        // (uncut) is the substantive requirement; top-of-frame is framing polish, so give up the polish
+        // rather than the run.
+        let relaxAfter = maxSteps / 2
 
-        for _ in 0...maxSteps {
+        for step in 0...maxSteps {
             let area = safeContentArea(in: app)
+            let relaxed = step >= relaxAfter
             if element.exists {
                 sawIt = true
                 let f = element.frame
-                if isFullyVisible(element, in: app), f.minY <= area.minY + area.height * 0.25 { return true }
+                if isFullyVisible(element, in: app),
+                   relaxed || f.minY <= area.minY + area.height * 0.25 { return true }
                 if f.minY < area.minY { nudge(sv, down: true); continue }   // overshot a little
                 if f.minY == lastY { stalled += 1 } else { stalled = 0 }
                 lastY = f.minY
                 if stalled >= 2 { break }                                    // content will not move further
             } else if sawIt {
-                nudge(sv, down: true); continue                              // recycled above — come back
+                // Recycled above. Come back, then accept immediately if that made it fully visible —
+                // continuing to chase the top band from here is what caused the oscillation.
+                nudge(sv, down: true)
+                if isFullyVisible(element, in: app) { return true }
+                continue
             }
             nudge(sv, down: false)
         }

@@ -28,6 +28,28 @@ enum UITestSeed {
             for turn in (try? context.fetch(FetchDescriptor<AgentTurn>())) ?? [] { context.delete(turn) }
             try? context.save()
         }
+        // COMPOSING: seed a short Coach CONVERSATION so the thread has several exchanges to render
+        // (Phase 5.2 Build 2c). The thread is read from `AgentTurn` ordered by `createdAt`, and only
+        // turns with a non-empty `responseText` are included — the same rule the history provider uses —
+        // so one row here is deliberately answer-less to prove it is skipped on screen too.
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachThread") {
+            let context = ModelContext(container)
+            let base = Date().addingTimeInterval(-3600)
+            func turn(_ minutes: Int, _ q: String, _ a: String, _ status: AgentTurnStatus = .completed) {
+                context.insert(AgentTurn(
+                    createdAt: base.addingTimeInterval(Double(minutes) * 60),
+                    userText: q, responseText: a, status: status,
+                    modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v2"))
+            }
+            turn(0, "How did my last session go?",
+                 "Your last session was **Bench Press**, 4 sets, 3,740 lbs total — your best volume this month.")
+            turn(10, "What did I train last week?",
+                 "Three sessions: **Bench**, **Squat** and **Deadlift**. Squat carried the most volume.")
+            turn(20, "A question that failed", "", .failed)   // excluded from the thread (no answer)
+            turn(30, "Which exercises have stalled, and what would you change?",
+                 "**Overhead Press** has been flat for five weeks at 116.5 lbs. Everything else is still climbing.")
+            try? context.save()
+        }
         // COMPOSING: clear any stored agent API key so the debug key section starts EMPTY for the
         // screenshot run (the simulator Keychain persists across launches). DEBUG + arg-gated.
         if ProcessInfo.processInfo.arguments.contains("-uitestClearAgentKey") {

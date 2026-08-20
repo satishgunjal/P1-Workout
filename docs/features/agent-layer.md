@@ -409,7 +409,15 @@ loop enforcement — NOT the consent SCREEN (a later build). Schema untouched (s
 NOT built in Build F: the consent screen / any UI, the vocabulary primer (#5), cost/quota (#14),
 rating control, note-analysis card. Only the `workout` scope ships; `health` is 5.4.
 
-#### Note-analysis card — AS BUILT (Phase 5.1 Build G)
+#### Note-analysis card — AS BUILT (Phase 5.1 Build G) — ⚠️ **REMOVED at Phase 5.2 Build 2c**
+
+> **THIS SURFACE NO LONGER EXISTS.** `NoteAnalysisCard`, `NoteAnalysisModel`, and
+> `NoteAnalysisComposition` were deleted at Build 2c (shell-gate L7) when Coach replaced it. The two
+> subsections below are RETAINED AS THE RECORD of what was built and why — not as a description of the
+> current app. `StreamingTapProvider` and `Views/MarkdownText.swift` survived the removal because Coach
+> uses both; everything else card-specific is gone, including the `-uitestAgent…` launch arguments and
+> the `screenshots/agent-layer/` set. Analytics metric #5 (the simple note↔volume pairing) was NOT
+> removed — LOCKED #3 keeps it as the offline baseline. See `docs/features/coach.md`.
 
 The agent layer's first user-facing surface: an ON-DEMAND card at the BOTTOM of the Analytics tab,
 directly BELOW the simple note↔performance pairing (Analytics metric #5). Per LOCKED #3 it is added
@@ -444,7 +452,7 @@ ALONGSIDE metric #5 — metric #5 is unchanged and nothing above the card moves.
 NOT built in Build G: the rating control, the vocabulary primer (#5), cost/quota display (#14), a
 conversation surface, voice input. The loop/registry/tools are unchanged.
 
-#### Note-analysis card — SCOPED (Phase 5.1 Build J)
+#### Note-analysis card — SCOPED (Phase 5.1 Build J) — ⚠️ **REMOVED at Phase 5.2 Build 2c** (see above)
 
 Three fixes to the card, from a device run whose answer was accurate but ~900 words of unreadable raw
 markdown. NO change to the loop, registry, tools, or consent gate; no conversation surface (that is 5.2).
@@ -522,12 +530,14 @@ metric computation. Registry tests updated only where a field/metric name or the
 
 #### Agent surface (#10) — AS DESIGNED (2026-08-19); SHELL BUILT + TURN WIRED 2026-08-20
 
-**BUILT FOR READ.** The design below was locked at the 2026-08-19 agent-first shell gate (full lock, with
-the WHY and the rejected alternatives, in `docs/decisions.md` 2026-08-19, decisions L1–L20). **Build 2a
-shipped the SHELL** and **Build 2b WIRED THE TURN** (both 2026-08-20): Send drives a real turn through
-`AgentLoop.perform`, text streams, consent is asked inline, the stop button cancels, and all eight phases
-are reachable in production. Still not built: the scrollable conversation thread on screen, the rating
-control, agent memory, and the L7 move of the note-analysis card.
+**BUILT FOR READ, AND NOW THE ONLY AGENT SURFACE.** The design was locked at the 2026-08-19 agent-first
+shell gate (full lock, with the WHY and the rejected alternatives, in `docs/decisions.md` 2026-08-19,
+decisions L1–L20). **Build 2a shipped the SHELL**, **Build 2b WIRED THE TURN**, and **Build 2c rendered
+the conversation THREAD and REMOVED the note-analysis card** (all 2026-08-20). Coach is now the app's
+single agent surface: send drives a real turn through `AgentLoop.perform`, text streams, consent is asked
+inline, the stop button cancels, all eight phases are reachable, and the whole conversation is scrollable.
+Still not built: the rating control, agent memory, and the L14 clear-conversation row.
+Owner doc: `docs/features/coach.md`.
 
 > **OWNER DOC: `docs/features/coach.md`.** That file is now authoritative for the Coach surface — its
 > key files, states, edge cases, and open items. The subsection below remains the record of the DESIGN;

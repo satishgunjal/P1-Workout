@@ -55,18 +55,22 @@ final class AnalyticsScreenshotTests: XCTestCase {
         scrollSectionToTop(staticText(containing: "Workout density", in: app), in: app)
         shot("analytics-06-density-populated-dark")
 
-        // 7) RIR trend chart — header at the top, and the "Lower = closer to failure" caption
-        // must be fully in frame below it (it is the LOCKED honest-axis caption).
+        // 7) RIR trend + Session notes — ONE capture, deliberately.
+        //
+        // These were two shots (`-07-rir-trend-populated` / `-08-note-performance-populated`) that came
+        // out as the SAME FRAME, differing only in a 9px scrollbar strip. The cause is not a capture
+        // bug: `scrollSectionToTop` now relaxes its top-band requirement after half its step budget (the
+        // 2026-08-20 oscillation flake fix), and these two sections are adjacent and both fit one screen,
+        // so the relaxed pass accepts the first frame for both. That trade was right — a helper that
+        // randomly fails a regen is worse than one that frames a section slightly low — and this is its
+        // cost. Resolved the way `history-04b` was: the frame already proves both sections, so a second
+        // file proves nothing. One shot, named for what it actually shows.
         scrollSectionToTop(staticText(containing: "RIR trend", in: app), in: app)
         XCTAssertTrue(isFullyVisible(staticText(containing: "Lower = closer to failure", in: app), in: app),
                       "the RIR-trend caption must be in frame beneath its header")
-        shot("analytics-07-rir-trend-populated-dark")
-
-        // 8) Session notes list (note ↔ performance, populated).
-        scrollSectionToTop(staticText(containing: "Session notes", in: app), in: app)
         XCTAssertTrue(isFullyVisible(staticText(containing: "Felt strong, everything moved fast.", in: app), in: app),
-                      "the first noted session must be in frame")
-        shot("analytics-08-note-performance-populated-dark")
+                      "and the first noted session must be in the same frame — this shot covers both")
+        shot("analytics-07-rir-trend-and-session-notes-dark")
     }
 
     /// Note ↔ performance empty state — a store whose finished sessions have no notes.

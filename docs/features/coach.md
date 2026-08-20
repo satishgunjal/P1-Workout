@@ -5,10 +5,10 @@ Read this before touching `CoachView`, `CoachModel`, the tab shell, or anything 
 Owner doc for agent-layer component **#10 (Agent surface)**; the agent layer as a whole is
 `docs/features/agent-layer.md`.
 
-> **STATUS: Phase 5.2 Build 2b — Coach RUNS A REAL TURN.** Send drives a turn through
-> `AgentLoop.perform` (the sole consent-gated entry), text streams in, and every state is reachable in
-> production. Still NOT built: the scrollable conversation thread rendered from `AgentTurn`, the rating
-> control, agent memory, the L14 clear-conversation row, and the L7 move of the note-analysis card.
+> **STATUS: Phase 5.2 Build 2c — Coach is the app's ONLY agent surface.** It runs real turns, renders
+> the whole conversation as a scrollable thread, and the note-analysis card that used to live on
+> Analytics has been REMOVED (L7). Still NOT built: the rating control, agent memory, and the L14
+> clear-conversation row.
 
 ## What it does
 
@@ -74,6 +74,28 @@ rule, so partial markdown never renders half-parsed. `MarkdownText` is reused un
 (text entered), `stop` (a turn is running). One control, three states — there is no separate Cancel.
 Tapping the square cancels the turn; the loop records it as `cancelled` with whatever partial text
 arrived.
+
+### The conversation thread — AS BUILT (Phase 5.2 Build 2c)
+
+- **One permanent thread, rendered oldest-first (L8).** `CoachModel.thread` is `[Exchange]` (turn id,
+  user text, answer), loaded from `AgentTurn` sorted by `createdAt` ascending and appended to as turns
+  settle. No thread selection, no conversation id — there is only ever one conversation.
+- **The inclusion rule matches the history provider exactly:** a turn appears when `responseText` is
+  non-empty, whatever its status. So a failed turn the user never saw an answer for is absent from the
+  screen AND absent from the prompt. **WHY it must match:** if the two disagreed, the model would be
+  reasoning over an exchange the user cannot see, or the user would be looking at one the model has no
+  record of. A unit test asserts the agreement rather than the two rules merely looking alike.
+- **A settled answer lives in the THREAD, not in `answer`.** `answer` is only the in-flight streaming
+  buffer; `pendingUserText` holds the question being answered so it renders above the stream. On settle,
+  the pair joins `thread` and both are cleared. An injected `-uitestCoach…` state must therefore be
+  seeded as a thread entry too — seeding a bare `answer` renders a BLANK body, which is exactly what the
+  first attempt did until the UI tests caught it.
+- **SCROLLBACK DELIBERATELY EXCEEDS THE PROMPT WINDOW.** The screen shows every exchange; the model
+  receives the last `historyExchangeLimit` (10). That asymmetry is intentional and is not a bug: the
+  window is a cost bound on the request, not a reason to hide the user's own conversation from them. A
+  test pins the gap (14 rendered vs 10 sent).
+- Newest content is kept in view: a `ScrollViewReader` anchors to the bottom on open and on every
+  thread/answer/phase change.
 
 ### Turn execution — AS BUILT (Phase 5.2 Build 2b)
 
@@ -160,10 +182,15 @@ autonomous process may change them; escalate to the human.
   but SwiftUI exposes no per-item control over a tab title's colour. Since the slot is never selected it
   never renders in the SELECTED style — the part of L2 that matters — but the word "Coach" follows the
   system's unselected style. Revisit only if it reads wrong on device.
-- **The scrollable conversation THREAD is still not rendered.** Coach shows the CURRENT answer, not the
-  history of the permanent thread (L8). The window is sent to the model, but the user cannot scroll back
-  through it on screen. A later build owns this.
-- **Not built here:** the rating control and agent memory.
+- **✅ CLOSED (Build 2c) — the thread is rendered.** See "The conversation thread" above.
+- **✅ CLOSED (Build 2c) — the note-analysis card arrived here.** Coach is now the app's only agent
+  surface; the card was removed from Analytics per L7. Analytics metric #5 (the simple note↔volume
+  pairing) stays, untouched — it is the offline baseline LOCKED #3 requires.
+- **Not built here:** the rating control, agent memory, and the L14 clear-conversation row.
+- **Fixture units are inconsistent inside the seeded thread capture.** `coach-09-thread-dark.png` shows
+  three exchanges in lbs (the `-uitestSeedCoachThread` rows) beside one in kg (`fixtureAnswerDoNotCopy`).
+  Both are marked fixture text and neither comes from the agent, but a single screenshot showing two
+  units is untidy. Cosmetic; worth aligning when the fixtures are next touched.
 - **Not built here (later still):** the L14 Settings "Clear conversation" cutoff row, and the L7 move of
   the note-analysis card off Analytics into Coach.
 

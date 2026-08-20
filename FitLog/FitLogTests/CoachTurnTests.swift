@@ -97,7 +97,11 @@ final class CoachTurnTests: XCTestCase {
         await wait { m.phase == .completed }
 
         XCTAssertEqual(m.phase, .completed, "the turn completed without any view retaining it")
-        XCTAssertEqual(m.answer, "Squat volume is up 8%.", "the answer is on the model, ready to re-present")
+        // Build 2c: a settled answer lives in the THREAD, not in `answer` — `answer` is only the
+        // in-flight streaming buffer now. The property being asserted moved; the guarantee did not.
+        XCTAssertEqual(m.thread.last?.answer, "Squat volume is up 8%.",
+                       "the answer is on the model, ready to re-present")
+        XCTAssertEqual(m.answer, "", "and is no longer a floating current value")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 1)
     }
 
@@ -164,6 +168,110 @@ final class CoachTurnTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(requests.first).messages.map(text), ["only me"])
     }
 
+    // MARK: - 2b. The rendered thread (L8) — and it must agree with the history provider
+
+    @discardableResult
+    private func insertTurn(_ ctx: ModelContext, _ minutesAgo: Int,
+                            _ q: String, _ a: String,
+                            _ status: AgentTurnStatus = .completed) -> AgentTurn {
+        let t = AgentTurn(createdAt: Date().addingTimeInterval(-Double(minutesAgo) * 60),
+                          userText: q, responseText: a, status: status,
+                          modelId: "m", reasoningEffort: "low", promptVersion: "v2")
+        ctx.insert(t); try? ctx.save(); return t
+    }
+
+    func testThreadRendersOldestFirst() throws {
+        let ctx = try makeContext()
+        insertTurn(ctx, 30, "oldest q", "oldest a")
+        insertTurn(ctx, 20, "middle q", "middle a")
+        insertTurn(ctx, 10, "newest q", "newest a")
+
+        let m = model(ctx, provider: RecordingProvider())
+
+        XCTAssertEqual(m.thread.map(\.userText), ["oldest q", "middle q", "newest q"],
+                       "oldest at the top, newest at the bottom")
+        XCTAssertEqual(m.thread.map(\.answer), ["oldest a", "middle a", "newest a"])
+    }
+
+    /// The screen and the prompt must agree on which turns exist. `StoreConversationHistory` includes a
+    /// turn when `responseText` is non-empty, whatever its status; the thread applies the same rule, so
+    /// a failed turn the user saw no answer for is absent from BOTH.
+    func testThreadExcludesEmptyResponseText_matchingTheHistoryProvider() throws {
+        let ctx = try makeContext()
+        insertTurn(ctx, 30, "answered", "here you go")
+        insertTurn(ctx, 20, "failed one", "", .failed)
+        insertTurn(ctx, 10, "cancelled but partial", "partial…", .cancelled)
+
+        let m = model(ctx, provider: RecordingProvider())
+        let history = StoreConversationHistory(context: ctx).priorExchanges(limit: 10)
+        let historyTexts = history.compactMap { msg -> String? in
+            if case .text(_, let c) = msg.kind { return c }
+            return nil
+        }
+
+        XCTAssertEqual(m.thread.count, 2, "the answer-less turn is not rendered")
+        XCTAssertFalse(m.thread.contains { $0.userText == "failed one" })
+        XCTAssertTrue(m.thread.contains { $0.answer == "partial…" },
+                      "a cancelled turn's partial text IS shown — the user read it")
+        // The agreement itself:
+        for exchange in m.thread {
+            XCTAssertTrue(historyTexts.contains(exchange.userText),
+                          "every rendered turn is also sent to the model: \(exchange.userText)")
+        }
+        XCTAssertFalse(historyTexts.contains("failed one"),
+                       "and the one the screen hides is hidden from the model too")
+    }
+
+    func testASettledTurnJoinsTheThread() async throws {
+        let ctx = try makeContext()
+        let m = model(ctx, provider: RecordingProvider(text: "Fresh answer."))
+        XCTAssertTrue(m.thread.isEmpty)
+
+        m.input = "a new question"
+        m.sendTapped()
+        XCTAssertEqual(m.pendingUserText, "a new question", "the question shows while the turn runs")
+        await wait { m.phase == .completed }
+
+        XCTAssertEqual(m.thread.count, 1, "the settled turn joined the thread")
+        XCTAssertEqual(m.thread.last?.userText, "a new question")
+        XCTAssertEqual(m.thread.last?.answer, "Fresh answer.")
+        XCTAssertNil(m.pendingUserText, "and stopped being the in-flight turn")
+        XCTAssertEqual(m.answer, "", "the answer is no longer a floating current value")
+    }
+
+    /// REGRESSION: removing the note-analysis card changed nothing about what reaches the model. The
+    /// window still comes from the turn log via `StoreConversationHistory`.
+    func testHistoryProviderStillSuppliesTheWindow_afterCardRemoval() throws {
+        let ctx = try makeContext()
+        for n in stride(from: 12, through: 1, by: -1) {
+            insertTurn(ctx, n, "q\(n)", "a\(n)")
+        }
+        let messages = StoreConversationHistory(context: ctx).priorExchanges(limit: 10)
+        XCTAssertEqual(messages.count, 20, "10 exchanges × 2 messages, unchanged by the card's removal")
+        let texts = messages.compactMap { msg -> String? in
+            if case .text(_, let c) = msg.kind { return c }
+            return nil
+        }
+        XCTAssertEqual(texts.first, "q10", "still the 10-exchange window, oldest-first")
+        XCTAssertEqual(texts.last, "a1")
+    }
+
+    /// The thread is deliberately UNBOUNDED while the prompt window is 10 — the user may scroll back
+    /// further than the model receives.
+    func testThreadShowsMoreThanTheModelReceives() throws {
+        let ctx = try makeContext()
+        for n in stride(from: 14, through: 1, by: -1) { insertTurn(ctx, n, "q\(n)", "a\(n)") }
+
+        let m = model(ctx, provider: RecordingProvider())
+        let windowExchanges = StoreConversationHistory(context: ctx)
+            .priorExchanges(limit: AgentConfiguration().historyExchangeLimit).count / 2
+
+        XCTAssertEqual(m.thread.count, 14, "the screen shows the whole conversation")
+        XCTAssertEqual(windowExchanges, 10, "the model receives only the last 10")
+        XCTAssertGreaterThan(m.thread.count, windowExchanges,
+                             "scrollback deliberately exceeds the prompt window")
+    }
+
     // MARK: - 3. Consent
 
     func testConsentUngranted_firstSendAsks_andMakesNoProviderCall() async throws {
@@ -211,7 +319,7 @@ final class CoachTurnTests: XCTestCase {
 
         XCTAssertTrue(store.isGranted(.workout))
         XCTAssertEqual(m.phase, .completed)
-        XCTAssertEqual(m.answer, "Done.")
+        XCTAssertEqual(m.thread.last?.answer, "Done.", "the answer joined the thread")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 1, "exactly one AgentTurn")
     }
 

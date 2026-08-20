@@ -6,6 +6,151 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-20 — Phase 5.2 Build 2c: the thread renders, the note-analysis card is retired (L7 slip recorded)
+**Status:** Adopted
+
+**Decision:** Coach now renders the whole conversation as a scrollable thread, and the note-analysis card
+that lived on Analytics is REMOVED. Coach is the app's single agent surface. No schema change (v11).
+
+**1. The thread (L8, L10).** `CoachModel.thread` is `[Exchange]` (turn id, question, answer), loaded from
+`AgentTurn` sorted by `createdAt` ascending and appended to as turns settle; the view renders it
+oldest-at-top with a `ScrollViewReader` anchored to the bottom. **The inclusion rule is deliberately the
+same one `StoreConversationHistory` uses** — `responseText` non-empty, whatever the status — so a failed
+turn the user saw no answer for is absent from the screen AND from the prompt. **WHY that must match:**
+if they diverged, either the model would reason over an exchange the user cannot see, or the user would
+read one the model has no record of. A test asserts the agreement directly rather than trusting that two
+similar-looking rules stay aligned.
+
+**SCROLLBACK EXCEEDS THE PROMPT WINDOW, on purpose.** The screen shows every exchange; the model gets the
+last 10 (`historyExchangeLimit`). The window is a cost bound on the request — not a reason to hide the
+user's own conversation from them. A test pins the gap (14 rendered vs 10 sent) so a later reader does not
+"fix" the asymmetry.
+
+**A settled answer moved out of `answer` and into `thread`.** `answer` is now only the in-flight streaming
+buffer, with `pendingUserText` holding the question above it. That reshaping broke two things, both caught
+by tests rather than by review: two Build 2b assertions still read `m.answer` after completion (retargeted
+to `thread.last`, same guarantee, new location), and — the real bug — **an injected `-uitestCoach…`
+settled state rendered a BLANK body**, because it seeded a bare `answer` with no pending question and no
+thread. Injected states must take the same SHAPE production produces; they now seed a thread entry. The UI
+tests failed on exactly the two states whose assertions read the answer body, which is what they are for.
+
+**2. The note-analysis card is REMOVED (L7).** Deleted: `Views/NoteAnalysisCard.swift`,
+`Agent/NoteAnalysisModel.swift`, `Agent/NoteAnalysisComposition.swift`, `NoteAnalysisModelTests`,
+`NoteAnalysisScreenshotTests`, the `-uitestAgent…` launch arguments, the `agent-layer` entry in
+`regen-screenshots.sh`, and `screenshots/agent-layer/` (6 files).
+- **`ScriptedAgentProvider` was MOVED, not deleted** — it lived in the card's composition file and Coach's
+  UI-test wiring depends on it. It now sits in `Agent/CoachComposition.swift`. Checking references before
+  deleting is what caught this; deleting the file wholesale would have broken every Coach capture.
+- **`MarkdownText` kept** — Coach renders answers with it.
+- **Analytics metric #5 — the simple note↔volume pairing — is UNTOUCHED.** LOCKED #3 requires it: it is
+  the only note-versus-performance view that works with NO network, and Coach is cloud-only. Removing it
+  would leave the Stats tab broken offline. Its UI coverage (`analytics-08`/`-09`) is the regression check.
+
+**3. THE L7 SLIP, recorded as a slip.** L7 says the card moves "in the SAME build that ships Coach's
+answered state — not before, not after." **Build 2b shipped a Coach that answers, and the card stayed.
+That is a slip against the literal clause, and it is recorded rather than reinterpreted.**
+- **Cause:** splitting the work into 2b (turn wiring) and 2c (thread rendering) cut the "answered state"
+  across the seam. A Coach that answers but cannot show the conversation is not a usable replacement for
+  the card — ask a follow-up and the answer references something invisible.
+- **Ruling:** removing the card at 2b would have left the user strictly worse off, so the split was the
+  right call and the clause's timing was wrong for it. **L7's trigger is THIS build**, and the card is
+  gone in the same build that makes Coach a real replacement.
+- **The general lesson:** a LOCKED clause that ties one change to "the same build as" another assumes the
+  second thing ships atomically. When it is later split across builds, the clause silently becomes
+  unsatisfiable. The gate's `ui-reviewer` flagged the tension at the Build 2b gate and correctly declined
+  to declare a violation, raising it as a question instead — which is how it reached a human decision.
+
+**4. Capture harness.** `CoachScreenshotTests` was migrated OFF its local `isHittable` helper to
+`ScreenshotVisibility` BEFORE any new capture — capturing first would have reproduced the
+clipped-but-green fixtures three prior builds removed. Two missing launch arguments were added
+(`-uitestCoachCancelled`, `-uitestCoachConsentDeclined`), so all EIGHT phases are now deterministically
+reachable; previously six were. `-uitestSeedCoachThread` seeds four turns — one deliberately answer-less,
+to prove on screen that the exclusion rule holds. Six new captures landed:
+`coach-04-consent-prompt` (the highest-value one — every user who sends a first message sees it),
+`-05-consent-declined`, `-06-degraded`, `-07-failed`, `-08-cancelled`, `-09-thread`. All nine Coach
+screenshots verified distinct by MD5 and inspected against their filenames.
+
+**A regen-script limitation surfaced:** `regen-screenshots.sh` only OVERWRITES files that already exist,
+so it reported `unmapped=6` and silently skipped the new captures — they existed only as test attachments.
+That behaviour is documented in the script's header, but it means **a brand-new screenshot must be placed
+by hand once before the script will ever maintain it.** Worth remembering; the script is not wrong, just
+not a creator.
+
+**5. Three stale headers fixed** (`CoachScreenshotTests` claimed "no provider, no loop, and no tool call";
+`AppShellModel`'s doc and `ContentView` omitted that the shell now owns `CoachModel`, which is the L17
+mechanism), plus **a flake fix in `scrollSectionToTop`**: it could oscillate — nudge up, overshoot, header
+recycled so `exists` goes false, nudge down, overshoot again — until the budget ran out. Measured 1 pass /
+2 fails on the same commit, which randomly reddened a regen. It now relaxes the top-band requirement after
+half the budget and accepts on recovery: uncut is the requirement, top-of-frame is polish, so it gives up
+the polish rather than the run.
+
+**POSTSCRIPT (Build 2c-fix) — the gate FAILED on the test-count tripwire, and the count itself was
+partly wrong.**
+
+**The arithmetic, reconciled exactly** (a net figure is not an account — 20 removed and 11 added gives
+the same net as 13 and 4):
+- **Unit:** 494 at the last green gate − **13** (`NoteAnalysisModelTests`, deleted with the card) +
+  **5** (new thread/regression tests in `CoachTurnTests`, 10 → 15) = **486**. Source method count is 486;
+  a clean re-run measures **486**. Fully accounted for; nothing was removed that should not have been.
+- **UI:** 40 source methods at the last gate − **7** (`NoteAnalysisScreenshotTests`) + **6** (new state
+  captures in `CoachScreenshotTests`, 6 → 12) = **39** source. The runner reports **41**, and reported
+  **42** before, because `FitLogUITestsLaunchTests.testLaunch()` executes more than once under the
+  2-worker split — a constant +2, present on both sides of the comparison.
+- Removing the redundant `analytics-08` capture did NOT change any count: `shot()` calls are not test
+  methods, and `AnalyticsScreenshotTests` still declares 3.
+
+**THE DECREASE IS ACCEPTED.** `NoteAnalysisModelTests` and `NoteAnalysisScreenshotTests` covered the
+note-analysis card, which L7 retires; their removal is the point of this build, not a regression.
+
+**How the acceptance takes effect — no marker was edited.** The `FAIL` verdict made `gate-pass.sh` delete
+`.claude/.gate-passed` and `refs/gate/last-tested`. Verified: the `sed` extraction against the missing
+file yields an EMPTY string, so step 2 takes its `ℹ️ no recorded unit baseline yet` branch. The stale
+494/42 therefore **cannot fire again**, and the next green gate writes the freshly measured counts as the
+new baseline. That is the mechanism working as designed: a red gate clears its own authorization, and
+acceptance happens by re-gating after a human decision — never by hand-editing a marker.
+
+**⚠️ THE COUNT METHOD IS ±1 UNRELIABLE, AND THAT MATTERS FOR THE TRIPWIRE.** The failing gate measured
+**485**, not 486. Cause, found in the log: xcodebuild interleaved a timestamped line into a test's result
+line, truncating it mid-word —
+`Test case 'VariationKeyGeneratorTests.testKey_overheadPress()' passe2026-08-20 21:33:21.625 xcodebuild…`
+— so `grep -c "' passed on '"` missed it. All 486 tests ran and passed; the shortfall was instrumentation,
+not a missing test. The agent definition already warns that counting `"Test case … passed"` under-reports
+by 1 from log splitting, and the `' passed on '` marker adopted to avoid that is subject to **the same
+splitting**. Consequence: **the DECREASE tripwire can fire on measurement noise.** A cross-check that
+does not depend on one line staying intact — counting UNIQUE test names seen in the log — gave 486 in both
+runs. Hardening the count that way is a live follow-up, deliberately not done in this fix.
+
+**Three findings from the same gate, all copy/tooling:**
+1. `scripts/regen-screenshots.sh`'s header still described Coach as three states with "no provider at
+   all" — false since 2b. Corrected to nine states, real loop, scripted provider only.
+2. **The `degraded` fixture string did not match production.** Production `settle()` says "Stopped before
+   finishing — this is the partial answer."; the fixture injected "…this answer may be incomplete.", so
+   `coach-06` documented copy no user ever sees. **The FIXTURE was changed to follow production, not the
+   reverse** — a screenshot exists to show what ships. Recaptured and verified: the image now reads the
+   production string.
+3. **`analytics-07`/`-08` were the same frame, and that is a COST OF THE FLAKE FIX, not a surviving
+   capture bug.** `scrollSectionToTop` relaxes its top-band requirement after half its step budget (the
+   2026-08-20 oscillation fix); these two sections are adjacent and both fit one screen, so the relaxed
+   pass accepts the first frame for both — they differed only in a 9-pixel scrollbar strip, with **zero**
+   other pixels differing. The trade was right: a helper that randomly reds a regen is worse than one
+   that frames a section slightly low. Resolved as `history-04b` was — the frame already proves both
+   sections, so a second file proves nothing. `analytics-08` is deleted and the survivor renamed
+   **`analytics-07-rir-trend-and-session-notes-dark.png`**, naming what it actually shows. The analytics
+   numbering now skips 08; that is deliberate, not a gap to be refilled.
+   **Recorded so it is not re-litigated:** if a future reader wants two separate frames here, the thing to
+   change is the helper's relaxation threshold, and the flake it prevents is the reason to think twice.
+
+**Alternatives rejected:** rendering only the current answer and leaving the thread for later (rejected —
+that is the state Build 2b shipped, and a follow-up question referencing an invisible answer is the reason
+L7's trigger had to be this build); bounding the on-screen thread to the 10-exchange prompt window
+(rejected — the window is a request-cost bound, not a privacy or UX boundary; hiding the user's own
+history to match it would be a strange trade); deleting `NoteAnalysisComposition.swift` wholesale
+(rejected — `ScriptedAgentProvider` lives there and Coach needs it); removing metric #5 along with the
+card (rejected — LOCKED #3, and it would break Stats offline); reinterpreting "Coach's answered state" so
+Build 2b technically satisfied L7 (rejected — that is rewriting the record to avoid recording a slip).
+
+---
+
 ## 2026-08-20 — Phase 5.2 Build 2b: Coach runs a real turn
 **Status:** Adopted
 

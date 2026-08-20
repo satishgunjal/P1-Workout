@@ -33,6 +33,25 @@ final class CoachModel {
         case consentDeclined  // the user said no — a short explanation, and NO provider call was made
     }
 
+    /// One settled exchange in the permanent thread (L8): what the user asked, and the answer they
+    /// were shown. There is only ever ONE conversation, so there is no thread id and no selection.
+    struct Exchange: Identifiable, Equatable {
+        let id: UUID          // the AgentTurn's id
+        let userText: String
+        let answer: String
+    }
+
+    /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
+    /// settle. **Deliberately unbounded**: the user may scroll back further than the model receives.
+    /// The model gets `historyExchangeLimit` exchanges (10); the screen shows everything. That gap is
+    /// intentional — a shorter prompt window is a cost decision, not a reason to hide the user's own
+    /// conversation from them.
+    private(set) var thread: [Exchange] = []
+
+    /// The question for the turn currently in flight, rendered above the streaming answer so the user
+    /// can see what they asked while it is being answered.
+    private(set) var pendingUserText: String?
+
     private(set) var phase: Phase = .idle
     /// The answer text for the non-idle phases. Rendered as markdown once the turn SETTLES and as plain
     /// text while `running`, exactly as the note-analysis card does (Build J) — partial markdown never
@@ -58,14 +77,50 @@ final class CoachModel {
          makeProvider: @escaping () -> LLMProvider,
          phase: Phase = .idle,
          answer: String = "",
-         reason: String? = nil) {
+         reason: String? = nil,
+         question: String? = nil) {
         self.context = context
         self.consent = consent
         self.configuration = configuration
         self.makeProvider = makeProvider
         self.phase = phase
-        self.answer = answer
         self.reason = reason
+        loadThread()
+
+        // An INJECTED state must take the same SHAPE production produces, or it renders blank. A
+        // settled turn's answer lives in the THREAD (never in `answer`, which is only the in-flight
+        // streaming buffer), so a `-uitestCoach…` completed/degraded/cancelled state has to be seeded
+        // as a thread entry. Getting this wrong made the completed and cancelled captures render an
+        // empty body — caught by the UI tests, which is exactly what they are for.
+        if phase == .running {
+            self.pendingUserText = question ?? "How did my last session go?"
+            self.answer = answer
+        } else if !answer.isEmpty {
+            thread.append(Exchange(id: UUID(),
+                                   userText: question ?? "How did my last session go?",
+                                   answer: answer))
+            self.answer = ""
+        } else {
+            self.answer = ""
+        }
+    }
+
+    /// Load the permanent thread from the turn log — the SAME source and the SAME inclusion rule the
+    /// history provider uses (`responseText` non-empty, whatever the status), so what the user sees and
+    /// what the model receives agree on which turns exist. Ordered oldest-first for rendering.
+    private func loadThread() {
+        let descriptor = FetchDescriptor<AgentTurn>(
+            predicate: #Predicate<AgentTurn> { $0.responseText != "" },
+            sortBy: [SortDescriptor(\.createdAt, order: .forward)])
+        do {
+            thread = try context.fetch(descriptor).map {
+                Exchange(id: $0.id, userText: $0.userText, answer: $0.responseText)
+            }
+        } catch {
+            // TRANSIENT per the LOCKED CRUD convention: a failed read costs the scrollback, not user
+            // data. Log, stay quiet, show what we have.
+            print("[FitLog] ⚠️ Coach thread fetch failed: \(error)")
+        }
     }
 
     // MARK: - Intent
@@ -109,6 +164,7 @@ final class CoachModel {
         input = ""
         answer = ""
         reason = nil
+        pendingUserText = question
         phase = .running
 
         // A serial channel for streamed deltas, consumed in order on the main actor.
@@ -138,25 +194,36 @@ final class CoachModel {
     private func settle(_ outcome: AgentRunOutcome) {
         switch outcome {
         case .ran(let turn):
+            // `AgentTurnStatus` (the stored log status) and `Phase` (this surface's render state) are
+            // DISTINCT types — Phase also carries the two consent steps, which no turn can be in. Map
+            // explicitly rather than assuming they line up.
             switch turn.statusKind {
             case .completed:
-                answer = turn.responseText; reason = nil; phase = .completed
+                phase = .completed; reason = nil
             case .degraded:
-                answer = turn.responseText
-                reason = "Stopped before finishing — this is the partial answer."
-                phase = .degraded
+                phase = .degraded; reason = "Stopped before finishing — this is the partial answer."
             case .failed:
-                answer = ""
-                reason = turn.errorMessage ?? "Something went wrong. Please try again."
-                phase = .failed
+                phase = .failed; reason = turn.errorMessage ?? "Something went wrong. Please try again."
             case .cancelled:
-                answer = turn.responseText; reason = nil; phase = .cancelled
+                phase = .cancelled; reason = nil
             case .none:
-                phase = .idle
+                phase = .idle; reason = nil
             }
+            // A settled turn joins the THREAD; it stops being a floating "current answer". Only turns
+            // that produced text join it — the same rule the history provider applies, so the screen
+            // and the prompt never disagree about which turns exist.
+            if !turn.responseText.isEmpty {
+                thread.append(Exchange(id: turn.id,
+                                       userText: turn.userText,
+                                       answer: turn.responseText))
+            }
+            answer = ""
+            pendingUserText = nil
         case .consentRequired:
             // Defensive: `startTurn` is only reached with consent present.
             phase = .consentDeclined
+            answer = ""
+            pendingUserText = nil
         }
     }
 
@@ -187,7 +254,7 @@ final class CoachModel {
 
     /// The empty state shows only while nothing has been asked AND nothing has been typed.
     var showsEmptyState: Bool {
-        phase == .idle && input.isEmpty
+        phase == .idle && input.isEmpty && thread.isEmpty
     }
 
     /// The inline consent prompt is showing (the transient step between send and running).
@@ -264,13 +331,16 @@ enum CoachStarters {
 
 /// A UI-test wiring for the Coach surface: a launch argument selects a starting phase, its text, and a
 /// scripted provider, so each state can be screenshotted deterministically. INERT unless its argument is
-/// present (mirrors `UITestSeed` and `AgentUITestScript`). No live network (LOCKED #5).
+/// present (mirrors `UITestSeed`). No live network (LOCKED #5).
 struct CoachUITestState {
     let phase: CoachModel.Phase
     let answer: String
     let reason: String?
     let provider: LLMProvider
     let granted: Bool
+    /// The question the injected state is an answer TO — needed because a settled state renders as a
+    /// question-and-answer pair in the thread, not as a bare answer.
+    let question: String
 
     // MARK: - FIXTURE TEXT — READ THIS BEFORE COPYING IT
 
@@ -295,9 +365,11 @@ struct CoachUITestState {
     static func fromLaunchArguments() -> CoachUITestState? {
         let args = ProcessInfo.processInfo.arguments
         func state(_ phase: CoachModel.Phase, _ answer: String, _ reason: String?,
-                   _ script: ScriptedAgentProvider.Script, granted: Bool = true) -> CoachUITestState {
+                   _ script: ScriptedAgentProvider.Script, granted: Bool = true,
+                   question: String = "Do my session notes match how I actually performed?") -> CoachUITestState {
             CoachUITestState(phase: phase, answer: answer, reason: reason,
-                             provider: ScriptedAgentProvider(script), granted: granted)
+                             provider: ScriptedAgentProvider(script), granted: granted,
+                             question: question)
         }
         if args.contains("-uitestCoachRunning") {
             return state(.running, "Looking at your squat sessions", nil, .stall(fixtureAnswerDoNotCopy))
@@ -307,11 +379,24 @@ struct CoachUITestState {
         }
         if args.contains("-uitestCoachDegraded") {
             return state(.degraded, fixtureAnswerDoNotCopy,
-                         "Stopped before finishing — this answer may be incomplete.",
+                         // MUST match production `settle()` verbatim (line ~204). A screenshot exists
+                         // to show what SHIPS; a fixture with its own wording documents copy no user
+                         // ever sees. Change the fixture to follow production, never the reverse.
+                         "Stopped before finishing — this is the partial answer.",
                          .degraded(fixtureAnswerDoNotCopy))
         }
         if args.contains("-uitestCoachFailed") {
             return state(.failed, "", "Couldn't reach the AI service.", .fail)
+        }
+        if args.contains("-uitestCoachCancelled") {
+            // A partial answer the user stopped. `.cancelled` was previously unreachable for capture.
+            return state(.cancelled, "Looking at your squat sessions over the last three months,", nil,
+                         .stall(fixtureAnswerDoNotCopy))
+        }
+        if args.contains("-uitestCoachConsentDeclined") {
+            return state(.consentDeclined, "",
+                         "Coach needs to send your workout data to answer. You can allow it any time.",
+                         .fail, granted: false)
         }
         if args.contains("-uitestCoachConsentPrompt") {
             // Not granted → the first send shows the inline prompt; the provider is never reached.
