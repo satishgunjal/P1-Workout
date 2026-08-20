@@ -5,7 +5,13 @@ remaining app-wide UI notes. Read before touching Settings, backup/import, or
 units.
 
 ## App structure (UI note)
-- 4 tabs (Today/History/Progress/Analytics) + gear (Settings). (Analytics tab added in Phase 1, 2026-07-25.)
+- **5 tab slots (Today/History/Progress/**Stats**/Coach) + gear (Settings).** (Analytics tab added in
+  Phase 1, 2026-07-25; the fifth slot added in Phase 5.2 Build 2a, 2026-08-20.)
+- **Analytics is DISPLAYED as "Stats"** — a tab-label string only. The view, its file name, its
+  screenshots, and `docs/features/analytics.md` all keep the Analytics name.
+- **The Coach slot is NOT a tab destination.** Selecting it presents a full-screen COVER and the selected
+  tab never changes, so closing returns the user to the tab they came from (shell-gate L1). Only four
+  slots are real destinations. Owner doc: `docs/features/coach.md`.
 
 ## Settings items
 - **Bar weight** (`barWeightKg`, US default 45 lb ≈ 20.41 kg): stored setting whose value appears in the logger's STATIC "enter total incl. bar" reminder — there is NO per-side calculation (see docs/features/logger.md §"UI notes (logger)"). Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.

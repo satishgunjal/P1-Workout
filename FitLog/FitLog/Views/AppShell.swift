@@ -1,0 +1,63 @@
+import Foundation
+
+/// The five tab-bar slots (Phase 5.2 Build 2a, shell-gate L2).
+///
+/// Four are real destinations. **`coach` is not a destination — it is an action**: selecting it presents
+/// a full-screen cover and the selected tab never changes (L1). It still needs a `Hashable` tag because
+/// `TabView` selection is tag-driven; that tag is the thing `AppShellModel.select` intercepts.
+enum AppTab: Hashable, CaseIterable {
+    case today, history, progress, stats, coach
+
+    /// The DISPLAYED label. `stats` shows "Stats" — a display-string rename only (Analytics keeps its
+    /// view, file name, screenshots, and owner doc; see docs/features/analytics.md).
+    var label: String {
+        switch self {
+        case .today: return "Today"
+        case .history: return "History"
+        case .progress: return "Progress"
+        case .stats: return "Stats"
+        case .coach: return "Coach"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .today: return "house.fill"
+        case .history: return "clock.fill"
+        case .progress: return "chart.line.uptrend.xyaxis"
+        case .stats: return "chart.bar.xaxis"
+        case .coach: return "sparkles"
+        }
+    }
+}
+
+/// Owns which tab is selected and whether the Coach cover is up.
+///
+/// **Why this is a model and not just `@State` in `ContentView`:** the L1 invariant — *selecting Coach
+/// presents a cover and leaves the selected tab untouched* — is the whole mechanism of the fifth slot,
+/// and a rule that load-bearing should be assertable in a unit test rather than only visible on screen.
+@MainActor
+@Observable
+final class AppShellModel {
+
+    /// The REAL selected destination. It can never become `.coach` (see `select`).
+    private(set) var selectedTab: AppTab = .today
+    /// Whether the Coach full-screen cover is presented.
+    var isCoachPresented: Bool = false
+
+    init(selectedTab: AppTab = .today) {
+        self.selectedTab = selectedTab
+    }
+
+    /// The interception point (L1). Selecting the Coach tag presents the cover and returns WITHOUT
+    /// writing `.coach` into `selectedTab`, so the tab bar re-renders with the tab the user was already
+    /// on. Closing the cover therefore lands them back where they came from with no extra bookkeeping —
+    /// there is no "previous tab" to store, because the selection never moved.
+    func select(_ tab: AppTab) {
+        guard tab != .coach else {
+            isCoachPresented = true
+            return
+        }
+        selectedTab = tab
+    }
+}

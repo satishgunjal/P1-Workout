@@ -6,6 +6,109 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-20 — Phase 5.2 Build 2a: the Coach shell (no turn execution)
+**Status:** Adopted
+
+**Decision:** Built the Coach surface as a SHELL — it exists, is reachable, and renders every state, but
+it does NOT run a turn. No `AgentLoop`, no provider call, no tool call, no consent prompt, no `AgentTurn`
+read or write. Schema stays v11. Implements shell-gate locks L1–L19 (`docs/decisions.md` 2026-08-19).
+New owner doc: `docs/features/coach.md`. New files `Views/CoachView.swift`, `Agent/CoachModel.swift`,
+`Views/AppShell.swift`; `ContentView.swift` gains the fifth slot.
+
+**1. The fifth slot is intercepted, not selected — and the selection never moves at all.** `TabView`'s
+selection is routed through `AppShellModel.select(_:)`
+(`Binding(get: { shell.selectedTab }, set: { shell.select($0) })`). `select` catches the `.coach` tag,
+sets `isCoachPresented`, and **returns without writing `.coach` into `selectedTab`**. **WHY this shape:**
+the gate's L1 requires that the selected tab never becomes Coach. The obvious implementation — accept the
+selection, then restore the previous tag — needs a stored "previous tab", and has a window in which the
+selection IS Coach (a frame of highlight, and any `onChange` observer seeing a value that is not a real
+destination). Never writing the value removes both: there is nothing to restore because nothing moved,
+and closing the cover lands the user where they came from for free. The Coach tag's own tab content is
+`Color.clear` and is never displayed; it exists only because a tag requires a view.
+
+**2. The interception lives in a model, not in `ContentView`'s `@State`.** `AppShellModel` is a small
+`@Observable` owning `selectedTab` + `isCoachPresented`. **WHY:** L1 is the entire mechanism of the fifth
+slot, and a rule that load-bearing should be assertable in a unit test rather than only observable on
+screen. `CoachShellTests` asserts it from every one of the four real tabs.
+
+**3. "Stats" is a DISPLAY STRING, nothing more.** The fourth slot's label changes Analytics → Stats. The
+view, its file name, its accessibility/screen title, its committed screenshots, and
+`docs/features/analytics.md` all keep the Analytics name. **WHY:** the gate (L2) renamed the LABEL to fit
+five slots on a 375pt device; renaming the feature would mean touching a shipped screen, its owner doc,
+and its screenshot set for a display constraint. The screen still titles itself "Analytics", and a UI
+test pins exactly that split — the tab reads Stats, the screen reads Analytics.
+
+**4. ACT's inertness is enforced in Swift, not by styling.** `CoachStarter.isEnabled` is data; the check
+is in `CoachModel.tapStarter`, which for a disabled starter sets a notice and returns WITHOUT touching
+the input field. **WHY:** dimming is a hint, and a hint is not an enforcement — a later layout or style
+change could quietly make ACT live. The cost of that failure is specific and bad: no write tool exists
+until 5.3, so a live ACT starter would spend real money to be refused, and the model could claim it
+performed a write it has no tool for. The starter is still TAPPABLE and explains itself, because a
+control that looks disabled and does nothing at all reads as a bug.
+
+**5. Starter text is data in one place.** `CoachStarters.all` holds every starter with its group and
+enabled flag; the view renders the catalogue. **WHY:** prompt copy scattered through a view body cannot
+be reviewed, tested, or changed without touching layout.
+
+**6. The render vocabulary is reused, not re-invented.** Coach renders `idle / running / completed /
+degraded / failed / cancelled` — the note-analysis card's states (Build G) minus the two consent steps,
+which are unreachable from a surface that cannot run a turn. `Views/MarkdownText.swift` is reused
+VERBATIM (not forked), including the Build J rule that answer text is plain WHILE streaming and re-renders
+as markdown once the turn settles.
+
+**Deliberately NOT built:** turn execution, consent, streaming, the thread rendered from `AgentTurn`,
+rating, memory (all Build 2b); the L14 "Clear conversation" row and the L7 move of the note-analysis card
+off Analytics (later builds). No microphone (L18) and no attachments (L19) — neither is a gap, both are
+locks.
+
+**Recorded for Build 2b (a real trap).** `AgentLoop.live` is currently DEAD CODE — nothing in production
+constructs it, and the note-analysis card builds its own `AgentLoop` directly, so it gets the EMPTY
+default conversation history. If Coach's loop is built the same way, the Build 1 conversation window
+**silently does nothing** and no test fails, because the empty default is legitimate for the card. Build
+2b must construct Coach's loop through `AgentLoop.live(context:)` or pass `StoreConversationHistory`
+explicitly, and must assert that a Coach turn carries prior exchanges. Logged in `coach.md` Open items.
+
+**Known partial (recorded, not hidden).** L2 asks for the Coach slot to render in the accent colour at all
+times. The ICON does, via an `.alwaysOriginal`-tinted `UIImage`; the TITLE does not, because SwiftUI
+exposes no per-item control over a tab title's colour. Since the slot is never selected it never renders
+in the SELECTED style — the part of L2 that matters — but the word "Coach" follows the system's
+unselected style. Revisit only if it reads wrong on device.
+
+**Verification.** 13 unit tests (`CoachShellTests`): the cover-presents-without-changing-selection rule
+from all four tabs, a normal tab switch not presenting the cover, the Stats label/icon split, ACT disabled
+with every other group enabled, a disabled starter producing no field text, an enabled starter filling it,
+the LATER badge, the three send-button states including stop-while-running-regardless-of-field, the
+empty-state condition, and the UI-test injection being inert without its launch argument. 6 UI tests
+(`CoachScreenshotTests`) capture the empty/running/completed states (dark) and assert the cover-vs-tab
+behaviour end to end, that no Cancel control exists beside Stop, that block markdown renders rather than
+showing literal `###`, and that the tab reads Stats while the screen reads Analytics. Tabs are addressed
+BY LABEL, never by index — adding a fifth slot makes any position-based tab access land on the wrong
+screen; the four existing `tabBars.buttons["Analytics"]` taps in `AnalyticsScreenshotTests` and one in
+`NoteAnalysisScreenshotTests` were retargeted to "Stats". `CoachScreenshotTests` was registered in
+`scripts/regen-screenshots.sh`.
+
+**Alternatives rejected:** making Coach a real fifth TAB (rejected — L1: a cover composes into 5.3's
+mid-workout case and separates close from new-thread; a tab does neither); accept-then-restore the
+selection (rejected — needs stored state and has a window where the selection is Coach); enforcing ACT's
+inertness with `.disabled(...)` alone (rejected — styling is not enforcement, and a disabled button that
+does nothing reads as a bug); forking `MarkdownText` for Coach (rejected — one renderer, already
+unit-tested); renaming the Analytics view/file/doc to Stats (rejected — the gate renamed a label, not a
+feature).
+
+**Follow-up fix (2a-fix): PLAN starter terminology.** The PLAN starter read "Which **lifts** have
+stalled…" — displayed copy (it renders as a chip and is placed verbatim into the visible input field),
+so it violated the CLAUDE.md terminology convention that the user-facing word is
+"exercise"/"exercises", never "lift". Changed to "Which **exercises** have stalled, and what would you
+change?"; the other six starters and every other displayed Coach string were audited and were already
+clean. **Caught by `ui-reviewer` at the Build 2a gate** (`CoachModel.swift:133`), not by the build —
+and note WHY the automated check could not have caught it: `verify-fitlog`'s invariant grep (step 4b)
+scopes the user-facing-"lift" search to `Views/`, but displayed copy now also lives in `Agent/`
+(starter prompts). Widening that grep's scope is a logged follow-up, not part of this fix. Copy only —
+no logic, test, or schema change; the affected `screenshots/coach/` capture was regenerated through
+`scripts/regen-screenshots.sh`.
+
+---
+
 ## 2026-08-19 — Phase 5.2 Build 1: loop bounds (conversation window, tool-result cap, history backstop)
 **Status:** Adopted
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
@@ -11,6 +12,9 @@ struct ContentView: View {
     @State private var lock = AppLock.shared
     /// App-wide passive error surface (CRUD-save failures) — rendered as the top ZStack layer.
     @State private var errorReporter = ErrorReporter.shared
+    /// The five-slot shell (Phase 5.2 Build 2a). Owns the selected tab AND the Coach cover; selecting the
+    /// Coach slot presents the cover WITHOUT changing the selection (L1). See `AppShellModel`.
+    @State private var shell = AppShellModel()
 
     private var preferredColorScheme: ColorScheme? {
         switch appearance {
@@ -42,21 +46,60 @@ struct ContentView: View {
             }
     }
 
+    /// TabView selection routed through `AppShellModel.select`, so the Coach tag can be INTERCEPTED
+    /// (L1): it presents a cover and never becomes the selection. Writing a plain `$shell.selectedTab`
+    /// binding here would make Coach a real destination.
+    private var tabSelection: Binding<AppTab> {
+        Binding(get: { shell.selectedTab }, set: { shell.select($0) })
+    }
+
     private var appTabs: some View {
-        TabView {
+        TabView(selection: tabSelection) {
             TodayView()
-                .tabItem { Label("Today", systemImage: "house.fill") }
+                .tabItem { Label(AppTab.today.label, systemImage: AppTab.today.systemImage) }
+                .tag(AppTab.today)
             HistoryView()
-                .tabItem { Label("History", systemImage: "clock.fill") }
+                .tabItem { Label(AppTab.history.label, systemImage: AppTab.history.systemImage) }
+                .tag(AppTab.history)
             ProgressChartView()
-                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
+                .tabItem { Label(AppTab.progress.label, systemImage: AppTab.progress.systemImage) }
+                .tag(AppTab.progress)
+            // DISPLAYED as "Stats" (L2). The view, its file, its screenshots, and its owner doc all keep
+            // the Analytics name — this is a display string, not a rename of the feature.
             AnalyticsView()
-                .tabItem { Label("Analytics", systemImage: "chart.bar.xaxis") }
+                .tabItem { Label(AppTab.stats.label, systemImage: AppTab.stats.systemImage) }
+                .tag(AppTab.stats)
+            // The Coach SLOT. Its content is never displayed — selecting the tag is intercepted before
+            // the selection changes — but a tagged view must exist for the tag to be selectable.
+            Color.clear
+                .tabItem { Label { Text(AppTab.coach.label) } icon: { coachTabIcon } }
+                .tag(AppTab.coach)
+        }
+        .fullScreenCover(isPresented: $shell.isCoachPresented) {
+            CoachView()
         }
         .alert("Database Recovery", isPresented: $storeRecoveryOccurred) {
             Button("OK") { storeRecoveryOccurred = false }
         } message: {
             Text("A database error occurred on the previous launch. Your original data files were preserved on device and were not deleted. Contact support if you need help recovering them.")
         }
+    }
+
+    /// The Coach slot's icon, pre-tinted in the accent colour with `.alwaysOriginal` so the tab bar does
+    /// NOT re-tint it for selected/unselected (L2: the slot is an action, not a destination, and must not
+    /// read as one of the four states). Falls back to the plain symbol if the tinted image cannot be
+    /// built — never a force-unwrap.
+    ///
+    /// NOTE (recorded in docs/features/coach.md): this fixes the ICON's colour. SwiftUI exposes no
+    /// per-item control over a tab TITLE's colour, so the "Coach" word still follows the system's
+    /// unselected style. Since the slot is never selected, it never renders in the SELECTED style — the
+    /// part of L2 that matters — but the title is not accent-tinted.
+    private var coachTabIcon: Image {
+        let accent = UIColor(named: "AccentColor") ?? .systemOrange
+        if let tinted = UIImage(systemName: AppTab.coach.systemImage)?
+            .withTintColor(accent, renderingMode: .alwaysOriginal) {
+            return Image(uiImage: tinted)
+        }
+        return Image(systemName: AppTab.coach.systemImage)
     }
 }

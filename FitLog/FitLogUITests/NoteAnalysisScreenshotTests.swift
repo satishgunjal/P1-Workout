@@ -23,7 +23,7 @@ final class NoteAnalysisScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedAnalytics", agentArg]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Analytics"].tap()
+        app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
         XCTAssertTrue(scrollTo("AI note analysis"), "reached the note-analysis card")
     }

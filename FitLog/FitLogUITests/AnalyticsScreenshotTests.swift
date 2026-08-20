@@ -22,7 +22,7 @@ final class AnalyticsScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Analytics"].tap()
+        app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
         // 1) Bodyweight over time, default 3M.
@@ -36,7 +36,7 @@ final class AnalyticsScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Progress"].waitForExistence(timeout: 5))
         shot("analytics-04-tab-icons-analytics-vs-progress")
         // Back to Analytics for the remaining section shots (scroll resumes from the top).
-        app.tabBars.buttons["Analytics"].tap()
+        app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
         // 2) Rest time section (populated: m:ss averages).
@@ -69,7 +69,7 @@ final class AnalyticsScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestSeedRestLowData"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Analytics"].tap()
+        app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
         XCTAssertTrue(scrollTo("No session notes yet. Add a note when you finish a workout."))
@@ -93,7 +93,7 @@ final class AnalyticsScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Analytics"].tap()
+        app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
         // Rest is no longer the last section (duration/density/RIR sit below it), so

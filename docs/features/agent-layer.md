@@ -514,13 +514,17 @@ selections are unchanged — only names and output units.
 NOT changed in Build I: the note-analysis card, the prompt text, the loop, the consent gate, and any
 metric computation. Registry tests updated only where a field/metric name or the notation token changed.
 
-#### Agent surface (#10) — AS DESIGNED (Phase 5.2 shell gate, 2026-08-19)
+#### Agent surface (#10) — AS DESIGNED (Phase 5.2 shell gate, 2026-08-19); SHELL BUILT 2026-08-20
 
-**DESIGNED, NOT BUILT.** Nothing in this subsection exists in code yet; it records the LOCKED outcome of
-the agent-first shell design gate (full lock, with the WHY and the rejected alternatives, in
-`docs/decisions.md` 2026-08-19, decisions L1–L20). **The feature doc for the Coach surface will be created
-by the first 5.2 build prompt**, per the feature-doc lifecycle — this subsection is the design of record
-until then, not a substitute for it.
+**PARTIALLY BUILT.** The design below was locked at the 2026-08-19 agent-first shell gate (full lock, with
+the WHY and the rejected alternatives, in `docs/decisions.md` 2026-08-19, decisions L1–L20). **Phase 5.2
+Build 2a (2026-08-20) shipped the SHELL** — the fifth slot, the cover, the empty state with its starters,
+the single send/stop control, and every render state — **but NOT turn execution**: no provider call, no
+tool call, no consent prompt, and no `AgentTurn` read or write. Build 2b wires execution.
+
+> **OWNER DOC: `docs/features/coach.md`.** That file is now authoritative for the Coach surface — its
+> key files, states, edge cases, and open items. The subsection below remains the record of the DESIGN;
+> read `coach.md` for what is actually built and what Build 2b must not miss.
 
 **The shell.** FitLog **stays a tabbed app**; it does NOT become agent-first. The agent gets ONE dedicated
 full-screen surface, **Coach**.
@@ -792,6 +796,17 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-20 — **Phase 5.2 Build 2a — the Coach SHELL (component #10, partially built).** The agent
+  surface now exists: a fifth tab slot (Today · History · Progress · **Stats** · Coach) presenting a
+  full-screen COVER via an intercepting selection binding, so the selected tab never becomes Coach (L1);
+  Analytics DISPLAYED as "Stats" (label only — view, file, screenshots, and owner doc keep the Analytics
+  name); the empty state with four starter groups where ACT is shown, dimmed, tagged LATER and **inert in
+  Swift, not by styling** (L15); the single three-state send/stop control with no separate Cancel (L16);
+  and the six render states reusing `Views/MarkdownText.swift` VERBATIM. **NO turn execution** — no
+  provider call, no tool call, no consent prompt, no `AgentTurn`; schema stays v11. New owner doc
+  **`docs/features/coach.md`** (read it before touching the surface; it records the Build 2b trap that
+  `AgentLoop.live` is dead code, so a loop built the note-analysis way would silently send no history).
+  13 unit + 6 UI tests; screenshots in `screenshots/coach/`. See `docs/decisions.md` 2026-08-20 (Build 2a).
 - 2026-08-19 — **Phase 5.2 Build 1 — loop bounds (conversation window, tool-result cap, history
   backstop).** The loop now sends prior context and bounds what it threads back. New
   `Agent/ConversationHistory.swift`: the `ConversationHistoryProviding` seam (empty default, so every

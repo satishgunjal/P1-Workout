@@ -41,6 +41,9 @@
 #   (run button / consent prompt / running / completed / degraded / failed) via scripted-provider
 #   `-uitestAgent…` args (no live network) — identity map, so `agent-layer-NN-…-dark.png` files
 #   are regenerated like the other identity features.
+#   CoachScreenshotTests captures the Phase 5.2 Coach surface (empty state / running / completed)
+#   via `-uitestCoach…` args — identity map, `coach-NN-…-dark.png`. This build has no provider at
+#   all, so there is nothing to reach a network with.
 #
 # Tooling/asset only: no app behavior, no schema. Simulator destination overridable
 # via REGEN_DEST.
@@ -98,6 +101,7 @@ echo "[1/4] running screenshot UI suites (boots a simulator; slow)…"
     -only-testing:FitLogUITests/VoiceNotesScreenshotTests \
     -only-testing:FitLogUITests/NoteAnalysisScreenshotTests \
     -only-testing:FitLogUITests/AgentKeyScreenshotTests \
+    -only-testing:FitLogUITests/CoachScreenshotTests \
     test -resultBundlePath "$XCRESULT" ) >"$WORK/xcodebuild.log" 2>&1 \
   || { echo "ABORT: xcodebuild test failed — see $WORK/xcodebuild.log" >&2; tail -30 "$WORK/xcodebuild.log" >&2; exit 1; }
 echo "[1/4] tests done."
