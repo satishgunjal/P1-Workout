@@ -6,6 +6,90 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-20 — Screenshot capture: the wrong predicate, and a pinned device
+**Status:** Adopted
+
+**Decision:** Repaired screenshot-capture reliability. Two independent causes, one shared root.
+No product code changed; `FitLog/FitLog/` untouched.
+
+**ROOT CAUSE — `isHittable` is the wrong predicate for a SCREENSHOT.** Every screenshot suite had
+its own `scrollTo`/`reveal` whose stop condition was "is the target hittable?". A view can be
+hittable while CLIPPED at the edge of a scroll view, and can report hittable while not usefully in
+frame at all. The helper then returned `true` and the capture proceeded, so a committed PNG became
+evidence for something never shown. Two fixtures were produced exactly that way — verified against
+the images, not inferred:
+- **`exercises-01-settings-card-dark`** was 99.66% identical to `settings-01`: Settings scrolled to
+  the TOP, the `EXERCISES` header clipped at the bottom edge, and the "Custom Exercises" card it is
+  named for entirely below the fold. `reveal`'s `while !target.isHittable` loop never swiped once.
+- **`analytics-02`/`-05` and `-07`/`-08`** were each ONE frame captured twice, byte-identical,
+  because `scrollTo` returned without scrolling when the second target was already on screen.
+
+**THE RULE (new, and the reason this entry exists): a helper whose job is to reach a state must
+VERIFY IT ARRIVED, and FAIL the test when it did not.** The old helpers returned quietly and let a
+`shot()` fire on whatever happened to be on screen. `scrollUntilFullyVisible` and
+`scrollSectionToTop` (`FitLogUITests/ScreenshotVisibility.swift`) now test full containment in the
+SAFE CONTENT AREA — the window minus nav bar and tab bar — and call `XCTFail` when they cannot get
+there. This is the same principle as the gate-check audit one entry above: a step that reports
+success without having done anything is worse than one that fails.
+
+**THE FIRST FIX WAS WRONG, AND THE PLANT CAUGHT IT.** `scrollSectionToTop` v1 corrected an
+overshoot with `if element.frame.minY < area.minY { swipeDown() }`. That branch can NEVER fire: a
+lazy SwiftUI list RECYCLES a header scrolled above the viewport, so `exists` goes false and there is
+no frame to compare. The loop swiped to the bottom of the content and failed with
+`frame=does not exist` — four of five call sites red, and the two shots it did produce collided in
+a NEW pair (06/07). v2 uses quarter-height coordinate drags instead of full swipes (a full
+`swipeUp()` jumps clean past a header) plus a `sawIt` flag — "we had it and lost it" is the only
+reliable overshoot signal when the element can vanish. **Measured after the rewrite: all five
+previously-colliding shots now have distinct MD5s, tests pass, and 02/07/08 show their named
+sections uncut.**
+
+**RESIDUAL, stated rather than hidden.** `analytics-05` lands ~27pt from `02`'s offset, so
+"Workout duration" sits mid-frame rather than near the top; its chart IS fully uncut, which was the
+substantive requirement, but the shot is not visually distinct from `02` at a glance. And a
+TRANSLUCENT nav bar lets content scroll underneath it, so `analytics-07`'s "RIR trend" header is
+contained-but-dimmed. Closing that needs the bar's translucency inset, which XCUITest does not
+expose. Both limits are documented in the helper itself, next to the predicate they qualify.
+
+**SCOPE — six duplicate helpers, two migrated.** There is no shared helper file; `scrollTo`/
+`reveal` were duplicated across six suites with the same defect. Analytics and CustomExercises (the
+two with PROVEN defective fixtures) were migrated to the new shared helpers and their local copies
+deleted. **NoteAnalysis, Coach, AgentKey, and Settings still carry the `isHittable` predicate** —
+unverified, not shown defective, and left for a follow-up rather than changed blind in a build that
+could not re-verify them all.
+
+**PINNED CAPTURE DEVICE.** Nothing pinned capture resolution: the destination was an overridable
+default, eight iPhone simulators spanning several resolutions are installed, and 9 committed files
+were found at 1320x2868 (iPhone 17 Pro Max) while 64 were 1206x2622 — purely by which simulator ran
+last. `regen-screenshots.sh` now pins **iPhone 17 / 1206x2622**, records both in its header, and
+warns loudly when `REGEN_DEST` overrides them. **`verify-fitlog` was NOT changed** (out of scope for
+this build), but its ground rules still sanction falling back to "any available iPhone (iOS 18+)" —
+a matching constraint there is a live follow-up, because that fallback silently changes every
+captured dimension.
+
+**RENAMES.**
+- `analytics-04-tab-icons-analytics-vs-progress` → **`analytics-04-tab-icons-on-progress`**. The
+  test deliberately captures on the Progress tab (to show Progress selected beside Stats
+  unselected); the old name implied Analytics screen content that is not in the shot.
+- `history-04b-bench-note-and-incline` → **REMOVED, not renamed.** The session detail fits one
+  screen, so `scrollDown()` had nowhere to scroll and `04b` was a byte-identical duplicate of `04`.
+  Verified visually that `04` alone already proves both of `04b`'s claims: both variations (Flat and
+  Incline) AND the note present on the Flat card and absent from the Incline card. A second file
+  adds nothing, so it is deleted rather than given a name for evidence it does not add.
+
+**Also corrected (documentation-only):** `verify-fitlog`'s example reporting block printed
+`✅ Unit tests: 145/145 passed`. No executable line reads 145 — the baseline is marker-driven — but
+that block is the template an agent copies into its report, so it modelled a stale number. Replaced
+with placeholders.
+
+**Alternatives rejected:** keeping `isHittable` and adding a scroll count (rejected — a fixed count
+is the fragility the helpers were meant to remove, and it still would not detect clipping); renaming
+`history-04b` to describe a different scroll state (rejected — there is no other state; the content
+fits one screen); migrating all six duplicate helpers in this build (rejected — four are unproven
+and re-verifying every suite exceeds one concern; recorded as a follow-up instead); leaving
+`REGEN_DEST` unpinned (rejected — screenshot dimensions are part of the committed asset).
+
+---
+
 ## 2026-08-20 — Every gate check must be able to fail (audit + repair)
 **Status:** Adopted
 

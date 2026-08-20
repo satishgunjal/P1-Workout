@@ -19,7 +19,11 @@ final class CustomExercisesScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
         openSettings()
-        reveal(labelContaining: "Custom Exercises")
+        // Must actually REACH the card. The old `reveal` looped on `isHittable`, which reported
+        // true without the row being in frame — the committed shot stopped at the top of Settings
+        // with the EXERCISES header clipped at the bottom edge and the card entirely below the
+        // fold. `scrollUntilFullyVisible` FAILS the test rather than let the capture proceed.
+        scrollUntilFullyVisible(elementContaining("Custom Exercises"), in: app)
         shot("exercises-01-settings-card-dark")
 
         elementContaining("Custom Exercises").tap()
@@ -42,7 +46,7 @@ final class CustomExercisesScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
         openSettings()
-        reveal(labelContaining: "Custom Exercises")
+        scrollUntilFullyVisible(elementContaining("Custom Exercises"), in: app)
         elementContaining("Custom Exercises").tap()
         XCTAssertTrue(app.navigationBars["Exercises"].waitForExistence(timeout: 4))
         XCTAssertTrue(elementContaining("Cable Fly").waitForExistence(timeout: 3))
@@ -67,16 +71,6 @@ final class CustomExercisesScreenshotTests: XCTestCase {
         let gear = app.buttons["Settings"]
         if gear.waitForExistence(timeout: 3) { gear.tap() }
         _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
-    }
-
-    /// Robust reveal: swipe up until the label is hittable (no fixed swipe count). No-op if visible.
-    @MainActor private func reveal(labelContaining text: String) {
-        let target = elementContaining(text)
-        var tries = 0
-        while !target.isHittable && tries < 8 {
-            app.swipeUp()
-            tries += 1
-        }
     }
 
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {

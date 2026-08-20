@@ -34,32 +34,38 @@ final class AnalyticsScreenshotTests: XCTestCase {
         //    it was byte-identical to analytics-01.)
         app.tabBars.buttons["Progress"].tap()
         XCTAssertTrue(app.staticTexts["Progress"].waitForExistence(timeout: 5))
-        shot("analytics-04-tab-icons-analytics-vs-progress")
+        shot("analytics-04-tab-icons-on-progress")
         // Back to Analytics for the remaining section shots (scroll resumes from the top).
         app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
+        // Each section shot pins its own HEADER to the top of the safe content area, so the
+        // chart/list below it is captured uncut AND each frame is genuinely distinct. The old
+        // `scrollTo` returned as soon as a label was "hittable", which meant an already-on-screen
+        // header caused NO scroll — that is how 02/05 and 07/08 became one frame under two names.
         // 2) Rest time section (populated: m:ss averages).
-        XCTAssertTrue(scrollTo("Rest time"))
+        scrollSectionToTop(staticText(containing: "Rest time", in: app), in: app)
         shot("analytics-02-rest-time-populated-dark")
 
         // 5) Workout duration chart.
-        XCTAssertTrue(scrollTo("Workout duration"))
+        scrollSectionToTop(staticText(containing: "Workout duration", in: app), in: app)
         shot("analytics-05-duration-populated-dark")
 
         // 6) Workout density chart.
-        XCTAssertTrue(scrollTo("Workout density"))
+        scrollSectionToTop(staticText(containing: "Workout density", in: app), in: app)
         shot("analytics-06-density-populated-dark")
 
-        // 7) RIR trend chart — scroll to the bottom so the "Lower = closer to failure"
-        // caption below the chart is in frame (not hidden behind the tab bar).
-        XCTAssertTrue(scrollTo("RIR trend"))
-        XCTAssertTrue(scrollTo("Lower = closer to failure"))
+        // 7) RIR trend chart — header at the top, and the "Lower = closer to failure" caption
+        // must be fully in frame below it (it is the LOCKED honest-axis caption).
+        scrollSectionToTop(staticText(containing: "RIR trend", in: app), in: app)
+        XCTAssertTrue(isFullyVisible(staticText(containing: "Lower = closer to failure", in: app), in: app),
+                      "the RIR-trend caption must be in frame beneath its header")
         shot("analytics-07-rir-trend-populated-dark")
 
         // 8) Session notes list (note ↔ performance, populated).
-        XCTAssertTrue(scrollTo("Session notes"))
-        XCTAssertTrue(scrollTo("Felt strong, everything moved fast."))
+        scrollSectionToTop(staticText(containing: "Session notes", in: app), in: app)
+        XCTAssertTrue(isFullyVisible(staticText(containing: "Felt strong, everything moved fast.", in: app), in: app),
+                      "the first noted session must be in frame")
         shot("analytics-08-note-performance-populated-dark")
     }
 
@@ -72,18 +78,8 @@ final class AnalyticsScreenshotTests: XCTestCase {
         app.tabBars.buttons["Stats"].tap()
         XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5))
 
-        XCTAssertTrue(scrollTo("No session notes yet. Add a note when you finish a workout."))
+        scrollUntilFullyVisible(staticText(containing: "No session notes yet. Add a note when you finish a workout.", in: app), in: app)
         shot("analytics-09-note-performance-empty-dark")
-    }
-
-    /// Swipe up until a static text containing `label` is on screen (hittable), or give up.
-    @MainActor private func scrollTo(_ label: String, maxSwipes: Int = 8) -> Bool {
-        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", label)).firstMatch
-        for _ in 0..<maxSwipes {
-            if match.exists && match.isHittable { return true }
-            app.swipeUp()
-        }
-        return match.exists
     }
 
     /// Rest-time low-data: candidates whose gaps are all clamped out → "Not enough data".
@@ -98,7 +94,7 @@ final class AnalyticsScreenshotTests: XCTestCase {
 
         // Rest is no longer the last section (duration/density/RIR sit below it), so
         // scroll until the "Not enough data" rows are on screen rather than a fixed count.
-        XCTAssertTrue(scrollTo("Not enough data"))
+        scrollUntilFullyVisible(staticText(containing: "Not enough data", in: app), in: app)
         shot("analytics-03-rest-time-low-data-dark")
     }
 

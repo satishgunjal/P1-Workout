@@ -74,7 +74,19 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SHOTS_DIR="$REPO_ROOT/screenshots"
-DEST="${REGEN_DEST:-platform=iOS Simulator,name=iPhone 17}"
+# --- PINNED CAPTURE DEVICE (2026-08-20) ---------------------------------------------------
+# Screenshot dimensions are part of the committed asset, so the capture device is PINNED, not
+# defaulted. Eight iPhone simulators spanning several resolutions are installed here; 64 of the
+# 70 committed shots were 1206x2622 only by coincidence of which one ran last, and 9 files were
+# found at 1320x2868 (iPhone 17 Pro Max) until a regen normalised them.
+#   PINNED DEVICE:     iPhone 17
+#   EXPECTED CAPTURE:  1206 x 2622 px
+# REGEN_DEST still overrides, deliberately — but an override changes every regenerated PNG's
+# dimensions, so use it only when you intend exactly that.
+PINNED_DEVICE="iPhone 17"
+EXPECTED_CAPTURE="1206x2622"
+DEST="${REGEN_DEST:-platform=iOS Simulator,name=$PINNED_DEVICE}"
+[ -n "${REGEN_DEST:-}" ] && echo "NOTE: REGEN_DEST overrides the pinned $PINNED_DEVICE — captured sizes may differ from $EXPECTED_CAPTURE." >&2
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/fitlog-regen.XXXXXX")"
 XCRESULT="$WORK/ui.xcresult"
 EXPORT="$WORK/attachments"

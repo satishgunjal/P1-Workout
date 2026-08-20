@@ -345,7 +345,7 @@ End with a compact checklist. Example:
 ```
 FitLog verify — <date>
 ✅ Build clean (0 warnings)
-✅ Unit tests: 145/145 passed
+✅ Unit tests: <measured> passed, 0 failed (>= last gate's <baseline>)
 ✅ Ghost-data guards intact (discard-deletes, no "discarded", export filtered)
 ⚠️  Invariant grep: 1 possible force-unwrap at Views/Foo.swift:42 — review
 ⏭️  UI smoke skipped (run with --full)

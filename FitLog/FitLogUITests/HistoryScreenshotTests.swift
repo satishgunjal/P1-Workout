@@ -36,12 +36,13 @@ final class HistoryScreenshotTests: XCTestCase {
         // return to current month
         if app.buttons["Next month"].exists { app.buttons["Next month"].tap() }
 
-        // 4) Two variations of one exercise (Flat + Incline bench) + note on first card
+        // 4) Two variations of one exercise (Flat + Incline bench) + the note on the FIRST card
+        //    only. ONE shot, deliberately: the session detail fits a single screen, so the former
+        //    `history-04b-bench-note-and-incline` was a byte-identical duplicate — `scrollDown()`
+        //    had nowhere to scroll. This frame already proves both claims (both variations, and
+        //    the note present on Flat / absent on Incline), so 04b was removed rather than renamed.
         openSession(labelContains: "Bench Press")
         shot("history-04-bench-two-variations")
-        // scroll to prove the note is on the first (Flat) card only, not the Incline card
-        scrollDown()
-        shot("history-04b-bench-note-and-incline")
         back()
 
         // 5) Squat / Deadlift — subtitles render (not blank) for 1-dimension lifts
