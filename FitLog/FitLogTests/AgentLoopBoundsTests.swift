@@ -1,0 +1,371 @@
+import XCTest
+import SwiftData
+@testable import FitLog
+
+/// Phase 5.2 Build 1 — the agent loop's BOUNDS: the conversation window (L10), the history character
+/// backstop (L10d), and the tool-result cap (L20). NO live network (LOCKED #5): a scripted stub
+/// provider only. The pre-existing loop behaviour (iteration cap, token budget, retries, cancellation,
+/// one `AgentTurn`, the narrowed consent invariant) is covered by `AgentLoopTests` and is unchanged.
+@MainActor
+final class AgentLoopBoundsTests: XCTestCase {
+
+    // MARK: - Stubs
+
+    /// Replays one scripted event sequence per `send`; repeats the last when exhausted. An actor so it
+    /// satisfies the async `LLMProvider` requirement cleanly and is Sendable.
+    private actor ScriptedProvider: LLMProvider {
+        private let scripts: [[LLMEvent]]
+        private var index = 0
+        private(set) var receivedRequests: [LLMRequest] = []
+
+        init(_ scripts: [[LLMEvent]]) { self.scripts = scripts }
+
+        func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            receivedRequests.append(request)
+            let events = scripts[Swift.min(index, scripts.count - 1)]
+            index += 1
+            return AsyncThrowingStream { continuation in
+                for event in events { continuation.yield(event) }
+                continuation.finish()
+            }
+        }
+    }
+
+    /// Returns a result of a caller-chosen size, so the cap can be exercised precisely.
+    private struct SizedToolExecutor: ToolExecutor {
+        let result: String
+        func execute(name: String, argumentsJSON: String) async throws -> String { result }
+    }
+
+    // MARK: - Harness
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func grantedConsent() -> InMemoryAgentConsentStore {
+        let c = InMemoryAgentConsentStore()
+        c.setDecision(granted: true, scope: .workout)
+        return c
+    }
+
+    /// Insert a turn into the log. `minutesAgo` orders them; smaller = more recent.
+    @discardableResult
+    private func insertTurn(_ context: ModelContext,
+                            userText: String,
+                            responseText: String,
+                            minutesAgo: Int,
+                            status: AgentTurnStatus = .completed,
+                            toolCallsJSON: String = "[]") -> AgentTurn {
+        let turn = AgentTurn(
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000 - Double(minutesAgo) * 60),
+            userText: userText, responseText: responseText, status: status,
+            modelId: "m", reasoningEffort: "low", promptVersion: "v1",
+            toolCallsJSON: toolCallsJSON)
+        context.insert(turn)
+        try? context.save()
+        return turn
+    }
+
+    /// A message's kind as a comparable label — so a test can assert that NO tool traffic is present.
+    private func kind(_ message: LLMMessage) -> String {
+        switch message.kind {
+        case .text(let role, _): return "text:\(role.rawValue)"
+        case .functionCall: return "functionCall"
+        case .toolResult: return "toolResult"
+        }
+    }
+
+    private func text(_ message: LLMMessage) -> String {
+        if case .text(_, let content) = message.kind { return content }
+        return ""
+    }
+
+    private func textMessage(_ role: LLMMessage.Role, _ content: String) -> LLMMessage {
+        LLMMessage(role: role, content: content)
+    }
+
+    /// A history stub built from explicit messages, for testing the loop's use of the seam.
+    private struct FixedHistory: ConversationHistoryProviding {
+        let messages: [LLMMessage]
+        func priorExchanges(limit: Int) -> [LLMMessage] { messages }
+    }
+
+    // MARK: - 1. Window: 12 stored turns → the last 10, oldest-first, roles alternating (L10a)
+
+    func testTwelveStoredTurns_onlyLastTenAppear_oldestFirst_rolesAlternate() throws {
+        let ctx = try makeContext()
+        // 12 turns; minutesAgo 12 (oldest) … 1 (newest).
+        for n in stride(from: 12, through: 1, by: -1) {
+            insertTurn(ctx, userText: "q\(n)", responseText: "a\(n)", minutesAgo: n)
+        }
+
+        let messages = StoreConversationHistory(context: ctx).priorExchanges(limit: 10)
+
+        XCTAssertEqual(messages.count, 20, "10 exchanges × 2 messages")
+        // The two OLDEST turns (q12, q11) are outside the window.
+        let allText = messages.map(text)
+        XCTAssertFalse(allText.contains("q12"), "the 12th-oldest exchange is outside the 10-window")
+        XCTAssertFalse(allText.contains("q11"), "the 11th-oldest exchange is outside the 10-window")
+        // Oldest-first: the window runs q10 → q1.
+        XCTAssertEqual(allText.first, "q10")
+        XCTAssertEqual(allText.last, "a1")
+        // Roles alternate user, assistant, user, assistant …
+        let kinds = messages.map(kind)
+        XCTAssertEqual(kinds, (0..<10).flatMap { _ in ["text:user", "text:assistant"] })
+    }
+
+    // MARK: - 2. THE LOAD-BEARING ASSERTION — a past turn's tool traffic is NEVER resent (L10b)
+
+    /// A stored turn whose `toolCallsJSON` holds real tool calls contributes TEXT ONLY. No
+    /// `.functionCall` and no `.toolResult` message may be emitted for a PAST turn: a past tool result
+    /// is a stale figure the model cannot distinguish from a fresh one (R1/R3).
+    func testPastTurnWithToolCalls_emitsTextOnly_noFunctionCall_noToolResult() throws {
+        let ctx = try makeContext()
+        let toolCalls = #"[{"name":"get_training_summary","arguments":"{\"range\":\"last_month\"}"}]"#
+        insertTurn(ctx, userText: "how was last month?", responseText: "Volume up 8%.",
+                   minutesAgo: 1, toolCallsJSON: toolCalls)
+
+        let messages = StoreConversationHistory(context: ctx).priorExchanges(limit: 10)
+
+        XCTAssertEqual(messages.count, 2, "one exchange = exactly two messages, whatever its tool traffic")
+        XCTAssertEqual(messages.map(kind), ["text:user", "text:assistant"])
+        XCTAssertFalse(messages.map(kind).contains("functionCall"),
+                       "a past turn's tool CALL must never be resent")
+        XCTAssertFalse(messages.map(kind).contains("toolResult"),
+                       "a past turn's tool RESULT must never be resent — it is a stale figure (R1/R3)")
+        // And no fragment of the stored tool payload leaks into the text.
+        XCTAssertFalse(messages.map(text).joined().contains("get_training_summary"))
+    }
+
+    /// Same rule, asserted end-to-end on what the loop actually SENDS.
+    func testLoop_firstRequest_carriesHistoryTextOnly_thenTheCurrentUserMessage() async throws {
+        let ctx = try makeContext()
+        let toolCalls = #"[{"name":"get_variation_trend","arguments":"{}"}]"#
+        insertTurn(ctx, userText: "older q", responseText: "older a", minutesAgo: 2, toolCallsJSON: toolCalls)
+        insertTurn(ctx, userText: "recent q", responseText: "recent a", minutesAgo: 1)
+
+        let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(),
+            history: StoreConversationHistory(context: ctx), backoff: { _ in })
+
+        _ = await loop.perform(userText: "new question")
+
+        let requests = await provider.receivedRequests
+        let messages = try XCTUnwrap(requests.first).messages
+        XCTAssertEqual(messages.map(kind),
+                       ["text:user", "text:assistant", "text:user", "text:assistant", "text:user"],
+                       "two prior exchanges as text, then the current user message — no tool traffic")
+        XCTAssertEqual(messages.map(text),
+                       ["older q", "older a", "recent q", "recent a", "new question"])
+    }
+
+    // MARK: - 3. Inclusion rule — an empty responseText is excluded
+
+    func testTurnWithEmptyResponseText_isExcluded() throws {
+        let ctx = try makeContext()
+        insertTurn(ctx, userText: "answered", responseText: "here you go", minutesAgo: 3)
+        insertTurn(ctx, userText: "failed one", responseText: "", minutesAgo: 2, status: .failed)
+        insertTurn(ctx, userText: "cancelled but partial", responseText: "partial…",
+                   minutesAgo: 1, status: .cancelled)
+
+        let messages = StoreConversationHistory(context: ctx).priorExchanges(limit: 10)
+
+        let allText = messages.map(text)
+        XCTAssertEqual(messages.count, 4, "the empty-answer turn is excluded; the other two are kept")
+        XCTAssertFalse(allText.contains("failed one"), "an error the user saw is not context")
+        XCTAssertTrue(allText.contains("partial…"),
+                      "a cancelled turn's PARTIAL text is kept — the user read it and may refer to it")
+    }
+
+    // MARK: - 4. Tool-result cap — oversized results are REPLACED, not chopped (L20)
+
+    func testOversizedToolResult_replacedByWellFormedTruncationObject() throws {
+        let limit = 100
+        let original = "{\"data\":\"" + String(repeating: "x", count: 500) + "\"}"
+        XCTAssertGreaterThan(original.count, limit)
+
+        let bounded = AgentLoop.boundedToolResult(original, limit: limit)
+
+        // Still VALID JSON — the whole point of replacing rather than chopping.
+        let object = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: Data(bounded.utf8)) as? [String: Any],
+            "a truncated result must still parse as a JSON object")
+        XCTAssertEqual(object["status"] as? String, "truncated")
+        XCTAssertEqual(object["originalCharacterCount"] as? Int, original.count)
+        XCTAssertEqual(object["characterLimit"] as? Int, limit)
+        let partial = try XCTUnwrap(object["partial"] as? String)
+        XCTAssertEqual(partial.count, limit, "the partial carries exactly the first `limit` characters")
+        XCTAssertEqual(partial, String(original.prefix(limit)))
+        XCTAssertNotNil(object["hint"] as? String, "the model is told how to get a complete result")
+    }
+
+    /// Naive chopping would produce invalid JSON — this is the failure the replacement object avoids.
+    func testChoppingWouldHaveProducedInvalidJSON_replacementDoesNot() throws {
+        let limit = 20
+        let original = #"{"sessions":[{"date":"2026-08-01","volumeKg":1234.5}]}"#
+        let chopped = String(original.prefix(limit))
+        XCTAssertNil(try? JSONSerialization.jsonObject(with: Data(chopped.utf8)),
+                     "sanity: a chopped payload is NOT valid JSON")
+
+        let bounded = AgentLoop.boundedToolResult(original, limit: limit)
+        XCTAssertNotNil(try? JSONSerialization.jsonObject(with: Data(bounded.utf8)),
+                        "the replacement object always parses")
+    }
+
+    // MARK: - 5. A result at or under the limit passes through byte-identical
+
+    func testResultAtLimit_passesThroughByteIdentical() {
+        let exact = String(repeating: "y", count: 12_000)
+        XCTAssertEqual(AgentLoop.boundedToolResult(exact, limit: 12_000), exact,
+                       "at the limit: unchanged, byte for byte")
+
+        let under = #"{"status":"data","sessions":3}"#
+        XCTAssertEqual(AgentLoop.boundedToolResult(under, limit: 12_000), under,
+                       "under the limit: unchanged, byte for byte")
+    }
+
+    /// End-to-end: the LOOP applies the cap to what it threads back.
+    func testLoop_appliesToolResultCap_toThreadedOutput() async throws {
+        let ctx = try makeContext()
+        let huge = "{\"rows\":\"" + String(repeating: "z", count: 5_000) + "\"}"
+        let provider = ScriptedProvider([
+            [.toolCall(id: "c1", name: "get_noted_sessions", argumentsJSON: "{}"), .completed],
+            [.textDelta("done"), .completed],
+        ])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: huge), context: ctx,
+            tools: [], configuration: AgentConfiguration(toolResultCharacterLimit: 200),
+            consent: grantedConsent(), backoff: { _ in })
+
+        _ = await loop.perform(userText: "big one")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(requests.count, 2)
+        let outputs = requests[1].messages.compactMap { message -> String? in
+            if case .toolResult(_, let output) = message.kind { return output }
+            return nil
+        }
+        let output = try XCTUnwrap(outputs.first, "the tool result is threaded back")
+        XCTAssertLessThan(output.count, huge.count, "the oversized result was bounded")
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any])
+        XCTAssertEqual(object["status"] as? String, "truncated")
+        XCTAssertEqual(object["characterLimit"] as? Int, 200, "the limit comes from AgentConfiguration")
+    }
+
+    // MARK: - 6. History backstop — drop oldest exchanges in PAIRS until it fits (L10d)
+
+    func testHistoryOverBudget_dropsOldestExchangesInPairs_newestSurvives() {
+        // Four exchanges of 100 characters each (50 + 50) = 400 total; budget 250 keeps two.
+        let messages = (1...4).flatMap { n in
+            [textMessage(.user, String(repeating: "u", count: 49) + "\(n)"),
+             textMessage(.assistant, String(repeating: "a", count: 49) + "\(n)")]
+        }
+        XCTAssertEqual(messages.count, 8)
+
+        let fitted = ConversationWindow.fit(messages, characterBudget: 250)
+
+        XCTAssertEqual(fitted.count, 4, "whole exchanges dropped — always an even number of messages")
+        XCTAssertEqual(fitted.map(kind), ["text:user", "text:assistant", "text:user", "text:assistant"],
+                       "never a user message left without its answer")
+        XCTAssertTrue(text(fitted[0]).hasSuffix("3"), "oldest-first dropping: exchanges 1 and 2 went")
+        XCTAssertTrue(text(fitted[3]).hasSuffix("4"), "the newest exchange survives")
+    }
+
+    func testNewestExchangeAlwaysKept_evenWhenItAloneExceedsTheBudget() {
+        let messages = [textMessage(.user, String(repeating: "u", count: 5_000)),
+                        textMessage(.assistant, String(repeating: "a", count: 5_000))]
+
+        let fitted = ConversationWindow.fit(messages, characterBudget: 100)
+
+        XCTAssertEqual(fitted.count, 2,
+                       "the most recent exchange is kept whole even when it alone exceeds the budget")
+    }
+
+    func testHistoryUnderBudget_isUntouched() {
+        let messages = [textMessage(.user, "hi"), textMessage(.assistant, "hello")]
+        XCTAssertEqual(ConversationWindow.fit(messages, characterBudget: 24_000).map(text),
+                       ["hi", "hello"])
+        XCTAssertEqual(ConversationWindow.fit([], characterBudget: 24_000).count, 0)
+    }
+
+    /// The backstop is wired into the loop from configuration, not applied at a call site literal.
+    func testLoop_appliesHistoryCharacterBudget() async throws {
+        let ctx = try makeContext()
+        let history = FixedHistory(messages: (1...4).flatMap { n in
+            [textMessage(.user, String(repeating: "u", count: 99) + "\(n)"),
+             textMessage(.assistant, String(repeating: "a", count: 99) + "\(n)")]
+        })
+        let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
+            tools: [], configuration: AgentConfiguration(historyCharacterBudget: 450),
+            consent: grantedConsent(), history: history, backoff: { _ in })
+
+        _ = await loop.perform(userText: "now")
+
+        let requests = await provider.receivedRequests
+        let messages = try XCTUnwrap(requests.first).messages
+        XCTAssertEqual(messages.count, 5, "2 surviving exchanges (4 messages) + the current user message")
+        XCTAssertEqual(text(messages.last!), "now")
+    }
+
+    // MARK: - 7. REGRESSION — the CURRENT turn still threads its tool results normally (L10c)
+
+    /// History (text only) and current-turn tool threading coexist: the second request carries the
+    /// prior exchange as text, the current user message, and then this turn's own `function_call` +
+    /// matching `function_call_output` — the Build D1 behaviour, unchanged.
+    func testCurrentTurnToolResults_stillThreadNormally_alongsideHistory() async throws {
+        let ctx = try makeContext()
+        insertTurn(ctx, userText: "prior q", responseText: "prior a", minutesAgo: 1)
+
+        let provider = ScriptedProvider([
+            [.toolCall(id: "call_1", name: "get_training_summary", argumentsJSON: "{}"), .completed],
+            [.textDelta("done"), .completed],
+        ])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: #"{"status":"data"}"#), context: ctx,
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(),
+            history: StoreConversationHistory(context: ctx), backoff: { _ in })
+
+        _ = await loop.perform(userText: "and now?")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
+        XCTAssertEqual(requests[1].messages.map(kind),
+                       ["text:user", "text:assistant", "text:user", "functionCall", "toolResult"],
+                       "history text, current user message, then this turn's own call + its output")
+
+        // The current turn's result is threaded VERBATIM (it is under the cap).
+        let outputs = requests[1].messages.compactMap { message -> String? in
+            if case .toolResult(_, let output) = message.kind { return output }
+            return nil
+        }
+        XCTAssertEqual(outputs, [#"{"status":"data"}"#])
+    }
+
+    // MARK: - 8. The empty default — an un-opted-in call site behaves exactly as before
+
+    func testDefaultHistory_isEmpty_soExistingCallSitesAreUnchanged() async throws {
+        let ctx = try makeContext()
+        insertTurn(ctx, userText: "stored q", responseText: "stored a", minutesAgo: 1)
+
+        let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        // No `history:` argument — the shape every existing call site (and the note-analysis card) uses.
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(),
+            backoff: { _ in })
+
+        _ = await loop.perform(userText: "only me")
+
+        let requests = await provider.receivedRequests
+        let messages = try XCTUnwrap(requests.first).messages
+        XCTAssertEqual(messages.map(text), ["only me"],
+                       "without an injected history the request is the current user message alone")
+    }
+}

@@ -6,6 +6,87 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-19 — Phase 5.2 Build 1: loop bounds (conversation window, tool-result cap, history backstop)
+**Status:** Adopted
+
+**Decision:** Implemented L10 and L20 of the same-day shell gate. The agent loop now (a) sends prior
+conversation as context and (b) bounds what it threads back. ONE concern — the loop's bounds. No UI, no
+schema change (stays v11), no new tools; the tool registry's implementations, the consent gate, and the
+note-analysis card are untouched. New file `Agent/ConversationHistory.swift`; edits to `AgentLoop.swift`
+and `AgentConfiguration.swift`.
+
+**1. Past exchanges carry TEXT ONLY — the load-bearing rule (L10b).** A stored turn becomes EXACTLY two
+messages, `.text(.user, userText)` then `.text(.assistant, responseText)`. The loop NEVER emits
+`.functionCall` or `.toolResult` for a past turn, even though `AgentTurn.toolCallsJSON` holds that data.
+**WHY:** a past tool result is a stale figure that the model cannot distinguish from a fresh one, so
+resending it re-introduces exactly the failure R1/R3 exist to prevent (Swift owns every figure; the model
+reasons over numbers it did not produce). If the model needs the number again it re-queries the tool and
+gets today's value. The cost effect falls out for free — an exchange drops from ~2–5k tokens to ~150–300,
+which is why the WINDOW SIZE is not the cost lever and this clause is.
+
+**2. Truncation REPLACES, never chops.** Over `toolResultCharacterLimit`, a tool result is replaced by a
+well-formed JSON object carrying `status: "truncated"`, the original character count, the limit, the
+leading `partial` text, and a plain-language hint to narrow the range or call a more specific tool. A
+result at or under the limit passes through BYTE-IDENTICAL. **WHY:** chopping a JSON payload mid-value
+yields invalid JSON, which the model must either fail to parse or — worse — guess at. A replacement
+object always parses, states plainly that it is incomplete, still delivers the leading data, and tells
+the model what to do instead. This is the LOOP's cap: general across every tool, independent of any
+self-limiting a tool does (e.g. the registry's 20-session cap on `get_noted_sessions`).
+
+**3. CHARACTER counting, not token estimation.** The history backstop measures characters. **WHY:** there
+is no tokenizer available offline, and a fabricated "~4 characters per token" figure would be false
+precision in a safety bound — a number that looks like a token count but is not one invites reasoning it
+cannot support. A character count is exact, cheap, and monotonic in the thing being bounded. The real
+token ceiling remains the existing 100,000-token per-turn budget, which is measured from actual usage
+events.
+
+**4. Inclusion rule: `responseText` non-empty, WHATEVER the status.** A turn enters the window when it
+carries an answer. **WHY:** an answer the user saw is context; an error the user saw is not. This single
+rule naturally excludes `failed` turns (no answer) while KEEPING the partial text of `degraded` and
+`cancelled` ones — the user read that partial text and may refer to it in the next message. Status is
+deliberately NOT filtered on directly; the presence of an answer is the honest test.
+
+**5. Backstop drops in PAIRS, and the newest exchange is never dropped.** `ConversationWindow.fit` removes
+whole exchanges oldest-first until the window fits. **WHY pairs:** a user message left without its answer
+reads to the model as an unanswered question. **WHY the newest survives:** it is the immediate context of
+what the user just asked; assistant text is already bounded by `maxOutputTokens` so this cannot run away.
+
+**Constants (in `AgentConfiguration`, never a literal at a call site):** `historyExchangeLimit` = 10,
+`historyCharacterBudget` = 24_000, `toolResultCharacterLimit` = 12_000. The tool-result limit is set
+comfortably above a full 20-session `get_noted_sessions` payload — the largest realistic legitimate
+result — so the bound catches runaway output without truncating a valid call.
+
+**Seam + wiring.** `ConversationHistoryProviding` (one method) is injected through `AgentLoop`'s
+designated initializer with an EMPTY default, so every existing call site compiles and behaves
+unchanged — including the fixed-question note-analysis card, which is a one-shot surface and correctly
+carries no thread. `AgentLoop.live` wires the production `StoreConversationHistory`. The window is
+assembled INSIDE the private `executeTurn`, before the first provider call, so `perform(userText:)` keeps
+its signature and the consent gate remains the sole unbypassable entry.
+
+**NOT built here, deliberately:** the L14 "Clear conversation" cutoff (a later build owns it — no
+speculative cutoff parameter was added). Unchanged: the 6-iteration cap, the 100,000-token per-turn
+budget, the transient-only retry policy, cancellation, the `AgentTurn` write path and its stamps, and the
+Build D1 stateless item-echoing of the CURRENT turn's calls and outputs (L10c).
+
+**Verification (no live network, LOCKED #5).** 14 tests in `FitLogTests/AgentLoopBoundsTests.swift`
+driving a scripted stub provider: the 12-turns-to-last-10 window (oldest-first, roles alternating); the
+load-bearing assertion that a stored turn WITH tool calls emits no `.functionCall` and no `.toolResult`
+(asserted both at the provider and end-to-end on what the loop sends); empty-`responseText` exclusion
+with a cancelled turn's partial text kept; oversized result replaced by a parseable truncation object
+with correct size fields; a sanity test that naive chopping would have produced invalid JSON while the
+replacement parses; at-limit and under-limit byte-identical passthrough; budget dropping in pairs with the
+newest kept; the newest-alone-exceeds case; the loop reading both bounds from configuration; a regression
+that the CURRENT turn's tool results still thread normally alongside history; and the empty default.
+
+**Alternatives rejected:** resending past tool calls/results for fidelity (rejected — stale figures,
+R1/R3; the whole point of L10b); chopping an oversized result to the limit (rejected — invalid JSON);
+estimating tokens from characters to bound the window in "tokens" (rejected — false precision, no
+tokenizer offline); filtering history by `status == .completed` (rejected — it would discard degraded and
+cancelled turns whose partial answers the user actually read); adding the L14 cutoff parameter now
+(rejected — speculative; a later build owns clear-conversation).
+
+---
+
 ## 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED
 **Status:** Adopted
 

@@ -20,17 +20,44 @@ struct AgentConfiguration {
     /// server-side retention is unnecessary and we do not want personal training data retained.
     var storeServerSide: Bool
 
+    // MARK: - Loop bounds (Phase 5.2 Build 1 — spec L10/L20)
+    // These three are the ONLY place the bounds live; never a literal at a call site.
+
+    /// How many prior exchanges the loop replays as context (L10a). One exchange = the user's message
+    /// plus the agent's final answer. Default 10: with tool traffic excluded (L10b) an exchange costs
+    /// ~150–300 tokens, so ten of them is roughly 3% of the per-turn token budget — cheap enough that
+    /// the window size is not the cost lever, and long enough to hold one sitting together.
+    var historyExchangeLimit: Int
+
+    /// Hard CHARACTER ceiling on the assembled history window (L10d backstop). Exchanges are dropped
+    /// oldest-first until the window fits; the newest is always kept. Characters, not tokens — see
+    /// `ConversationWindow.fit` for why a fabricated tokens-per-character ratio is not used here.
+    var historyCharacterBudget: Int
+
+    /// Hard CHARACTER ceiling on a single tool result before it is threaded back to the model (L20).
+    /// Over the limit, the result is REPLACED by a well-formed truncation object (never chopped —
+    /// chopping JSON mid-value produces invalid JSON). Default 12,000: comfortably above a full
+    /// 20-session `get_noted_sessions` payload, which is the largest realistic legitimate result, so
+    /// this bound catches runaway output without truncating a valid call.
+    var toolResultCharacterLimit: Int
+
     init(
         modelId: String = "gpt-5.6-terra",
         reasoningEffort: String = "low",
         promptVersion: String = "v1",
         endpoint: URL = URL(string: "https://api.openai.com/v1/responses")!,
-        storeServerSide: Bool = false
+        storeServerSide: Bool = false,
+        historyExchangeLimit: Int = 10,
+        historyCharacterBudget: Int = 24_000,
+        toolResultCharacterLimit: Int = 12_000
     ) {
         self.modelId = modelId
         self.reasoningEffort = reasoningEffort
         self.promptVersion = promptVersion
         self.endpoint = endpoint
         self.storeServerSide = storeServerSide
+        self.historyExchangeLimit = historyExchangeLimit
+        self.historyCharacterBudget = historyCharacterBudget
+        self.toolResultCharacterLimit = toolResultCharacterLimit
     }
 }

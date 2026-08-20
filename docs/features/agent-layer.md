@@ -295,6 +295,9 @@ model returns text with no tool calls. It OWNS the turn lifecycle and ALWAYS wri
 
 NOT built in Build C: the real tool registry (#3), consent gate (#7), vocabulary primer (#5), the
 note-analysis card, any UI.
+**EXTENDED in Phase 5.2 Build 1** — the loop gained two more bounds (the conversation window and the
+tool-result cap) plus the history seam. See "Loop bounds — AS BUILT (Phase 5.2 Build 1)" below; the
+Build C/D1 behaviour described above is otherwise unchanged.
 
 #### Tool registry + five read-only tools (#3) — AS BUILT (Phase 5.1 Build D)
 
@@ -593,6 +596,53 @@ permanent thread resent every turn is quadratic cost, and L10(b)/(d) cannot be i
 which 5.2 build — primer measurement via the golden set, the cost caps, provider capabilities, the rating
 control). Settled in the design session before the first 5.2 build prompt.
 
+#### Loop bounds: conversation window + tool-result cap (#2 × #12) — AS BUILT (Phase 5.2 Build 1)
+
+`FitLog/FitLog/Agent/ConversationHistory.swift` (new) + `AgentLoop.swift` + `AgentConfiguration.swift`.
+Implements L10 and L20 of the 2026-08-19 shell gate. **No UI, no schema change (stays v11), no new
+tools**; the registry's implementations, the consent gate, and the note-analysis card are untouched.
+
+- **Conversation history seam.** `ConversationHistoryProviding` — ONE method,
+  `priorExchanges(limit:) -> [LLMMessage]` — injected through `AgentLoop`'s designated initializer with
+  an EMPTY default, so every existing call site is unchanged (including the fixed-question note-analysis
+  card, which is a one-shot surface and deliberately carries no thread). `AgentLoop.live` wires the
+  production `StoreConversationHistory`.
+- **What qualifies (the inclusion rule).** `StoreConversationHistory` reads `AgentTurn` newest-first with
+  a fetch limit, then reverses to chronological order. A turn is included when **`responseText` is
+  non-empty, whatever its `status`** — an answer the user saw is context; an error the user saw is not.
+  That one rule excludes `failed` turns and KEEPS the partial text of `degraded`/`cancelled` ones.
+- **TEXT ONLY — the load-bearing clause (L10b).** Each past turn becomes EXACTLY two messages,
+  `.text(.user, userText)` then `.text(.assistant, responseText)`. **No `.functionCall` and no
+  `.toolResult` is ever emitted for a past turn**, even though `toolCallsJSON` holds that data: a past
+  tool result is a stale figure the model cannot distinguish from a fresh one, so resending it
+  re-introduces exactly the failure R1/R3 exist to prevent. If the model needs the number again it
+  re-queries and gets today's value. This is also what makes the window cheap (~150–300 tokens per
+  exchange instead of ~2–5k), which is why the window SIZE is not the cost lever.
+- **The CURRENT turn is unchanged (L10c).** Stateless item-echoing of this turn's `function_call` +
+  matching `function_call_output` items (Build D1) works exactly as before.
+- **History backstop (L10d).** `ConversationWindow.fit(_:characterBudget:)` — a pure, unit-tested
+  function — drops whole exchanges OLDEST-FIRST until the window fits. Exchanges are dropped in PAIRS
+  (a user message is never left without its answer), and the MOST RECENT exchange is always kept whole
+  even if it alone exceeds the budget (assistant text is already bounded by `maxOutputTokens`, and the
+  100,000-token per-turn budget remains the real ceiling). **CHARACTERS, not tokens:** no tokenizer is
+  available offline, and a fabricated chars-per-token ratio would be false precision in a safety bound.
+- **Tool-result cap (L20).** `AgentLoop.boundedToolResult(_:limit:)` bounds EVERY result before it is
+  threaded back — the loop's own cap, general across all tools and independent of the registry's
+  20-session self-cap on `get_noted_sessions`. At or under the limit the result passes through
+  **byte-identical**. Over it, the result is **REPLACED** by a well-formed JSON object
+  (`status: "truncated"`, the original character count, the limit, the leading `partial` text, and a
+  plain-language hint to narrow the range or use a more specific tool) — **never chopped**, because
+  chopping JSON mid-value yields invalid JSON the model must fail on or guess at.
+- **Constants live in `AgentConfiguration`** (never a literal at a call site): `historyExchangeLimit`
+  = 10, `historyCharacterBudget` = 24,000, `toolResultCharacterLimit` = 12,000 — the last chosen to sit
+  comfortably above a full 20-session `get_noted_sessions` payload so a legitimate call is never truncated.
+- **Assembly point.** The window is built INSIDE the private `executeTurn`, before the first provider
+  call, so `perform(userText:)` keeps its signature and the consent gate stays the sole unbypassable entry.
+- **NOT built here (deliberate):** the L14 "Clear conversation" cutoff — a later build owns it, and no
+  speculative cutoff parameter was added. Also untouched: the 6-iteration cap, the 100k token budget,
+  retries, cancellation, and the `AgentTurn` write path and stamps.
+- Tests: `FitLogTests/AgentLoopBoundsTests.swift` (scripted stub provider only — LOCKED #5).
+
 ### Phase 5.1 close (2026-08-18) — CORE COMPLETE, hardening deferred to 5.2
 
 **BUILT in 5.1 (the read stack):**
@@ -614,19 +664,22 @@ control). Settled in the design session before the first 5.2 build prompt.
 - **#4 Domain model** — no plain-value-type translation layer; the registry emits ad-hoc JSON inline.
 - **#5 Vocabulary primer** — the shipped loop sends only the user message.
 - **#12 Token-budget caps (REMAINING)** — the aggregate 100k reasoning-aware per-turn cap ships; the
-  per-tool-result-size, history-length, and note-volume caps do not. **AMENDED by the 2026-08-19 shell
-  gate (L20): the HISTORY-LENGTH cap is no longer deferred hardening — it is REQUIRED 5.2 scope**, because
-  the locked one-permanent-thread design resends conversation context every turn and L10(a)/(d) cannot be
-  implemented without it. The per-tool-result-size and note-volume caps stay deferred hardening.
+  per-tool-result-size, history-length, and note-volume caps did not. **AMENDED by the 2026-08-19 shell
+  gate (L20)**, then **PARTLY CLOSED by Phase 5.2 Build 1**: the **history-length cap is BUILT**
+  (`historyExchangeLimit` = 10 exchanges + the `historyCharacterBudget` = 24,000-character backstop) and
+  the **per-tool-result-size cap is BUILT** (`toolResultCharacterLimit` = 12,000, replace-not-chop). The
+  **note-volume cap remains DEFERRED hardening** — it is a per-request bound on how much raw note text a
+  tool may return, and it is not needed until the read tools broaden. See "Loop bounds — AS BUILT
+  (Phase 5.2 Build 1)".
 - **#14 Cost and quota control** — per-turn tokens are stamped on the turn; no allowance display, no
   cross-turn spend cap, no debug spend estimate.
 - **#20 Provider capabilities** — the adapter declares no capability set; the loop assumes.
 - **Rating control** — `AgentTurn.rating` exists but has no capture UI.
-- **Oversized-tool-result truncation in the loop** — the loop does not truncate tool results before
-  threading them back (the registry self-caps `get_noted_sessions` at 20, but that is not general).
-  **AMENDED by the 2026-08-19 shell gate (L20): this is now REQUIRED 5.2 scope, not deferred hardening** —
-  it is the other half of bounding a permanent thread (L10(b) drops past tool results entirely; the current
-  turn's results still need a general cap).
+- **Oversized-tool-result truncation in the loop — ✅ BUILT (Phase 5.2 Build 1).** Was: the loop did not
+  truncate tool results before threading them back (the registry self-caps `get_noted_sessions` at 20, but
+  that is not general). The 2026-08-19 gate (L20) moved it into required 5.2 scope, and Build 1 shipped it
+  as `AgentLoop.boundedToolResult` — a general cap that REPLACES an oversized result with a well-formed
+  truncation object rather than chopping it. See "Loop bounds — AS BUILT (Phase 5.2 Build 1)".
 
 **Vocabulary primer value is UNPROVEN.** Two live runs succeeded WITHOUT a primer, including the second
 smoke run that caught BOTH planted note mismatches (the "felt weak" session that was actually a period best,
@@ -739,6 +792,25 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-19 — **Phase 5.2 Build 1 — loop bounds (conversation window, tool-result cap, history
+  backstop).** The loop now sends prior context and bounds what it threads back. New
+  `Agent/ConversationHistory.swift`: the `ConversationHistoryProviding` seam (empty default, so every
+  existing call site — including the note-analysis card — is unchanged), the production
+  `StoreConversationHistory` (reads `AgentTurn` newest-first with a fetch limit; a turn qualifies when
+  `responseText` is non-empty, WHATEVER its status), and the pure `ConversationWindow.fit` backstop
+  (drops whole exchanges oldest-first in PAIRS; the newest is always kept; CHARACTERS, not a fabricated
+  token estimate). **Past exchanges are TEXT ONLY — no `.functionCall`, no `.toolResult`, ever** (L10b,
+  the load-bearing clause: a stale figure is indistinguishable from a fresh one, R1/R3). The current
+  turn's Build D1 item-echoing is unchanged (L10c). `AgentLoop.boundedToolResult` caps every result and
+  REPLACES an oversized one with a well-formed truncation object (status/original size/limit/partial/
+  hint) rather than chopping it into invalid JSON (L20). Three constants in `AgentConfiguration`:
+  `historyExchangeLimit` 10, `historyCharacterBudget` 24,000, `toolResultCharacterLimit` 12,000.
+  `AgentLoop.live` wires the real history. NO UI, NO schema change (stays v11), NO new tools; iteration
+  cap, token budget, retries, cancellation, consent gate, and the `AgentTurn` write path untouched. The
+  L14 clear-conversation cutoff is deliberately NOT built here. 14 unit tests
+  (`AgentLoopBoundsTests`, scripted stub provider only — LOCKED #5). Closes #12's history-length and
+  per-tool-result-size caps; the note-volume cap stays deferred. See `docs/decisions.md` 2026-08-19
+  (Build 1).
 - 2026-08-19 — **Phase 5.2 agent-first shell DESIGN GATE: LOCKED (docs-only; nothing built).** FitLog
   STAYS a tabbed app — the agent gets ONE dedicated full-screen surface, **Coach**, presented as a
   full-screen COVER from a fifth tab slot (Today · History · Progress · **Stats** · Coach; Analytics

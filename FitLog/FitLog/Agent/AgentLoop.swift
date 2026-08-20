@@ -31,6 +31,13 @@ import SwiftData
 /// - **Retries: transient only, ≤ 2, with backoff.** Never retries permanent / missingKey / cancelled
 ///   / unavailable. A retry does NOT consume an iteration, but its tokens DO count toward the budget.
 /// - **Cancellable mid-stream** → `cancelled` with whatever partial text arrived, still recorded.
+/// - **Conversation window (Phase 5.2 Build 1, L10):** the last `historyExchangeLimit` exchanges are
+///   prepended as context, **TEXT ONLY** — a past turn's tool calls and tool results are NEVER resent
+///   (L10b; see `ConversationHistoryProviding` for why that clause is the load-bearing one). The
+///   CURRENT turn threads its tool results normally (L10c). A `historyCharacterBudget` backstop drops
+///   whole exchanges oldest-first if the window is still too big (L10d).
+/// - **Tool-result cap (L20):** every result is bounded to `toolResultCharacterLimit` characters
+///   before it is threaded back — REPLACED by a well-formed truncation object, never chopped.
 ///
 /// `@MainActor`: it writes a SwiftData `ModelContext` (not Sendable), so the whole loop is main-actor
 /// isolated; the provider (an async seam) and tool executor are awaited across the actor boundary.
@@ -46,6 +53,7 @@ final class AgentLoop {
     private let configuration: AgentConfiguration
     private let context: ModelContext
     private let consent: AgentConsentStore
+    private let history: ConversationHistoryProviding
     private let maxOutputTokens: Int
     private let now: () -> Date
     private let backoff: (Int) async -> Void
@@ -66,6 +74,11 @@ final class AgentLoop {
         // unreachable without it. Resolved in the body to avoid the main-actor default-argument
         // warning. `AgentLoop.live` wires the real UserDefaults store.
         consent: AgentConsentStore? = nil,
+        // nil = NO prior context (Phase 5.2 Build 1). The empty default keeps every existing call site
+        // — tests, and the fixed-question note-analysis card, which is a one-shot surface and not part
+        // of the conversation thread — behaving exactly as before. `AgentLoop.live` wires the real
+        // store-backed history. Resolved in the body to avoid the main-actor default-argument warning.
+        history: ConversationHistoryProviding? = nil,
         maxOutputTokens: Int = 4096,
         now: @escaping () -> Date = Date.init,
         backoff: @escaping (Int) async -> Void = { attempt in
@@ -78,6 +91,7 @@ final class AgentLoop {
         self.tools = tools ?? toolExecutor.schemas   // one source of truth: the executor/registry
         self.configuration = configuration ?? AgentConfiguration()
         self.consent = consent ?? InMemoryAgentConsentStore()
+        self.history = history ?? EmptyConversationHistory()
         self.maxOutputTokens = maxOutputTokens
         self.now = now
         self.backoff = backoff
@@ -94,7 +108,8 @@ final class AgentLoop {
         let registry = AgentToolRegistry(context: context)
         let provider = OpenAIResponsesProvider(configuration: config, keyProvider: KeychainKeyProvider())
         return AgentLoop(provider: provider, toolExecutor: registry, context: context,
-                         configuration: config, consent: UserDefaultsAgentConsentStore())
+                         configuration: config, consent: UserDefaultsAgentConsentStore(),
+                         history: StoreConversationHistory(context: context))
     }
 
     /// The CONSENT-GATED public entry (Build F, component #7). Enforces the `workout` consent scope
@@ -115,8 +130,14 @@ final class AgentLoop {
     @discardableResult
     private func executeTurn(userText: String) async -> AgentTurn {
         let start = now()
-        // Build C sends just the user message; the vocabulary primer (#5) is prepended in a later build.
-        var messages: [LLMMessage] = [LLMMessage(role: .user, content: userText)]
+        // The conversation window (L10), assembled INSIDE the core — after the consent gate, before the
+        // first provider call — so `perform(userText:)` keeps its signature and the gate stays the sole
+        // unbypassable entry. Prior exchanges are TEXT ONLY (L10b), then bounded oldest-first by the
+        // character backstop (L10d). The vocabulary primer (#5) is prepended in a later build.
+        var messages = ConversationWindow.fit(
+            history.priorExchanges(limit: configuration.historyExchangeLimit),
+            characterBudget: configuration.historyCharacterBudget)
+        messages.append(LLMMessage(role: .user, content: userText))
         var totals = TokenTotals()
         var text = ""
         var toolRecords: [ToolCallRecord] = []
@@ -150,13 +171,13 @@ final class AgentLoop {
                     toolRecords.append(ToolCallRecord(name: call.name, arguments: call.argumentsJSON))
                     do {
                         let result = try await toolExecutor.execute(name: call.name, argumentsJSON: call.argumentsJSON)
-                        messages.append(LLMMessage(toolResultCallID: call.id, output: result))
+                        messages.append(LLMMessage(toolResultCallID: call.id, output: bounded(result)))
                     } catch is CancellationError {
                         cancelledDuringTools = true; break
                     } catch {
                         // Component #2: a throwing tool returns the error to the model, not a crash.
                         let payload = "{\"error\":\(Self.jsonString(String(describing: error)))}"
-                        messages.append(LLMMessage(toolResultCallID: call.id, output: payload))
+                        messages.append(LLMMessage(toolResultCallID: call.id, output: bounded(payload)))
                     }
                 }
                 if cancelledDuringTools { status = .cancelled; break iterations }
@@ -276,6 +297,44 @@ final class AgentLoop {
               let data = try? JSONEncoder().encode(records),
               let json = String(data: data, encoding: .utf8) else { return "[]" }
         return json
+    }
+
+    /// Apply this loop's configured tool-result cap. Instance-level so the limit comes from
+    /// `AgentConfiguration` and never appears as a literal at the call site.
+    private func bounded(_ result: String) -> String {
+        Self.boundedToolResult(result, limit: configuration.toolResultCharacterLimit)
+    }
+
+    /// Bound ONE tool result before it is threaded back as `function_call_output` (L20).
+    ///
+    /// At or under the limit the result passes through **byte-identical**. Over the limit it is
+    /// **REPLACED** by a well-formed JSON object — never chopped. Chopping a JSON payload mid-value
+    /// yields invalid JSON, which the model must then either fail to parse or, worse, guess at; a
+    /// replacement object is always parseable, says plainly that it is incomplete, still carries the
+    /// leading partial data, and tells the model how to get a complete answer instead.
+    ///
+    /// This is the LOOP's cap: general across every tool, and independent of any self-limiting a tool
+    /// does for itself (e.g. the registry's 20-session cap on `get_noted_sessions`).
+    static func boundedToolResult(_ result: String, limit: Int) -> String {
+        guard result.count > limit else { return result }
+        let partial = String(result.prefix(max(0, limit)))
+        let object: [String: Any] = [
+            "status": "truncated",
+            "originalCharacterCount": result.count,
+            "characterLimit": limit,
+            "partial": partial,
+            "hint": "This tool result was too large to send in full, so only the first \(limit) "
+                  + "characters are included and they may stop mid-value. Do not treat the partial "
+                  + "text as the complete answer. Narrow the range, or call a more specific tool.",
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+           let json = String(data: data, encoding: .utf8) {
+            return json
+        }
+        // Serialization of a [String: Any] of strings and ints does not realistically fail; if it ever
+        // did, still return VALID JSON rather than the oversized original.
+        return "{\"status\":\"truncated\",\"characterLimit\":\(limit),"
+             + "\"originalCharacterCount\":\(result.count),\"partial\":\(jsonString(partial))}"
     }
 
     /// JSON-encode a string to a quoted JSON literal (safe embedding of arbitrary error text).
