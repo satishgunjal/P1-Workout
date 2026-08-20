@@ -353,10 +353,16 @@ The loop now sources its tool schemas from the executor — **one source of trut
 - `AgentLoop.init`'s `tools` parameter is now `[LLMToolSchema]? = nil`; when nil it resolves to
   `toolExecutor.schemas`. Schemas are defined exactly once (in the registry) and are NOT duplicated
   anywhere. (Tests still pass an explicit stub list to override.)
-- **Real composition path:** `AgentLoop.live(context:configuration:)` builds a live loop over the
-  shipped pieces — `OpenAIResponsesProvider` (streaming) + `KeychainKeyProvider` + `AgentToolRegistry`
-  over the context — omitting `tools` so schemas come from the registry. Every dependency stays
-  injectable through the designated initializer, so existing tests build the loop with stubs unchanged.
+- **Real composition path:** `AgentLoop.live(context:configuration:provider:consent:)` builds a live
+  loop over the shipped pieces — `OpenAIResponsesProvider` (streaming) + `KeychainKeyProvider` +
+  `AgentToolRegistry` over the context — omitting `tools` so schemas come from the registry, and
+  **attaching `StoreConversationHistory`**. Every dependency stays injectable through the designated
+  initializer, so existing tests build the loop with stubs unchanged.
+  **NO LONGER DEAD CODE (Build 2b):** until 2026-08-20 nothing in production called `live()`, so the
+  Build 1 conversation window was wired to nothing. Coach now builds every turn through it, and `provider`
+  / `consent` became injectable HERE so even the scripted UI-test path goes through the one factory that
+  remembers history. **Surfaces must not construct `AgentLoop` directly.** The note-analysis card still
+  does — correct for a one-shot card that wants no thread, but it is the reason the gap was invisible.
 - No change to the loop's caps, budget, retry policy, cancellation, or `AgentTurn` writing; no change to
   tool behaviour, descriptions, or result shapes.
 NOT built in Build E: consent gate (#7), vocabulary primer (#5), note-analysis card, rating, any UI.
@@ -514,13 +520,14 @@ selections are unchanged — only names and output units.
 NOT changed in Build I: the note-analysis card, the prompt text, the loop, the consent gate, and any
 metric computation. Registry tests updated only where a field/metric name or the notation token changed.
 
-#### Agent surface (#10) — AS DESIGNED (Phase 5.2 shell gate, 2026-08-19); SHELL BUILT 2026-08-20
+#### Agent surface (#10) — AS DESIGNED (2026-08-19); SHELL BUILT + TURN WIRED 2026-08-20
 
-**PARTIALLY BUILT.** The design below was locked at the 2026-08-19 agent-first shell gate (full lock, with
-the WHY and the rejected alternatives, in `docs/decisions.md` 2026-08-19, decisions L1–L20). **Phase 5.2
-Build 2a (2026-08-20) shipped the SHELL** — the fifth slot, the cover, the empty state with its starters,
-the single send/stop control, and every render state — **but NOT turn execution**: no provider call, no
-tool call, no consent prompt, and no `AgentTurn` read or write. Build 2b wires execution.
+**BUILT FOR READ.** The design below was locked at the 2026-08-19 agent-first shell gate (full lock, with
+the WHY and the rejected alternatives, in `docs/decisions.md` 2026-08-19, decisions L1–L20). **Build 2a
+shipped the SHELL** and **Build 2b WIRED THE TURN** (both 2026-08-20): Send drives a real turn through
+`AgentLoop.perform`, text streams, consent is asked inline, the stop button cancels, and all eight phases
+are reachable in production. Still not built: the scrollable conversation thread on screen, the rating
+control, agent memory, and the L7 move of the note-analysis card.
 
 > **OWNER DOC: `docs/features/coach.md`.** That file is now authoritative for the Coach surface — its
 > key files, states, edge cases, and open items. The subsection below remains the record of the DESIGN;

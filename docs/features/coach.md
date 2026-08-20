@@ -5,10 +5,10 @@ Read this before touching `CoachView`, `CoachModel`, the tab shell, or anything 
 Owner doc for agent-layer component **#10 (Agent surface)**; the agent layer as a whole is
 `docs/features/agent-layer.md`.
 
-> **STATUS: Phase 5.2 Build 2a — THE SHELL ONLY. Coach does NOT run a turn yet.** The surface exists,
-> is reachable, and renders every state, but there is no provider call, no tool call, no consent prompt,
-> and no `AgentTurn` read or write. Every non-idle state is reachable only through a `-uitestCoach…`
-> launch argument. **Build 2b wires execution** — see Open items, which names a trap it must not fall into.
+> **STATUS: Phase 5.2 Build 2b — Coach RUNS A REAL TURN.** Send drives a turn through
+> `AgentLoop.perform` (the sole consent-gated entry), text streams in, and every state is reachable in
+> production. Still NOT built: the scrollable conversation thread rendered from `AgentTurn`, the rating
+> control, agent memory, the L14 clear-conversation row, and the L7 move of the note-analysis card.
 
 ## What it does
 
@@ -26,8 +26,12 @@ is sent.
 
 ## Key files
 
-- `FitLog/FitLog/Views/CoachView.swift` — the full-screen cover: empty state, answer area, input row.
-- `FitLog/FitLog/Agent/CoachModel.swift` — `CoachModel` (phase, input, send-button state, starter taps),
+- `FitLog/FitLog/Views/CoachView.swift` — the full-screen cover: empty state, consent prompt, answer
+  area, input row. **Observes** the model via `@Bindable`; never owns it.
+- `FitLog/FitLog/Agent/CoachComposition.swift` — the composition root: real provider + Keychain +
+  UserDefaults consent in production, a scripted provider + chosen consent under `-uitestCoach…`.
+- `FitLog/FitLog/Agent/CoachModel.swift` — `CoachModel` (phase, input, send-button state, starter taps,
+  **turn execution**),
   `CoachStarter` + `CoachStarters` (the starter catalogue as DATA), and `CoachUITestState` (launch-argument
   state injection, inert without its argument).
 - `FitLog/FitLog/Views/AppShell.swift` — `AppTab` (the five slots) and `AppShellModel` (the interception).
@@ -68,6 +72,31 @@ rule, so partial markdown never renders half-parsed. `MarkdownText` is reused un
 
 `CoachModel.sendButtonState` has three values: `disabled` (empty or whitespace-only field), `send`
 (text entered), `stop` (a turn is running). One control, three states — there is no separate Cancel.
+Tapping the square cancels the turn; the loop records it as `cancelled` with whatever partial text
+arrived.
+
+### Turn execution — AS BUILT (Phase 5.2 Build 2b)
+
+- **Ownership is ABOVE the cover (L17).** `AppShellModel.coach(context:)` creates the `CoachModel` once
+  and returns the SAME instance on every call; `ContentView` passes it into the `fullScreenCover`, which
+  holds it as `@Bindable` (NOT `@State` — `@State` would take ownership and tie the model's lifetime to
+  the cover). Dismissing Coach mid-answer therefore does not cancel the turn: close it, visit History,
+  reopen, and the answer is still streaming or finished.
+- **The loop is built through `AgentLoop.live(...)`, always.** That factory is the ONE place that
+  attaches `StoreConversationHistory`, so a surface cannot silently lose the conversation window. It
+  gained injectable `provider` and `consent` parameters in this build precisely so the scripted UI-test
+  wiring still goes through it rather than around it. **Do not construct `AgentLoop` directly from a
+  surface.**
+- **Send routes through `perform(userText:)`** — the sole gated entry. No second path was added,
+  `perform`'s signature is unchanged, and the private core stays unreachable.
+- **Streaming** reuses `StreamingTapProvider` unchanged; deltas are consumed in order on the main actor
+  via a serial `AsyncStream`. `MarkdownText` renders the settled answer; the text stays plain while
+  streaming (the Build J rule).
+- **Consent (L15)** reuses `AgentConsent` unchanged: the first send with the `workout` scope ungranted
+  shows the inline prompt. Allow records consent and runs; **Not now records the decline and makes ZERO
+  provider calls**, writing no `AgentTurn`.
+- **Phases:** `idle · consentPrompt · running · completed · degraded · failed · cancelled ·
+  consentDeclined`.
 
 ## LOCKED decisions
 
@@ -117,27 +146,36 @@ autonomous process may change them; escalate to the human.
 
 ## Open items
 
-- **⚠️ BUILD 2b MUST NOT MISS THIS — `AgentLoop.live` is currently DEAD CODE.** Nothing in production
-  constructs it: the note-analysis card builds its own `AgentLoop` directly and therefore gets the EMPTY
-  default conversation history. **If Coach's loop is constructed the same way, the Phase 5.2 Build 1
-  conversation window silently does nothing** — no prior context is ever sent, and no test fails, because
-  the empty default is legitimate for the note-analysis card. Build 2b must either construct Coach's loop
-  through `AgentLoop.live(context:)` or pass `StoreConversationHistory(context:)` explicitly, and must
-  assert that a Coach turn actually carries prior exchanges.
-- **L17 is not yet exercised.** The model is `@State` inside `CoachView` in this build, which is fine
-  while nothing runs — but Build 2b must move ownership ABOVE the cover so a running turn survives
-  dismissal. Do not treat the current ownership as settled.
+- **✅ CLOSED (Build 2b) — `AgentLoop.live` is no longer dead code.** Coach builds every turn through it,
+  so `StoreConversationHistory` is attached. Proven, not assumed:
+  `CoachTurnTests.testSecondTurn_carriesFirstTurnsTextOnly_noToolMessages` asserts a second turn's request
+  carries the first turn's user text AND answer text, and carries NO `.functionCall` / `.toolResult` from
+  it (L10b). **The note-analysis card still constructs its own loop** and so still gets the empty default
+  history — correct for a one-shot card, but it means `live()` is the Coach path only.
+- **✅ CLOSED (Build 2b) — L17 is satisfied.** The model moved to `AppShellModel`; the cover observes it
+  via `@Bindable`. `testTurnSurvivesWithNoViewAtAll_andCompletes` runs a turn to completion with no view
+  in existence, and `testShellReturnsTheSameCoachModel_soReopeningReattaches` proves re-presenting the
+  cover re-attaches rather than starting fresh.
 - **The Coach tab TITLE is not accent-tinted.** The icon is (via an `.alwaysOriginal` tinted `UIImage`),
   but SwiftUI exposes no per-item control over a tab title's colour. Since the slot is never selected it
   never renders in the SELECTED style — the part of L2 that matters — but the word "Coach" follows the
   system's unselected style. Revisit only if it reads wrong on device.
-- **Not built here (Build 2b owns all of it):** turn execution, the consent prompt, streaming, the
-  conversation thread rendered from `AgentTurn`, the rating control, and agent memory.
+- **The scrollable conversation THREAD is still not rendered.** Coach shows the CURRENT answer, not the
+  history of the permanent thread (L8). The window is sent to the model, but the user cannot scroll back
+  through it on screen. A later build owns this.
+- **Not built here:** the rating control and agent memory.
 - **Not built here (later still):** the L14 Settings "Clear conversation" cutoff row, and the L7 move of
   the note-analysis card off Analytics into Coach.
 
 ## Changelog
 
+- 2026-08-20 — **Build 2b — the turn is wired.** Send drives a real turn through `AgentLoop.perform`;
+  streaming, consent, cancel, and all eight phases are live in production. Ownership moved to
+  `AppShellModel` so a running turn survives cover dismissal (L17), and every loop is built through
+  `AgentLoop.live` so the conversation window is attached (L10) — both proven by test, not asserted.
+  `live()` gained injectable `provider`/`consent` so the scripted UI-test path goes THROUGH it. New
+  `Agent/CoachComposition.swift`. Fixture answers marked do-not-copy (their hardcoded `kg` is fixture
+  text, not a template). 10 unit tests; schema unchanged at v11. See `docs/decisions.md` 2026-08-20.
 - 2026-08-20 — **Created (Phase 5.2 Build 2a — the shell).** Fifth tab slot presenting a full-screen
   cover via an intercepting selection binding (the selected tab never becomes Coach); Analytics displayed
   as "Stats" (label only); the empty state with four starter groups and an inert, Swift-enforced ACT; the

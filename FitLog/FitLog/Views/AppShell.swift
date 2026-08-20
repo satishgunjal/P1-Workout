@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// The five tab-bar slots (Phase 5.2 Build 2a, shell-gate L2).
 ///
@@ -45,8 +46,25 @@ final class AppShellModel {
     /// Whether the Coach full-screen cover is presented.
     var isCoachPresented: Bool = false
 
+    /// The Coach conversation model, created ONCE and retained here — ABOVE the cover (L17).
+    ///
+    /// A running turn must survive dismissal: close Coach mid-answer, go to History, come back, and the
+    /// answer is still streaming or finished. If `CoachView` owned this as `@State` it would be
+    /// destroyed with the cover and the turn cancelled — which is exactly what Build 2a had, and why
+    /// L17 was left recorded-but-unsatisfied until now.
+    private var coachModel: CoachModel?
+
     init(selectedTab: AppTab = .today) {
         self.selectedTab = selectedTab
+    }
+
+    /// The Coach model for this session. Repeated calls return the SAME instance, so re-presenting the
+    /// cover re-attaches to a turn already in flight rather than starting a fresh, empty surface.
+    func coach(context: ModelContext) -> CoachModel {
+        if let existing = coachModel { return existing }
+        let created = CoachComposition.makeModel(context: context)
+        coachModel = created
+        return created
     }
 
     /// The interception point (L1). Selecting the Coach tag presents the cover and returns WITHOUT

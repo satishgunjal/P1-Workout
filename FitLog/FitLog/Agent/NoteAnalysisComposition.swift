@@ -39,6 +39,12 @@ struct AgentUITestScript {
             c.setDecision(granted: true, scope: .workout)
             return c
         }
+        // ⚠️ FIXTURE TEXT — NOT A TEMPLATE FOR REAL OUTPUT. The `kg` below is HARDCODED and is wrong
+        // for a user whose display unit is lbs (visible in screenshots/agent-layer/agent-layer-04). That
+        // is acceptable HERE because a scripted provider replays this string under a `-uitestAgent…`
+        // launch argument — it never comes from the agent. REAL answers must never hardcode a unit:
+        // every figure comes from AgentToolRegistry via the injectable DisplayUnitProviding seam
+        // (Phase 5.1 Build I, CLAUDE.md rule #4). Do not copy this shape into producing code.
         // v2 shape: a SHORT markdown answer (heading + a few bold-led bullets) — exercises the renderer.
         let answer = """
         ### Squat · last 3 months

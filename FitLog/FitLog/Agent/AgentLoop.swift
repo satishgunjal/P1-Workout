@@ -97,19 +97,35 @@ final class AgentLoop {
         self.backoff = backoff
     }
 
-    /// The REAL composition (Build E): a live `AgentLoop` over the shipped pieces — the OpenAI
-    /// Responses-API provider (streaming), the Keychain key provider, and the `AgentToolRegistry` over
-    /// `context`. Tools are omitted, so the loop sources its schemas from the registry (one source of
-    /// truth). Every dependency is still injectable via the designated initializer, so tests build the
-    /// loop with stubs unchanged. `configuration` is nil-defaulted and resolved in the body to avoid the
-    /// main-actor default-argument warning.
-    static func live(context: ModelContext, configuration: AgentConfiguration? = nil) -> AgentLoop {
+    /// The REAL composition (Build E; extended Phase 5.2 Build 2b): a live `AgentLoop` over the shipped
+    /// pieces — the OpenAI Responses-API provider (streaming), the Keychain key provider, the
+    /// `AgentToolRegistry` over `context`, the UserDefaults consent store, and — the part that matters —
+    /// **`StoreConversationHistory`, so the Phase 5.2 conversation window is actually wired.**
+    ///
+    /// **THIS IS THE ONLY SUPPORTED WAY TO BUILD A PRODUCTION LOOP. Do not construct `AgentLoop`
+    /// directly from a surface.** Until Build 2b nothing called this, and the note-analysis card built
+    /// its own loop instead — which silently got the EMPTY default history, with no test failing,
+    /// because an empty history is legitimate for a one-shot card. A second surface copying that shape
+    /// would have made the conversation window dead on arrival. `provider` and `consent` are injectable
+    /// HERE (rather than by bypassing this factory) precisely so a scripted UI-test wiring still goes
+    /// through the one place that remembers to attach history.
+    ///
+    /// Tools are omitted, so the loop sources its schemas from the registry (one source of truth).
+    /// `configuration` is nil-defaulted and resolved in the body to avoid the main-actor
+    /// default-argument warning.
+    static func live(context: ModelContext,
+                     configuration: AgentConfiguration? = nil,
+                     provider: LLMProvider? = nil,
+                     consent: AgentConsentStore? = nil) -> AgentLoop {
         let config = configuration ?? AgentConfiguration()
-        let registry = AgentToolRegistry(context: context)
-        let provider = OpenAIResponsesProvider(configuration: config, keyProvider: KeychainKeyProvider())
-        return AgentLoop(provider: provider, toolExecutor: registry, context: context,
-                         configuration: config, consent: UserDefaultsAgentConsentStore(),
-                         history: StoreConversationHistory(context: context))
+        return AgentLoop(
+            provider: provider ?? OpenAIResponsesProvider(configuration: config,
+                                                          keyProvider: KeychainKeyProvider()),
+            toolExecutor: AgentToolRegistry(context: context),
+            context: context,
+            configuration: config,
+            consent: consent ?? UserDefaultsAgentConsentStore(),
+            history: StoreConversationHistory(context: context))
     }
 
     /// The CONSENT-GATED public entry (Build F, component #7). Enforces the `workout` consent scope

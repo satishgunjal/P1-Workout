@@ -1,12 +1,40 @@
 import XCTest
+import SwiftData
 @testable import FitLog
 
-/// Phase 5.2 Build 2a — the Coach SHELL. Two rules carry real weight and are asserted here rather than
-/// left to appear correct on screen: the fifth slot presents a cover WITHOUT changing the selected tab
-/// (L1), and the ACT starter is inert in Swift rather than merely dimmed (L15).
-/// Nothing in this build runs a turn, so there is no provider, no consent, and no `AgentTurn` in scope.
+/// The Coach SHELL — the surface's structure, not its turn execution. Two rules carry real weight and
+/// are asserted here rather than left to appear correct on screen: the fifth slot presents a cover
+/// WITHOUT changing the selected tab (L1), and the ACT starter is inert in Swift rather than merely
+/// dimmed (L15).
+///
+/// **These tests never run a turn** — the harness injects a provider that fails the test if it is ever
+/// reached. They still construct a provider and a consent store because Build 2b gave `CoachModel` a
+/// real initializer; turn execution itself is covered by `CoachTurnTests`.
 @MainActor
 final class CoachShellTests: XCTestCase {
+
+    // MARK: - Harness (Build 2b: CoachModel now takes a store, consent, and a provider factory)
+
+    /// A model with no turn running. These tests are about the SHELL — starters, the button's three
+    /// states, the empty state — so the provider is never reached; it exists only to satisfy the init.
+    private func makeModel(phase: CoachModel.Phase = .idle, answer: String = "") throws -> CoachModel {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let ctx = ModelContext(try ModelContainer(for: schema, configurations: [config]))
+        return CoachModel(context: ctx,
+                          consent: InMemoryAgentConsentStore(),
+                          makeProvider: { NeverCalledProvider() },
+                          phase: phase,
+                          answer: answer)
+    }
+
+    /// Fails loudly if a shell test ever reaches the network seam — none of them should.
+    private struct NeverCalledProvider: LLMProvider {
+        func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            XCTFail("a shell test must not reach the provider")
+            throw LLMError.permanent("unreachable")
+        }
+    }
 
     // MARK: - L1: the Coach slot is an action, not a destination
 
@@ -58,8 +86,8 @@ final class CoachShellTests: XCTestCase {
         }
     }
 
-    func testTappingADisabledStarter_producesNoFieldText() {
-        let model = CoachModel()
+    func testTappingADisabledStarter_producesNoFieldText() throws {
+        let model = try makeModel()
         let act = CoachStarters.starters(in: .act)[0]
 
         model.tapStarter(act)
@@ -68,8 +96,8 @@ final class CoachShellTests: XCTestCase {
         XCTAssertTrue(model.showActNotice, "it explains instead of silently doing nothing")
     }
 
-    func testTappingAnEnabledStarter_fillsTheFieldWithItsPrompt() {
-        let model = CoachModel()
+    func testTappingAnEnabledStarter_fillsTheFieldWithItsPrompt() throws {
+        let model = try makeModel()
         let ask = CoachStarters.starters(in: .ask)[0]
 
         model.tapStarter(ask)
@@ -87,22 +115,22 @@ final class CoachShellTests: XCTestCase {
 
     // MARK: - L16: send and stop are ONE control, three states
 
-    func testSendButton_isDisabledWhenTheFieldIsEmptyOrWhitespace() {
-        let model = CoachModel()
+    func testSendButton_isDisabledWhenTheFieldIsEmptyOrWhitespace() throws {
+        let model = try makeModel()
         XCTAssertEqual(model.sendButtonState, .disabled)
 
         model.input = "   \n "
         XCTAssertEqual(model.sendButtonState, .disabled, "whitespace is not a question")
     }
 
-    func testSendButton_becomesSendOnceTextIsEntered() {
-        let model = CoachModel()
+    func testSendButton_becomesSendOnceTextIsEntered() throws {
+        let model = try makeModel()
         model.input = "how did last week go?"
         XCTAssertEqual(model.sendButtonState, .send)
     }
 
-    func testSendButton_becomesStopWhileRunning_regardlessOfFieldContents() {
-        let running = CoachModel(phase: .running, answer: "partial")
+    func testSendButton_becomesStopWhileRunning_regardlessOfFieldContents() throws {
+        let running = try makeModel(phase: .running, answer: "partial")
         XCTAssertEqual(running.sendButtonState, .stop, "one control: running turns it into stop")
 
         running.input = "typed while running"
@@ -111,23 +139,25 @@ final class CoachShellTests: XCTestCase {
 
     // MARK: - Empty state
 
-    func testEmptyStateShows_onlyWhenIdleAndNothingTyped() {
-        let model = CoachModel()
+    func testEmptyStateShows_onlyWhenIdleAndNothingTyped() throws {
+        let model = try makeModel()
         XCTAssertTrue(model.showsEmptyState)
 
         model.input = "a question"
         XCTAssertFalse(model.showsEmptyState, "typing replaces the starters")
 
-        let answered = CoachModel(phase: .completed, answer: "an answer")
+        let answered = try makeModel(phase: .completed, answer: "an answer")
         XCTAssertFalse(answered.showsEmptyState)
     }
 
     // MARK: - UI-test injection is INERT without its launch argument
 
-    func testUITestState_isNilWithoutALaunchArgument() {
+    func testUITestState_isNilWithoutALaunchArgument() throws {
         // The test runner is not launched with any -uitestCoach… argument, so production wiring applies.
         XCTAssertNil(CoachUITestState.fromLaunchArguments(),
                      "the scripted states are unreachable in production")
-        XCTAssertEqual(CoachModel.forLaunchEnvironment().phase, .idle)
+        // Build 2b moved the launch-argument branch into `CoachComposition`, so production wiring is
+        // what a plain model gets: idle, nothing asked.
+        XCTAssertEqual(try makeModel().phase, .idle)
     }
 }

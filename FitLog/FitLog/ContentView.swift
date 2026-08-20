@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import SwiftData
 
 struct ContentView: View {
     @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
@@ -15,6 +16,9 @@ struct ContentView: View {
     /// The five-slot shell (Phase 5.2 Build 2a). Owns the selected tab AND the Coach cover; selecting the
     /// Coach slot presents the cover WITHOUT changing the selection (L1). See `AppShellModel`.
     @State private var shell = AppShellModel()
+    /// The store the Coach model reads/writes through. Coach's model is owned by `shell` (L17), not by
+    /// the cover, so a running turn survives dismissal.
+    @Environment(\.modelContext) private var modelContext
 
     private var preferredColorScheme: ColorScheme? {
         switch appearance {
@@ -76,7 +80,8 @@ struct ContentView: View {
                 .tag(AppTab.coach)
         }
         .fullScreenCover(isPresented: $shell.isCoachPresented) {
-            CoachView()
+            // The cover OBSERVES a model owned above it; it never creates one (L17).
+            CoachView(model: shell.coach(context: modelContext))
         }
         .alert("Database Recovery", isPresented: $storeRecoveryOccurred) {
             Button("OK") { storeRecoveryOccurred = false }

@@ -6,6 +6,77 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-20 — Phase 5.2 Build 2b: Coach runs a real turn
+**Status:** Adopted
+
+**Decision:** Wired turn execution into the Coach surface. Send drives a real turn through
+`AgentLoop.perform(userText:)` — the sole consent-gated entry — with streaming, inline consent,
+cancellation, and all eight phases live in production. No schema change (v11). The note-analysis card,
+the loop, the registry, and the tools are untouched.
+
+**1. Ownership moved ABOVE the cover (L17).** `CoachModel` was `@State` inside `CoachView`, so it died
+with the cover. It now lives on `AppShellModel`, which `ContentView` retains; the cover holds it as
+**`@Bindable`, not `@State`** — `@State` would take ownership and re-tie the model's lifetime to the
+view, reintroducing exactly the defect. **WHY it matters:** L17 says closing Coach mid-answer must not
+cancel the turn. Proven by two tests rather than asserted: one runs a turn to completion with **no view
+in existence at all** (if a view owned it, that is where it would die), and one proves
+`AppShellModel.coach(context:)` returns the SAME instance on repeated calls, which is what makes
+re-presenting the cover re-attach to a turn in flight instead of opening a fresh, empty surface.
+
+**2. Every loop is built through `AgentLoop.live(...)`, and that is now enforced by shape.** Until this
+build **`live()` was dead code** — nothing in production called it, and the note-analysis card built its
+own `AgentLoop` directly, which meant it got the EMPTY default conversation history. That is legitimate
+for a one-shot card, so **no test failed**, and a second surface copying the pattern would have made the
+Build 1 conversation window dead on arrival with nothing to notice. `live()` is the ONE place that
+attaches `StoreConversationHistory`; it gained injectable `provider` and `consent` parameters
+specifically so the scripted UI-test wiring goes THROUGH the factory rather than around it. A surface
+that wants a scripted provider no longer has a reason to bypass the thing that remembers history.
+
+**THE ASSERTION THAT MAKES THIS REAL.** `testSecondTurn_carriesFirstTurnsTextOnly_noToolMessages` sends
+two turns through a recording provider and inspects the SECOND request: it must contain the first turn's
+user text AND its answer text, must end with the current message, and must contain **no `.functionCall`
+and no `.toolResult`** from the first turn (L10b — a past tool result is a stale figure indistinguishable
+from a fresh one). Without that assertion the window is untested in production; with it, a regression to
+direct construction turns the test red.
+
+**3. Consent, unchanged and unbypassable.** `AgentConsent` is reused as-is. The first send with the
+`workout` scope ungranted shows the inline prompt; **Not now** records the decline and makes ZERO
+provider calls, writing no `AgentTurn` (asserted). Granting runs and writes exactly one turn (asserted).
+`perform`'s signature is unchanged and the private core stays unreachable — no second entry was added.
+
+**4. The `kg` fixtures: marked, not converted.** `CoachModel`'s and `NoteAnalysisComposition`'s canned
+demo answers hardcode `kg` while the surrounding screen renders lbs. Both are replayed by a scripted
+provider under a `-uitest…` argument and never come from the agent, so converting them through the
+display-unit seam would be theatre. Instead the Coach constant is renamed **`fixtureAnswerDoNotCopy`**
+and both carry a loud comment naming the mismatch, pointing at the screenshot where it is visible, and
+directing anyone writing producing code to `AgentToolRegistry` + `DisplayUnitProviding` instead.
+**WHY marking beats converting:** the risk was never the pixels in a test fixture — it was a later build
+copying the shape into real output. A name that cannot be copied innocently addresses that; a converted
+fixture would have looked like a template worth imitating.
+
+**Verification (no live network, LOCKED #5).** 10 new tests in `CoachTurnTests` over a recording stub
+provider: turn survives with no view and completes; shell returns the same model; second turn carries
+prior text with no tool messages; first turn carries only the current message; consent ungranted asks and
+makes no call; declined writes nothing; granted writes exactly one turn; stop cancels a running turn (and
+the cancelled turn is still recorded); send clears the field; a failing provider yields `failed` with a
+reason. **494 unit tests pass, 0 fail, 0 source warnings.** `CoachShellTests` (13) and
+`NoteAnalysisModelTests` (13) both still pass — the regression check that this did not disturb the shell
+or the card.
+
+**Recorded honestly:** `CoachShellTests` needed migrating to the new initializer (the Build 2a tests
+constructed `CoachModel()` with no arguments and called a `forLaunchEnvironment` factory that moved into
+`CoachComposition`). That is a test-only change, and the assertions are preserved.
+
+**Alternatives rejected:** keeping `CoachModel` as `@State` in the cover and re-creating it on present
+(rejected — that is the L17 violation, and it would silently cancel a turn on dismissal); constructing
+`AgentLoop` directly in Coach like the note-analysis card does (rejected — it is exactly the trap
+`coach.md` recorded, and it fails silently); adding a `history:` argument to every surface instead of
+funnelling through `live()` (rejected — it puts the burden on each new surface to remember, which is how
+this was missed the first time); converting the fixture strings through the display-unit seam (rejected —
+they are replayed fixtures, not agent output; marking them is the honest fix).
+
+---
+
 ## 2026-08-20 — Screenshot capture: the wrong predicate, and a pinned device
 **Status:** Adopted
 

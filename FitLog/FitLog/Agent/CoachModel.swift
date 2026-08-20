@@ -1,12 +1,21 @@
 import Foundation
 import SwiftUI
+import SwiftData
 
-/// The state behind the Coach surface (agent-layer component #10, Phase 5.2 Build 2a — the SHELL).
+/// The state behind the Coach surface (agent-layer component #10). Phase 5.2 Build 2a built the shell;
+/// **Build 2b made it RUN A TURN.**
 ///
-/// **This build does NOT run a turn.** There is no `AgentLoop`, no provider call, no tool call, no
-/// consent prompt, and no `AgentTurn` read or write. The model holds the input text, the render phase,
-/// and the starter behaviour, so the surface can exist and be screenshotted before anything is wired.
-/// Build 2b adds turn execution. See `docs/features/coach.md`.
+/// It drives a real turn through `AgentLoop.perform(userText:)` — the sole consent-gated entry — with
+/// text streamed via `StreamingTapProvider`, exactly as the note-analysis card does. It does NOT own
+/// the loop's behaviour: no second entry point, no change to `perform`'s signature, nothing that makes
+/// the private core reachable.
+///
+/// **OWNERSHIP IS ABOVE THE COVER (L17).** This model is retained by `AppShellModel`, not by
+/// `CoachView`. Closing the cover mid-answer must NOT cancel the turn: the user can dismiss Coach,
+/// visit History, come back, and find the answer still streaming or finished. A `@State` model inside
+/// the cover would die with it — which is what Build 2a had, and why L17 was left explicitly unsettled.
+///
+/// See `docs/features/coach.md`.
 @MainActor
 @Observable
 final class CoachModel {
@@ -14,12 +23,14 @@ final class CoachModel {
     /// The render states, reusing the vocabulary the note-analysis card established (Build G) minus the
     /// two consent steps — consent is not reachable from this surface until a turn can actually run.
     enum Phase: Equatable {
-        case idle        // nothing asked yet → the empty state with its starters
-        case running     // a turn is in flight (stop affordance) — injected only, in this build
-        case completed   // a final answer
-        case degraded    // a partial answer + a plain one-line reason
-        case failed      // a plain error message
-        case cancelled   // partial text, if any
+        case idle             // nothing asked yet → the empty state with its starters
+        case consentPrompt    // first send with the `workout` scope ungranted — the transient ask
+        case running          // a turn is in flight (the stop affordance)
+        case completed        // a final answer
+        case degraded         // a partial answer + a plain one-line reason
+        case failed           // a plain error message
+        case cancelled        // partial text, if any
+        case consentDeclined  // the user said no — a short explanation, and NO provider call was made
     }
 
     private(set) var phase: Phase = .idle
@@ -35,15 +46,118 @@ final class CoachModel {
     /// Set when the user taps the inert ACT starter — drives a brief plain-language line.
     var showActNotice: Bool = false
 
-    init(phase: Phase = .idle, answer: String = "", reason: String? = nil) {
+    private let context: ModelContext
+    private let consent: AgentConsentStore
+    private let configuration: AgentConfiguration?
+    private let makeProvider: () -> LLMProvider
+    private var runTask: Task<Void, Never>?
+
+    init(context: ModelContext,
+         consent: AgentConsentStore,
+         configuration: AgentConfiguration? = nil,
+         makeProvider: @escaping () -> LLMProvider,
+         phase: Phase = .idle,
+         answer: String = "",
+         reason: String? = nil) {
+        self.context = context
+        self.consent = consent
+        self.configuration = configuration
+        self.makeProvider = makeProvider
         self.phase = phase
         self.answer = answer
         self.reason = reason
     }
 
-    /// Build the model for a UI-test launch argument, or the plain idle model in production.
-    static func forLaunchEnvironment() -> CoachModel {
-        CoachUITestState.fromLaunchArguments()?.makeModel() ?? CoachModel()
+    // MARK: - Intent
+
+    /// Send tapped (or the stop button, when a turn is running). ONE control, three states (L16).
+    func sendTapped() {
+        switch sendButtonState {
+        case .disabled: return
+        case .stop:     cancel()
+        case .send:
+            if consent.isGranted(.workout) { startTurn() } else { phase = .consentPrompt }
+        }
+    }
+
+    /// The user allowed the `workout` scope in the inline prompt → record it and run.
+    func grantConsentAndSend() {
+        consent.setDecision(granted: true, scope: .workout)
+        startTurn()
+    }
+
+    /// The user declined → record the decision and explain. **NO provider call is made.**
+    func declineConsent() {
+        consent.setDecision(granted: false, scope: .workout)
+        answer = ""
+        reason = "Coach needs to send your workout data to answer. You can allow it any time."
+        phase = .consentDeclined
+    }
+
+    /// Stop a running turn. The loop already supports mid-stream cancellation and still records the
+    /// turn with whatever partial text arrived — there is no separate Cancel control (L16).
+    func cancel() {
+        runTask?.cancel()
+    }
+
+    // MARK: - Run
+
+    private func startTurn() {
+        let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else { return }
+
+        input = ""
+        answer = ""
+        reason = nil
+        phase = .running
+
+        // A serial channel for streamed deltas, consumed in order on the main actor.
+        let (deltas, continuation) = AsyncStream<String>.makeStream()
+        let consumer = Task { @MainActor [weak self] in
+            for await delta in deltas { self?.answer += delta }
+        }
+
+        // Detached from any view: the task is owned by THIS model, which `AppShellModel` retains, so
+        // dismissing the cover cannot cancel it (L17).
+        runTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let tapped = StreamingTapProvider(self.makeProvider(), onDelta: { continuation.yield($0) })
+            // Through `live()` — the ONE composition point that attaches StoreConversationHistory.
+            // Building `AgentLoop` directly here would silently drop the conversation window.
+            let loop = AgentLoop.live(context: self.context,
+                                      configuration: self.configuration,
+                                      provider: tapped,
+                                      consent: self.consent)
+            let outcome = await loop.perform(userText: question)
+            continuation.finish()
+            await consumer.value      // drain buffered deltas before settling
+            self.settle(outcome)
+        }
+    }
+
+    private func settle(_ outcome: AgentRunOutcome) {
+        switch outcome {
+        case .ran(let turn):
+            switch turn.statusKind {
+            case .completed:
+                answer = turn.responseText; reason = nil; phase = .completed
+            case .degraded:
+                answer = turn.responseText
+                reason = "Stopped before finishing — this is the partial answer."
+                phase = .degraded
+            case .failed:
+                answer = ""
+                reason = turn.errorMessage ?? "Something went wrong. Please try again."
+                phase = .failed
+            case .cancelled:
+                answer = turn.responseText; reason = nil; phase = .cancelled
+            case .none:
+                phase = .idle
+            }
+        case .consentRequired:
+            // Defensive: `startTurn` is only reached with consent present.
+            phase = .consentDeclined
+        }
     }
 
     // MARK: - Controls
@@ -75,6 +189,9 @@ final class CoachModel {
     var showsEmptyState: Bool {
         phase == .idle && input.isEmpty
     }
+
+    /// The inline consent prompt is showing (the transient step between send and running).
+    var isAskingConsent: Bool { phase == .consentPrompt }
 }
 
 /// One tappable prompt starter in the Coach empty state (L15).
@@ -145,20 +262,29 @@ enum CoachStarters {
     static let actNotice = "Changing your data from Coach arrives in a later update. For now Coach can read your training and answer questions about it."
 }
 
-/// A UI-test wiring for the Coach surface: a launch argument selects a starting phase + text, so each
-/// state can be screenshotted deterministically. INERT unless its argument is present (mirrors
-/// `UITestSeed` and `AgentUITestScript`). Nothing here can reach a network — this build has no provider.
+/// A UI-test wiring for the Coach surface: a launch argument selects a starting phase, its text, and a
+/// scripted provider, so each state can be screenshotted deterministically. INERT unless its argument is
+/// present (mirrors `UITestSeed` and `AgentUITestScript`). No live network (LOCKED #5).
 struct CoachUITestState {
     let phase: CoachModel.Phase
     let answer: String
     let reason: String?
+    let provider: LLMProvider
+    let granted: Bool
 
-    func makeModel() -> CoachModel {
-        CoachModel(phase: phase, answer: answer, reason: reason)
-    }
+    // MARK: - FIXTURE TEXT — READ THIS BEFORE COPYING IT
 
-    /// A short markdown answer that exercises the shared renderer (heading + bold-led bullets).
-    static let sampleAnswer = """
+    /// ⚠️ **FIXTURE ONLY. NOT A TEMPLATE FOR REAL OUTPUT.** The `kg` in this canned answer is
+    /// HARDCODED, and it is wrong for a user whose display unit is lbs — you can see the mismatch in
+    /// `screenshots/coach/coach-03-completed-dark.png`, where the surrounding screen renders lbs.
+    /// That is acceptable *here* because this string never comes from the agent: it is replayed by a
+    /// scripted provider under a `-uitestCoach…` launch argument.
+    ///
+    /// **REAL answers must never hardcode a unit.** Every figure the model sees comes from
+    /// `AgentToolRegistry`, which converts through the injectable `DisplayUnitProviding` seam and
+    /// suffixes each key with the unit (Phase 5.1 Build I, CLAUDE.md rule #4). If you are writing code
+    /// that emits a weight, that is the path to follow — not this string.
+    static let fixtureAnswerDoNotCopy = """
     ### Squat · last 3 months
 
     - **Jul 22** — Your best session of the window: **105 kg × 5** (e1RM **122.5 kg**), even though the note said *"felt weak."*
@@ -168,21 +294,31 @@ struct CoachUITestState {
 
     static func fromLaunchArguments() -> CoachUITestState? {
         let args = ProcessInfo.processInfo.arguments
+        func state(_ phase: CoachModel.Phase, _ answer: String, _ reason: String?,
+                   _ script: ScriptedAgentProvider.Script, granted: Bool = true) -> CoachUITestState {
+            CoachUITestState(phase: phase, answer: answer, reason: reason,
+                             provider: ScriptedAgentProvider(script), granted: granted)
+        }
         if args.contains("-uitestCoachRunning") {
-            return CoachUITestState(phase: .running, answer: "Looking at your squat sessions", reason: nil)
+            return state(.running, "Looking at your squat sessions", nil, .stall(fixtureAnswerDoNotCopy))
         }
         if args.contains("-uitestCoachCompleted") {
-            return CoachUITestState(phase: .completed, answer: sampleAnswer, reason: nil)
+            return state(.completed, fixtureAnswerDoNotCopy, nil, .text(fixtureAnswerDoNotCopy))
         }
         if args.contains("-uitestCoachDegraded") {
-            return CoachUITestState(phase: .degraded, answer: sampleAnswer,
-                                    reason: "Stopped before finishing — this answer may be incomplete.")
+            return state(.degraded, fixtureAnswerDoNotCopy,
+                         "Stopped before finishing — this answer may be incomplete.",
+                         .degraded(fixtureAnswerDoNotCopy))
         }
         if args.contains("-uitestCoachFailed") {
-            return CoachUITestState(phase: .failed, answer: "", reason: "Couldn't reach the AI service.")
+            return state(.failed, "", "Couldn't reach the AI service.", .fail)
+        }
+        if args.contains("-uitestCoachConsentPrompt") {
+            // Not granted → the first send shows the inline prompt; the provider is never reached.
+            return state(.idle, "", nil, .fail, granted: false)
         }
         if args.contains("-uitestCoachEmpty") {
-            return CoachUITestState(phase: .idle, answer: "", reason: nil)
+            return state(.idle, "", nil, .text(fixtureAnswerDoNotCopy))
         }
         return nil
     }

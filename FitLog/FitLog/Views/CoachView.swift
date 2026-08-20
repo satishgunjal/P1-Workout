@@ -1,28 +1,39 @@
 import SwiftUI
 
-/// The Coach surface (agent-layer component #10) — Phase 5.2 Build 2a, THE SHELL ONLY.
+/// The Coach surface (agent-layer component #10). Shell in Phase 5.2 Build 2a; **turn execution wired
+/// in Build 2b**.
 ///
-/// Presented as a full-screen cover from the fifth tab slot (L1). **It does not run a turn in this
-/// build**: no provider call, no tool call, no consent prompt, no `AgentTurn`. Every non-idle state is
-/// reachable only through a `-uitestCoach…` launch argument, for screenshots. Build 2b wires execution.
+/// Presented as a full-screen cover from the fifth tab slot (L1). **Build 2b wired execution**: Send
+/// drives a real turn through `AgentLoop.perform` (the sole consent-gated entry), text streams in, and
+/// every state — idle / consent prompt / running / completed / degraded / failed / cancelled / consent
+/// declined — is reachable in production. The `-uitestCoach…` launch arguments still script a provider
+/// so screenshots and the gate never hit the live API.
 ///
 /// Two controls total (L8/L16): CLOSE, and a single send/stop button. There is deliberately NO
 /// new-conversation button, NO microphone (L18 — the keyboard's dictation key covers it), and NO
 /// attachments (L19). Owner doc: docs/features/coach.md.
 struct CoachView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var model: CoachModel
+    /// OBSERVED, not owned (L17). `AppShellModel` retains this, so dismissing the cover does not
+    /// cancel a running turn — `@State` here would destroy the model with the view.
+    ///
+    /// `@Bindable`, deliberately, NOT `@State`: the view needs two-way bindings (`$model.input`,
+    /// `$model.showActNotice`) into an `@Observable` object it does not own. `@State` would take
+    /// ownership and tie the model's lifetime to the cover, which is exactly what L17 forbids.
+    @Bindable private var model: CoachModel
     @FocusState private var inputFocused: Bool
 
-    init(model: CoachModel? = nil) {
-        _model = State(initialValue: model ?? CoachModel.forLaunchEnvironment())
+    init(model: CoachModel) {
+        _model = Bindable(model)
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
-                    if model.showsEmptyState {
+                    if model.isAskingConsent {
+                        consentPrompt
+                    } else if model.showsEmptyState {
                         emptyState
                     } else {
                         answerArea
@@ -180,9 +191,32 @@ struct CoachView: View {
         .background(.bar)
     }
 
+    /// The inline consent ask (L15 / component #7). Stating plainly what leaves the device; "Not now"
+    /// records the decline and makes NO provider call.
+    private var consentPrompt: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Send workout data to AI?")
+                .font(.headline)
+            Text("To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Button("Not now") { model.declineConsent() }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("coachConsentDeclineButton")
+                Button("Allow") { model.grantConsentAndSend() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("coachConsentAllowButton")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+    }
+
     private var sendButton: some View {
-        // ONE control, three states — there is no separate Cancel (L16). Nothing SENDS in this build.
-        Button { } label: {
+        // ONE control, three states — there is no separate Cancel (L16). The square STOPS the turn.
+        Button { model.sendTapped() } label: {
             Image(systemName: model.sendButtonState == .stop ? "square.fill" : "arrow.up")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(model.sendButtonState == .disabled ? Color.secondary : Color.white)
