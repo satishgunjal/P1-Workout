@@ -6,6 +6,135 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-20 — Harness pass: gate corrections (inert invariant, selectable regen, reviewer independence)
+**Status:** Adopted
+
+**Decision:** Five corrections to the verification harness, prompted by three consecutive builds in
+which a *derived* assertion was reported as a *measurement*. No product code, no schema change.
+
+**1. The user-facing-"lift" invariant (verify-fitlog step 4b) was INERT, not merely under-scoped.**
+The stated problem was scope: the check grepped only `Views/`, while displayed copy now also lives in
+`Agent/` (Coach starter prompts), so the Build 2a terminology slip was invisible to it. Widening the
+scope surfaced something worse. **The pattern could never match anything.** It ran WITHOUT `-E`, so
+`\blifts?\b` was a BASIC regex in which `?` is a LITERAL question mark, not a quantifier — the pattern
+required the characters "lifts?" and therefore matched no Swift source, ever. Step 4b has printed
+`OK: no user-facing 'lift' string literals` unconditionally since the day it was written. Fixed:
+`-E` is now mandatory, the scope is `Views` **and** `Agent`, and the change was validated by
+asserting the check catches a PLANTED violation rather than by observing a green result.
+
+**The boundary inside `Agent/` (subtle, will recur, recorded so it is not collapsed):**
+- A tool **RESULT** is **displayed copy** — the model copies result text into the answer the user
+  reads. The terminology rule applies. This is the same precedent as CLAUDE.md rule #4, amended at
+  Phase 5.1 Build I precisely because tool output reaches the user and therefore must be in the user's
+  display unit. A result may NOT say "lift".
+- A tool **DESCRIPTION** is **model-facing** — never rendered, written in whatever vocabulary the model
+  chooses tools best in. A description MAY say "loaded lifts".
+The check encodes this with a `description: "` exclusion, and a `\(lift` exclusion for Swift
+interpolations of an identifier (the allowed `LiftOverviewRow` / `lift.name` case). Both are documented
+in the agent file as HEURISTICS for a real rule, not the rule itself.
+
+**Consequence, recorded rather than fixed:** the repaired check immediately surfaces one genuine
+pre-existing hit — `Agent/AgentToolRegistry.swift:226` returns the tool RESULT
+`"e1RM is not defined for … (a bodyweight-added lift)."`. Under the boundary above that is displayed
+copy and violates the convention. This harness pass changes no Swift source, so it is left for a
+product fix.
+
+**2. Only the tool that owns a figure may produce it (the reason this pass exists).** Three instances,
+one pattern — a derived assertion reported as a measurement:
+- **Phase 5.2 Build 1:** a source-side `grep` counted test methods and reported 456; the runner measured
+  470. The pattern silently missed 14 declarations it did not match.
+- **Build 2a:** the same method reported 40 UI tests; the runner measured 42. Missed 2.
+- **Build 2a-fix:** a regen subagent summarised 59 rewritten screenshots as differing "only by the
+  status-bar clock". That was FALSE for every screenshot showing the tab bar, which differed
+  structurally — the app had gone from four slots to five. Acting on that summary reverted genuinely
+  updated captures and left the committed set stale; the next gate's `ui-reviewer` then noticed the stale
+  four-slot bar and was talked out of reporting it (see 5).
+**RULE:** test counts come from the test runner, not from grep; image differences come from comparing
+the images, not from a summary of them. If a figure was not measured by the tool that owns it, report it
+as an estimate or do not report it.
+
+**3. `regen-screenshots.sh` takes an optional selector.** `./scripts/regen-screenshots.sh [folder|suite]`
+— no argument keeps the old behaviour (everything). **WHY:** a full run re-captures every mapped shot and
+PNG bytes differ run-to-run (the clock alone changes), so a one-screen fix rewrote ~59 unrelated files and
+forced a manual revert — which is exactly the situation that produced the false "clock-only" claim above.
+The selector resolves a suite name to its folder(s) and vice versa; `settings` correctly pulls both
+`SettingsScreenshotTests` and `AgentKeyScreenshotTests`.
+
+**4. The script's two coverage gaps are closed or named.**
+- **`logger-08` / `logger-09` — mapping ATTEMPTED and RETRACTED, which is itself the point.** They are
+  emitted by `testAllExerciseStates`, so a mapping was added and the suite included. The regen then
+  showed **94.9% of pixels changed** and measured mean luminance ~20 (committed) versus ~244
+  (regenerated): that test sets no appearance, so it captures in the simulator default — LIGHT — while
+  both committed files are `-dark`. The mapping silently converted two dark screenshots to light ones.
+  Retracted, both files reverted, and the script now records the measured reason plus the real fix
+  (give `testAllExerciseStates` `XCUIDevice.shared.appearance = .dark`, as every other screenshot suite
+  does). **Note what happened here:** the mapping was inferred from the filenames, looked right in a
+  visual check of the frames' CONTENT, and was still wrong — the failure was in a dimension nobody
+  thought to look at. That is rule 2 catching its own author one paragraph later.
+- **`screenshots/load-model/` (6 files) cannot be regenerated at all.** Verified: no `shot()` name in
+  `FitLogUITests` mentions stack, band, or load, and the Phase 4 Build 3d commit (`d51ae8c`) that added
+  the images added no UI test. They were captured BY HAND. The script now says so in its header and
+  ABORTS with that explanation if `load-model` is passed, instead of silently reporting them missing.
+  Writing a load-model screenshot suite is the real fix and is not done here.
+
+**5. Prompts invoking `verify-fitlog` or `ui-reviewer` must not tell them what to ignore.** At the Build
+2a gate, `ui-reviewer` DID notice that every committed non-Coach screenshot still showed the four-slot tab
+bar — and set it aside because the invoking prompt's "calibration note" declared non-Coach screenshots out
+of scope. The gate returned CONSISTENT with a real staleness defect in the tree. **A reviewer told what to
+ignore returns a verdict shaped by the prompt, not an independent one**, and a verdict is only worth its
+independence. Supplying neutral FACTS (what changed, where new files are) remains fine and useful;
+supplying CONCLUSIONS ("this is intentional", "already known", "not drift") does not. Now LOCKED in
+CLAUDE.md beside the UI-reviewer rule.
+
+**6. Screenshot refresh (the reason the staleness was found).** The full set was regenerated and every
+changed file was then CLASSIFIED BY PIXEL DIFF against its committed version — three zones (status bar /
+content / bottom strip), not by trusting a summary. Measured outcome across **64** changed files:
+**59 kept** (genuine change: 41 differ in the bottom strip where the tab bar lives — the four-slot bar is
+now the five-slot Today · History · Progress · Stats · Coach bar — and 48 differ in content), **3 reverted
+as status-bar-only** (`routines-01`, `routines-02`, `coach-03`), and **2 reverted as an appearance
+regression** (`logger-08`/`09`, above). **Zero** files were "clock-only" in the sense the earlier summary
+had claimed for 59 of them — that claim was wrong by 56.
+- **9 files also changed SIZE** (`agent-layer` ×6, `settings-04/05/06`): they had been captured at a
+  different resolution than the current simulator produces. Regenerating normalised them; recorded because
+  a size change is invisible in a byte-diff summary and would otherwise look like ordinary churn.
+- **Method note:** the first two attempts at this classification used `sips --cropOffset`, which
+  **silently ignores a non-zero Y offset and returns the whole image** — so both attempts were comparing
+  entire files while appearing to compare regions, and both reported every file "structural". Caught only
+  by checking the cropped output's dimensions. Replaced with a Pillow region diff. Another instance of
+  rule 2: the tool reported success while measuring something other than what was asked.
+
+**7. Addendum — the violation the repaired check found is CLEARED in this same pass.** A repaired check
+that fails on the tree it ships with is not shippable, so `Agent/AgentToolRegistry.swift`'s
+`get_variation_trend` e1RM message now reads "(a bodyweight-added **exercise**)". It was the ONLY result
+string affected: the other five `lift` occurrences in that file are code COMMENTS (internal, allowed) and
+the two in tool DESCRIPTIONS are model-facing and deliberately untouched. `AgentToolRegistryTests` gained
+a sweep asserting no tool RESULT uses the word — with WORD-BOUNDARY matching, because a plain substring
+test fires on the exercise name "Deadlift", which `list_exercises` legitimately returns — and the existing
+bodyweight-e1RM test was strengthened from a status-only assertion to one that reads the message text.
+
+**8. The boundary is now a CONVENTION, not just a grep.** CLAUDE.md's Conventions section records it
+directly: a tool RESULT is displayed copy and follows every user-facing rule (terminology, separator,
+notation, units) because the model copies result text into the answer the user reads — the same reasoning
+that put display-unit conversion in the tool layer under rule #4 at Build I; a tool DESCRIPTION is
+model-facing and does not. Two builds have now been spent on this distinction, so it belongs where a tool
+author will read it rather than only inside the health check.
+
+**Two heuristics the check needed, both found by running it rather than reasoning about it:** the
+whole-line-comment exclusion (a comment *explaining this very rule* tripped the check, because it quoted
+the forbidden word), and the Swift-interpolation exclusion (`"\(lifts) exercises"` is the allowed
+identifier case). Both are documented in the agent file with the failure mode they cannot cover — a
+violation sharing a line with an interpolation, or with a trailing comment on a real literal.
+
+**Alternatives rejected:** widening 4b's scope without fixing the regex (rejected — the check would have
+stayed inert and the widening would have been theatre); making the `description:`/interpolation exclusions
+"smart" by parsing Swift (rejected — a grep-based health check should stay a grep; the exclusions are
+documented as heuristics with their failure mode named); deleting the unregenerable `load-model`
+screenshots (rejected — they document real stack/band behaviour; the gap is in the tooling, not the
+images); leaving 4b as-is and relying on `ui-reviewer` (rejected — the reviewer is a human-time-expensive
+backstop, and this pass exists because relying on it silently failed once already).
+
+---
+
 ## 2026-08-20 — Phase 5.2 Build 2a: the Coach shell (no turn execution)
 **Status:** Adopted
 

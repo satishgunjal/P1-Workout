@@ -222,8 +222,11 @@ struct AgentToolRegistry: ToolExecutor {
         switch metricRaw {
         case "e1rm":
             // e1RM is per-variation and defined ONLY for kg-bearing loaded lifts (metrics.md).
+            // NOTE the wording below: a tool RESULT is DISPLAYED COPY (the model copies it into the
+            // answer the user reads), so it obeys the user-facing terminology rule — say `exercise`,
+            // never the l-word. Tool DESCRIPTIONS are model-facing and may use it freely. See CLAUDE.md.
             if def.loadKind == "externalAdded" {
-                return ToolResult.unavailable("e1RM is not defined for \(def.name) (a bodyweight-added lift). Use heaviest_load or volume.")
+                return ToolResult.unavailable("e1RM is not defined for \(def.name) (a bodyweight-added exercise). Use heaviest_load or volume.")
             }
             metric = .e1RM
         // `heaviest_load` = the heaviest working-set load per day (Build I rename of the old "top_set",

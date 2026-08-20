@@ -219,7 +219,51 @@ final class AgentToolRegistryTests: XCTestCase {
         _ = try seedPullup(ctx)
         let json = "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"e1RM\",\"range\":\"all\"}"
         let r = decode(try await registry(ctx).execute(name: "get_variation_trend", argumentsJSON: json))
-        XCTAssertEqual(r["status"] as? String, "unavailable", "e1RM is not defined for bodyweight-added lifts")
+        XCTAssertEqual(r["status"] as? String, "unavailable",
+                       "e1RM is not defined for bodyweight-added exercises")
+        // The message is displayed copy — the model copies it into the answer the user reads — so it
+        // follows the user-facing terminology rule (CLAUDE.md): "exercise", never the l-word.
+        let message = try XCTUnwrap(r["message"] as? String)
+        XCTAssertTrue(message.lowercased().contains("exercise"),
+                      "the unavailable message names it an exercise: \(message)")
+        XCTAssertFalse(Self.containsUserFacingLift(message),
+                       "a tool RESULT must not use the l-word — it is displayed copy: \(message)")
+    }
+
+    // MARK: - Terminology: tool RESULTS are displayed copy (CLAUDE.md, 2026-08-20)
+
+    /// Sweeps the registry's own result strings for the user-facing "lift" that the terminology rule
+    /// forbids. Tool DESCRIPTIONS are deliberately NOT covered — they are model-facing and may say
+    /// "loaded lifts". Seeded notes here contain no such word, so any hit is the registry's own copy.
+    func testResultStrings_carryNoUserFacingLift() async throws {
+        let ctx = try makeContext()
+        _ = try seedBench(ctx)
+        _ = try seedPullup(ctx)
+        let reg = registry(ctx)
+
+        let calls: [(String, String)] = [
+            ("list_exercises", "{}"),
+            ("get_training_summary", #"{"range":"all"}"#),
+            ("get_noted_sessions", #"{"range":"all","limit":20}"#),
+            // The three `unavailable` paths, which are where explanatory prose lives.
+            ("get_variation_trend", "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"e1RM\",\"range\":\"all\"}"),
+            ("get_variation_trend", #"{"exerciseId":"not_an_exercise","variationKey":"x","metric":"volume","range":"all"}"#),
+            ("get_variation_trend", "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"bogus\",\"range\":\"all\"}"),
+            ("get_session_detail", #"{"sessionId":"00000000-0000-0000-0000-000000000000"}"#),
+            ("no_such_tool", "{}"),
+        ]
+
+        for (name, args) in calls {
+            let out = try await reg.execute(name: name, argumentsJSON: args)
+            XCTAssertFalse(Self.containsUserFacingLift(out),
+                           "tool RESULT from '\(name)' uses the forbidden word — results are displayed copy: \(out)")
+        }
+    }
+
+    /// WORD-BOUNDARY match, deliberately: a plain `contains("lift")` would fire on the exercise name
+    /// "Deadlift", which `list_exercises` and `get_training_summary` legitimately return.
+    private static func containsUserFacingLift(_ text: String) -> Bool {
+        text.range(of: #"\blifts?\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     func testVariationTrend_unknownExercise_isUnavailable() async throws {

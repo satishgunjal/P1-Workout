@@ -45,6 +45,27 @@
 #   via `-uitestCoach…` args — identity map, `coach-NN-…-dark.png`. This build has no provider at
 #   all, so there is nothing to reach a network with.
 #
+# --- USAGE (selector added 2026-08-20) ---
+#   ./scripts/regen-screenshots.sh                  # everything (unchanged default)
+#   ./scripts/regen-screenshots.sh coach            # one screenshots/<folder>
+#   ./scripts/regen-screenshots.sh CoachScreenshotTests   # one suite (folders resolved for you)
+#
+# WHY the selector exists: a full run re-captures EVERY mapped shot, and PNG bytes differ run to
+# run (the status-bar clock alone changes), so a one-screen fix used to rewrite ~59 unrelated files
+# and force a manual revert. Select the folder you actually changed.
+#
+# --- KNOWN COVERAGE GAPS (documented, not silent) ---
+#   * screenshots/load-model/ (6 files) — NO UI test emits these shots. Verified 2026-08-20: no
+#     `shot()` name in FitLogUITests mentions stack/band/load, and the Phase 4 Build 3d commit
+#     (d51ae8c) that added them added no UI test. They were captured BY HAND from a simulator
+#     session. This script therefore CANNOT regenerate them and does not pretend to — passing
+#     `load-model` aborts with this explanation. Recapturing them is a manual pass until someone
+#     writes a load-model screenshot suite.
+#   * logger-08 / logger-09 — they come from `testAllExerciseStates`, which this run EXCLUDES.
+#     A mapping was added and then RETRACTED on 2026-08-20: the frames are right but that test
+#     captures in LIGHT mode while both files are `-dark`. Fix the test's appearance first — see
+#     the note in loggerShot() below. Still not regenerable today, and now says so.
+#
 # Tooling/asset only: no app behavior, no schema. Simulator destination overridable
 # via REGEN_DEST.
 
@@ -71,6 +92,17 @@ loggerShot() {
     logger-06-squat-empty)       echo "logger-squat-empty" ;;
     logger-07-edit-sheet-rir)    echo "logger-edit-sheet-rir" ;;
     logger-07b-edit-sheet-rir-nil) echo "logger-edit-sheet-rir-nil" ;;
+    # 08/09 — MAPPING ATTEMPTED 2026-08-20 AND RETRACTED. `testAllExerciseStates` does emit
+    # `logger-bench-default` / `logger-dip-default`, and the frames are correct (bench with its
+    # variation chip; dip with none). But that test sets NO appearance, so it captures in the
+    # simulator default — LIGHT — while both committed files are dark (measured mean luminance
+    # ~20 committed vs ~244 regenerated; 94.9% of pixels changed). Mapping them therefore
+    # silently converts two `-dark` files to light-mode captures, which is worse than leaving
+    # them unregenerated. THE FIX is in the test, not here: have `testAllExerciseStates` set
+    # `XCUIDevice.shared.appearance = .dark` (as every other screenshot suite does), then restore
+    # the two lines below. Until then these two files stay hand-frozen.
+    #   logger-08-default-selection-bench-dark) echo "logger-bench-default" ;;
+    #   logger-09-dip-no-chip-dark)             echo "logger-dip-default" ;;
     *) echo "" ;;
   esac
 }
@@ -81,27 +113,75 @@ shotNameFor() {
   if [ "$feature" = "logger" ]; then loggerShot "$base"; else echo "$base"; fi   # identity for the rest
 }
 
+# --- selection (optional first argument) -------------------------------------------------
+ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes agent-layer coach load-model"
+
+# feature folder -> the UI suite(s) that produce its shots.
+suitesFor() {
+  case "$1" in
+    analytics)   echo "AnalyticsScreenshotTests" ;;
+    history)     echo "HistoryScreenshotTests" ;;
+    progress)    echo "ProgressScreenshotTests" ;;
+    logger)      echo "LoggerScreenshotTests/testRecaptureLogger" ;;   # testAllExerciseStates: see the 08/09 note above
+    settings)    echo "SettingsScreenshotTests AgentKeyScreenshotTests" ;;
+    home)        echo "HomeScreenshotTests" ;;
+    routines)    echo "RoutinesScreenshotTests" ;;
+    exercises)   echo "CustomExercisesScreenshotTests" ;;
+    voice-notes) echo "VoiceNotesScreenshotTests" ;;
+    agent-layer) echo "NoteAnalysisScreenshotTests" ;;
+    coach)       echo "CoachScreenshotTests" ;;
+    load-model)  echo "" ;;   # manual capture only — see the header's coverage-gap note
+    *)           echo "__UNKNOWN__" ;;
+  esac
+}
+
+SELECT="${1:-}"
+if [ -z "$SELECT" ]; then
+  FEATURES="$ALL_FEATURES"
+else
+  FEATURES=""
+  if [ "$(suitesFor "$SELECT")" != "__UNKNOWN__" ]; then
+    FEATURES="$SELECT"                       # a folder name
+  else
+    for f in $ALL_FEATURES; do               # otherwise try it as a suite name
+      case " $(suitesFor "$f") " in *" $SELECT "*|*"/$SELECT "*|*" $SELECT/"*) FEATURES="$FEATURES $f" ;; esac
+      for sname in $(suitesFor "$f"); do
+        [ "${sname%%/*}" = "$SELECT" ] && FEATURES="$FEATURES $f"
+      done
+    done
+    FEATURES="$(printf '%s\n' $FEATURES | sort -u | tr '\n' ' ')"
+  fi
+  [ -n "$(printf '%s' "$FEATURES" | tr -d ' ')" ] || {
+    echo "ABORT: '$SELECT' is not a known screenshots/ folder or screenshot suite." >&2
+    echo "Known folders: $ALL_FEATURES" >&2; exit 1; }
+fi
+
+SUITES=""
+for f in $FEATURES; do
+  for sname in $(suitesFor "$f"); do SUITES="$SUITES $sname"; done
+done
+SUITES="$(printf '%s\n' $SUITES | sort -u | tr '\n' ' ')"
+[ -n "$(printf '%s' "$SUITES" | tr -d ' ')" ] || {
+  echo "ABORT: '$SELECT' has no UI suite that produces it." >&2
+  echo "screenshots/load-model/ was captured BY HAND — no test emits those shots, so this script" >&2
+  echo "cannot regenerate them. See the coverage-gap note in this script's header." >&2; exit 1; }
+
+ONLY_TESTING=""
+for sname in $SUITES; do ONLY_TESTING="$ONLY_TESTING -only-testing:FitLogUITests/$sname"; done
+
 echo "== FitLog screenshot regen =="
 echo "destination: $DEST"
+echo "folders:     $FEATURES"
+echo "suites:      $SUITES"
 echo
 
 # --- 1. run ONLY the screenshot suites into a temp .xcresult ---
 # Explicitly INCLUDE Logger/testRecaptureLogger (the /gate excludes it) and
 # EXCLUDE Logger/testAllExerciseStates (emits uncommitted shots).
 echo "[1/4] running screenshot UI suites (boots a simulator; slow)…"
+# shellcheck disable=SC2086  # ONLY_TESTING is a deliberately word-split flag list
 ( cd "$REPO_ROOT/FitLog" && xcodebuild -scheme FitLog -destination "$DEST" \
-    -only-testing:FitLogUITests/AnalyticsScreenshotTests \
-    -only-testing:FitLogUITests/HistoryScreenshotTests \
-    -only-testing:FitLogUITests/ProgressScreenshotTests \
-    -only-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
-    -only-testing:FitLogUITests/SettingsScreenshotTests \
-    -only-testing:FitLogUITests/HomeScreenshotTests \
-    -only-testing:FitLogUITests/RoutinesScreenshotTests \
-    -only-testing:FitLogUITests/CustomExercisesScreenshotTests \
-    -only-testing:FitLogUITests/VoiceNotesScreenshotTests \
-    -only-testing:FitLogUITests/NoteAnalysisScreenshotTests \
-    -only-testing:FitLogUITests/AgentKeyScreenshotTests \
-    -only-testing:FitLogUITests/CoachScreenshotTests \
+    $ONLY_TESTING \
     test -resultBundlePath "$XCRESULT" ) >"$WORK/xcodebuild.log" 2>&1 \
   || { echo "ABORT: xcodebuild test failed — see $WORK/xcodebuild.log" >&2; tail -30 "$WORK/xcodebuild.log" >&2; exit 1; }
 echo "[1/4] tests done."
@@ -127,8 +207,9 @@ mapped_file_for() { awk -F '\t' -v n="$1" '$1==n{f=$2} END{print f}' "$MAP"; }
 # --- 4. place each COMMITTED file from its shot; report both ways ---
 echo "[3/4] mapping + placing…"
 updated=0; unchanged=0; missing=0
-for dir in "$SHOTS_DIR"/*/; do
-  feature="$(basename "$dir")"
+for feature in $FEATURES; do
+  dir="$SHOTS_DIR/$feature/"
+  [ -d "$dir" ] || continue
   for f in "$dir"*.png; do
     [ -e "$f" ] || continue
     base="$(basename "$f" .png)"
@@ -147,8 +228,9 @@ done
 
 # Exported shots that map to no committed file (expected: Settings' extra shots).
 committed_shots="$WORK/committed_shots.txt"; : > "$committed_shots"
-for dir in "$SHOTS_DIR"/*/; do
-  feature="$(basename "$dir")"
+for feature in $FEATURES; do
+  dir="$SHOTS_DIR/$feature/"
+  [ -d "$dir" ] || continue
   for f in "$dir"*.png; do [ -e "$f" ] || continue; shotNameFor "$feature" "$(basename "$f" .png)"; done
 done >> "$committed_shots"
 unmapped=$(awk -F '\t' 'NR==FNR{c[$1]=1; next} !($1 in c){n++} END{print n+0}' "$committed_shots" "$MAP")

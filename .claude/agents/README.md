@@ -100,9 +100,20 @@ xcrun xcresulttool export attachments \
 **Regenerating committed screenshots (the easy way):** `scripts/regen-screenshots.sh`
 runs the screenshot suites, exports the attachments, and copies each fresh capture
 onto its committed `screenshots/<feature>/…png` (per-suite map; overwrites existing
-files only, never creates new). Simulator via `REGEN_DEST`. It skips `home/` — those
-need a device+human pass (no capture test; readiness needs real HealthKit). See
-`docs/decisions.md` 2026-07-30.
+files only, never creates new). Simulator via `REGEN_DEST`. See
+`docs/decisions.md` 2026-07-30 and 2026-08-20.
+
+- **Pass a selector** (added 2026-08-20): `./scripts/regen-screenshots.sh coach` or
+  `… CoachScreenshotTests` regenerates just that folder/suite. No argument = everything,
+  as before. Use the selector: a full run re-captures every mapped shot, and PNG bytes
+  differ run-to-run (the status-bar clock alone changes), so an unscoped run rewrites
+  dozens of unrelated files that then have to be reverted by hand.
+- **`home/` IS covered** (since Phase 2b — `HomeScreenshotTests`). The older note that this
+  script skips `home/` was stale and has been removed. What still needs a device+human pass
+  is only the readiness card's CONNECTED triad, which a simulator cannot produce.
+- **`screenshots/load-model/` is NOT covered and cannot be** — no UI test emits those shots
+  (they were captured by hand at Phase 4 Build 3d). Passing `load-model` aborts with that
+  explanation rather than silently reporting the files missing.
 
 UI-test seed launch args (DEBUG-only, see `Utilities/UITestSeed.swift`):
 `-uitestSeedBench`, `-uitestSeedProgress`, `-uitestSeedHistory`,

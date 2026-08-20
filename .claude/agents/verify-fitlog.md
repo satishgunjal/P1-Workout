@@ -120,11 +120,42 @@ fi
 # 4b. User-facing count word is "exercise", not "lift" (except the Settings
 # "barbell lifts" domain term, intentional). Only DISPLAYED string literals count —
 # `lift` as a variable/type name (LiftOverviewRow, lift.name, lift.id) is fine.
-raw=$(grep -rn -i '"[^"]*\blifts?\b[^"]*"' Views); rc=$?
+#
+# SCOPE = Views/ AND Agent/ (widened 2026-08-20). Displayed copy is no longer confined to
+# Views/: the Coach starter prompts live in Agent/CoachModel.swift, and a terminology slip there
+# was structurally invisible to a Views/-only grep — ui-reviewer caught what this check could not.
+#
+# THE BOUNDARY INSIDE Agent/ (subtle, and it WILL recur — do not collapse it):
+#   * A tool RESULT is DISPLAYED COPY. The model copies result text into the answer the user
+#     reads, so the terminology rule applies (this is the same precedent as CLAUDE.md rule #4,
+#     amended at Phase 5.1 Build I so tool output converts to the user's display unit).
+#     A result may NOT say "lift".
+#   * A tool DESCRIPTION is MODEL-FACING. It is never rendered to the user; it is instructions
+#     for choosing a tool, written in whatever vocabulary the model reasons best in.
+#     A description MAY say "loaded lifts".
+# The `description: "` exclusion below encodes exactly that boundary. If a description ever
+# stops being a single line, this exclusion needs revisiting — it is a heuristic for a real rule,
+# not the rule itself.
+#
+# ⚠️ PATTERN FIX (2026-08-20) — THIS CHECK WAS INERT. It ran WITHOUT `-E`, so `lifts?` was a
+# BASIC regex in which `?` is a LITERAL question mark, not a quantifier: `\blifts?\b` could never
+# match the word "lifts" (or "lift"), and 4b therefore printed its OK line unconditionally from the
+# day it was written. Scope was never the real problem — the pattern was. `-E` is now mandatory
+# here; do NOT drop it. Verify any future edit to this line by asserting it still matches a known
+# planted string, rather than trusting a green result.
+#
+# The `\(lift` exclusion drops SWIFT INTERPOLATIONS of an identifier — `"\(lifts) exercises"` is
+# the allowed identifier case, not displayed copy. Also a heuristic: it excludes the whole line, so
+# a genuine violation sharing a line with an interpolation would be missed.
+#
+# The `//`-prefix exclusion drops WHOLE-LINE COMMENTS, which are never displayed copy. It matches only
+# lines whose SOURCE begins with `//`, so a real literal with a trailing comment (`Text("…") // note`)
+# is still caught. Added after a comment explaining this very rule tripped the check.
+raw=$(grep -rEn -i '"[^"]*\blifts?\b[^"]*"' Views Agent); rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4b did not run cleanly; do NOT mark OK"
 else
-  hits=$(printf '%s\n' "$raw" | grep -vi 'barbell lift')
+  hits=$(printf '%s\n' "$raw" | grep -vi 'barbell lift' | grep -v 'description: "' | grep -v '\\(lift' | grep -vE '^[^:]*:[0-9]+:[[:space:]]*//')
   if [ -n "$hits" ]; then
     echo "⚠️ STEP 4b — user-facing 'lift' literals (review):"
     printf '%s\n' "$hits"
