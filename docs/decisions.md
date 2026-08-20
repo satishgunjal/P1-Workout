@@ -85,6 +85,18 @@ tokenizer offline); filtering history by `status == .completed` (rejected — it
 cancelled turns whose partial answers the user actually read); adding the L14 cutoff parameter now
 (rejected — speculative; a later build owns clear-conversation).
 
+**History-fetch failure is classified TRANSIENT (recorded because the convention does not name it).**
+`StoreConversationHistory` catches a failed `AgentTurn` fetch, logs `[FitLog] ⚠️`, and returns EMPTY
+history — it does NOT raise the passive toast and does NOT fail the turn. The LOCKED CRUD-failure
+convention splits sites into USER DATA (toast) and TRANSIENT/recomputable (quiet log), but it enumerates
+WRITE sites and does not name a context-assembly READ, so the classification is recorded here rather than
+left implicit. **WHY TRANSIENT:** lost conversation context is not lost user data — nothing the user
+created failed to persist; a toast would not be actionable, because there is no input the user could
+correct and no retry that is theirs to make; and answering the current question without prior context is
+strictly better than refusing to answer, since the current user message and every tool the agent calls are
+unaffected. The failure is still never silent: it logs, per the convention's rule that even the quiet sites
+move from a bare `try?` to a `do/catch` that reports to the log.
+
 ---
 
 ## 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED
