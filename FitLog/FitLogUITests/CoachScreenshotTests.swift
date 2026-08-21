@@ -271,7 +271,7 @@ final class CoachScreenshotTests: XCTestCase {
             field.typeText(XCUIKeyboardKey.delete.rawValue)
         }
 
-        app.buttons["coachStarter-act-log-set"].tap()
+        app.buttons["coachStarter-act-delete-set"].tap()
         XCTAssertTrue(app.staticTexts["Not yet"].waitForExistence(timeout: 3),
                       "the inert ACT starter explains instead of sending")
     }

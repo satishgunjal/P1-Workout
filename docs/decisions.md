@@ -127,6 +127,42 @@ every screenshot state grows for no new information); blocking in `CoachModel` i
 lost the conversation window); and stubbing any of the server-side pieces now (rejected — speculative
 plumbing for a component whose shape depends on a proxy that does not exist).
 
+**Follow-up, same day:** `fixtureAnswerDoNotCopy` was converted from kg to lbs so a Coach capture reads
+ONE unit — the mismatch was in `coach-03`/`coach-06`/`coach-09` (not `coach-11`, which never renders the
+fixture), it widened with every new Coach capture, and the three frames were regenerated and verified by
+opening each image; the inert ACT starter's "60 kg" is SHIPPED COPY rather than fixture text and was
+deliberately left for a separate copy decision.
+
+**Second follow-up, same day — that ACT-starter deferral was WRONG, and is reversed.** The starter now
+reads **"Delete the last set I logged"** (id `act-delete-set`): the unit is REMOVED, not converted,
+because a chip illustrates its CATEGORY rather than a specific command, so it needs no figure at all —
+and making starters unit-aware would be real machinery for a control that stays inert until 5.3. **Why
+the first call was wrong:** it rested on "a starter is an example of what a user might TYPE, and a user
+may well type kg", but a starter chip is rendered by SwiftUI, in the app's voice, on an app surface,
+before the user has typed anything. That makes it DISPLAYED COPY, subject to the user-facing rules like
+any other label, and a hardcoded unit is wrong for half the users by construction. The rule is now
+recorded next to the other starter rules in `docs/features/coach.md` so the distinction does not have to
+be re-derived. Every other starter was checked: none carries a unit or a fabricated figure ("over the
+last 3 months" is a time window inside a question a user would really ask). **The process lesson is
+sharper than the copy fix:** `ui-reviewer` flagged this twice, and the second time it escalated the
+whole gate to FAIL rather than accept a deferral that was written down in the owner doc. A documented
+deferral is not the same as a settled decision — if a reviewer keeps finding it, the classification is
+the thing that is wrong.
+
+**The `screenshots/load-model/` staleness is now RECORDED AS DECIDED, not fixed.** The six captures show
+the pre-Phase-5.2 four-slot tab bar and **will keep showing it**. A LOCKED decision in
+`docs/features/load-model.md` plus a `screenshots/load-model/README.md` now state: their CONTENT is
+authoritative for load-mode behaviour, their SHELL CHROME is not, and the reopen condition is a
+load-model UI screenshot suite — phase-boundary work, explicitly not 5.2, since 5.2 is the agent layer
+and that folder covers the Phase 4 load model. Two independent reasons they cannot simply be
+regenerated, both re-verified: no `shot()` name in `FitLogUITests` mentions stack, band, or load (so
+`regen-screenshots.sh` aborts on the selector by design), and the files are **1320×2868** from an
+iPhone 17 Pro Max while regen pins **1206×2622** — a run today would replace them with differently-sized
+images, not refresh them. Deleting them stays rejected (2026-08-20): they document real behaviour
+nothing else captures. **This is a classification change, not a repair** — the chrome is stale and stays
+stale; what changed is that the repo now describes a decided state with a reopen condition instead of
+leaving it looking like an open question a reviewer should keep re-finding.
+
 ---
 
 ## 2026-08-21 — Phase 5.2 Build 3: the rating control (every answer, toggle-to-clear, nil ≠ neutral)

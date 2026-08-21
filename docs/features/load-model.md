@@ -194,6 +194,29 @@ a restored assisted set comes back as `.assisted`, never as external+negative-kg
     only, never across exercises) and **most reps**. `band` gets **most reps ONLY** — band labels have
     no inherent order, so there is NO meaningful "heaviest" (`heaviestMagnitude` returns nil for band).
 
+- **The `screenshots/load-model/` captures are HAND-MADE ARTIFACTS: their CONTENT is authoritative,
+  their SHELL CHROME is not (LOCKED, 2026-08-21).** All six were captured by hand at Phase 4 Build 3d
+  (commit `d51ae8c`, 2026-08-10) on an iPhone 17 Pro Max simulator, dark. What they document — the
+  stack-position stepper, the band field with Log Set disabled on an empty label, logged `Stack 5 × 5`,
+  logged `Green × 5` plus the carry-forward chip, the session total with "2 sets not counted
+  (stack/band)", and the unchanged bundled-barbell control — is real, verified behaviour and remains the
+  reference for it.
+  - **Their surrounding chrome is STALE AND WILL STAY STALE.** `load-model-04d` shows the pre-Phase-5.2
+    FOUR-slot tab bar (`Today · History · Progress · Analytics`), not today's five slots with **Stats**
+    and **Coach**. Read the load-mode content; ignore the shell around it.
+  - **They are not regenerable, twice over.** No `shot()` name in `FitLogUITests` mentions stack, band,
+    or load — verified again 2026-08-21 — so `scripts/regen-screenshots.sh` deliberately ABORTS on a
+    `load-model` selector rather than reporting them missing. And they are **1320×2868** (iPhone 17 Pro
+    Max) while regen pins **1206×2622** (iPhone 17), so even a suite run today would not reproduce these
+    files; it would replace them with differently-dimensioned ones.
+  - **DO NOT DELETE THEM to resolve the staleness** — already considered and rejected
+    (`docs/decisions.md` 2026-08-20): they document real stack/band behaviour that nothing else captures,
+    and the gap is in the tooling, not the images.
+  - **REOPEN CONDITION:** a load-model UI screenshot suite exists that emits these shots. Writing that
+    suite is the real fix. It is a **phase-boundary task, NOT a 5.2 one** — 5.2 is the agent layer, and
+    this folder covers the Phase 4 load model. Until then this is a decided, stable state, not an open
+    question, and a reviewer noting the stale chrome is observing something already recorded here.
+
 ## Edge cases & nuances
 
 - `heaviestMagnitude(for:)` centralises the mode-aware heaviest value: stackPosition for `.stack`, nil
@@ -211,6 +234,9 @@ a restored assisted set comes back as `.assisted`, never as external+negative-kg
 - **Catalog** entries with `loadKind` "stack"/"band" (the public library) — later builds. No BUNDLED
   exercise declares stack/band yet (`catalogVersion` 1); the paths are proven by tests + custom exercises.
 - A dedicated stack/band Progress/Analytics view (e.g. position-over-time) — a future analytics build.
+- **A load-model UI screenshot suite** — the reopen condition for the LOCKED capture decision above.
+  Phase-boundary work, deliberately not 5.2. It is the ONLY thing that turns these six hand-made files
+  into regenerable artifacts.
 
 ## Changelog
 

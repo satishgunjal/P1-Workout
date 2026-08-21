@@ -218,6 +218,11 @@ autonomous process may change them; escalate to the human.
 - **The ACT notice is an explanation, not a silent no-op.** A disabled-looking button that does nothing
   reads as a bug; it says plainly that data changes come later.
 - **Starter text lives in `CoachStarters.all`**, one place, as data — never inline in the view body.
+- **STARTER COPY IS DISPLAYED COPY.** SwiftUI renders it in the app's voice, so it follows every
+  user-facing rule — terminology, the middle-dot separator, and units. **A starter therefore carries no
+  unit and no fabricated figure at all:** it illustrates its category, and a hardcoded unit is wrong for
+  half the users by construction. (The one starter that names a span — "over the last 3 months" — is a
+  time window inside a question a user would really ask, not a weight unit or an invented data figure.)
 - **`CoachUITestState` is inert without its launch argument**, mirroring `UITestSeed` and
   `AgentUITestScript`; a unit test pins that production returns nil.
 - **A `-uitestCoach…` INJECTED exchange cannot be rated.** It is a synthetic thread entry with no
@@ -259,15 +264,36 @@ autonomous process may change them; escalate to the human.
 - **✅ CLOSED (Build 4) — spend is bounded.** The monthly ceiling stops a turn before it starts and
   Coach says why; the allowance display lives in Settings. See "The spend cap in Coach" above.
 - **Not built here:** agent memory, and the L14 clear-conversation row.
-- **Fixture units are inconsistent inside the seeded thread capture.** `coach-09-thread-dark.png` shows
-  three exchanges in lbs (the `-uitestSeedCoachThread` rows) beside one in kg (`fixtureAnswerDoNotCopy`).
-  Both are marked fixture text and neither comes from the agent, but a single screenshot showing two
-  units is untidy. Cosmetic; worth aligning when the fixtures are next touched.
+- **✅ CLOSED (2026-08-21) — the fixture answer is in lbs.** `fixtureAnswerDoNotCopy` hardcoded kg while
+  the app renders lbs, so three captures (`coach-03`, `coach-06`, `coach-09`) showed two units in one
+  frame. Its figures are now lbs (225 lbs × 5, e1RM 262.5 lbs — still Epley-consistent, as the kg
+  original was), and all three captures were regenerated and checked by opening the image. The NAME and
+  the do-not-copy marking are unchanged: they were doing their job and were never the problem.
+  **Aligning it did not make it unit-correct** — it is still wrong for a user whose display unit is kg,
+  which is acceptable only because the string never comes from the agent. Real answers route every
+  figure through `AgentToolRegistry`'s display-unit seam (CLAUDE.md rule #4).
+- **✅ CLOSED (2026-08-21) — the ACT starter carries no unit.** It read "Log 3 sets of 8 at 60 kg on
+  bench" and rendered in `coach-01-empty-state-dark.png` in an lbs app; it now reads **"Delete the last
+  set I logged"** (id `act-delete-set`, was `act-log-set`). The fix REMOVES the unit rather than
+  converting it: a chip illustrates its CATEGORY, not a specific command, so it needs no figure at all —
+  and making starters unit-aware would be real machinery for a control that is inert until 5.3.
+  - **THIS REVERSES A CALL MADE ONE BUILD EARLIER.** When the `fixtureAnswerDoNotCopy` kg mismatch was
+    fixed, this was deliberately left open on the argument that a starter is an example of what a user
+    might TYPE — and a user may well type kg. **That argument was wrong.** A starter chip is rendered by
+    SwiftUI, in the app's voice, on an app surface; the user has not typed anything yet. It is
+    DISPLAYED COPY and follows the user-facing rules like any other label. The tell was already in the
+    tree: `ui-reviewer` flagged it twice, and the second time it escalated the whole gate to FAIL rather
+    than accept the documented deferral.
 - **Not built here (later still):** the L14 Settings "Clear conversation" cutoff row, and the L7 move of
   the note-analysis card off Analytics into Coach.
 
 ## Changelog
 
+- 2026-08-21 — **Fix — the ACT starter and the fixture both lose their kg.** `fixtureAnswerDoNotCopy` is
+  now in lbs (one unit per capture), and the ACT starter is now the unit-free "Delete the last set I
+  logged". The starter change REVERSES the previous build's decision to leave it: starter copy is
+  displayed copy, not a user-typed example. `coach-01` and the three fixture frames regenerated. No
+  behaviour change. See `docs/decisions.md` 2026-08-21 (appended to the Build 4 entry).
 - 2026-08-21 — **Build 4 — the spend cap reaches Coach.** A send at the monthly ceiling no longer starts
   a turn: `AgentLoop` blocks it after the consent gate and Coach renders the plain reason with the
   existing `degraded` vocabulary, putting the typed question back in the field. The allowance display

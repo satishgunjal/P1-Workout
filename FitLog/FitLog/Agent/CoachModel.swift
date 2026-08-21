@@ -394,8 +394,15 @@ enum CoachStarters {
                      prompt: "Which exercises have stalled, and what would you change?", isEnabled: true),
 
         // INERT (L15). Write tools arrive in 5.3.
-        CoachStarter(id: "act-log-set", group: .act,
-                     prompt: "Log 3 sets of 8 at 60 kg on bench", isEnabled: false),
+        //
+        // ⚠️ NO UNIT AND NO FIGURE, deliberately. A starter chip is DISPLAYED COPY — SwiftUI renders it,
+        // in the app's voice — so it follows the user-facing rules, and a hardcoded "60 kg" was simply
+        // wrong for a user whose display unit is lbs (it was, visibly, in
+        // `screenshots/coach/coach-01-empty-state-dark.png`). The fix is to carry no unit at all rather
+        // than to make starters unit-aware: a chip illustrates its CATEGORY, not a specific command, and
+        // real unit machinery for a control that is inert until 5.3 would be effort spent on a string.
+        CoachStarter(id: "act-delete-set", group: .act,
+                     prompt: "Delete the last set I logged", isEnabled: false),
     ]
 
     static func starters(in group: CoachStarter.Group) -> [CoachStarter] {
@@ -421,11 +428,12 @@ struct CoachUITestState {
 
     // MARK: - FIXTURE TEXT — READ THIS BEFORE COPYING IT
 
-    /// ⚠️ **FIXTURE ONLY. NOT A TEMPLATE FOR REAL OUTPUT.** The `kg` in this canned answer is
-    /// HARDCODED, and it is wrong for a user whose display unit is lbs — you can see the mismatch in
-    /// `screenshots/coach/coach-03-completed-dark.png`, where the surrounding screen renders lbs.
-    /// That is acceptable *here* because this string never comes from the agent: it is replayed by a
-    /// scripted provider under a `-uitestCoach…` launch argument.
+    /// ⚠️ **FIXTURE ONLY. NOT A TEMPLATE FOR REAL OUTPUT.** The unit in this canned answer is
+    /// HARDCODED — `lbs`, matching the app's default display unit, so a capture reads ONE unit
+    /// throughout. (It said `kg` until 2026-08-21, which put two units in a single frame across three
+    /// committed captures.) Aligning it did NOT make it unit-correct: it is still wrong for a user whose
+    /// display unit is kg. That is acceptable *here* only because this string never comes from the
+    /// agent — it is replayed by a scripted provider under a `-uitestCoach…` launch argument.
     ///
     /// **REAL answers must never hardcode a unit.** Every figure the model sees comes from
     /// `AgentToolRegistry`, which converts through the injectable `DisplayUnitProviding` seam and
@@ -434,9 +442,9 @@ struct CoachUITestState {
     static let fixtureAnswerDoNotCopy = """
     ### Squat · last 3 months
 
-    - **Jul 22** — Your best session of the window: **105 kg × 5** (e1RM **122.5 kg**), even though the note said *"felt weak."*
-    - **Jun 17** — Volume was **1,200 kg**, among the lowest in the period, not the "big session" the note describes.
-    - **May 18** — A drop to **90 kg × 3** lines up with the *"tweaked knee"* note from that day.
+    - **Jul 22** — Your best session of the window: **225 lbs × 5** (e1RM **262.5 lbs**), even though the note said *"felt weak."*
+    - **Jun 17** — Volume was **3,100 lbs**, among the lowest in the period, not the "big session" the note describes.
+    - **May 18** — A drop to **185 lbs × 3** lines up with the *"tweaked knee"* note from that day.
     """
 
     static func fromLaunchArguments() -> CoachUITestState? {
