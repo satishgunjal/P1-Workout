@@ -50,6 +50,27 @@ enum UITestSeed {
                  "**Overhead Press** has been flat for five weeks at 116.5 lbs. Everything else is still climbing.")
             try? context.save()
         }
+        // COMPOSING (must run AFTER -uitestSeedCoachThread): put RATINGS on the seeded turn rows so the
+        // thread capture shows all three states in one frame — one thumbs-up, one thumbs-down, one
+        // unrated (Phase 5.2 Build 3).
+        //
+        // ⚠️ SEEDED ON THE ROW, NOT ON THE VIEW. A rating is a column on `AgentTurn`, and the thread
+        // reads it from there; seeding a rating any other way would prove the control renders while
+        // proving nothing about the shape production writes. This is the Build 2c lesson applied — an
+        // injected state that does not match production's shape produces a screenshot of something the
+        // app never does.
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachRatings") {
+            let context = ModelContext(container)
+            let descriptor = FetchDescriptor<AgentTurn>(
+                sortBy: [SortDescriptor(\.createdAt, order: .forward)])
+            // Only ANSWERED turns reach the thread, so only those can carry a visible rating.
+            let answered = ((try? context.fetch(descriptor)) ?? []).filter { !$0.responseText.isEmpty }
+            if answered.count >= 2 {
+                answered[0].rating = 1        // thumbs-up
+                answered[1].rating = -1       // thumbs-down
+            }                                 // anything after stays nil = UNRATED (not neutral)
+            try? context.save()
+        }
         // COMPOSING: clear any stored agent API key so the debug key section starts EMPTY for the
         // screenshot run (the simulator Keychain persists across launches). DEBUG + arg-gated.
         if ProcessInfo.processInfo.arguments.contains("-uitestClearAgentKey") {

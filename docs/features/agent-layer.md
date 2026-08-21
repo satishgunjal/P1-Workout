@@ -532,11 +532,12 @@ metric computation. Registry tests updated only where a field/metric name or the
 
 **BUILT FOR READ, AND NOW THE ONLY AGENT SURFACE.** The design was locked at the 2026-08-19 agent-first
 shell gate (full lock, with the WHY and the rejected alternatives, in `docs/decisions.md` 2026-08-19,
-decisions L1–L20). **Build 2a shipped the SHELL**, **Build 2b WIRED THE TURN**, and **Build 2c rendered
-the conversation THREAD and REMOVED the note-analysis card** (all 2026-08-20). Coach is now the app's
-single agent surface: send drives a real turn through `AgentLoop.perform`, text streams, consent is asked
-inline, the stop button cancels, all eight phases are reachable, and the whole conversation is scrollable.
-Still not built: the rating control, agent memory, and the L14 clear-conversation row.
+decisions L1–L20). **Build 2a shipped the SHELL**, **Build 2b WIRED THE TURN**, **Build 2c rendered
+the conversation THREAD and REMOVED the note-analysis card** (all 2026-08-20), and **Build 3 added the
+RATING CONTROL** (2026-08-21). Coach is now the app's single agent surface: send drives a real turn
+through `AgentLoop.perform`, text streams, consent is asked inline, the stop button cancels, all eight
+phases are reachable, the whole conversation is scrollable, and every settled answer can be rated.
+Still not built: agent memory, and the L14 clear-conversation row.
 Owner doc: `docs/features/coach.md`.
 
 > **OWNER DOC: `docs/features/coach.md`.** That file is now authoritative for the Coach surface — its
@@ -695,7 +696,14 @@ tools**; the registry's implementations, the consent gate, and the note-analysis
 - **#14 Cost and quota control** — per-turn tokens are stamped on the turn; no allowance display, no
   cross-turn spend cap, no debug spend estimate.
 - **#20 Provider capabilities** — the adapter declares no capability set; the loop assumes.
-- **Rating control** — `AgentTurn.rating` exists but has no capture UI.
+- **Rating control — ✅ BUILT (Phase 5.2 Build 3, 2026-08-21).** Thumbs up/down under EVERY settled
+  answer in the Coach thread writes `AgentTurn.rating` (+1 / −1 / nil), with toggle-to-clear and no
+  control on an in-flight answer. Owner doc: `docs/features/coach.md` ("Rating an answer"). **What this
+  changes for LOCKED #4:** its retention classes now have a REAL signal to select on — before this,
+  every turn was unrated, so "rated negatives kept indefinitely" described a set that could never be
+  non-empty. **The pruning itself is still NOT built**: nothing yet deletes an unrated turn at 90 days or
+  500 turns, so the log still grows without bound. Rating makes the retention rule implementable; it does
+  not implement it.
 - **Oversized-tool-result truncation in the loop — ✅ BUILT (Phase 5.2 Build 1).** Was: the loop did not
   truncate tool results before threading them back (the registry self-caps `get_noted_sessions` at 20, but
   that is not general). The 2026-08-19 gate (L20) moved it into required 5.2 scope, and Build 1 shipped it
@@ -813,6 +821,17 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-21 — **Phase 5.2 Build 3 — the RATING CONTROL (carried 5.1 hardening, now shipped).** Thumbs
+  up/down under every settled answer in the Coach thread writes `AgentTurn.rating` (+1 / −1 / nil).
+  EVERY exchange carries it, not just the newest — the ratings worth having are the negative ones, and a
+  bad answer is usually several turns back by the time it is noticed. Toggle-to-clear reuses the logger's
+  RIR idiom; nil is UNRATED and is never rendered as a zero or a third selected state, because it selects
+  a different retention class under LOCKED #4. The in-flight answer has no control, enforced by structure
+  rather than a flag. A failed write is USER DATA (toast + log) and the thread is left unrated, so the
+  screen never shows a rating that is not on disk. **No schema change (v11)** — the column has existed
+  since Phase 5.1 with nothing writing it. LOCKED #4 now has a real signal; its PRUNING is still not
+  built. 9 unit tests, 3 UI tests, `coach-10-thread-ratings-dark.png`. See `docs/decisions.md`
+  2026-08-21 and `docs/features/coach.md`.
 - 2026-08-20 — **Phase 5.2 Build 2a — the Coach SHELL (component #10, partially built).** The agent
   surface now exists: a fifth tab slot (Today · History · Progress · **Stats** · Coach) presenting a
   full-screen COVER via an intercepting selection binding, so the selected tab never becomes Coach (L1);

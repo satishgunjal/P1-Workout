@@ -25,8 +25,17 @@ final class CoachScreenshotTests: XCTestCase {
     }
 
     /// Launch, then open Coach from the fifth slot.
+    ///
+    /// **`-uitestClearAgentTurns` ON EVERY LAUNCH — this suite must not depend on test order.**
+    /// `AgentTurn` rows survive `app.launch()` inside one UI-test run, and a NON-EMPTY thread
+    /// suppresses the empty state (`showsEmptyState` requires `thread.isEmpty`), which removes the
+    /// starter buttons. XCTest runs tests alphabetically, so the moment a seeding test sorted before
+    /// `testStarters_liveFillsField_actDoesNot` its rows leaked forward and that test failed looking for
+    /// a starter that was no longer on screen. MEASURED, not hypothetical: adding the Build 3 rating
+    /// tests did exactly that and aborted a screenshot regen. The pre-existing seeder
+    /// (`testThreadWithSeveralExchanges`) only ever sorted LAST, so the hazard had never fired.
     @MainActor private func openCoach(_ stateArg: String) {
-        app.launchArguments = ["-uitestDark", stateArg]
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", stateArg]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Coach"].tap()
@@ -119,7 +128,8 @@ final class CoachScreenshotTests: XCTestCase {
 
     // 3g) The THREAD — several exchanges, oldest at top, newest at bottom (L8).
     @MainActor func testThreadWithSeveralExchanges() throws {
-        app.launchArguments = ["-uitestDark", "-uitestCoachCompleted", "-uitestSeedCoachThread"]
+        app.launchArguments = ["-uitestDark", "-uitestCoachCompleted",
+                               "-uitestClearAgentTurns", "-uitestSeedCoachThread"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Coach"].tap()
@@ -131,9 +141,69 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-09-thread-dark")
     }
 
+    // 3h) The RATING control (Build 3) — all three states in ONE frame: a thumbs-up, a thumbs-down, and
+    // an unrated pair. The ratings are seeded ON THE `AgentTurn` ROWS by `-uitestSeedCoachRatings`,
+    // which is the shape production writes; seeding them onto the view would capture a state the app
+    // cannot actually produce (the Build 2c lesson).
+    @MainActor func testRatingStates_upDownAndUnratedInOneFrame() throws {
+        openCoachThread(extra: ["-uitestSeedCoachRatings"])
+
+        let ups = app.buttons.matching(identifier: "coachRateUp")
+        let downs = app.buttons.matching(identifier: "coachRateDown")
+        XCTAssertEqual(ups.count, 3, "three settled exchanges, three rating controls")
+        XCTAssertEqual(downs.count, 3)
+
+        let selectedUps = ups.allElementsBoundByIndex.filter(\.isSelected).count
+        let selectedDowns = downs.allElementsBoundByIndex.filter(\.isSelected).count
+        XCTAssertEqual(selectedUps, 1, "exactly one exchange is rated GOOD")
+        XCTAssertEqual(selectedDowns, 1, "exactly one exchange is rated BAD")
+        XCTAssertEqual(3 - selectedUps - selectedDowns, 1,
+                       "and one exchange is UNRATED — neither control on, because nil is not neutral")
+
+        // The oldest exchange must be in frame too, or the capture cannot show all three states.
+        let oldest = staticText(containing: "best volume this month", in: app)
+        XCTAssertTrue(oldest.waitForExistence(timeout: 5))
+        XCTAssertTrue(isFullyVisible(oldest, in: app),
+                      "the rated exchange at the top of the thread is in frame — a screenshot that "
+                      + "cannot show it is not evidence of three states")
+        shot("coach-10-thread-ratings-dark")
+    }
+
+    // 3i) EVERY settled exchange carries the control, not only the newest. The ratings that matter are
+    // the negative ones, and a bad answer is usually several turns back by the time it is noticed.
+    @MainActor func testEveryExchangeCarriesTheControl_notOnlyTheLast() throws {
+        openCoachThread()
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp").count, 3,
+                       "one control per settled exchange — not one for the thread")
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateDown").count, 3)
+        // Nothing is rated in this launch, so no control may render as active.
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp")
+                        .allElementsBoundByIndex.filter(\.isSelected).count, 0,
+                       "an unrated thread shows no active rating")
+    }
+
+    // 3j) The IN-FLIGHT answer has NO control until it settles. Four question bubbles are on screen
+    // (three settled + the one being answered) and only three controls.
+    @MainActor func testInFlightAnswerHasNoRatingControl() throws {
+        app.launchArguments = ["-uitestDark", "-uitestCoachRunning",
+                               "-uitestClearAgentTurns", "-uitestSeedCoachThread"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+
+        XCTAssertTrue(app.otherElements["coachRunningIndicator"].waitForExistence(timeout: 5)
+                      || app.staticTexts["Thinking…"].waitForExistence(timeout: 5),
+                      "a turn is in flight")
+        XCTAssertEqual(app.buttons["coachSendButton"].label, "Stop", "still running")
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp").count, 3,
+                       "the three SETTLED exchanges are rateable; the streaming one is not")
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateDown").count, 3)
+    }
+
     // 4) The fifth slot presents a COVER and does not switch tabs (L1) — asserted, not screenshotted.
     @MainActor func testCoachSlotPresentsCover_andDoesNotSwitchTabs() throws {
-        app.launchArguments = ["-uitestDark", "-uitestCoachEmpty"]
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestCoachEmpty"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
@@ -174,7 +244,7 @@ final class CoachScreenshotTests: XCTestCase {
 
     // 6) The Analytics tab is DISPLAYED as Stats (L2) and still reaches the same screen.
     @MainActor func testStatsSlotOpensAnalytics() throws {
-        app.launchArguments = ["-uitestDark"]
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["Stats"].exists, "the fourth slot is displayed as Stats")
@@ -185,6 +255,25 @@ final class CoachScreenshotTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Launch with the seeded three-exchange thread and open Coach. `-uitestCoachEmpty` supplies the
+    /// SCRIPTED provider (no live API) while contributing no synthetic exchange of its own, so the
+    /// thread on screen is exactly the seeded rows.
+    /// **`-uitestClearAgentTurns` IS LOAD-BEARING, not tidiness.** The on-disk store keeps `AgentTurn`
+    /// rows across `app.launch()` calls within one UI-test run, so without the clear a second launch
+    /// seeds three MORE turns and every count below becomes order-dependent — passing alone and
+    /// failing in a full run.
+    @MainActor private func openCoachThread(extra: [String] = []) {
+        app.launchArguments = ["-uitestDark", "-uitestCoachEmpty",
+                               "-uitestClearAgentTurns", "-uitestSeedCoachThread"] + extra
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5),
+                      "the Coach cover is presented")
+        let newest = staticText(containing: "Overhead Press", in: app)
+        XCTAssertTrue(newest.waitForExistence(timeout: 5), "the seeded thread rendered")
+    }
 
     // The local `isHittable`-based `scrollTo` was REMOVED here (Build 2c). That predicate is true for a
     // view clipped at the edge of a scroll view, so it produced captures that reported success while

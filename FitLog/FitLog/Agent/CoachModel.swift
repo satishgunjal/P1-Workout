@@ -39,6 +39,14 @@ final class CoachModel {
         let id: UUID          // the AgentTurn's id
         let userText: String
         let answer: String
+        /// The user's rating of this answer: +1, −1, or **nil = UNRATED**.
+        ///
+        /// **nil is not neutral.** It is a third, distinct state that selects a different retention
+        /// class under agent-layer LOCKED #4: rated negatives are kept indefinitely, positives as a
+        /// rating plus a short trace, and UNRATED turns are pruned at 90 days or 500 turns. So nil must
+        /// never be rendered as a zero, and never as a selected "no opinion" option — the control shows
+        /// two states, and neither of them is on when this is nil.
+        var rating: Int?
     }
 
     /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
@@ -98,7 +106,8 @@ final class CoachModel {
         } else if !answer.isEmpty {
             thread.append(Exchange(id: UUID(),
                                    userText: question ?? "How did my last session go?",
-                                   answer: answer))
+                                   answer: answer,
+                                   rating: nil))
             self.answer = ""
         } else {
             self.answer = ""
@@ -114,7 +123,7 @@ final class CoachModel {
             sortBy: [SortDescriptor(\.createdAt, order: .forward)])
         do {
             thread = try context.fetch(descriptor).map {
-                Exchange(id: $0.id, userText: $0.userText, answer: $0.responseText)
+                Exchange(id: $0.id, userText: $0.userText, answer: $0.responseText, rating: $0.rating)
             }
         } catch {
             // TRANSIENT per the LOCKED CRUD convention: a failed read costs the scrollback, not user
@@ -153,6 +162,54 @@ final class CoachModel {
     /// turn with whatever partial text arrived — there is no separate Cancel control (L16).
     func cancel() {
         runTask?.cancel()
+    }
+
+    // MARK: - Rating (Phase 5.2 Build 3)
+
+    /// Rate the answer of one settled exchange: `+1` or `-1`. **Tapping the rating that is already
+    /// active clears it to nil** — the toggle-to-clear idiom the logger's RIR chip established
+    /// (`docs/features/logger.md`), so the only way to undo a misfire is the control the user already
+    /// knows.
+    ///
+    /// The rating is not cosmetic: it selects the turn's RETENTION CLASS under agent-layer LOCKED #4.
+    /// That is why it is written to the `AgentTurn` ROW rather than held on the view — and why a failed
+    /// write is USER DATA under the LOCKED CRUD convention (a deliberate judgement, not recomputable
+    /// state): it logs AND surfaces the passive toast.
+    ///
+    /// **THE UI IS UPDATED ONLY AFTER THE WRITE SUCCEEDS.** If the write fails, `thread` is left
+    /// untouched and the in-memory row is restored, so the screen never shows a rating that is not on
+    /// disk. Optimistic ordering here would be the worse bug: the user would see their judgement
+    /// recorded, close Coach, and find it gone.
+    func rate(_ exchangeID: UUID, _ value: Int) {
+        guard let index = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
+        let newRating = thread[index].rating == value ? nil : value      // toggle-to-clear
+        do {
+            let descriptor = FetchDescriptor<AgentTurn>(
+                predicate: #Predicate<AgentTurn> { $0.id == exchangeID })
+            guard let turn = try context.fetch(descriptor).first else {
+                // No row to write to. Reachable for a `-uitestCoach…` INJECTED exchange, which is a
+                // synthetic thread entry with no turn behind it. Treated as a failed write rather than
+                // ignored: silently accepting the tap would show a rating that nothing stored.
+                print("[FitLog] ⚠️ Coach rating: no AgentTurn row for \(exchangeID)")
+                ErrorReporter.shared.report("Couldn't save — please try again")
+                return
+            }
+            let previous = turn.rating
+            turn.rating = newRating
+            do {
+                try context.save()
+            } catch {
+                // Restore the in-memory value rather than `rollback()`, which would discard every other
+                // pending change in this shared context — including a set the user is mid-way through
+                // logging. Targeted undo, no collateral.
+                turn.rating = previous
+                throw error
+            }
+            thread[index].rating = newRating
+        } catch {
+            print("[FitLog] ⚠️ Coach rating save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
     }
 
     // MARK: - Run
@@ -215,7 +272,8 @@ final class CoachModel {
             if !turn.responseText.isEmpty {
                 thread.append(Exchange(id: turn.id,
                                        userText: turn.userText,
-                                       answer: turn.responseText))
+                                       answer: turn.responseText,
+                                       rating: turn.rating))
             }
             answer = ""
             pendingUserText = nil

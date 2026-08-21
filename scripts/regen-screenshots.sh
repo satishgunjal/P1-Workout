@@ -40,9 +40,11 @@
 #   The note-analysis card and its `agent-layer/` shots were REMOVED at Phase 5.2 Build 2c (L7): the
 #   Coach surface replaced it, so `NoteAnalysisScreenshotTests` and the `agent-layer` feature are gone
 #   from this map. Do not re-add them — the card no longer exists.
-#   CoachScreenshotTests captures the Phase 5.2 Coach surface — NINE states (empty / running /
-#   completed / consent-prompt / consent-declined / degraded / failed / cancelled / thread) via
-#   `-uitestCoach…` args — identity map, `coach-NN-…-dark.png`. Coach RUNS REAL TURNS since Build 2b:
+#   CoachScreenshotTests captures the Phase 5.2 Coach surface — TEN states (empty / running /
+#   completed / consent-prompt / consent-declined / degraded / failed / cancelled / thread /
+#   thread-with-ratings) via `-uitestCoach…` args — identity map, `coach-NN-…-dark.png`. The ratings
+#   frame also needs `-uitestSeedCoachThread` + `-uitestSeedCoachRatings`, which seed the ratings onto
+#   the `AgentTurn` ROWS (Build 3). Coach RUNS REAL TURNS since Build 2b:
 #   the loop, registry and consent gate are all live here and only the PROVIDER is scripted (see
 #   Agent/CoachComposition.swift), so "no live network" is a wiring guarantee, not the trivial one the
 #   shell had.

@@ -159,9 +159,13 @@ struct CoachView: View {
     private var conversation: some View {
         VStack(alignment: .leading, spacing: 20) {
             ForEach(model.thread) { exchange in
-                exchangeView(question: exchange.userText, answer: exchange.answer, streaming: false)
+                settledExchange(exchange)
             }
 
+            // The IN-FLIGHT turn. It renders through `exchangeView` DIRECTLY, with no rating control —
+            // structurally, not by a flag. A `showsRating` boolean here would be one edit away from
+            // putting a control under a half-streamed answer; the control lives only in
+            // `settledExchange`, which takes an `Exchange`, and an in-flight turn is not one yet.
             if let pending = model.pendingUserText {
                 exchangeView(question: pending, answer: model.answer, streaming: model.phase == .running)
             }
@@ -185,6 +189,51 @@ struct CoachView: View {
         .padding(.top, 12)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// One SETTLED exchange: the question-and-answer pair plus its rating control.
+    ///
+    /// **Every settled exchange carries the control, not just the newest** (Build 3). The ratings worth
+    /// having are the negative ones, and a bad answer is usually several turns back by the time the user
+    /// notices it — a control on the latest answer only would collect mostly praise.
+    private func settledExchange(_ exchange: CoachModel.Exchange) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            exchangeView(question: exchange.userText, answer: exchange.answer, streaming: false)
+            ratingControl(for: exchange)
+        }
+    }
+
+    /// Thumbs up / thumbs down under a settled answer. Two states per button and no third "neutral"
+    /// option: an UNRATED exchange renders both buttons OFF, because nil is a distinct retention class
+    /// under agent-layer LOCKED #4, not a middle value. Tapping the active one clears it (the logger's
+    /// RIR toggle-to-clear idiom); the toggle itself lives in `CoachModel.rate`, not here.
+    private func ratingControl(for exchange: CoachModel.Exchange) -> some View {
+        HStack(spacing: 18) {
+            rateButton(exchange, value: 1, symbol: "hand.thumbsup",
+                       label: "Good answer", identifier: "coachRateUp")
+            rateButton(exchange, value: -1, symbol: "hand.thumbsdown",
+                       label: "Bad answer", identifier: "coachRateDown")
+        }
+        .padding(.leading, 2)
+    }
+
+    private func rateButton(_ exchange: CoachModel.Exchange, value: Int, symbol: String,
+                            label: String, identifier: String) -> some View {
+        let isActive = exchange.rating == value
+        return Button {
+            model.rate(exchange.id, value)
+        } label: {
+            Image(systemName: isActive ? "\(symbol).fill" : symbol)
+                .font(.footnote)
+                .foregroundStyle(isActive ? Color.accentColor : Color.secondary.opacity(0.6))
+                .frame(width: 28, height: 24)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        // The SELECTED trait is how the active state is exposed to assistive tech and to a UI test —
+        // a filled glyph is a visual cue only.
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
+        .accessibilityIdentifier(identifier)
     }
 
     /// One question-and-answer pair. The answer is PLAIN while streaming and rendered markdown once

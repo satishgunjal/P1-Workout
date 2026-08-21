@@ -5,10 +5,11 @@ Read this before touching `CoachView`, `CoachModel`, the tab shell, or anything 
 Owner doc for agent-layer component **#10 (Agent surface)**; the agent layer as a whole is
 `docs/features/agent-layer.md`.
 
-> **STATUS: Phase 5.2 Build 2c — Coach is the app's ONLY agent surface.** It runs real turns, renders
-> the whole conversation as a scrollable thread, and the note-analysis card that used to live on
-> Analytics has been REMOVED (L7). Still NOT built: the rating control, agent memory, and the L14
-> clear-conversation row.
+> **STATUS: Phase 5.2 Build 3 — answers can be RATED.** Coach is the app's only agent surface: it runs
+> real turns, renders the whole conversation as a scrollable thread (the note-analysis card that used to
+> live on Analytics is gone, L7), and every settled answer now carries a thumbs-up/thumbs-down that
+> writes `AgentTurn.rating`. Still NOT built: agent memory, the L14 clear-conversation row, cost/quota
+> display, and feedback export.
 
 ## What it does
 
@@ -39,6 +40,8 @@ is sent.
   `fullScreenCover`, and the accent-tinted Coach icon.
 - `FitLog/FitLog/Views/MarkdownText.swift` — REUSED VERBATIM for answer rendering (not forked).
 - `FitLog/FitLogTests/CoachShellTests.swift` — unit tests for the two load-bearing rules.
+- `FitLog/FitLogTests/CoachRatingTests.swift` — the rating control (Build 3): both values, toggle-to-
+  clear, persistence across a reopen, and the failed-write path.
 - `FitLog/FitLogUITests/CoachScreenshotTests.swift` — state screenshots + the cover/tab assertions.
 - `screenshots/coach/` — committed captures (dark).
 
@@ -96,6 +99,38 @@ arrived.
   test pins the gap (14 rendered vs 10 sent).
 - Newest content is kept in view: a `ScrollViewReader` anchors to the bottom on open and on every
   thread/answer/phase change.
+
+### Rating an answer — AS BUILT (Phase 5.2 Build 3)
+
+- **Thumbs up / thumbs down under every SETTLED answer.** Writes `AgentTurn.rating`: `+1`, `-1`, or nil.
+  No schema change — the column has existed since v11 (Phase 5.1) with nothing writing it.
+- **EVERY exchange carries the control, not just the newest.** **WHY:** the ratings worth having are the
+  negative ones, and a bad answer is usually several turns back by the time the user notices it. A
+  control on the latest answer only would collect mostly praise — which is the one thing a feedback
+  corpus cannot use.
+- **Tapping the ACTIVE rating clears it to nil** — the same toggle-to-clear idiom as the logger's RIR
+  chip (`docs/features/logger.md`), so undoing a misfire needs no second control. Tapping the OPPOSITE
+  rating replaces it (a correction, not a clear).
+- **nil is UNRATED, and unrated is not neutral.** It is a third state that selects a different retention
+  class under agent-layer LOCKED #4 — rated negatives are kept indefinitely, positives as a rating plus
+  a short trace, unrated pruned at 90 days or 500 turns. So nil is never rendered as a zero and never as
+  a selected third option: an unrated exchange shows both buttons OFF. The active state is exposed as
+  the `.isSelected` accessibility trait, not by the filled glyph alone.
+- **The in-flight streaming answer has NO control.** Enforced STRUCTURALLY, not by a flag: the control
+  lives in `settledExchange(_:)`, which takes an `Exchange`, and a turn in flight is not one yet — it
+  renders through `exchangeView` directly. A `showsRating` boolean would be one edit away from putting a
+  control under a half-streamed answer.
+- **The write is to the ROW, and the UI follows only on success.** `CoachModel.rate(_:_:)` fetches the
+  `AgentTurn` by id, writes, saves, and only THEN updates `thread`. A failed write is **USER DATA**
+  under the LOCKED CRUD convention — a deliberate judgement, not recomputable state — so it logs
+  `[FitLog] ⚠️` AND surfaces the `ErrorReporter` toast ("Couldn't save — please try again"), leaving the
+  thread untouched. **WHY that ordering:** optimistic rendering would show the user their judgement
+  recorded, then lose it on reopen, which is worse than refusing the tap.
+- On a save failure the in-memory `rating` is restored to its previous value rather than calling
+  `context.rollback()` — rollback would discard every other pending change in the shared context,
+  including a set the user is part-way through logging.
+- **Not in this build:** no comment field, no rated-at timestamp, no filtering, no export, and no
+  retention pruning. Feedback export is #18 and the golden set is #19.
 
 ### Turn execution — AS BUILT (Phase 5.2 Build 2b)
 
@@ -163,6 +198,16 @@ autonomous process may change them; escalate to the human.
 - **Starter text lives in `CoachStarters.all`**, one place, as data — never inline in the view body.
 - **`CoachUITestState` is inert without its launch argument**, mirroring `UITestSeed` and
   `AgentUITestScript`; a unit test pins that production returns nil.
+- **A `-uitestCoach…` INJECTED exchange cannot be rated.** It is a synthetic thread entry with no
+  `AgentTurn` behind it, so `rate` finds no row and treats the tap as a failed write (toast, no UI
+  change) rather than silently accepting it. Screenshot ratings are therefore seeded **on the turn rows**
+  by `-uitestSeedCoachRatings`, which is the shape production writes.
+- **Every Coach UI-test launch passes `-uitestClearAgentTurns`.** `AgentTurn` rows survive
+  `app.launch()` within one run, and a non-empty thread suppresses the empty state (which needs
+  `thread.isEmpty`), removing the starter buttons. XCTest runs tests alphabetically, so a seeding test
+  that sorts before `testStarters_liveFillsField_actDoesNot` leaks its rows into it — measured when the
+  Build 3 rating tests were added and aborted a screenshot regen. Clearing on every launch makes the
+  suite order-independent instead of accidentally-ordered.
 - **Tab access in UI tests must be BY LABEL**, never by index — this build added a fifth slot, so any
   position-based tab access now lands on the wrong screen.
 
@@ -186,7 +231,10 @@ autonomous process may change them; escalate to the human.
 - **✅ CLOSED (Build 2c) — the note-analysis card arrived here.** Coach is now the app's only agent
   surface; the card was removed from Analytics per L7. Analytics metric #5 (the simple note↔volume
   pairing) stays, untouched — it is the offline baseline LOCKED #3 requires.
-- **Not built here:** the rating control, agent memory, and the L14 clear-conversation row.
+- **✅ CLOSED (Build 3) — answers can be rated.** See "Rating an answer" above. `AgentTurn.rating` now
+  has a capture UI; the retention classes of LOCKED #4 have a real signal to select on, though the
+  pruning that acts on them is still not built.
+- **Not built here:** agent memory, and the L14 clear-conversation row.
 - **Fixture units are inconsistent inside the seeded thread capture.** `coach-09-thread-dark.png` shows
   three exchanges in lbs (the `-uitestSeedCoachThread` rows) beside one in kg (`fixtureAnswerDoNotCopy`).
   Both are marked fixture text and neither comes from the agent, but a single screenshot showing two
@@ -196,6 +244,14 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-21 — **Build 3 — the rating control.** Thumbs up/down under every settled answer, writing
+  `AgentTurn.rating` (+1 / −1 / nil) with toggle-to-clear; the in-flight answer has none, enforced by
+  structure. A failed write is USER DATA: toast plus log, and the thread is left unrated so the screen
+  never shows a rating that is not on disk. New `CoachRatingTests` (9 tests), 3 UI tests, and
+  `coach-10-thread-ratings-dark.png` showing all three states in one frame with the ratings seeded on
+  the turn ROWS (`-uitestSeedCoachRatings`). Every Coach UI-test launch now clears the turn log, which
+  fixed a real order-dependent failure the new tests exposed. No schema change (v11). See
+  `docs/decisions.md` 2026-08-21.
 - 2026-08-20 — **Build 2b — the turn is wired.** Send drives a real turn through `AgentLoop.perform`;
   streaming, consent, cancel, and all eight phases are live in production. Ownership moved to
   `AppShellModel` so a running turn survives cover dismissal (L17), and every loop is built through

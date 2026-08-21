@@ -6,6 +6,91 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-21 — Phase 5.2 Build 3: the rating control (every answer, toggle-to-clear, nil ≠ neutral)
+**Status:** Adopted
+
+**Decision:** every SETTLED answer in the Coach thread carries a thumbs-up / thumbs-down that writes
+`AgentTurn.rating` (+1 / −1 / nil). No schema change (v11) — the column shipped in Phase 5.1 and nothing
+had ever written it. Four choices are load-bearing.
+
+**1. EVERY exchange, not just the newest.** The ratings worth collecting are the NEGATIVE ones, and a bad
+answer is usually several turns back by the time the user notices it — they read on, hit a contradiction,
+and only then know the earlier answer was wrong. A control on the latest answer only would collect mostly
+praise, which is the one thing a feedback corpus cannot use. Cost: the thread renders N controls instead
+of 1, which is why the control is a bare pair of glyphs rather than a labelled row.
+
+**2. Toggle-to-clear, borrowed rather than invented.** Tapping the ACTIVE rating clears it to nil; tapping
+the OPPOSITE one replaces it. This is the logger's RIR chip idiom (`docs/features/logger.md`), so undoing a
+misfire needs no third control and no long-press. Reusing a gesture the user already has beats adding a
+clear affordance to every exchange.
+
+**3. nil is UNRATED, and unrated is NOT neutral.** It is a third state that selects a different retention
+class under agent-layer LOCKED #4: rated negatives kept indefinitely, positives as a rating plus a short
+trace, unrated pruned at 90 days or 500 turns. So nil is never rendered as a zero and never as a selected
+"no opinion" option — an unrated exchange shows both buttons OFF. Same discipline as the RIR rule that
+nil ≠ 0. A test asserts the cleared value is nil and not 0, because a 0 here would silently move a turn
+into the wrong retention class.
+
+**What this does and does not do to LOCKED #4.** Before this build every turn was unrated, so "rated
+negatives kept indefinitely" described a set that could never be non-empty — the retention rule was
+unreachable, not merely unimplemented. Rating gives it a real signal. **The pruning is still NOT built:**
+nothing deletes an unrated turn at 90 days or 500 turns, so the log still grows without bound. Rating
+makes the rule implementable; it does not implement it.
+
+**4. A failed write is USER DATA, and the UI follows the write — never leads it.** `CoachModel.rate`
+fetches the `AgentTurn` by id, writes, saves, and only THEN updates `thread`. On failure it logs
+`[FitLog] ⚠️` and surfaces the `ErrorReporter` toast per the LOCKED CRUD convention, leaving the thread
+untouched. **WHY not optimistic:** a rating is a deliberate judgement, not recomputable state. Optimistic
+rendering would show the user their judgement recorded, then lose it on reopen — worse than refusing the
+tap, because the user would never know to repeat it. On a save throw the in-memory value is restored
+individually rather than by `context.rollback()`, which would discard every other pending change in the
+shared context, including a set the user is part-way through logging.
+
+**The in-flight answer has no control, enforced STRUCTURALLY.** The control lives in `settledExchange(_:)`,
+which takes an `Exchange`; a streaming turn renders through `exchangeView` directly and is not an
+`Exchange` yet. A `showsRating` boolean would have been one edit away from putting a rating control under a
+half-streamed answer.
+
+**A REAL order-dependent test failure, found by building this.** The three new UI tests seed a Coach
+thread, and seeded `AgentTurn` rows SURVIVE `app.launch()` within one UI-test run. A non-empty thread
+suppresses the empty state (`showsEmptyState` requires `thread.isEmpty`), which removes the starter
+buttons — so `testStarters_liveFillsField_actDoesNot` failed looking for a starter that was no longer on
+screen, and aborted the screenshot regen. The hazard was PRE-EXISTING: `-uitestClearAgentTurns` exists for
+exactly this, and the older seeding test (`testThreadWithSeveralExchanges`) had simply always sorted LAST
+alphabetically, so its leak never reached anything. Fix: every Coach launch now passes
+`-uitestClearAgentTurns`, so the suite is order-independent rather than accidentally-ordered — which also
+matters because the gate runs UI tests on two parallel workers, where ordering is not even predictable.
+
+**The screenshot ratings are seeded ON THE TURN ROWS.** `-uitestSeedCoachRatings` writes `rating` onto the
+seeded `AgentTurn` rows after `-uitestSeedCoachThread` creates them. Seeding a rating onto the view would
+have proved the control renders while proving nothing about the shape production writes — the Build 2c
+lesson, where an injected `answer` produced a blank body because a settled answer actually lives in the
+thread. A consequence, recorded as an edge case: a `-uitestCoach…` INJECTED exchange has no row behind it,
+so rating one takes the failed-write path (toast, no UI change) rather than silently accepting the tap.
+That path is what the failed-write unit test exercises.
+
+**Verification.** 9 unit tests (both values reach the row; toggle-to-clear; opposite-replaces; persistence
+across a fresh model over the same store; all three states coexisting in one thread; the failed write
+toasting and leaving the thread unrated; an unknown id being a silent no-op, since the thread is the
+authority for what is rateable; and rating writing no new turn). 3 UI tests: three controls for three
+settled exchanges with exactly one up and one down active, every exchange carrying one rather than only
+the last, and three controls beside FOUR question bubbles while a turn is in flight. 495 unit tests green,
+0 source warnings. `coach-10-thread-ratings-dark.png` shows all three states in one frame and was checked
+by opening the image, not by trusting the capture — filled orange thumbs-up on the first exchange, filled
+thumbs-down on the second, both outline on the third.
+
+**Alternatives rejected:** a control on the newest answer only (rejected — see #1; it biases the corpus
+toward praise); a three-position control with an explicit "neutral" (rejected — it would make nil
+unreachable from the UI while nil is a distinct retention class, and it invites the user to record an
+opinion they do not have); a long-press or swipe to clear (rejected — a new gesture where the app already
+has toggle-to-clear); optimistic UI with a background write (rejected — see #4); adding `ratedAt` and a
+comment field now (rejected — speculative until feedback export (#18) and the golden set (#19) define what
+they need; the prompt for this build forbids it and the reasoning holds: an unused nullable column is a
+migration cost paid for nothing); storing the rating anywhere other than the `AgentTurn` row (rejected —
+the rating IS the retention selector, so it belongs on the row retention reads).
+
+---
+
 ## 2026-08-21 — Test-count stability: the gate was counting the wrong quantity, on both axes
 **Status:** Adopted (harness only — no app code, no schema)
 
