@@ -71,39 +71,66 @@ suite, which can exceed the default 120000ms cap on a cold build; the same auto-
 trap applies. Set the timeout generously.
 ```bash
 cd FitLog
+# ⚠️ DELETE THE STALE BUNDLE FIRST — xcodebuild REFUSES to overwrite a -resultBundlePath and
+# exits in ~2s (the same load-bearing rm as step 5, proven by plant 2026-08-20).
+rm -rf "$TMPDIR/fitlog-unit.xcresult"
 xcodebuild -scheme FitLog \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
-  -only-testing:FitLogTests test 2>&1 | tee "$TMPDIR/fitlog-unit.log" | tail -40
-# Count robustly. Xcode 26 dropped the classic "Executed N tests" line, and naive
-# counting of "Test case '…' passed" under-reports by 1 (interleaved-log line
-# splitting). Count the reliable per-test result marker instead:
+  -only-testing:FitLogTests test \
+  -resultBundlePath "$TMPDIR/fitlog-unit.xcresult" 2>&1 | tee "$TMPDIR/fitlog-unit.log" | tail -40
+
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
-unit_pass=$($G -c "' passed on '" "$TMPDIR/fitlog-unit.log")
+# ── HOW MANY TESTS RAN: one script, both steps. Do NOT count result lines by hand. ──────────
+# `grep -c "' passed on '"` is NOT a stable quantity and was replaced on 2026-08-21: xcodebuild
+# interleaves a timestamped line into a half-written result line, so the marker is destroyed.
+# Measured — a gate read 485 on a tree where all 486 passed, and FAILED. The script counts
+# DISTINCT tests (from the .xcresult bundle, cross-checked against unique names in the log), which
+# is immune to interleaving AND to a test executing once per parallel worker. Full reasoning,
+# residual, and the six plants that validate it: scripts/count-tests.sh + docs/decisions.md
+# 2026-08-21 (test-count stability).
+../scripts/count-tests.sh "$TMPDIR/fitlog-unit.log" "$TMPDIR/fitlog-unit.xcresult"
+unit_tests=$(../scripts/count-tests.sh "$TMPDIR/fitlog-unit.log" "$TMPDIR/fitlog-unit.xcresult" \
+             | sed -n 's/^tests=//p')
+# FAILURE DETECTION IS UNCHANGED — these two are proven and are what actually catches a failing
+# test. The count changed; how a failure is DETECTED did not.
 unit_fail=$($G -c "' failed on '" "$TMPDIR/fitlog-unit.log")
-echo "unit: passed=$unit_pass failed=$unit_fail"
+echo "unit: tests=$unit_tests failed=$unit_fail"
 # The verdict line can sit ABOVE the tail window — grep the LOG, never trust `tail`.
 $G -q '\*\* TEST FAILED \*\*' "$TMPDIR/fitlog-unit.log" && echo "** TEST FAILED ** present in log"
 
 # BASELINE = the count the LAST GREEN GATE measured, read from its marker. NOT a literal.
-prev=$(sed -n 's/.*"unitTests"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
-        ../.claude/.gate-passed 2>/dev/null)
+# The METHOD is read too: a count measured by a different method is a different QUANTITY and must
+# never be compared. `countMethod` absent or ≠ dedup-v2 ⇒ NO BASELINE (never a decrease).
+M=../.claude/.gate-passed
+prev=$(sed -n 's/.*"unitTests"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$M" 2>/dev/null)
+prev_method=$(sed -n 's/.*"countMethod"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$M" 2>/dev/null)
 if [ -z "$prev" ]; then
-  echo "ℹ️ no recorded unit baseline yet (first run since the marker gained counts) — record this run's $unit_pass"
-elif [ "$unit_pass" -lt "$prev" ]; then
-  echo "❌ STEP 2 — unit tests DECREASED: $unit_pass now vs $prev at the last green gate (tests removed?)"
+  echo "ℹ️ no recorded unit baseline yet — record this run's $unit_tests"
+elif [ "$prev_method" != "dedup-v2" ]; then
+  echo "ℹ️ recorded unit baseline $prev was measured by method '${prev_method:-<none>}', NOT dedup-v2 — INCOMPARABLE, treated as NO BASELINE; record this run's $unit_tests"
+elif [ "$unit_tests" -lt "$prev" ]; then
+  echo "❌ STEP 2 — unit tests DECREASED: $unit_tests now vs $prev at the last green gate (tests removed?)"
 else
-  echo "OK: unit count $unit_pass >= last green gate's $prev"
+  echo "OK: unit count $unit_tests >= last green gate's $prev"
 fi
 ```
-PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, and the passed count **not lower than
-the last green gate's**. Report the measured numbers; a failure = report the failing test names.
+PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, and the test count **not lower than the
+last green gate's**. Report the measured numbers — including the script's `source=` and
+`crosscheck=` lines, so a log-derived or disagreeing figure is visible rather than implied. A
+failure = report the failing test names. `tests=UNKNOWN` or `tests=0` is NEVER a pass: it means the
+suite did not run.
 
 **There is deliberately NO hardcoded baseline.** The old one said 145 while the suite had grown to
 484 — a 339-test drift in which the "fewer than baseline = tests were removed" tripwire could never
-fire. The baseline now comes from `.claude/.gate-passed` (`unitTests`), written by `gate-pass.sh`
-from the count the previous gate MEASURED, so it maintains itself. A MISSING value means "no
-baseline", never zero — do not treat an absent field as a passing comparison.
+fire. The baseline now comes from `.claude/.gate-passed` (`unitTests` + `countMethod`), written by
+`gate-pass.sh` from the count the previous gate MEASURED, so it maintains itself. A MISSING value
+means "no baseline", never zero — do not treat an absent field as a passing comparison.
 Do NOT count a "Executed N tests" line — Xcode 26 no longer prints one.
+
+**Two things the OLD count did that this one must not do again** (both measured 2026-08-20):
+report a stale number as an authority, and let noise look like a regression. A single failing test
+used to drop the passed count by one, so one failure fired the "tests removed" tripwire as well —
+two red signals for one defect. The count now answers only "how many distinct tests ran".
 
 ### 3. No ghost-data regression
 `docs/features/history.md` §"Delete & Discard" (L15–19) requires: discard
@@ -304,26 +331,57 @@ xcodebuild -scheme FitLog \
 # AFTER the verdict. The margin is incidental, not a guarantee. GREP THE LOG; the tail is for
 # human context only.
 G=/usr/bin/grep
-ui_pass=$($G -c "' passed on '" "$TMPDIR/fitlog-ui.log")
+# SAME count script as step 2 — the UI count was the WORSE of the two axes. Measured across three
+# consecutive gates: 42 → 41 → 40 against 39 stable source methods, with no code change, because
+# `FitLogUITestsLaunchTests.testLaunch()` executes ONCE PER WORKER under the 2-worker split (4
+# executions in one log). Counting result LINES therefore counted executions, not tests. The
+# script counts distinct tests, so `testLaunch` contributes exactly 1 however often it ran.
+../scripts/count-tests.sh "$TMPDIR/fitlog-ui.log" "$TMPDIR/fitlog-verify.xcresult"
+ui_tests=$(../scripts/count-tests.sh "$TMPDIR/fitlog-ui.log" "$TMPDIR/fitlog-verify.xcresult" \
+           | sed -n 's/^tests=//p')
+# FAILURE DETECTION IS UNCHANGED — proven, and the thing that actually catches a failing test.
 ui_fail=$($G -c "' failed on '" "$TMPDIR/fitlog-ui.log")
-echo "ui: passed=$ui_pass failed=$ui_fail"
+echo "ui: tests=$ui_tests failed=$ui_fail"
 # ZERO TESTS IS NOT A PASS. An aborted run (stale bundle, interrupted build, bad destination)
-# yields 0/0, which must never read as clean.
-if [ "$ui_pass" -eq 0 ]; then
-  echo "❌ STEP 5 — ZERO tests ran; the suite did NOT execute. This is NOT a pass. Check the log head for an xcodebuild error."
-  $G -m3 -i 'error:' "$TMPDIR/fitlog-ui.log"
-fi
+# yields 0/0, which must never read as clean. `tests=UNKNOWN` (unreadable log) is not a pass either.
+case "$ui_tests" in
+  ''|UNKNOWN|0)
+    echo "❌ STEP 5 — ZERO/UNKNOWN tests; the suite did NOT execute. This is NOT a pass. Check the log head for an xcodebuild error."
+    $G -m3 -i 'error:' "$TMPDIR/fitlog-ui.log" ;;
+esac
 if $G -q '\*\* TEST FAILED \*\*' "$TMPDIR/fitlog-ui.log"; then
   echo "❌ STEP 5 — ** TEST FAILED ** in the UI suite; failing tests:"
   $G -A20 '^Failing tests:' "$TMPDIR/fitlog-ui.log" | head -25
 fi
+
+# BASELINE — identical shape to step 2, including the method guard.
+M=../.claude/.gate-passed
+prev=$(sed -n 's/.*"uiTests"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$M" 2>/dev/null)
+prev_method=$(sed -n 's/.*"countMethod"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$M" 2>/dev/null)
+if [ -z "$prev" ]; then
+  echo "ℹ️ no recorded UI baseline yet — record this run's $ui_tests"
+elif [ "$prev_method" != "dedup-v2" ]; then
+  echo "ℹ️ recorded UI baseline $prev was measured by method '${prev_method:-<none>}', NOT dedup-v2 — INCOMPARABLE, treated as NO BASELINE; record this run's $ui_tests"
+elif [ "$ui_tests" -lt "$prev" ]; then
+  echo "❌ STEP 5 — UI tests DECREASED: $ui_tests now vs $prev at the last green gate (tests removed?)"
+else
+  echo "OK: UI count $ui_tests >= last green gate's $prev"
+fi
 ```
-PASS = `** TEST SUCCEEDED **` **and `' failed on '` == 0**. Report the measured counts; a
-DECREASE against the last green gate's `uiTests` in `.claude/.gate-passed` means UI tests were
-removed — same self-maintaining baseline as step 2, and a missing value means "no baseline",
-never zero. These screenshot suites double as smoke tests for the four screens
+PASS = `** TEST SUCCEEDED **` **and `' failed on '` == 0**. Report the measured counts — and the
+script's `source=`/`crosscheck=` lines with them. A DECREASE against the last green gate's
+`uiTests` in `.claude/.gate-passed` means UI tests were removed — same self-maintaining baseline as
+step 2; a missing value, or a `countMethod` that is not `dedup-v2`, means "no baseline", never zero.
+These screenshot suites double as smoke tests for the four screens
 (Logger/History/Progress/Settings). Deep UI-consistency review is a separate job — hand that to
 the **ui-reviewer** agent.
+
+**`-skip-testing` tests are absent, not skipped.** `testRecaptureLogger` does not appear in the
+count at all (the bundle reports `skippedTests=0`), so the expected figure is source methods minus
+the skip list — measured 39 source − 1 skipped = **38**. The old method's 40 was 38 tests plus 3
+extra `testLaunch` executions minus 1 line destroyed by an interleave: three errors that happened
+to land near the right answer. Do not reconcile a count against source methods without subtracting
+the skip list.
 
 **An XCTest assertion's MESSAGE never reaches this log** — only "test case … failed" plus the
 summary; the message lives in the `.xcresult`. Never grep stdout for assertion text.
@@ -345,10 +403,10 @@ End with a compact checklist. Example:
 ```
 FitLog verify — <date>
 ✅ Build clean (0 warnings)
-✅ Unit tests: <measured> passed, 0 failed (>= last gate's <baseline>)
+✅ Unit tests: <measured> tests, 0 failed (>= last gate's <baseline>) [source=<xcresult|log-dedup>, crosscheck=<AGREE|…>]
 ✅ Ghost-data guards intact (discard-deletes, no "discarded", export filtered)
 ⚠️  Invariant grep: 1 possible force-unwrap at Views/Foo.swift:42 — review
-⏭️  UI smoke skipped (run with --full)
+⏭️  UI smoke skipped (run with --full)   # when run: same "tests / failed / source / crosscheck" shape
 
 Verdict: HEALTHY (1 warning to review)
 ```

@@ -57,14 +57,22 @@ a check is not validation — that reasoning is what let step 4b run inert for i
 |---|---|---|
 | 1 build verdict | `** BUILD SUCCEEDED **` | ✅ |
 | 1b source-warning count | **0 source warnings**; only the toolchain's AppIntents notice is excluded | ✅ planted an unused-value warning |
-| 2 unit tests | `TEST SUCCEEDED`, 0 failures, and count **not lower** than the last green gate's `unitTests` | ✅ planted a failing test |
+| 2 unit tests | `TEST SUCCEEDED`, 0 failures, and the count of **distinct tests** (not result lines) **not lower** than the last green gate's `unitTests` — and only when `countMethod` matches | ✅ planted a failing test; count method re-validated 2026-08-21 by six log plants + a live planted failure |
 | 3.1 discard-test present | fails distinctly on "test missing" (rc 1) vs "path unreadable" (rc 2) | ✅ both planted |
 | 3.2 `"discarded"` grep | **PARTIAL — judgement only.** Prints hits; asserts nothing | ✅ surfaces a planted write, but a human must weigh it |
 | 3.3 export filter | asserts the `status == "finished"` predicate itself | ✅ planted its removal |
 | 4a force-unwraps | catches trailing / chained / bracket / paren forms; ignores `!=`, `!Bool`, `!` in strings, comments | ✅ 7 must-catch + 7 must-not |
 | 4b user-facing "lift" | scoped to `Views` + `Agent`; tool RESULTS covered, DESCRIPTIONS excluded | ✅ |
 | 4c `externalLoadKg` | fails distinctly on "symbol absent" vs "file unreadable" | ✅ both planted |
-| 5 UI smoke | `TEST SUCCEEDED`, 0 failures, and **non-zero tests ran** | ✅ planted a failing UI test |
+| 5 UI smoke | `TEST SUCCEEDED`, 0 failures, and **non-zero tests ran**; same distinct-test count as step 2 | ✅ planted a failing UI test |
+
+**Test counts measure DISTINCT TESTS, not result lines** (2026-08-21). Both counts were measured off
+interleavable `xcodebuild` stdout, which made the unit count ±1 unreliable (a gate read 485 where 486
+passed, and FAILED) and the UI count drift 42 → 41 → 40 against 39 stable source methods, because a test
+can execute once per parallel worker. `scripts/count-tests.sh` now reports distinct tests from the
+`.xcresult` bundle, cross-checked against unique names in the log; the marker records `countMethod` so a
+count is never compared against a different quantity. Failure DETECTION was deliberately left alone.
+Full reasoning, residual, and plant results: `docs/decisions.md` 2026-08-21.
 
 **Known limits, stated rather than hidden:** 3.2 is the only check with no assertion. 4a and 4b use
 documented regex heuristics with named blind spots. `ui-reviewer` has **no** automated pass/fail
@@ -123,7 +131,8 @@ From `FitLog/` (where `FitLog.xcodeproj` lives), destination = any available
 iPhone sim (`xcrun simctl list devices available | grep -i iphone`):
 
 ```bash
-# Unit tests — baseline 119, currently green (TEST SUCCEEDED)
+# Unit tests — currently green (TEST SUCCEEDED). No baseline is written here on purpose:
+# the live figure lives in .claude/.gate-passed, written by the last green gate.
 xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' \
   -only-testing:FitLogTests test
 

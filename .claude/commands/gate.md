@@ -91,6 +91,7 @@ and `GATE_FULL=true` when this was a `--full` run:
 
 ```bash
 GATE_FULL=<true|false> GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \
+  GATE_COUNT_METHOD=<the countMethod verify-fitlog reported, e.g. dedup-v2> \
   ./.claude/hooks/gate-pass.sh "<PASS | PASS (with warnings) | FAIL>"
 ```
 
@@ -98,6 +99,16 @@ Pass the counts **verify-fitlog actually measured this run** (omit a variable if
 run — e.g. `GATE_UI_TESTS` on a non-`--full` gate). They are recorded in the marker so the NEXT
 run can detect a DECREASE in test count. Never substitute a remembered or estimated number: the
 previous hardcoded baseline drifted from 145 to an actual 484 without the tripwire ever firing.
+
+`GATE_COUNT_METHOD` is the `countMethod=` line `scripts/count-tests.sh` printed (today
+`dedup-v2`). Copy what the subagent reported — do not type a method id it did not report. **WHY it
+exists:** on 2026-08-20 the counting method changed from raw result lines to distinct tests, which
+made the stored `uiTests=40` a count of a DIFFERENT quantity than the 38 the same suite now
+measures. Recording the method means the next gate reads a mismatch as **"no baseline"** rather
+than as "2 tests removed". Omitting it records `null`, which also reads as no baseline — it fails
+safe, it just throws the baseline away. **Never hand-edit the numbers in `.claude/.gate-passed`**
+to make a comparison pass; a decrease is accepted by a human decision and a re-gate, never by
+editing the marker.
 
 On PASS / PASS (with warnings) this snapshots the tested working tree and writes
 `.claude/.gate-passed`; on FAIL it deletes the marker so a now-red gate authorizes

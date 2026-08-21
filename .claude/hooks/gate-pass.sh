@@ -32,6 +32,14 @@ FULL="${GATE_FULL:-false}"
 # 339 tests without anyone noticing — see docs/decisions.md 2026-08-20.
 UNIT="${GATE_UNIT_TESTS:-}"
 UI="${GATE_UI_TESTS:-}"
+# The METHOD those counts were measured by, recorded so a count can never be compared against a
+# count of a DIFFERENT quantity. When the method changed on 2026-08-20 (raw result lines →
+# distinct tests, see scripts/count-tests.sh) the stored 486/40 became INCOMPARABLE: 40 was a
+# count of executions, and a deduped run measures 38 for the same suite. Without this field the
+# next gate would have read that as "2 tests removed". Absent/unknown = the consumer treats the
+# stored counts as NO BASELINE (fails safe, never as a decrease). Never hand-edit the numbers in
+# the marker to make a comparison pass — re-gate instead.
+METHOD="${GATE_COUNT_METHOD:-}"
 
 cd "$REPO_ROOT" || exit 1
 
@@ -72,7 +80,9 @@ now="$(date +%s)"
 unit_json="${UNIT:-null}"; ui_json="${UI:-null}"
 case "$unit_json" in ''|*[!0-9]*) unit_json=null ;; esac
 case "$ui_json"   in ''|*[!0-9]*) ui_json=null ;; esac
+# Method is a JSON string when supplied, else `null` (absent = no comparable baseline).
+if [ -n "$METHOD" ]; then method_json="\"$METHOD\""; else method_json=null; fi
 cat > "$MARKER" <<EOF
-{ "verdict": "$VERDICT", "headSha": "$head_sha", "testedTree": "$tested_tree", "gatedAt": $now, "full": $FULL, "unitTests": $unit_json, "uiTests": $ui_json }
+{ "verdict": "$VERDICT", "headSha": "$head_sha", "testedTree": "$tested_tree", "gatedAt": $now, "full": $FULL, "unitTests": $unit_json, "uiTests": $ui_json, "countMethod": $method_json }
 EOF
-echo "[gate-pass] wrote $MARKER (verdict '$VERDICT', tested-tree ${tested_tree:0:12}, full=$FULL, unit=$unit_json, ui=$ui_json)."
+echo "[gate-pass] wrote $MARKER (verdict '$VERDICT', tested-tree ${tested_tree:0:12}, full=$FULL, unit=$unit_json, ui=$ui_json, method=$method_json)."

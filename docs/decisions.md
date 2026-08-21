@@ -6,6 +6,140 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-21 — Test-count stability: the gate was counting the wrong quantity, on both axes
+**Status:** Adopted (harness only — no app code, no schema)
+
+**Decision:** the gate no longer counts test RESULT LINES. `scripts/count-tests.sh` reports the number of
+DISTINCT tests that ran, taken from the `.xcresult` bundle and cross-checked against unique test names in
+the log, and `verify-fitlog` steps 2 and 5 both call it. The marker records which method produced a count
+(`countMethod`), so a count is never compared against a count of a different quantity. **Failure DETECTION
+is untouched** — the `' failed on '` count and the `** TEST FAILED **` grep are unchanged. This changes how
+many tests are COUNTED, never how a failure is CAUGHT.
+
+**The two defects, both measured in the logs the last green gate itself recorded.**
+
+**1. Interleaving destroys result lines.** `xcodebuild` writes a progress line from another thread into a
+half-written result line. Two shapes, both real, both found on 2026-08-20:
+- cut AFTER the name — `…testKey_overheadPress()' passe2026-08-20 21:33:21.625 xcodebuild[…]`. The
+  `' passed on '` marker is gone, so `grep -c` misses the test. This made a gate measure **485 on a tree
+  where all 486 passed, and FAIL**.
+- cut INSIDE the name — `Test case 'AppRouterTests.te2026-08-20 23:03:07.025 xcodebuild[…]`, with the
+  tail resuming eleven lines later as `stDecide_alreadyConsumed_notReappliedOnRemount()' passed on …`.
+  Here the marker survives on the orphan tail while the NAME is destroyed.
+The two shapes break OPPOSITE halves of the line, which is why no single grep covers both: the first
+kills the marker, the second kills the name. The `' passed on '` marker was adopted precisely to dodge
+line-splitting and is subject to it.
+
+**2. A parallel worker re-runs a test, and result lines counted executions.**
+`FitLogUITestsLaunchTests.testLaunch()` executes once per worker under the 2-worker split — **measured 4
+executions in one log**. The UI count therefore drifted **42 → 41 → 40 across three consecutive gates
+against 39 stable source methods, with no code change**.
+
+**The two defects compounded, and the stored baseline was their product.** The last green gate's UI log
+holds 41 result lines: 38 distinct tests, `testLaunch` three extra times, minus one line destroyed by an
+interleave (`FitLogUITests.testExample()`, line 187). It recorded **40** — three errors that happened to
+land near a plausible number. The right figure reconciles exactly with the source: 39 source methods − 1
+`-skip-testing` exclusion = **38**. `-skip-testing` tests are ABSENT, not skipped (the bundle reports
+`skippedTests=0`), so never reconcile a count against source methods without subtracting the skip list.
+
+**ONE mechanism covers both axes: count distinct tests.** A name survives an interleave that eats the rest
+of its line, and a name seen twice counts once. Two sources, cross-checked every run:
+- **PRIMARY — the `.xcresult` bundle** via `xcresulttool get test-results summary`. Structural, deduped by
+  construction, never touched by stdout interleaving, and it reports passed/failed/skipped separately.
+  Step 2 gained a `-resultBundlePath` (with the load-bearing `rm -rf` — xcodebuild refuses to overwrite
+  one); step 5 already had a bundle and never read it.
+- **CROSS-CHECK / FALLBACK — the log:** unique complete names PLUS orphan result fragments (a line carrying
+  the result marker but no complete name). That second term is the only way to recover shape 2 from a log,
+  and it cannot double-count, because a cut that leaves `' passed on '` intact on the tail is exactly a cut
+  that destroyed the name on the head.
+A DISAGREE between the two is REPORTED, not silently resolved. `tests=UNKNOWN` (unreadable log) and
+`tests=0` are never a pass.
+
+**RESIDUAL, stated rather than hidden:** if a cut lands inside a name AND the tail never resumes, the log
+loses that test permanently — proven by plant, the log-derived figure reads one short. No log-only method
+can recover it. That is why the bundle is the primary and why the two figures are compared out loud.
+
+**A bonus the old method hid: a failure used to read as a removal.** One failing test dropped the passed
+count by one, so a single defect fired the "tests removed" tripwire as well — two red signals, one of them
+false. Measured on the planted run below: old method 485, new method 486, one failure.
+
+**THE BASELINE WAS INCOMPARABLE, AND WAS NOT EDITED.** The stored `unitTests=486, uiTests=40` were
+measured by the old method; `40` counted executions while the same suite now measures 38, so it was primed
+to fire on any run where `testLaunch` behaved differently. Of the two available fixes — clear the stored
+counts, or record the method — **the method was recorded**, because clearing means editing the live marker,
+and that marker also holds the `testedTree` that authorizes commits. `gate-pass.sh` now writes
+`"countMethod"`, `/gate` passes `GATE_COUNT_METHOD`, and steps 2 and 5 treat a missing or mismatched method
+as **NO BASELINE**. The existing marker has no such field, so the next gate reads "no baseline" and writes
+fresh counts — with **no hand-edit to any number**, which stays forbidden. A decrease is accepted by a human
+decision and a re-gate, never by editing the marker.
+
+**PLANT RESULTS — every branch was made to fail before it was trusted.** Six log plants against the real
+486-test log (`old` = the retired method, `new` = distinct tests):
+| plant | old | new |
+| --- | --- | --- |
+| cut after the name (shape 1) | **485** | 486 |
+| cut inside the name, tail resumes (shape 2) | 486 | 486 |
+| both shapes at once | **485** | 486 |
+| one test flipped to `failed on` | **485** | 486, failure still caught |
+| one name executed 3× | **488** | 486 |
+| cut inside the name, tail lost (the residual) | 485 | 485 — undercounts, by design of the limit |
+Plus: unreadable log → `tests=UNKNOWN`, exit 2, never 0; empty log → `❌ ZERO tests`, exit 2; a bundle/log
+mismatch → the `⚠️ CROSS-CHECK DISAGREE` branch fired. And seven baseline-comparison branches: the REAL
+marker (no method) → "no baseline" on both axes, `null` method → "no baseline", a future method id →
+"no baseline", 500 → 486 → **❌ DECREASED**, 486 → 486 → OK, missing marker → "no baseline".
+
+**LIVE RUNS.** Clean unit suite: bundle 486, log 486, **AGREE**, source methods 486 — and that very run
+carried one interleaved line (log unique names 485 + 1 orphan fragment), so the recovery term earned its
+place on a live run, not just a plant. Planted-failure unit suite: **486 tests, 485 passed, 1 failed**,
+`** TEST FAILED **` present, `Failing tests:` naming
+`VariationKeyGeneratorTests.testKey_overheadPress()` — count held, detection unaffected; the old method
+would have read 485 and cried "removed" on top of the real failure. The plant was reverted and the
+revert verified by reading the line back out of the file.
+
+**Live UI suite, the axis that drifted:** `** TEST SUCCEEDED **`, bundle **38** total / 38 passed / 0
+failed / 0 skipped, log dedup **38**, **AGREE** — against **41 raw result lines** and one interleaved
+line, with `FitLogUITestsLaunchTests.testLaunch()` executing **4 times and counting as 1**. The old
+method reads **40** on the same run. 39 source methods − 1 `-skip-testing` = 38, reconciled exactly. A
+fresh run therefore reproduces the same figures as the stored log — the drift was in the instrument, not
+the suite.
+
+**One harness fact learned running this:** a full UI suite CANNOT be measured from a foreground Bash call
+(killed at the 600000ms maximum with `** BUILD INTERRUPTED **` — observed once here), and a subagent that
+starts a Monitor and ends its turn never sees the result (observed once here too — the completion goes to
+the parent). What works: launch detached with `nohup … &`, then poll in bounded sleep loops inside the
+same turn. This is the trap step 5 already warns about, met twice in one build.
+
+**REPORTED, NOT FIXED — the same pattern elsewhere.** This is the third instance of a gate figure parsed
+from interleavable stdout, so the extent is now recorded: **step 1's warning counts** (`grep -c 'warning:'`
+and the AppIntents-excluded source count) are derived the same way — an interleave landing before
+`warning:` on a warning line hides that warning and the count reads clean; measured, the build log has had
+0 mid-line intrusions so far, so it has not bitten yet. **The `' failed on '` counts in steps 2 and 5** are
+also interleavable: a failure cannot be fully hidden (`** TEST FAILED **` and the `Failing tests:` block
+are independent signals) but the failure COUNT can read low. Steps 3 and 4 grep SOURCE FILES and are
+immune. `ui-reviewer` parses no build output at all — it is forbidden from running `xcodebuild` — so it has
+no figure of this kind. `scripts/regen-screenshots.sh` already reads its attachments structurally through
+`xcresulttool`.
+
+**Why:** the tripwire exists to catch tests being silently deleted. Measuring it off interleavable stdout
+made it fire on noise (485 vs 486) and drift on parallelism (42 → 41 → 40 with no code change), and a
+tripwire that cries wolf gets accepted away — which is what happened at Build 2c, where a real decrease
+and a measurement error arrived in the same red gate and had to be untangled by hand. A count is only worth
+having if the quantity is stable.
+
+**Alternatives rejected:** a smarter single grep on the result line (rejected — the two corruption shapes
+break opposite halves of the line, so no single-line pattern covers both; proven by plant); counting unique
+names in the log ALONE, as first proposed (rejected on measurement — it reads 485 on a real log where 486
+ran, because shape 2 destroys the name; it fixes the dedup axis but not the interleaving axis, which was the
+axis that failed a gate); clearing the stored counts (rejected — it means editing the live marker, which
+also carries the commit-authorizing `testedTree`, and the standing rule against hand-editing marker numbers
+should not be bent by the very change that exists to protect the comparison); counting `Test case` lines
+(rejected — that is executions, the exact quantity defect 2 breaks); hardcoding the expected count in the
+agent (rejected — already tried and already failed, drifting 145 → 484 without the tripwire ever firing);
+deriving the count from source `func test` methods (rejected — it cannot see the skip list, parallel
+re-execution, or a test that never ran, and it measures the source rather than the run).
+
+---
+
 ## 2026-08-20 — Phase 5.2 Build 2c: the thread renders, the note-analysis card is retired (L7 slip recorded)
 **Status:** Adopted
 
