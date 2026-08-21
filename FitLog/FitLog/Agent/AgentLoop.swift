@@ -54,6 +54,7 @@ final class AgentLoop {
     private let context: ModelContext
     private let consent: AgentConsentStore
     private let history: ConversationHistoryProviding
+    private let spendGate: AgentSpendGate
     private let maxOutputTokens: Int
     private let now: () -> Date
     private let backoff: (Int) async -> Void
@@ -79,6 +80,11 @@ final class AgentLoop {
         // of the conversation thread — behaving exactly as before. `AgentLoop.live` wires the real
         // store-backed history. Resolved in the body to avoid the main-actor default-argument warning.
         history: ConversationHistoryProviding? = nil,
+        // nil = NO cap (`UnlimitedAgentSpendGate`), which keeps every existing call site behaving
+        // exactly as before. ⚠️ Same shape as the empty `history` default that silently made the
+        // conversation window dead code until Build 2b — so the mitigation is the same: `AgentLoop.live`
+        // wires the REAL meter, and a production loop is built ONLY through `live`.
+        spendGate: AgentSpendGate? = nil,
         maxOutputTokens: Int = 4096,
         now: @escaping () -> Date = Date.init,
         backoff: @escaping (Int) async -> Void = { attempt in
@@ -92,6 +98,7 @@ final class AgentLoop {
         self.configuration = configuration ?? AgentConfiguration()
         self.consent = consent ?? InMemoryAgentConsentStore()
         self.history = history ?? EmptyConversationHistory()
+        self.spendGate = spendGate ?? UnlimitedAgentSpendGate()
         self.maxOutputTokens = maxOutputTokens
         self.now = now
         self.backoff = backoff
@@ -116,7 +123,8 @@ final class AgentLoop {
     static func live(context: ModelContext,
                      configuration: AgentConfiguration? = nil,
                      provider: LLMProvider? = nil,
-                     consent: AgentConsentStore? = nil) -> AgentLoop {
+                     consent: AgentConsentStore? = nil,
+                     spendGate: AgentSpendGate? = nil) -> AgentLoop {
         let config = configuration ?? AgentConfiguration()
         return AgentLoop(
             provider: provider ?? OpenAIResponsesProvider(configuration: config,
@@ -125,7 +133,11 @@ final class AgentLoop {
             context: context,
             configuration: config,
             consent: consent ?? UserDefaultsAgentConsentStore(),
-            history: StoreConversationHistory(context: context))
+            history: StoreConversationHistory(context: context),
+            // The REAL spend meter (#14): reads this month's turns, prices them from configuration, and
+            // compares against the operator's UserDefaults cap. Injectable for the same reason
+            // `provider`/`consent` are — so a test path goes THROUGH this factory rather than around it.
+            spendGate: spendGate ?? AgentSpendMeter(context: context, prices: config.prices))
     }
 
     /// The CONSENT-GATED public entry (Build F, component #7). Enforces the `workout` consent scope
@@ -136,6 +148,16 @@ final class AgentLoop {
         let scope = AgentConsentScope.workout
         guard consent.isGranted(scope) else {
             return .consentRequired(scope: scope.rawValue)
+        }
+        // SPEND CAP (#14, Build 4) — the second pre-flight gate, checked in the same place and with the
+        // same shape as consent: no provider call, no tokens, NO `AgentTurn`. Consent is tested FIRST
+        // because it is a privacy boundary and the cap is only a cost guardrail; a user who has not
+        // consented must not be told about their spend instead.
+        //
+        // This is a CROSS-TURN bound and is a different thing from `tokenBudgetPerTurn`, which bounds
+        // ONE turn's tokens mid-flight and degrades it. This one decides whether a turn starts at all.
+        if spendGate.isAtCap() {
+            return .capReached(message: spendGate.capMessage())
         }
         return .ran(await executeTurn(userText: userText))
     }
@@ -370,4 +392,9 @@ enum AgentRunOutcome {
     /// The turn did not start — consent for `scope` is absent or out of date. No provider call was
     /// made, no tokens were spent, and no `AgentTurn` was written.
     case consentRequired(scope: String)
+    /// The turn did not start — the period's spend has reached the operator's cap (#14). Same shape as
+    /// `consentRequired`: no provider call, no tokens spent, no `AgentTurn` written. `message` is the
+    /// plain user-facing reason, which the surface shows as a degradation line (#13) rather than an
+    /// error — nothing went wrong, a limit was reached.
+    case capReached(message: String)
 }

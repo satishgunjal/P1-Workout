@@ -97,6 +97,11 @@ final class AgentLoopTests: XCTestCase {
         case .consentRequired(let scope):
             XCTFail("consent unexpectedly required for scope '\(scope)'", file: file, line: line)
             throw ConsentUnexpectedlyRequired()
+        case .capReached(let message):
+            // These loops are built with no spend gate, so the nil default is UNLIMITED — reaching the
+            // cap here means the gate blocked a turn it should never have seen. Not a skip: a failure.
+            XCTFail("spend cap unexpectedly blocked the turn: \(message)", file: file, line: line)
+            throw ConsentUnexpectedlyRequired()
         }
     }
     private struct ConsentUnexpectedlyRequired: Error {}

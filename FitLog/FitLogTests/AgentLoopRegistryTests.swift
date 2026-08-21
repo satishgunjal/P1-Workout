@@ -67,6 +67,10 @@ final class AgentLoopRegistryTests: XCTestCase {
         case .consentRequired(let scope):
             XCTFail("consent unexpectedly required for scope '\(scope)'", file: file, line: line)
             throw ConsentUnexpectedlyRequired()
+        case .capReached(let message):
+            // No spend gate is wired here, so the default is unlimited; a block is a gate defect.
+            XCTFail("spend cap unexpectedly blocked the turn: \(message)", file: file, line: line)
+            throw ConsentUnexpectedlyRequired()
         }
     }
     private struct ConsentUnexpectedlyRequired: Error {}

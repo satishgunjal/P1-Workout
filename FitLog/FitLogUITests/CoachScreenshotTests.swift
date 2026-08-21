@@ -201,6 +201,40 @@ final class CoachScreenshotTests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "coachRateDown").count, 3)
     }
 
+    // 3k) CAP REACHED (Build 4, #14) — the spend ceiling stops the turn before it starts and Coach says
+    // plainly why it is silent. The spend is seeded through the TURN ROWS and the cap through the
+    // operator's own UserDefaults key, so this exercises the REAL pre-flight gate in `AgentLoop`, not a
+    // view-level pretence. `-uitestSeedAgentSpendOverCap` seeds three answered turns priced past a $1
+    // cap, so the thread renders and the field (not a starter) is the way in.
+    @MainActor func testCapReached_stopsTheTurnAndSaysWhy() throws {
+        app.launchArguments = ["-uitestDark", "-uitestCoachEmpty",
+                               "-uitestClearAgentTurns", "-uitestSeedAgentSpendOverCap"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+
+        // Three seeded exchanges are on screen, so the ratings controls are the count to watch: if a
+        // turn had run, there would be four.
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp").count, 3,
+                       "the seeded thread rendered")
+
+        let field = app.textFields["coachInputField"].exists
+            ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the input field is reachable")
+        field.tap()
+        field.typeText("What should I do next?")
+        app.buttons["coachSendButton"].tap()
+
+        let line = staticText(containing: "Coach limit", in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: 10),
+                      "the cap message appears — Coach states plainly why it is not answering")
+        scrollUntilFullyVisible(line, in: app)
+        XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp").count, 3,
+                       "NO new exchange was added — the turn never started, so there is nothing to rate")
+        shot("coach-11-cap-reached-dark")
+    }
+
     // 4) The fifth slot presents a COVER and does not switch tabs (L1) — asserted, not screenshotted.
     @MainActor func testCoachSlotPresentsCover_andDoesNotSwitchTabs() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestCoachEmpty"]

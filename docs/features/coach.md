@@ -5,11 +5,11 @@ Read this before touching `CoachView`, `CoachModel`, the tab shell, or anything 
 Owner doc for agent-layer component **#10 (Agent surface)**; the agent layer as a whole is
 `docs/features/agent-layer.md`.
 
-> **STATUS: Phase 5.2 Build 3 — answers can be RATED.** Coach is the app's only agent surface: it runs
+> **STATUS: Phase 5.2 Build 4 — spend is bounded.** Coach is the app's only agent surface: it runs
 > real turns, renders the whole conversation as a scrollable thread (the note-analysis card that used to
-> live on Analytics is gone, L7), and every settled answer now carries a thumbs-up/thumbs-down that
-> writes `AgentTurn.rating`. Still NOT built: agent memory, the L14 clear-conversation row, cost/quota
-> display, and feedback export.
+> live on Analytics is gone, L7), every settled answer carries a thumbs-up/thumbs-down that writes
+> `AgentTurn.rating`, and a monthly spend ceiling now stops a turn before it starts. Still NOT built:
+> agent memory, the L14 clear-conversation row, and feedback export.
 
 ## What it does
 
@@ -132,6 +132,28 @@ arrived.
 - **Not in this build:** no comment field, no rated-at timestamp, no filtering, no export, and no
   retention pruning. Feedback export is #18 and the golden set is #19.
 
+### The spend cap in Coach — AS BUILT (Phase 5.2 Build 4)
+
+The allowance itself lives in **Settings**, not here — Coach has two controls (L8) and its conversation
+area must not compete with the answer. Coach touches spend on exactly ONE path:
+
+- **A send at the ceiling does not start a turn.** `AgentLoop.perform` checks the spend gate right after
+  the consent gate and returns `.capReached` — no provider call, no tokens, no `AgentTurn`. Consent is
+  checked FIRST because it is a privacy boundary; a user who has not consented must not be told about
+  their spend instead.
+- **Rendered with the EXISTING `degraded` vocabulary, not a new phase.** Component #13 names "cap
+  reached" as a degradation case, and `degraded` already means "Coach cannot fully answer, here is the
+  plain reason". It is deliberately NOT `failed`: nothing went wrong, a limit was reached, and calling
+  that a failure sends the operator hunting a bug.
+- **The blocked question goes BACK in the field.** `startTurn` clears `input` before the gate runs, so
+  without this the question would vanish on the one path where the user most wants it again — raise the
+  cap in Settings, tap send, done.
+- **Nothing joins the thread.** No answer exists, and the thread's inclusion rule is a non-empty answer.
+  A UI test asserts the rating-control count is unchanged after a blocked send, which is a hard way of
+  saying "no turn happened".
+- The cap is a guardrail, not a boundary: it cannot be enforced (reinstall resets it). See
+  `docs/features/agent-layer.md` (#14).
+
 ### Turn execution — AS BUILT (Phase 5.2 Build 2b)
 
 - **Ownership is ABOVE the cover (L17).** `AppShellModel.coach(context:)` creates the `CoachModel` once
@@ -234,6 +256,8 @@ autonomous process may change them; escalate to the human.
 - **✅ CLOSED (Build 3) — answers can be rated.** See "Rating an answer" above. `AgentTurn.rating` now
   has a capture UI; the retention classes of LOCKED #4 have a real signal to select on, though the
   pruning that acts on them is still not built.
+- **✅ CLOSED (Build 4) — spend is bounded.** The monthly ceiling stops a turn before it starts and
+  Coach says why; the allowance display lives in Settings. See "The spend cap in Coach" above.
 - **Not built here:** agent memory, and the L14 clear-conversation row.
 - **Fixture units are inconsistent inside the seeded thread capture.** `coach-09-thread-dark.png` shows
   three exchanges in lbs (the `-uitestSeedCoachThread` rows) beside one in kg (`fixtureAnswerDoNotCopy`).
@@ -244,6 +268,12 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-21 — **Build 4 — the spend cap reaches Coach.** A send at the monthly ceiling no longer starts
+  a turn: `AgentLoop` blocks it after the consent gate and Coach renders the plain reason with the
+  existing `degraded` vocabulary, putting the typed question back in the field. The allowance display
+  itself lives in Settings (L8: Coach keeps its two controls). Screenshot
+  `coach-11-cap-reached-dark.png`. No schema change (v11). See `docs/decisions.md` 2026-08-21 and
+  `docs/features/agent-layer.md` (#14).
 - 2026-08-21 — **Build 3 — the rating control.** Thumbs up/down under every settled answer, writing
   `AgentTurn.rating` (+1 / −1 / nil) with toggle-to-clear; the in-flight answer has none, enforced by
   structure. A failed write is USER DATA: toast plus log, and the thread is left unrated so the screen

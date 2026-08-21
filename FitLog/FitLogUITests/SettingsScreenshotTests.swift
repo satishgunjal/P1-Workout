@@ -146,6 +146,44 @@ final class SettingsScreenshotTests: XCTestCase {
         closeSettings()
     }
 
+    // MARK: - 5. Coach Usage card (agent-layer #14 — the allowance, Phase 5.2 Build 4)
+
+    /// The allowance in its RESTING state: under the cap, with a few seeded turns to price. Spend is
+    /// seeded through the TURN ROWS — there is no stored cost to inject, since every figure on this card
+    /// is computed from token counts at read time.
+    ///
+    /// Uses `ScreenshotVisibility`'s containment helper rather than this file's older `isHittable`
+    /// `reveal`: hittability is true for a view clipped at the edge of a scroll view, which is how two
+    /// committed fixtures came to show something other than what they were named for.
+    @MainActor
+    func testCoachUsageCardDark() throws {
+        app.launchArguments = ["-uitestSeedHistory", "-uitestDark",
+                               "-uitestClearAgentTurns", "-uitestSeedAgentSpend"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+
+        openSettings()
+
+        let headline = app.staticTexts["coachUsageHeadline"]
+        XCTAssertTrue(headline.waitForExistence(timeout: 5), "the Coach Usage card is present")
+        scrollUntilFullyVisible(headline, in: app)
+
+        // PLAIN LANGUAGE, not raw tokens (#14): the release surface talks money and questions.
+        XCTAssertTrue(headline.label.contains("used this month"), "got: \(headline.label)")
+        XCTAssertFalse(headline.label.lowercased().contains("token"),
+                       "raw token counts belong to the DEBUG card, not this one")
+        XCTAssertTrue(app.staticTexts["coachUsageDetail"].label.contains(" · "),
+                      "the middle-dot separator, per the LOCKED convention")
+        XCTAssertTrue(app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Monthly limit")).firstMatch.exists,
+            "the cap is operator-adjustable from here, not a build constant")
+        XCTAssertFalse(app.staticTexts["coachUsageAtCap"].exists, "resting state: not at the cap")
+
+        shot("settings-07-coach-usage-dark")
+
+        closeSettings()
+    }
+
     // MARK: - Helpers
 
     /// Robust reveal: swipe up until an element whose label CONTAINS `text` is hittable (label-contains

@@ -71,6 +71,64 @@ enum UITestSeed {
             }                                 // anything after stays nil = UNRATED (not neutral)
             try? context.save()
         }
+        // COMPOSING (must run AFTER -uitestClearAgentTurns): seed SPEND — turns carrying token counts,
+        // so the Settings "Coach Usage" card has something real to price (Phase 5.2 Build 4, #14).
+        //
+        // ⚠️ SEEDED THROUGH THE TURN ROWS, NOT THE VIEW. Spend is COMPUTED from `inputTokens`/
+        // `outputTokens`/`reasoningTokens` on `AgentTurn`; there is no stored cost to inject and no
+        // view-level figure to fake. Seeding anything else would screenshot a number the app cannot
+        // actually produce (the Build 2c shape lesson).
+        //
+        // `-uitestSeedAgentSpendOverCap` additionally sets the operator's CAP low enough that the
+        // seeded spend exceeds it, so a send in Coach hits the real pre-flight gate in `AgentLoop`.
+        let overCap = ProcessInfo.processInfo.arguments.contains("-uitestSeedAgentSpendOverCap")
+        if overCap || ProcessInfo.processInfo.arguments.contains("-uitestSeedAgentSpend") {
+            let context = ModelContext(container)
+            // ⚠️ CLAMPED INTO THE CURRENT CALENDAR MONTH. The meter only counts turns at or after the
+            // period start, so a turn dated "10 hours ago" lands in the PREVIOUS month whenever the
+            // suite runs in the small hours of the 1st — the card would read $0 and the cap test would
+            // fail on a calendar date rather than on a defect. Clamping makes the seed date-proof.
+            let now = Date()
+            let periodStart = AgentSpendPeriod.start(containing: now)
+            func spendTurn(_ minutesAgo: Int, _ q: String, _ a: String,
+                           _ input: Int, _ output: Int, _ reasoning: Int) {
+                let wanted = now.addingTimeInterval(-Double(minutesAgo) * 60)
+                let when = max(wanted, periodStart.addingTimeInterval(60))
+                context.insert(AgentTurn(
+                    createdAt: when,
+                    userText: q, responseText: a,
+                    status: AgentTurnStatus.completed.rawValue,
+                    modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v2",
+                    inputTokens: input, outputTokens: output, reasoningTokens: reasoning))
+            }
+            if overCap {
+                // THREE turns priced past the $1 cap set below (~$0.36 each at the shipped placeholder
+                // prices, so ~$1.07 total). Three rather than a dozen: these rows are also thread
+                // exchanges, and a screenshot of the cap message should show a plausible conversation
+                // that ran out of allowance, not a wall of fixture rows.
+                spendTurn(180, "How did my last session go?",
+                          "Your last session was **Bench Press**, 4 sets, 3,740 lbs total.",
+                          60_000, 8_000, 20_000)
+                spendTurn(120, "What did I train last week?",
+                          "Three sessions: **Bench**, **Squat** and **Deadlift**.",
+                          60_000, 8_000, 20_000)
+                spendTurn(60, "Is my squat getting stronger?",
+                          "Yes — **Squat** is up about 8% over three months.",
+                          60_000, 8_000, 20_000)
+                UserDefaults.standard.set(1.0, forKey: UserDefaultsKeys.agentMonthlyCapUSD)
+            } else {
+                // A believable few days of use, well under the default $10 ceiling.
+                spendTurn(300, "How did my last session go?", "Your last session was **Bench Press**.",
+                          18_400, 900, 2_100)
+                spendTurn(200, "What did I train last week?", "Three sessions this week.",
+                          26_800, 1_400, 5_600)
+                spendTurn(100, "Which exercises have stalled?", "**Overhead Press** has been flat.",
+                          12_200, 700, 1_300)
+                UserDefaults.standard.set(UserDefaultsKeys.defaultMonthlyCapUSD,
+                                          forKey: UserDefaultsKeys.agentMonthlyCapUSD)
+            }
+            try? context.save()
+        }
         // COMPOSING: clear any stored agent API key so the debug key section starts EMPTY for the
         // screenshot run (the simulator Keychain persists across launches). DEBUG + arg-gated.
         if ProcessInfo.processInfo.arguments.contains("-uitestClearAgentKey") {

@@ -22,6 +22,28 @@ units.
   → pushes `CustomExercisesView` (custom-exercise CRUD). Subtitle mirrors the ROUTINES count
   convention. Owner doc: docs/features/exercise-catalog.md.
 - **App Lock toggle** (v2 Phase 3, shipped): a **Security** card with a single "App Lock" toggle (`@AppStorage(UserDefaultsKeys.lockEnabled)`, default off) that turns on the opt-in Face ID / passcode app-lock. The toggle NEVER writes the flag directly — it routes through `AppLock.setEnabled`, which requires a successful auth (and, when enabling, an enrolled passcode; otherwise a "Passcode Required" warning and the toggle stays off). See docs/features/app-lock.md.
+- **Coach Usage card (v2 Phase 5.2 Build 4, shipped) — the agent's spend allowance (agent-layer #14).**
+  A release-visible card BELOW the Data area: a plain-language headline ("About $0.19 of $10 used this
+  month"), a progress bar, a one-line detail ("3 questions · $9.81 left"), a **Stepper** that sets the
+  operator's monthly ceiling ($0–$200 in $5 steps), and the honest-framing caption. When the ceiling is
+  reached the card adds a line saying so.
+  - **WHY IT LIVES HERE AND NOT IN COACH.** Coach has exactly two controls (L8) and its conversation
+    area must not compete with the answer; an allowance is a standing fact checked occasionally, which is
+    what Settings is for. Coach mentions spend on exactly one path: the send the cap blocked.
+  - **PLAIN LANGUAGE, NOT RAW TOKENS.** Money and question counts here; token counts live in the
+    DEBUG-only card below. **Every figure is COMPUTED** from `AgentTurn.inputTokens`/`outputTokens`/
+    `reasoningTokens` × the prices in `AgentConfiguration` — no cost is ever stored.
+  - **THE CAP IS NOT ENFORCEABLE, and the card says so.** Reinstalling or clearing data resets it. It is
+    a guardrail against the operator's own runaway session, not a security control; real enforcement is
+    the server proxy at release-readiness. `$0` is a legitimate setting and means Coach is paused.
+  - The Stepper writes `UserDefaultsKeys.agentMonthlyCapUSD` through `@AppStorage` — the SAME key
+    `UserDefaultsAgentSpendCapStore` reads, so there is one source of truth. Owner doc for the mechanism:
+    `docs/features/agent-layer.md` (#14).
+- **Coach Spend · DEBUG (v2 Phase 5.2 Build 4) — `#if DEBUG` ONLY.** The per-turn estimate: last turn's
+  cost plus its input/output/**reasoning** token split, and the month's token total. **WHY per-turn:** a
+  monthly total says an expensive question happened sometime in the last four weeks; this says it was the
+  one just asked, while the operator still remembers asking it. Reasoning tokens are billed and invisible
+  and are included — a figure that drops them is not a spend figure.
 - **Agent API Key · DEBUG (v2 Phase 5.1 Build H) — `#if DEBUG` ONLY, compiled out of release.** A
   card at the BOTTOM of Settings for putting the OpenAI API key on the device during development. A
   `SecureField` to paste, a **Save** (replaces any existing key), a **Clear** (removes it), and a
@@ -323,6 +345,11 @@ via `scripts/regen-screenshots.sh`):
   **Restore from a File** row (B2) · **Include voice recordings in backup** toggle · **Last pre-restore
   backup** line (B2.1, shown with a timestamp via the `-uitestSeedPreRestore` snapshot-folder seed).
   Captured/verified on the inbuilt iOS Simulator (dark).
+- `screenshots/settings/settings-07-coach-usage-dark.png` — the Phase 5.2 Build 4 **Coach Usage** card
+  in its RESTING state (under the cap), with the DEBUG **Coach Spend** card visible below it. Spend is
+  seeded through the `AgentTurn` ROWS (`-uitestSeedAgentSpend`) because there is no stored cost to
+  inject — every figure is computed. The capture's figures reconcile exactly against the seed: 57,400
+  input + 3,000 output + 9,000 reasoning = 69,400 tokens → $0.19 of $10, $9.81 left, 3 questions.
 - `screenshots/settings/settings-04-agent-key-empty-dark.png` / `-05-agent-key-present-dark.png` /
   `-06-agent-key-cleared-dark.png` — the Phase 5.1 Build H **Agent API Key · Debug** section: empty
   ("No API key stored"), key-present (after Save; the key is NOT shown), and cleared (after Clear).

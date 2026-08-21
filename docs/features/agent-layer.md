@@ -693,8 +693,23 @@ tools**; the registry's implementations, the consent gate, and the note-analysis
   **note-volume cap remains DEFERRED hardening** — it is a per-request bound on how much raw note text a
   tool may return, and it is not needed until the read tools broaden. See "Loop bounds — AS BUILT
   (Phase 5.2 Build 1)".
-- **#14 Cost and quota control** — per-turn tokens are stamped on the turn; no allowance display, no
-  cross-turn spend cap, no debug spend estimate.
+- **#14 Cost and quota control — ✅ CLIENT HALF BUILT (Phase 5.2 Build 4, 2026-08-21); SERVER HALF still
+  release-readiness.** Built: spend COMPUTED from the token counts already on `AgentTurn` × the prices in
+  `AgentConfiguration` (reasoning included — it is billed and invisible); a plain-language allowance on
+  the Settings "Coach Usage" card; an operator-adjustable **calendar-month** ceiling that halts the loop
+  BEFORE a turn starts (no provider call, no tokens, no `AgentTurn` — the consent-block shape); and a
+  DEBUG per-turn estimate. **NOT built, and deliberately not stubbed:** the server-side per-device quota,
+  remotely-fetched quota values, a global monthly ceiling, the remote kill switch, and prefix-caching
+  prompt reordering.
+  - **THE LOCAL CAP CANNOT BE ENFORCED — say this plainly, do not imply otherwise.** Reinstalling the
+    app, clearing its data, or a patched binary resets it. It is a guardrail against the operator's own
+    runaway session — a permanent thread resends up to ten exchanges plus tool results every turn, so a
+    long sitting costs far more than the same questions asked cold — and nothing more. It is not a
+    security control. Real enforcement is the proxy. The shipped UI copy says so too, not just this doc.
+  - **The cap is a CROSS-TURN bound and is a different thing from `tokenBudgetPerTurn` (#12).** That one
+    bounds ONE turn's tokens mid-flight and degrades it; this one decides whether a turn starts at all.
+  - Mechanism: `Agent/AgentSpend.swift` (`AgentTokenPrices`, `AgentSpendPeriod`, `AgentSpendCapStore`,
+    `AgentSpendGate`, `AgentSpendMeter`, `AgentSpendSummary`). Surface: `docs/features/settings-export.md`.
 - **#20 Provider capabilities** — the adapter declares no capability set; the loop assumes.
 - **Rating control — ✅ BUILT (Phase 5.2 Build 3, 2026-08-21).** Thumbs up/down under EVERY settled
   answer in the Coach thread writes `AgentTurn.rating` (+1 / −1 / nil), with toggle-to-clear and no
@@ -821,6 +836,20 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-21 — **Phase 5.2 Build 4 — COST AND QUOTA, the client half (#14).** Spend is COMPUTED from the
+  token counts already on `AgentTurn` (input + output + **reasoning**, which is billed and invisible) ×
+  the prices now in `AgentConfiguration` — **no cost is ever stored**, proven by a test that changes the
+  prices and watches the same rows reprice. A plain-language allowance ships on a Settings "Coach Usage"
+  card (money and question counts; raw tokens are DEBUG-only), with an operator-adjustable **calendar-
+  month** ceiling — the month because the provider bills by month, so the figure is comparable to the
+  invoice that actually arrives. The ceiling halts the loop as a SECOND pre-flight gate beside consent:
+  no provider call, no tokens, no `AgentTurn`, and Coach states plainly why it is silent using the
+  existing `degraded` vocabulary (#13 names "cap reached" as a degradation case) rather than a new state.
+  A blocked send puts the typed question back in the field. **The cap is not enforceable and both the
+  docs and the shipped copy say so.** Adding the enum case made the compiler open every outcome switch —
+  which is why it is an enum and not a bool. No schema change (v11). 15 unit tests, 2 UI tests,
+  `settings-07-coach-usage-dark.png` + `coach-11-cap-reached-dark.png`. See `docs/decisions.md`
+  2026-08-21.
 - 2026-08-21 — **Phase 5.2 Build 3 — the RATING CONTROL (carried 5.1 hardening, now shipped).** Thumbs
   up/down under every settled answer in the Coach thread writes `AgentTurn.rating` (+1 / −1 / nil).
   EVERY exchange carries it, not just the newest — the ratings worth having are the negative ones, and a

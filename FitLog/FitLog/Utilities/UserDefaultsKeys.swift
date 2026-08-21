@@ -32,8 +32,19 @@ enum UserDefaultsKeys {
     /// gate B1). Default false → backups carry text/transcript only (words live in `text`/`note`).
     static let backupIncludeAudio = "backupIncludeAudio"
 
+    /// Operator-set monthly Coach spend ceiling, USD (agent-layer #14, Phase 5.2 Build 4). Adjustable
+    /// from the Settings "Coach Usage" card — a ceiling only a rebuild could change is useless the first
+    /// time it is wrong. `0` is legitimate and means Coach is paused. ABSENT reads as
+    /// `defaultMonthlyCapUSD`, never as unlimited: an unset cap behaving as no-limit would make the
+    /// guardrail silently absent on a fresh install, which is the case it exists for.
+    static let agentMonthlyCapUSD = "agentMonthlyCapUSD"
+
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41
+
+    /// Default monthly Coach ceiling, USD. Deliberately low enough that a runaway sitting trips it
+    /// while a normal month of use does not — the operator raises it once they know their own rate.
+    static let defaultMonthlyCapUSD = 10.0
 }
 
 extension DateFormatter {

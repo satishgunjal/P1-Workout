@@ -6,6 +6,129 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-21 — Phase 5.2 Build 4: cost and quota, the client half (calendar month, Settings, unenforceable by design)
+**Status:** Adopted
+
+**Decision:** the client half of component #14 ships. Spend is COMPUTED from the token counts already on
+`AgentTurn`, a plain-language allowance lives on a Settings card, and an operator-adjustable
+**calendar-month** ceiling halts the loop before a turn starts. No schema change (v11). The server half
+(per-device quota, remotely-fetched values, a global ceiling, a remote kill switch) stays at
+release-readiness and is deliberately not stubbed.
+
+**WHY NOW, before the tool breadth arrives.** 5.1's spend profile was one fixed question per visit. Coach
+is free-text with a permanent thread, and every turn resends up to ten exchanges plus tool results — a
+long sitting costs far more than the same questions asked cold. The operator is about to use it daily on a
+real device against a real key. The bound should exist before the habit does.
+
+**1. THE PERIOD IS THE CALENDAR MONTH.** The provider bills by calendar month, so a monthly figure is
+directly comparable to the invoice that actually arrives — the only external number this can be checked
+against. A rolling 30-day window drifts out of step with the bill, so "am I on track?" stops being
+answerable, and it resets unpredictably: a cap hit on the 28th keeps blocking for weeks on a schedule
+nobody can picture. **Accepted cost, stated rather than hidden:** a calendar month permits a burst at the
+end of one month and another at the start of the next. For a guardrail against one runaway sitting that is
+acceptable; a hard boundary is the server's job.
+
+**2. THE ALLOWANCE LIVES IN SETTINGS, NOT COACH.** L8 gives Coach exactly two controls, and the prompt's
+own constraint was that the figure must not sit in the conversation area competing with the answer. An
+allowance is a standing fact checked occasionally — which is what Settings is for, and where the agent's
+other operator-facing surface (the debug key card) already lives. Coach touches spend on exactly ONE path:
+the send the cap blocked. **Rejected:** a persistent header or footer figure in Coach (it is a third
+control by another name, and it puts a money figure beside every answer, which changes how the answer
+reads); a badge on the Coach tab slot (the slot is accent-tinted and never selected — a badge on it would
+imply unread content).
+
+**3. COST IS COMPUTED, NEVER STORED — confirmed, not re-decided.** Locked at Build A; this build honours
+it. `AgentTurn` keeps only token counts; money is derived at read time from the prices now in
+`AgentConfiguration`. A price change therefore reprices all history correctly instead of requiring a
+rewrite, and no stored figure can drift from the tokens it came from. **Proven rather than asserted:** a
+test prices the SAME rows at 1× and 10× and watches the spend move by exactly ten while the token totals
+do not.
+
+**Reasoning tokens are counted.** They are billed and invisible — the Q4 benchmark measured a run spending
+10,725 output tokens on an answer no longer than a 1,452-token run. A test asserts a reasoning-heavy turn
+costs more than a quiet one at identical input and output, so a future refactor that drops the field fails
+rather than silently under-reporting. **The shipped prices are PLACEHOLDERS, not quotes**, and both the
+code and the debug card say so: everything here is an estimate of this app's own usage, not a bill.
+
+**4. THE CAP CANNOT BE ENFORCED, AND THE SHIPPED COPY SAYS SO.** Reinstalling, clearing data, or a patched
+binary resets it. It is a guardrail against the operator's own runaway session, not a security control.
+That framing is in the card the user reads — "The limit stops Coach on this device only — reinstalling
+resets it" — not only in this file, because a doc-only caveat is a caveat nobody reads. Real enforcement is
+the proxy.
+
+**5. THE CAP IS A SECOND PRE-FLIGHT GATE, IN THE LOOP, NOT THE SURFACE.** `AgentLoop.perform` checks it
+immediately after the consent gate, with the same shape: no provider call, no tokens, NO `AgentTurn`. In
+the loop rather than in Coach so any future surface inherits it. **Consent is checked FIRST** — it is a
+privacy boundary and the cap is only a cost guardrail; a user who has not consented must be asked about
+consent, not told about their spend. A test pins that order.
+
+**This is NOT the per-turn token budget.** `tokenBudgetPerTurn` (100k, #12) bounds ONE turn's tokens
+mid-flight and degrades that turn. This bounds the PERIOD and decides whether a turn starts at all. Two
+different bounds, deliberately both.
+
+**6. RENDERED WITH THE EXISTING `degraded` VOCABULARY, not a new state.** Component #13 names "cap
+reached" as a degradation case, and Coach's `degraded` phase already means "cannot fully answer, here is
+the plain reason". Deliberately NOT `failed`: nothing went wrong, a limit was reached, and calling that a
+failure sends the operator hunting a bug. **The outcome enum did gain a case** (`.capReached`) — that is
+the loop's return type, not the render vocabulary, and making it an enum case rather than a bool is what
+forced the compiler to open every outcome switch in the codebase. Two existing test helpers had to handle
+it explicitly; both now fail loudly if an uncapped loop is ever blocked. A bool would have defaulted
+silently.
+
+**A blocked send puts the question BACK in the field.** `startTurn` clears `input` before the gate runs, so
+without this the operator's question vanishes on the one path where they most want it again. Two lines,
+found by reading the sequence rather than by a test failing.
+
+**Every written turn counts, including failed and cancelled ones** — their tokens were spent. A meter that
+counted only successes would under-report exactly when things are going wrong, which is when the operator
+most needs the figure.
+
+**The read fails OPEN, deliberately.** If the turn fetch throws, the meter reports zero spend and the gate
+does not block: the operator keeps a working Coach and an understated figure. Failing closed would silence
+Coach because of a fetch error — for a guardrail, not a security control, that is the worse outcome. The
+direction is chosen and documented rather than falling out of the code.
+
+**A defect the committed screenshot caught.** The progress bar was written as
+`isAtCap ? .orange : .accentColor` — and FitLog's accent colour IS orange, so the conditional could not
+express a difference. Found by opening the capture, not by a test. Now `.red` for at-cap, and the state is
+stated in words regardless, because colour alone must never carry the meaning.
+
+**Verification.** 15 unit tests: all three token fields priced; reasoning costing more at equal input and
+output; the same rows repriced by changing prices; failed and cancelled turns counting; last month's turns
+excluded; the cap making ZERO provider calls and writing no turn; a normal turn below the cap; consent
+winning over the cap; a $0 cap pausing Coach; `AgentLoop.live` actually threading the gate (the nil-default
+is unlimited — the same shape that made the conversation window dead code before Build 2b, so the factory
+is tested rather than trusted); the copy carrying the LOCKED middle-dot separator and no token counts; the
+remaining figure flooring at zero; the period being the calendar month; and the debug per-turn estimate.
+2 UI tests + 2 captures, both verified by opening the image: `settings-07-coach-usage-dark.png`, whose
+figures reconcile exactly against the seeded rows (57,400 input + 3,000 output + 9,000 reasoning = 69,400
+tokens → $0.19 of $10, $9.81 left, 3 questions), and `coach-11-cap-reached-dark.png`, showing the plain
+cap message, the restored question, and three rating controls rather than four — a hard way of saying no
+turn happened. 510 unit tests green, 0 source warnings.
+
+**The UI-test spend seed is CLAMPED into the current month.** The meter only counts turns at or after the
+period start, so a fixture dated "three hours ago" lands in the PREVIOUS month whenever the suite runs in
+the small hours of the 1st — the card would read $0 and the cap capture would fail on a calendar date
+rather than on a defect. Seeded rows are clamped to the period start. This is the same class of latent
+flake as the `AgentTurn` rows that leak between launches, which Build 3 found the hard way.
+
+**Alternatives rejected:** a rolling 30-day window (rejected — see #1: not comparable to the bill and it
+resets unpredictably); storing a cost on the turn (rejected — already locked, and this build re-proved
+why: a price change would have to rewrite history); a token-count cap instead of a money cap (rejected —
+tokens are not the thing the operator is protecting, and a model swap silently changes what a token costs,
+so a token ceiling would drift in meaning while looking stable); a hardcoded cap constant (rejected — a
+ceiling only a rebuild can change is useless the first time it is wrong); an "unlimited" default when no
+cap has been set (rejected — the guardrail would be silently absent on a fresh install, which is the case
+it exists for; absent now reads as the default $10); showing the raw token counts on the release card
+(rejected — #14 says a plain allowance; tokens are the debug surface); a new `capReached` render PHASE in
+Coach (rejected — #13 already covers it under degradation, and a new phase means every state switch and
+every screenshot state grows for no new information); blocking in `CoachModel` instead of `AgentLoop`
+(rejected — a future surface would not inherit it, which is exactly how the note-analysis card silently
+lost the conversation window); and stubbing any of the server-side pieces now (rejected — speculative
+plumbing for a component whose shape depends on a proxy that does not exist).
+
+---
+
 ## 2026-08-21 — Phase 5.2 Build 3: the rating control (every answer, toggle-to-clear, nil ≠ neutral)
 **Status:** Adopted
 

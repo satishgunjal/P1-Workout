@@ -282,6 +282,25 @@ final class CoachModel {
             phase = .consentDeclined
             answer = ""
             pendingUserText = nil
+        case .capReached(let message):
+            // The monthly spend cap (#14) stopped the turn before it started: no provider call, no
+            // tokens, no `AgentTurn`. Rendered with the EXISTING `degraded` vocabulary rather than a new
+            // phase — component #13 names "cap reached" as a degradation case, and `degraded` already
+            // means "Coach cannot fully answer, and here is the plain reason". It is deliberately NOT
+            // `failed`: nothing went wrong, a limit was reached, and calling that a failure would send
+            // the operator looking for a bug.
+            //
+            // The question is NOT added to the thread — nothing answered it, and the thread's inclusion
+            // rule is a non-empty answer (the same rule the history provider uses).
+            //
+            // The typed question is PUT BACK in the field. `startTurn` clears `input` before the gate
+            // runs, so without this the operator's question would vanish on the one path where they are
+            // most likely to want it again — raise the cap, tap send, done, instead of retyping it.
+            if let question = pendingUserText { input = question }
+            phase = .degraded
+            answer = ""
+            reason = message
+            pendingUserText = nil
         }
     }
 

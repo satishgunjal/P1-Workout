@@ -41,6 +41,15 @@ struct AgentConfiguration {
     /// this bound catches runaway output without truncating a valid call.
     var toolResultCharacterLimit: Int
 
+    // MARK: - Cost (Phase 5.2 Build 4 — component #14)
+
+    /// Per-million-token prices used to turn the token counts stored on each `AgentTurn` into money.
+    /// **Cost is COMPUTED from these, never stored** (locked at Build A), so changing them reprices all
+    /// history correctly rather than requiring a rewrite. The shipped values are PLACEHOLDERS, not
+    /// quoted prices — see `AgentTokenPrices`. Prices live HERE for the same reason the model id does:
+    /// one place, never a literal at a call site.
+    var prices: AgentTokenPrices
+
     init(
         modelId: String = "gpt-5.6-terra",
         reasoningEffort: String = "low",
@@ -49,7 +58,8 @@ struct AgentConfiguration {
         storeServerSide: Bool = false,
         historyExchangeLimit: Int = 10,
         historyCharacterBudget: Int = 24_000,
-        toolResultCharacterLimit: Int = 12_000
+        toolResultCharacterLimit: Int = 12_000,
+        prices: AgentTokenPrices = AgentTokenPrices()
     ) {
         self.modelId = modelId
         self.reasoningEffort = reasoningEffort
@@ -59,5 +69,6 @@ struct AgentConfiguration {
         self.historyExchangeLimit = historyExchangeLimit
         self.historyCharacterBudget = historyCharacterBudget
         self.toolResultCharacterLimit = toolResultCharacterLimit
+        self.prices = prices
     }
 }

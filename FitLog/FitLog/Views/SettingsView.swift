@@ -8,6 +8,9 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
     @AppStorage(UserDefaultsKeys.lockEnabled) private var lockEnabled = false
     @AppStorage(UserDefaultsKeys.backupIncludeAudio) private var backupIncludeAudio = false
+    /// Operator-set monthly Coach ceiling, USD (#14). `@AppStorage` so the Stepper writes the SAME key
+    /// `UserDefaultsAgentSpendCapStore` reads — one key, no second source of truth.
+    @AppStorage(UserDefaultsKeys.agentMonthlyCapUSD) private var agentMonthlyCapUSD = UserDefaultsKeys.defaultMonthlyCapUSD
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -72,8 +75,10 @@ struct SettingsView: View {
                     exercisesSection
                     healthSection
                     dataSection
+                    coachUsageSection
                     #if DEBUG
                     agentDebugKeySection
+                    agentDebugSpendSection
                     #endif
                 }
                 .padding()
@@ -757,7 +762,101 @@ struct SettingsView: View {
 
     // MARK: - Card layout helper
 
+    // MARK: - Coach usage (agent-layer #14 — the client half, Phase 5.2 Build 4)
+
+    /// The allowance, in plain language. **Lives in SETTINGS, not in Coach** — see
+    /// `docs/decisions.md` 2026-08-21. Coach has exactly two controls (L8) and its conversation area
+    /// must not compete with the answer; an allowance is a standing fact checked occasionally, which is
+    /// what Settings is for. Coach only ever mentions spend on the one path where it must: the send that
+    /// the cap blocked.
+    ///
+    /// Every figure is COMPUTED from the token counts on `AgentTurn` — nothing is stored.
+    private var coachUsageSection: some View {
+        let summary = AgentSpendMeter(context: modelContext,
+                                      prices: AgentConfiguration().prices).summary()
+        return settingsCard(header: "Coach Usage") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(summary.headline)
+                    .font(.subheadline)
+                    .accessibilityIdentifier("coachUsageHeadline")
+                // ⚠️ NOT `.orange` for the at-cap case: FitLog's ACCENT COLOUR IS ORANGE, so
+                // `isAtCap ? .orange : .accentColor` was a conditional that could not express a
+                // difference — caught by looking at the committed capture. `.red` actually reads as a
+                // stop. Colour is the secondary signal regardless: the at-cap state is also stated in
+                // words below, because colour alone must never carry the meaning.
+                ProgressView(value: summary.fractionUsed)
+                    .tint(summary.isAtCap ? Color.red : Color.accentColor)
+                Text(summary.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("coachUsageDetail")
+
+                if summary.isAtCap {
+                    Text(summary.capReachedMessage)
+                        .font(.caption)
+                        .foregroundStyle(Color.orange)
+                        .accessibilityIdentifier("coachUsageAtCap")
+                }
+
+                Divider()
+
+                Stepper(value: $agentMonthlyCapUSD, in: 0...200, step: 5) {
+                    Text("Monthly limit · \(AgentSpendSummary.money(agentMonthlyCapUSD))")
+                        .font(.subheadline)
+                }
+                .accessibilityIdentifier("coachUsageCapStepper")
+
+                // HONEST FRAMING, deliberately in the shipped copy and not only in the docs: this is a
+                // guardrail against one runaway sitting, not a boundary. Reinstalling resets it.
+                Text("An estimate from this app's own usage, not a bill. The limit stops Coach on this device only — reinstalling resets it. Set $0 to pause Coach.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+        }
+    }
+
     #if DEBUG
+    /// Debug-only PER-TURN spend estimate (#14). Wrapped in `#if DEBUG` so raw token counts never ship:
+    /// the release surface is the plain allowance above, per "a plain allowance, not raw tokens".
+    ///
+    /// **WHY per-turn at all:** a monthly total tells you a costly question happened somewhere in the
+    /// last four weeks. This tells you it was the one you just asked, while you still remember what you
+    /// asked — which is the only moment the information can change what you do next.
+    private var agentDebugSpendSection: some View {
+        let meter = AgentSpendMeter(context: modelContext, prices: AgentConfiguration().prices)
+        let summary = meter.summary()
+        let last = meter.lastTurnEstimate()
+        return settingsCard(header: "Coach Spend · Debug") {
+            VStack(alignment: .leading, spacing: 8) {
+                if let last {
+                    Text("Last turn · \(AgentSpendSummary.money(last.usd))")
+                        .font(.subheadline)
+                        .accessibilityIdentifier("agentSpendLastTurn")
+                    Text("in \(last.turn.inputTokens) · out \(last.turn.outputTokens) · reasoning \(last.turn.reasoningTokens)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("No turns yet this install.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("agentSpendLastTurn")
+                }
+                Divider()
+                Text("Month total · \(summary.totalTokens) tokens across \(summary.turnCount) turns")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                // REASONING tokens are billed and invisible in the answer; a figure that drops them is
+                // not a spend figure (the Q4 benchmark: 10,725 reasoning-heavy output tokens for an
+                // answer no longer than a 1,452-token run).
+                Text("Reasoning tokens are billed and are included above. Prices are placeholders in AgentConfiguration — set them to your provider's real rates.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding()
+        }
+    }
+
     /// Debug-only agent API-key entry (Build H). Wrapped in `#if DEBUG` so it never ships. Writes the
     /// SAME Keychain item `KeychainKeyProvider` reads (via `AgentKeychain`). The stored key is NEVER
     /// shown — only a presence status line — and the paste field is a `SecureField`.
