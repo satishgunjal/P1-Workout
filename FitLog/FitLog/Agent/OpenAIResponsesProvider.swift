@@ -17,6 +17,26 @@ struct OpenAIResponsesProvider: LLMProvider {
         self.session = session
     }
 
+    /// What this adapter ACTUALLY does (component #20, Phase 5.2 Build 6) — a declaration that
+    /// disagrees with the code is worse than none, so both claims are checked against the source:
+    ///
+    /// * **`supportsStreaming: true`** — the request body sets `"stream": true` and the response is
+    ///   consumed as SSE (`Accept: text/event-stream`), decoded into `textDelta` events by
+    ///   `ResponsesStreamDecoder`. A unit test asserts the claim against the emitted body.
+    /// * **`maxContextTokens: nil`** — deliberately NOT a number. nil means "no declared limit; use
+    ///   the configured budget", which is the truthful answer here: the window belongs to whatever
+    ///   `configuration.modelId` happens to be, and this adapter is model-agnostic by design (LOCKED
+    ///   #1 — the model id is configuration, never hardcoded). Writing a figure for today's default
+    ///   model would encode a fact this type does not know and cannot keep current, and it would go
+    ///   stale silently on the next model swap. **Consequence, stated plainly:** the loop's clamp is
+    ///   inert for this adapter — it exists for a second adapter or a fallback model that does know
+    ///   its window, and only a stub exercises it today.
+    ///
+    /// NOT claimed, because the loop reads neither: structured output and parallel tool calls.
+    var capabilities: LLMProviderCapabilities {
+        LLMProviderCapabilities(supportsStreaming: true, maxContextTokens: nil)
+    }
+
     func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
         // Pre-flight (before any bytes stream): a missing key or an un-encodable body throws HERE.
         let key = try keyProvider.apiKey()

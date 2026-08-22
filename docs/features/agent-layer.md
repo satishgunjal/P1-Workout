@@ -739,7 +739,37 @@ tools**; the registry's implementations, the consent gate, and the note-analysis
     bounds ONE turn's tokens mid-flight and degrades it; this one decides whether a turn starts at all.
   - Mechanism: `Agent/AgentSpend.swift` (`AgentTokenPrices`, `AgentSpendPeriod`, `AgentSpendCapStore`,
     `AgentSpendGate`, `AgentSpendMeter`, `AgentSpendSummary`). Surface: `docs/features/settings-export.md`.
-- **#20 Provider capabilities** — the adapter declares no capability set; the loop assumes.
+- **#20 Provider capabilities — ✅ BUILT (Phase 5.2 Build 6, 2026-08-22).** `LLMProviderCapabilities`
+  on `LLMProvider`; the loop reads it instead of assuming. **Two capabilities, both acted on today** —
+  a declared capability nothing reads is dead weight that goes stale, so the list is exactly as long as
+  the behaviour consuming it, and Build 7 extends it by needing to.
+  - **`supportsStreaming`** (default true). **Absent → the turn does not start**: no provider call, no
+    tokens, and a `failed` turn recorded carrying "This AI provider can't stream answers, which Coach
+    needs. Nothing was sent." LOCKED #2 makes streaming a protocol-SHAPE decision, so a non-streaming
+    provider is a KNOWN-UNSUPPORTED case that says so (#13), not a spinner that never fills. It records
+    a turn (unlike the consent and spend gates, which write nothing) because those answer "should this
+    user's turn run?" while this is an environment fault worth having in the log.
+  - **`maxContextTokens`** (default nil = not declared). **Present and smaller → the per-turn token
+    budget is CLAMPED to it**; the turn degrades at the provider's real limit instead of running until
+    the provider rejects it. `tokenBudgetPerTurn` (100k, #12) is a COST bound we chose and has no
+    relationship to what a provider can physically accept. A LARGER window never raises the budget —
+    the smaller of the two always wins.
+  - **The default is TODAY'S ASSUMPTIONS**, so adding the declaration changed nothing for any adapter
+    or stub already written; only a provider that says otherwise is treated differently.
+  - **The shipped adapter declares what it does:** `OpenAIResponsesProvider` = streaming true (its body
+    sets `"stream": true` and it consumes SSE — a test asserts the claim against the emitted request,
+    not against the doc comment), `maxContextTokens` nil. **Nil is deliberate:** the window belongs to
+    whatever `configuration.modelId` is, and the adapter is model-agnostic by design (LOCKED #1), so a
+    number here would encode a fact it does not know and would go stale on the next swap.
+    **Consequence, stated: the clamp is inert for the shipped adapter** — it exists for a second
+    adapter or a fallback model that does know its window, and only a stub exercises it today.
+  - **NOT declared: cost per token** — it stays in `AgentConfiguration` (Build 4). Price is as much an
+    ACCOUNT fact (a negotiated rate, or the release-readiness proxy's markup) as a provider fact, and
+    moving it means reworking the spend meter, which was out of scope. Half-moving it — a price on the
+    capability that the meter ignores — would give money two sources of truth. See `docs/decisions.md`
+    2026-08-22.
+  - **NOT declared: structured output, parallel tool calls** — component #20 names them as EXAMPLES.
+    The loop does neither, so declaring either would be a field nothing reads.
 - **Rating control — ✅ BUILT (Phase 5.2 Build 3, 2026-08-21).** Thumbs up/down under EVERY settled
   answer in the Coach thread writes `AgentTurn.rating` (+1 / −1 / nil), with toggle-to-clear and no
   control on an in-flight answer. Owner doc: `docs/features/coach.md` ("Rating an answer"). **What this
@@ -770,8 +800,12 @@ above are not part of that sign-off.
 
 Four things make a swap safe: (1) model id + endpoint in configuration, never in code; (2) `modelId`
 + `reasoningEffort` + `promptVersion` stamped on every turn; (3) the provider capability declaration
-(#20); (4) the golden set (#19). The first three are cheap; the golden set is the one that actually answers "did
-the swap help?".
+(#20); (4) the golden set (#19).
+
+**THREE OF THE FOUR NOW EXIST.** (1) shipped at Build B, (2) at Build A, and (3) at Phase 5.2 Build 6
+(2026-08-22). **Only the golden set remains** — and it is the one that actually answers "did the swap
+help?", since the other three make a swap SAFE to attempt while none of them measures whether it was an
+improvement. The first three were cheap, as predicted; that is not evidence the fourth will be.
 
 ## LOCKED decisions
 
@@ -865,6 +899,15 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-22 — **Phase 5.2 Build 6 — PROVIDER CAPABILITIES (#20).** `LLMProviderCapabilities` declares
+  what an adapter supports and the loop reads it: no streaming → the turn never starts and records a
+  `failed` turn with a plain reason; a declared context window smaller than the 100k budget clamps it.
+  Both default to today's behaviour, so nothing already written changed — every pre-existing loop test
+  passes UNMODIFIED. Cost per token deliberately stays in `AgentConfiguration`. The shipped adapter
+  declares `maxContextTokens: nil` rather than inventing a figure for a model it is deliberately
+  agnostic about, which means the clamp is inert for it today and exercised only by a stub. Three of
+  the four forward-compatibility items now exist; only the golden set remains. 9 tests, no schema
+  change (v11). See `docs/decisions.md` 2026-08-22.
 - 2026-08-21 — **Phase 5.2 Build 5 — the DOMAIN MODEL (#4).** Plain Swift value types between the store
   and the tool layer, so Build 7 writes tools rather than JSON. Output is byte-identical by design and
   by proof: the goldens were captured from the pre-refactor registry FIRST, then the refactor was made

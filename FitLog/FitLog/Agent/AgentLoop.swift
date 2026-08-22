@@ -38,6 +38,10 @@ import SwiftData
 ///   whole exchanges oldest-first if the window is still too big (L10d).
 /// - **Tool-result cap (L20):** every result is bounded to `toolResultCharacterLimit` characters
 ///   before it is threaded back — REPLACED by a well-formed truncation object, never chopped.
+/// - **Provider capabilities (#20, Build 6):** the loop READS `provider.capabilities` rather than
+///   assuming. No streaming → the turn does not start and is recorded `failed` with a plain reason.
+///   A declared `maxContextTokens` smaller than `tokenBudgetPerTurn` CLAMPS the budget. Both default
+///   to today's behaviour, so an adapter that declares nothing is treated exactly as before.
 ///
 /// `@MainActor`: it writes a SwiftData `ModelContext` (not Sendable), so the whole loop is main-actor
 /// isolated; the provider (an async seam) and tool executor are awaited across the actor boundary.
@@ -46,6 +50,16 @@ final class AgentLoop {
     static let maxIterations = 6
     static let tokenBudgetPerTurn = 100_000
     static let maxRetries = 2
+
+    /// The per-turn token budget ACTUALLY in force, after the provider's declared context window
+    /// (#20, Build 6). `tokenBudgetPerTurn` is a COST bound we chose; a provider's window is a
+    /// physical limit it will reject us for exceeding. The smaller wins — a budget above what the
+    /// provider can accept is not a budget, it is a guaranteed late failure. A provider declaring no
+    /// window (`nil`) leaves the configured budget untouched, which is every adapter shipped today.
+    private var effectiveTokenBudget: Int {
+        guard let window = provider.capabilities.maxContextTokens else { return Self.tokenBudgetPerTurn }
+        return min(Self.tokenBudgetPerTurn, window)
+    }
 
     private let provider: LLMProvider
     private let toolExecutor: ToolExecutor
@@ -168,6 +182,30 @@ final class AgentLoop {
     @discardableResult
     private func executeTurn(userText: String) async -> AgentTurn {
         let start = now()
+
+        // CAPABILITY CHECK (#20, Build 6) — before any provider call. LOCKED #2 makes streaming a
+        // protocol-SHAPE decision, and this loop is built on it: text arrives as `textDelta` events
+        // and the surface renders them as they land. A provider that cannot stream would leave the
+        // user watching a spinner that never fills, so it is a KNOWN-UNSUPPORTED case that says so
+        // (#13) rather than a silent dead surface.
+        //
+        // It records a FAILED turn rather than returning a distinct outcome: the consent and spend
+        // gates answer "should this user's turn run?" and write nothing, whereas this is an
+        // environment fault worth having in the turn log with its reason. `failed` is the existing
+        // vocabulary for exactly that, so no new state is added.
+        if !provider.capabilities.supportsStreaming {
+            let message = "This AI provider can't stream answers, which Coach needs. Nothing was sent."
+            let turn = AgentTurn(
+                userText: userText, responseText: "", status: AgentTurnStatus.failed.rawValue,
+                errorMessage: message,
+                modelId: configuration.modelId, reasoningEffort: configuration.reasoningEffort,
+                promptVersion: configuration.promptVersion,
+                durationMs: max(0, Int(now().timeIntervalSince(start) * 1000)))
+            context.insert(turn)
+            try? context.save()
+            return turn
+        }
+
         // The conversation window (L10), assembled INSIDE the core — after the consent gate, before the
         // first provider call — so `perform(userText:)` keeps its signature and the gate stays the sole
         // unbypassable entry. Prior exchanges are TEXT ONLY (L10b), then bounded oldest-first by the
@@ -282,7 +320,7 @@ final class AgentLoop {
                         totals.input += input
                         totals.output += output
                         totals.reasoning += reasoning
-                        if totals.total > Self.tokenBudgetPerTurn { budgetHit = true }
+                        if totals.total > effectiveTokenBudget { budgetHit = true }
                     case .completed:
                         break
                     }

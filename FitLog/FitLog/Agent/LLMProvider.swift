@@ -14,7 +14,72 @@ protocol LLMProvider {
     /// rather than a stream that immediately faults; per-response faults arrive as the stream's
     /// terminal error.
     func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error>
+
+    /// What this adapter can actually do (component #20, Phase 5.2 Build 6). The loop READS this
+    /// instead of assuming, so a provider that lacks something degrades instead of failing at
+    /// runtime. **Defaulted** (see the extension below) so every existing adapter and test stub
+    /// keeps compiling and behaving exactly as before.
+    var capabilities: LLMProviderCapabilities { get }
 }
+
+extension LLMProvider {
+    /// THE DEFAULT IS TODAY'S ASSUMPTIONS, deliberately. Before #20 the loop assumed every provider
+    /// streams and has a window at least as large as the configured budget; making that the default
+    /// means adding the declaration changed nothing for anything already written, and only a provider
+    /// that says otherwise gets different treatment. A default of "unknown/unsupported" would have
+    /// silently degraded every existing stub instead.
+    var capabilities: LLMProviderCapabilities { .assumed }
+}
+
+/// What an adapter supports (component #20). **Only two things are declared, and both are read by the
+/// loop today** — a capability nothing acts on is dead weight that goes stale, so the list stays
+/// exactly as long as the behaviour that consumes it. Build 7 will add to it by needing to.
+///
+/// **Why it exists:** it is one of the four things that make a model or provider swap safe (see
+/// "Forward compatibility" in `docs/features/agent-layer.md`). The loop was written against the
+/// OpenAI Responses API and hardcodes its shape; a second adapter, or the documented cost-fallback
+/// model, may not match. Today a missing feature fails at runtime — with a declaration it degrades.
+struct LLMProviderCapabilities: Equatable {
+    /// Whether the adapter can emit incremental `textDelta` events.
+    ///
+    /// **The loop REFUSES to run a turn without it.** LOCKED #2 makes streaming a protocol-SHAPE
+    /// decision: a multi-step turn takes 5–10 seconds and must show tokens as they arrive. A
+    /// non-streaming provider would leave the user watching a spinner that never fills and then
+    /// produce everything at once — so it is a KNOWN-UNSUPPORTED case that says so plainly (#13),
+    /// not a silent dead surface.
+    var supportsStreaming: Bool
+
+    /// The largest context the adapter can accept, in tokens, or **nil = not declared**.
+    ///
+    /// **The loop CLAMPS its per-turn token budget to this.** `AgentConfiguration`'s 100,000-token
+    /// budget (#12) is a cost bound chosen by us and has no relationship to what a given provider can
+    /// physically accept; against a smaller-window model it would let a turn run until the provider
+    /// rejected it. nil means "no declared limit — use the configured budget", which is the honest
+    /// answer for an adapter whose window we do not actually know.
+    var maxContextTokens: Int?
+
+    /// The pre-#20 assumptions, unchanged: streams, no declared window limit.
+    static let assumed = LLMProviderCapabilities(supportsStreaming: true, maxContextTokens: nil)
+
+    init(supportsStreaming: Bool = true, maxContextTokens: Int? = nil) {
+        self.supportsStreaming = supportsStreaming
+        self.maxContextTokens = maxContextTokens
+    }
+}
+
+// MARK: - Deliberately NOT declared
+//
+// **Cost per token stays in `AgentConfiguration`** (where Build 4 put it), NOT here. It is arguably a
+// provider fact — but the prices are equally an ACCOUNT fact (a negotiated rate, or a proxy's markup
+// once the release-readiness server lands), and the same adapter can bill differently for two
+// operators. Moving them would also mean reworking the spend meter, which is out of scope for a
+// declaration build; doing half of it — a price on the capability that the meter ignores — would give
+// two sources of truth for money, which is worse than the tension of leaving it. Recorded so the
+// question is settled rather than rediscovered: docs/decisions.md 2026-08-22.
+//
+// **Structured output and parallel tool calls** are named as EXAMPLES by component #20, not
+// requirements. The loop does neither today: it parses text and tool-call events, and it executes
+// whatever calls arrive in whatever order. Declaring either would be a field nothing reads.
 
 /// One request to a provider. Everything the adapter needs is HERE — the adapter hardcodes no tool,
 /// no model, and no effort; those are data (config-sourced by the caller). See `AgentConfiguration`
