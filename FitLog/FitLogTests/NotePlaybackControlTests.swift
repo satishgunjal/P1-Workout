@@ -5,6 +5,11 @@ import XCTest
 /// audio playback is device-only; only the "render play / render unavailable / render nothing"
 /// decision + the filename-safety guard are unit-tested. Applies identically to v6 per-variation
 /// notes and the v7 session-level note (same audioPath/durationSec shape).
+/// `@MainActor` (added 2026-08-22, Build 6b): the types this exercises are main-actor-isolated,
+/// so their `Equatable`/`Codable` conformances cannot be used from a nonisolated context — an
+/// ERROR under the Swift 6 language mode. Running the tests on the actor that owns the code under
+/// test is the correct isolation, not a suppression, and matches every test class written since.
+@MainActor
 final class NotePlaybackControlTests: XCTestCase {
 
     func testNoAudio_rendersNothing() {

@@ -11,6 +11,11 @@ import SwiftData
 ///  - Step 3 (migrate on a copy): open a v4 file store, reopen it with the v5
 ///    schema (real SwiftData lightweight migration), then backfill and assert.
 ///  - Step 4 (rollback): the step-2 backup re-imports cleanly into a fresh store.
+/// `@MainActor` (added 2026-08-22, Build 6b): the types this exercises are main-actor-isolated,
+/// so their `Equatable`/`Codable` conformances cannot be used from a nonisolated context — an
+/// ERROR under the Swift 6 language mode. Running the tests on the actor that owns the code under
+/// test is the correct isolation, not a suppression, and matches every test class written since.
+@MainActor
 final class BodyweightMigrationTests: XCTestCase {
 
     private var tempDir: URL!

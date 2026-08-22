@@ -5,6 +5,11 @@ import SwiftData
 /// Phase 4 Build 3d — stack/band ENTRY: entry-style derivation, notation for all six modes,
 /// carry-forward, band quick-pick query, the excluded-volume note, and the round-trip that would
 /// have caught the 3c data-loss path (entering a stack value no longer discarded on save).
+/// `@MainActor` (added 2026-08-22, Build 6b): the types this exercises are main-actor-isolated,
+/// so their `Equatable`/`Codable` conformances cannot be used from a nonisolated context — an
+/// ERROR under the Swift 6 language mode. Running the tests on the actor that owns the code under
+/// test is the correct isolation, not a suppression, and matches every test class written since.
+@MainActor
 final class StackBandEntryTests: XCTestCase {
 
     private var ctx: ModelContext!

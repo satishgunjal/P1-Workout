@@ -7,6 +7,11 @@ import SwiftData
 /// in-memory stores + temp container dirs + `audioDirectoryOverride` so audio round-trips WITHOUT
 /// touching the real `Application Support/VoiceNotes/` (which VoiceNoteStore.directory() is not
 /// injectable for — see docs/features/voice-notes.md "Testing limitations").
+/// `@MainActor` (added 2026-08-22, Build 6b): the types this exercises are main-actor-isolated,
+/// so their `Equatable`/`Codable` conformances cannot be used from a nonisolated context — an
+/// ERROR under the Swift 6 language mode. Running the tests on the actor that owns the code under
+/// test is the correct isolation, not a suppression, and matches every test class written since.
+@MainActor
 final class BackupFormatTests: XCTestCase {
 
     private func makeStore() throws -> ModelContext {

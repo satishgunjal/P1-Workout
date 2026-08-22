@@ -6,6 +6,164 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-22 — Build 6b: 51 Swift-6 isolation warnings in the test target, fixed by isolation not suppression
+**Status:** Adopted (test target only — NO product code changed, NO test behaviour changed)
+
+**Decision:** the test target compiles with **zero source warnings**, verified against a CLEAN rebuild.
+The 51 warnings Build 6 surfaced were fixed by giving eleven test classes the isolation their subjects
+already have — `@MainActor` — not by suppressing anything.
+
+**WHAT THEY WERE.** 51 warnings across 10 files: `StackBandEntryTests` 15, `ReadinessLogicTests` 12,
+`NotePlaybackControlTests` 5, `BackupFormatTests` 5, `LockWindowTests` 4, `BackupStoreSchemaStampTests`
+4, `WorkoutRepositoryTests` 2, `AgentProviderTests` 2, `BodyweightMigrationTests` 1,
+`BackupLoadModeTests` 1. Two patterns:
+- **49 × main-actor-isolated conformance used from a nonisolated context** — `LoadEntryStyle`,
+  `ReadinessDataState`, `ReadinessSignal.Window`, `LockWindowManager.Content`,
+  `NotePlaybackControl.PlaybackState` to `Equatable`, and `BackupPayload` to `Encodable`/`Decodable`.
+  This project's types default to main-actor isolation, so their synthesised conformances are isolated
+  too; a nonisolated test body cannot use them. **An ERROR under the Swift 6 language mode**, not a
+  style nit — they were queued failures, not noise.
+- **2 × in `AgentProviderTests`** — a main-actor-isolated initializer called from a nonisolated async
+  test, and the implicit async hop that came with it ("expression is 'async' but is not marked with
+  'await'"). Same root cause, same fix.
+
+**FIXED BY ISOLATION, NOT SUPPRESSION.** The tests exercise main-actor-isolated code, so running them
+on the main actor is the CORRECT isolation, not a workaround: the conformance is then used from the
+actor that owns it. **No `@preconcurrency`, no `@unchecked Sendable`, no warning-suppression flag, and
+no exclusion added to the gate's count** — the move `docs/decisions.md` 2026-08-20 rejects, and it would
+have left real Swift-6 errors waiting behind a green number. (The three pre-existing `@unchecked
+Sendable` / `nonisolated(unsafe)` sites in the repo are untouched and unrelated — deliberate choices
+about mutable shared state, not warning suppression.)
+
+**NO PRODUCT CODE CHANGED.** The alternative fix — marking the product value types `nonisolated`,
+following the precedent already in the repo (`nonisolated struct LLMToolSchema`, `nonisolated enum
+MarkdownRendering`) — would also have worked and is arguably where these types belong. It was NOT taken
+here: this build's concern is the test target, changing six product types' isolation is a product change
+with its own blast radius, and the test-side fix is both correct and confined. Recorded as the open
+alternative rather than pretended away: if a nonisolated consumer of these types ever appears in app
+code, the product-side fix is the one to make, and it is a real decision, not a mechanical one.
+
+**NO TEST BEHAVIOUR CHANGED.** Same classes, same methods, same assertions, same counts: 535 tests
+before, 535 after, all passing. Nothing was weakened to satisfy the compiler; the only edits are one
+attribute and a doc comment per class.
+
+**THE TRAP THAT CAUGHT THE FIRST PASS: `WorkoutRepositoryTests.swift` CONTAINS ELEVEN TEST CLASSES.**
+Annotating "the ten files" fixed 49 of 51 — the two survivors were inside `BackupServiceTests`, a
+different class in the same file, which the file-level assumption never reached. Found because the
+clean verification run reported 2 rather than 0, which is precisely the value of verifying against a
+number instead of against "I edited the ten files in the list". Nine of the ten files hold exactly one
+class; that one holds eleven.
+
+**VERIFIED AGAINST A CLEAN REBUILD, AND THAT IS THE POINT OF THE BUILD.** `xcodebuild clean` followed by
+the full unit run: **192 compile-activity lines, ALL=3, SOURCE=0**, 535/535 passing, and the app target
+separately at 0. Contrast the breadth figures that produced the earlier wrong conclusions — 2–4 lines
+for Build 6a's sweep, 94 for Build 6's incidental broad recompile, 192 for a genuine clean build. A
+warning count is only as wide as the compile it was taken from.
+
+**ONCE THE TREE IS AT ZERO, THE INCREMENTAL RESIDUAL STOPS AFFECTING THE VERDICT.** The gate's
+warning count still only sees files that recompiled — that limit is real and unchanged. But a zero tree
+reports zero on any recompile, partial or complete, so the residual can no longer hide anything: it can
+only fail to re-confirm a zero that is already true. The residual becomes dangerous again the moment a
+warning is introduced, which is exactly when the count will catch it, because the file carrying it is by
+definition a file that just recompiled.
+
+**The append-only log was restored.** Build 6's correction to the Build 6a entry had been applied by
+EDITING the original sentence. `docs/decisions.md` is append-only: the sentence is restored byte-for-byte
+as committed at `c6990a8`, and the correction now sits beneath it as an appended paragraph. Verified by
+`git diff` showing zero removed lines in the file.
+
+**Alternatives rejected:** `@preconcurrency` on the conformances or `@unchecked Sendable` on the types
+(rejected — suppression, and the Swift-6 errors would still be waiting); a warning-suppression build
+flag (rejected — the same move at a larger scale, and it would blind the count Build 6a just repaired);
+marking the six product types `nonisolated` (not rejected on merit — see above; deferred as a product
+change outside this build's concern); annotating individual test METHODS rather than classes (rejected —
+more edit sites, and the next test added to the class would warn again).
+
+---
+
+## 2026-08-22 — Phase 5.2 Build 6: provider capabilities (#20) — two declarations, both acted on
+**Status:** Adopted
+
+**Decision:** `LLMProvider` now carries `capabilities: LLMProviderCapabilities` and the loop READS it
+instead of assuming. No schema change (v11), no UI, and — the point of a declaration build — **no
+behaviour change for anything already written**: every pre-existing loop test passes UNMODIFIED.
+
+**WHY IT EXISTS.** The loop was written against the OpenAI Responses API and hardcodes its shape:
+streaming output, tool calling, stateless item echoing, and a 100k budget assumed to fit. A second
+adapter, or the documented cost-fallback model, may not match. Today a missing feature fails at
+runtime; a declaration lets it degrade. It is also one of the four things that make a model swap safe.
+
+**TWO CAPABILITIES, AND ONLY TWO — the list is exactly as long as the behaviour that consumes it.**
+Component #20 names max context, structured output, parallel tool calls, and cost per token as
+EXAMPLES. A declared capability nothing reads is dead weight that goes stale silently, so only the two
+the loop can act on today are declared; Build 7 will extend the list by needing to.
+
+**1. `supportsStreaming` (default true). Absent → the turn never starts.** No provider call, no tokens,
+and a `failed` turn recorded with "This AI provider can't stream answers, which Coach needs. Nothing was
+sent." LOCKED #2 makes streaming a protocol-SHAPE decision — a multi-step turn takes 5–10 seconds and
+must show tokens as they arrive — so a non-streaming provider would leave the user watching a spinner
+that never fills. That is a known-unsupported case which says so (#13), not a silent dead surface.
+**Why it RECORDS a turn** when the consent and spend gates record nothing: those two answer "should this
+user's turn run?" and a blocked answer is not an event worth logging. This is an environment fault, and
+`failed` is the existing vocabulary for exactly that — so no new state and no new outcome case.
+
+**2. `maxContextTokens` (default nil = not declared). Present and smaller → the budget is CLAMPED.**
+`tokenBudgetPerTurn` (100k, #12) is a COST bound we chose; a provider's window is a physical limit it
+will reject us for exceeding. The two are unrelated, and against a smaller-window model the budget would
+let a turn run until the provider refused it. The smaller of the two always wins — a LARGER window never
+raises the budget, because a roomy provider is not permission to spend more. A test pins each direction.
+
+**THE DEFAULT IS TODAY'S ASSUMPTIONS, deliberately.** `.assumed` = streams, no declared window. Adding
+the declaration therefore changed nothing for any adapter or stub already written, and only a provider
+that says otherwise is treated differently. A default of "unknown/unsupported" would have silently
+degraded every existing stub — the declaration would have been a behaviour change wearing a
+declaration's clothes.
+
+**THE SHIPPED ADAPTER DECLARES `maxContextTokens: nil`, AND THAT IS THE HONEST ANSWER.** The window
+belongs to whatever `configuration.modelId` happens to be, and `OpenAIResponsesProvider` is
+model-agnostic by design (LOCKED #1 — the model id is configuration, never hardcoded). A figure here
+would encode a fact the type does not know and cannot keep current, and it would go stale silently on
+the next swap. **Consequence, stated rather than buried: the clamp is INERT for the shipped adapter** —
+it exists for a second adapter or a fallback that does know its window, and only a stub exercises it
+today. The streaming claim is verified against the REQUEST THE ADAPTER BUILDS (`"stream": true` plus the
+SSE `Accept` header), not against its own doc comment — the difference between checking a declaration
+and restating it. A declaration that disagrees with the code is worse than none.
+
+**COST PER TOKEN STAYS IN `AgentConfiguration` — decided, not deferred.** It is arguably a provider
+fact. Against that: the price is equally an ACCOUNT fact (a negotiated rate, or the release-readiness
+proxy's markup), so the same adapter can bill two operators differently; and moving it means reworking
+the spend meter, which was explicitly out of scope for this build. The deciding argument is that the
+half-way version is the worst of the three — a price on the capability that the meter ignores gives
+money TWO sources of truth, which is exactly the failure the "cost is computed, never stored" rule
+exists to prevent. Left where it is, with the tension recorded here so it is not rediscovered.
+
+**A MUCH LARGER FINDING, surfaced by this build and NOT fixed here: 51 source warnings in the test
+target.** Build 6a taught the gate to count test-target warnings and its sweep reported "nothing else".
+That sweep ran on a 2–4-line incremental compile. This build changed `AgentLoop.swift` and
+`LLMProvider.swift`, forcing a 94-line recompile, and the same check reported **51 warnings across 10
+test files** — `StackBandEntryTests` 15, `ReadinessLogicTests` 12, `NotePlaybackControlTests` 5,
+`BackupFormatTests` 5, `LockWindowTests` 4, `BackupStoreSchemaStampTests` 4, `WorkoutRepositoryTests` 2,
+`AgentProviderTests` 2, `BodyweightMigrationTests` 1, `BackupLoadModeTests` 1. Almost all are
+`main actor-isolated conformance of X to 'Equatable'/'Encodable'/'Decodable' cannot be used in
+nonisolated context; **this is an error in the Swift 6 language mode**`, plus one un-awaited async
+expression. **None is in app source and none was introduced here** (the four files this build touched
+carry zero). Left for its own build: it is a Swift-6 language-mode migration across ten unrelated test
+files, which is a real decision, not a trivial class. **Build 6a's residual falsified Build 6a's own
+conclusion one build later** — the clearest possible case for writing a residual down instead of
+trusting a green number, and the Build 6a entry has been corrected in place.
+
+**Alternatives rejected:** declaring the four examples #20 names (rejected — three of them are read by
+nothing; a declaration that nothing consumes rots and then misleads); a default of
+"unknown/unsupported" (rejected — it would have degraded every existing stub, making a declaration
+build a behaviour change); returning a distinct outcome case for the no-streaming path as Build 4 did
+for the cap (rejected — the cap is a gate on whether the user's turn should run, this is an environment
+fault, and `failed` already carries a message; a second outcome case would make every consumer switch
+on a distinction that does not matter to them); writing a real token figure for the shipped adapter
+(rejected — it does not know its model's window and the number would go stale on the next swap);
+moving prices onto the capability (rejected — see above, and half-moving is worse than either).
+
+---
+
 ## 2026-08-22 — Build 6a: the 0-warning rule was enforced on one target out of three
 **Status:** Adopted (harness + one test-file fix — no product behaviour changes)
 
@@ -58,6 +216,19 @@ there warns. Resolved in the body (`prices: AgentTokenPrices? = nil` → `prices
 following the precedent `AgentSpendMeter.init` and `AgentLoop.init` already document. **The sweep found
 nothing else:** with the count covering both test targets, the only two warnings were that one and the
 plant. Nothing needed a real decision.
+
+**CORRECTION, appended 2026-08-22 at Build 6b (the sentence above is left exactly as written).** That
+sweep ran on an INCREMENTAL compile of 2–4 files — only what had been touched rebuilt — so "nothing
+else" described what recompiled and was read as a claim about the whole tree. One build later, Build 6
+changed `AgentLoop.swift` and `LLMProvider.swift`, forced a 94-file recompile, and the SAME check
+reported **51 source warnings across 10 test files**. The check was right both times; only the claim
+drawn from it was too broad.
+
+**The failure mode generalises, which is why this correction is worth more than a clean sentence:** ANY
+claim derived from an incremental compile describes what recompiled, not what exists. A green count
+after touching two files says nothing about the other eight. Build 6b fixed all 51 and verified against
+a FULL recompile for exactly this reason — and once a tree is at zero the residual stops mattering to
+the verdict, because a zero tree reports zero on any recompile, partial or complete.
 
 **Alternatives rejected:** counting warnings only in step 1 and telling the operator to watch step 2's
 output (rejected — an unenforced instruction is how the gap existed in the first place); a clean build

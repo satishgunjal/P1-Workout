@@ -10,6 +10,11 @@ import SwiftData
 /// NEVER gates on it. These tests pin: (a) export stamps the current value; (b) a 4.0 payload
 /// WITHOUT the stamp still restores; (c) a "future" stamp value does not gate; (d) 3.0 import
 /// back-compat is unregressed (and carries no stamp).
+/// `@MainActor` (added 2026-08-22, Build 6b): the types this exercises are main-actor-isolated,
+/// so their `Equatable`/`Codable` conformances cannot be used from a nonisolated context — an
+/// ERROR under the Swift 6 language mode. Running the tests on the actor that owns the code under
+/// test is the correct isolation, not a suppression, and matches every test class written since.
+@MainActor
 final class BackupStoreSchemaStampTests: XCTestCase {
 
     private func makeStore() throws -> ModelContext {
