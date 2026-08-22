@@ -107,11 +107,13 @@ final class AgentDomainTests: XCTestCase {
     // MARK: - 4. Notes keep their three outcomes
 
     func testNote_textIsDelimited_voiceIsAStub_andAbsentIsNil() {
-        let text = AgentNote(kind: .text, text: "⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧")
+        let text = AgentNote(kind: .text, text: "⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧",
+                             hasAudio: false, durationSeconds: nil)
         XCTAssertEqual(text.jsonObject["kind"] as? String, "text")
         XCTAssertEqual(text.jsonObject["text"] as? String, "⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧")
 
-        let voice = AgentNote(kind: .voice, text: "voice note, 12s, no transcript")
+        let voice = AgentNote(kind: .voice, text: "voice note, 12s, no transcript",
+                              hasAudio: true, durationSeconds: 12)
         XCTAssertEqual(voice.jsonObject["kind"] as? String, "voice")
 
         // An exercise note encodes FLAT — the note's fields beside the exercise's.
@@ -119,6 +121,26 @@ final class AgentDomainTests: XCTestCase {
         XCTAssertEqual(flat["exerciseId"] as? String, "bench_press")
         XCTAssertEqual(flat["name"] as? String, "Bench Press")
         XCTAssertEqual(flat["kind"] as? String, "text")
+    }
+
+    /// Build 7a — the audio fields are CARRIED, not computed, and `hasAudio` is independent of `kind`.
+    func testNote_audioFieldsAreCarriedThroughUnchanged() {
+        let dictated = AgentNote(kind: .text, text: "⟦USER_NOTE⟧ Spoken. ⟦END_USER_NOTE⟧",
+                                 hasAudio: true, durationSeconds: 42)
+        let json = dictated.jsonObject
+        XCTAssertEqual(json["kind"] as? String, "text", "a transcript exists…")
+        XCTAssertEqual(json["hasAudio"] as? Bool, true, "…and so does a recording — the two are separate")
+        XCTAssertEqual(json["audioSeconds"] as? Int, 42, "seconds pass through untouched, never converted")
+
+        let typed = AgentNote(kind: .text, text: "t", hasAudio: false, durationSeconds: nil)
+        XCTAssertEqual(typed.jsonObject["hasAudio"] as? Bool, false)
+        XCTAssertNil(typed.jsonObject["audioSeconds"],
+                     "absent, not zero — no recording differs from a zero-length one")
+
+        // The flat exercise-note encoding carries them too.
+        let flat = AgentExerciseNote(exerciseId: "bench_press", name: "Bench Press", note: dictated).jsonObject
+        XCTAssertEqual(flat["hasAudio"] as? Bool, true)
+        XCTAssertEqual(flat["audioSeconds"] as? Int, 42)
     }
 
     // MARK: - 5. The figures are the repository's, converted exactly once

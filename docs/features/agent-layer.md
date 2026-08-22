@@ -338,6 +338,22 @@ from `WorkoutRepository`/`SetFormatting` (the LOCKED metric code); the model doe
 - **Notes are DATA (R6):** user note text is returned DELIMITED (`⟦USER_NOTE⟧ … ⟦END_USER_NOTE⟧`) so
   it cannot read as an instruction. A **voice-only note** returns `"voice note, Ns, no transcript"` —
   never an empty value that looks like no note exists.
+- **AUDIO PRESENCE — added Phase 5.2 Build 7a.** EVERY note in `get_noted_sessions` and
+  `get_session_detail` — session-level (v7) and per-exercise (v6) — carries **`hasAudio`** (bool) and,
+  when true, **`audioSeconds`** (Int). `audioSeconds` is SECONDS and is never unit-converted:
+  docs/metrics.md's rule for rest time and RIR applies, a duration is not a kilogram. Absent rather
+  than zero when there is no recording.
+  - **`hasAudio` is INDEPENDENT of `kind`.** `kind` says whether a transcript exists; `hasAudio` says
+    whether a recording exists. A dictated note is `kind: "text"` WITH `hasAudio: true`.
+  - **⚠️ THE DESIGN GAP THIS CLOSED — a fallback that solved one problem read as solving a broader
+    one.** Until Build 7a the ONLY audio signal in tool output was the voice-only fallback string
+    above. It fires only when a note has audio AND NO text; on-device transcription writes the spoken
+    words INTO `text`, so every dictated note has both, the fallback never fired, and audio was
+    invisible to the agent. Asked on a real device how many notes were voice, Coach answered "0
+    sessions and 0 exercises" against a store holding **6 session notes and 5 exercise notes**. The
+    model was not wrong — the tools could not see it. The fallback is KEPT, because it still solves
+    its own problem (a bare recording must never read as no note at all); what changed is that it is
+    no longer mistaken for a general audio signal.
 - **Matching stays in Swift (LOCKED #6/#8):** ids are validated against the catalog/used-variation set
   here; the model never resolves a match itself.
 - The agent works in **kilograms** (the internal unit); every figure and notation string is kg.
@@ -899,6 +915,15 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-22 — **Phase 5.2 Build 7a — audio on notes, and an ordering sweep.** Every note in
+  `get_noted_sessions`/`get_session_detail` now carries `hasAudio` + `audioSeconds` (seconds, never
+  converted), for both the session note and per-exercise notes; the voice-only fallback is kept because
+  it answers a different question. Fixes a real device defect: Coach reported "0 voice notes" against a
+  store holding 11, because the only audio signal fired solely for notes with NO transcript and
+  transcription writes into the text. **The ordering sweep found FIVE more nondeterministic orderings**
+  beyond the one Build 5 fixed — measured, not inferred: the tie-condition suite passed only 1 of 5
+  identical runs before, 5 of 5 after. The goldens moved by exactly the audio fields and nothing else.
+  No new tools, no schema change (v11). 13 tests. See `docs/decisions.md` 2026-08-22.
 - 2026-08-22 — **Phase 5.2 Build 6 — PROVIDER CAPABILITIES (#20).** `LLMProviderCapabilities` declares
   what an adapter supports and the loop reads it: no streaming → the turn never starts and records a
   `failed` turn with a plain reason; a declared context window smaller than the 100k budget clamps it.

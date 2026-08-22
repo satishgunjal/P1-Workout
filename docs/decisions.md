@@ -6,6 +6,103 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-22 — Phase 5.2 Build 7a: the tools could not see audio, and five more orderings were coin flips
+**Status:** Adopted (tool layer only — no new tools, no schema change, v11)
+
+**Decision:** every note the tools return now carries `hasAudio` and `audioSeconds`, and every ordering
+in the tool layer whose sort key can tie now has a deterministic tie-break.
+
+## 1. The audio defect — found on a device, not by a test
+
+The operator asked Coach how many sessions and exercises have a voice note. **Coach answered "0
+sessions and 0 exercises". The true answer was 6 session notes and 5 exercise notes**, all recorded
+between Aug 3 and Aug 10.
+
+**The model was not wrong; the tools were blind.** The only audio signal in tool output was the
+voice-only fallback string (`"voice note, Ns, no transcript"`), and it fires only when a note has audio
+AND empty text. On-device transcription writes the spoken words INTO `text`, so every one of those
+eleven notes had text, the fallback never fired, and `audioPath`/`durationSec` — present on both models
+since v6 and v7 — were never exposed at all. A tool that cannot see a field cannot be asked about it,
+and the model answered honestly from what it was given.
+
+**The general lesson, which is worth more than the fix: a fallback that solves one problem read as
+solving a broader one.** "Voice-only note" and "note with a recording" are different sets, and the
+first was quietly treated as the whole of the second for two phases. `kind` answers "is there a
+transcript"; `hasAudio` answers "is there a recording"; they are different questions and now have
+different fields.
+
+**What shipped:** `hasAudio` (bool) and `audioSeconds` (Int, omitted when absent) on both the
+session-level note (v7) and per-exercise notes (v6), in `get_noted_sessions` and `get_session_detail`.
+- **`audioSeconds` is SECONDS and is never unit-converted** — docs/metrics.md's rule for rest time and
+  RIR: a duration is not a kilogram. A test runs the same fixture through kg and lbs providers and
+  asserts 42 stays 42.
+- **Absent, not zero**, when there is no recording: "no audio" and "a zero-length recording" differ.
+- **The voice-only fallback is KEPT.** It still solves its own problem — a bare recording must never
+  read as no note at all, because an empty `text` is exactly what "the user wrote nothing" looks like.
+  Removing it once `hasAudio` existed would have reintroduced the older bug while fixing the newer one.
+- **The tool DESCRIPTIONS say so**, because descriptions are how the model chooses: they now state that
+  `hasAudio` is independent of `kind` and that a dictated note reads `kind: "text"` with
+  `hasAudio: true`. Descriptions are model-facing, so the user-facing terminology rule does not apply.
+
+## 2. The ordering sweep — five more, all measured
+
+Build 5 found `perExerciseSessionCounts` sorting on count alone over a Dictionary-derived array. Swift
+randomises hash seeds per process and its sort is unstable, so ties came out arbitrarily. **Nothing said
+it was the only one, and it was not.**
+
+Every ordering in the tool layer was enumerated and classified:
+
+| ordering | tie possible? | outcome |
+| --- | --- | --- |
+| `list_exercises` — sortOrder, then name | YES — **every custom exercise shares `customSortOrder`**, and two customs can share a name | FIXED: `exerciseId` last |
+| `perExerciseSessionCounts` — count, then name (Build 5) | YES — same-count, same-name customs | FIXED: `exerciseId` last |
+| `get_noted_sessions` — `startedAt` descending | YES — equal `startedAt`, over an UNSORTED fetch | FIXED: session `id` last |
+| `topSetsPerExercise` — name | YES — two exercises can share a display name | FIXED: `exerciseId` last |
+| `bestSet` — e1RM/reps, then `loggedAt` | YES — a quick double: same load, reps and second | FIXED: set `id` last |
+| `exerciseNotes` — **no sort descriptor at all** | order is whatever SwiftData returns | FIXED: name, id, variationKey |
+| `dateSpan` (`starts.min()`/`.max()`) | ties yield the same VALUE | checked, no change |
+| `variationsUsed` (`Set(...).sorted()`) | a Set has no duplicates | checked, no change |
+| `seenKeys` in `get_session_detail` | derived from an `orderIndex`-sorted array | checked, no change |
+| `finishedSessionIDs` (a `Set`) | used only for `contains` | checked, no change |
+
+**PROVEN UNSTABLE BEFORE FIXING, AND STABLE AFTER — both by measurement.** A tie-condition suite was
+written first, the tool layer was reverted to `HEAD`, and the suite was run five times in five separate
+processes: **only 1 of 5 runs was green**, and five distinct orderings failed at least once
+(`exerciseNotes` in four of the five). After the fixes, the same suite in five more separate processes:
+**5 of 5 green**. A single run cannot observe a per-process hash seed, which is why this is the only
+form of evidence that means anything here.
+
+The one exception, stated rather than glossed: **`bestSet`'s tie-break is total by construction but was
+not independently proven unstable** — its assertion compares two calls WITHIN one process, so it cannot
+detect cross-process variation. It is included because the comparator was demonstrably partial.
+
+**This matters beyond flakes.** The golden set at Build 11 compares answers side by side; a tool that
+reorders itself between runs produces differences that have nothing to do with what is being measured.
+And for `get_noted_sessions` the stakes are higher than order: the list is CAPPED at 20, so an unstable
+tie at the boundary changes WHICH sessions the model is shown.
+
+## 3. The goldens moved, and only where they had to
+
+Build 5's byte-for-byte assertions pin the tool output. The audio fields change the note payloads, so
+six golden lines changed — **every one of them a note object gaining `hasAudio`, and the voice note also
+gaining `audioSeconds`**. Verified mechanically: every added line in the golden diff contains
+`hasAudio`, and nothing else in the file moved. The golden fixture's own ordering was unaffected because
+its two exercises tie on nothing. The 21 `AgentToolRegistryTests` pass UNMODIFIED.
+
+`AgentDomainTests` needed two call sites updated — it constructs `AgentNote` directly, and the type
+gained two fields. That is the signature change reaching its own test, not a weakened assertion.
+
+**Alternatives rejected:** deriving audio presence from `kind == .voice` (rejected — that is precisely
+the bug: a dictated note is `kind: .text` and has a recording); replacing the voice-only fallback with
+`hasAudio` (rejected — it would fix the new bug by reintroducing the old one, since an empty `text` reads
+as "the user wrote nothing"); reporting `audioSeconds` as a Double (rejected — a whole-second Int matches
+the existing fallback string's rounding, and sub-second precision on a note recording is noise);
+converting duration with the display unit (rejected — a duration is not a weight, and metrics.md already
+settles this class for rest time); leaving `bestSet` alone because no run caught it (rejected — a partial
+comparator over an unordered source is a defect whether or not five runs happened to hit it).
+
+---
+
 ## 2026-08-22 — Build 6b: 51 Swift-6 isolation warnings in the test target, fixed by isolation not suppression
 **Status:** Adopted (test target only — NO product code changed, NO test behaviour changed)
 

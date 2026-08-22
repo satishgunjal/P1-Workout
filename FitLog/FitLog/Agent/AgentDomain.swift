@@ -103,7 +103,28 @@ struct AgentNote {
     /// depend on every call site remembering.
     let text: String
 
-    var jsonObject: [String: Any] { ["kind": kind.rawValue, "text": text] }
+    /// Whether a RECORDING exists for this note (Build 7a).
+    ///
+    /// **WHY THIS FIELD HAD TO EXIST.** Until 2026-08-22 the only audio signal in tool output was the
+    /// voice-only fallback string, which fires only when a note has audio AND NO text. On-device
+    /// transcription writes the spoken words into `text`, so a dictated note has both — the fallback
+    /// never fires and the audio was invisible. Asked how many notes were voice, Coach answered "0
+    /// sessions and 0 exercises" against a real store holding 6 and 5. The model was not wrong; the
+    /// tools could not see it. `kind` answers "was this typed or is it a bare recording"; this answers
+    /// "is there a recording", and they are different questions.
+    let hasAudio: Bool
+
+    /// Recording length in **SECONDS**. NEVER unit-converted — `docs/metrics.md`'s rule for rest time
+    /// and RIR applies: a duration is not a kilogram. nil when there is no recording.
+    let durationSeconds: Int?
+
+    var jsonObject: [String: Any] {
+        var object: [String: Any] = ["kind": kind.rawValue, "text": text, "hasAudio": hasAudio]
+        // Named for its unit, like every other measured field in a tool result. Omitted rather than
+        // zeroed when there is no recording: "no audio" and "a zero-length recording" differ.
+        if let durationSeconds { object["audioSeconds"] = durationSeconds }
+        return object
+    }
 }
 
 /// A note attached to one exercise within a session. Encodes FLAT (the note's fields beside the
