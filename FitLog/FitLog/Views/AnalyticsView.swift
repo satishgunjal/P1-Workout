@@ -321,8 +321,6 @@ struct AnalyticsView: View {
         }
     }
 
-    // MARK: - AI note analysis (Phase 5 agent layer) — ON-DEMAND, directly below metric #5
-
     /// Volume for a noted-session row: "—" only when the whole session's volume is 0
     /// under the reps-only fallback (consistent with History/Home); else the weight.
     private static func noteVolumeText(_ s: NotedSession, unit: String) -> String {

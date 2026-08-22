@@ -56,15 +56,27 @@ a check is not validation — that reasoning is what let step 4b run inert for i
 | Check | Guarantee | Validated by plant |
 |---|---|---|
 | 1 build verdict | `** BUILD SUCCEEDED **` | ✅ |
-| 1b source-warning count | **0 source warnings**; only the toolchain's AppIntents notice is excluded | ✅ planted an unused-value warning |
-| 2 unit tests | `TEST SUCCEEDED`, 0 failures, and the count of **distinct tests** (not result lines) **not lower** than the last green gate's `unitTests` — and only when `countMethod` matches | ✅ planted a failing test; count method re-validated 2026-08-21 by six log plants + a live planted failure |
+| 1b source-warning count | **0 source warnings across ALL THREE TARGETS** — app (step 1), unit tests (step 2), UI tests (step 5). Only the toolchain's AppIntents notice is excluded | ✅ planted an unused-value warning in each of the app, unit-test and UI-test targets |
+| 2 unit tests | `TEST SUCCEEDED`, 0 failures, the count of **distinct tests** (not result lines) **not lower** than the last green gate's `unitTests` (and only when `countMethod` matches), and **0 unit-test-target source warnings** | ✅ planted a failing test; count method re-validated 2026-08-21 by six log plants + a live planted failure; warning count validated 2026-08-22 by plant |
 | 3.1 discard-test present | fails distinctly on "test missing" (rc 1) vs "path unreadable" (rc 2) | ✅ both planted |
 | 3.2 `"discarded"` grep | **PARTIAL — judgement only.** Prints hits; asserts nothing | ✅ surfaces a planted write, but a human must weigh it |
 | 3.3 export filter | asserts the `status == "finished"` predicate itself | ✅ planted its removal |
 | 4a force-unwraps | catches trailing / chained / bracket / paren forms; ignores `!=`, `!Bool`, `!` in strings, comments | ✅ 7 must-catch + 7 must-not |
 | 4b user-facing "lift" | scoped to `Views` + `Agent`; tool RESULTS covered, DESCRIPTIONS excluded | ✅ |
 | 4c `externalLoadKg` | fails distinctly on "symbol absent" vs "file unreadable" | ✅ both planted |
-| 5 UI smoke | `TEST SUCCEEDED`, 0 failures, and **non-zero tests ran**; same distinct-test count as step 2 | ✅ planted a failing UI test |
+| 5 UI smoke | `TEST SUCCEEDED`, 0 failures, **non-zero tests ran**, same distinct-test count as step 2, and **0 UI-target source warnings** | ✅ planted a failing UI test; ✅ planted a UI-target warning |
+
+**The 0-warning rule covers all three targets — since 2026-08-22, and NOT before** (Build 6a). Step 1
+runs `xcodebuild build`, which compiles the APP target ONLY, so for the whole life of the gate a warning
+in any test file was invisible: a main-actor warning sat in `AgentSpendTests.swift` for two builds while
+every gate reported "0 source warnings". Steps 2 and 5 now count warnings from their own logs, where the
+unit and UI test targets compile.
+**KNOWN LIMIT, stated rather than implied:** a warning is emitted only by a file that actually COMPILES,
+so an incremental run measures only what it rebuilt. Each count therefore checks for compile activity
+first and reports **⏭️ NOT MEASURED** when nothing recompiled, rather than a "0" that only means the
+cache was warm — the same false-green class as a stale result bundle reporting 0/0 tests. A complete
+count needs a clean build, which the gate does not do for time reasons; treat a ⏭️ as "unknown", not
+"clean".
 
 **Test counts measure DISTINCT TESTS, not result lines** (2026-08-21). Both counts were measured off
 interleavable `xcodebuild` stdout, which made the unit count ±1 unreliable (a gate read 485 where 486

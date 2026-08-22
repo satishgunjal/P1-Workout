@@ -59,6 +59,12 @@ $G 'warning:' "$TMPDIR/fitlog-build.log" \
 ```
 PASS = `** BUILD SUCCEEDED **` **and SOURCE warnings == 0**. Report both counts.
 
+**⚠️ THIS COUNT COVERS THE APP TARGET ONLY.** `xcodebuild build` compiles `FitLog`, not `FitLogTests`
+or `FitLogUITests`, so a warning in a TEST file is invisible here. That is not a footnote: it hid a
+real main-actor warning in `AgentSpendTests.swift` for two builds while every gate reported 0 source
+warnings. **Step 2 now counts the test target's compile output** — the two counts together are the
+0-warning rule; neither alone is.
+
 **The AppIntents exclusion is deliberate and is the ONLY one.** `Metadata extraction skipped.
 No AppIntents.framework dependency found.` is emitted by the toolchain on every build and is not
 a source defect; it is why the ALL count has a floor of 1. Do not add exclusions to make a count
@@ -80,6 +86,31 @@ xcodebuild -scheme FitLog \
   -resultBundlePath "$TMPDIR/fitlog-unit.xcresult" 2>&1 | tee "$TMPDIR/fitlog-unit.log" | tail -40
 
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
+
+# ── TEST-TARGET WARNINGS (added 2026-08-22) ─────────────────────────────────────────────────
+# THE OTHER HALF OF THE 0-WARNING RULE. Step 1 compiles the APP target only, so until this existed
+# a warning in any test file was invisible to the gate — and one was, in `AgentSpendTests.swift`,
+# for two builds while every gate reported "0 source warnings". `xcodebuild test` compiles
+# `FitLogTests`, so its log is where those warnings appear. Same ALL/SOURCE split and the SAME
+# single AppIntents exclusion as step 1; do NOT add an exclusion to make a number go green.
+#
+# ⚠️ A CACHED BUILD COMPILES NOTHING, AND THEN ZERO IS NOT A MEASUREMENT. If the run was fully
+# incremental there is no compile output to search, so a "0" here means "nothing was compiled",
+# not "nothing is wrong" — the same class of false green as a stale result bundle reporting 0/0
+# tests. Detect it and say so instead of reporting a clean number.
+compiled=$($G -cE 'SwiftCompile|CompileSwiftSources|swift-frontend' "$TMPDIR/fitlog-unit.log")
+test_all=$($G -c 'warning:' "$TMPDIR/fitlog-unit.log")
+test_src=$($G 'warning:' "$TMPDIR/fitlog-unit.log" \
+           | $G -vc 'No AppIntents.framework dependency found')
+if [ "$compiled" -eq 0 ]; then
+  echo "⏭️ test-target warnings NOT MEASURED — nothing recompiled this run (incremental cache hit)."
+  echo "   To measure them, force a compile: touch a test file, or clean DerivedData, and re-run."
+else
+  echo "test-target warnings: ALL=$test_all SOURCE=$test_src"
+  [ "$test_src" -gt 0 ] && $G 'warning:' "$TMPDIR/fitlog-unit.log" \
+    | $G -v 'No AppIntents.framework dependency found' | sort -u | head -20
+fi
+
 # ── HOW MANY TESTS RAN: one script, both steps. Do NOT count result lines by hand. ──────────
 # `grep -c "' passed on '"` is NOT a stable quantity and was replaced on 2026-08-21: xcodebuild
 # interleaves a timestamped line into a half-written result line, so the marker is destroyed.
@@ -114,8 +145,9 @@ else
   echo "OK: unit count $unit_tests >= last green gate's $prev"
 fi
 ```
-PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, and the test count **not lower than the
-last green gate's**. Report the measured numbers — including the script's `source=` and
+PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, the test count **not lower than the last
+green gate's**, **and test-target SOURCE warnings == 0** (or an explicit ⏭️ when nothing recompiled —
+report which, never a bare "0 warnings" for a run that compiled nothing). Report the measured numbers — including the script's `source=` and
 `crosscheck=` lines, so a log-derived or disagreeing figure is visible rather than implied. A
 failure = report the failing test names. `tests=UNKNOWN` or `tests=0` is NEVER a pass: it means the
 suite did not run.
@@ -331,6 +363,24 @@ xcodebuild -scheme FitLog \
 # AFTER the verdict. The margin is incidental, not a guarantee. GREP THE LOG; the tail is for
 # human context only.
 G=/usr/bin/grep
+
+# ── UI-TEST-TARGET WARNINGS (added 2026-08-22) ──────────────────────────────────────────────
+# The THIRD target. Step 1 covers the app, step 2 the unit tests, and this covers FitLogUITests —
+# together they are the 0-warning rule. Identical mechanism to step 2, including the cache guard:
+# a run that recompiled nothing cannot have emitted a warning, so report ⏭️ rather than a "0" that
+# only means the cache was warm.
+ui_compiled=$($G -cE 'SwiftCompile|CompileSwiftSources|swift-frontend' "$TMPDIR/fitlog-ui.log")
+ui_all=$($G -c 'warning:' "$TMPDIR/fitlog-ui.log")
+ui_src=$($G 'warning:' "$TMPDIR/fitlog-ui.log" \
+         | $G -vc 'No AppIntents.framework dependency found')
+if [ "$ui_compiled" -eq 0 ]; then
+  echo "⏭️ UI-target warnings NOT MEASURED — nothing recompiled this run (incremental cache hit)."
+else
+  echo "UI-target warnings: ALL=$ui_all SOURCE=$ui_src"
+  [ "$ui_src" -gt 0 ] && $G 'warning:' "$TMPDIR/fitlog-ui.log" \
+    | $G -v 'No AppIntents.framework dependency found' | sort -u | head -20
+fi
+
 # SAME count script as step 2 — the UI count was the WORSE of the two axes. Measured across three
 # consecutive gates: 42 → 41 → 40 against 39 stable source methods, with no code change, because
 # `FitLogUITestsLaunchTests.testLaunch()` executes ONCE PER WORKER under the 2-worker split (4
@@ -368,8 +418,9 @@ else
   echo "OK: UI count $ui_tests >= last green gate's $prev"
 fi
 ```
-PASS = `** TEST SUCCEEDED **` **and `' failed on '` == 0**. Report the measured counts — and the
-script's `source=`/`crosscheck=` lines with them. A DECREASE against the last green gate's
+PASS = `** TEST SUCCEEDED **`, **`' failed on '` == 0**, **and UI-target SOURCE warnings == 0** (or an
+explicit ⏭️ when nothing recompiled). Report the measured counts — and the script's
+`source=`/`crosscheck=` lines with them. A DECREASE against the last green gate's
 `uiTests` in `.claude/.gate-passed` means UI tests were removed — same self-maintaining baseline as
 step 2; a missing value, or a `countMethod` that is not `dedup-v2`, means "no baseline", never zero.
 These screenshot suites double as smoke tests for the four screens

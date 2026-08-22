@@ -64,10 +64,15 @@ final class AgentSpendTests: XCTestCase {
         return turn
     }
 
+    /// `prices` is nil-defaulted and resolved in the BODY, not as a default argument: a default
+    /// argument is evaluated in a nonisolated context, and constructing a main-actor-isolated value
+    /// there warns. `AgentSpendMeter.init` and `AgentLoop.init` document the same trap — this follows
+    /// the precedent rather than re-learning it. The warning lived here undetected for two builds
+    /// because the gate counted warnings from the APP target only (fixed 2026-08-22).
     private func meter(_ ctx: ModelContext,
-                       prices: AgentTokenPrices = AgentTokenPrices(),
+                       prices: AgentTokenPrices? = nil,
                        capUSD: Double = 10) -> AgentSpendMeter {
-        AgentSpendMeter(context: ctx, prices: prices,
+        AgentSpendMeter(context: ctx, prices: prices ?? AgentTokenPrices(),
                         capStore: InMemoryAgentSpendCapStore(monthlyCapUSD: capUSD))
     }
 

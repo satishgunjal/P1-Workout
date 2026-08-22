@@ -6,6 +6,69 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-22 — Build 6a: the 0-warning rule was enforced on one target out of three
+**Status:** Adopted (harness + one test-file fix — no product behaviour changes)
+
+**Decision:** the gate now counts source warnings in all THREE compiled targets — the app (step 1), the
+unit tests (step 2), and the UI tests (step 5) — each with the same ALL/SOURCE split and the same single
+AppIntents exclusion. Each count first checks that anything actually compiled, and reports **⏭️ NOT
+MEASURED** rather than a "0" when nothing did.
+
+**THE GAP, AND HOW LONG IT RAN.** Step 1 counts warnings from `xcodebuild build`, which compiles the APP
+target only. `FitLogTests` compiles under `xcodebuild test` in step 2 and `FitLogUITests` in step 5, and
+neither step counted anything. So a warning in ANY test file was structurally invisible to the gate —
+not missed, unreachable. It was not hypothetical: a main-actor default-argument warning in
+`AgentSpendTests.swift:68` — the same trap Build 4 had just fixed in the app file — sat in the tree from
+Build 4 (2026-08-21) through Build 5, across **three green gates that each reported "0 source
+warnings"**. The rule in CLAUDE.md is about the code; the check was about one target.
+
+**Found by the build that could not fix it.** Build 5 surfaced the warning because it ran the full unit
+suite directly rather than through the gate, and was fenced off the spend meter, so it reported the gap
+instead. Recording it is what made this build possible — the finding survived a build boundary because
+it was written down with its evidence.
+
+**A CACHED RUN COMPILES NOTHING, AND THEN ZERO IS NOT A MEASUREMENT.** Warnings are emitted at compile
+time, so a fully incremental run has no warning output to search and the naive count returns a confident
+0. **Measured, not theorised:** the first validation run of the new check reported `compile-activity
+lines: 0` with `ALL=0 SOURCE=0` on a tree that demonstrably contained a warning. Each count therefore
+greps for compile activity (`SwiftCompile|CompileSwiftSources|swift-frontend`) and prints ⏭️ NOT MEASURED
+when there is none. This is the same false-green class as the stale result bundle that once reported 0/0
+tests as a clean run.
+
+**RESIDUAL, stated rather than implied:** a count still only sees files that recompiled THIS run. A
+complete count needs a clean build, which the gate does not do for time reasons. So ⏭️ means "unknown",
+never "clean", and a partial recompile gives partial coverage. No log-based method can do better —
+a file that is not compiled emits nothing to count.
+
+**PLANT RESULTS — three runs, each measuring a different thing.**
+| run | tree | compile activity | ALL / SOURCE | what it proves |
+| --- | --- | --- | --- | --- |
+| A | unchanged, warm cache | 0 | 0 / 0 | the cache guard is necessary — a real warning was present and the raw count said 0 |
+| B | unused-value planted in `AgentDomainTests` | 2 | 3 / 2 | the check FINDS a test-file warning: both the plant AND the pre-existing `AgentSpendTests` one, with AppIntents excluded |
+| C | plant removed, warning fixed | 4 | 1 / 0 | the count DROPS when the warning goes — it tracks, rather than finding one known string |
+A fourth run planted an unused value in `CoachScreenshotTests` and ran the real step-5 UI suite: the
+UI-target count reported it (`SOURCE=1`, with three AppIntents lines correctly excluded — the UI log's
+ALL floor is 3, not 1). The UI variant was plant-validated on its own rather than assumed to inherit
+step 2's proof, per the standing rule that a check confirmed only by observing green may be inert.
+
+**THE WARNING ITSELF, fixed here because a repaired check that fails on the tree it ships with is not
+shippable.** `AgentSpendTests.meter(_:prices:capUSD:)` took `prices: AgentTokenPrices = AgentTokenPrices()`.
+A default argument is evaluated in a nonisolated context, so constructing a main-actor-isolated value
+there warns. Resolved in the body (`prices: AgentTokenPrices? = nil` → `prices ?? AgentTokenPrices()`),
+following the precedent `AgentSpendMeter.init` and `AgentLoop.init` already document. **The sweep found
+nothing else:** with the count covering both test targets, the only two warnings were that one and the
+plant. Nothing needed a real decision.
+
+**Alternatives rejected:** counting warnings only in step 1 and telling the operator to watch step 2's
+output (rejected — an unenforced instruction is how the gap existed in the first place); a clean build
+every gate to make the count complete (rejected — minutes per run for a guarantee the ⏭️ marker gives
+honestly at no cost); adding an exclusion for the main-actor warning class rather than fixing the one
+instance (rejected — exclusions to make a number go green are what the step-1 note already forbids);
+leaving the UI target uncovered and documenting it as a known gap (rejected — the fix was a copy of a
+mechanism already validated, and one plant proved the copy).
+
+---
+
 ## 2026-08-21 — Phase 5.2 Build 5: the domain model (#4) — display-unit values, byte-identical output, and a nondeterminism it caught
 **Status:** Adopted
 
