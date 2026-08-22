@@ -6,6 +6,92 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-21 — Phase 5.2 Build 5: the domain model (#4) — display-unit values, byte-identical output, and a nondeterminism it caught
+**Status:** Adopted
+
+**Decision:** a translation layer of plain Swift value types (`Agent/AgentDomain.swift`) now sits between
+the store and the tool layer. The registry builds a domain value per tool and calls its encoder instead
+of hand-assembling a `[String: Any]`. No schema change (v11), no new tools, no tool renames, and **the
+emitted JSON does not move**.
+
+**WHY NOW, ahead of Build 7.** Each of the five tools assembled its own dictionary, so the unit
+suffixing, the note shape, and the three-state envelope were re-implemented at every call site. Build 7
+roughly doubles the tool count; written that way, each new tool would re-derive those conventions and
+each would be a fresh chance to get one wrong — the Build I display-unit bug is exactly that failure
+mode, and it cost a build. With these types a new tool builds a value and calls one encoder.
+
+**THE TYPE BOUNDARIES, and why they fall where they do.** `AgentUnit` (unit token + field suffix);
+`AgentExerciseSummary`; `AgentExerciseSessionCount`; `AgentNote` / `AgentExerciseNote`; `AgentBestSet`;
+`AgentSessionSummary`; `AgentSessionVariation`; `AgentSessionDetail`; `AgentTrainingSummary`;
+`AgentTrend` / `AgentTrendPoint`. Three boundaries are deliberate rather than incidental:
+- **e1RM lives on the VARIATION, never on the session.** metrics.md LOCKS that e1RM is per-variation and
+  is never summed or averaged across variations. Putting it on `AgentSessionVariation` makes the locked
+  rule structural: there is no field on `AgentSessionSummary` for a session-level e1RM to be written to.
+- **`AgentSessionSummary` is ONE type shared by `get_noted_sessions` and `get_session_detail`.** Those
+  two tools emitted the same session core through a shared function before; making it a type means they
+  cannot drift apart as either grows.
+- **A note is a VALUE, and its absence is nil** — never an empty string. "The user wrote nothing" and
+  "there is no note here" are different claims, and only one of them is true when a session has no note.
+
+**UNITS: the values carry DISPLAY UNITS, and each carries its own `unit`.** Conversion still happens
+exactly once, in the registry's builder, through the injected `DisplayUnitProviding` seam where Build I
+put it; nothing in the domain file converts, rounds, or computes. **Why display and not kg** — the
+tempting choice, since storage is kg: these values also carry NOTATION STRINGS from `SetFormatting`,
+which are rendered text with the unit already baked in ("132.5 lbs × 8"). A type holding kg numbers
+beside lbs notation would be precisely the sometimes-one-sometimes-the-other value that is worse than
+the inline JSON it replaced. One unit per value, named in the value. These types sit on the DISPLAY side
+of the boundary CLAUDE.md rule #4 draws, because tool output IS a display surface.
+
+**R1 is structural, not merely intended.** There is no arithmetic in the domain file — no summing,
+averaging, rounding, or conversion. `AgentDomainTests` asserts the encoders echo their inputs exactly,
+using a float artifact (`0.30000000000000004`) that any stray rounding would visibly change, and
+separately asserts tool figures equal what `WorkoutRepository` returns for the same input.
+
+**`loadKind` only; no `loadType` anywhere in the layer.** Build 3e spent a whole build separating them.
+Whether e1RM applies, whether a set carries kilograms, and how a load is written are all `loadKind`
+questions; equipment is not a question these types answer, and adding a `loadType` field would re-open a
+closed bug.
+
+**BYTE-IDENTICAL OUTPUT, PROVEN IN THAT ORDER.** The goldens were captured from the PRE-refactor
+registry first — all five tools, both units, plus the empty/unavailable/error states — and only then was
+the refactor written to satisfy them. Two details in the goldens look like typos and are load-bearing:
+`densityKgPerMin` is `17.100000000000001` (the exact Double that convert-then-divide-then-round
+produces, which a reassociated "tidier" expression would change), and `metric` echoes the LOWERCASED
+argument. The 21 pre-existing `AgentToolRegistryTests` pass UNMODIFIED, which was the build's stop
+condition for "the output changed".
+
+**THE GOLDEN SUITE IMMEDIATELY FOUND A REAL, PRE-EXISTING BUG.** `perExerciseSessionCounts` sorted on
+`sessions` alone over a value derived from a Dictionary. Swift randomizes hash seeds per process and its
+sort is not stable, so two exercises trained the same number of times appeared in an ARBITRARY order
+that changed between runs. **Measured rather than assumed:** the refactored registry was set aside, the
+ORIGINAL restored, and the same golden assertion run six times in six processes — **3 passed, 3 failed.**
+The refactor exposed it; it did not cause it. Fixed with a name tie-break (count desc, then name asc);
+5 of 5 runs stable afterwards. This is the one place output ordering changed, and it is a deviation
+taken deliberately: there was no stable prior output to preserve, because a coin flip is not a shape.
+
+**Deliberately NOT modelled: the health-aligned day**, which component #4 also names. No health tools
+exist until 5.4, so its real shape is unknown; a type invented now would be a guess that Build 7 and 5.4
+would then build around. Nothing was added on spec for Build 7 either — those tools will discover their
+own shapes by being written, and a speculative type is worse than none.
+
+**A gate blind spot found on the way.** A source warning in `AgentSpendTests.swift` (a main-actor default
+argument, the same trap Build 4 fixed in the app file) is invisible to `/gate`: step 1 counts warnings
+from `xcodebuild build`, which compiles the APP target only, while the test target compiles under
+`xcodebuild test` in step 2 where no warning count is taken. The warning is real and predates this build.
+Left unfixed here — this build was fenced off the spend meter — and recorded so the gap is known.
+
+**Alternatives rejected:** encoding via `Codable`/`JSONEncoder` (rejected — weight FIELD NAMES are
+dynamic, `volumeKg` vs `volumeLbs`, which static `CodingKeys` cannot express without a custom encoder
+per type, and swapping the serializer risks changing number rendering, the one thing this build promised
+not to touch); domain types carrying kg with conversion at the encoder (rejected — see UNITS: the
+notation strings make a kg-carrying value a mixed-unit value); modelling the health-aligned day now
+(rejected — 5.4 has not defined it); adding types Build 7 might want (rejected — a speculative type is
+worse than none because the next build inherits the guess); making the goldens order-insensitive to get
+past the sort failure (rejected — that would have hidden a real defect the test had just caught, which
+is the exact opposite of what a golden test is for).
+
+---
+
 ## 2026-08-21 — Phase 5.2 Build 4: cost and quota, the client half (calendar month, Settings, unenforceable by design)
 **Status:** Adopted
 

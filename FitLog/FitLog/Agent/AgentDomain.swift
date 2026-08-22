@@ -1,0 +1,280 @@
+import Foundation
+
+/// The DOMAIN MODEL (agent-layer component #4, Phase 5.2 Build 5) — plain Swift value types describing
+/// FitLog concepts in the agent's terms, sitting between the store and the tool layer.
+///
+/// **WHY IT EXISTS.** The registry used to hand-assemble a `[String: Any]` per tool, so every tool
+/// re-implemented the unit suffixing, the three-state envelope, and the note shape at its own call
+/// site. Build 7 roughly doubles the tool count; written that way, each new tool would re-derive those
+/// conventions and each would be a fresh chance to get one wrong. With these types a new tool builds a
+/// value and calls one encoder — it writes a TOOL, not JSON.
+///
+/// ## The rules these types obey
+///
+/// 1. **NOT `@Model`, NOT SwiftData.** Plain values. Nothing here is fetched, saved, or observed, and
+///    a schema change cannot reach the agent through them — that insulation is the point of #4.
+/// 2. **R1 — Swift owns every figure, and these types own NONE of them.** They CARRY metrics computed
+///    by `WorkoutRepository` / `SetFormatting` (the LOCKED metric code) and never compute one. There is
+///    deliberately no arithmetic in this file: no summing, no averaging, no rounding, no conversion. A
+///    test asserts the figures equal what the repository returns for the same input, so an accidental
+///    calculation here would fail rather than quietly become a second source of truth.
+/// 3. **EVERY FIGURE IS ALREADY IN THE USER'S DISPLAY UNIT, and the value knows which.** These types
+///    sit on the DISPLAY side of the boundary CLAUDE.md rule #4 draws: storage is kg, and tool output is
+///    a display surface because the model copies it into text the user reads (Build I). Conversion still
+///    happens EXACTLY ONCE, in the registry's builder via the injected `DisplayUnitProviding` seam,
+///    before a value is constructed. **Nothing in this file converts.**
+///    **WHY display and not kg:** these types also carry NOTATION STRINGS from `SetFormatting`, which are
+///    rendered text with the unit already baked in ("132.5 lbs × 8"). A type holding kg numbers beside
+///    lbs notation would be the mixed-unit value the prompt for this build warns against — worse than
+///    the inline JSON it replaces. One unit per value, stated in the value.
+/// 4. **`loadKind` governs load semantics; `loadType` answers equipment questions and is ABSENT here.**
+///    Build 3e spent a whole build separating those (`docs/features/exercise-catalog.md`, STANDING
+///    RULE). No type in this file carries a `loadType`, and none should gain one: whether e1RM applies,
+///    whether a set has kilograms at all, and how a load is written are all `loadKind` questions.
+/// 5. **The three-state envelope is unchanged** — `data` / `empty` / `unavailable` still comes from
+///    `ToolResult` in the registry. These types produce the PAYLOAD for the `data` case only, so the
+///    permission-gated 5.4 tools reuse the envelope without a retrofit.
+///
+/// ## What is deliberately NOT modelled
+///
+/// **The health-aligned day** that component #4 also names. There are no health tools until 5.4, so its
+/// real shape is unknown; a type invented now would be guessed, and a wrong guess is worse than nothing
+/// because Build 7 and 5.4 would build around it. Likewise nothing was added on spec for Build 7 — those
+/// tools will discover their own shapes by being written.
+
+// MARK: - Unit
+
+/// The display unit a domain value's figures are expressed in, and the field-name suffix that goes with
+/// it. Wrapping this in a type is what stops a tool hand-writing `"volumeKg"` and getting it wrong for
+/// an lbs user — the mistake Build I was spent fixing.
+struct AgentUnit: Equatable {
+    /// "kg" | "lbs" — emitted as the result's `unit` field.
+    let token: String
+
+    /// "Kg" | "Lbs" — the camel-case suffix for a weight field name.
+    var suffix: String { token == "lbs" ? "Lbs" : "Kg" }
+
+    /// `key("volume")` → `"volumeKg"` / `"volumeLbs"`.
+    func key(_ base: String) -> String { base + suffix }
+
+    static let kilograms = AgentUnit(token: "kg")
+    static let pounds = AgentUnit(token: "lbs")
+}
+
+// MARK: - Exercises
+
+/// One exercise the user has actually logged, with the variations they used. Carries NO metrics —
+/// `list_exercises` exists to hand the model exact ids, not numbers.
+struct AgentExerciseSummary {
+    let exerciseId: String
+    let name: String
+    /// LOAD SEMANTICS: external | externalAdded | stack | band. NOT equipment (rule 4 above).
+    let loadKind: String
+    let variationsUsed: [String]
+
+    var jsonObject: [String: Any] {
+        ["exerciseId": exerciseId, "name": name, "loadKind": loadKind, "variationsUsed": variationsUsed]
+    }
+}
+
+/// How many sessions in a range contained a given exercise.
+struct AgentExerciseSessionCount {
+    let exerciseId: String
+    let name: String
+    let sessions: Int
+
+    var jsonObject: [String: Any] {
+        ["exerciseId": exerciseId, "name": name, "sessions": sessions]
+    }
+}
+
+// MARK: - Notes
+
+/// A note as the agent sees it. THREE outcomes exist in the app and only two are values: delimited user
+/// text, or a voice stub. "No note" is the ABSENCE of this value (nil), never an empty one — an empty
+/// string would read to the model as "the user wrote nothing", which is a different claim from "there is
+/// no note here".
+struct AgentNote {
+    enum Kind: String { case text, voice }
+    let kind: Kind
+    /// **Already finished text.** For `.text` it is DELIMITED (R6 — note text is data, never an
+    /// instruction); for `.voice` it is the "voice note, Ns, no transcript" stub. The delimiting lives in
+    /// the builder, in one place: a type that could be constructed with raw user text would make R6
+    /// depend on every call site remembering.
+    let text: String
+
+    var jsonObject: [String: Any] { ["kind": kind.rawValue, "text": text] }
+}
+
+/// A note attached to one exercise within a session. Encodes FLAT (the note's fields beside the
+/// exercise's), which is how the shipped tool output has always looked.
+struct AgentExerciseNote {
+    let exerciseId: String
+    let name: String
+    let note: AgentNote
+
+    var jsonObject: [String: Any] {
+        var object = note.jsonObject
+        object["exerciseId"] = exerciseId
+        object["name"] = name
+        return object
+    }
+}
+
+// MARK: - Sets and sessions
+
+/// An exercise's BEST working set within one session, in notation, with its e1RM when e1RM applies.
+///
+/// `e1RM` is nil for a bodyweight-added exercise — that is `loadKind` deciding, per metrics.md, not this
+/// type deciding. Nil means "not defined for this exercise", never zero.
+struct AgentBestSet {
+    let exerciseId: String
+    let name: String
+    /// Rendered by `SetFormatting`, in the display unit, with the unit token where a weight is present
+    /// ("132.5 lbs × 8") and without one where there is no weight ("BW × 8", "Stack 5 × 5").
+    let notation: String
+    let e1RM: Double?
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        var object: [String: Any] = ["exerciseId": exerciseId, "name": name, "bestSet": notation]
+        if let e1RM { object[unit.key("e1RM")] = e1RM }
+        return object
+    }
+}
+
+/// One session's headline facts: what it cost, how it felt, and what the user said about it.
+/// Shared by `get_noted_sessions` and `get_session_detail`, which is why it is a type rather than a
+/// function returning a dictionary — the two tools cannot drift apart.
+struct AgentSessionSummary {
+    let sessionId: UUID
+    /// Calendar day key, `yyyy-MM-dd`.
+    let date: String
+    let volume: Double
+    /// True when a bodyweight set had no recorded bodyweight, so volume fell back to reps-only.
+    let volumeIsPartial: Bool
+    /// Sets carrying no kilograms (stack/band) and therefore excluded from volume.
+    let excludedSetCount: Int
+    /// The plain-language "N sets not counted (stack/band)" line, when there is one.
+    let excludedVolumeNote: String?
+    let durationMinutes: Int?
+    /// Volume per wall-clock minute, in the display unit. Absent when there is no duration or no volume.
+    let densityPerMinute: Double?
+    /// Mean RIR over working sets that recorded one. Nil-RIR sets are excluded; a recorded 0 is kept.
+    let averageRIR: Double?
+    let sessionNote: AgentNote?
+    let exerciseNotes: [AgentExerciseNote]
+    /// One entry per exercise trained, in the order the builder chose.
+    let bestSets: [AgentBestSet]
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        var object: [String: Any] = [
+            "sessionId": sessionId.uuidString,
+            "date": date,
+            "unit": unit.token,
+            unit.key("volume"): volume,
+            "volumeIsPartial": volumeIsPartial,
+            "excludedSetCount": excludedSetCount,
+            "topSetsPerExercise": bestSets.map { $0.jsonObject(unit: unit) },
+        ]
+        // Optionals are OMITTED rather than emitted as null: an absent duration and a zero duration are
+        // different facts, and a null would invite the model to read one as the other.
+        if let durationMinutes { object["durationMinutes"] = durationMinutes }
+        if let densityPerMinute { object[unit.key("density") + "PerMin"] = densityPerMinute }
+        if let averageRIR { object["averageRIR"] = averageRIR }
+        if let excludedVolumeNote { object["excludedVolumeNote"] = excludedVolumeNote }
+        if let sessionNote { object["sessionNote"] = sessionNote.jsonObject }
+        object["exerciseNotes"] = exerciseNotes.map { $0.jsonObject }
+        return object
+    }
+}
+
+/// One variation within a session: every set in notation, plus the LOCKED per-variation metrics.
+///
+/// e1RM is per-variation and is never summed or averaged across variations (metrics.md, LOCKED) — which
+/// is precisely why it lives HERE, on the variation, and not on the session.
+struct AgentSessionVariation {
+    let exerciseId: String
+    let name: String
+    let variationKey: String
+    /// LOAD SEMANTICS only (rule 4).
+    let loadKind: String
+    /// Every set of this variation, oldest first, rendered by `SetFormatting` in the display unit.
+    let setNotations: [String]
+    let volume: Double
+    let e1RM: Double?
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        var metrics: [String: Any] = [unit.key("volume"): volume]
+        if let e1RM { metrics[unit.key("e1RM")] = e1RM }
+        return [
+            "exerciseId": exerciseId,
+            "name": name,
+            "variationKey": variationKey,
+            "loadKind": loadKind,
+            "unit": unit.token,
+            "sets": setNotations,
+            "metrics": metrics,
+        ]
+    }
+}
+
+/// A session plus its per-variation breakdown — the expensive one-session view.
+struct AgentSessionDetail {
+    let summary: AgentSessionSummary
+    let variations: [AgentSessionVariation]
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        var object = summary.jsonObject(unit: unit)
+        object["variations"] = variations.map { $0.jsonObject(unit: unit) }
+        return object
+    }
+}
+
+// MARK: - Ranges and trends
+
+/// The big-picture view of a range.
+struct AgentTrainingSummary {
+    let sessionCount: Int
+    /// Day keys of the first and last session in the range.
+    let from: String
+    let to: String
+    let perExerciseSessionCounts: [AgentExerciseSessionCount]
+    let totalVolume: Double
+    let volumeIsPartial: Bool
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        [
+            "sessionCount": sessionCount,
+            "dateSpan": ["from": from, "to": to],
+            "perExerciseSessionCounts": perExerciseSessionCounts.map { $0.jsonObject },
+            "unit": unit.token,
+            unit.key("totalVolume"): totalVolume,
+            "volumeIsPartial": volumeIsPartial,
+        ]
+    }
+}
+
+/// One point in a variation's time series.
+struct AgentTrendPoint {
+    let date: String
+    let value: Double
+}
+
+/// How ONE variation moved over time on ONE metric. The metric name is echoed exactly as the caller
+/// asked for it, so the model can see which question it actually got answered.
+struct AgentTrend {
+    let exerciseId: String
+    let variationKey: String
+    let metric: String
+    let points: [AgentTrendPoint]
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        [
+            "exerciseId": exerciseId,
+            "variationKey": variationKey,
+            "metric": metric,
+            "unit": unit.token,
+            "series": points.map { ["date": $0.date, unit.key("value"): $0.value] },
+        ]
+    }
+}

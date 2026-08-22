@@ -1,0 +1,204 @@
+import XCTest
+import SwiftData
+@testable import FitLog
+
+/// Phase 5.2 Build 5 — the domain model (agent-layer #4).
+///
+/// The golden suite (`AgentToolGoldenTests`) proves the emitted JSON did not move. THIS suite proves
+/// the two properties that make the layer safe to build Build 7's tools on:
+///
+///   1. **The types carry no arithmetic.** Every encoder echoes what it was handed — no rounding, no
+///      scaling, no conversion. If a figure needs computing it comes from `WorkoutRepository` /
+///      `SetFormatting` (R1), and a domain type that started doing its own maths would become a second
+///      source of truth for a LOCKED metric.
+///   2. **Figures match the repository** for the same input, converted exactly once.
+@MainActor
+final class AgentDomainTests: XCTestCase {
+
+    // MARK: - 1. The unit type
+
+    func testAgentUnit_namesFieldsForItsUnit() {
+        XCTAssertEqual(AgentUnit.kilograms.token, "kg")
+        XCTAssertEqual(AgentUnit.kilograms.suffix, "Kg")
+        XCTAssertEqual(AgentUnit.kilograms.key("volume"), "volumeKg")
+        XCTAssertEqual(AgentUnit.pounds.token, "lbs")
+        XCTAssertEqual(AgentUnit.pounds.suffix, "Lbs")
+        XCTAssertEqual(AgentUnit.pounds.key("totalVolume"), "totalVolumeLbs")
+        // Anything that is not "lbs" is kilograms — the same fallback the registry has always used, so
+        // a malformed preference can never silently produce an unsuffixed key.
+        XCTAssertEqual(AgentUnit(token: "nonsense").suffix, "Kg")
+    }
+
+    // MARK: - 2. No arithmetic anywhere in the types
+
+    /// Deliberately awkward values: a long decimal that ANY rounding would visibly change, and figures
+    /// that differ between fields so a copy/paste slip cannot pass.
+    func testEncoders_echoTheirInputsExactly_noRoundingNoConversion() {
+        let unit = AgentUnit.pounds
+
+        let best = AgentBestSet(exerciseId: "bench_press", name: "Bench Press",
+                                notation: "132.5 lbs × 8", e1RM: 167.53333333333333)
+        let bestJSON = best.jsonObject(unit: unit)
+        XCTAssertEqual(bestJSON["e1RMLbs"] as? Double, 167.53333333333333,
+                       "the encoder must not round — rounding belongs to the builder, once")
+        XCTAssertEqual(bestJSON["bestSet"] as? String, "132.5 lbs × 8")
+
+        let variation = AgentSessionVariation(
+            exerciseId: "bench_press", name: "Bench Press", variationKey: "k",
+            loadKind: "external", setNotations: ["132.5 lbs × 8"],
+            volume: 1885.4444444444443, e1RM: 167.5)
+        let metrics = variation.jsonObject(unit: unit)["metrics"] as? [String: Any]
+        XCTAssertEqual(metrics?["volumeLbs"] as? Double, 1885.4444444444443)
+        XCTAssertEqual(metrics?["e1RMLbs"] as? Double, 167.5)
+
+        let summary = AgentTrainingSummary(
+            sessionCount: 2, from: "2026-08-12", to: "2026-08-14",
+            perExerciseSessionCounts: [], totalVolume: 4486.5, volumeIsPartial: true)
+        XCTAssertEqual(summary.jsonObject(unit: unit)["totalVolumeLbs"] as? Double, 4486.5)
+        XCTAssertEqual(summary.jsonObject(unit: unit)["volumeIsPartial"] as? Bool, true)
+
+        let trend = AgentTrend(exerciseId: "e", variationKey: "k", metric: "volume",
+                               points: [AgentTrendPoint(date: "2026-08-14", value: 0.30000000000000004)])
+        let series = trend.jsonObject(unit: unit)["series"] as? [[String: Any]]
+        XCTAssertEqual(series?.first?["valueLbs"] as? Double, 0.30000000000000004,
+                       "a float artifact passes through untouched — the type is a carrier, not a calculator")
+    }
+
+    /// The same value encoded under both units differs ONLY in the key name and the `unit` token — the
+    /// type does not convert, so the number is whatever the builder put in it.
+    func testEncoders_doNotConvertBetweenUnits() {
+        let summary = AgentTrainingSummary(sessionCount: 1, from: "d", to: "d",
+                                           perExerciseSessionCounts: [], totalVolume: 100,
+                                           volumeIsPartial: false)
+        let kg = summary.jsonObject(unit: .kilograms)
+        let lbs = summary.jsonObject(unit: .pounds)
+        XCTAssertEqual(kg["totalVolumeKg"] as? Double, 100)
+        XCTAssertEqual(lbs["totalVolumeLbs"] as? Double, 100,
+                       "100 stays 100 — conversion happens in the builder, never here")
+        XCTAssertEqual(kg["unit"] as? String, "kg")
+        XCTAssertEqual(lbs["unit"] as? String, "lbs")
+        XCTAssertNil(lbs["totalVolumeKg"], "no stale kg key alongside the lbs one")
+    }
+
+    // MARK: - 3. Absent is absent — never null, never zero
+
+    func testSessionSummary_omitsAbsentOptionals() {
+        let bare = AgentSessionSummary(
+            sessionId: UUID(), date: "2026-08-14", volume: 0, volumeIsPartial: false,
+            excludedSetCount: 0, excludedVolumeNote: nil, durationMinutes: nil,
+            densityPerMinute: nil, averageRIR: nil, sessionNote: nil, exerciseNotes: [], bestSets: [])
+        let json = bare.jsonObject(unit: .kilograms)
+
+        for key in ["durationMinutes", "densityKgPerMin", "averageRIR", "excludedVolumeNote", "sessionNote"] {
+            XCTAssertNil(json[key], "\(key) must be ABSENT, not null and not zero — an absent duration "
+                         + "and a zero duration are different facts")
+        }
+        XCTAssertNotNil(json["exerciseNotes"], "an empty note list is still present, as an empty array")
+        XCTAssertEqual((json["exerciseNotes"] as? [Any])?.count, 0)
+    }
+
+    func testBestSet_omitsE1RMWhenItDoesNotApply() {
+        let bodyweight = AgentBestSet(exerciseId: "pull_up", name: "Pull-up", notation: "BW × 8", e1RM: nil)
+        let json = bodyweight.jsonObject(unit: .kilograms)
+        XCTAssertNil(json["e1RMKg"], "e1RM is UNDEFINED for a bodyweight-added exercise, never 0")
+        XCTAssertEqual(json["bestSet"] as? String, "BW × 8")
+    }
+
+    // MARK: - 4. Notes keep their three outcomes
+
+    func testNote_textIsDelimited_voiceIsAStub_andAbsentIsNil() {
+        let text = AgentNote(kind: .text, text: "⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧")
+        XCTAssertEqual(text.jsonObject["kind"] as? String, "text")
+        XCTAssertEqual(text.jsonObject["text"] as? String, "⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧")
+
+        let voice = AgentNote(kind: .voice, text: "voice note, 12s, no transcript")
+        XCTAssertEqual(voice.jsonObject["kind"] as? String, "voice")
+
+        // An exercise note encodes FLAT — the note's fields beside the exercise's.
+        let flat = AgentExerciseNote(exerciseId: "bench_press", name: "Bench Press", note: text).jsonObject
+        XCTAssertEqual(flat["exerciseId"] as? String, "bench_press")
+        XCTAssertEqual(flat["name"] as? String, "Bench Press")
+        XCTAssertEqual(flat["kind"] as? String, "text")
+    }
+
+    // MARK: - 5. The figures are the repository's, converted exactly once
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func decode(_ s: String) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any] ?? [:]
+    }
+
+    /// Seed one bench session and compare what the TOOL emits against what the REPOSITORY computes for
+    /// the same input. If a domain type ever started adjusting a figure, these would diverge.
+    func testToolFigures_matchTheRepository_inBothUnits() async throws {
+        let ctx = try makeContext()
+        let id = UUID()
+        let started = Date().addingTimeInterval(-3 * 86_400)
+        ctx.insert(WorkoutSession(id: id, startedAt: started,
+                                  finishedAt: started.addingTimeInterval(50 * 60),
+                                  dayKey: DateFormatter.localDayKey(from: started), status: "finished",
+                                  lastInteractionAt: started, note: "n", bodyweightKg: 80))
+        let key = "bench_press|angle=flat|equipment=barbell"
+        ctx.insert(WorkoutSet(sessionID: id, exerciseID: "bench_press", variationKey: key,
+                              externalLoadKg: 60, reps: 8, rir: 2, orderIndex: 0, setKind: "working",
+                              loggedAt: started))
+        try ctx.save()
+
+        let repo = WorkoutRepository(context: ctx)
+        let volumeKg = try repo.sessionVolume(sessionID: id).volumeKg
+        let e1rmKg = try XCTUnwrap(repo.bestE1RM(variationKey: key, sessionID: id))
+
+        for unit in ["kg", "lbs"] {
+            let registry = AgentToolRegistry(context: ctx, now: { Date() },
+                                             displayUnitProvider: FixedDisplayUnitProvider(unit))
+            let out = decode(try await registry.execute(
+                name: "get_session_detail", argumentsJSON: "{\"sessionId\":\"\(id.uuidString)\"}"))
+
+            let suffix = unit == "lbs" ? "Lbs" : "Kg"
+            let expectedVolume = (UnitConversion.toDisplay(volumeKg, unit: unit) * 10).rounded() / 10
+            let expectedE1RM = (UnitConversion.toDisplay(e1rmKg, unit: unit) * 10).rounded() / 10
+
+            XCTAssertEqual(out["volume\(suffix)"] as? Double, expectedVolume,
+                           "session volume is the repository's figure, converted once")
+            XCTAssertEqual(out["unit"] as? String, unit)
+
+            let variation = try XCTUnwrap((out["variations"] as? [[String: Any]])?.first)
+            let metrics = try XCTUnwrap(variation["metrics"] as? [String: Any])
+            XCTAssertEqual(metrics["e1RM\(suffix)"] as? Double, expectedE1RM,
+                           "e1RM is the repository's figure, converted once")
+            XCTAssertEqual(variation["loadKind"] as? String, "external",
+                           "the domain value carries loadKind (load semantics) — never loadType")
+        }
+    }
+
+    /// The whole result is in ONE unit: no kg key survives into an lbs result, and no notation string
+    /// carries the other unit's token.
+    func testNoMixedUnitsInASingleResult() async throws {
+        let ctx = try makeContext()
+        let id = UUID()
+        let started = Date().addingTimeInterval(-3 * 86_400)
+        ctx.insert(WorkoutSession(id: id, startedAt: started,
+                                  finishedAt: started.addingTimeInterval(50 * 60),
+                                  dayKey: DateFormatter.localDayKey(from: started), status: "finished",
+                                  lastInteractionAt: started, note: "n", bodyweightKg: 80))
+        ctx.insert(WorkoutSet(sessionID: id, exerciseID: "bench_press",
+                              variationKey: "bench_press|angle=flat|equipment=barbell",
+                              externalLoadKg: 60, reps: 8, orderIndex: 0, setKind: "working",
+                              loggedAt: started))
+        try ctx.save()
+
+        let registry = AgentToolRegistry(context: ctx, now: { Date() },
+                                         displayUnitProvider: FixedDisplayUnitProvider("lbs"))
+        let raw = try await registry.execute(name: "get_session_detail",
+                                             argumentsJSON: "{\"sessionId\":\"\(id.uuidString)\"}")
+
+        XCTAssertTrue(raw.contains("\"unit\":\"lbs\""))
+        XCTAssertFalse(raw.contains("Kg\":"), "no kg-suffixed field survives into an lbs result")
+        XCTAssertFalse(raw.contains(" kg "), "no notation string carries a kg token in an lbs result")
+    }
+}

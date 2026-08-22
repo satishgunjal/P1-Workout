@@ -683,7 +683,36 @@ tools**; the registry's implementations, the consent gate, and the note-analysis
   `DisplayUnitProviding` seam).
 
 **NOT built — carried to 5.2 (hardening):**
-- **#4 Domain model** — no plain-value-type translation layer; the registry emits ad-hoc JSON inline.
+- **#4 Domain model — ✅ BUILT (Phase 5.2 Build 5, 2026-08-21).** `Agent/AgentDomain.swift` holds plain
+  Swift value types (NOT `@Model`, NOT SwiftData) between the store and the tool layer; the registry
+  builds a value per tool and calls its encoder instead of hand-assembling a dictionary. **The emitted
+  JSON is unchanged** — `AgentToolGoldenTests` pins all five tools byte-for-byte in both units, and the
+  21 pre-existing `AgentToolRegistryTests` pass UNMODIFIED.
+  - **The types, and what each carries:** `AgentUnit` (the display unit + the field-name suffix, so no
+    tool hand-writes `"volumeKg"`); `AgentExerciseSummary` (id, name, `loadKind`, variations used — no
+    metrics); `AgentExerciseSessionCount`; `AgentNote` (text-delimited or voice-stub) and
+    `AgentExerciseNote`; `AgentBestSet` (notation + optional e1RM); `AgentSessionSummary` (volume,
+    partial flag, excluded count and note, duration, density, average RIR, notes, best sets);
+    `AgentSessionVariation` (set notations + per-variation volume/e1RM); `AgentSessionDetail`;
+    `AgentTrainingSummary`; `AgentTrend` + `AgentTrendPoint`.
+  - **UNITS: every figure in these types is ALREADY IN THE USER'S DISPLAY UNIT, and the value carries
+    its own `unit`.** Conversion still happens exactly once, in the registry's builder via the injected
+    `DisplayUnitProviding` seam (Build I); nothing in `AgentDomain.swift` converts, rounds, or computes.
+    **WHY display and not kg:** these values also carry NOTATION STRINGS from `SetFormatting`, which are
+    rendered text with the unit baked in ("132.5 lbs × 8"). Holding kg numbers beside lbs notation would
+    be a mixed-unit value — worse than the inline JSON it replaced. One unit per value.
+  - **R1 holds:** the types carry figures from `WorkoutRepository`/`SetFormatting` and compute none.
+    `AgentDomainTests` asserts the encoders echo their inputs exactly (including a float artifact that
+    any rounding would visibly change) and that tool figures equal the repository's for the same input.
+  - **`loadKind` only.** No type carries a `loadType`, and none should gain one — Build 3e's STANDING
+    RULE (`docs/features/exercise-catalog.md`). Load semantics are a `loadKind` question; equipment is
+    not a question these types answer.
+  - **The three-state envelope is untouched:** `data`/`empty`/`unavailable` still comes from
+    `ToolResult`; the types produce the `data` payload only, so 5.4's permission-gated tools reuse it.
+  - **DELIBERATELY NOT MODELLED — the health-aligned day**, which component #4 also names. There are no
+    health tools until 5.4, so its real shape is unknown; a type invented now would be a guess, and
+    Build 7 plus 5.4 would build around the guess. Nothing was added on spec for Build 7 either — those
+    tools will discover their own shapes by being written.
 - **#5 Vocabulary primer** — the shipped loop sends only the user message.
 - **#12 Token-budget caps (REMAINING)** — the aggregate 100k reasoning-aware per-turn cap ships; the
   per-tool-result-size, history-length, and note-volume caps did not. **AMENDED by the 2026-08-19 shell
@@ -836,6 +865,16 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-21 — **Phase 5.2 Build 5 — the DOMAIN MODEL (#4).** Plain Swift value types between the store
+  and the tool layer, so Build 7 writes tools rather than JSON. Output is byte-identical by design and
+  by proof: the goldens were captured from the pre-refactor registry FIRST, then the refactor was made
+  to satisfy them. Figures are display-unit and self-describing; conversion stays in the one builder.
+  **The golden suite immediately earned itself** by catching a PRE-EXISTING nondeterminism the refactor
+  had merely exposed: `perExerciseSessionCounts` sorted on count alone over a Dictionary, so two
+  exercises with equal counts swapped places between processes — measured 3 passes in 6 identical runs
+  of the UNREFACTORED code. Fixed with a name tie-break; 5/5 stable after. 8 domain tests + 8 golden
+  tests; the 21 existing registry tests unmodified. No schema change (v11). See `docs/decisions.md`
+  2026-08-21.
 - 2026-08-21 — **Phase 5.2 Build 4 — COST AND QUOTA, the client half (#14).** Spend is COMPUTED from the
   token counts already on `AgentTurn` (input + output + **reasoning**, which is billed and invisible) ×
   the prices now in `AgentConfiguration` — **no cost is ever stored**, proven by a test that changes the

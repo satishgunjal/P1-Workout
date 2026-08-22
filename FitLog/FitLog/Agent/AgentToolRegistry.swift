@@ -6,6 +6,12 @@ import SwiftData
 /// call by name to its Swift implementation, and returns result JSON. An unknown tool name returns
 /// an error result, never a crash.
 ///
+/// **Build 5 moved the SHAPE of every result into `Agent/AgentDomain.swift`** (component #4). This type
+/// still owns fetching, matching, ranges, and the ONE unit conversion; what it no longer owns is
+/// hand-assembled JSON. Each tool now builds a domain value and calls its encoder, so a new tool in
+/// Build 7 writes a TOOL rather than re-deriving the unit suffixing and note shape at a fresh call site.
+/// The emitted JSON is unchanged — `AgentToolGoldenTests` pins it byte-for-byte.
+///
 /// Design rules honoured here:
 /// - **R1/R7 — Swift owns every figure.** Every number comes from `WorkoutRepository` /
 ///   `SetFormatting` (the LOCKED metric code); the model never does arithmetic on raw sets.
@@ -47,9 +53,12 @@ struct AgentToolRegistry: ToolExecutor {
 
     /// The user's display unit for THIS result — "kg" or "lbs". Read once via the injected seam.
     private var displayUnit: String { displayUnitProvider.displayUnit }
-    /// Camel-case suffix for field names: "Kg" or "Lbs" — so e.g. `volumeKg` vs `volumeLbs`.
-    private var unitSuffix: String { displayUnit == "lbs" ? "Lbs" : "Kg" }
-    /// Convert an internal kg figure to the display unit, rounded for JSON.
+    /// The same unit as the value the DOMAIN TYPES are encoded with (Build 5). One object so a tool can
+    /// never hand-write `"volumeKg"` and be wrong for an lbs user.
+    private var unit: AgentUnit { AgentUnit(token: displayUnit) }
+    /// **THE ONE CONVERSION POINT** (Build I, kept by Build 5). Internal kg → the user's display unit,
+    /// rounded for JSON. Domain values are built from figures that have already been through here, which
+    /// is why nothing in `AgentDomain.swift` converts.
     private func w(_ kg: Double) -> Double { round1(UnitConversion.toDisplay(kg, unit: displayUnit)) }
 
     /// A set's notation WITH an explicit unit token on its weight, e.g. "132.5 lbs × 8", "+25 lbs × 6",
@@ -94,21 +103,21 @@ struct AgentToolRegistry: ToolExecutor {
         guard !sets.isEmpty else { return ToolResult.empty("No finished workouts logged yet.") }
 
         let byExercise = Dictionary(grouping: sets, by: { $0.exerciseID })
-        let entries: [[String: Any]] = byExercise.keys.compactMap { exerciseID -> [String: Any]? in
+        let entries: [AgentExerciseSummary] = byExercise.keys.compactMap { exerciseID in
             guard let def = ExerciseCatalog.exercise(id: exerciseID) else { return nil }
-            let variations = Set((byExercise[exerciseID] ?? []).map { $0.variationKey }).sorted()
-            return [
-                "exerciseId": exerciseID,
-                "name": def.name,
-                "loadKind": def.loadKind,
-                "variationsUsed": variations,
-            ]
+            return AgentExerciseSummary(
+                exerciseId: exerciseID,
+                name: def.name,
+                loadKind: def.loadKind,
+                variationsUsed: Set((byExercise[exerciseID] ?? []).map { $0.variationKey }).sorted())
         }.sorted { lhs, rhs in
-            let a = ExerciseCatalog.exercise(id: lhs["exerciseId"] as? String ?? "")?.sortOrder ?? Int.max
-            let b = ExerciseCatalog.exercise(id: rhs["exerciseId"] as? String ?? "")?.sortOrder ?? Int.max
-            return a == b ? ((lhs["name"] as? String ?? "") < (rhs["name"] as? String ?? "")) : a < b
+            // Catalog order, then name — sorting the VALUES, not dictionaries, so the comparison reads
+            // the fields directly instead of unwrapping `Any`.
+            let a = ExerciseCatalog.exercise(id: lhs.exerciseId)?.sortOrder ?? Int.max
+            let b = ExerciseCatalog.exercise(id: rhs.exerciseId)?.sortOrder ?? Int.max
+            return a == b ? (lhs.name < rhs.name) : a < b
         }
-        return ToolResult.data(["exercises": entries])
+        return ToolResult.data(["exercises": entries.map { $0.jsonObject }])
     }
 
     // MARK: - Tool: get_training_summary(range)
@@ -126,21 +135,30 @@ struct AgentToolRegistry: ToolExecutor {
                 predicate: #Predicate { $0.sessionID == sid })).map { $0.exerciseID })
             for id in exIDs { perExercise[id, default: 0] += 1 }
         }
-        let perExerciseCounts: [[String: Any]] = perExercise
-            .map { ["exerciseId": $0.key, "name": ExerciseCatalog.exercise(id: $0.key)?.name ?? $0.key, "sessions": $0.value] }
-            .sorted { ($0["sessions"] as? Int ?? 0) > ($1["sessions"] as? Int ?? 0) }
+        let perExerciseCounts: [AgentExerciseSessionCount] = perExercise
+            .map { AgentExerciseSessionCount(exerciseId: $0.key,
+                                             name: ExerciseCatalog.exercise(id: $0.key)?.name ?? $0.key,
+                                             sessions: $0.value) }
+            // ⚠️ TIE-BREAK ON NAME — without it this output is NONDETERMINISTIC, and was until
+            // 2026-08-21. The source is a Dictionary, whose iteration order Swift does not guarantee
+            // across processes (hash seeds are randomized), and a comparator that only compares
+            // `sessions` leaves equal counts in that arbitrary order. Two exercises trained the same
+            // number of times therefore swapped places between runs. MEASURED on the pre-refactor code:
+            // the same golden assertion passed 3 of 6 identical runs. Found by the Build 5 golden test;
+            // see docs/decisions.md 2026-08-21.
+            .sorted { $0.sessions == $1.sessions ? $0.name < $1.name : $0.sessions > $1.sessions }
 
         let starts = sessions.map { $0.startedAt }
         let total = try repo.totalVolume(range: range)
 
-        return ToolResult.data([
-            "sessionCount": sessions.count,
-            "dateSpan": ["from": Self.day(starts.min()), "to": Self.day(starts.max())],
-            "perExerciseSessionCounts": perExerciseCounts,
-            "unit": displayUnit,
-            "totalVolume\(unitSuffix)": w(total.volumeKg),
-            "volumeIsPartial": total.usedRepsOnlyFallback,
-        ])
+        let summary = AgentTrainingSummary(
+            sessionCount: sessions.count,
+            from: Self.day(starts.min()),
+            to: Self.day(starts.max()),
+            perExerciseSessionCounts: perExerciseCounts,
+            totalVolume: w(total.volumeKg),
+            volumeIsPartial: total.usedRepsOnlyFallback)
+        return ToolResult.data(summary.jsonObject(unit: unit))
     }
 
     // MARK: - Tool: get_noted_sessions(range, limit)
@@ -156,7 +174,7 @@ struct AgentToolRegistry: ToolExecutor {
         let returned = Array(noted.prefix(cap))
 
         var payload: [String: Any] = [
-            "sessions": try returned.map { try sessionCore($0) },
+            "sessions": try returned.map { try sessionSummary($0).jsonObject(unit: unit) },
             "returnedCount": returned.count,
             "totalMatched": noted.count,
         ]
@@ -182,27 +200,23 @@ struct AgentToolRegistry: ToolExecutor {
         // Per-variation breakdown: every set in notation + the LOCKED per-variation metrics.
         var seenKeys: [String] = []
         for set in sets where !seenKeys.contains(set.variationKey) { seenKeys.append(set.variationKey) }
-        let variations: [[String: Any]] = try seenKeys.compactMap { key -> [String: Any]? in
+        let variations: [AgentSessionVariation] = try seenKeys.compactMap { key in
             let vSets = sets.filter { $0.variationKey == key }
             guard let first = vSets.first else { return nil }
-            var metrics: [String: Any] = [:]
-            let vol = try repo.variationVolume(variationKey: key, sessionID: uuid)
-            metrics["volume\(unitSuffix)"] = w(vol.volumeKg)
-            if let e = try repo.bestE1RM(variationKey: key, sessionID: uuid) { metrics["e1RM\(unitSuffix)"] = w(e) }
-            return [
-                "exerciseId": first.exerciseID,
-                "name": ExerciseCatalog.exercise(id: first.exerciseID)?.name ?? first.exerciseID,
-                "variationKey": key,
-                "loadKind": ExerciseCatalog.exercise(id: first.exerciseID)?.loadKind ?? "external",
-                "unit": displayUnit,
-                "sets": vSets.map { notationWithUnit(for: $0) },
-                "metrics": metrics,
-            ]
+            let def = ExerciseCatalog.exercise(id: first.exerciseID)
+            return AgentSessionVariation(
+                exerciseId: first.exerciseID,
+                name: def?.name ?? first.exerciseID,
+                variationKey: key,
+                // loadKind — LOAD SEMANTICS. `loadType` (equipment) has no place in a domain value.
+                loadKind: def?.loadKind ?? "external",
+                setNotations: vSets.map { notationWithUnit(for: $0) },
+                volume: w(try repo.variationVolume(variationKey: key, sessionID: uuid).volumeKg),
+                e1RM: try repo.bestE1RM(variationKey: key, sessionID: uuid).map { w($0) })
         }
 
-        var payload = try sessionCore(session)
-        payload["variations"] = variations
-        return ToolResult.data(payload)
+        let detail = AgentSessionDetail(summary: try sessionSummary(session), variations: variations)
+        return ToolResult.data(detail.jsonObject(unit: unit))
     }
 
     // MARK: - Tool: get_variation_trend(exerciseId, variationKey, metric, range)
@@ -240,18 +254,20 @@ struct AgentToolRegistry: ToolExecutor {
         let series = try repo.progressSeries(variationKey: variationKey, metric: metric, range: range)
         guard !series.isEmpty else { return ToolResult.empty("No \(metricRaw) data for that variation in this range.") }
 
-        return ToolResult.data([
-            "exerciseId": exerciseId,
-            "variationKey": variationKey,
-            "metric": metricRaw,
-            "unit": displayUnit,
-            "series": series.map { ["date": $0.dayKey, "value\(unitSuffix)": w($0.value)] },
-        ])
+        let trend = AgentTrend(
+            exerciseId: exerciseId,
+            variationKey: variationKey,
+            metric: metricRaw,
+            points: series.map { AgentTrendPoint(date: $0.dayKey, value: w($0.value)) })
+        return ToolResult.data(trend.jsonObject(unit: unit))
     }
 
-    // MARK: - Shared per-session core (used by get_noted_sessions AND get_session_detail)
+    // MARK: - Shared per-session summary (used by get_noted_sessions AND get_session_detail)
 
-    private func sessionCore(_ session: WorkoutSession) throws -> [String: Any] {
+    /// Build the `AgentSessionSummary` domain value for one session. THE BUILDER: every figure is read
+    /// from `WorkoutRepository` / `SetFormatting` and converted here, exactly once, so the domain value
+    /// it returns is already in the display unit and carries no arithmetic of its own.
+    private func sessionSummary(_ session: WorkoutSession) throws -> AgentSessionSummary {
         let sid = session.id
         let vol = try repo.sessionVolume(sessionID: sid)
         let workingSets = try context.fetch(FetchDescriptor<WorkoutSet>(
@@ -261,25 +277,25 @@ struct AgentToolRegistry: ToolExecutor {
         let rirs = workingSets.compactMap { $0.rir }
         // Density (display-unit/min), from the LOCKED session volume and wall-clock minutes.
         let minutes = repo.durationMinutes(for: session)
+        // ⚠️ ORDER IS LOAD-BEARING: convert, THEN divide, THEN round — `round1(w(kg) / minutes)`.
+        // Reassociating it changes the last bits of the Double (the shipped output carries
+        // `17.100000000000001`), and a golden test pins that, so a "tidier" rewrite fails loudly.
+        var density: Double?
+        if let m = minutes, m > 0, vol.volumeKg > 0 { density = round1(w(vol.volumeKg) / Double(m)) }
 
-        var core: [String: Any] = [
-            "sessionId": sid.uuidString,
-            "date": Self.day(session.startedAt),
-            "unit": displayUnit,
-            "volume\(unitSuffix)": w(vol.volumeKg),
-            "volumeIsPartial": vol.usedRepsOnlyFallback,
-            "excludedSetCount": vol.excludedNonKgSetCount,
-            "topSetsPerExercise": try topSetsPerExercise(sessionID: sid, workingSets: workingSets),
-        ]
-        if let m = minutes { core["durationMinutes"] = m }
-        if let m = minutes, m > 0, vol.volumeKg > 0 { core["density\(unitSuffix)PerMin"] = round1(w(vol.volumeKg) / Double(m)) }
-        if !rirs.isEmpty { core["averageRIR"] = round1(Double(rirs.reduce(0, +)) / Double(rirs.count)) }
-        if let excluded = SetFormatting.excludedVolumeNote(vol.excludedNonKgSetCount) { core["excludedVolumeNote"] = excluded }
-        if let note = noteField(text: session.note, audioPath: session.audioPath, durationSec: session.durationSec) {
-            core["sessionNote"] = note
-        }
-        core["exerciseNotes"] = try exerciseNotes(sessionID: sid)
-        return core
+        return AgentSessionSummary(
+            sessionId: sid,
+            date: Self.day(session.startedAt),
+            volume: w(vol.volumeKg),
+            volumeIsPartial: vol.usedRepsOnlyFallback,
+            excludedSetCount: vol.excludedNonKgSetCount,
+            excludedVolumeNote: SetFormatting.excludedVolumeNote(vol.excludedNonKgSetCount),
+            durationMinutes: minutes,
+            densityPerMinute: density,
+            averageRIR: rirs.isEmpty ? nil : round1(Double(rirs.reduce(0, +)) / Double(rirs.count)),
+            sessionNote: note(text: session.note, audioPath: session.audioPath, durationSec: session.durationSec),
+            exerciseNotes: try exerciseNotes(sessionID: sid),
+            bestSets: try topSetsPerExercise(sessionID: sid, workingSets: workingSets))
     }
 
     /// Per-exercise BEST working set (`bestSet`) + its e1RM (absent for bodyweight lifts). `bestSet` is
@@ -287,17 +303,17 @@ struct AgentToolRegistry: ToolExecutor {
     /// dip). This is a DIFFERENT selection from `get_variation_trend`'s `heaviest_load` metric (heaviest
     /// load per day), so the two can name different sets — the descriptions say so. Notation carries an
     /// explicit unit token; e1RM is unit-named.
-    private func topSetsPerExercise(sessionID: UUID, workingSets: [WorkoutSet]) throws -> [[String: Any]] {
-        Dictionary(grouping: workingSets, by: { $0.exerciseID }).compactMap { exerciseID, sets -> [String: Any]? in
+    private func topSetsPerExercise(sessionID: UUID, workingSets: [WorkoutSet]) throws -> [AgentBestSet] {
+        Dictionary(grouping: workingSets, by: { $0.exerciseID }).compactMap { exerciseID, sets -> AgentBestSet? in
             guard let top = bestSet(sets) else { return nil }
-            var entry: [String: Any] = [
-                "exerciseId": exerciseID,
-                "name": ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID,
-                "bestSet": notationWithUnit(for: top),
-            ]
-            if let e = repo.e1RM(for: top) { entry["e1RM\(unitSuffix)"] = w(e) }
-            return entry
-        }.sorted { ($0["name"] as? String ?? "") < ($1["name"] as? String ?? "") }
+            return AgentBestSet(
+                exerciseId: exerciseID,
+                name: ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID,
+                notation: notationWithUnit(for: top),
+                // nil when e1RM does not apply (bodyweight-added) — `loadKind` decides that, in the
+                // repository, per metrics.md. Never a zero standing in for "undefined".
+                e1RM: repo.e1RM(for: top).map { w($0) })
+        }.sorted { $0.name < $1.name }
     }
 
     /// The BEST working set for an exercise within a session: highest e1RM if any is computable,
@@ -310,36 +326,38 @@ struct AgentToolRegistry: ToolExecutor {
         return sets.max { $0.reps == $1.reps ? $0.loggedAt < $1.loggedAt : $0.reps < $1.reps }
     }
 
-    private func exerciseNotes(sessionID: UUID) throws -> [[String: Any]] {
+    private func exerciseNotes(sessionID: UUID) throws -> [AgentExerciseNote] {
         let sid = sessionID
         let notes = try context.fetch(FetchDescriptor<ExerciseNote>(
             predicate: #Predicate { $0.sessionID == sid }))
-        return notes.compactMap { note -> [String: Any]? in
-            guard let field = noteField(text: note.text, audioPath: note.audioPath, durationSec: note.durationSec) else { return nil }
-            var entry = field
-            entry["exerciseId"] = note.exerciseID
-            entry["name"] = ExerciseCatalog.exercise(id: note.exerciseID)?.name ?? note.exerciseID
-            return entry
+        return notes.compactMap { stored -> AgentExerciseNote? in
+            guard let value = note(text: stored.text, audioPath: stored.audioPath,
+                                   durationSec: stored.durationSec) else { return nil }
+            return AgentExerciseNote(
+                exerciseId: stored.exerciseID,
+                name: ExerciseCatalog.exercise(id: stored.exerciseID)?.name ?? stored.exerciseID,
+                note: value)
         }
     }
 
-    /// A note field with THREE outcomes: delimited user text; a voice-note stub with no transcript
-    /// (never an empty value that looks like "no note"); or nil (genuinely no note). User text is
-    /// DELIMITED so it cannot read as an instruction (R6).
-    private func noteField(text: String?, audioPath: String?, durationSec: Double?) -> [String: Any]? {
+    /// THE ONE PLACE a stored note becomes an `AgentNote`, with three outcomes: delimited user text; a
+    /// voice-note stub with no transcript (never an empty value that looks like "no note"); or nil
+    /// (genuinely no note). User text is DELIMITED here so it cannot read as an instruction (R6) —
+    /// keeping that in one function is why `AgentNote` cannot be built from raw text by a call site.
+    private func note(text: String?, audioPath: String?, durationSec: Double?) -> AgentNote? {
         let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !trimmed.isEmpty {
-            return ["kind": "text", "text": Self.delimit(trimmed)]
+            return AgentNote(kind: .text, text: Self.delimit(trimmed))
         }
         if audioPath != nil {
             let secs = Int((durationSec ?? 0).rounded())
-            return ["kind": "voice", "text": "voice note, \(secs)s, no transcript"]
+            return AgentNote(kind: .voice, text: "voice note, \(secs)s, no transcript")
         }
         return nil
     }
 
     private func isNoted(_ session: WorkoutSession) throws -> Bool {
-        if noteField(text: session.note, audioPath: session.audioPath, durationSec: session.durationSec) != nil { return true }
+        if note(text: session.note, audioPath: session.audioPath, durationSec: session.durationSec) != nil { return true }
         return try !exerciseNotes(sessionID: session.id).isEmpty
     }
 

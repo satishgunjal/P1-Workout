@@ -1,0 +1,181 @@
+import XCTest
+import SwiftData
+@testable import FitLog
+
+/// Phase 5.2 Build 5 — GOLDEN OUTPUT for the five read-only tools.
+///
+/// **WHAT THIS FILE IS FOR.** Build 5 refactors the registry onto a domain layer. That refactor is
+/// only legitimate if the JSON the tools emit does not move: same field names, same units, same
+/// notation strings, same ordering, same number formatting. These assertions were captured from the
+/// PRE-REFACTOR registry and are compared byte-for-byte against the post-refactor one. If one of them
+/// fails, the output changed — that is a behaviour change and belongs in a different build, so fix the
+/// code rather than the expectation.
+///
+/// **Determinism.** Fixed session UUIDs, a fixed `now`, and an injected display unit, so every field
+/// except the calendar day keys is pinned. The DAY KEYS are interpolated from the same
+/// `DateFormatter.localDayKey` the app uses rather than hardcoded: they depend on the machine's time
+/// zone, which this refactor cannot affect, and hardcoding them would make the suite fail on a laptop
+/// in another zone for a reason unrelated to what is being guarded.
+@MainActor
+final class AgentToolGoldenTests: XCTestCase {
+
+    /// A fixed instant so ranges and day keys are stable across runs.
+    private let now = Date(timeIntervalSince1970: 1_787_000_000)   // 2026-08-17T…Z
+
+    private let benchID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+    private let pullID  = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+
+    private let benchKey = "bench_press|angle=flat|equipment=barbell"
+    private let pullKey = "pull_up|grip_direction=overhand|grip_width=wide"
+
+    // MARK: - Fixture
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func registry(_ ctx: ModelContext, unit: String = "kg") -> AgentToolRegistry {
+        AgentToolRegistry(context: ctx, now: { self.now }, displayUnitProvider: FixedDisplayUnitProvider(unit))
+    }
+
+    /// One bench session (external → e1RM applies, a session note, an exercise note, RIR) and one
+    /// pull-up session (externalAdded → NO e1RM, a voice note, bodyweight sets). Between them they
+    /// exercise every branch the five tools have: unit suffixing, notation with and without a unit
+    /// token, the note triad (text / voice / none), density, average RIR, and the e1RM-undefined path.
+    @discardableResult
+    private func seed(_ ctx: ModelContext) throws -> (bench: WorkoutSession, pull: WorkoutSession) {
+        let benchStart = now.addingTimeInterval(-3 * 86_400)
+        let bench = WorkoutSession(
+            id: benchID, startedAt: benchStart, finishedAt: benchStart.addingTimeInterval(50 * 60),
+            dayKey: DateFormatter.localDayKey(from: benchStart), status: "finished",
+            lastInteractionAt: benchStart, note: "Felt strong.", bodyweightKg: 80)
+        ctx.insert(bench)
+        ctx.insert(WorkoutSet(sessionID: benchID, exerciseID: "bench_press", variationKey: benchKey,
+                              externalLoadKg: 60, reps: 8, rir: 2, orderIndex: 0, setKind: "working",
+                              loggedAt: benchStart))
+        ctx.insert(WorkoutSet(sessionID: benchID, exerciseID: "bench_press", variationKey: benchKey,
+                              externalLoadKg: 62.5, reps: 6, rir: 1, orderIndex: 1, setKind: "working",
+                              loggedAt: benchStart.addingTimeInterval(120)))
+        ctx.insert(ExerciseNote(sessionID: benchID, exerciseID: "bench_press",
+                                variationKey: benchKey, text: "Elbows tucked."))
+
+        let pullStart = now.addingTimeInterval(-5 * 86_400)
+        let pull = WorkoutSession(
+            id: pullID, startedAt: pullStart, finishedAt: pullStart.addingTimeInterval(40 * 60),
+            dayKey: DateFormatter.localDayKey(from: pullStart), status: "finished",
+            lastInteractionAt: pullStart, note: nil, bodyweightKg: 80,
+            audioPath: "voice/abc.m4a", durationSec: 12)
+        ctx.insert(pull)
+        ctx.insert(WorkoutSet(sessionID: pullID, exerciseID: "pull_up", variationKey: pullKey,
+                              externalLoadKg: 0, reps: 8, rir: nil, orderIndex: 0, setKind: "working",
+                              loggedAt: pullStart))
+        ctx.insert(WorkoutSet(sessionID: pullID, exerciseID: "pull_up", variationKey: pullKey,
+                              externalLoadKg: 10, reps: 6, rir: nil, orderIndex: 1, setKind: "working",
+                              loggedAt: pullStart.addingTimeInterval(120)))
+        try ctx.save()
+        return (bench, pull)
+    }
+
+    private func day(_ daysAgo: Int) -> String {
+        DateFormatter.localDayKey(from: now.addingTimeInterval(Double(-daysAgo) * 86_400))
+    }
+
+    // MARK: - The goldens
+    //
+    // Captured from the PRE-REFACTOR registry on 2026-08-21 and pasted verbatim. Only the day keys are
+    // interpolated (see the type doc). Note two things that look like typos and are not:
+    //   * `densityKgPerMin` is `17.100000000000001` — the exact Double that
+    //     `round1(convert(855) / 50)` produces, rendered by JSONSerialization. Preserving it proves the
+    //     ARITHMETIC ORDER did not change, which a "tidier" refactor would silently alter.
+    //   * `metric` echoes the LOWERCASED argument (`e1rm`), not the schema's `e1RM`.
+
+    /// Execute one tool and compare its output byte-for-byte.
+    ///
+    /// The `await` is hoisted into a `let` rather than written inline: `XCTAssertEqual` takes
+    /// AUTOCLOSURES, and an autoclosure cannot contain an `await` ("'async' call in an autoclosure that
+    /// does not support concurrency"). Passing `file`/`line` through keeps a failure pointing at the
+    /// caller's line instead of at this helper.
+    private func expect(_ ctx: ModelContext, _ unit: String, _ name: String, _ args: String,
+                        _ expected: String,
+                        file: StaticString = #filePath, line: UInt = #line) async throws {
+        let actual = try await registry(ctx, unit: unit).execute(name: name, argumentsJSON: args)
+        XCTAssertEqual(actual, expected, file: file, line: line)
+    }
+
+    func testGolden_listExercises() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        let expected = #"{"exercises":[{"exerciseId":"bench_press","loadKind":"external","name":"Bench Press","variationsUsed":["bench_press|angle=flat|equipment=barbell"]},{"exerciseId":"pull_up","loadKind":"externalAdded","name":"Pull-up","variationsUsed":["pull_up|grip_direction=overhand|grip_width=wide"]}],"status":"data"}"#
+        // list_exercises carries no weights, so it is unit-invariant.
+        for unit in ["kg", "lbs"] {
+            try await expect(ctx, unit, "list_exercises", "{}", expected)
+        }
+    }
+
+    func testGolden_trainingSummary() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        let span = #""dateSpan":{"from":"\#(day(5))","to":"\#(day(3))"}"#
+        let kg = "{\(span),\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\"status\":\"data\",\"totalVolumeKg\":2035,\"unit\":\"kg\",\"volumeIsPartial\":false}"
+        let lbs = "{\(span),\"perExerciseSessionCounts\":[{\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\",\"sessions\":1},{\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\",\"sessions\":1}],\"sessionCount\":2,\"status\":\"data\",\"totalVolumeLbs\":4486.5,\"unit\":\"lbs\",\"volumeIsPartial\":false}"
+        try await expect(ctx, "kg", "get_training_summary", #"{"range":"last_3_months"}"#, kg)
+        try await expect(ctx, "lbs", "get_training_summary", #"{"range":"last_3_months"}"#, lbs)
+    }
+
+    func testGolden_notedSessions() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        let kg = "{\"returnedCount\":2,\"sessions\":[{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityKgPerMin\":17.100000000000001,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"topSetsPerExercise\":[{\"bestSet\":\"60 kg × 8\",\"e1RMKg\":76,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"kg\",\"volumeIsPartial\":false,\"volumeKg\":855},{\"date\":\"\(day(5))\",\"densityKgPerMin\":29.5,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"kg\",\"volumeIsPartial\":false,\"volumeKg\":1180}],\"status\":\"data\",\"totalMatched\":2}"
+        let lbs = "{\"returnedCount\":2,\"sessions\":[{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityLbsPerMin\":37.700000000000003,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"topSetsPerExercise\":[{\"bestSet\":\"132.5 lbs × 8\",\"e1RMLbs\":167.5,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"lbs\",\"volumeIsPartial\":false,\"volumeLbs\":1885},{\"date\":\"\(day(5))\",\"densityLbsPerMin\":65,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"lbs\",\"volumeIsPartial\":false,\"volumeLbs\":2601.5}],\"status\":\"data\",\"totalMatched\":2}"
+        try await expect(ctx, "kg", "get_noted_sessions", #"{"range":"last_3_months"}"#, kg)
+        try await expect(ctx, "lbs", "get_noted_sessions", #"{"range":"last_3_months"}"#, lbs)
+    }
+
+    func testGolden_sessionDetail_loadedLift() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        let args = "{\"sessionId\":\"\(benchID.uuidString)\"}"
+        let kg = "{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityKgPerMin\":17.100000000000001,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"60 kg × 8\",\"e1RMKg\":76,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"kg\",\"variations\":[{\"exerciseId\":\"bench_press\",\"loadKind\":\"external\",\"metrics\":{\"e1RMKg\":76,\"volumeKg\":855},\"name\":\"Bench Press\",\"sets\":[\"60 kg × 8\",\"62.5 kg × 6\"],\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}],\"volumeIsPartial\":false,\"volumeKg\":855}"
+        let lbs = "{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityLbsPerMin\":37.700000000000003,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"132.5 lbs × 8\",\"e1RMLbs\":167.5,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"lbs\",\"variations\":[{\"exerciseId\":\"bench_press\",\"loadKind\":\"external\",\"metrics\":{\"e1RMLbs\":167.5,\"volumeLbs\":1885},\"name\":\"Bench Press\",\"sets\":[\"132.5 lbs × 8\",\"138 lbs × 6\"],\"unit\":\"lbs\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}],\"volumeIsPartial\":false,\"volumeLbs\":1885}"
+        try await expect(ctx, "kg", "get_session_detail", args, kg)
+        try await expect(ctx, "lbs", "get_session_detail", args, lbs)
+    }
+
+    /// The bodyweight-added path: NO e1RM anywhere, `BW × 8` carries no unit token, `+10 kg` does.
+    func testGolden_sessionDetail_bodyweightAdded() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        let args = "{\"sessionId\":\"\(pullID.uuidString)\"}"
+        let kg = "{\"date\":\"\(day(5))\",\"densityKgPerMin\":29.5,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"kg\",\"variations\":[{\"exerciseId\":\"pull_up\",\"loadKind\":\"externalAdded\",\"metrics\":{\"volumeKg\":1180},\"name\":\"Pull-up\",\"sets\":[\"BW × 8\",\"+10 kg × 6\"],\"unit\":\"kg\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}],\"volumeIsPartial\":false,\"volumeKg\":1180}"
+        let lbs = "{\"date\":\"\(day(5))\",\"densityLbsPerMin\":65,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"lbs\",\"variations\":[{\"exerciseId\":\"pull_up\",\"loadKind\":\"externalAdded\",\"metrics\":{\"volumeLbs\":2601.5},\"name\":\"Pull-up\",\"sets\":[\"BW × 8\",\"+22 lbs × 6\"],\"unit\":\"lbs\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}],\"volumeIsPartial\":false,\"volumeLbs\":2601.5}"
+        try await expect(ctx, "kg", "get_session_detail", args, kg)
+        try await expect(ctx, "lbs", "get_session_detail", args, lbs)
+    }
+
+    func testGolden_variationTrend() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        let benchArgs = { (m: String) in "{\"exerciseId\":\"bench_press\",\"variationKey\":\"\(self.benchKey)\",\"metric\":\"\(m)\",\"range\":\"last_3_months\"}" }
+        try await expect(ctx, "kg", "get_variation_trend", benchArgs("e1RM"), "{\"exerciseId\":\"bench_press\",\"metric\":\"e1rm\",\"series\":[{\"date\":\"\(day(3))\",\"valueKg\":76}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
+        try await expect(ctx, "lbs", "get_variation_trend", benchArgs("e1RM"), "{\"exerciseId\":\"bench_press\",\"metric\":\"e1rm\",\"series\":[{\"date\":\"\(day(3))\",\"valueLbs\":167.5}],\"status\":\"data\",\"unit\":\"lbs\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
+        try await expect(ctx, "kg", "get_variation_trend", benchArgs("volume"), "{\"exerciseId\":\"bench_press\",\"metric\":\"volume\",\"series\":[{\"date\":\"\(day(3))\",\"valueKg\":855}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}")
+
+        let pullArgs = { (m: String) in "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(self.pullKey)\",\"metric\":\"\(m)\",\"range\":\"last_3_months\"}" }
+        try await expect(ctx, "kg", "get_variation_trend", pullArgs("heaviest_load"), "{\"exerciseId\":\"pull_up\",\"metric\":\"heaviest_load\",\"series\":[{\"date\":\"\(day(5))\",\"valueKg\":10}],\"status\":\"data\",\"unit\":\"kg\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}")
+        try await expect(ctx, "lbs", "get_variation_trend", pullArgs("heaviest_load"), "{\"exerciseId\":\"pull_up\",\"metric\":\"heaviest_load\",\"series\":[{\"date\":\"\(day(5))\",\"valueLbs\":22}],\"status\":\"data\",\"unit\":\"lbs\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}")
+    }
+
+    /// The two non-`data` states, which the 5.4 permission-gated tools reuse.
+    func testGolden_unavailableAndErrorStates() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        try await expect(ctx, "kg", "get_variation_trend",
+                                     "{\"exerciseId\":\"pull_up\",\"variationKey\":\"\(pullKey)\",\"metric\":\"e1RM\",\"range\":\"last_3_months\"}", #"{"message":"e1RM is not defined for Pull-up (a bodyweight-added exercise). Use heaviest_load or volume.","status":"unavailable"}"#)
+        try await expect(ctx, "kg", "get_variation_trend",
+                                     #"{"exerciseId":"nope","variationKey":"x","metric":"volume","range":"all"}"#, #"{"message":"Unknown exercise id 'nope'. Call list_exercises for valid ids.","status":"unavailable"}"#)
+        try await expect(ctx, "kg", "no_such_tool", "{}", #"{"message":"unknown tool 'no_such_tool'","status":"error"}"#)
+    }
+
+    func testGolden_emptyStates() async throws {
+        let ctx = try makeContext()
+        try await expect(ctx, "kg", "list_exercises", "{}", #"{"message":"No finished workouts logged yet.","status":"empty"}"#)
+        try await expect(ctx, "kg", "get_training_summary", #"{"range":"last_month"}"#, #"{"message":"No finished sessions in this range.","status":"empty"}"#)
+        try await expect(ctx, "kg", "get_noted_sessions", #"{"range":"last_month"}"#, #"{"message":"No sessions with notes in this range.","status":"empty"}"#)
+        try await expect(ctx, "kg", "get_session_detail", #"{"sessionId":"not-a-uuid"}"#, #"{"message":"No finished session with id 'not-a-uuid'.","status":"empty"}"#)
+    }
+}
