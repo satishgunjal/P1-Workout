@@ -698,7 +698,12 @@ tools**; the registry's implementations, the consent gate, and the note-analysis
   **display-unit handling in the tool layer** (every weight figure in the user's unit, via the injectable
   `DisplayUnitProviding` seam).
 
-**NOT built — carried to 5.2 (hardening):**
+**NOT built — carried to 5.2 (hardening).** Which build each lands in was SETTLED at the 2026-08-19 shell
+gate (its scheduling half), recorded in `docs/roadmap.md` → 5.2 "Build order": #4 → Build 5 ✅;
+#12 remaining → Build 1 ✅ EXCEPT the note-volume cap (still deferred — it triggers only when a tool
+returns note text); #14 → Build 4 ✅; #20 → Build 6 ✅; the rating control → Build 3 ✅; oversized-tool-
+result truncation → Build 1 ✅; #5 primer → Build 12, MEASURED against the golden set, not assumed.
+
 - **#4 Domain model — ✅ BUILT (Phase 5.2 Build 5, 2026-08-21).** `Agent/AgentDomain.swift` holds plain
   Swift value types (NOT `@Model`, NOT SwiftData) between the store and the tool layer; the registry
   builds a value per tool and calls its encoder instead of hand-assembling a dictionary. **The emitted
@@ -729,7 +734,13 @@ tools**; the registry's implementations, the consent gate, and the note-analysis
     health tools until 5.4, so its real shape is unknown; a type invented now would be a guess, and
     Build 7 plus 5.4 would build around the guess. Nothing was added on spec for Build 7 either — those
     tools will discover their own shapes by being written.
-- **#5 Vocabulary primer** — the shipped loop sends only the user message.
+- **#5 Vocabulary primer — scheduled LAST (Build 12), MEASURED not assumed.** The shipped loop sends
+  only the user message. Its value is UNPROVEN (two live runs succeeded without it), it cannot be measured
+  before the golden set (#19, Build 11) exists, and the golden set cannot be built before rated turns
+  accumulate — so the order is forced and building it earlier would be building it on assumption. The
+  measurement is expected to be underpowered (~12 comparisons), so its two honest verdicts are "obviously
+  better" or "no visible difference → do not build it"; the default is do not build. See `docs/roadmap.md`
+  → 5.2 "Build order".
 - **#12 Token-budget caps (REMAINING)** — the aggregate 100k reasoning-aware per-turn cap ships; the
   per-tool-result-size, history-length, and note-volume caps did not. **AMENDED by the 2026-08-19 shell
   gate (L20)**, then **PARTLY CLOSED by Phase 5.2 Build 1**: the **history-length cap is BUILT**

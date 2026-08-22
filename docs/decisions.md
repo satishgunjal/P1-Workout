@@ -6,6 +6,52 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-22 — Phase 5.2 build order recorded; the hardening-scheduling half of the shell gate is closed
+**Status:** Recorded (docs-only — no code, no schema; documents an EXISTING decision, does not make a new one)
+
+**Decision:** the build order for Phase 5.2 is now written into the repo (`docs/roadmap.md` → 5.2 "Build
+order"; the carried-hardening list in `docs/features/agent-layer.md` → "Phase 5.1 close" annotated to
+match). This CLOSES the one half of the 2026-08-19 agent-first shell gate that L1–L20 left open: which of
+the 5.1-deferred components land in which 5.2 build. **The order was settled in the design session before
+Build 1 and has driven every build since** — nine builds shipped against it. Until now it lived only in
+chat; this entry records an existing decision, it does not make a new one. It carries the same
+SETTLED-2026-08-19 date as the gate it completes.
+
+**The order** (✅ = shipped): 1 loop bounds (L20 required scope: #12 history-length + oversized-result
+caps) ✅ · 2a Coach shell ✅ · 2b Coach turn execution ✅ · 2c thread + note-analysis card retirement
+(L7) ✅ · 3 rating control ✅ · 4 cost/quota client half (#14) ✅ · 5 domain model (#4) ✅ · 6 provider
+capabilities (#20) ✅ · 7a note audio + ordering sweep ✅ · 7b tool breadth: routines + custom exercises
+(NEXT) · 7c tool breadth: PRs + settings inspection · 8 AgentMemory (#17, schema v12) · 9 memory UI
+(proposal card L13, Settings list, L14 clear-conversation) · 10 feedback export (#18) · 11 golden set
+(#19) · 12 vocabulary primer (#5), measured against the golden set.
+
+**Why the sequence is FORCED, not arbitrary** (recorded so a future reader does not reshuffle it):
+- **The rating control ships early (3) because rated turns need CALENDAR TIME to accumulate.** The golden
+  set (11) is built from them and the primer measurement (12) is read against them; every build before 3
+  was one where nothing accumulated.
+- **The primer is LAST and may not be built.** Its value is UNPROVEN (two live runs succeeded without it).
+  It cannot be measured before the golden set exists, and the golden set cannot be built before rated
+  turns exist. Building it earlier means building it on assumption — exactly what the 5.1 close warned
+  against.
+- **The domain model (5) precedes tool breadth (7)** so the new tools are written ONCE against value
+  types, not ad-hoc JSON to be migrated later.
+- **Cost control (4) precedes real device use** — a permanent thread with free-text input has a
+  completely different spend profile from one fixed card per visit.
+
+**The primer measurement will be UNDERPOWERED — recorded so a thin result reads as the honest outcome, not
+a failed measurement.** The operator expects roughly 24 rated turns, one currently negative. Split across
+with-primer and without, that is about twelve comparisons — enough to see an obvious difference, not a
+subtle one. The two available verdicts are therefore: obviously better, or no visible difference → do not
+build it. **Default is do not build.**
+
+**Alternatives rejected:** leaving the order in chat only (rejected — nine builds had already shipped
+against an order the repo did not hold, so a future session would either re-derive or reshuffle it);
+recording it as a NEW decision with today's date (rejected — it was settled 2026-08-19 and this entry only
+writes down what already drove the work; dating the decision today would misrepresent when the call was
+made).
+
+---
+
 ## 2026-08-22 — Phase 5.2 Build 7a: the tools could not see audio, and five more orderings were coin flips
 **Status:** Adopted (tool layer only — no new tools, no schema change, v11)
 

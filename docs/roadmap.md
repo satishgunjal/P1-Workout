@@ -241,10 +241,45 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
       #5 stays (LOCKED #3 unaffected). Full lock — L1–L20, the WHYs, and the rejected alternatives — in
       `docs/decisions.md` 2026-08-19; design of record in `docs/features/agent-layer.md` ("Agent surface
       (#10) — AS DESIGNED").
-    - **STILL OPEN — the hardening-SCHEDULING half of the gate.** Which of the 5.1-deferred components
-      land in which 5.2 build (primer measurement via the golden set; the remaining token/cost caps;
-      provider capabilities; the rating control) is NOT settled by the 2026-08-19 lock. It is settled in
-      the design session **before the first 5.2 build prompt**.
+    - **Build order — ✅ SETTLED 2026-08-19** (the hardening-SCHEDULING half of the shell gate, which
+      L1–L20 left open). This order was settled in the design session **before Build 1** and has driven
+      every build since; it is recorded here because until now it lived only in chat — nine builds shipped
+      against an order the repo did not hold. Which 5.1-deferred component lands in which build:
+      1. **Loop bounds** — conversation window, tool-result truncation, history backstop (L20's required
+         scope; #12 history-length + oversized-result caps). ✅ shipped
+      2a. **Coach shell** — fifth slot, full-screen cover, four starter categories. ✅ shipped
+      2b. **Coach turn execution** — `live()` loop, ownership above the cover, consent. ✅ shipped
+      2c. **Thread rendering + note-analysis card retirement** (L7). ✅ shipped
+      3. **Rating control.** ✅ shipped
+      4. **Cost and quota, client half** — computed spend, monthly allowance, hard local cap (#14). ✅ shipped
+      5. **Domain model** (#4). ✅ shipped
+      6. **Provider capabilities** (#20). ✅ shipped
+      7a. **Note audio + ordering sweep.** ✅ shipped
+      7b. **Tool breadth — routines and custom exercises.** NEXT
+      7c. **Tool breadth — PRs and settings inspection.**
+      8. **AgentMemory** (#17) — schema v12.
+      9. **Memory UI** — proposal card (L13), Settings list, L14 clear-conversation row.
+      10. **Feedback export** (#18).
+      11. **Golden set** (#19).
+      12. **Vocabulary primer** (#5), MEASURED against the golden set — may end in "do not build it".
+      - **ORDERING CONSTRAINTS** (the sequence is not arbitrary; do not reshuffle):
+        - **The rating control ships early (3) because rated turns need CALENDAR TIME to accumulate.**
+          The golden set (11) is built from them and the primer measurement (12) is read against them.
+          Every build before 3 was a build where nothing accumulated.
+        - **The primer is LAST and may not be built.** Its value is UNPROVEN — two live runs succeeded
+          without it. It cannot be measured before the golden set exists, and the golden set cannot be
+          built before rated turns exist. The order is forced. Building it earlier means building it on
+          assumption, which is what the 5.1 close warned against.
+        - **The domain model (5) precedes tool breadth (7)** so the new tools are written ONCE against
+          value types rather than ad-hoc JSON to be migrated later.
+        - **Cost control (4) precedes real device use** — a permanent thread with free-text input has a
+          completely different spend profile from one fixed card per visit.
+      - **The primer measurement will be UNDERPOWERED, and that is recorded so a thin result reads as an
+        honest verdict, not a failed measurement.** The operator expects roughly 24 rated turns, of which
+        one is currently negative. Split across with-primer and without, that is about twelve comparisons
+        — enough to see an obvious difference, not a subtle one. The measurement therefore has two
+        available verdicts: obviously better, or no visible difference → do not build it. **Default is do
+        not build.**
     - Then: agent surface (Q1, resolved by the gate above — Coach), session context, full breadth of
       read-only tools (history, PRs, trends, routines, custom exercises, settings inspection), multi-step
       tool calling exercised properly; agent memory, feedback export, golden set. **Q2 and Q9 are also now
