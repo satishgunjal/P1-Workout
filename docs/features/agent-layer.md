@@ -360,6 +360,60 @@ from `WorkoutRepository`/`SetFormatting` (the LOCKED metric code); the model doe
 NOT built in Build D: the consent gate (#7), vocabulary primer (#5), note-analysis card, rating
 control, any UI; the loop/adapter are unchanged (the registry is a drop-in `ToolExecutor`).
 
+#### Two library tools: routines + exercise library (#3) — AS BUILT (Phase 5.2 Build 7b)
+
+Two more READ-ONLY tools in the same `AgentToolRegistry`, over the user's LIBRARY rather than their
+finished history. Built against the Build 5 domain value types (`AgentRoutine`/`AgentRoutineEntry`,
+`AgentLibraryExercise` in `Agent/AgentDomain.swift`) — a tool builds a value and calls its encoder, it
+does not hand-assemble JSON. No new tools return note text, so #12's deferred note-volume cap is not
+triggered. No schema change (v11), no writes, no change to the five existing tools (their goldens are
+byte-unchanged). The loop now offers seven schemas instead of five.
+
+- **`list_routines`** — every saved routine with its ordered entries. Result: `{routineCount, routines:
+  [{id, name, entryCount, entries: [{exerciseId, variationKey, label}]}]}`. Routines use the repository's
+  stable orderings (`sortOrder`, then entry `orderIndex`); each `label` is the canonical
+  `RoutineFormatting.entryLabel` (name + resolved variation, middle-dot; dip → bare "Dip") — never a
+  hand-rolled variation string. Zero routines → `empty` (the normal new-user state), never an error.
+  **TWO THINGS THIS TOOL DELIBERATELY DOES NOT SAY, both in its description so the model cannot invent
+  them:**
+  - **No performance figure of any kind** (routines.md LOCKED #6): a routine is a TEMPLATE, holds no
+    logged sets, and is never history. No volume, counts, PRs. The value type carries none, so there is
+    nothing to leak.
+  - **No session→routine link** (routines.md LOCKED #9): the routine start-queue is transient and never
+    persisted, so nothing in the data records which routine a past workout came from. The agent CANNOT
+    say "you did the Push Day routine on Aug 6" and must not infer it from an exercise match. To discuss
+    real progress on a routine's exercises, the model bridges to the metric tools over LOGGED history via
+    the entry's `exerciseId`/`variationKey`.
+- **`list_exercise_library`** — the FULL library: built-in + custom, ever-logged + never, active +
+  archived. Result: `{exerciseCount, exercises: [{exerciseId, name, isCustom, isArchived, loadKind,
+  setsLogged}]}`. `setsLogged` is `WorkoutRepository.referenceCount` (0 = exists, never logged).
+  **WHY IT EXISTS — the ABSENCE problem, the same defect shape as the pre-7a audio gap.** `list_exercises`
+  returns only exercises with logged sets, so an exercise a user CREATED but never trained was invisible,
+  and the agent could not tell "does not exist" from "exists, never logged" — on a real device, three
+  custom exercises with zero sets (Barbell Row, Leg Press, Pull-up Assist Band) meant "how's my Barbell
+  Row going?" had nothing to answer from. This tool makes every library exercise visible with the facts to
+  tell the four states apart: **not in the list** = does not exist · **present, `isCustom:true`,
+  `setsLogged:0`** = custom, never logged · **`isArchived:true`** = archived (hidden from the picker, past
+  sets still count) · **`isCustom:false`, `setsLogged:0`** = built-in, never used.
+  - **`loadKind` only** (external | externalAdded | stack | band) — load SEMANTICS; no `loadType`
+    (equipment), per the Build 3e STANDING RULE. Carries no metrics and no note text.
+  - **Separate tool, not a widened `list_exercises`** — see `docs/decisions.md` 2026-08-22 (Build 7b) for
+    the choice and why. `list_exercises` (the "what have I trained" tool) is unchanged, so the metric
+    tools' "call it first to get ids" workflow still hands out only ids that have data.
+  - **NEVER returns `empty`** — the built-in six always exist, so an empty library is not a reachable
+    state; a user with no custom exercises simply has no `isCustom:true` rows.
+- **Deterministic ordering — total comparators, proven by a tie-construction test.** Routines/entries are
+  the repository's stable orderings. The library orders built-in first by unique `sortOrder`, then custom
+  by **(name, id)** — every custom shares `ExerciseCatalog.customSortOrder` and two can share a name, so
+  the unique id closes it (the `list_exercises` comparator, same reason). `AgentToolOrderingTests`
+  constructs the tie (two customs sharing a name) and asserts the exact order; a single run cannot observe
+  a per-process hash seed, so the sweep is run in several processes (see Build 7a / `docs/decisions.md`).
+- Tests: `AgentLibraryToolsTests` (functional — the four states, empty routine, zero routines),
+  `AgentToolGoldenTests` (byte-for-byte, both units — the tools carry no weight so they are unit-invariant),
+  `AgentToolOrderingTests` (the twin-custom tie), and the `AgentLoopRegistryTests` schema set updated to
+  the seven tools.
+NOT built in Build 7b: settings inspection and PR tools (those are 7c), any write tool, any UI.
+
 #### Loop ↔ registry wiring (#2 × #3) — AS BUILT (Phase 5.1 Build E)
 
 The loop now sources its tool schemas from the executor — **one source of truth**, no separate list:
@@ -926,6 +980,21 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-22 — **Phase 5.2 Build 7b — routines + the exercise library as read-only tools.** Two new
+  tools in `AgentToolRegistry`, built on Build 5's domain types (`AgentRoutine`/`AgentRoutineEntry`,
+  `AgentLibraryExercise`). `list_routines` returns each routine with its ordered entries (canonical
+  `RoutineFormatting.entryLabel`), and its description states the two things the data cannot answer — NO
+  performance figure (a routine is a template, LOCKED #6) and NO session→routine link (the queue is
+  transient, LOCKED #9). `list_exercise_library` returns the FULL library (built-in + custom, ever-logged
+  + never, active + archived) with `isCustom`/`isArchived`/`loadKind`/`setsLogged`, so the agent can tell
+  "does not exist" from "exists, never logged" — the ABSENCE problem, the same defect shape as the pre-7a
+  audio gap (a real device had three custom exercises with zero sets, invisible to `list_exercises`).
+  Chosen as a SEPARATE tool, not a widened `list_exercises`, so the five existing goldens are byte-unchanged
+  and the "get ids first" workflow still hands out only logged ids. Deterministic ordering: library
+  built-in by `sortOrder` then custom by (name, id), proven by a twin-custom tie test. Neither tool returns
+  note text, so #12's note-volume cap is not triggered. No schema change (v11), no writes, no UI. New
+  `AgentLibraryToolsTests`; goldens + ordering + the `AgentLoopRegistryTests` seven-schema set extended.
+  See `docs/decisions.md` 2026-08-22 (Build 7b).
 - 2026-08-22 — **Phase 5.2 Build 7a — audio on notes, and an ordering sweep.** Every note in
   `get_noted_sessions`/`get_session_detail` now carries `hasAudio` + `audioSeconds` (seconds, never
   converted), for both the session note and per-exercise notes; the voice-only fallback is kept because

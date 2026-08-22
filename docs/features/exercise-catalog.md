@@ -198,6 +198,17 @@ Surfaces the 3a/3b substrate — NO schema/model change. Key file: `Views/Custom
   picker after the bundled six; archiving removes it while its logged history still renders its name
   via `exercise(id:)`.
 
+## Agent access (Phase 5.2 Build 7b)
+
+The agent can now READ the full exercise library via the `list_exercise_library` tool
+(`AgentToolRegistry`) — bundled + custom, ever-logged + never, active + archived, each with
+`isCustom`/`isArchived`/`loadKind`/`setsLogged`. It reads custom rows through
+`WorkoutRepository.customExercises(includeArchived:)` and bundled through `ExerciseCatalog.bundled`
+(no `registerCustomProvider` dependency). It exists to solve the ABSENCE problem: `list_exercises`
+shows only exercises with logged sets, so a created-but-never-trained exercise was invisible and the
+agent could not tell "does not exist" from "never logged". `loadKind` only (never `loadType` — the
+STANDING RULE above). Owner doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
+
 ## Open items
 
 - **Build 3d — stack/band ENTRY in the logger.** A user can CREATE a stack/band exercise now, but the

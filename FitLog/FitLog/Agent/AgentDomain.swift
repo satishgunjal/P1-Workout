@@ -299,3 +299,69 @@ struct AgentTrend {
         ]
     }
 }
+
+// MARK: - Routines (Build 7b)
+
+/// One routine as the agent sees it — a reusable workout TEMPLATE, NEVER history
+/// (`docs/features/routines.md` LOCKED #6). A routine holds no logged sets, so this value carries NO
+/// volume, counts, PRs, or any performance figure. It also carries no link to any past session: nothing
+/// in the data records which routine a workout came from (LOCKED #9), so there is no such field to encode.
+/// Both facts are stated in the tool DESCRIPTION so the model does not invent either.
+struct AgentRoutine {
+    let id: UUID
+    let name: String
+    let entries: [AgentRoutineEntry]
+
+    var jsonObject: [String: Any] {
+        ["id": id.uuidString, "name": name, "entryCount": entries.count,
+         "entries": entries.map { $0.jsonObject }]
+    }
+}
+
+/// One planned exercise + variation in a routine. `label` is the CANONICAL `RoutineFormatting.entryLabel`
+/// string (exercise name + resolved variation, middle-dot separated; a zero-dimension exercise like dip →
+/// bare name) — the same formatter the logger, recap, and History use, so a tool never hand-rolls a
+/// variation string. `exerciseId` + `variationKey` let the model bridge to the metric tools over the
+/// user's LOGGED history (never the routine's — a routine has none).
+struct AgentRoutineEntry {
+    let exerciseId: String
+    let variationKey: String
+    let label: String
+
+    var jsonObject: [String: Any] {
+        ["exerciseId": exerciseId, "variationKey": variationKey, "label": label]
+    }
+}
+
+// MARK: - Exercise library (Build 7b)
+
+/// One exercise in the user's FULL library — built-in OR custom, ever-logged OR never, active OR archived.
+///
+/// **WHY THIS TYPE EXISTS — the ABSENCE problem, the same shape as the pre-7a audio gap.** `list_exercises`
+/// returns only exercises with logged sets, so an exercise the user CREATED but never trained is invisible,
+/// and the agent could not tell "this exercise does not exist" from "it exists and you have never logged
+/// it". The device case: three custom exercises (Barbell Row, Leg Press, Pull-up Assist Band), each with
+/// zero sets, so "how's my Barbell Row going?" had nothing to answer from. This value makes every library
+/// exercise visible with the facts needed to tell the four states apart:
+/// - **does not exist** → absent from the list entirely;
+/// - **custom, never logged** → present, `isCustom: true`, `setsLogged: 0`, `isArchived: false`;
+/// - **archived** → present, `isArchived: true` (hidden from the picker, past sets still count);
+/// - **built-in never used** → present, `isCustom: false`, `setsLogged: 0`.
+///
+/// Carries NO metrics and NO note text. `loadKind` is LOAD SEMANTICS (external | externalAdded | stack |
+/// band); `loadType` (equipment) has no place here (Build 3e STANDING RULE).
+struct AgentLibraryExercise {
+    let exerciseId: String
+    let name: String
+    let isCustom: Bool
+    let isArchived: Bool
+    let loadKind: String
+    /// How many logged sets reference this exercise id (the same reference count the app uses for the
+    /// freeze/delete rules). 0 means the exercise exists but was never logged against.
+    let setsLogged: Int
+
+    var jsonObject: [String: Any] {
+        ["exerciseId": exerciseId, "name": name, "isCustom": isCustom,
+         "isArchived": isArchived, "loadKind": loadKind, "setsLogged": setsLogged]
+    }
+}

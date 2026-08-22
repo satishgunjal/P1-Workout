@@ -77,7 +77,7 @@ final class AgentLoopRegistryTests: XCTestCase {
 
     // MARK: - Schemas come from the registry (one source of truth)
 
-    func testLoopSendsTheRegistrysFiveSchemas() async throws {
+    func testLoopSendsTheRegistrysSchemas() async throws {
         let ctx = try makeContext()
         let provider = ScriptedProvider([[.textDelta("done"), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed]])
         // No `tools:` override → the loop sources them from the registry.
@@ -88,8 +88,13 @@ final class AgentLoopRegistryTests: XCTestCase {
         let requests = await provider.requests
         let sentNames = requests.first?.tools.map { $0.name } ?? []
         XCTAssertEqual(sentNames, AgentToolRegistry.schemas.map { $0.name }, "loop sends exactly the registry's schemas, in order")
+        // The full set the loop must offer. Build 7b added list_routines + list_exercise_library to the
+        // Build D five, so this list grew by exactly two — the direct, attributable consequence of this
+        // build's one concern (the agent can now see routines and the exercise library).
         XCTAssertEqual(Set(sentNames),
-                       ["list_exercises", "get_training_summary", "get_noted_sessions", "get_session_detail", "get_variation_trend"])
+                       ["list_exercises", "get_training_summary", "get_noted_sessions",
+                        "get_session_detail", "get_variation_trend",
+                        "list_routines", "list_exercise_library"])
     }
 
     // MARK: - A tool call routes to the right tool and threads back

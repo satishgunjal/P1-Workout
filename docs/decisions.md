@@ -6,6 +6,112 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-22 — Phase 5.2 Build 7b: routines and the exercise library as read-only tools
+**Status:** Adopted (two new read-only tools; no schema change, v11; no writes)
+
+**Decision:** the agent gains two READ-ONLY tools over the user's LIBRARY (not their finished history):
+`list_routines` and `list_exercise_library`. Both are built on the Build 5 domain value types
+(`AgentRoutine`/`AgentRoutineEntry`, `AgentLibraryExercise`), so each tool builds a value and calls its
+encoder rather than hand-assembling JSON. The five existing tools are untouched and their goldens are
+byte-unchanged.
+
+## 1. The absence problem — the same defect shape as the 7a audio gap
+
+`list_exercises` returns exercises **actually logged**. On the operator's device that hid three custom
+exercises (Barbell Row, Leg Press, Pull-up Assist Band), each with **zero logged sets**, so "how's my
+Barbell Row going?" had nothing to answer from — and, worse, the agent could not distinguish **"this
+exercise does not exist"** from **"it exists and you have never logged it."**
+
+**This is the 7a audio bug again in a new place: a field's (here, an entity's) absence read as a fact
+about the world.** In 7a a dictated note's audio was invisible because the only signal fired solely for
+notes with no text; here an exercise is invisible because the only listing tool shows only logged ones.
+Both were fixed the same way — by making the invisible thing visible with the facts needed to interpret
+it, not by bolting on a tool that happens to cover the one asked-about case.
+
+`list_exercise_library` returns the FULL library — built-in + custom, ever-logged + never, active +
+archived — each with `isCustom`, `isArchived`, `loadKind`, and `setsLogged` (=
+`WorkoutRepository.referenceCount`; 0 means exists-but-never-logged). The four states are now
+distinguishable:
+- **does not exist** → absent from the list (the description promises this explicitly);
+- **custom, never logged** → present, `isCustom:true`, `setsLogged:0`, `isArchived:false`;
+- **archived** → present, `isArchived:true` (hidden from the picker, past sets still count);
+- **built-in, never used** → present, `isCustom:false`, `setsLogged:0`.
+
+`loadKind` only — never `loadType` — per the Build 3e STANDING RULE (load semantics vs equipment).
+
+## 2. Separate tool, NOT a widened `list_exercises`
+
+The prompt left this open (widen / separate / both). Chosen: a **separate** `list_exercise_library`.
+- **`list_exercises` has a different job** — "what have I trained?" — from "what exercises exist?".
+  Its description tells the model to call it first to get the ids the METRIC tools need; those tools only
+  work over logged data. Folding never-logged exercises into it with a `logged` flag would hand the model
+  ids it can then waste calls querying for empty trends, and would change the tool's identity.
+- **Regression safety.** A separate tool leaves the five Build D goldens byte-for-byte unchanged; widening
+  would have moved `list_exercises`' output for every user. The prompt's "every changed byte must be
+  attributable" is best honoured by changing nothing there.
+- **The 7a analogy actually points at a tool, not a field.** 7a added a FIELD to expose an invisible
+  fact without changing its tool's identity. Here the invisible things are whole ENTITIES that
+  `list_exercises` is defined to exclude ("actually logged"); exposing them belongs in a tool whose job
+  is the library, leaving the history tool honest.
+
+**Consequence recorded: `list_exercise_library` never returns `empty`.** The built-in six always exist, so
+an empty library is not a reachable state; a user with no custom exercises simply has no `isCustom:true`
+rows. The "empty is not an error" rule therefore binds `list_routines` (genuinely emptyable — zero
+routines → `empty`), not the library tool. This is a deliberate reading of the empty-state guidance, not
+an oversight: making the library emptyable would mean hiding the built-in exercises, which is the opposite
+of what the tool is for and would drop the fourth state (built-in-never-used).
+
+## 3. Routines say less on purpose — two locks in the description
+
+`list_routines` returns each routine with its ordered entries (canonical `RoutineFormatting.entryLabel`).
+Its description encodes the two things the DATA cannot support, because without them the model states them
+anyway:
+- **No performance figure** (routines.md LOCKED #6): a routine is a template, holds no sets, is never
+  history. The value type carries no volume/count/PR, so there is nothing to leak.
+- **No session→routine link** (routines.md LOCKED #9): the start-queue is transient and never persisted,
+  so nothing records which routine a past workout came from. The model must not infer it from an exercise
+  match; to discuss real progress it bridges to the metric tools over logged history via the entry's
+  `exerciseId`/`variationKey`.
+
+## 4. Ordering — total comparators from the start
+
+Routines and entries use the repository's already-stable orderings (`sortOrder`, then `orderIndex`). The
+library orders built-in first by their unique `sortOrder`, then custom by **(name, id)** — every custom
+shares `ExerciseCatalog.customSortOrder` and two can share a name (a restored backup can carry duplicates),
+so name alone is not total; the unique id closes it, exactly as the Build 7a `list_exercises` fix did.
+`AgentToolOrderingTests` constructs the tie (two customs sharing a name) and asserts the exact order; per
+Build 7a, a single run cannot observe a per-process hash seed, so the sweep is validated across several
+processes.
+
+**Multi-process validation (addendum, 2026-08-22) — MEASURED, the Build 7a way.** The 7b handback had
+deferred this to "the gate/operator run", but `/gate` runs the suite once and one process has one hash
+seed, so a single pass proves nothing. Done properly: the library custom comparator was reverted to its
+pre-fix form (name only, no `id` tie-break) and `testExerciseLibrary_twinCustomExercises_orderedById` was
+run in FIVE separate processes → **2 of 5 passed, 3 of 5 failed** (the twins came back
+`[custom_bbbb2222, custom_aaaa1111]` in the failing processes — the exact coin flip the tie-break exists to
+kill). The total `(name, id)` comparator was then restored and the same test run in five more separate
+processes → **5 of 5 passed**. So the tie is genuinely observable on this fixture and the tie-break genuinely
+fixes it — the test proves what it claims, not merely that it passes once. The tree was returned
+byte-identical after the experiment (only this paragraph changed).
+
+## 5. No note text, so #12 stays untriggered
+
+Neither tool returns any note text, so the deferred note-volume cap (#12) is not triggered by this build —
+as the prompt flagged to watch for. It remains deferred until a tool returns note text (7c and beyond).
+
+**Alternatives rejected:** widening `list_exercises` to carry the full catalog with a `logged` flag
+(rejected — changes its identity, moves every user's golden output, and hands the metric-tool workflow ids
+with no data); a custom-EXERCISES-only tool that omits built-in exercises (rejected — it cannot express the
+"built-in never used" state the absence problem names, and leaves "does not exist" ambiguous for built-ins);
+deriving `setsLogged` from finished-session sets only rather than `referenceCount` (rejected — the operator
+case is zero either way, and `referenceCount` is the existing tested count the app already uses for the
+freeze/delete rules, so reusing it avoids a second definition of "logged"); returning routine entries as
+bare exercise names without `variationKey` (rejected — the model needs the key to bridge to the metric
+tools, and entries that share an exercise but differ by variation would be indistinguishable); putting
+routine progress figures in `list_routines` (rejected — LOCKED #6; a routine has no history).
+
+---
+
 ## 2026-08-22 — Phase 5.2 build order recorded; the hardening-scheduling half of the shell gate is closed
 **Status:** Recorded (docs-only — no code, no schema; documents an EXISTING decision, does not make a new one)
 

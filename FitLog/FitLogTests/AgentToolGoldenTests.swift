@@ -161,6 +161,43 @@ final class AgentToolGoldenTests: XCTestCase {
         try await expect(ctx, "lbs", "get_variation_trend", pullArgs("heaviest_load"), "{\"exerciseId\":\"pull_up\",\"metric\":\"heaviest_load\",\"series\":[{\"date\":\"\(day(5))\",\"valueLbs\":22}],\"status\":\"data\",\"unit\":\"lbs\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}")
     }
 
+    // MARK: - Build 7b tools
+
+    /// `list_routines` — one routine with two entries (bench flat barbell, then dip) plus an empty
+    /// routine. Fixed routine ids so the output is byte-stable. Labels are the canonical
+    /// `RoutineFormatting.entryLabel` strings; the tool carries NO weight, so it is unit-invariant.
+    func testGolden_listRoutines() async throws {
+        let ctx = try makeContext()
+        let pushID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+        let blankID = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+        ctx.insert(Routine(id: pushID, name: "Push Day", sortOrder: 0))
+        ctx.insert(RoutineExercise(routineID: pushID, orderIndex: 0, exerciseID: "bench_press",
+                                   variationKey: "bench_press|angle=flat|equipment=barbell"))
+        ctx.insert(RoutineExercise(routineID: pushID, orderIndex: 1, exerciseID: "dip", variationKey: "dip"))
+        ctx.insert(Routine(id: blankID, name: "Blank", sortOrder: 1))
+        try ctx.save()
+
+        let expected = #"{"routineCount":2,"routines":[{"entries":[{"exerciseId":"bench_press","label":"Bench Press · Flat · Barbell","variationKey":"bench_press|angle=flat|equipment=barbell"},{"exerciseId":"dip","label":"Dip","variationKey":"dip"}],"entryCount":2,"id":"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA","name":"Push Day"},{"entries":[],"entryCount":0,"id":"BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB","name":"Blank"}],"status":"data"}"#
+        for unit in ["kg", "lbs"] {
+            try await expect(ctx, unit, "list_routines", "{}", expected)
+        }
+    }
+
+    /// `list_exercise_library` — the six built-in exercises (never logged here, so setsLogged 0) followed
+    /// by one custom exercise (never logged, active). Pins the four-state fields (isCustom / isArchived /
+    /// setsLogged), the built-in-then-custom ordering, and unit-invariance (the library carries no weight).
+    func testGolden_listExerciseLibrary() async throws {
+        let ctx = try makeContext()
+        ctx.insert(CustomExercise(id: "custom_row1", name: "Barbell Row", dimensionsJSON: "[]",
+                                  loadType: "barbell", loadKind: "external"))
+        try ctx.save()
+
+        let expected = #"{"exerciseCount":7,"exercises":[{"exerciseId":"bench_press","isArchived":false,"isCustom":false,"loadKind":"external","name":"Bench Press","setsLogged":0},{"exerciseId":"squat","isArchived":false,"isCustom":false,"loadKind":"external","name":"Squat","setsLogged":0},{"exerciseId":"deadlift","isArchived":false,"isCustom":false,"loadKind":"external","name":"Deadlift","setsLogged":0},{"exerciseId":"overhead_press","isArchived":false,"isCustom":false,"loadKind":"external","name":"Overhead Press","setsLogged":0},{"exerciseId":"pull_up","isArchived":false,"isCustom":false,"loadKind":"externalAdded","name":"Pull-up","setsLogged":0},{"exerciseId":"dip","isArchived":false,"isCustom":false,"loadKind":"externalAdded","name":"Dip","setsLogged":0},{"exerciseId":"custom_row1","isArchived":false,"isCustom":true,"loadKind":"external","name":"Barbell Row","setsLogged":0}],"status":"data"}"#
+        for unit in ["kg", "lbs"] {
+            try await expect(ctx, unit, "list_exercise_library", "{}", expected)
+        }
+    }
+
     /// The two non-`data` states, which the 5.4 permission-gated tools reuse.
     func testGolden_unavailableAndErrorStates() async throws {
         let ctx = try makeContext(); try seed(ctx)

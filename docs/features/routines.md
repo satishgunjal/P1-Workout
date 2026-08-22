@@ -144,7 +144,18 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
   the mechanism + alert-vs-toast split are documented in `docs/features/settings-export.md`
   ("Error surfacing"). No repository signature change — the repo methods already throw.
 
+## Agent access (Phase 5.2 Build 7b)
+
+The agent can now READ routines via the `list_routines` tool (`AgentToolRegistry`) — each routine with
+its ordered entries and canonical `RoutineFormatting.entryLabel` labels. It is READ-ONLY and honours the
+locks here: **LOCKED #6** (a routine is a template → the tool returns no volume, counts, PRs, or any
+performance figure) and **LOCKED #9** (the start-queue is transient → nothing records which routine a past
+session came from, so the tool exposes no session→routine link and the agent must not infer one). Owner
+doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
+
 ## Changelog
+- 2026-08-22 — Agent read access added: `list_routines` tool (read-only), honouring LOCKED #6/#9. No
+  routine code changed. See docs/features/agent-layer.md (Build 7b) + docs/decisions.md 2026-08-22.
 - 2026-08-05 — RoutinesView CRUD now surfaces failures via the app-wide error toast (CRUD-UX gate,
   Build 1 proof site). See docs/features/settings-export.md + docs/decisions.md 2026-08-05.
 

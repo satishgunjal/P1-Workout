@@ -1,10 +1,15 @@
 import Foundation
 import SwiftData
 
-/// The tool registry (component #3, Phase 5.1 Build D) — the five READ-ONLY tools over the user's
-/// finished training history, implementing `ToolExecutor`. It holds the tool schemas, dispatches a
-/// call by name to its Swift implementation, and returns result JSON. An unknown tool name returns
-/// an error result, never a crash.
+/// The tool registry (component #3, Phase 5.1 Build D) — the READ-ONLY tools over the user's training
+/// data, implementing `ToolExecutor`. It holds the tool schemas, dispatches a call by name to its Swift
+/// implementation, and returns result JSON. An unknown tool name returns an error result, never a crash.
+///
+/// **The tools:** Build D shipped five over finished HISTORY (`list_exercises`, `get_training_summary`,
+/// `get_noted_sessions`, `get_session_detail`, `get_variation_trend`). Build 7b added two over the user's
+/// LIBRARY (`list_routines`, `list_exercise_library`) — routines are templates and never history (no
+/// performance figure, no session→routine link), and the library exposes exercises that exist but were
+/// never logged so the agent can tell "does not exist" from "never trained" (the absence problem).
 ///
 /// **Build 5 moved the SHAPE of every result into `Agent/AgentDomain.swift`** (component #4). This type
 /// still owns fetching, matching, ranges, and the ONE unit conversion; what it no longer owns is
@@ -86,12 +91,14 @@ struct AgentToolRegistry: ToolExecutor {
     func execute(name: String, argumentsJSON: String) async throws -> String {
         let args = (try? JSONSerialization.jsonObject(with: Data(argumentsJSON.utf8))) as? [String: Any] ?? [:]
         switch name {
-        case "list_exercises":       return try listExercises()
-        case "get_training_summary": return try trainingSummary(args)
-        case "get_noted_sessions":   return try notedSessions(args)
-        case "get_session_detail":   return try sessionDetail(args)
-        case "get_variation_trend":  return try variationTrend(args)
-        default:                     return ToolResult.error("unknown tool '\(name)'")
+        case "list_exercises":        return try listExercises()
+        case "get_training_summary":  return try trainingSummary(args)
+        case "get_noted_sessions":    return try notedSessions(args)
+        case "get_session_detail":    return try sessionDetail(args)
+        case "get_variation_trend":   return try variationTrend(args)
+        case "list_routines":         return try listRoutines()
+        case "list_exercise_library": return try exerciseLibrary()
+        default:                      return ToolResult.error("unknown tool '\(name)'")
         }
     }
 
@@ -282,6 +289,63 @@ struct AgentToolRegistry: ToolExecutor {
             metric: metricRaw,
             points: series.map { AgentTrendPoint(date: $0.dayKey, value: w($0.value)) })
         return ToolResult.data(trend.jsonObject(unit: unit))
+    }
+
+    // MARK: - Tool: list_routines (Build 7b)
+
+    /// The user's saved routines with their ordered entries. A routine is a TEMPLATE, not history — it
+    /// holds no sets — so this returns NO performance figure of any kind (LOCKED #6), and there is no
+    /// session→routine link in the data to return (LOCKED #9); both are stated in the description so the
+    /// model cannot imply either. Routines and entries use the repository's stable orderings (`sortOrder`,
+    /// then `orderIndex`); entry labels come from the canonical `RoutineFormatting.entryLabel`, never a
+    /// hand-rolled variation string. Zero routines is the normal new-user state → `empty`, not an error.
+    private func listRoutines() throws -> String {
+        let routines = try repo.allRoutines()   // sortOrder, then createdAt — stable (routines.md)
+        guard !routines.isEmpty else { return ToolResult.empty("No routines saved yet.") }
+
+        let values: [AgentRoutine] = try routines.map { routine in
+            let entries = try repo.entries(for: routine).map { entry in   // orderIndex — stable
+                AgentRoutineEntry(
+                    exerciseId: entry.exerciseID,
+                    variationKey: entry.variationKey,
+                    label: RoutineFormatting.entryLabel(exerciseID: entry.exerciseID,
+                                                        variationKey: entry.variationKey))
+            }
+            return AgentRoutine(id: routine.id, name: routine.name, entries: entries)
+        }
+        return ToolResult.data(["routines": values.map { $0.jsonObject }, "routineCount": values.count])
+    }
+
+    // MARK: - Tool: list_exercise_library (Build 7b)
+
+    /// The FULL exercise library — built-in + custom, ever-logged + never, active + archived — so the
+    /// agent can answer whether an exercise EXISTS and whether it has any history (`list_exercises` shows
+    /// only logged ones, so a created-but-never-trained exercise was invisible; see `AgentLibraryExercise`).
+    /// `setsLogged` is `WorkoutRepository.referenceCount` (0 = exists, never logged). Never returns `empty`:
+    /// the built-in six always exist, so an absent library is not a reachable state — a user with no CUSTOM
+    /// exercises simply has no `isCustom:true` rows. Carries no metrics and no note text.
+    private func exerciseLibrary() throws -> String {
+        // TOTAL, deterministic order: built-in first by their unique `sortOrder`, then custom by
+        // (name, id). Every custom shares `ExerciseCatalog.customSortOrder` and two can share a NAME, so
+        // name alone is not total — the unique id closes it (the `list_exercises` comparator, same reason).
+        let bundled = ExerciseCatalog.bundled.sorted { $0.sortOrder < $1.sortOrder }
+        let customs = try repo.customExercises(includeArchived: true).sorted { a, b in
+            let an = a.name.lowercased(), bn = b.name.lowercased()
+            return an == bn ? a.id < b.id : an < bn
+        }
+
+        var values: [AgentLibraryExercise] = []
+        for def in bundled {
+            values.append(AgentLibraryExercise(
+                exerciseId: def.id, name: def.name, isCustom: false, isArchived: false,
+                loadKind: def.loadKind, setsLogged: try repo.referenceCount(forExerciseID: def.id)))
+        }
+        for ex in customs {
+            values.append(AgentLibraryExercise(
+                exerciseId: ex.id, name: ex.name, isCustom: true, isArchived: ex.isArchived,
+                loadKind: ex.loadKind, setsLogged: try repo.referenceCount(forExerciseID: ex.id)))
+        }
+        return ToolResult.data(["exercises": values.map { $0.jsonObject }, "exerciseCount": values.count])
     }
 
     // MARK: - Shared per-session summary (used by get_noted_sessions AND get_session_detail)
@@ -482,6 +546,14 @@ struct AgentToolRegistry: ToolExecutor {
             name: "get_variation_trend",
             description: "The CORRECT and CHEAP way to see how ONE variation changed over time — far cheaper than reading many sessions. Returns a time series for one metric: e1RM | heaviest_load | volume. `heaviest_load` is the HEAVIEST working-set load PER DAY (for pull-up/dip, the heaviest ADDED load — bodyweight excluded). This is a DIFFERENT set from get_noted_sessions' `bestSet` (the most-reps/highest-e1RM set), so the two figures legitimately differ — do NOT present them as one set. e1RM is undefined for bodyweight-added lifts (pull-up, dip) and returns an explanation, not a number. Weight figures are in the user's display unit: a `unit` field plus a unit-suffixed `value` key per point (valueKg or valueLbs). Never convert.",
             parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string"},"variationKey":{"type":"string"},"metric":{"type":"string","enum":["e1RM","heaviest_load","volume"]},"range":{"type":"string","enum":["last_month","last_3_months","last_6_months","last_year","all"]}},"required":["exerciseId","variationKey","metric","range"],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "list_routines",
+            description: "List the user's saved routines (reusable workout TEMPLATES), each with its ordered exercises. A routine is a PLAN, not history: it holds no logged sets, so this returns NO volume, counts, PRs, or any performance figure — never describe a routine as performed or completed. Nothing in the data records which routine a past session came from, so you CANNOT say a given workout or session used a particular routine — do not infer it from an exercise match. Each entry has exerciseId, variationKey, and a display label. To discuss how the user is actually progressing on a routine's exercises, use the metric tools (get_variation_trend, get_noted_sessions) over their LOGGED history, which is separate from the routine.",
+            parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "list_exercise_library",
+            description: "List the user's FULL exercise library — every exercise available to log, built-in AND custom, INCLUDING ones never logged and archived ones. Use this to answer whether an exercise EXISTS and whether it has any history: list_exercises shows only exercises with logged sets, so an exercise the user created but never trained does NOT appear there. Each entry has exerciseId, name, isCustom, isArchived (a custom exercise hidden from the picker whose past sets still count), loadKind (external | externalAdded | stack | band), and setsLogged (how many logged sets reference it; 0 means it exists but was never used). An exercise ABSENT from this list does not exist. Returns no metrics and no notes.",
+            parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
     ]
 }
 

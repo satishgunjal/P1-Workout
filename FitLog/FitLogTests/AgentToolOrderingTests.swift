@@ -210,4 +210,25 @@ final class AgentToolOrderingTests: XCTestCase {
                        "alphabetical by display name — this fetch has NO sort descriptor, so without an "
                        + "explicit sort the order is whatever SwiftData happens to return")
     }
+
+    // MARK: - 7. list_exercise_library — two customs tie on name (Build 7b)
+
+    /// Two custom exercises sharing a NAME, with ZERO logged sets. `customExercises` sorts by name, and
+    /// every custom shares `customSortOrder`, so name alone leaves them in whatever order the fetch
+    /// returns — a per-process coin flip. The library tool's (name, id) tie-break must decide it. This
+    /// also pins that a never-logged custom is VISIBLE (setsLogged 0), the absence-problem case.
+    func testExerciseLibrary_twinCustomExercises_orderedById() async throws {
+        seedTwinCustomExercises()   // no sets logged against either
+        try ctx.save()
+
+        let out = decode(try await registry().execute(name: "list_exercise_library", argumentsJSON: "{}"))
+        let rows = out["exercises"] as? [[String: Any]] ?? []
+        let customIDs = rows.filter { $0["isCustom"] as? Bool == true }.compactMap { $0["exerciseId"] as? String }
+
+        XCTAssertEqual(customIDs, [customA, customB],
+                       "same name and shared customSortOrder — only the id separates them; without that "
+                       + "tie-break the order is a per-process coin flip")
+        XCTAssertTrue(rows.contains { $0["exerciseId"] as? String == customA && $0["setsLogged"] as? Int == 0 },
+                      "a never-logged custom exercise must be visible with setsLogged 0")
+    }
 }
