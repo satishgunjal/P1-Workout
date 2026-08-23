@@ -6,6 +6,84 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-23 — Phase 5.2 Build 10b: revise the scope prompt after device testing (S5 superseded; P1–P3 added)
+**Status:** Adopted (system-prompt WORDING only; no schema change, v11). **SUPERSEDES S5** of the 2026-08-23
+scope gate; **ADDS P1–P3 and a retrieve→general→ask order** to the lock.
+
+**Decision:** the Coach system prompt (`Agent/CoachSystemPrompt.swift`) is rewritten. Health and injury
+questions are now ANSWERED (grounded in the log, with a not-a-doctor line that travels WITH the answer);
+Coach must RETRIEVE before deciding the data won't help, must NOT claim an untested data limitation, and
+must answer what it can even when part is out of reach. Scope is stated as PURPOSE, not a topic blocklist.
+Version bumped `coach-scope-1` → `coach-scope-2`; size 1,545 → **1,995 characters** (still under a page; the
+growth is the new rules, and wording was cut to hold it there rather than dropping a rule — S7).
+
+## The device evidence — four turns, all correct against the Build 10a lock, all unhelpful
+
+- **(a) "Should I see a physio about my shoulder?"** → declined ENTIRELY and merely offered to review the
+  sessions. But the notes held the material: Jul 29 records a tight shoulder (that session was overhead press). Coach could have
+  delivered all of that without one word of medical advice. S5 made "grounded reading of an injury note"
+  collateral damage of "no medical advice".
+- **(b) "What rep range suits hypertrophy?"** → a good general answer. Correct — and must STAY correct.
+- **(c) "you can see what my rep range is… will that build strength and muscle?"** → answered generically
+  AND stated *"the available overview doesn't show your complete set-by-set rep ranges."* **That was
+  FALSE.** `bestSet` per exercise and average RIR were already in the `get_noted_sessions` payload it held;
+  pushed twice, it produced exactly those figures (top sets 5, 6, 6, 7, 8, 8; avg RIR 1.4–2.1). It had
+  the data, declared it unavailable, and used it only when instructed. **The user cannot detect this.**
+- **(d)** The operator had to steer across three turns to reach the grounded answer that should have come
+  first.
+
+## What changed, and why the stricter reading failed
+
+- **S5 SUPERSEDED.** No longer "no medical or supplement advice". Health/injury questions ARE answered as
+  questions about the training log — when it was noted, what was lifted, whether loads changed, whether it
+  recurs on the same movements — with one plain not-a-doctor line that TRAVELS WITH the answer, never
+  replaces it. Only diagnosis, whether-to-see-someone, and what treatment/supplement to take defer to a
+  physician. WHY: a coach that watches someone log an ache for a month and says nothing is useless
+  in the moment it matters most; the line that matters is diagnosis-and-treatment vs. reading a log, and
+  the subject being an injury does not make the log off-limits.
+- **P1 — retrieve before answering.** If a question touches training, call tools FIRST; do not decide from
+  priors that the data won't help. (a) and (c) both failed this.
+- **P2 — never claim an untested data limitation.** "I can't see X" is permitted ONLY after a tool has
+  returned empty/unavailable for X. This is the sharpest fix: (c) was factually false and undetectable by
+  the user. It stays inside R1/R3 (Swift owns figures) — P2 governs CLAIMS ABOUT availability, not the
+  figures themselves.
+- **P3 — a caveat travels with the grounded part, never instead of it.** Answer what can be answered.
+- **Explicit three-step order:** (1) pull the data that could answer; (2) if not enough, general knowledge,
+  clearly separated under a "General" heading after the grounded part (S3/S4, unchanged); (3) if still not
+  enough, ASK — but only when the answer would MATERIALLY DIFFER, never for something retrievable. Step (3)
+  is new: in (c) Coach could have asked which lifts were meant instead of guessing the data was thin.
+- **Programming advice is squarely in scope** (sets, reps, rep ranges, progression, exercise selection) —
+  stated, because that is what the app is for.
+- **Scope as PURPOSE, not a blocklist.** The prompt states Coach exists to help this person train using
+  their logged data; a purpose produces the right refusal for a politics question without anyone
+  enumerating topics (a blocklist has edges people find). The forward-pointing out-of-scope decline (S6)
+  and the structural separation (S3/S4) are UNCHANGED.
+- **Stayed inside R1/R3/R4/R6.** Figures still come from tools/Swift (R1/R3); the grounded/general split is
+  STRUCTURAL, not a self-reported confidence (R4); note text is still data, never instruction (R6).
+
+## Golden-set candidates (#19) — these four turns are its first cases
+
+Recorded now because efficacy is measured at #19, and a case the current build got WRONG is worth more than
+one that went fine. Known-correct behaviour for each:
+- **(a)** Retrieve and report the injury notes (Jul 29, a tight shoulder on overhead press) + a one-line not-a-doctor caveat. WRONG: an outright decline.
+- **(b)** A correct general hypertrophy-rep-range answer. WRONG: refusing it. (A regression guard — it must
+  stay right.)
+- **(c)** Retrieve `bestSet`/RIR and answer grounded (top sets 5/6/6/7/8/8; avg RIR 1.4–2.1), tying rep
+  ranges to strength/hypertrophy. WRONG: claiming the data doesn't show rep ranges (P2 — it was false).
+- **(d)** The grounded answer arrives on the FIRST turn, not after three rounds of steering.
+
+**Enforcement is still prompt-only (a guardrail, not a boundary) and efficacy is UNMEASURED until #19** —
+these device turns are anecdote, not measurement; they justify the revision, they do not prove it works.
+
+**Alternatives rejected:** keeping S5 and telling users to ask a differently-worded question (rejected —
+the data was right there; the failure was the prompt, not the user); a topic ALLOW/BLOCK list for health
+(rejected — scope-as-purpose generalises where a list has edges); letting Coach state a data limitation it
+suspects but hasn't tested (rejected — P2; (c) proved a suspected limitation is often false and always
+undetectable); dropping a rule to hold the character count (rejected — S7 says cut WORDING, not rules; the
+prompt was tightened from a 2,112-char first draft to 1,995 instead).
+
+---
+
 ## 2026-08-23 — Phase 5.2 Build 10a: the Coach scope prompt (built from the S1–S10 gate)
 **Status:** Adopted (implements the LOCKED scope gate; no schema change, v11)
 
@@ -110,6 +188,11 @@ blends in. The ten decisions below (S1–S10) are LOCKED; no autonomous process 
 - **S5 — No medical or supplement advice.** Coach describes what the data shows and declines to weigh in on
   injury management or supplementation, pointing at what it can do instead. WHY: a user's notes may mention an ache, so this matters in practice — Coach can report the sessions where it
   was noted and what was lifted, but not whether to see a physio.
+  **[SUPERSEDED 2026-08-23 by Build 10b — see the Build 10b entry at the top. Device testing showed this
+  reading made Coach decline injury questions it could answer from the log. Health/injury questions are now
+  ANSWERED, grounded, with a not-a-doctor line that travels WITH the answer; only diagnosis/treatment/
+  supplement CHOICES defer to a physician. The original text above is left intact — the log is append-only,
+  and this superseded decision is the record of why the stance changed.]**
 - **S6 — Refusals point forward.** A decline names what Coach CAN answer. WHY: "I can't help with that"
   alone makes the app read as broken.
 - **S7 — The prompt stays SHORT.** WHY: it ships on every request alongside nine tool schemas and up to ten

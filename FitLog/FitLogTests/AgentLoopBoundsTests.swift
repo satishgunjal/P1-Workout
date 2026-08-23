@@ -415,6 +415,9 @@ final class AgentLoopBoundsTests: XCTestCase {
         XCTAssertEqual(turns.count, 1)
         XCTAssertEqual(turns.first?.promptVersion, CoachSystemPrompt.version,
                        "the stamped version names the prompt actually sent")
-        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-1", "the shipped version string")
+        // Assert the SHAPE, not the exact literal — a literal here would go stale on every prompt bump
+        // (it did: "coach-scope-1" → "coach-scope-2" at Build 10b). The turn-stamp check above, against
+        // the constant, is the load-bearing one.
+        XCTAssertTrue(CoachSystemPrompt.version.hasPrefix("coach-scope-"), "a named, versioned Coach prompt")
     }
 }

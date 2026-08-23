@@ -478,6 +478,9 @@ this.
   removed note-analysis card used `"v2"`) to **`"coach-scope-1"`**, so the field finally names the real
   shipping prompt. `AgentConfiguration.promptVersion` defaults to `CoachSystemPrompt.version` (one source),
   and the loop stamps it on every `AgentTurn`.
+  **(Forward pointer: the prompt was REVISED at Build 10b (2026-08-23) — S5 superseded, P1–P3 added — and
+  the version is now `"coach-scope-2"`; this section records Build 10a as shipped. See `docs/decisions.md`
+  2026-08-23 Build 10b and `docs/features/coach.md`.)**
 - **What can be tested vs not:** the tests assert the prompt is present, FIRST, single-per-turn, on every
   request incl. the second turn; that `promptVersion` on the written turn matches; and that the window +
   current message still follow it in order. **Whether the prompt WORKS is measured at the golden set (#19),

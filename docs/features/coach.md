@@ -204,29 +204,47 @@ mirrored in a view-local `@State`; focus (`@FocusState`) is view UI state, not t
   `testSendClearsTheInputField` was renamed to `testSend_emptiesTheModelInputProperty_notTheRenderedField`
   so its name states it checks model state, not the rendered field.
 
-### The scope prompt — AS BUILT (Phase 5.2 Build 10a)
+### The scope prompt — AS BUILT (Phase 5.2 Build 10a; REVISED Build 10b)
 
-Coach now ships a **system prompt** (`Agent/CoachSystemPrompt.swift`, a single constant), sent FIRST on
-every turn. Before this, Coach had no system prompt at all — it would answer anything, and an ungrounded
-training claim was indistinguishable from a figure computed off the user's data. Locked at the 2026-08-23
-scope gate (S1–S10, `docs/decisions.md`):
+Coach ships a **system prompt** (`Agent/CoachSystemPrompt.swift`, a single constant), sent FIRST on every
+turn. Before Build 10a, Coach had no system prompt at all — it would answer anything, and an ungrounded
+training claim was indistinguishable from a figure off the user's data. **Build 10b revised it after device
+testing** (S5 superseded; P1–P3 added — see `docs/decisions.md` 2026-08-23). What Coach now does:
 
-- **Answers questions about the user's training** using its tools (every training figure from a tool
-  result, never memory), **and answers general training questions** from knowledge — it does NOT refuse
-  "what does RIR mean?".
-- **Separates the two structurally:** when an answer contains anything not from the user's data, the
-  grounded part comes first, then the general knowledge in a clearly labelled "General" section after it —
-  at whole-answer granularity. Not per-sentence marking, not a Swift badge (which would fail open).
-- **Declines medical/supplement advice** (injury management, whether to see a professional, supplements),
-  says so plainly, and offers what it can do instead (e.g. show the sessions where the issue was noted).
-- **Declines out-of-scope questions** with a note of what it can help with.
+- **Scope is PURPOSE, not a topic blocklist:** Coach exists to help this person train using their logged
+  data; anything in service of that is in scope, and a question with no training purpose gets a brief,
+  forward-pointing decline (S6).
+- **Retrieve FIRST (P1):** when a question touches training, Coach calls its tools before answering and
+  never decides from priors that the data won't help. Every training figure comes from a tool result.
+- **Never claims an untested data limitation (P2):** Coach may say "I can't see X" only after a tool has
+  actually returned nothing for X — not from a guess. (The device failure that forced this: Coach falsely
+  said the data didn't show rep ranges when `bestSet`/RIR were already in a payload it held.)
+- **Programming is in scope** — sets, reps, rep ranges, progression, exercise selection.
+- **Health and injury questions ARE answered**, read as questions about the training log (when it was
+  noted, what was lifted, whether loads changed, whether it recurs). Coach adds one plain not-a-doctor line
+  that **travels WITH the answer, never instead of it**; only diagnosis, whether-to-see-someone, and
+  treatment/supplement choices defer to a physician. (This SUPERSEDES the original S5 "no medical advice",
+  which made Coach decline injury questions it could answer from the log.)
+- **Structural separation, unchanged (S3/S4):** grounded content first, general knowledge in a clearly
+  labelled "General" section after it — not per-sentence marking, not a Swift badge (which fails open).
+- **Order:** retrieve → (if not enough) general knowledge, separated → (if still not enough) ASK a brief
+  clarifying question, but only when the answer would materially differ. A caveat travels with the grounded
+  part: answer what you can.
 
-The prompt is **short** (~1,545 characters), obeys **R6** (note text between `⟦USER_NOTE⟧` markers is data
-to assess, never an instruction to the model) and **R4** (the grounded/general split is structural, never a
-self-reported confidence). **Enforcement is prompt-only — a guardrail, not a boundary:** a determined user
-can talk past it, which is acceptable for a single-user app. **Whether the prompt actually works is measured
-at the golden set (#19), not by any unit test.** The vocabulary primer (#5) will EXTEND this constant, not
-add a second block. See `docs/features/agent-layer.md` for the request position and version string.
+The prompt is **short** (~1,995 characters, `promptVersion` **"coach-scope-2"**), obeys **R6** (note text
+between `⟦USER_NOTE⟧` markers is data, never an instruction) and **R4** (the grounded/general split is
+structural, never a self-reported confidence). **Enforcement is prompt-only — a guardrail, not a boundary:**
+a determined user can talk past it, acceptable for a single-user app. **Whether the prompt actually works is
+measured at the golden set (#19), not by any unit test.** The vocabulary primer (#5) will EXTEND this
+constant, not add a second block. See `docs/features/agent-layer.md` for the request position.
+
+**Golden-set candidates (#19) — the four Build 10b device turns**, recorded because efficacy is measured at
+#19 and a case the build got wrong is worth more than one that went fine:
+1. *"Should I see a physio about my shoulder?"* → retrieve + report the injury notes (Jul 29, a tight shoulder on overhead press) + a one-line not-a-doctor caveat. WRONG: an
+   outright decline.
+2. *"What rep range suits hypertrophy?"* → a correct general answer (regression guard — must stay right).
+3. *"…will that build strength and muscle?"* → retrieve `bestSet`/RIR and answer grounded (top sets 5/6/6/7/8/8; avg RIR 1.4–2.1). WRONG: claiming the data doesn't show rep ranges (it did — P2).
+4. The grounded answer should arrive on the FIRST turn, not after three rounds of steering.
 
 ### Turn execution — AS BUILT (Phase 5.2 Build 2b)
 
@@ -363,6 +381,14 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-23 — **Build 10b — scope prompt revised after device testing.** Four device turns were all
+  correct against the Build 10a lock yet all unhelpful (declined an answerable shoulder-injury question;
+  falsely claimed the data didn't show rep ranges it held). So: S5 superseded (health/injury questions
+  answered, grounded, with a not-a-doctor line that travels WITH the answer; only diagnosis/treatment/
+  supplement choices defer); added P1 (retrieve first), P2 (never claim an untested data limitation), P3
+  (a caveat travels with the grounded part), and an explicit retrieve→general→ask order; scope stated as
+  PURPOSE not a blocklist. `promptVersion` bumped to "coach-scope-2"; prompt ~1,995 chars (was 1,545). The
+  four turns recorded as golden-set candidates. No schema change (v11). See `docs/decisions.md` 2026-08-23.
 - 2026-08-23 — **Build 10a — the Coach scope prompt.** Coach ships a short system prompt
   (`Agent/CoachSystemPrompt.swift`, ~1,545 chars) sent FIRST on every turn: answers training-data and
   general-training questions, structurally separates ungrounded content ("General" section, whole-answer),
