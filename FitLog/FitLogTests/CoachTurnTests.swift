@@ -343,12 +343,19 @@ final class CoachTurnTests: XCTestCase {
                        "a cancelled turn is still recorded")
     }
 
-    func testSendClearsTheInputField() async throws {
+    /// Renamed from `testSendClearsTheInputField` (Build 8a). It asserts the MODEL's `input` property is
+    /// emptied by `startTurn`, which is true and worth keeping — but it does NOT exercise the SwiftUI
+    /// `TextField` binding or focus, so it can never observe the reported device symptom (the rendered
+    /// field keeping its text). The Build 7c investigation found this test was being read as a
+    /// field-level guarantee it never made; the name now says what it checks. The view-level guard is
+    /// `CoachInputFieldUITests.testSend_emptiesTheRenderedField`. (Renamed, not weakened — the Build 7b
+    /// `testLoopSendsTheRegistrysFiveSchemas` precedent.)
+    func testSend_emptiesTheModelInputProperty_notTheRenderedField() async throws {
         let ctx = try makeContext()
         let m = model(ctx, provider: RecordingProvider())
         m.input = "a question"
         m.sendTapped()
-        XCTAssertEqual(m.input, "", "the field empties when the turn starts")
+        XCTAssertEqual(m.input, "", "startTurn empties the model's input property when the turn starts")
     }
 
     // MARK: - 5. States render from a settled turn

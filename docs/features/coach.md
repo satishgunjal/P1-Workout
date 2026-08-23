@@ -154,6 +154,30 @@ area must not compete with the answer. Coach touches spend on exactly ONE path:
 - The cap is a guardrail, not a boundary: it cannot be enforced (reinstall resets it). See
   `docs/features/agent-layer.md` (#14).
 
+### Input focus — AS BUILT (Phase 5.2 Build 8a)
+
+`CoachView` resigns the keyboard when a turn starts, via `.onChange(of: model.phase)` → `inputFocused =
+false` on `.running`. **`model.input` stays the single source of truth for the text** — the field is never
+mirrored in a view-local `@State`; focus (`@FocusState`) is view UI state, not the input content.
+
+- **WHY.** Two reasons, one certain and one inferred. Certain: the keyboard should not sit over a
+  streaming answer. Inferred: the Build 7c investigation traced the "typed text stays in the field after
+  send" device symptom to the model clearing `input` while the on-screen keyboard's editing session
+  re-asserts the old text — resigning focus ends that session. **The mechanism is NOT measured** (the
+  simulator clears correctly because tool-injected typing uses the hardware keyboard, which bypasses that
+  session), so the code and this doc say so plainly; if the device symptom persists, the investigation
+  reopens. See `docs/decisions.md` 2026-08-23 and the Tier-2 item in `docs/device-signoff.md`.
+- **Cap-blocked send re-focuses.** On `.capReached` the model restores the question to the field
+  (unchanged from Build 4); the view re-focuses it (the transition to `.degraded` while `input` is
+  non-empty is the cap-block signal) so the user can edit and retry without a tap. This couples to
+  `settle`'s ordering — it restores `input` BEFORE setting the phase — which is noted in both files.
+- **Tests.** `CoachInputFieldUITests.testSend_emptiesTheRenderedField` types into the real field, sends,
+  and asserts the field empties — a VIEW-level guard the model-only test cannot give. It CANNOT reproduce
+  the device symptom (the sim clears correctly, so it passes on the pre-fix build too); it guards the
+  model→view binding, and the device sign-off verifies the fix. The old model-only
+  `testSendClearsTheInputField` was renamed to `testSend_emptiesTheModelInputProperty_notTheRenderedField`
+  so its name states it checks model state, not the rendered field.
+
 ### Turn execution — AS BUILT (Phase 5.2 Build 2b)
 
 - **Ownership is ABOVE the cover (L17).** `AppShellModel.coach(context:)` creates the `CoachModel` once
@@ -289,6 +313,14 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-23 — **Build 8a — the input field is resigned on send.** `CoachView` drops keyboard focus when
+  a turn reaches `.running` (`model.input` stays the single source of truth; no view-local mirror), which
+  is correct on its own terms and is the seam the Build 7c investigation identified for the device symptom
+  of the field keeping its typed text. The mechanism (on-screen-keyboard editing session) is INFERRED, not
+  measured — the simulator clears correctly — so the fix is not verified until the Tier-2 device sign-off.
+  A cap-blocked send re-focuses the restored question so the user can edit and retry. New view-level UI
+  test (`CoachInputFieldUITests`, honest about what it cannot prove); the model-only test renamed to say it
+  checks model state. No schema change (v11). See `docs/decisions.md` 2026-08-23.
 - 2026-08-21 — **Fix — the ACT starter and the fixture both lose their kg.** `fixtureAnswerDoNotCopy` is
   now in lbs (one unit per capture), and the ACT starter is now the unit-free "Delete the last set I
   logged". The starter change REVERSES the previous build's decision to leave it: starter copy is

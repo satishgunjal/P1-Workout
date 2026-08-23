@@ -6,6 +6,71 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-23 — Phase 5.2 Build 8a: resign the input field on send (fix, mechanism inferred not measured)
+**Status:** Adopted (view-level fix; no schema change, v11) — **NOT verified until the Tier-2 device sign-off**
+
+**Decision:** `CoachView` resigns keyboard focus when a turn starts — `.onChange(of: model.phase)` sets
+`inputFocused = false` on `.running`. `model.input` remains the single source of truth (no view-local
+`@State` mirror of the text). Fixes the reported device symptom: a typed question stays in the field after
+send.
+
+**What the Build 7c investigation MEASURED (so this build did not re-derive it):**
+- The model DOES clear `input` synchronously in `startTurn` (`CoachModel.swift:221`). That was never the bug.
+- The `.capReached` restore (`settle`, ~line 299) is correctly fenced to the cap path and does NOT fire on
+  normal sends.
+- `CoachView` declared and bound `@FocusState inputFocused` but never set it false — the field was never
+  resigned.
+- The symptom does NOT reproduce in the simulator: the Simulator control tool injects via the HARDWARE
+  keyboard, which commits each character and bypasses the on-screen editing session; the field cleared on
+  both the direct-send and consent-then-send paths.
+
+**THE MECHANISM IS INFERRED, NOT ESTABLISHED — and the code and docs say so.** The leading theory is that a
+real device's on-screen-keyboard editing session (marked/uncommitted text, autocorrect state) re-asserts
+the typed text over the programmatic clear, and resigning focus ends that session. Resigning focus is
+correct behaviour regardless — the keyboard should not sit over a streaming answer — which is why the fix is
+worth shipping even though the cause is unproven. **If the device symptom persists after this, the
+investigation reopens.** No comment or doc line claims the cause is settled.
+
+**The cap-blocked send re-focuses (decision recorded).** The prompt left open whether a blocked send that
+restored the question should also restore focus. It does: the transition to `.degraded` while `input` is
+non-empty is the unambiguous cap-block signal (only `settle` .capReached both restores `input` and lands on
+`.degraded`), so the view re-focuses there, letting the user edit and retry without a tap. This couples to
+`settle`'s ordering — restore `input`, THEN set the phase — now noted in both files so a future edit does
+not flip it and silently kill the re-focus. A normal `.degraded` turn settles with an empty field and is
+not re-focused.
+
+**The test, and what it can and cannot prove.** New `CoachInputFieldUITests.testSend_emptiesTheRenderedField`
+types into the real `coachInputField`, sends, and asserts the rendered field empties — a VIEW-level guard
+the model-only test cannot give (it would catch a model→view binding regression, e.g. a stray `@State`
+mirror). **It CANNOT reproduce the device symptom**: the simulator clears correctly today, so it passes on
+the pre-fix build too — a test green before and after does not verify the fix. Said plainly in the test and
+the docs. The fix is verified ONLY by the Tier-2 device sign-off. The model-only
+`testSendClearsTheInputField` was RENAMED to `testSend_emptiesTheModelInputProperty_notTheRenderedField`
+(not weakened — the Build 7b `testLoopSendsTheRegistrysFiveSchemas` rename precedent): its assertion was
+correct, its fault was being read as a field-level guarantee it never made.
+
+**Tier-2 device sign-off REQUIRED (the gate cannot substitute).** Added to `docs/device-signoff.md` under
+Phase 5.2: on a physical device, type a question with the on-screen keyboard, send, confirm the field is
+empty and the keyboard dismissed; and confirm a cap-blocked send restores the question. The build's status
+is NOT DONE until the operator confirms.
+
+**DISPROVEN THEORY (recorded per standing practice).** The Build 7c investigation's working theory was that
+the `.capReached` restore was firing on EVERY send, not just the blocked path. Disproven by reading the
+running code: the restore is guarded to the `.capReached` branch and the model clears `input` in
+`startTurn`; the field-not-clearing is a view/keyboard concern, not the restore misfiring.
+
+**Alternatives rejected:** resigning focus in the send-button action instead of on the phase change
+(rejected — there are two entry points to a turn, direct send and consent-then-send, and only the phase
+transition is common to both; keying off `.running` is one seam that covers both); a view-local `@State`
+copy of the input text synced to the model (rejected — a second copy of the text is exactly how this class
+of bug becomes permanent; focus is UI state, the text is not); restoring text but NOT focus on a cap block
+(considered — rejected in favour of re-focusing, since the whole point of restoring the question is to let
+the user edit and retry, and the `.degraded`+non-empty signal makes it clean); claiming the
+keyboard-editing-session cause in a code comment (rejected — it is inferred, not measured; the comment says
+so and points at the device sign-off).
+
+---
+
 ## 2026-08-22 — Phase 5.2 Build 7c: personal records and settings inspection as read-only tools
 **Status:** Adopted (two new read-only tools; no schema change, v11; no writes)
 

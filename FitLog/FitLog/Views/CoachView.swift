@@ -54,6 +54,30 @@ struct CoachView: View {
             }
             .navigationTitle("Coach")
             .navigationBarTitleDisplayMode(.inline)
+            // Resign the keyboard when a turn STARTS. The model already empties `input` synchronously in
+            // `startTurn` (it is the single source of truth; there is deliberately no view-local copy of
+            // the text) — this only drops first responder so the on-screen keyboard does not sit over a
+            // streaming answer.
+            //
+            // ⚠️ MECHANISM IS INFERRED, NOT MEASURED. The Build 7c investigation could NOT reproduce the
+            // "typed text stays in the field after send" symptom in the simulator: tool-injected typing
+            // goes through the hardware keyboard and clears correctly. The leading theory is that a real
+            // device's on-screen-keyboard editing session re-asserts the typed text over the programmatic
+            // clear, and resigning focus ends that session. Resigning focus is correct behaviour on its
+            // own terms regardless — but if the device symptom persists after this, the investigation
+            // reopens; do not treat the cause as established. See docs/decisions.md 2026-08-23.
+            .onChange(of: model.phase) { _, newPhase in
+                if newPhase == .running {
+                    inputFocused = false
+                } else if newPhase == .degraded && !model.input.isEmpty {
+                    // The ONLY path that lands on .degraded with the question restored is a cap-BLOCKED
+                    // send (`CoachModel.settle` .capReached puts `input` back BEFORE setting the phase, so
+                    // it is already non-empty here). Re-focus so the user can edit and retry at once. A
+                    // normal .degraded turn settles with an empty field and is not re-focused. This
+                    // coupling is why settle's ordering (restore input, then set phase) must not be flipped.
+                    inputFocused = true
+                }
+            }
             .toolbar {
                 // LEADING close only — nothing on the trailing side (L8: no new-conversation button).
                 ToolbarItem(placement: .navigationBarLeading) {

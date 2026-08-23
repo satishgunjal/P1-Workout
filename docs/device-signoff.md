@@ -523,3 +523,22 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 
 - [x] **[T2]** A PRE-v9 4.0 backup restored with load modes correctly RESOLVED (not defaulted) — proving restore-resolves survives the v9/v10 additive fields on a real device. (Real restore + per-set load-mode resolution is device-only.)
   signed off: operator-confirmed (physical device) / 2026-08-10
+
+## Phase 5.2 (Agent layer — Coach)
+
+> Coach runs real turns on device (the Phase 5.1 shipped surface was device-signed; see
+> `docs/features/agent-layer.md`). These items cover Coach-specific behaviour the gate/simulator cannot
+> prove. **The gate and the simulator CANNOT prove the input-field fix** — tool-injected typing goes
+> through the hardware keyboard and clears the field correctly, so the reported symptom only appears with
+> the on-screen keyboard on a real device.
+
+### Build 8a — input field resigned on send (2026-08-23) — the fix is UNVERIFIED until this is ticked
+
+- [ ] **[T2]** On a physical device, open Coach, type a question with the ON-SCREEN keyboard, tap send → the
+      field is EMPTY and the keyboard is dismissed (this is the reported symptom; the simulator clears
+      correctly and cannot reproduce it, so this device check is the only verification of the fix).
+- [ ] **[T2]** A cap-blocked send still RESTORES the question to the field (set an already-exceeded monthly
+      cap in Settings, send) → the typed question reappears in the field and the field is focused for edit-
+      and-retry.
+- [ ] **[T2]** If the field still keeps its text after send on device: the fix did not work and the Build 7c
+      investigation REOPENS (the keyboard-editing-session mechanism was inferred, not measured).

@@ -296,6 +296,11 @@ final class CoachModel {
             // The typed question is PUT BACK in the field. `startTurn` clears `input` before the gate
             // runs, so without this the operator's question would vanish on the one path where they are
             // most likely to want it again — raise the cap, tap send, done, instead of retyping it.
+            //
+            // ⚠️ ORDER MATTERS (Build 8a): `input` is restored BEFORE `phase` is set, because `CoachView`
+            // re-focuses the field on the transition to `.degraded` WHEN `input` is non-empty — its signal
+            // for "this was a cap block, let the user edit and retry". Flip these two lines and the field
+            // would still be empty at the phase change, so the re-focus would not fire.
             if let question = pendingUserText { input = question }
             phase = .degraded
             answer = ""
