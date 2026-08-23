@@ -53,7 +53,10 @@ struct AgentConfiguration {
     init(
         modelId: String = "gpt-5.6-terra",
         reasoningEffort: String = "low",
-        promptVersion: String = "v1",
+        // Names the SHIPPING Coach scope prompt (Build 10a, S8) — one source of truth in
+        // `CoachSystemPrompt`. Was "v1", a default from a pre-Coach world; the loop now sends
+        // `CoachSystemPrompt.text` and stamps this version, so the two align by construction.
+        promptVersion: String = CoachSystemPrompt.version,
         endpoint: URL = URL(string: "https://api.openai.com/v1/responses")!,
         storeServerSide: Bool = false,
         historyExchangeLimit: Int = 10,

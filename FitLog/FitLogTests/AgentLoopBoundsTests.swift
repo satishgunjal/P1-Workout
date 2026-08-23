@@ -158,10 +158,10 @@ final class AgentLoopBoundsTests: XCTestCase {
         let requests = await provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
         XCTAssertEqual(messages.map(kind),
-                       ["text:user", "text:assistant", "text:user", "text:assistant", "text:user"],
-                       "two prior exchanges as text, then the current user message — no tool traffic")
+                       ["text:system", "text:user", "text:assistant", "text:user", "text:assistant", "text:user"],
+                       "system prompt first (Build 10a), then two prior exchanges as text, then the current user message — no tool traffic")
         XCTAssertEqual(messages.map(text),
-                       ["older q", "older a", "recent q", "recent a", "new question"])
+                       [CoachSystemPrompt.text, "older q", "older a", "recent q", "recent a", "new question"])
     }
 
     // MARK: - 3. Inclusion rule — an empty responseText is excluded
@@ -310,7 +310,8 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         let requests = await provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
-        XCTAssertEqual(messages.count, 5, "2 surviving exchanges (4 messages) + the current user message")
+        XCTAssertEqual(messages.count, 6,
+                       "system prompt (Build 10a) + 2 surviving exchanges (4 messages) + the current user message")
         XCTAssertEqual(text(messages.last!), "now")
     }
 
@@ -337,8 +338,8 @@ final class AgentLoopBoundsTests: XCTestCase {
         let requests = await provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
         XCTAssertEqual(requests[1].messages.map(kind),
-                       ["text:user", "text:assistant", "text:user", "functionCall", "toolResult"],
-                       "history text, current user message, then this turn's own call + its output")
+                       ["text:system", "text:user", "text:assistant", "text:user", "functionCall", "toolResult"],
+                       "system prompt, history text, current user message, then this turn's own call + its output")
 
         // The current turn's result is threaded VERBATIM (it is under the cap).
         let outputs = requests[1].messages.compactMap { message -> String? in
@@ -365,7 +366,55 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         let requests = await provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
-        XCTAssertEqual(messages.map(text), ["only me"],
-                       "without an injected history the request is the current user message alone")
+        XCTAssertEqual(messages.map(text), [CoachSystemPrompt.text, "only me"],
+                       "the system prompt (Build 10a) leads; without an injected history the current user message follows it alone")
+    }
+
+    // MARK: - 9. The system prompt (Build 10a) — first, single, on every request; version stamped
+
+    /// Across a MULTI-STEP turn (one tool call → two provider rounds) the system prompt is FIRST and
+    /// appears EXACTLY ONCE in each request — the loop appends function_call/tool_result items to the same
+    /// messages array, so the prompt stays at index 0 and is not re-added per iteration.
+    func testSystemPrompt_isFirstAndSingle_onEveryRequestOfAMultiStepTurn() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([
+            [.toolCall(id: "c1", name: "get_training_summary", argumentsJSON: "{}"), .completed],
+            [.textDelta("done"), .completed],
+        ])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: #"{"status":"data"}"#), context: ctx,
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(), backoff: { _ in })
+
+        _ = await loop.perform(userText: "q")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
+        for (n, request) in requests.enumerated() {
+            let systemCount = request.messages.filter {
+                if case .text(.system, _) = $0.kind { return true }; return false
+            }.count
+            XCTAssertEqual(systemCount, 1, "exactly one system prompt in request \(n) — not duplicated per iteration")
+            XCTAssertEqual(kind(request.messages.first!), "text:system", "system prompt is FIRST in request \(n)")
+            XCTAssertEqual(text(request.messages.first!), CoachSystemPrompt.text,
+                           "and it is the single shipped constant, not assembled at the call site")
+        }
+    }
+
+    /// The written turn is stamped with the shipped prompt's version (S8) — the value that names the text
+    /// actually sent, so the feedback corpus and the golden set can tell which prompt produced an answer.
+    func testSystemPrompt_stampsTheShippedPromptVersion_onTheWrittenTurn() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(), backoff: { _ in })
+
+        _ = await loop.perform(userText: "q")
+
+        let turns = try ctx.fetch(FetchDescriptor<AgentTurn>())
+        XCTAssertEqual(turns.count, 1)
+        XCTAssertEqual(turns.first?.promptVersion, CoachSystemPrompt.version,
+                       "the stamped version names the prompt actually sent")
+        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-1", "the shipped version string")
     }
 }

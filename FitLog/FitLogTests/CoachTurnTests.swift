@@ -142,6 +142,8 @@ final class CoachTurnTests: XCTestCase {
         XCTAssertEqual(requests.count, 2, "two turns, two provider rounds")
 
         let second = requests[1].messages
+        XCTAssertEqual(kind(second.first!), "text:system",
+                       "the system prompt (Build 10a) leads the SECOND turn too, not just the first")
         let texts = second.map(text)
         XCTAssertTrue(texts.contains("first question"), "the prior turn's USER text is sent: \(texts)")
         XCTAssertTrue(texts.contains("First answer."), "the prior turn's ANSWER text is sent: \(texts)")
@@ -165,7 +167,8 @@ final class CoachTurnTests: XCTestCase {
         await wait { m.phase == .completed }
 
         let requests = await provider.requests
-        XCTAssertEqual(try XCTUnwrap(requests.first).messages.map(text), ["only me"])
+        XCTAssertEqual(try XCTUnwrap(requests.first).messages.map(text), [CoachSystemPrompt.text, "only me"],
+                       "the system prompt (Build 10a) leads; then the current message, since there is no history yet")
     }
 
     // MARK: - 2b. The rendered thread (L8) — and it must agree with the history provider

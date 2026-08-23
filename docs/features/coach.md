@@ -204,6 +204,30 @@ mirrored in a view-local `@State`; focus (`@FocusState`) is view UI state, not t
   `testSendClearsTheInputField` was renamed to `testSend_emptiesTheModelInputProperty_notTheRenderedField`
   so its name states it checks model state, not the rendered field.
 
+### The scope prompt — AS BUILT (Phase 5.2 Build 10a)
+
+Coach now ships a **system prompt** (`Agent/CoachSystemPrompt.swift`, a single constant), sent FIRST on
+every turn. Before this, Coach had no system prompt at all — it would answer anything, and an ungrounded
+training claim was indistinguishable from a figure computed off the user's data. Locked at the 2026-08-23
+scope gate (S1–S10, `docs/decisions.md`):
+
+- **Answers questions about the user's training** using its tools (every training figure from a tool
+  result, never memory), **and answers general training questions** from knowledge — it does NOT refuse
+  "what does RIR mean?".
+- **Separates the two structurally:** when an answer contains anything not from the user's data, the
+  grounded part comes first, then the general knowledge in a clearly labelled "General" section after it —
+  at whole-answer granularity. Not per-sentence marking, not a Swift badge (which would fail open).
+- **Declines medical/supplement advice** (injury management, whether to see a professional, supplements),
+  says so plainly, and offers what it can do instead (e.g. show the sessions where the issue was noted).
+- **Declines out-of-scope questions** with a note of what it can help with.
+
+The prompt is **short** (~1,545 characters), obeys **R6** (note text between `⟦USER_NOTE⟧` markers is data
+to assess, never an instruction to the model) and **R4** (the grounded/general split is structural, never a
+self-reported confidence). **Enforcement is prompt-only — a guardrail, not a boundary:** a determined user
+can talk past it, which is acceptable for a single-user app. **Whether the prompt actually works is measured
+at the golden set (#19), not by any unit test.** The vocabulary primer (#5) will EXTEND this constant, not
+add a second block. See `docs/features/agent-layer.md` for the request position and version string.
+
 ### Turn execution — AS BUILT (Phase 5.2 Build 2b)
 
 - **Ownership is ABOVE the cover (L17).** `AppShellModel.coach(context:)` creates the `CoachModel` once
@@ -339,6 +363,13 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-23 — **Build 10a — the Coach scope prompt.** Coach ships a short system prompt
+  (`Agent/CoachSystemPrompt.swift`, ~1,545 chars) sent FIRST on every turn: answers training-data and
+  general-training questions, structurally separates ungrounded content ("General" section, whole-answer),
+  declines medical/supplement and out-of-scope questions. Obeys R6 (notes are data) and R4 (structural, not
+  self-reported confidence). Enforcement is prompt-only (a guardrail, efficacy unmeasured until #19). Bumps
+  `promptVersion` "v1" → **"coach-scope-1"** (the field finally names a real shipping prompt). #5 will
+  extend this constant. No schema change (v11). See `docs/decisions.md` 2026-08-23.
 - 2026-08-23 — **Build 8b — markdown tables render in Coach.** `MarkdownRendering.blocks` gained a `.table`
   case: a pipe line followed by a dashes/colons delimiter row parses into header + rows (delimiter
   consumed), rendered as a `Grid`. Alignment colons are accepted but IGNORED; ragged rows are padded to the

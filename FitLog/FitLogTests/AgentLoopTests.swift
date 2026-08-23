@@ -323,7 +323,7 @@ final class AgentLoopTests: XCTestCase {
         // Stamps come from AgentConfiguration; rating stays nil; duration non-negative.
         XCTAssertEqual(turn.modelId, "gpt-5.6-terra")
         XCTAssertEqual(turn.reasoningEffort, "low")
-        XCTAssertEqual(turn.promptVersion, "v1")
+        XCTAssertEqual(turn.promptVersion, CoachSystemPrompt.version)   // Build 10a: was "v1"
         XCTAssertNil(turn.rating)
         XCTAssertGreaterThanOrEqual(turn.durationMs, 0)
     }
@@ -347,16 +347,17 @@ final class AgentLoopTests: XCTestCase {
 
         let body = OpenAIResponsesProvider.requestBody(for: requests[1])
         let input = try XCTUnwrap(body["input"] as? [[String: String]])
-        // [0] user, [1] assistant function_call, [2] matching function_call_output.
-        XCTAssertEqual(input.count, 3)
-        XCTAssertEqual(input[0]["role"], "user")
-        XCTAssertEqual(input[1]["type"], "function_call")
-        XCTAssertEqual(input[1]["call_id"], "call_1")
-        XCTAssertEqual(input[1]["name"], "get_training_summary")
-        XCTAssertNotNil(input[1]["arguments"])
-        XCTAssertEqual(input[2]["type"], "function_call_output")
-        XCTAssertEqual(input[2]["call_id"], "call_1", "output matches the function_call's call id")
-        // Order is fixed by the indices above: function_call (input[1]) precedes its output (input[2]).
+        // [0] system prompt (Build 10a), [1] user, [2] assistant function_call, [3] matching output.
+        XCTAssertEqual(input.count, 4)
+        XCTAssertEqual(input[0]["role"], "system")
+        XCTAssertEqual(input[1]["role"], "user")
+        XCTAssertEqual(input[2]["type"], "function_call")
+        XCTAssertEqual(input[2]["call_id"], "call_1")
+        XCTAssertEqual(input[2]["name"], "get_training_summary")
+        XCTAssertNotNil(input[2]["arguments"])
+        XCTAssertEqual(input[3]["type"], "function_call_output")
+        XCTAssertEqual(input[3]["call_id"], "call_1", "output matches the function_call's call id")
+        // Order is fixed by the indices above: function_call (input[2]) precedes its output (input[3]).
 
         // store:false is on the request body.
         XCTAssertEqual(body["store"] as? Bool, false)

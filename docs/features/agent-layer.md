@@ -459,12 +459,31 @@ offers NINE schemas.
 NOT built in Build 7c: any write tool, any UI, the note-volume cap (still not triggered — no tool returns
 note text).
 
-#### Coach scope prompt (#5-adjacent) — AS DESIGNED (2026-08-23), NOT BUILT
+#### Coach scope prompt (#5-adjacent) — AS BUILT (Phase 5.2 Build 10a, 2026-08-23)
 
-Coach currently has NO system prompt: the loop sends the user's message + the last ten exchanges and
-nothing else, so it answers anything (politics, the weather) and an ungrounded training claim is
-indistinguishable from a figure computed off the user's data. The scope design gate (LOCKED 2026-08-23,
-`docs/decisions.md`, S1–S10) fixes this with a SHORT system prompt. Design of record:
+**BUILT.** `Agent/CoachSystemPrompt.swift` holds the prompt as a SINGLE CONSTANT (`CoachSystemPrompt.text`,
+~1,545 characters) plus its version (`CoachSystemPrompt.version = "coach-scope-1"`). Until this build Coach
+had NO system prompt: the loop sent the user's message + the last ten exchanges and nothing else, so it
+answered anything (politics, the weather) and an ungrounded training claim was indistinguishable from a
+figure computed off the user's data. The scope gate (LOCKED 2026-08-23, `docs/decisions.md`, S1–S10) fixes
+this.
+
+- **Request position (S-caching):** assembled in `AgentLoop.executeTurn` as **the FIRST message**
+  (`LLMMessage(role: .system, …)`), before the conversation window and the current user message. It is the
+  most stable content in the request, so putting it first lets provider prefix-caching discount the resends
+  across a multi-step turn (#14). It is added ONCE per turn — later iterations only append
+  function_call/tool_result items, so it stays at index 0 and is sent once per request, not per iteration
+  (proven by `AgentLoopBoundsTests`).
+- **Version (S8):** `promptVersion` bumped from `"v1"` (`AgentConfiguration`'s pre-Coach default; the
+  removed note-analysis card used `"v2"`) to **`"coach-scope-1"`**, so the field finally names the real
+  shipping prompt. `AgentConfiguration.promptVersion` defaults to `CoachSystemPrompt.version` (one source),
+  and the loop stamps it on every `AgentTurn`.
+- **What can be tested vs not:** the tests assert the prompt is present, FIRST, single-per-turn, on every
+  request incl. the second turn; that `promptVersion` on the written turn matches; and that the window +
+  current message still follow it in order. **Whether the prompt WORKS is measured at the golden set (#19),
+  not here** — no unit test claims otherwise.
+
+Design of record (locked S1–S10):
 
 - **Three categories (S1):** GROUNDED (from tools), GENERAL TRAINING KNOWLEDGE (real, not in the data), OUT
   OF SCOPE (refused). Training questions ARE answered (S2 — a coach that can't explain e1RM/RIR is
@@ -474,9 +493,10 @@ indistinguishable from a figure computed off the user's data. The scope design g
   badge are REJECTED — the badge FAILS OPEN (a missing marker reads as grounded, teaching trust in the
   absence of a marker). This follows **R4**: never rely on the model to self-report reliability; prefer the
   shape that degrades legibly.
-- **Short (S7)** — it ships on every request beside nine tool schemas and ten exchanges — and **versioned
-  via `promptVersion` (S8)**, which becomes meaningful for the first time (it currently reads "v2",
-  inherited from the retired note-analysis prompt).
+- **Short (S7)** — ~1,545 chars (~380 tokens), shipped on every request beside nine tool schemas and up to
+  ten exchanges — and **versioned via `promptVersion` (S8)**: now `"coach-scope-1"`, the first value that
+  names a real shipping Coach prompt (it was "v1"/"v2" from a pre-Coach default and the removed
+  note-analysis card).
 - **Enforcement is prompt-only, a KNOWN LIMIT (not a boundary):** unlike the never-allowed WRITE list (R6),
   which is enforced in Swift because a forbidden tool call is detectable, "is this a training question?" is
   not classifiable reliably, and a false refusal is worse than the problem. A determined user can talk past
@@ -863,8 +883,10 @@ result truncation → Build 1 ✅; #5 primer → Build 12, MEASURED against the 
     health tools until 5.4, so its real shape is unknown; a type invented now would be a guess, and
     Build 7 plus 5.4 would build around the guess. Nothing was added on spec for Build 7 either — those
     tools will discover their own shapes by being written.
-- **#5 Vocabulary primer — scheduled LAST (Build 12), MEASURED not assumed.** The shipped loop sends
-  only the user message. Its value is UNPROVEN (two live runs succeeded without it), it cannot be measured
+- **#5 Vocabulary primer — scheduled LAST (Build 12), MEASURED not assumed.** As of Build 10a the loop
+  sends the Coach scope prompt (a system message, first) — the primer will EXTEND that constant
+  (`CoachSystemPrompt.text`), not add a second block. Its value is UNPROVEN (two live runs succeeded without
+  it), it cannot be measured
   before the golden set (#19, Build 11) exists, and the golden set cannot be built before rated turns
   accumulate — so the order is forced and building it earlier would be building it on assumption. The
   measurement is expected to be underpowered (~12 comparisons), so its two honest verdicts are "obviously
@@ -1054,6 +1076,17 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
   Apple only if abuse appears. Release-readiness decision, not a Phase 5 one.
 
 ## Changelog
+
+- 2026-08-23 — **Phase 5.2 Build 10a — the Coach scope prompt (#5-adjacent) shipped.** `CoachSystemPrompt`
+  (a single ~1,545-char constant + `version "coach-scope-1"`) is now sent FIRST on every turn, before the
+  conversation window and the current message — the most stable content first, for prefix-caching (#14).
+  Expresses S1–S6 (answer training-data and general-training questions; structurally separate ungrounded
+  content; decline medical/supplement and out-of-scope), obeys R6 (notes are data) and R4 (structural
+  split, no self-reported confidence). `promptVersion` bumped "v1" → "coach-scope-1" (`AgentConfiguration`
+  default = `CoachSystemPrompt.version`); stamped on every `AgentTurn`. Enforcement is prompt-only (a
+  guardrail; efficacy UNMEASURED until #19). #5 will EXTEND this constant. Tests assert presence/first/
+  single-per-turn/second-turn/version-stamp/order; no test claims the prompt "works". No schema change
+  (v11). See `docs/decisions.md` 2026-08-23.
 
 - 2026-08-22 — **Phase 5.2 Build 7c — personal records + settings as read-only tools.** `get_personal_records`
   returns the four PR kinds PER VARIATION live from `WorkoutRepository.personalRecords` (no arithmetic in the

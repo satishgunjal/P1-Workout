@@ -206,11 +206,22 @@ final class AgentLoop {
             return turn
         }
 
-        // The conversation window (L10), assembled INSIDE the core — after the consent gate, before the
-        // first provider call — so `perform(userText:)` keeps its signature and the gate stays the sole
-        // unbypassable entry. Prior exchanges are TEXT ONLY (L10b), then bounded oldest-first by the
-        // character backstop (L10d). The vocabulary primer (#5) is prepended in a later build.
-        var messages = ConversationWindow.fit(
+        // The request is assembled INSIDE the core — after the consent gate, before the first provider
+        // call — so `perform(userText:)` keeps its signature and the gate stays the sole unbypassable
+        // entry. Order (fixed): SYSTEM PROMPT first, then the conversation window, then the current
+        // message.
+        //
+        // The SYSTEM PROMPT (Build 10a, S1–S10) is the single most stable content in the request, so it
+        // goes FIRST — that is what lets provider prefix-caching discount the resends across a multi-step
+        // turn (#14). It is one constant (`CoachSystemPrompt.text`), never assembled here, and it is added
+        // ONCE per turn: subsequent iterations only APPEND function_call/tool_result items to `messages`,
+        // so the prompt stays at index 0 and is sent exactly once per request, not per iteration. The
+        // vocabulary primer (#5) will EXTEND `CoachSystemPrompt.text` rather than add a second block.
+        //
+        // The conversation window (L10) is TEXT ONLY (L10b), bounded oldest-first by the character
+        // backstop (L10d); the current user message follows it (Build 1 / Build D1 shapes unchanged).
+        var messages = [LLMMessage(role: .system, content: CoachSystemPrompt.text)]
+        messages += ConversationWindow.fit(
             history.priorExchanges(limit: configuration.historyExchangeLimit),
             characterBudget: configuration.historyCharacterBudget)
         messages.append(LLMMessage(role: .user, content: userText))

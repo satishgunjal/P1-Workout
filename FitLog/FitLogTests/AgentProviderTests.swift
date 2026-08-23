@@ -156,7 +156,10 @@ final class AgentProviderTests: XCTestCase {
         let c = AgentConfiguration()
         XCTAssertEqual(c.modelId, "gpt-5.6-terra")
         XCTAssertEqual(c.reasoningEffort, "low")
-        XCTAssertEqual(c.promptVersion, "v1")
+        // Build 10a: the default is `CoachSystemPrompt.version` ("coach-scope-1"), not the old "v1".
+        // Assert against the CONSTANT, not a literal — a literal here is exactly what went stale and the
+        // gate (not this build) caught. See docs/decisions.md 2026-08-23 (Build 10a).
+        XCTAssertEqual(c.promptVersion, CoachSystemPrompt.version)
         XCTAssertEqual(c.endpoint.absoluteString, "https://api.openai.com/v1/responses")
     }
 }

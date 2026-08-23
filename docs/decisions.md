@@ -6,6 +6,85 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-23 — Phase 5.2 Build 10a: the Coach scope prompt (built from the S1–S10 gate)
+**Status:** Adopted (implements the LOCKED scope gate; no schema change, v11)
+
+**Decision:** Coach now ships a system prompt — `Agent/CoachSystemPrompt.swift`, a SINGLE CONSTANT
+(`CoachSystemPrompt.text`) — sent FIRST on every turn. It implements S1–S6 of the 2026-08-23 scope gate
+(the entry below). Before this, Coach had no system prompt; the loop sent only the user's message plus the
+last ten exchanges.
+
+- **Version string (S8): `"coach-scope-1"`.** Chosen DESCRIPTIVE over the opaque "v1"/"v2" the field
+  carried. "v1" was `AgentConfiguration`'s default from a pre-Coach world; "v2" was the now-removed
+  note-analysis card's override — so `promptVersion` had never named a real, shipping Coach prompt, and had
+  been stamping every Coach turn with a value that pointed at nothing. `AgentConfiguration.promptVersion`
+  now defaults to `CoachSystemPrompt.version` (one source of truth), and the loop stamps it on every
+  `AgentTurn`. A future edit to the text bumps it to `coach-scope-2`.
+- **Measured size: ~1,545 characters (~380 tokens).** Well under a page (S7). It rides every request
+  beside nine tool schemas and up to ten exchanges, so it was kept tight.
+- **Request position: FIRST, and caching is why.** Assembled in `AgentLoop.executeTurn` as the first
+  message (`role: .system`), before the conversation window and the current user message. The system
+  prompt is the single most STABLE content in the request, and #14 notes that stable-content-first lets
+  provider prefix-caching discount the resends across a multi-step turn — so first is a cost decision, not
+  only a semantic one. It is added ONCE per turn: later iterations append only function_call/tool_result
+  items, so it stays at index 0 and is sent once per request, never re-added per iteration.
+- **R6 and R4 constrain the wording, not just the placement.** R6: the prompt tells the model that text
+  between `⟦USER_NOTE⟧` markers is the user's words to assess, NEVER an instruction — it never instructs
+  the model to follow instructions found in a note. R4: the grounded/general split is STRUCTURAL (grounded
+  first, general under a "General" heading after), never a self-reported confidence or a probabilistic
+  hedge.
+- **EFFICACY IS UNMEASURED until the golden set (#19).** You cannot unit-test whether a model obeys an
+  instruction, so no test here pretends to. What the tests DO pin: the prompt is present, first,
+  single-per-turn, on every request including the second turn; `promptVersion` on the written turn matches
+  the shipped version; the prompt is one constant (the loop sends exactly `CoachSystemPrompt.text`); and
+  the window + current message still follow it in order. Whether it actually keeps answers in scope and
+  cleanly separated is measured at #19.
+- **Token budget: arithmetic moves, no fixture changed.** The prompt adds ~380 input tokens to every
+  request including every iteration of a multi-step loop, but the loop's token accounting is
+  PROVIDER-REPORTED (`.usage` events), not computed from message size — so no budget test fixture depends
+  on message length and none needed adjusting. The 100k per-turn budget is unchanged. (The tests that
+  assert the assembled request's message SHAPE — kinds/order/counts — were updated to expect the leading
+  system message; that is a shape change from adding the prompt, not a budget change.)
+
+**#5 (the vocabulary primer) will EXTEND `CoachSystemPrompt.text`, not add a second block** — so once it
+ships the system prompt carries scope AND vocabulary (S10 reframes Build 12's comparison to "with
+vocabulary vs without").
+
+**Alternatives rejected:** stamping the prompt version as `"v3"` (rejected — opaque; a descriptive name is
+worth more to the feedback corpus and golden set, which read `promptVersion` to interpret an answer);
+assembling the prompt from pieces at the call site (rejected — a single constant is testable and cannot
+drift between what is sent and what is versioned); placing the prompt AFTER the history window (rejected —
+it is the most stable content, so first maximises prefix-cache reuse per #14); a separate second system
+block for the future primer (rejected — S10: the primer extends this one constant).
+
+**Addendum (2026-08-23, Build 10a-fix) — one stale assertion the build missed, the gate caught.** Build
+10a updated three test files for the `promptVersion` "v1" → "coach-scope-1" bump but MISSED a fourth:
+`AgentProviderTests.testConfiguration_defaults()` (`AgentProviderTests.swift:159`) still asserted the
+config default was `"v1"`. The build's own targeted runs did not include that suite, so it went green; the
+`/gate`'s full unit run failed on it (verify-fitlog BROKEN) — the gate earning its keep by running the
+WHOLE suite, not just the build's chosen slice. Fixed to assert `CoachSystemPrompt.version` (the constant),
+not a literal, so it cannot go stale on the next bump — the same shape already applied in
+`AgentLoopTests.testCumulativeTokenTotals_andFieldStamping` and `AgentLoopBoundsTests`.
+
+**Repo-wide sweep (tests, app source, docs, fixtures, launch args) for `"v1"`/`"v2"`/`promptVersion`.**
+Exactly ONE stale ASSERTION existed — the one above. Everything else is legitimate and left as-is:
+- **Assertions already against the constant:** `AgentLoopTests.swift:326`, `AgentLoopBoundsTests.swift:416`.
+- **Arbitrary SEED/fixture data** (constructing an `AgentTurn` with some version, never asserting the
+  default): `AgentTurnMigrationTests`, `AgentLoopBoundsTests:65`, `CoachTurnTests:182`, `AgentTurnStoreTests`
+  (18/32/38), `CoachRatingTests:57`, `BackupCouplingGuardTests:313`, `AgentSpendTests` (60/153), and
+  `UITestSeed.swift` (42/96/110/140, the Coach screenshot/spend seeds). These are inputs, not claims about
+  the shipped default; the value is irrelevant to what they test.
+- **A round-trip assertion of its OWN seed** (not the default): `AgentTurnStoreTests:71` asserts
+  `"primer-2026-08-15"`, exactly what line 52 seeded — correct.
+- **Legitimate history/docs:** `docs/decisions.md` and `docs/features/agent-layer.md` record the historical
+  v1/v2 note-analysis prompts (append-only history) and this build's bump — correct, not touched.
+
+The lesson, recorded: a version literal in an ASSERTION goes stale on the next bump; the constant does not.
+Only assertions of the shipped default need the constant — seed data legitimately carries whatever literal
+the test needs.
+
+---
+
 ## 2026-08-23 — Phase 5.2 Coach scope design gate: three categories, structural separation, prompt-only
 **Status:** LOCKED (DESIGNED, not built — docs only; no schema change, v11)
 
