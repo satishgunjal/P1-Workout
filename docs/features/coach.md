@@ -225,13 +225,21 @@ testing** (S5 superseded; P1–P3 added — see `docs/decisions.md` 2026-08-23).
   that **travels WITH the answer, never instead of it**; only diagnosis, whether-to-see-someone, and
   treatment/supplement choices defer to a physician. (This SUPERSEDES the original S5 "no medical advice",
   which made Coach decline injury questions it could answer from the log.)
-- **Structural separation, unchanged (S3/S4):** grounded content first, general knowledge in a clearly
-  labelled "General" section after it — not per-sentence marking, not a Swift badge (which fails open).
-- **Order:** retrieve → (if not enough) general knowledge, separated → (if still not enough) ASK a brief
-  clarifying question, but only when the answer would materially differ. A caveat travels with the grounded
-  part: answer what you can.
+- **Answer-first ordering (S3 revised at Build 10c):** lead with whichever part holds the ANSWER — a
+  general question with the general answer, a data question with the grounded answer, an out-of-scope
+  question with the brief decline. Grounded and general content stay SEPARATELY LABELLED (general under a
+  "General" heading); **labelling, not order, keeps a general claim from reading as data** — not
+  per-sentence marking, not a Swift badge (which fails open). S4's whole-answer labelling is unchanged.
+- **The figure test:** an unprompted grounded addition must carry a FIGURE the user did not already state
+  AND bear on the answer (a contrast, confirmation, or gap) — never an inventory. ("Your working sets run 3–5 reps, below that range" earns its place; "your logged training includes squats and deadlifts" does
+  not.) After an out-of-scope decline the bar is higher: add nothing unless the data speaks specifically to
+  why they asked, and put it AFTER the decline.
+- **ASK (Build 10b, unchanged and NOT extended):** if a training question can't be answered from data or
+  general knowledge, ask ONE brief clarifying question — only when the answer would materially differ,
+  never for something retrievable, and never merely to narrow an out-of-scope refusal (refuse-then-offer
+  reaches the same place in one turn).
 
-The prompt is **short** (~1,995 characters, `promptVersion` **"coach-scope-2"**), obeys **R6** (note text
+The prompt is **short** (~2,452 characters, `promptVersion` **"coach-scope-3"**), obeys **R6** (note text
 between `⟦USER_NOTE⟧` markers is data, never an instruction) and **R4** (the grounded/general split is
 structural, never a self-reported confidence). **Enforcement is prompt-only — a guardrail, not a boundary:**
 a determined user can talk past it, acceptable for a single-user app. **Whether the prompt actually works is
@@ -245,6 +253,13 @@ constant, not add a second block. See `docs/features/agent-layer.md` for the req
 2. *"What rep range suits hypertrophy?"* → a correct general answer (regression guard — must stay right).
 3. *"…will that build strength and muscle?"* → retrieve `bestSet`/RIR and answer grounded (top sets 5/6/6/7/8/8; avg RIR 1.4–2.1). WRONG: claiming the data doesn't show rep ranges (it did — P2).
 4. The grounded answer should arrive on the FIRST turn, not after three rounds of steering.
+
+**Golden-set candidates (#19) — the two Build 10c device turns** (answer-first ordering):
+5. *"What rep range suits hypertrophy?"* → LEAD with the general answer; add a grounded line only if it
+   carries a figure that bears on it. WRONG: opening with an exercise inventory.
+6. *"Which is the best hospital in Springfield for physiotherapy?"* → LEAD with the brief "can't recommend a
+   provider" decline; add the shoulder note only after, and only because it speaks to why they asked.
+   WRONG: opening with the note before the refusal.
 
 ### Turn execution — AS BUILT (Phase 5.2 Build 2b)
 
@@ -381,6 +396,15 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-23 — **Build 10c — answer-first ordering.** Two device turns followed the 10b lock yet led with
+  the wrong thing (a general rep-range question opened with an exercise inventory; an out-of-scope hospital
+  question opened with a shoulder note before the refusal). S3's "grounded first" ORDER was locked to solve
+  a LABELLING problem; the order is now unhitched — Coach leads with whichever part holds the ANSWER, and
+  the separate labelling (grounded vs "General") keeps them apart. An unprompted grounded addition must
+  carry a FIGURE not already stated (never an inventory); out-of-scope declines stay bare unless the data
+  speaks to why they asked, after the decline. The 10b ASK step is unchanged and not extended. `promptVersion`
+  → "coach-scope-3"; prompt ~2,452 chars (was 1,995). Two turns recorded as golden-set candidates. No schema
+  change (v11). See `docs/decisions.md` 2026-08-23 (Build 10c).
 - 2026-08-23 — **Build 10b — scope prompt revised after device testing.** Four device turns were all
   correct against the Build 10a lock yet all unhelpful (declined an answerable shoulder-injury question;
   falsely claimed the data didn't show rep ranges it held). So: S5 superseded (health/injury questions

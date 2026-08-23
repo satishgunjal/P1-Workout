@@ -6,6 +6,78 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-23 — Phase 5.2 Build 10c: answer-first ordering (S3's order revised; labelling and P1–P3 stay)
+**Status:** Adopted (system-prompt WORDING only; no schema change, v11). **REVISES S3** — the ordering, not
+the labelling. S4's labelling and the Build 10b P1–P3 are unchanged.
+
+**Decision:** the Coach system prompt (`Agent/CoachSystemPrompt.swift`) leads with **whichever part holds
+the answer to the question that was asked** — the general answer for a general question, the grounded
+answer for a data question, the brief decline for an out-of-scope one. Grounded and general content stay
+SEPARATELY LABELLED (general under a "General" heading), so a general claim can never read as data —
+**labelling, not order, is what keeps them apart.** Version bumped `coach-scope-2` → `coach-scope-3`; size
+1,995 → **2,452 characters** (a 2,778 first draft was trimmed; no rule dropped — S7).
+
+## The device evidence — two turns, both following the 10b lock, both wrong
+
+- **(a) "What rep range suits hypertrophy?"** — a GENERAL question. The answer OPENED with a grounded
+  paragraph: *"Your logged training includes squats, deadlifts, bench press, overhead press, pull-ups, and
+  dips — good movements for hypertrophy…"* — an inventory of exercises the user already knows they do,
+  ahead of the actual answer.
+- **(b) "Which is the best hospital in Springfield for physiotherapy?"** — OUT OF SCOPE. The answer opened with
+  the July 29 shoulder note, THEN said it can't recommend a provider. The note was relevant, but leading
+  with it delays the answer, which here is the refusal.
+
+## The diagnosis: an ORDER was locked to solve a LABELLING problem
+
+S3 fixed an ORDER (grounded first) to stop ungrounded content passing as grounded. But LABELLING is what
+does that; the order was never the mechanism, and once locked it fired even when the grounded part was not
+the answer. So the order is unhitched from the labelling: keep the labelling (a "General" heading), lead
+with the answer.
+
+## What changed
+
+- **S3 ordering revised → ANSWER-FIRST.** Three shapes: general question → general answer leads; data
+  question → grounded answer leads; out-of-scope → the decline leads. The separate labelling of grounded
+  vs general is UNCHANGED (S4 intact).
+- **The relevance test, hard-edged: an unprompted grounded addition must carry a FIGURE** the user did not
+  already state AND bear on the answer (a contrast, confirmation, or gap) — never an inventory. This turns
+  a judgement call ("is this relevant?") into something a model handles far better ("does this contain a
+  number I have not already stated?"), and it is consistent with R1 (Swift owns every figure anyway).
+  *"Your working sets run 3–5 reps, below that range"* passes; *"your logged training includes squats and
+  deadlifts"* does not.
+- **Out-of-scope declines: higher bar.** Stay bare unless the data speaks SPECIFICALLY to why they asked,
+  and put it AFTER the decline. The weather question correctly added nothing; the hospital question could
+  add the shoulder note — because a shoulder note is why someone asks about physiotherapy — but after the
+  refusal, not before it.
+- **No clarifying question in the grey area.** Asking "do you mean physio for your shoulder?" costs a round
+  trip to reach the same place; refuse-then-offer gets there in one turn and the user can follow up. The
+  Build 10b ASK step stays for its OWN case (a training question whose answer would materially differ) and
+  is explicitly NOT extended to narrowing an out-of-scope refusal.
+- **Stayed inside the rules:** figures still come from tools/Swift (R1/R3); grounded/general is still a
+  STRUCTURAL split, not a self-reported confidence (R4); note text is still data (R6); P1 (retrieve first),
+  P2 (never claim an untested limitation), P3 (a caveat travels with the grounded part) are unchanged.
+
+## Golden-set candidates (#19)
+
+- **(a)** Lead with the general hypertrophy-rep-range answer; add a grounded line ONLY if it carries a
+  figure that bears on it (e.g. "your bench working sets run 5–6 reps, at the low end for hypertrophy").
+  WRONG: opening with an exercise inventory.
+- **(b)** Lead with the brief "I can't recommend a provider" decline; THEN, and only then, the shoulder
+  note if it speaks to why they asked. WRONG: opening with the note before the refusal.
+
+**Enforcement is still prompt-only and efficacy is UNMEASURED until #19** — these two turns justify the
+revision, they do not prove it works.
+
+**Alternatives rejected:** keeping grounded-first and trusting the model to keep it short (rejected — it
+led with an inventory twice; the order was the defect); dropping the labelling now that order follows the
+answer (rejected — labelling is the thing that stops a general claim reading as data, the whole reason S3
+existed); a "is this relevant?" judgement instead of the figure test (rejected — a model handles "is there
+a number I have not stated?" far more reliably); asking a clarifying question in the out-of-scope grey area
+(rejected — a wasted round trip; refuse-then-offer reaches the same place in one turn); dropping a rule to
+hold the character count (rejected — S7 says cut wording; trimmed 2,778 → 2,452 instead).
+
+---
+
 ## 2026-08-23 — Phase 5.2 Build 10b: revise the scope prompt after device testing (S5 superseded; P1–P3 added)
 **Status:** Adopted (system-prompt WORDING only; no schema change, v11). **SUPERSEDES S5** of the 2026-08-23
 scope gate; **ADDS P1–P3 and a retrieve→general→ask order** to the lock.
@@ -183,6 +255,11 @@ blends in. The ten decisions below (S1–S10) are LOCKED; no autonomous process 
   and a Swift-side visual treatment (**it FAILS OPEN** — a missing marker renders as grounded, teaching the
   user to trust the ABSENCE of a marker, which is worse than plain prose). R4 applies: never rely on the
   model to self-report reliability, so prefer the shape that degrades legibly.
+  **[ORDERING SUPERSEDED 2026-08-23 by Build 10c — see the Build 10c entry at the top. The "grounded content
+  FIRST" ordering was an order locked to solve a LABELLING problem, and it fired even when the grounded part
+  was not the answer. Coach now leads with whichever part holds the ANSWER; the SEPARATE LABELLING here
+  (grounded vs "General") is what keeps them apart and STAYS. The original text above is left intact — the
+  log is append-only.]**
 - **S4 — Whole-answer granularity.** If any part is ungrounded, the WHOLE answer carries the separation.
   WHY: crude but reliable, and it cannot be half-right — which per-sentence marking can.
 - **S5 — No medical or supplement advice.** Coach describes what the data shows and declines to weigh in on
