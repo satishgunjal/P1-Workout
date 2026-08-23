@@ -141,6 +141,43 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-09-thread-dark")
     }
 
+    // 3g-ii) A rendered markdown TABLE (Build 8b) — the common two-column case (the operator's real
+    // answer shape). Seeded through an AgentTurn ROW whose responseText is pipe-table markdown, so this is
+    // the same render path production uses. Asserts the cells render AND that no literal pipe/delimiter
+    // syntax survives.
+    @MainActor func testTableRendersInThread() throws {
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedCoachTable"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        let cell = staticText(containing: "Bench Press", in: app)
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "the table's cells rendered")
+        scrollUntilFullyVisible(cell, in: app)
+        // The delimiter row is consumed, and the header renders as cells — not a literal pipe line.
+        XCTAssertFalse(app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "---")).firstMatch.exists,
+            "the dashes delimiter row is consumed, not shown as literal text")
+        XCTAssertFalse(app.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "| Exercise")).firstMatch.exists,
+            "the header renders as table cells, not a literal pipe line")
+        shot("coach-12-table-dark")
+    }
+
+    // 3g-iii) A WIDE (four-column) table (Build 8b) — proves the narrow-screen decision (cells WRAP, no
+    // horizontal scroll) is visible rather than theoretical.
+    @MainActor func testWideTableWraps() throws {
+        app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedCoachWideTable"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        let cell = staticText(containing: "Overhead Press", in: app)
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "the wide table's cells rendered")
+        scrollUntilFullyVisible(cell, in: app)
+        shot("coach-13-wide-table-dark")
+    }
+
     // 3h) The RATING control (Build 3) — all three states in ONE frame: a thumbs-up, a thumbs-down, and
     // an unrated pair. The ratings are seeded ON THE `AgentTurn` ROWS by `-uitestSeedCoachRatings`,
     // which is the shape production writes; seeding them onto the view would capture a state the app

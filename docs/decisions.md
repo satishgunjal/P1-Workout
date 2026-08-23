@@ -6,6 +6,67 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-23 — Phase 5.2 Build 8b: render markdown tables in Coach
+**Status:** Adopted (view/classifier only; no schema change, v11; no dependency added)
+
+**Decision:** `MarkdownRendering.blocks` (`Views/MarkdownText.swift`) now recognises a GFM pipe table and
+`MarkdownText` renders it as a `Grid`. No change to the loop, tools, prompt, or anything that decides what
+the model says.
+
+**WHY tables were missing.** The Build J classifier (Phase 5.1) was line-by-line — headings, bullets,
+paragraphs, each one line — because that covered every answer shape seen at the time. A table spans a
+header + a delimiter row + body rows, which a per-line `map` cannot express, and no answer had needed one
+yet. Then a real device asked for a per-exercise session breakdown and the model returned a pipe table,
+which rendered as literal `| Exercise | Sessions |` / `|---|` text. Models reach for tables on any
+comparison/breakdown question, so this recurs on anything with more than one row. The fix rewrites `blocks`
+to scan with lookahead (table when the next line is a delimiter) while `classifyLine` keeps the Build J
+per-line logic UNCHANGED — every existing `MarkdownRenderingTests` case passes unmodified.
+
+**The three decisions the prompt asked to make explicit:**
+1. **Alignment: IGNORED.** `:---`, `---:`, `:---:` all parse (the delimiter is accepted) but every column
+   renders leading-aligned. A consistent left align cannot be *wrong*; a misread justification can. The
+   value in the answer is the columns, not their alignment.
+2. **Ragged rows: padded to the WIDEST row; nothing dropped.** Width = max(header, any row). A short row
+   gains empty cells; an over-long row widens the table (with an empty header cell above the extra column).
+   This is deterministic and — unlike GitHub's truncate-to-header — loses no data, so a malformed extra
+   cell is shown rather than silently swallowed. (The prompt allowed truncate, but "no silently dropped
+   column" pointed away from it.)
+3. **Narrow screens: cells WRAP, no horizontal scroll, no shrink.** A horizontal scroll inside the vertical
+   conversation scroll is a gesture conflict, and shrinking text hurts legibility; wrapping long cells onto
+   multiple lines is the least surprising degrade. Captured, not asserted in theory:
+   `coach-13-wide-table-dark.png` shows a four-column table wrapping "Overhead Press"; `coach-12` is the
+   common two-column case.
+
+**Strictness is the guard.** A line with a pipe is a table ONLY when the next line is a delimiter row
+(every cell dashes with optional colons, ≥1 cell). A paragraph containing a `|` has no delimiter beneath
+it and stays a paragraph — a test pins this. Outer pipes are optional (stripped); interior empty cells are
+kept.
+
+**Streaming: unchanged (Build J).** Coach renders plain text while `running` and markdown only on settle,
+so a half-arrived table shows as plain text, never half-parsed; an incomplete table at settle (header +
+delimiter, no rows) renders header-only without crashing (a test pins the empty body).
+
+**NO third-party dependency added** — a line-based extension to the existing splitter, exactly the shape
+Build J chose when it rejected a markdown library for this class of problem. v1 still has zero third-party
+deps.
+
+**Screenshots seeded through the ROW, not the view** (the Build 2c lesson): `-uitestSeedCoachTable` /
+`-uitestSeedCoachWideTable` insert an `AgentTurn` whose `responseText` is the table markdown, rendered by
+`MarkdownText` the same way production renders it. The `regen-screenshots.sh` script only overwrites
+existing files, so the two new captures were extracted from the UI-test attachments directly (leaving every
+other committed coach screenshot untouched — no incidental byte churn).
+
+**Alternatives rejected:** honouring column alignment (rejected — a misread is worse than a consistent left
+align, and alignment carries no information the user needs); truncating ragged rows to the header width, as
+GitHub does (rejected — it drops data; padding to the widest row loses nothing and is equally
+deterministic); horizontal scroll for wide tables (rejected — fights the vertical conversation scroll);
+adding a markdown-rendering library (rejected — Build J already rejected this for the same class, and v1's
+zero-dependency stance holds); re-running `regen-screenshots.sh coach` to add the captures (rejected — it
+would re-capture and rewrite all 11 existing coach PNGs with run-to-run byte differences; extracting only
+the two new attachments keeps the diff to what changed).
+
+---
+
 ## 2026-08-23 — Phase 5.2 Build 8a: resign the input field on send (fix, mechanism inferred not measured)
 **Status:** Adopted (view-level fix; no schema change, v11) — **NOT verified until the Tier-2 device sign-off**
 

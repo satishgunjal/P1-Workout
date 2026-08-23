@@ -71,6 +71,32 @@ steps — consent is not reachable from a surface that cannot run a turn:
 Answer text is **plain while `running` and rendered as markdown once the turn settles** — the Build J
 rule, so partial markdown never renders half-parsed. `MarkdownText` is reused unchanged.
 
+### Markdown tables — AS BUILT (Phase 5.2 Build 8b)
+
+The block classifier (`MarkdownRendering.blocks` in `Views/MarkdownText.swift`) renders GFM pipe tables.
+Models reach for a table on any comparison/breakdown question (the device symptom was a per-exercise
+session-count table rendering as literal `| Exercise | Sessions |` / `|---|` lines), so this recurs
+constantly and now renders as a `Grid`. Decisions:
+
+- **What counts as a table:** a line with a `|` is a table ONLY when the next line is a delimiter row
+  (dashes with optional colons); a paragraph that merely contains a pipe stays a paragraph. Strictness
+  here is the whole point.
+- **Alignment: IGNORED.** `:---`, `---:`, `:---:` all parse (the delimiter is accepted) but every column
+  renders leading-aligned. A consistent left align beats risking a misread justification; the value is the
+  columns, not their alignment.
+- **Ragged rows: padded to the WIDEST row, nothing dropped.** A short row gains empty cells; an over-long
+  row widens the table (with an empty header cell above the extra column). Deterministic; never truncates,
+  never crashes.
+- **Narrow screens: cells WRAP, no horizontal scroll.** Horizontal scroll would fight the vertical
+  conversation scroll, so a wide table degrades by wrapping long cells onto multiple lines (see
+  `screenshots/coach/coach-13-wide-table-dark.png`, where a four-column table wraps "Overhead Press"). The
+  common case is two narrow columns (`coach-12-table-dark.png`).
+- **Streaming unchanged (Build J):** plain while running, rendered on settle — so a half-arrived table
+  shows as plain text, never half-parsed, and an incomplete table at settle (header + delimiter, no rows)
+  renders header-only without crashing.
+- **No third-party dependency** — a line-based extension to the existing splitter, per the Build J
+  rejection of adding one for this class of problem.
+
 ### The single send/stop control
 
 `CoachModel.sendButtonState` has three values: `disabled` (empty or whitespace-only field), `send`
@@ -313,6 +339,13 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-23 — **Build 8b — markdown tables render in Coach.** `MarkdownRendering.blocks` gained a `.table`
+  case: a pipe line followed by a dashes/colons delimiter row parses into header + rows (delimiter
+  consumed), rendered as a `Grid`. Alignment colons are accepted but IGNORED; ragged rows are padded to the
+  widest row (nothing dropped); wide tables WRAP rather than scroll. Streaming rule unchanged (plain while
+  running, so a half-arrived table never renders half-parsed). No third-party dependency. New classifier
+  tests + two screenshots (`coach-12-table-dark`, `coach-13-wide-table-dark`, seeded through AgentTurn
+  rows). No schema change (v11). See `docs/decisions.md` 2026-08-23.
 - 2026-08-23 — **Build 8a — the input field is resigned on send.** `CoachView` drops keyboard focus when
   a turn reaches `.running` (`model.input` stays the single source of truth; no view-local mirror), which
   is correct on its own terms and is the seam the Build 7c investigation identified for the device symptom

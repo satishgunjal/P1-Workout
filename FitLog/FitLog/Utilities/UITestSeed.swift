@@ -71,6 +71,45 @@ enum UITestSeed {
             }                                 // anything after stays nil = UNRATED (not neutral)
             try? context.save()
         }
+        // COMPOSING (must run AFTER -uitestClearAgentTurns): seed a Coach answer containing a MARKDOWN
+        // TABLE so the rendered-table capture is real (Phase 5.2 Build 8b). Seeded through an `AgentTurn`
+        // ROW — `responseText` is the exact markdown the model would return, rendered by `MarkdownText` the
+        // same way production renders it. Seeding a pre-built table view instead would screenshot something
+        // production never produces (the Build 2c shape lesson). The narrow two-column shape mirrors the
+        // operator's real answer; the wide arg additionally proves the wrap-not-scroll narrow-screen
+        // decision. Fixture text — the hardcoded lbs is do-not-copy fixture content, never agent output.
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachTable") {
+            let context = ModelContext(container)
+            context.insert(AgentTurn(
+                createdAt: Date().addingTimeInterval(-600),
+                userText: "How many sessions per exercise over the last 3 months?",
+                responseText: """
+                ### Sessions by exercise · last 3 months
+
+                | Exercise | Sessions |
+                |---|---:|
+                | Bench Press | 12 |
+                | Squat | 9 |
+                | Deadlift | 7 |
+                | Overhead Press | 6 |
+                """,
+                status: .completed, modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v2"))
+            try? context.save()
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachWideTable") {
+            let context = ModelContext(container)
+            context.insert(AgentTurn(
+                createdAt: Date().addingTimeInterval(-600),
+                userText: "Compare my main lifts.",
+                responseText: """
+                | Exercise | Best e1RM | Volume | Sessions |
+                |---|---|---|---|
+                | Bench Press | 102.5 lbs | 12,400 lbs | 12 |
+                | Overhead Press | 61.5 lbs | 4,200 lbs | 6 |
+                """,
+                status: .completed, modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v2"))
+            try? context.save()
+        }
         // COMPOSING (must run AFTER -uitestClearAgentTurns): seed SPEND — turns carrying token counts,
         // so the Settings "Coach Usage" card has something real to price (Phase 5.2 Build 4, #14).
         //
