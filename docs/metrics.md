@@ -18,6 +18,17 @@ The v9 explicit `loadMode` (external/bodyweight/added/assisted/stack/band) gover
 - **PRs** — `stack` gets **heaviest** (ordered by the ordinal `stackPosition`, WITHIN its own variation/exercise only — never compared across exercises) and **most reps**. `band` gets **most reps ONLY** — band labels have no inherent order, so there is NO meaningful "heaviest". The `heaviestMagnitude(for:)` helper returns `stackPosition` for `.stack`, nil for `.band`, and `externalLoadKg` for kg modes; per-`variationKey` scoping guarantees a stackPosition is never compared to a kg. Volume/e1RM PRs never register for stack/band (both are non-kg).
 - **Plateau/stall** (optional): "flat N weeks," reused on logger nudge + Progress chart.
 
+## Agent access (Phase 5.2 Build 7c)
+
+The agent can now READ personal records via the `get_personal_records` tool (`AgentToolRegistry`), which
+calls `WorkoutRepository.personalRecords` LIVE — no arithmetic in the tool layer. It faithfully carries
+the LOCKED rules here: the four kinds PER VARIATION, per-load-mode applicability (no e1RM for
+bodyweight-added/stack/band; stack heaviest is the `stackPosition` ordinal; band is most-reps only; no
+volume/e1RM for stack/band), and — critically — **e1RM is never aggregated across variations** (there is
+no "best overall"). It reports PR VALUES only, not the achieving session (that attribution is fetch-order
+dependent on ties in the shared method). Owner doc for the tool: `docs/features/agent-layer.md`
+("personal records + settings"); scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c).
+
 ## Analytics substrate (already captured — no schema work needed for v2 analytics)
 - Per-set loggedAt (inter-set rest), session startedAt/finishedAt (duration), status (filter "finished" to exclude abandoned), plus captured-but-unused: rir, setKind, bodyweightKg, session note.
 - v2 analytics = queries + UI over existing data.

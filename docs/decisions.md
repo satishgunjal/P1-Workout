@@ -6,6 +6,111 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-22 — Phase 5.2 Build 7c: personal records and settings inspection as read-only tools
+**Status:** Adopted (two new read-only tools; no schema change, v11; no writes)
+
+**Decision:** two READ-ONLY tools — `get_personal_records` and `get_settings` — built on Build 5 domain
+values (`AgentVariationPRs`, `AgentSettings`). Every PR figure comes LIVE from
+`WorkoutRepository.personalRecords`; the tool layer computes nothing.
+
+## 1. PRs report VALUES ONLY, not the session each was set in
+
+`personalRecords` returns, per variation, the four PR kinds metrics.md defines (best e1RM, heaviest, best
+volume, most reps) as `PRRecord`s carrying `value`, `set`, and `dayKey`. **The tool surfaces only the
+`value`.** The reason is a real defect avoided, not minimalism: `finishedWorkingSets` has NO sort
+descriptor, and `personalRecords` records a tied maximum as the FIRST such set it iterates — so on a
+value TIE, which `set`/`dayKey` is attributed is fetch-order-dependent and varies per process. **Reps and
+heaviest tie constantly** (the same weight lifted in many sessions; the same rep count hit often), so
+surfacing a date or notation would be a frequently-flipping figure — exactly the class of non-determinism
+7a and 7b were spent killing. The `value` itself is a deterministic max, so reporting values only makes
+the whole tool deterministic. WHY not fix `personalRecords` to attribute deterministically: it is shared
+LOCKED metric code used by the UI, and re-attributing would mean reimplementing PR selection, which the
+prompt (and R1) forbid. Recorded so a future build does not "helpfully" add a date and reintroduce the
+flip. A user wanting WHEN a PR happened uses `get_variation_trend`/`get_noted_sessions`.
+
+## 2. Per-load-mode applicability, and NO cross-variation e1RM
+
+The four kinds are emitted as PRESENCE/ABSENCE, straight from the repository's nils (metrics.md's
+per-load-mode table): `bestE1RM` only for kg loaded lifts (absent for bodyweight-added pull-up/dip, and
+for stack/band); heaviest is a WEIGHT (`heaviestLoad`) for kg modes, an ORDINAL (`heaviestStackPosition`,
+never unit-converted) for stack, and ABSENT for band; `bestVolume` never for stack/band; `mostReps`
+everywhere. The stack-vs-weight branch reads the PR set's OWN `resolvedLoadMode` (its stored `loadMode`,
+provider-independent), NOT the catalog loadKind — so `w()` never converts a stack ordinal as if it were
+kilograms even if the custom-provider is unregistered. **The most emphatic rule enforced: e1RM is
+per-variation and never aggregated.** There is no "best e1RM overall" field, no session-mean, nothing
+that sums or compares e1RM across variations; the description also tells the model not to present the
+largest number across variations as one best. This was the single easiest way to break metrics.md and it
+is structurally impossible here.
+
+## 3. Settings scope — the narrow reading, deliberately
+
+`get_settings` returns exactly `displayUnit` and `barWeight`. **Chosen over a broader dump.** The rule
+was: what shapes the agent's OWN output. `displayUnit` shapes every weight figure it reports; `barWeight`
+is included because a user can reasonably ask "why does the logger say enter total incl. the bar?" and
+the prompt named it alongside display unit — though it is recorded that bar weight does NOT change any
+figure the agent reports (the tools already return total loads), so it is the widest justified inclusion,
+not a figure-shaping one. **Everything security-adjacent or irrelevant is excluded:** app-lock state,
+backup/iCloud toggles, appearance, and — never — the debug API-key presence (not its value, not the
+boolean of its existence). A test asserts the result's keys are EXACTLY `{status, displayUnit, unit,
+barWeight…}` and that none of a list of leak-probe keys (apiKey, hasKey, lock, backup, …) is present.
+Read through the injectable `DisplayUnitProviding` + a new `BarWeightProviding` seam, never `UserDefaults`
+directly (the Build I rule), so `displayUnit` stays single-sourced (the settings tool reuses the same
+seam the weight conversions use).
+
+## 4. The note-volume cap (#12) — CHECKED, still not triggered
+
+Confirmed before building: neither tool returns any raw note text. PRs carry values + load kind; settings
+carry a unit and a weight. So #12's deferred per-request note-volume bound is still not triggered — it
+remains deferred until a tool returns note text (5.4's health tools, or a rollup surface, are the likely
+first). Reported rather than assumed, per the prompt.
+
+## 5. Ordering — a total comparator that CANNOT tie
+
+The only ordering either tool introduces is the PR variation list: comparator (catalog sortOrder,
+exerciseId, variationKey). The `variationKey` is UNIQUE (one entry per key, grouped), so the final key
+can never tie and the order is deterministic regardless of input order — genuinely different from
+`list_exercises`' shared `customSortOrder` (7a) and 7b's twin-custom names, where a real tie existed and a
+five-process experiment showed the coin flip. Here there is NO constructible tie, so the revert-and-
+observe-instability experiment is vacuous; a determinism test asserting catalog-first order is the honest
+equivalent. `get_settings` returns a fixed object — no ordering at all. (Checked, per the prompt, before
+concluding it cannot tie.)
+
+**Alternatives rejected:** surfacing the PR's date/notation (rejected — fetch-order tie-attribution in the
+shared `personalRecords` makes it flip per process on the constant reps/heaviest ties; the value is the
+PR); reimplementing PR selection in the tool to attribute deterministically (rejected — shared LOCKED
+metric code, and R1 forbids the tool computing figures); a single aggregate "best e1RM" or a
+cross-variation max (rejected — metrics.md's most emphatic LOCKED rule); a broad settings dump including
+lock/backup/appearance/key-presence (rejected — security-adjacent and irrelevant to the agent's output;
+the debug key must never be exposed at all); reading `UserDefaults` directly for bar weight (rejected —
+Build I bars it; added a `BarWeightProviding` seam instead); classifying stack-vs-weight from the catalog
+loadKind (rejected in favour of the PR set's own resolved mode, so an unregistered custom-provider can't
+cause `w()` to convert an ordinal as kilograms).
+
+### Addendum (2026-08-23) — "plate math" wording corrected, and a MEASURED warning count
+
+The gate's `ui-reviewer` flagged that the `get_settings` tool description and three settings doc comments
+called `barWeightKg` "the logger's **plate math**". **That phrase was wrong and load-bearing.** Per-side
+plate math was specced and RETIRED (docs/decisions.md 2026-07-25) — the operator enters total-including-bar
+by design, and the logger shows only a STATIC reminder naming the bar weight (docs/features/logger.md,
+LOCKED). A tool description is model-facing (the user-facing terminology rule does not apply), but it is how
+the model frames an answer, and "plate math" invites a per-side breakdown the app cannot produce. **FOUR
+sites, not the three the review named** — the sweep also found the `settings()` method's own doc comment
+(`AgentToolRegistry.swift`): the description, `AgentDomain.AgentSettings`, `BarWeightProviding`, and the
+`settings()` comment. All four reworded to "the bar weight shown in the logger's static total-incl-bar
+reminder", and the description now states plainly the app does NO per-side plate breakdown so the model does
+not offer one — reusing this entry's §3 phrasing rather than inventing a fifth variant. No test asserted on
+the description text (the `plate` hits in the test target are `LoadKindOption.external.label` = "Barbell /
+plate weight" and two "template" substrings — all unrelated), so nothing was pinned. Comments + one
+description string only; no logic, tests, or goldens changed.
+
+**Warning re-measure (the counts the gate could not take).** The 7c gate reported ⏭️ NOT MEASURED on all
+three targets because DerivedData was fully warm. Done the 7b-addendum way — `xcodebuild clean` then
+`build-for-testing`, a genuine full recompile (**196 compile-activity lines**): **app SOURCE=0,
+FitLogTests SOURCE=0, FitLogUITests SOURCE=0** (whole-log ALL=3, all three the AppIntents floor line). So
+the 7c tree — including this wording edit — is warning-clean, measured, not assumed.
+
+---
+
 ## 2026-08-22 — Phase 5.2 Build 7b: routines and the exercise library as read-only tools
 **Status:** Adopted (two new read-only tools; no schema change, v11; no writes)
 

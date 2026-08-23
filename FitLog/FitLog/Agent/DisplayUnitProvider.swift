@@ -26,3 +26,31 @@ nonisolated struct FixedDisplayUnitProvider: DisplayUnitProviding {
     let displayUnit: String
     init(_ unit: String) { self.displayUnit = unit }
 }
+
+/// The bar-weight seam for the agent settings tool (Phase 5.2 Build 7c). The `get_settings` tool reports
+/// the configured barbell weight named in the logger's static "enter total incl. the bar" reminder (the
+/// app does NO per-side plate calculation — that was specced and retired, see docs/decisions.md
+/// 2026-07-25). Read through THIS protocol —
+/// never `UserDefaults` directly (Build I rule) — so tests inject a fixed value and never touch real
+/// defaults. Stored internally in KG (like every weight); the tool converts to the display unit.
+protocol BarWeightProviding {
+    /// The configured empty-bar weight in KILOGRAMS (the `UserDefaultsKeys.barWeightKg` value, or its
+    /// default when unset).
+    var barWeightKg: Double { get }
+}
+
+/// The shipping provider: reads `UserDefaultsKeys.barWeightKg` (the SAME key the logger's `@AppStorage`
+/// uses), defaulting to `UserDefaultsKeys.defaultBarWeightKg` (20.41 kg = 45 lb) to match that default.
+/// `nonisolated`: a pure value type (see `UserDefaultsDisplayUnitProvider`).
+nonisolated struct UserDefaultsBarWeightProvider: BarWeightProviding {
+    var barWeightKg: Double {
+        (UserDefaults.standard.object(forKey: UserDefaultsKeys.barWeightKg) as? Double)
+            ?? UserDefaultsKeys.defaultBarWeightKg
+    }
+}
+
+/// A fixed bar-weight provider for tests. `nonisolated` pure value type (see above).
+nonisolated struct FixedBarWeightProvider: BarWeightProviding {
+    let barWeightKg: Double
+    init(_ kg: Double) { self.barWeightKg = kg }
+}

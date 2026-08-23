@@ -198,6 +198,32 @@ final class AgentToolGoldenTests: XCTestCase {
         }
     }
 
+    /// `get_personal_records` — bench (external: all four kinds) and pull-up (externalAdded: NO e1RM).
+    /// Values only, so a value tie could not perturb it; the variation order is the unique-variationKey
+    /// comparator (bench sortOrder 1 before pull-up 5). Both units, no mixed-unit result.
+    func testGolden_personalRecords() async throws {
+        let ctx = try makeContext(); try seed(ctx)
+        let kg = #"{"personalRecords":[{"exerciseId":"bench_press","loadKind":"external","name":"Bench Press","records":{"bestE1RMKg":76,"bestVolumeKg":480,"heaviestLoadKg":62.5,"mostReps":8},"unit":"kg","variationKey":"bench_press|angle=flat|equipment=barbell"},{"exerciseId":"pull_up","loadKind":"externalAdded","name":"Pull-up","records":{"bestVolumeKg":640,"heaviestLoadKg":10,"mostReps":8},"unit":"kg","variationKey":"pull_up|grip_direction=overhand|grip_width=wide"}],"status":"data","variationCount":2}"#
+        let lbs = #"{"personalRecords":[{"exerciseId":"bench_press","loadKind":"external","name":"Bench Press","records":{"bestE1RMLbs":167.5,"bestVolumeLbs":1058,"heaviestLoadLbs":138,"mostReps":8},"unit":"lbs","variationKey":"bench_press|angle=flat|equipment=barbell"},{"exerciseId":"pull_up","loadKind":"externalAdded","name":"Pull-up","records":{"bestVolumeLbs":1411,"heaviestLoadLbs":22,"mostReps":8},"unit":"lbs","variationKey":"pull_up|grip_direction=overhand|grip_width=wide"}],"status":"data","variationCount":2}"#
+        try await expect(ctx, "kg", "get_personal_records", "{}", kg)
+        try await expect(ctx, "lbs", "get_personal_records", "{}", lbs)
+    }
+
+    /// `get_settings` — the narrow display-unit + bar-weight pair, bar weight converted (20.41 kg = 45 lb).
+    /// Built with an injected bar-weight provider so the golden never reads the machine's real defaults.
+    func testGolden_settings() async throws {
+        let ctx = try makeContext()
+        func reg(_ unit: String) -> AgentToolRegistry {
+            AgentToolRegistry(context: ctx, now: { self.now },
+                              displayUnitProvider: FixedDisplayUnitProvider(unit),
+                              barWeightProvider: FixedBarWeightProvider(20.41))
+        }
+        let kg = try await reg("kg").execute(name: "get_settings", argumentsJSON: "{}")
+        XCTAssertEqual(kg, #"{"barWeightKg":20.5,"displayUnit":"kg","status":"data","unit":"kg"}"#)
+        let lbs = try await reg("lbs").execute(name: "get_settings", argumentsJSON: "{}")
+        XCTAssertEqual(lbs, #"{"barWeightLbs":45,"displayUnit":"lbs","status":"data","unit":"lbs"}"#)
+    }
+
     /// The two non-`data` states, which the 5.4 permission-gated tools reuse.
     func testGolden_unavailableAndErrorStates() async throws {
         let ctx = try makeContext(); try seed(ctx)

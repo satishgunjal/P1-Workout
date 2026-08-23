@@ -414,6 +414,51 @@ byte-unchanged). The loop now offers seven schemas instead of five.
   the seven tools.
 NOT built in Build 7b: settings inspection and PR tools (those are 7c), any write tool, any UI.
 
+#### Two more tools: personal records + settings (#3) — AS BUILT (Phase 5.2 Build 7c)
+
+Two READ-ONLY tools, built on Build 5 domain values (`AgentVariationPRs`, `AgentSettings`). No schema
+change (v11), no writes. Every PR figure comes LIVE from `WorkoutRepository.personalRecords` — no
+arithmetic in the tool layer (writing any would be reimplementing a LOCKED metric rule). The loop now
+offers NINE schemas.
+
+- **`get_personal_records(exerciseId?)`** — the four PR kinds PER VARIATION (best e1RM, heaviest, best
+  volume, most reps), from `personalRecords`. Optional `exerciseId` narrows to one exercise's variations;
+  omitted returns every logged variation. Result: `{variationCount, personalRecords: [{exerciseId, name,
+  variationKey, loadKind, unit, records:{…}}]}`. **What it deliberately WILL NOT do:**
+  - **No cross-variation e1RM.** e1RM is per-variation and NEVER summed, averaged, or compared across
+    variations (metrics.md, the file's most emphatic rule). There is no "best e1RM overall" field and no
+    aggregate anywhere; the description tells the model not to present the largest number across
+    variations as one best. Each variation's records stand alone.
+  - **No PR kind that does not apply to the load mode** — the applicability falls out of the repository's
+    nils and is emitted as PRESENCE/ABSENCE, never a zero: `bestE1RM` only for kg loaded lifts (absent for
+    bodyweight-added pull-up/dip, stack, band); heaviest is `heaviestLoad` (a weight) for kg modes,
+    `heaviestStackPosition` (an ORDINAL, never converted) for stack, and ABSENT for band (labels have no
+    order); `bestVolume` never for stack/band; `mostReps` for every mode.
+  - **VALUES ONLY — the achieving session is not carried.** A PR is a value (metrics.md); the max is
+    deterministic, but WHICH set tied for it is fetch-order-dependent inside the shared `personalRecords`
+    (`finishedWorkingSets` has no sort descriptor), and reps/heaviest tie constantly. Surfacing a
+    date/notation would be a frequently-flipping figure, so it is omitted. This also means the tool's
+    output is fully deterministic and carries no note text (#12 not triggered).
+  - Weight figures are display-unit (the Build I seam, converted once in the registry); stack ordinals and
+    rep counts are raw. e1RM is `heaviestMagnitude`-safe: a stack heaviest is classified from the PR set's
+    own resolved mode, so w() never converts an ordinal as if it were kilograms.
+- **`get_settings`** — the NARROW set of settings that shape the agent's own output: `displayUnit` and
+  `barWeight` (in the display unit). Result: `{displayUnit, unit, barWeight{Kg|Lbs}}`. **Deliberately
+  excludes everything security-adjacent or irrelevant:** app-lock state, backup toggles, appearance, and —
+  never — the debug API-key presence (not its value, not its existence). Read through the injectable
+  `DisplayUnitProviding` + new `BarWeightProviding` seams (`Agent/DisplayUnitProvider.swift`), never
+  `UserDefaults` directly. Never empty. See `docs/decisions.md` 2026-08-22 (Build 7c) for the scope call.
+- **Ordering.** The PR variation list is keyed by the UNIQUE `variationKey` (comparator: catalog
+  sortOrder, exerciseId, variationKey), so it is total and CANNOT tie — unlike `list_exercises`' shared
+  `customSortOrder` (7a) or 7b's twin-custom names. A determinism test asserts catalog-first order; there
+  is no constructible tie, so no pre-fix instability experiment is meaningful (recorded in decisions).
+  `get_settings` returns a fixed object — no ordering.
+- Tests: `AgentPRSettingsToolsTests` (per-load-mode applicability as presence/absence, tie-does-not-
+  inflate, stack/band synthetic, settings never leaks the debug key), `AgentToolGoldenTests` (byte-for-byte,
+  both units), and the `AgentLoopRegistryTests` nine-schema set.
+NOT built in Build 7c: any write tool, any UI, the note-volume cap (still not triggered — no tool returns
+note text).
+
 #### Loop ↔ registry wiring (#2 × #3) — AS BUILT (Phase 5.1 Build E)
 
 The loop now sources its tool schemas from the executor — **one source of truth**, no separate list:
@@ -980,6 +1025,18 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-22 — **Phase 5.2 Build 7c — personal records + settings as read-only tools.** `get_personal_records`
+  returns the four PR kinds PER VARIATION live from `WorkoutRepository.personalRecords` (no arithmetic in the
+  tool), with per-load-mode applicability as presence/absence (no e1RM for bodyweight-added/stack/band; stack
+  heaviest is an ordinal `heaviestStackPosition`; band gets most-reps only; no cross-variation e1RM ever). It
+  reports VALUES ONLY — the achieving session is omitted because `personalRecords` attributes a tied max by
+  fetch order and reps/heaviest tie constantly, which also keeps the output deterministic and note-free.
+  `get_settings` returns the NARROW display-unit + bar-weight pair that shapes the agent's own output and
+  nothing security-adjacent — never the debug API-key presence — via the existing display-unit seam plus a new
+  `BarWeightProviding` seam. The PR variation list is keyed by the unique variationKey, so it cannot tie (no
+  instability experiment is meaningful, unlike 7a/7b). Neither tool returns note text, so #12's note-volume cap
+  stays untriggered. No schema change (v11). New `AgentPRSettingsToolsTests`; goldens + the nine-schema
+  `AgentLoopRegistryTests` set extended. See `docs/decisions.md` 2026-08-22 (Build 7c).
 - 2026-08-22 — **Phase 5.2 Build 7b — routines + the exercise library as read-only tools.** Two new
   tools in `AgentToolRegistry`, built on Build 5's domain types (`AgentRoutine`/`AgentRoutineEntry`,
   `AgentLibraryExercise`). `list_routines` returns each routine with its ordered entries (canonical

@@ -9,7 +9,10 @@ import SwiftData
 /// `get_noted_sessions`, `get_session_detail`, `get_variation_trend`). Build 7b added two over the user's
 /// LIBRARY (`list_routines`, `list_exercise_library`) — routines are templates and never history (no
 /// performance figure, no session→routine link), and the library exposes exercises that exist but were
-/// never logged so the agent can tell "does not exist" from "never trained" (the absence problem).
+/// never logged so the agent can tell "does not exist" from "never trained" (the absence problem). Build
+/// 7c added two more: `get_personal_records` (the four per-variation PR kinds, live from the repository,
+/// per-load-mode applicability, e1RM never aggregated) and `get_settings` (the narrow display-unit +
+/// bar-weight settings that shape the agent's own output — never the debug key or anything security-adjacent).
 ///
 /// **Build 5 moved the SHAPE of every result into `Agent/AgentDomain.swift`** (component #4). This type
 /// still owns fetching, matching, ranges, and the ONE unit conversion; what it no longer owns is
@@ -43,15 +46,18 @@ struct AgentToolRegistry: ToolExecutor {
     private let repo: WorkoutRepository
     private let now: () -> Date
     private let displayUnitProvider: DisplayUnitProviding
+    private let barWeightProvider: BarWeightProviding
     private let maxNotedSessions = 20
 
     init(context: ModelContext,
          now: @escaping () -> Date = Date.init,
-         displayUnitProvider: DisplayUnitProviding = UserDefaultsDisplayUnitProvider()) {
+         displayUnitProvider: DisplayUnitProviding = UserDefaultsDisplayUnitProvider(),
+         barWeightProvider: BarWeightProviding = UserDefaultsBarWeightProvider()) {
         self.context = context
         self.repo = WorkoutRepository(context: context)
         self.now = now
         self.displayUnitProvider = displayUnitProvider
+        self.barWeightProvider = barWeightProvider
     }
 
     // MARK: - Units (Build I)
@@ -98,6 +104,8 @@ struct AgentToolRegistry: ToolExecutor {
         case "get_variation_trend":   return try variationTrend(args)
         case "list_routines":         return try listRoutines()
         case "list_exercise_library": return try exerciseLibrary()
+        case "get_personal_records":  return try personalRecords(args)
+        case "get_settings":          return try settings()
         default:                      return ToolResult.error("unknown tool '\(name)'")
         }
     }
@@ -348,6 +356,90 @@ struct AgentToolRegistry: ToolExecutor {
         return ToolResult.data(["exercises": values.map { $0.jsonObject }, "exerciseCount": values.count])
     }
 
+    // MARK: - Tool: get_personal_records (Build 7c)
+
+    /// Personal records PER VARIATION — the four kinds metrics.md defines (best e1RM, heaviest, best
+    /// volume, most reps), each computed LIVE by `WorkoutRepository.personalRecords` (never stored,
+    /// strictly-greater). No arithmetic here: the repository owns every figure. Optional `exerciseId`
+    /// narrows to one exercise's variations; omitted returns every logged variation.
+    ///
+    /// **Applicability is metrics.md's per-load-mode table, and it falls out of the repository's nils:**
+    /// `bestE1RM` is nil for bodyweight-added (pull-up/dip) and for stack/band; `bestVolume` is nil for
+    /// stack/band; heaviest is a WEIGHT for kg modes, an ORDINAL for stack, and ABSENT for band. e1RM is
+    /// PER-VARIATION and never aggregated — there is deliberately no "best overall". VALUES ONLY: the
+    /// achieving session is not carried (the max is deterministic; which set tied for it is not — see
+    /// `AgentVariationPRs`). No note text, so #12's note-volume cap is not triggered.
+    private func personalRecords(_ args: [String: Any]) throws -> String {
+        let exerciseFilter = (args["exerciseId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if let ef = exerciseFilter, ExerciseCatalog.exercise(id: ef) == nil {
+            return ToolResult.unavailable("Unknown exercise id '\(ef)'. Call list_exercises for valid ids.")
+        }
+
+        // Every logged variation (finished working sets), one (exerciseID, variationKey) per key.
+        let finishedIDs = try finishedSessionIDs()
+        let working = try context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.setKind == "working" }))
+            .filter { finishedIDs.contains($0.sessionID) }
+        var exerciseForKey: [String: String] = [:]
+        for set in working where exerciseForKey[set.variationKey] == nil {
+            exerciseForKey[set.variationKey] = set.exerciseID
+        }
+        var keys = Array(exerciseForKey.keys)
+        if let ef = exerciseFilter { keys = keys.filter { exerciseForKey[$0] == ef } }
+        guard !keys.isEmpty else {
+            return ToolResult.empty(exerciseFilter == nil
+                ? "No logged working sets yet, so there are no personal records."
+                : "No logged working sets for that exercise.")
+        }
+
+        let entries: [AgentVariationPRs] = try keys.map { key in
+            let exerciseID = exerciseForKey[key] ?? ""
+            let def = ExerciseCatalog.exercise(id: exerciseID)
+            let loadKind = def?.loadKind ?? "external"
+            let summary = try repo.personalRecords(variationKey: key)
+            // heaviest is a stack ORDINAL for stack, a WEIGHT otherwise; band's heaviest is already nil.
+            // Decide from the PR set's OWN resolved mode (reads its stored loadMode; provider-independent),
+            // not the catalog loadKind — so a custom stack exercise is classified right even if the catalog
+            // custom-provider is not registered. w() would wrongly convert a stack ordinal as kilograms.
+            let isStack = summary.heaviest?.set.resolvedLoadMode == .stack
+            return AgentVariationPRs(
+                exerciseId: exerciseID,
+                name: def?.name ?? exerciseID,
+                variationKey: key,
+                loadKind: loadKind,
+                bestE1RM: summary.bestE1RM.map { w($0.value) },
+                heaviestLoad: isStack ? nil : summary.heaviest.map { w($0.value) },
+                heaviestStackPosition: isStack ? summary.heaviest.map { Int($0.value) } : nil,
+                bestVolume: summary.bestVolume.map { w($0.value) },
+                mostReps: summary.mostReps.map { Int($0.value) })
+        }.sorted { lhs, rhs in
+            // TOTAL and tie-free: catalog order, then exerciseId, then variationKey. The variationKey is
+            // UNIQUE (one entry per key), so the final key can never tie — there is no per-process coin
+            // flip to observe here, unlike list_exercises' shared customSortOrder (Build 7a/7b). See
+            // docs/decisions.md 2026-08-22 (Build 7c).
+            let a = ExerciseCatalog.exercise(id: lhs.exerciseId)?.sortOrder ?? Int.max
+            let b = ExerciseCatalog.exercise(id: rhs.exerciseId)?.sortOrder ?? Int.max
+            if a != b { return a < b }
+            if lhs.exerciseId != rhs.exerciseId { return lhs.exerciseId < rhs.exerciseId }
+            return lhs.variationKey < rhs.variationKey
+        }
+        return ToolResult.data(["personalRecords": entries.map { $0.jsonObject(unit: unit) },
+                                "variationCount": entries.count])
+    }
+
+    // MARK: - Tool: get_settings (Build 7c)
+
+    /// The narrow set of user settings that shape the agent's OWN output — `displayUnit` and the
+    /// `barWeight` shown in the logger's static total-incl-bar reminder (the app does no per-side plate
+    /// math) — read through the injectable seams (never `UserDefaults` directly, Build I). Deliberately
+    /// excludes everything security-adjacent or irrelevant to the agent: app-lock state, backup toggles, and
+    /// the debug API-key presence are NOT reported. See `docs/decisions.md` 2026-08-22 (Build 7c). Never empty
+    /// (both values always exist); carries no note text.
+    private func settings() throws -> String {
+        let value = AgentSettings(displayUnit: displayUnit, barWeight: w(barWeightProvider.barWeightKg))
+        return ToolResult.data(value.jsonObject(unit: unit))
+    }
+
     // MARK: - Shared per-session summary (used by get_noted_sessions AND get_session_detail)
 
     /// Build the `AgentSessionSummary` domain value for one session. THE BUILDER: every figure is read
@@ -553,6 +645,14 @@ struct AgentToolRegistry: ToolExecutor {
         LLMToolSchema(
             name: "list_exercise_library",
             description: "List the user's FULL exercise library — every exercise available to log, built-in AND custom, INCLUDING ones never logged and archived ones. Use this to answer whether an exercise EXISTS and whether it has any history: list_exercises shows only exercises with logged sets, so an exercise the user created but never trained does NOT appear there. Each entry has exerciseId, name, isCustom, isArchived (a custom exercise hidden from the picker whose past sets still count), loadKind (external | externalAdded | stack | band), and setsLogged (how many logged sets reference it; 0 means it exists but was never used). An exercise ABSENT from this list does not exist. Returns no metrics and no notes.",
+            parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "get_personal_records",
+            description: "Personal records PER VARIATION: best e1RM, heaviest, best volume, and most reps, each computed by the app (live, never stored, strictly greater — a tie is not a new PR). Pass an exerciseId to narrow to one exercise's variations, or omit it for every logged variation. CRITICAL: e1RM is PER-VARIATION and is NEVER comparable across variations — there is no single 'best e1RM overall', so do not present the largest number across variations as one personal best. Which records apply depends on the exercise: e1RM is absent for bodyweight-added lifts (pull-up, dip) and for machine-stack and band exercises; volume is absent for stack and band; heaviest is a weight for normal lifts, a machine-stack POSITION (heaviestStackPosition, an ordinal, not a weight) for stack exercises, and absent for band exercises (band labels have no order); most reps applies to everything. Weight figures are in the user's display unit (a `unit` field; weight keys unit-suffixed, e.g. bestE1RMKg or bestE1RMLbs). Reps and stack positions are counts, never converted. Returns values only, not the session each was set in.",
+            parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"Optional: narrow to one exercise's variations."}},"required":[],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "get_settings",
+            description: "The user settings that shape how you report figures: their display unit (kg or lbs) and their configured barbell weight (the weight shown in the logger's reminder to enter the TOTAL load including the bar). The app does NOT do any per-side plate breakdown, so do not describe or offer one. Use this to answer questions like 'why are you showing me pounds?' or 'what bar weight am I set to?'. barWeight is in the display unit (unit-suffixed, e.g. barWeightKg or barWeightLbs). This does NOT expose app lock, backup, or any API-key setting.",
             parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
     ]
 }

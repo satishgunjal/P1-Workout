@@ -365,3 +365,69 @@ struct AgentLibraryExercise {
          "isArchived": isArchived, "loadKind": loadKind, "setsLogged": setsLogged]
     }
 }
+
+// MARK: - Personal records (Build 7c)
+
+/// The four personal-record VALUES for ONE variation, as `docs/metrics.md` defines them: best e1RM,
+/// heaviest, best volume, most reps — each per-variation, computed LIVE by `WorkoutRepository`
+/// (`personalRecords`), never stored, strictly-greater.
+///
+/// **THREE THINGS THIS TYPE ENCODES, all LOCKED in metrics.md:**
+/// 1. **Per-variation, never aggregated.** There is deliberately NO "best e1RM overall" — e1RM is never
+///    summed, averaged, or compared across variations. Each value lives on its variation and nowhere else.
+/// 2. **Per-load-mode applicability drives which fields are present** (a nil field is OMITTED, never
+///    zeroed): `bestE1RM` only for kg loaded lifts (absent for bodyweight-added pull-up/dip, and for
+///    stack/band); `heaviestLoad` (a weight) for kg modes; `heaviestStackPosition` (an ORDINAL, never a
+///    weight, never unit-converted) for stack; NEITHER heaviest field for band (labels have no order);
+///    `bestVolume` never for stack/band; `mostReps` for every mode.
+/// 3. **VALUES ONLY — the achieving session is deliberately not carried.** A PR is a value (metrics.md);
+///    the max is deterministic, but WHICH set tied for it is fetch-order-dependent inside the shared
+///    `personalRecords`, and reps/heaviest tie constantly, so surfacing a date/notation would be a
+///    frequently-flipping figure. Weight values are already in the display unit (converted in the
+///    registry's builder); ordinals and counts are raw. See `docs/decisions.md` 2026-08-22 (Build 7c).
+struct AgentVariationPRs {
+    let exerciseId: String
+    let name: String
+    let variationKey: String
+    /// LOAD SEMANTICS (external | externalAdded | stack | band) — decides which records apply. Never `loadType`.
+    let loadKind: String
+    /// Display-unit weight; nil = not applicable (bodyweight-added, stack, band).
+    let bestE1RM: Double?
+    /// Display-unit weight — the heaviest load for kg modes; nil for stack (see `heaviestStackPosition`) and band.
+    let heaviestLoad: Double?
+    /// The heaviest machine-stack ORDINAL (not a weight, not converted); nil unless this is a stack variation.
+    let heaviestStackPosition: Int?
+    /// Display-unit weight; nil for stack/band (they carry no kilograms).
+    let bestVolume: Double?
+    /// Most reps in a single working set (a count, never a weight); present for every variation with a set.
+    let mostReps: Int?
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        var records: [String: Any] = [:]
+        if let bestE1RM { records[unit.key("bestE1RM")] = bestE1RM }
+        if let heaviestLoad { records[unit.key("heaviestLoad")] = heaviestLoad }
+        if let heaviestStackPosition { records["heaviestStackPosition"] = heaviestStackPosition }
+        if let bestVolume { records[unit.key("bestVolume")] = bestVolume }
+        if let mostReps { records["mostReps"] = mostReps }
+        return ["exerciseId": exerciseId, "name": name, "variationKey": variationKey,
+                "loadKind": loadKind, "unit": unit.token, "records": records]
+    }
+}
+
+// MARK: - Settings (Build 7c)
+
+/// The user-facing settings that shape the agent's OWN output — deliberately narrow. `displayUnit` is
+/// every weight figure's unit; `barWeightKg` is the bar weight named in the logger's static "enter total
+/// incl. the bar" reminder (reported so a user can ask "why does it say enter total incl. the bar?"; the
+/// app does no per-side plate math). NOTHING security-adjacent is here: no app-lock
+/// state, no backup toggles, and — never — the debug API-key presence. See `docs/decisions.md` 2026-08-22.
+struct AgentSettings {
+    /// "kg" | "lbs".
+    let displayUnit: String
+    /// The bar weight, ALREADY in the display unit (converted in the registry's builder).
+    let barWeight: Double
+
+    func jsonObject(unit: AgentUnit) -> [String: Any] {
+        ["displayUnit": displayUnit, "unit": unit.token, unit.key("barWeight"): barWeight]
+    }
+}

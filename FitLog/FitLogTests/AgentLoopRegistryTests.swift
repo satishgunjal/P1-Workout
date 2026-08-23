@@ -88,13 +88,14 @@ final class AgentLoopRegistryTests: XCTestCase {
         let requests = await provider.requests
         let sentNames = requests.first?.tools.map { $0.name } ?? []
         XCTAssertEqual(sentNames, AgentToolRegistry.schemas.map { $0.name }, "loop sends exactly the registry's schemas, in order")
-        // The full set the loop must offer. Build 7b added list_routines + list_exercise_library to the
-        // Build D five, so this list grew by exactly two — the direct, attributable consequence of this
-        // build's one concern (the agent can now see routines and the exercise library).
+        // The full set the loop must offer. Build 7b added list_routines + list_exercise_library and
+        // Build 7c added get_personal_records + get_settings to the Build D five — each grew the list by
+        // exactly the tools its one concern introduced, all attributable.
         XCTAssertEqual(Set(sentNames),
                        ["list_exercises", "get_training_summary", "get_noted_sessions",
                         "get_session_detail", "get_variation_trend",
-                        "list_routines", "list_exercise_library"])
+                        "list_routines", "list_exercise_library",
+                        "get_personal_records", "get_settings"])
     }
 
     // MARK: - A tool call routes to the right tool and threads back

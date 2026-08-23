@@ -61,6 +61,15 @@ units.
   - **"iCloud"** — *Back up to iCloud*, *Restore from iCloud* (both availability-gated).
   - `dataSection` now returns a `VStack(spacing: 20)` of `onThisDeviceCard` + `iCloudCard`; the iCloud rows stay in `iCloudBackupRow`/`iCloudRestoreRow`. **Rename:** local "Restore from Backup" → **"Restore from a File"** (row + its confirm-dialog title) to read unambiguously against "Restore from iCloud". Export/Import labels were LEFT unchanged — under the "On This Device" header they're already clear and have no ambiguous iCloud twin. GROUPING + one rename only; NO behavior/flow/handler/schema change.
 
+## Agent access (Phase 5.2 Build 7c)
+
+The agent can READ a DELIBERATELY NARROW slice of settings via the `get_settings` tool
+(`AgentToolRegistry`): only **`displayUnit`** and **`barWeight`** — the settings that shape what the agent
+reports. It reads them through injectable seams (`DisplayUnitProviding` + `BarWeightProviding`), never
+`UserDefaults` directly. **Everything security-adjacent or irrelevant is excluded** — app-lock state,
+backup/iCloud toggles, appearance, and (never, not even its presence) the `#if DEBUG` API-key. Owner doc
+for the tool: `docs/features/agent-layer.md`; scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c).
+
 ## Error surfacing — two surfaces (app-wide convention)
 
 FitLog surfaces failures two ways; both are documented here as the cross-cutting UI convention.
