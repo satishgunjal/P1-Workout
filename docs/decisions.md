@@ -6,6 +6,68 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-23 — Phase 5.2 Coach scope design gate: three categories, structural separation, prompt-only
+**Status:** LOCKED (DESIGNED, not built — docs only; no schema change, v11)
+
+**Decision:** Coach gets a SHORT system prompt that scopes what it answers and how it separates grounded
+from general content. Today Coach has NO system prompt at all — the loop sends the user's message plus the
+last ten exchanges and nothing else, so it will answer politics or the weather because nothing tells it not
+to, and a general-knowledge training claim is indistinguishable from a figure computed off the user's data.
+Nine tools make the second problem worse: the more Coach can ground, the more one ungrounded sentence
+blends in. The ten decisions below (S1–S10) are LOCKED; no autonomous process may change them.
+
+- **S1 — Three categories.** GROUNDED (from the user's data via tools), GENERAL TRAINING KNOWLEDGE (real,
+  useful, not in the data), and OUT OF SCOPE (everything else). Only the third is refused.
+- **S2 — Training questions are ANSWERED.** WHY: refusing to explain what RIR means, or what e1RM
+  estimates, would make Coach worse rather than safer. A coach that cannot explain its own vocabulary is
+  oddly crippled.
+- **S3 — Structural separation, NOT inline marking.** Grounded content first, then a clearly separated
+  section for anything general. **REJECTED:** per-sentence prefixes (a model that forgets one is invisible)
+  and a Swift-side visual treatment (**it FAILS OPEN** — a missing marker renders as grounded, teaching the
+  user to trust the ABSENCE of a marker, which is worse than plain prose). R4 applies: never rely on the
+  model to self-report reliability, so prefer the shape that degrades legibly.
+- **S4 — Whole-answer granularity.** If any part is ungrounded, the WHOLE answer carries the separation.
+  WHY: crude but reliable, and it cannot be half-right — which per-sentence marking can.
+- **S5 — No medical or supplement advice.** Coach describes what the data shows and declines to weigh in on
+  injury management or supplementation, pointing at what it can do instead. WHY: a user's notes may mention an ache, so this matters in practice — Coach can report the sessions where it
+  was noted and what was lifted, but not whether to see a physio.
+- **S6 — Refusals point forward.** A decline names what Coach CAN answer. WHY: "I can't help with that"
+  alone makes the app read as broken.
+- **S7 — The prompt stays SHORT.** WHY: it ships on every request alongside nine tool schemas and up to ten
+  exchanges. A long prompt costs more and is followed less.
+- **S8 — Versioned via `promptVersion`.** WHY: the field becomes meaningful for the first time — it
+  currently reads "v2", inherited from a note-analysis prompt that no longer exists.
+- **S9 — Ships BEFORE the golden set (#19).** WHY: the golden set stores known-good answers; changing the
+  system prompt afterwards makes every stored answer stale.
+- **S10 — It changes Build 12's measurement.** The primer comparison was "no system prompt versus a primer"
+  — two variables at once. It becomes "system prompt WITH vocabulary versus WITHOUT", which is the
+  comparison actually wanted. The vocabulary primer (#5) EXTENDS this prompt rather than being a separate
+  block.
+
+**Enforcement is prompt-only, and that is a KNOWN LIMIT — recorded as a limit, never implied to be a
+boundary.** R6 puts the never-allowed WRITE list in Swift because a forbidden tool call is DETECTABLE;
+"is this a training question?" is not. There is no classifier worth trusting, and a false refusal is worse
+than the problem it prevents. A determined user CAN talk past the scope prompt. That is acceptable for a
+single-user app where the only person who can steer Coach off-topic is the person whose app it is — but it
+is a soft guardrail, not a security control, and must never be documented or shipped as though it were one.
+
+**Efficacy is UNMEASURED until the golden set exists.** Whether the prompt actually keeps answers in scope
+and cleanly separated is a claim about model behaviour, and this project does not trust an unmeasured claim
+about model behaviour (R4's spirit). The golden set (#19) is where "does the scope prompt work?" gets an
+answer; until then this gate records an intent, not a proven outcome.
+
+**Alternatives rejected:** per-sentence "(general)" prefixes on ungrounded claims (rejected — a model that
+forgets one prefix makes an ungrounded claim invisible; there is no way to tell a missed prefix from a
+grounded sentence); a Swift-side visual treatment that tints or badges ungrounded content (rejected, and
+the strongest rejection — it FAILS OPEN: any content the Swift layer cannot classify renders as grounded,
+so a single miss teaches the user that unmarked = trustworthy, which is worse than plain prose that claims
+no such guarantee); refusing all non-grounded questions including training-vocabulary ones (rejected — S2:
+it cripples the coach); a long, exhaustive prompt (rejected — S7: cost and diminishing adherence on every
+request); shipping the prompt AFTER the golden set (rejected — S9: it staleness-invalidates every stored
+answer).
+
+---
+
 ## 2026-08-23 — Phase 5.2 Build 8b: render markdown tables in Coach
 **Status:** Adopted (view/classifier only; no schema change, v11; no dependency added)
 

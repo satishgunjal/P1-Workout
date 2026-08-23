@@ -260,8 +260,17 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
       8. **AgentMemory** (#17) — schema v12.
       9. **Memory UI** — proposal card (L13), Settings list, L14 clear-conversation row.
       10. **Feedback export** (#18).
-      11. **Golden set** (#19).
-      12. **Vocabulary primer** (#5), MEASURED against the golden set — may end in "do not build it".
+      10a. **Coach scope prompt** — the system prompt (S1–S10, LOCKED 2026-08-23). Three categories
+         (grounded / general training knowledge / out-of-scope), structural whole-answer separation of
+         ungrounded content (NOT inline marking — a Swift badge fails open), no medical/supplement advice,
+         short, `promptVersion`-versioned. Enforcement is prompt-only (a known limit, not a boundary);
+         efficacy unmeasured until the golden set. See `docs/decisions.md` 2026-08-23.
+      11. **Golden set** (#19). **The scope prompt (10a) ships BEFORE this (S9)** — the golden set stores
+         known-good answers, so changing the system prompt afterwards makes every stored answer stale.
+      12. **Vocabulary primer** (#5), MEASURED against the golden set — may end in "do not build it". It
+         EXTENDS the scope prompt (10a) rather than being a separate block, so **S10: Build 12's comparison
+         becomes "system prompt WITH vocabulary vs WITHOUT"** — not the old "no prompt vs primer" (which
+         moved two variables at once).
       - **ORDERING CONSTRAINTS** (the sequence is not arbitrary; do not reshuffle):
         - **The rating control ships early (3) because rated turns need CALENDAR TIME to accumulate.**
           The golden set (11) is built from them and the primer measurement (12) is read against them.

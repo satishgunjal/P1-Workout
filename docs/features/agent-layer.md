@@ -459,6 +459,36 @@ offers NINE schemas.
 NOT built in Build 7c: any write tool, any UI, the note-volume cap (still not triggered — no tool returns
 note text).
 
+#### Coach scope prompt (#5-adjacent) — AS DESIGNED (2026-08-23), NOT BUILT
+
+Coach currently has NO system prompt: the loop sends the user's message + the last ten exchanges and
+nothing else, so it answers anything (politics, the weather) and an ungrounded training claim is
+indistinguishable from a figure computed off the user's data. The scope design gate (LOCKED 2026-08-23,
+`docs/decisions.md`, S1–S10) fixes this with a SHORT system prompt. Design of record:
+
+- **Three categories (S1):** GROUNDED (from tools), GENERAL TRAINING KNOWLEDGE (real, not in the data), OUT
+  OF SCOPE (refused). Training questions ARE answered (S2 — a coach that can't explain e1RM/RIR is
+  crippled); medical/supplement advice is declined (S5), and refusals name what Coach CAN do (S6).
+- **Structural separation, not inline marking (S3/S4):** grounded content first, then a clearly separated
+  section for anything general, at WHOLE-ANSWER granularity. Per-sentence prefixes and a Swift-side visual
+  badge are REJECTED — the badge FAILS OPEN (a missing marker reads as grounded, teaching trust in the
+  absence of a marker). This follows **R4**: never rely on the model to self-report reliability; prefer the
+  shape that degrades legibly.
+- **Short (S7)** — it ships on every request beside nine tool schemas and ten exchanges — and **versioned
+  via `promptVersion` (S8)**, which becomes meaningful for the first time (it currently reads "v2",
+  inherited from the retired note-analysis prompt).
+- **Enforcement is prompt-only, a KNOWN LIMIT (not a boundary):** unlike the never-allowed WRITE list (R6),
+  which is enforced in Swift because a forbidden tool call is detectable, "is this a training question?" is
+  not classifiable reliably, and a false refusal is worse than the problem. A determined user can talk past
+  it; acceptable for a single-user app. **Efficacy is UNMEASURED until the golden set (#19) exists.**
+
+**Interactions:** the **vocabulary primer (#5) will EXTEND this prompt, not be a separate block** — so once
+both ship, the system prompt carries scope AND vocabulary. **Ordering (S9): this ships BEFORE the golden set
+(#19)** — the golden set stores known-good answers, and changing the system prompt afterwards staleness-
+invalidates every stored answer. **It also changes Build 12's measurement (S10):** the primer comparison
+moves from "no prompt vs primer" (two variables) to "system prompt WITH vocabulary vs WITHOUT". See
+`docs/roadmap.md` 5.2 build order.
+
 #### Loop ↔ registry wiring (#2 × #3) — AS BUILT (Phase 5.1 Build E)
 
 The loop now sources its tool schemas from the executor — **one source of truth**, no separate list:
