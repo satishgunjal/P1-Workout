@@ -24,6 +24,9 @@ struct SettingsView: View {
     @State private var importSuccess = false
     @State private var showHealthPrimer = false
     @State private var showNoPasscodeWarning = false
+    /// Clear-conversation confirm (L14, Build 9a). Deliberate action → a confirmation that says the
+    /// conversation is HIDDEN, not deleted, and cannot be un-cleared here.
+    @State private var showClearConversationConfirm = false
     // Import (add/merge) and Restore (replace) share ONE `.fileImporter` keyed by this mode. SwiftUI
     // honors only a single file-importer per view — two on the same view silently broke Import (the
     // later-attached Restore won, so Import's picker never presented). See docs/features/settings-export.md.
@@ -76,6 +79,8 @@ struct SettingsView: View {
                     healthSection
                     dataSection
                     coachUsageSection
+                    coachMemorySection
+                    coachConversationSection
                     #if DEBUG
                     agentDebugKeySection
                     agentDebugSpendSection
@@ -813,6 +818,87 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
             .padding()
+        }
+    }
+
+    // MARK: - Coach memory (agent-layer #17 — the UI half, Phase 5.2 Build 9a)
+
+    /// Entry point to the durable-memory list. Placed with the other Coach cards (Usage above,
+    /// Conversation below). #17 requires memory be VISIBLE and individually deletable, because a stored
+    /// fact reaches every prompt and a wrong one has no other escape — this card is that door.
+    private var coachMemorySection: some View {
+        settingsCard(header: "Coach Memory") {
+            NavigationLink {
+                AgentMemoryView(context: modelContext)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "brain")
+                        .foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("What Coach Remembers")
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Text(coachMemorySubtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("coachMemoryRow")
+        }
+    }
+
+    /// Mirror the Routines/Exercises count convention.
+    private var coachMemorySubtitle: String {
+        let count = (try? modelContext.fetch(FetchDescriptor<AgentMemory>()))?.count ?? 0
+        if count == 0 { return "Facts Coach uses on every question" }
+        return count == 1 ? "1 stored fact" : "\(count) stored facts"
+    }
+
+    // MARK: - Coach conversation (L14 — clear the visible conversation, Phase 5.2 Build 9a)
+
+    /// The clear-conversation control (L14). It **does not delete anything** — it records a cutoff so
+    /// Coach hides the older conversation, in BOTH the visible thread and the prompt window. It lives in
+    /// SETTINGS, not in Coach, so nothing in the chat surface implies threads are objects to manage; and
+    /// the copy is honest that it cannot be undone here.
+    private var coachConversationSection: some View {
+        settingsCard(header: "Coach Conversation") {
+            VStack(alignment: .leading, spacing: 10) {
+                Button(role: .destructive) {
+                    showClearConversationConfirm = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "eraser")
+                        Text("Clear Conversation")
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("clearConversationButton")
+
+                Text("Hides your Coach conversation from the screen and from what Coach reads next. Your "
+                    + "rated answers are kept, and this can't be undone here.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+        }
+        .confirmationDialog("Clear conversation?",
+                            isPresented: $showClearConversationConfirm, titleVisibility: .visible) {
+            Button("Clear", role: .destructive) {
+                UserDefaultsConversationCutoff().setCutoff(Date())
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This hides the conversation — it doesn't delete anything, and it can't be undone here. "
+                + "New questions start a fresh conversation.")
         }
     }
 

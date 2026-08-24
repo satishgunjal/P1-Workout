@@ -110,6 +110,26 @@ enum UITestSeed {
                 status: .completed, modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v2"))
             try? context.save()
         }
+        // COMPOSING: seed a few AGENT MEMORY rows so the Settings "Coach Memory" list has entries to
+        // capture (Phase 5.2 Build 9a, #17). Seeded through the store — `AgentMemory` rows are exactly
+        // what the list reads via `WorkoutRepository.allMemories`, so the screenshot shows the real
+        // shape. All `.userStated` (the only provenance a user creates from Settings). DEBUG + arg-gated.
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedAgentMemory") {
+            let context = ModelContext(container)
+            for m in (try? context.fetch(FetchDescriptor<AgentMemory>())) ?? [] { context.delete(m) }
+            let base = Date().addingTimeInterval(-7 * 86_400)
+            let facts = [
+                "Training for strength — I care about the big three, not arm size.",
+                "Bad left shoulder — avoid overhead pressing when it flares up.",
+                "I train Tuesday, Thursday, and Saturday mornings.",
+            ]
+            for (i, fact) in facts.enumerated() {
+                context.insert(AgentMemory(text: fact,
+                                           createdAt: base.addingTimeInterval(Double(i) * 86_400),
+                                           provenance: .userStated))
+            }
+            try? context.save()
+        }
         // COMPOSING (must run AFTER -uitestClearAgentTurns): seed SPEND — turns carrying token counts,
         // so the Settings "Coach Usage" card has something real to price (Phase 5.2 Build 4, #14).
         //

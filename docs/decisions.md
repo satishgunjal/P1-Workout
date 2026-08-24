@@ -6,6 +6,84 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-24 — Phase 5.2 Build 9a: the memory list + clear-conversation, both in Settings
+**Status:** Adopted (UI only; no schema change, v12). Also REVISES the 5.2 build order (golden set before
+feedback export) — recorded below, not silently edited.
+
+**Decision:** Two user-facing controls, both in Settings, both building on Build 8's shipped-but-uncalled
+pieces. (1) A **Coach Memory** list that makes stored facts VISIBLE, editable, and individually deletable
+(#17 — visibility and deletion are part of the component, because a stored fact reaches every prompt and a
+wrong one has no other escape). (2) A **Clear Conversation** row (L14) that hides the visible conversation
+by recording a CUTOFF TIMESTAMP — it deletes nothing. NOT built: the agent proposal card (9b, needs a
+design decision first), any agent write path, and the "delete all agent data" action.
+
+## The cutoff HIDES, it does not DELETE — and one rule governs both readers
+
+L14 records a cutoff timestamp in UserDefaults (`agentConversationCutoff`, a device preference — not in the
+schema, not in backups); Coach renders only turns created strictly after it. **Rows are never deleted**
+because LOCKED #4 keeps rated-negative turns indefinitely as the feedback corpus AND the golden set's raw
+material — and the golden set is the very NEXT build, so deleting rows would destroy its input. A test
+asserts the pre-cutoff rows are still on disk after a clear.
+
+**The load-bearing part: BOTH readers respect the cutoff, from ONE rule.** Coach's visible thread
+(`CoachModel.loadThread`) and the prompt's conversation window (`StoreConversationHistory`) both build their
+`FetchDescriptor` predicate from `ConversationVisibility.visibleTurns(after:)` (a new
+`Agent/ConversationCutoff.swift`). If the two disagreed, the model would reason over exchanges the user
+cleared and cannot see — the exact failure the Build 2c matching inclusion rule exists to prevent. So the
+agreement is structural (one function), and `ConversationCutoffTests` asserts it DIRECTLY — it builds both
+readers over the same store with the same cutoff and asserts they return the same turns — rather than
+trusting two rules that merely look alike. An absent cutoff resolves to `.distantPast`, so the default
+behaviour (no clear ever) is byte-unchanged, and a fourth test pins that.
+
+**In-session caveat, recorded honestly:** `AppShellModel` caches the one `CoachModel` for the app session
+(L17), so its `loadThread` runs once. Clearing while Coach is already cached leaves the VISIBLE thread stale
+until the next launch — but the dangerous divergence cannot happen, because the history PROVIDER is built
+per-turn in `AgentLoop.live` and reads the current cutoff every turn. So the model never receives cleared
+turns even mid-session; only the on-screen scrollback lags, cosmetically, until relaunch. Not fixed here
+because fixing it means reloading the thread from a Coach surface — off-limits this build ("do not touch
+Coach's conversation area") — and the safe half (the prompt) is already correct.
+
+## The memory list follows the RATING-CONTROL discipline, not @Query
+
+The list holds an `AgentMemoryListModel` (`Agent/AgentMemoryListModel.swift`), NOT a `@Query`. A `@Query`
+reflects the context optimistically, so a failed save would show a fact that vanishes on reopen — the exact
+bug Build 3's rating control was written to avoid. So the model updates its visible `items` array ONLY after
+the store write succeeds; a failed write is USER DATA under the LOCKED CRUD convention (a deliberate
+judgement, not recomputable state) → it logs `[FitLog] ⚠️` AND surfaces the passive toast, leaving the list
+untouched. The reachable failure (a row the list shows but the store no longer has) is tested exactly as the
+rating control tests its no-row path. `WorkoutRepository.addMemory` also gained cleanup-on-failure (it
+deletes the just-inserted object if the save throws) so a failed add cannot leave a phantom pending insert.
+
+## Provenance is NOT shown in 9a — a deliberate choice, recorded
+
+The row shows the fact text and when it was added, but NOT its provenance. **Why:** every entry a user
+creates from Settings is `.userStated`, so a "you said this" label would be identical on every row and carry
+no information. Provenance only becomes worth surfacing when a `.confirmedProposal` can appear — Build 9b's
+agent proposal card — so the row gains a provenance marker THEN, when there is a difference to show. The
+field is stored (Build 8) and unread by the UI today; nothing speculative was added.
+
+## The build-order revision: the golden set ships next, before feedback export
+
+`docs/roadmap.md`'s 5.2 order listed feedback export (10) before the golden set (11). **Revised: the golden
+set ships next.** WHY: three system-prompt revisions (10a/10b/10c) shipped with device confirmation but NO
+repeatable measurement, and Build 12's primer comparison has nowhere to run until the golden set exists. The
+golden set does not depend on feedback export — its seed cases are already recorded in `coach.md` and it
+promotes rated turns that live on the device; feedback export delivers the corpus to the design session,
+useful but not a prerequisite. The order was settled at `245b3c0`; this changes two entries in it. Recorded
+as a revision with its reason, not a silent edit (the append-only discipline for `decisions.md` applied to
+the roadmap).
+
+**Alternatives rejected:** a `@Query`-backed list (rejected — optimistic; shows a fact a failed save didn't
+persist, the rating-control lesson); deleting rows on clear-conversation (rejected — LOCKED #4, and the
+golden set needs them next build); showing provenance now (rejected — uniform and uninformative until 9b);
+duplicating the inclusion predicate in each reader (rejected — the two would drift; one shared function is
+what makes the agreement assertable); a per-conversation id or schema change for the cutoff (rejected — L9,
+one permanent thread needs none; a UserDefaults timestamp suffices); reloading the thread from a Coach
+surface to fix the in-session staleness (rejected this build — off-limits, and the prompt is already correct
+per-turn); building the proposal card here (rejected — 9b, it needs its own design decision).
+
+---
+
 ## 2026-08-24 — Phase 5.2 Build 8: AgentMemory (#17), schema v12 — model, migration, injection (NO UI)
 **Status:** Adopted (new `@Model`; schema v11 → v12 lightweight model-add; payload format stays "4.0")
 

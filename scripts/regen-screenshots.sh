@@ -48,6 +48,10 @@
 #   the loop, registry and consent gate are all live here and only the PROVIDER is scripted (see
 #   Agent/CoachComposition.swift), so "no live network" is a wiring guarantee, not the trivial one the
 #   shell had.
+#   AgentMemoryScreenshotTests (Phase 5.2 Build 9a) captures the Settings Coach-Memory list + the
+#   clear-conversation row — identity map, `coach-memory-NN-…-dark.png` under screenshots/coach-memory/.
+#   The populated list is seeded through `AgentMemory` ROWS via `-uitestSeedAgentMemory`; the empty/add/
+#   clear frames use `-uitestClean`.
 #
 # --- USAGE (selector added 2026-08-20) ---
 #   ./scripts/regen-screenshots.sh                  # everything (unchanged default)
@@ -130,7 +134,7 @@ shotNameFor() {
 }
 
 # --- selection (optional first argument) -------------------------------------------------
-ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach load-model"
+ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach coach-memory load-model"
 
 # feature folder -> the UI suite(s) that produce its shots.
 suitesFor() {
@@ -145,6 +149,7 @@ suitesFor() {
     exercises)   echo "CustomExercisesScreenshotTests" ;;
     voice-notes) echo "VoiceNotesScreenshotTests" ;;
     coach)       echo "CoachScreenshotTests" ;;
+    coach-memory) echo "AgentMemoryScreenshotTests" ;;   # Phase 5.2 Build 9a — Settings memory list + clear-conversation
     load-model)  echo "" ;;   # manual capture only — see the header's coverage-gap note
     *)           echo "__UNKNOWN__" ;;
   esac

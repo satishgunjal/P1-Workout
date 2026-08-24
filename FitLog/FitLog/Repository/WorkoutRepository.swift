@@ -1098,14 +1098,48 @@ struct WorkoutRepository {
     func addMemory(text: String, provenance: AgentMemoryProvenance) throws -> AgentMemory {
         let memory = AgentMemory(text: text, provenance: provenance)
         context.insert(memory)
-        try context.save()
+        do {
+            try context.save()
+        } catch {
+            // Don't leave a phantom pending insert behind a failed save — a `@Query`/reload would
+            // otherwise surface a memory that never persisted (the optimistic-render trap the LOCKED
+            // CRUD convention warns about). Roll back just this insert and rethrow.
+            context.delete(memory)
+            throw error
+        }
         return memory
     }
 
-    /// All stored memories, oldest-first. Read helper for Build 9's Settings list (uncalled here).
+    /// All stored memories, oldest-first. The read helper the Settings list (Build 9a) loads from.
     func allMemories() throws -> [AgentMemory] {
         try context.fetch(FetchDescriptor<AgentMemory>(
             sortBy: [SortDescriptor(\.createdAt, order: .forward)]))
+    }
+
+    /// Edit a stored fact (Build 9a). USER DATA: on a failed save the previous text is restored and the
+    /// error rethrown, so the caller (the Settings list) can leave the UI unchanged and toast — the row
+    /// never carries an unsaved edit.
+    func updateMemory(_ memory: AgentMemory, text: String) throws {
+        let previous = memory.text
+        memory.text = text
+        do {
+            try context.save()
+        } catch {
+            memory.text = previous
+            throw error
+        }
+    }
+
+    /// Delete a stored fact (Build 9a). A wrong stored fact reaches every prompt, so individual deletion
+    /// is part of #17, not an extra. On a failed save the delete is undone (re-inserted) and rethrown.
+    func deleteMemory(_ memory: AgentMemory) throws {
+        context.delete(memory)
+        do {
+            try context.save()
+        } catch {
+            context.insert(memory)
+            throw error
+        }
     }
 
     // MARK: - Private helpers

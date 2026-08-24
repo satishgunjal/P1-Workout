@@ -35,18 +35,28 @@ struct EmptyConversationHistory: ConversationHistoryProviding {
 @MainActor
 struct StoreConversationHistory: ConversationHistoryProviding {
     private let context: ModelContext
+    private let cutoffStore: ConversationCutoffStore
 
-    init(context: ModelContext) {
+    /// `cutoffStore` nil = the production UserDefaults store, so `AgentLoop.live` and every existing call
+    /// site stay unchanged; tests inject a fixed cutoff. Resolved in the body rather than as a default
+    /// argument to avoid the main-actor default-argument warning (the `AgentLoop` init convention).
+    init(context: ModelContext, cutoffStore: ConversationCutoffStore? = nil) {
         self.context = context
+        self.cutoffStore = cutoffStore ?? UserDefaultsConversationCutoff()
     }
 
     func priorExchanges(limit: Int) -> [LLMMessage] {
         guard limit > 0 else { return [] }
 
+        // The SHARED inclusion rule (L14): answered turns created strictly after the clear-conversation
+        // cutoff. This is the SAME predicate `CoachModel.loadThread` builds, so the prompt window and the
+        // visible thread can never disagree about which turns exist (asserted in ConversationCutoffTests).
+        let cutoff = ConversationVisibility.lowerBound(cutoffStore.cutoff())
+
         // Newest-first with a fetch limit so the query stays bounded as the log grows, then reversed
         // into chronological order for the request.
         var descriptor = FetchDescriptor<AgentTurn>(
-            predicate: #Predicate<AgentTurn> { $0.responseText != "" },
+            predicate: ConversationVisibility.visibleTurns(after: cutoff),
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = limit
 

@@ -39,6 +39,20 @@ units.
   - The Stepper writes `UserDefaultsKeys.agentMonthlyCapUSD` through `@AppStorage` — the SAME key
     `UserDefaultsAgentSpendCapStore` reads, so there is one source of truth. Owner doc for the mechanism:
     `docs/features/agent-layer.md` (#14).
+- **Coach Memory card (v2 Phase 5.2 Build 9a, shipped) — the agent's durable memory (agent-layer #17).**
+  A grouped card placed right AFTER Coach Usage (release card order below), pushing `AgentMemoryView`
+  (view/add/edit/delete stored facts). Subtitle mirrors the Routines/Exercises count convention ("N stored
+  facts" / "Facts Coach uses on every question"). **WHY visible + deletable:** a stored fact reaches every
+  prompt, so a wrong one must have an escape (#17). Adding from Settings is an EXPLICIT user statement
+  (`.userStated`); provenance is NOT shown in 9a (uniform until the 9b proposal card). The list follows the
+  rating-control write-then-UI discipline (a failed write toasts and leaves the list unchanged), NOT a
+  `@Query`. Owner doc: `docs/features/agent-layer.md` (#17 UI half).
+- **Coach Conversation card (v2 Phase 5.2 Build 9a, shipped) — Clear Conversation (L14).** A single
+  destructive **Clear Conversation** button + honest caption, below Coach Memory. It records a CUTOFF
+  timestamp (`ConversationCutoffStore`, key `agentConversationCutoff`) that hides older turns from BOTH the
+  Coach thread and the prompt window — it **deletes nothing** (LOCKED #4). A confirmation says the
+  conversation is hidden, not deleted, and can't be un-cleared here. Lives in Settings, not Coach (L14).
+  Owner doc: `docs/features/agent-layer.md` (#17 UI half — the cutoff).
 - **Coach Spend · DEBUG (v2 Phase 5.2 Build 4) — `#if DEBUG` ONLY.** The per-turn estimate: last turn's
   cost plus its input/output/**reasoning** token split, and the month's token total. **WHY per-turn:** a
   monthly total says an expensive question happened sometime in the last four weeks; this says it was the
@@ -373,3 +387,7 @@ via `scripts/regen-screenshots.sh`):
   ("No API key stored"), key-present (after Save; the key is NOT shown), and cleared (after Clear).
   Driven by `AgentKeyScreenshotTests` with `-uitestClearAgentKey` for a deterministic empty start
   (Tier-1 only; the real-Keychain persistence + a live turn using the key is a Tier-2 device sign-off).
+- `screenshots/coach-memory/coach-memory-NN-*-dark.png` (Phase 5.2 Build 9a, `AgentMemoryScreenshotTests`):
+  the **Coach Memory** Settings card + populated list (seeded through `AgentMemory` rows via
+  `-uitestSeedAgentMemory` — the same shape `allMemories` reads), the empty state + add sheet, and the
+  **Clear Conversation** row + its confirmation. Captured on the simulator (dark), pending the regen run.

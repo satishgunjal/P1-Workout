@@ -545,6 +545,51 @@ model-add pattern); v11→v12 lightweight migration, proven by `AgentMemoryMigra
 memory list (view/edit/delete individually — the visibility #17 requires so a wrong fact can be removed),
 and the L14 clear-conversation row. No agent write path and no UI of any kind ships in Build 8.
 
+#### Agent memory (#17) — UI half AS BUILT (Phase 5.2 Build 9a) + the clear-conversation cutoff (L14)
+
+Build 9a ships the two Settings controls Build 8 left owed, calling Build 8's shipped-but-uncalled pieces.
+No schema change (v12), no agent write path, no proposal card (9b), no "delete all agent data" (later).
+
+- **The Coach Memory list (#17's UI half).** `Views/AgentMemoryView.swift` + `Agent/AgentMemoryListModel.swift`,
+  pushed from Settings (`coachMemorySection`). Every stored fact is VISIBLE with its text and when it was
+  added; each is individually editable and deletable — the visibility #17 requires, because a stored fact
+  reaches every prompt and a wrong one has no other escape. **Adding a fact from Settings is an explicit user
+  statement → `.userStated`** (the only provenance a user creates; `.confirmedProposal` is 9b). It CALLS the
+  Build 8 write path: `WorkoutRepository.addMemory` (now with cleanup-on-failure) plus new `updateMemory` /
+  `deleteMemory`, and reads via `allMemories`.
+  - **NOT a `@Query` — the rating-control discipline (Build 3).** The list is the model's own `items` array,
+    updated ONLY after the store write succeeds. A `@Query` reflects the context optimistically, so a failed
+    save would show a fact that vanishes on reopen. A failed write is USER DATA (LOCKED CRUD convention):
+    log `[FitLog] ⚠️` + passive toast, list left untouched. The reachable failure (a row the list shows but
+    the store no longer has) is tested exactly as the rating control tests its no-row path.
+  - **PROVENANCE IS NOT SHOWN in 9a, deliberately.** Every entry is `.userStated`, so a "you said this"
+    label would be identical on every row and carry no information; the row gains a provenance marker in 9b,
+    when a `.confirmedProposal` gives it a difference to show. The field is stored and unread by the UI today.
+  - **Empty is the normal state:** a friendly `ContentUnavailableView` (the `CustomExercisesView` precedent),
+    not a bare list.
+- **Clear Conversation (L14) — a CUTOFF, not a delete.** `coachConversationSection` in Settings raises a
+  confirmation, then records a timestamp via `ConversationCutoffStore`
+  (`Agent/ConversationCutoff.swift`, key `agentConversationCutoff`, a device preference — not schema, not
+  backups). Coach then renders only turns created strictly after it. **Rows are never deleted** (LOCKED #4 —
+  rated turns are the feedback corpus and the golden set's raw material, and the golden set is the next
+  build). The copy is honest: it hides, and there is no UI to un-clear.
+  - **ONE inclusion rule for BOTH readers — the load-bearing part.** Coach's visible thread
+    (`CoachModel.loadThread`) and the prompt's conversation window (`StoreConversationHistory`) both build
+    their predicate from `ConversationVisibility.visibleTurns(after:)`. If they diverged, the model would
+    reason over exchanges the user cleared and cannot see (the Build 2c failure). `ConversationCutoffTests`
+    asserts the agreement DIRECTLY (both readers, same store, same cutoff → same turns), and that the
+    pre-cutoff rows still exist on disk. An absent cutoff resolves to `.distantPast`, so the default is
+    byte-unchanged.
+  - **In-session caveat (recorded):** `AppShellModel` caches the one `CoachModel` (L17), so a clear taken
+    while Coach is already cached leaves the visible thread stale until relaunch. The dangerous divergence
+    cannot happen — the history provider is rebuilt per-turn in `AgentLoop.live` and reads the current cutoff
+    every turn — so only the on-screen scrollback lags, cosmetically. Not fixed here because the fix would
+    touch a Coach surface (off-limits this build) and the prompt half is already correct.
+
+**WHAT BUILD 9b STILL OWES:** the "Remember this?" agent proposal card (L13) — the ONLY memory path that
+writes `.confirmedProposal`, and the point at which the row gains a provenance marker. It needs its own
+design decision first. The "delete all agent data" action (covering turns AND memory) is later still.
+
 #### Loop ↔ registry wiring (#2 × #3) — AS BUILT (Phase 5.1 Build E)
 
 The loop now sources its tool schemas from the executor — **one source of truth**, no separate list:

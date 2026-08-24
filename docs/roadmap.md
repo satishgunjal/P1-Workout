@@ -259,7 +259,23 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
       7c. **Tool breadth — PRs and settings inspection.**
       8. **AgentMemory** (#17) — schema v12.
       9. **Memory UI** — proposal card (L13), Settings list, L14 clear-conversation row.
-      10. **Feedback export** (#18).
+         - **9a ✅ SHIPPED (2026-08-24)** — the Settings memory list (view/add/edit/delete) and the L14
+           clear-conversation cutoff row. Calls Build 8's shipped write path; no schema change (v12). See
+           `docs/decisions.md` 2026-08-24 (Build 9a).
+         - **9b — the "Remember this?" agent proposal card (L13).** The only `.confirmedProposal` writer;
+           needs its own design decision first. NOT built.
+      11. **Golden set** (#19). ← **NEXT** (PULLED FORWARD ahead of feedback export — see the revision note
+         below). **The scope prompt (10a–10c) ships BEFORE this (S9)** — the golden set stores known-good
+         answers, so changing the system prompt afterwards makes every stored answer stale (already done).
+      10. **Feedback export** (#18). ← **now AFTER the golden set.**
+      - **BUILD-ORDER REVISION (2026-08-24, Build 9a): golden set (11) before feedback export (10).** The
+        original order (settled at `245b3c0`) put feedback export first. Revised because three system-prompt
+        revisions (10a/10b/10c) shipped with device confirmation but NO repeatable measurement, and Build 12's
+        primer comparison has nowhere to run until the golden set exists — so the golden set is overdue. It
+        does NOT depend on feedback export: its seed cases are already recorded in `coach.md` and it promotes
+        rated turns that live on the device. Feedback export delivers the corpus to the design session, which
+        is useful but not a prerequisite. Recorded as a revision with its reason (not a silent edit). See
+        `docs/decisions.md` 2026-08-24 (Build 9a).
       10a. **Coach scope prompt** — the system prompt (S1–S10, LOCKED 2026-08-23). Three categories
          (grounded / general training knowledge / out-of-scope), structural whole-answer separation of
          ungrounded content (NOT inline marking — a Swift badge fails open), no medical/supplement advice,

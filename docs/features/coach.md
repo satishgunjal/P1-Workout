@@ -126,6 +126,23 @@ arrived.
 - Newest content is kept in view: a `ScrollViewReader` anchors to the bottom on open and on every
   thread/answer/phase change.
 
+### Clearing the conversation (L14) — AS BUILT (Phase 5.2 Build 9a)
+
+Settings gains a **Clear Conversation** row (in Settings, NOT in Coach — L14: nothing in the chat surface
+should imply threads are objects to manage). It records a CUTOFF TIMESTAMP; it **deletes nothing** (LOCKED
+#4 keeps rated turns as the feedback corpus and the golden set's raw material).
+
+- **`loadThread` now filters on the cutoff**, via the SAME `ConversationVisibility.visibleTurns(after:)`
+  predicate `StoreConversationHistory` uses — so the visible thread and the prompt window hide exactly the
+  same turns. This is the Build 2c "must match the history provider" rule extended to the cutoff, and it is
+  asserted directly (`ConversationCutoffTests`), not by the two rules merely looking alike. An absent cutoff
+  is `.distantPast`, so a user who never clears sees an unchanged thread.
+- **In-session caveat:** the `CoachModel` is cached for the session (L17), so `loadThread` runs once — a
+  clear taken while Coach is already open leaves the on-screen scrollback stale until relaunch. The prompt
+  is NOT stale: the history provider is rebuilt per turn and reads the current cutoff, so the model never
+  receives cleared turns. Only the cosmetic scrollback lags. See `docs/features/agent-layer.md` (#17 UI half)
+  and `docs/decisions.md` 2026-08-24 (Build 9a).
+
 ### Rating an answer — AS BUILT (Phase 5.2 Build 3)
 
 - **Thumbs up / thumbs down under every SETTLED answer.** Writes `AgentTurn.rating`: `+1`, `-1`, or nil.
@@ -370,7 +387,11 @@ autonomous process may change them; escalate to the human.
   pruning that acts on them is still not built.
 - **✅ CLOSED (Build 4) — spend is bounded.** The monthly ceiling stops a turn before it starts and
   Coach says why; the allowance display lives in Settings. See "The spend cap in Coach" above.
-- **Not built here:** agent memory, and the L14 clear-conversation row.
+- **✅ CLOSED (Build 9a) — agent memory (Settings) and the L14 clear-conversation row.** The Coach Memory
+  list (view/add/edit/delete) and the Clear Conversation cutoff both ship in Settings. The clear-conversation
+  cutoff is respected by BOTH the visible thread and the prompt window from one shared rule (above). Still
+  owed: the 9b agent proposal card (the only `.confirmedProposal` writer). See "Clearing the conversation"
+  above and `docs/features/agent-layer.md` (#17 UI half).
 - **✅ CLOSED (2026-08-21) — the fixture answer is in lbs.** `fixtureAnswerDoNotCopy` hardcoded kg while
   the app renders lbs, so three captures (`coach-03`, `coach-06`, `coach-09`) showed two units in one
   frame. Its figures are now lbs (225 lbs × 5, e1RM 262.5 lbs — still Epley-consistent, as the kg
@@ -396,6 +417,14 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-24 — **Build 9a — the memory list + clear-conversation, both in Settings.** `AgentMemoryView` +
+  `AgentMemoryListModel` (view/add/edit/delete stored facts, calling the Build 8 write path; the
+  rating-control write-then-UI discipline, not `@Query`; provenance not shown — uniform until 9b). The
+  Clear Conversation row records a CUTOFF timestamp (`ConversationCutoffStore`) that hides — never deletes
+  (LOCKED #4) — older turns from BOTH `CoachModel.loadThread` and `StoreConversationHistory`, via one shared
+  `ConversationVisibility` predicate (agreement asserted directly). No schema change (v12). New
+  `ConversationCutoffTests`, `AgentMemoryListTests`, `AgentMemoryScreenshotTests`. See `docs/decisions.md`
+  2026-08-24 (Build 9a) and `docs/features/agent-layer.md` (#17 UI half).
 - 2026-08-23 — **Build 10c — answer-first ordering.** Two device turns followed the 10b lock yet led with
   the wrong thing (a general rep-range question opened with an exercise inventory; an out-of-scope hospital
   question opened with a shoulder note before the refusal). S3's "grounded first" ORDER was locked to solve

@@ -39,6 +39,14 @@ enum UserDefaultsKeys {
     /// guardrail silently absent on a fresh install, which is the case it exists for.
     static let agentMonthlyCapUSD = "agentMonthlyCapUSD"
 
+    /// The "clear conversation" cutoff (L14, Phase 5.2 Build 9a) — a timestamp stored as a Double
+    /// (`timeIntervalSinceReferenceDate`). Coach hides every `AgentTurn` created at or before it from
+    /// BOTH the visible thread and the prompt's conversation window; **no rows are deleted** (LOCKED #4
+    /// keeps rated turns as the feedback corpus and the golden set's raw material). ABSENT = never
+    /// cleared. A DEVICE PREFERENCE, not user data: not in the schema, not in backups. Read/written only
+    /// through `ConversationCutoffStore` (Agent/ConversationCutoff.swift), never a raw view binding.
+    static let agentConversationCutoff = "agentConversationCutoff"
+
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41
 

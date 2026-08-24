@@ -77,12 +77,18 @@ final class CoachModel {
     private let consent: AgentConsentStore
     private let configuration: AgentConfiguration?
     private let makeProvider: () -> LLMProvider
+    private let cutoffStore: ConversationCutoffStore
     private var runTask: Task<Void, Never>?
 
     init(context: ModelContext,
          consent: AgentConsentStore,
          configuration: AgentConfiguration? = nil,
          makeProvider: @escaping () -> LLMProvider,
+         // The clear-conversation cutoff (L14). nil = the production UserDefaults store so
+         // `CoachComposition` is unchanged; tests inject a fixed cutoff to prove the thread hides the
+         // same turns the history provider does. Resolved in the body (not as a default argument) to
+         // avoid the main-actor default-argument warning — the `AgentLoop` init convention.
+         cutoffStore: ConversationCutoffStore? = nil,
          phase: Phase = .idle,
          answer: String = "",
          reason: String? = nil,
@@ -91,6 +97,7 @@ final class CoachModel {
         self.consent = consent
         self.configuration = configuration
         self.makeProvider = makeProvider
+        self.cutoffStore = cutoffStore ?? UserDefaultsConversationCutoff()
         self.phase = phase
         self.reason = reason
         loadThread()
@@ -115,11 +122,14 @@ final class CoachModel {
     }
 
     /// Load the permanent thread from the turn log — the SAME source and the SAME inclusion rule the
-    /// history provider uses (`responseText` non-empty, whatever the status), so what the user sees and
-    /// what the model receives agree on which turns exist. Ordered oldest-first for rendering.
+    /// history provider uses, now including the clear-conversation cutoff (L14): answered turns created
+    /// strictly after the cutoff. Both readers build their predicate from `ConversationVisibility`, so
+    /// what the user sees and what the model receives agree on which turns exist. Ordered oldest-first
+    /// for rendering.
     private func loadThread() {
+        let cutoff = ConversationVisibility.lowerBound(cutoffStore.cutoff())
         let descriptor = FetchDescriptor<AgentTurn>(
-            predicate: #Predicate<AgentTurn> { $0.responseText != "" },
+            predicate: ConversationVisibility.visibleTurns(after: cutoff),
             sortBy: [SortDescriptor(\.createdAt, order: .forward)])
         do {
             thread = try context.fetch(descriptor).map {
