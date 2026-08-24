@@ -420,4 +420,89 @@ final class AgentLoopBoundsTests: XCTestCase {
         // the constant, is the load-bearing one.
         XCTAssertTrue(CoachSystemPrompt.version.hasPrefix("coach-scope-"), "a named, versioned Coach prompt")
     }
+
+    // MARK: - 10. Agent memory injection (#17, Build 8)
+
+    /// A fixed memory provider for the loop tests.
+    private struct FixedMemory: AgentMemoryProviding {
+        let facts: [String]
+        func currentMemories() -> [String] { facts }
+    }
+
+    /// `withMemory([])` is the base prompt byte-for-byte — empty memory adds NOTHING (pure test, no loop).
+    func testWithMemory_empty_returnsBasePromptVerbatim() {
+        XCTAssertEqual(CoachSystemPrompt.withMemory([]), CoachSystemPrompt.text)
+        XCTAssertEqual(CoachSystemPrompt.withMemory([]).count, CoachSystemPrompt.text.count,
+                       "character count unchanged when there is no memory")
+        // Whitespace-only entries are filtered, so they too add nothing.
+        XCTAssertEqual(CoachSystemPrompt.withMemory(["   ", "\n"]), CoachSystemPrompt.text)
+    }
+
+    /// Memory reaches the request DELIMITED, in the system message, on EVERY turn (two turns here).
+    func testMemory_injectedDelimited_onEveryTurnIncludingSecond() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([
+            [.textDelta("one"), .completed],   // turn 1
+            [.textDelta("two"), .completed],   // turn 2
+        ])
+        let mem = FixedMemory(facts: ["Bad left shoulder — avoid overhead press.",
+                                      "Trains fasted in the morning."])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(),
+            memory: mem, backoff: { _ in })
+
+        _ = await loop.perform(userText: "first")
+        _ = await loop.perform(userText: "second")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(requests.count, 2, "two turns, two requests")
+        for (n, request) in requests.enumerated() {
+            let system = text(request.messages.first!)
+            XCTAssertTrue(system.hasPrefix(CoachSystemPrompt.text),
+                          "turn \(n): the base prompt still leads, memory appended after")
+            XCTAssertTrue(system.contains("⟦USER_MEMORY⟧") && system.contains("⟦END_USER_MEMORY⟧"),
+                          "turn \(n): memory is delimited as data (R6)")
+            XCTAssertTrue(system.contains("Bad left shoulder — avoid overhead press."),
+                          "turn \(n): fact 1 present")
+            XCTAssertTrue(system.contains("Trains fasted in the morning."),
+                          "turn \(n): fact 2 present")
+        }
+    }
+
+    /// With no stored memory (the default `EmptyAgentMemory`), the system message is the base prompt
+    /// exactly — the empty-adds-nothing rule proven end-to-end through the loop.
+    func testEmptyMemory_systemMessageIsBasePromptExactly() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(), backoff: { _ in })
+
+        _ = await loop.perform(userText: "q")
+
+        let requests = await provider.receivedRequests
+        XCTAssertEqual(text(try XCTUnwrap(requests.first).messages.first!), CoachSystemPrompt.text,
+                       "no memory → the base prompt, unchanged")
+    }
+
+    /// Consent WITHHELD → the turn never starts → NO request is made → memory is never transmitted,
+    /// even though the provider WOULD have carried it. The consent gate sits above the memory read.
+    func testConsentWithheld_noRequest_soMemoryNeverTransmitted() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([[.textDelta("should not run"), .completed]])
+        let mem = FixedMemory(facts: ["A secret the model must never receive without consent."])
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
+            tools: [], configuration: AgentConfiguration(),
+            consent: InMemoryAgentConsentStore(),   // fresh = NOT granted
+            memory: mem, backoff: { _ in })
+
+        let outcome = await loop.perform(userText: "q")
+
+        if case .consentRequired = outcome {} else { XCTFail("expected .consentRequired, got \(outcome)") }
+        let requests = await provider.receivedRequests
+        XCTAssertTrue(requests.isEmpty, "no provider call at all → the memory was never sent")
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0, "no turn written either")
+    }
 }

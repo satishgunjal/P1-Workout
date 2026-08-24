@@ -43,6 +43,12 @@ import SwiftData
 ///          log with NO relationships and is EXCLUDED from backup (diagnostics, not user data). Proven by
 ///          AgentTurnMigrationTests against a committed store-v10.sqlite fixture (its own fixture — each
 ///          schema change gets one; see docs/data-model.md).
+///   v12.0 — AgentMemory (durable user-stated facts, Phase 5.2 Build 8). Adding ONE new model is a
+///          lightweight migration (the same v5/v8/v10/v11 model-add pattern) — no field-add on an existing
+///          model, no plan, no backfill; pre-v12 stores gain one empty table. AgentMemory is standalone
+///          with NO relationships and — unlike AgentTurn — is INCLUDED in backup (user data). Proven by
+///          AgentMemoryMigrationTests against a committed store-v11.sqlite fixture (its own fixture,
+///          derived from store-v10 under the v11 schema; see docs/data-model.md).
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,
@@ -52,4 +58,5 @@ let fitLogModels: [any PersistentModel.Type] = [
     RoutineExercise.self,
     CustomExercise.self,
     AgentTurn.self,
+    AgentMemory.self,
 ]

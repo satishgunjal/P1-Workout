@@ -1087,6 +1087,27 @@ struct WorkoutRepository {
         try context.save()
     }
 
+    // MARK: - Agent memory (v12, agent-layer #17)
+
+    /// Persist a durable user-stated fact (#17). WRITTEN ONLY on an explicit user statement or a
+    /// user-CONFIRMED agent proposal — the `provenance` records which; the agent never writes memory
+    /// silently. This is the write path Build 9's UI (the proposal card + Settings list) will call; it is
+    /// deliberately UNCALLED from any view in this build. Reading for prompt injection goes through
+    /// `StoreAgentMemory` (Agent/AgentMemoryProvider.swift), not this type.
+    @discardableResult
+    func addMemory(text: String, provenance: AgentMemoryProvenance) throws -> AgentMemory {
+        let memory = AgentMemory(text: text, provenance: provenance)
+        context.insert(memory)
+        try context.save()
+        return memory
+    }
+
+    /// All stored memories, oldest-first. Read helper for Build 9's Settings list (uncalled here).
+    func allMemories() throws -> [AgentMemory] {
+        try context.fetch(FetchDescriptor<AgentMemory>(
+            sortBy: [SortDescriptor(\.createdAt, order: .forward)]))
+    }
+
     // MARK: - Private helpers
 
     /// All finished sessions keyed by id → (dayKey, bodyweightKg).

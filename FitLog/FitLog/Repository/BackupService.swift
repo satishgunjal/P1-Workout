@@ -87,6 +87,16 @@ struct CustomExerciseBackup: Codable {
     let archivedAt: Date?
 }
 
+/// v12 — durable agent memory (agent-layer #17). Memory is USER DATA, so unlike `AgentTurn` (a
+/// diagnostic log, excluded) it GOES IN the backup. Additive optional array (the `customExercises`
+/// precedent); restore inserts these independently (string/UUID id, no relationship).
+struct AgentMemoryBackup: Codable {
+    let id: UUID
+    let text: String
+    let createdAt: Date
+    let provenance: String
+}
+
 /// v4.0 settings whitelist — the ONLY settings a backup carries. Deliberately excludes
 /// `lockEnabled`, transient/one-time flags, `lastSelectedExerciseID`, and `hasRequestedHealthAuth`.
 struct SettingsBackup: Codable {
@@ -111,6 +121,10 @@ struct BackupPayload: Codable {
     /// existing call sites omit it). Restore inserts these INDEPENDENTLY of the sets that reference
     /// them (string-id, no relationship — order-independent).
     var customExercises: [CustomExerciseBackup]? = nil
+    /// v12 — durable agent memory (agent-layer #17), USER DATA so it is backed up (unlike AgentTurn).
+    /// Optional + defaulted + additive (pre-v12 backups decode as nil; existing call sites omit it).
+    /// Restore inserts independently, skip-existing by id.
+    var memories: [AgentMemoryBackup]? = nil
     /// INFORMATIONAL store schema version at export time (e.g. 8). Additive + OPTIONAL: older
     /// payloads (3.0, or 4.0 predating this field) decode as nil; older code ignores it as an
     /// unknown key. This does NOT bump `schemaVersion` (still "4.0") — no format change occurred.
@@ -216,6 +230,7 @@ struct BackupService {
         let routines = (try? context.fetch(FetchDescriptor<Routine>())) ?? []
         let routineEx = (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []
         let customEx = (try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []
+        let memories = (try? context.fetch(FetchDescriptor<AgentMemory>())) ?? []
 
         var audioFilenames: [String] = []
 
@@ -268,6 +283,10 @@ struct BackupService {
                     loadType: $0.loadType, loadKind: $0.loadKind,
                     defaultIncrementKg: $0.defaultIncrementKg, defaultRestSeconds: $0.defaultRestSeconds,
                     createdAt: $0.createdAt, archivedAt: $0.archivedAt)
+            },
+            memories: memories.map {
+                AgentMemoryBackup(id: $0.id, text: $0.text, createdAt: $0.createdAt,
+                                  provenance: $0.provenance)
             },
             storeSchemaVersion: fitLogStoreSchemaVersion   // informational stamp (see StoreSchemaVersion.swift)
         )
@@ -329,6 +348,17 @@ struct BackupService {
                     loadType: c.loadType, loadKind: c.loadKind,
                     defaultIncrementKg: c.defaultIncrementKg, defaultRestSeconds: c.defaultRestSeconds,
                     createdAt: c.createdAt, archivedAt: c.archivedAt))
+            }
+        }
+
+        // v12 agent memory — USER DATA (unlike AgentTurn), so it restores. Inserted independently
+        // (UUID id, no relationship), skip-existing by id; guarded for partial-schema test containers.
+        let memoryBackups = payload.memories ?? []
+        if !memoryBackups.isEmpty {
+            let existing = Set(((try? context.fetch(FetchDescriptor<AgentMemory>())) ?? []).map { $0.id })
+            for m in memoryBackups where !existing.contains(m.id) {
+                context.insert(AgentMemory(id: m.id, text: m.text, createdAt: m.createdAt,
+                                           provenance: m.provenance))
             }
         }
 
@@ -610,6 +640,10 @@ struct BackupService {
         ((try? context.fetch(FetchDescriptor<Routine>())) ?? []).forEach { context.delete($0) }
         ((try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []).forEach { context.delete($0) }
         ((try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []).forEach { context.delete($0) }
+        // v12 agent memory is USER DATA and IS restored, so restore's clear must also drop it (a stale
+        // pre-restore memory must not survive a replace). AgentTurn is NOT cleared here — it is excluded
+        // from backup (diagnostics), so restore leaves the turn log alone.
+        ((try? context.fetch(FetchDescriptor<AgentMemory>())) ?? []).forEach { context.delete($0) }
         try context.save()
 
         let audioDir = appAudioDirectory()

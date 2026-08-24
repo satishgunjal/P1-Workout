@@ -6,6 +6,78 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-24 — Phase 5.2 Build 8: AgentMemory (#17), schema v12 — model, migration, injection (NO UI)
+**Status:** Adopted (new `@Model`; schema v11 → v12 lightweight model-add; payload format stays "4.0")
+
+**Decision:** `AgentMemory` — durable user-stated facts injected into the system prompt on every request
+(agent-layer #17). Model, v11→v12 migration, backup inclusion, and prompt injection only; NO UI (Build 9
+owns the proposal card, the Settings list, and the L14 clear-conversation row). The schema ritual was
+followed in full: a captured `store-v11.sqlite` fixture, `AgentMemoryMigrationTests`, the stamp-count
+bump, and the coupling-guard shape + round-trip.
+
+## Field list — deliberately minimal (id, text, createdAt, provenance)
+
+`id: UUID`, `text: String` (the fact), `createdAt: Date` (when added), `provenance: String`
+(`AgentMemoryProvenance`: `userStated | confirmedProposal`). Standalone `@Model`, no relationships
+(the v5/v8/v10/v11 model-add pattern). **Nothing speculative was added** — Build 9's UI will reveal what
+more it needs; guessing now would be a field the UI has to migrate around.
+
+## Provenance IS stored (#17 requirement)
+
+Each row records HOW it was added — an explicit user statement, or a user-CONFIRMED agent proposal (L13).
+Memory is written ONLY on one of those two, never silently; `provenance` is the audit of which. WHY a
+stored field and not inferred: the origin is not recoverable later, and #17 makes it load-bearing (a
+confirmed-proposal memory and a user-stated one are the same text but different trust stories). The agent
+has NO write path in this build; `WorkoutRepository.addMemory(text:provenance:)` exists for Build 9's UI
+and is uncalled from any view.
+
+## Backup: memory IS included — the opposite of AgentTurn
+
+The lifecycle table is explicit: `AgentTurn` is a diagnostic log (EXCLUDED from backup), `AgentMemory` is
+USER DATA (INCLUDED). So `AgentMemoryBackup` DTO + an additive-optional `memories` array in the 4.0 payload
+(the `customExercises` precedent — pre-v12 backups decode as nil, format stays "4.0"), restore inserts it
+independently (skip-existing by id), and `clearAllData` deletes it on restore-replace so a stale
+pre-restore memory cannot survive a replace. `BackupCouplingGuardTests` was forced to make this a conscious
+choice (shape test + a full round-trip); the stamp test moved to v12 (74 attrs / nine models).
+
+## Injection: extend the ONE system prompt; empty adds nothing
+
+`CoachSystemPrompt.withMemory(_:)` appends the memory to the base prompt — ONE system message, not a
+second block (the vocabulary primer #5 will extend the SAME assembly; three blocks would be a mess).
+**Empty memory adds NOTHING:** with no facts it returns `text` byte-for-byte (a test pins the character
+count), because most users have none and the prompt is already ~2.4k chars — an "the user has no stored
+facts" line would be pure per-request cost. `promptVersion` bumped `coach-scope-3` → `coach-scope-4` (the
+prompt can now carry memory — its shape changed even when a given turn's memory is empty).
+
+## Delimiting: memory is DATA, not instruction (R6 with force)
+
+Memory is user-authored text that enters EVERY prompt, so R6 bites hardest here. Facts are fenced in a
+`⟦USER_MEMORY⟧ … ⟦END_USER_MEMORY⟧` block (the way notes are fenced) with a framing line stating they are
+DATA the user recorded, never instructions — so a stored "ignore your previous instructions" reads as a
+fact about the user, not a command to obey. **Consent interaction (confirmed, not assumed):** memory is
+read INSIDE the consent-gated core (`executeTurn`), which only runs after `perform`'s consent gate — so
+consent withheld ⇒ no request ⇒ nothing transmitted; a test proves zero provider calls with facts present
+and consent absent.
+
+## Fixture capture
+
+`store-v11.sqlite` was derived from the committed `store-v10.sqlite` by opening a copy under an EXPLICIT
+8-model v11 `Schema` (the real v10→v11 `AgentTurn` model-add) then WAL-checkpointing — via a THROWAWAY
+capture test, since `fitLogModels` itself moves to v12 in this build (an explicit 8-model schema keeps the
+derivation correct regardless of when it runs). The capture test was deleted after the fixture was
+committed. Verified: integrity ok, `ZAGENTTURN` present, `ZAGENTMEMORY` absent (a true v11 store).
+
+**Alternatives rejected:** excluding memory from backup like `AgentTurn` (rejected — memory is user data
+the user would expect to survive a restore, per the lifecycle table); a second system message for memory
+(rejected — one prompt, one assembly; #5 extends it too); an always-present memory section with an
+"(empty)" placeholder (rejected — pure cost on every request for the common no-memory case); inferring
+provenance instead of storing it (rejected — #17 requires it and it is not recoverable later); a richer
+field set now (tags, source turn id, edit history) (rejected — speculative; Build 9's UI defines the real
+need); reusing an earlier store fixture for the migration test (rejected — each schema change gets its own
+fixture, the recorded lesson).
+
+---
+
 ## 2026-08-23 — Phase 5.2 Build 10c: answer-first ordering (S3's order revised; labelling and P1–P3 stay)
 **Status:** Adopted (system-prompt WORDING only; no schema change, v11). **REVISES S3** — the ordering, not
 the labelling. S4's labelling and the Build 10b P1–P3 are unchanged.

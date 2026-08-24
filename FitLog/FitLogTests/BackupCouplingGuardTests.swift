@@ -326,4 +326,64 @@ final class BackupCouplingGuardTests: XCTestCase {
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1,
                        "user data still round-trips")
     }
+
+    /// AgentMemory (schema v12) is USER DATA — unlike AgentTurn it IS backed up, via `AgentMemoryBackup`.
+    /// This pins the model shape so a future field-add forces updating the DTO (or backups silently drop
+    /// the field); the behavioral proof that a memory DOES survive export→restore is the round-trip below.
+    func testAgentMemoryShape() {
+        assertModelShape(AgentMemory.self, expected: [
+            "id", "text", "createdAt", "provenance",
+        ], dto: "AgentMemoryBackup")
+    }
+
+    func testAgentMemory_survivesBackupRoundTrip_everyFieldIntact() throws {
+        let src = try makeStore()
+        let mid = UUID()
+        let created = Date(timeIntervalSince1970: 1_800_000_000)   // integer second → iso8601 round-trips exactly
+        src.insert(AgentMemory(id: mid, text: "Never suggest overhead press — bad shoulder.",
+                               createdAt: created, provenance: .confirmedProposal))
+        try src.save()
+
+        let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
+        try BackupService(context: src).exportContainer(to: container)
+
+        let dst = try makeStore()
+        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container)
+
+        let restored = try dst.fetch(FetchDescriptor<AgentMemory>())
+        XCTAssertEqual(restored.count, 1, "memory is user data — it round-trips")
+        let m = try XCTUnwrap(restored.first)
+        XCTAssertEqual(m.id, mid)
+        XCTAssertEqual(m.text, "Never suggest overhead press — bad shoulder.")
+        XCTAssertEqual(m.createdAt, created)
+        XCTAssertEqual(m.provenance, AgentMemoryProvenance.confirmedProposal.rawValue)
+        XCTAssertEqual(m.provenanceKind, .confirmedProposal)
+    }
+
+    /// restore-replace CLEARS pre-existing memory (via `clearAllData`) before repopulating — a stale
+    /// pre-restore memory must not survive a replace. The backup's memory is the only one left after.
+    func testRestoreReplace_clearsPreExistingMemory() throws {
+        // Source store → the backup carries memory "keep".
+        let src = try makeStore()
+        let keepID = UUID()
+        src.insert(AgentMemory(id: keepID, text: "keep", createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+                               provenance: .userStated))
+        try src.save()
+        let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
+        try BackupService(context: src).exportContainer(to: container)
+
+        // Destination store already has a DIFFERENT memory "stale" that is NOT in the backup.
+        let dst = try makeStore()
+        dst.insert(AgentMemory(text: "stale", provenance: .userStated))
+        try dst.save()
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<AgentMemory>()).count, 1)
+
+        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container)
+
+        let after = try dst.fetch(FetchDescriptor<AgentMemory>())
+        XCTAssertEqual(after.map { $0.text }, ["keep"],
+                       "clearAllData dropped the pre-existing 'stale' memory; only the backup's 'keep' remains")
+    }
 }

@@ -512,6 +512,39 @@ invalidates every stored answer. **It also changes Build 12's measurement (S10):
 moves from "no prompt vs primer" (two variables) to "system prompt WITH vocabulary vs WITHOUT". See
 `docs/roadmap.md` 5.2 build order.
 
+#### Agent memory (#17) — AS BUILT (Phase 5.2 Build 8, schema v12) — model + injection only
+
+`AgentMemory` (`Models/AgentMemory.swift`, schema **v12**) is a standalone `@Model` holding durable
+user-stated facts, injected into the system prompt on every request. **Fields:** `id`, `text`, `createdAt`,
+`provenance` (`AgentMemoryProvenance`: `userStated | confirmedProposal`). No relationships (v5/v8/v10/v11
+model-add pattern); v11→v12 lightweight migration, proven by `AgentMemoryMigrationTests` against a captured
+`store-v11.sqlite`.
+
+- **USER DATA → in backup** (the lifecycle table): `AgentMemoryBackup` DTO, additive-optional `memories`
+  array in the 4.0 payload; restore inserts independently (skip-existing by id); `clearAllData` deletes it
+  on restore-replace. `BackupCouplingGuardTests` pins the shape AND a full round-trip; the stamp test moves
+  to v12 (per-model attribute counts total 74 across nine models). This is the opposite of `AgentTurn`
+  (diagnostics, excluded).
+- **Provenance is stored (#17 requirement):** each row records HOW it was added — an explicit user
+  statement, or a user-confirmed proposal. Memory is written ONLY on one of those, never silently.
+- **Injection extends the ONE system prompt, not a second block.** `CoachSystemPrompt.withMemory(_:)`
+  appends a delimited memory block to `text` when there are facts; **empty memory adds NOTHING** (returns
+  `text` byte-for-byte — a test pins the character count). `promptVersion` bumped to `coach-scope-4`. #5
+  (the vocabulary primer) will extend the SAME assembly.
+- **R6 with force:** memory is user-authored text in every prompt. It is fenced in a
+  `⟦USER_MEMORY⟧ … ⟦END_USER_MEMORY⟧` block with a framing line saying it is DATA the user recorded, never
+  an instruction — so a stored "ignore your previous instructions" reads as a fact, not a command.
+- **Behind the consent gate automatically:** memory is READ inside the consent-gated core (`executeTurn`),
+  after `perform`'s gate — so consent withheld ⇒ no request ⇒ memory never transmitted (a test proves zero
+  provider calls with facts present but consent absent).
+- **The write path exists but is UNCALLED:** `WorkoutRepository.addMemory(text:provenance:)` (+ `allMemories`)
+  for Build 9's UI. Reading for injection goes through the `AgentMemoryProviding` seam (`StoreAgentMemory`,
+  empty default), mirroring the conversation-history seam.
+
+**WHAT BUILD 9 STILL OWES (NOT built here):** the "Remember this?" proposal card (L13), the Settings
+memory list (view/edit/delete individually — the visibility #17 requires so a wrong fact can be removed),
+and the L14 clear-conversation row. No agent write path and no UI of any kind ships in Build 8.
+
 #### Loop ↔ registry wiring (#2 × #3) — AS BUILT (Phase 5.1 Build E)
 
 The loop now sources its tool schemas from the executor — **one source of truth**, no separate list:
@@ -1079,6 +1112,16 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
   Apple only if abuse appears. Release-readiness decision, not a Phase 5 one.
 
 ## Changelog
+
+- 2026-08-24 — **Phase 5.2 Build 8 — AgentMemory (#17), schema v12.** New standalone `@Model`
+  (`id`/`text`/`createdAt`/`provenance`), v11→v12 lightweight model-add proven by `AgentMemoryMigrationTests`
+  against a captured `store-v11.sqlite`; stamp test → v12 (74 attrs / nine models). Memory is USER DATA so
+  it is BACKED UP (`AgentMemoryBackup`, additive `memories` array; restore inserts + `clearAllData` drops it;
+  coupling guard pins shape + round-trip) — the opposite of `AgentTurn`. Injected into the ONE system prompt
+  via `CoachSystemPrompt.withMemory` (delimited as data per R6; empty adds nothing; `promptVersion`
+  → `coach-scope-4`), read inside the consent-gated core so consent-withheld transmits nothing. Write path
+  `WorkoutRepository.addMemory` exists but is UNCALLED; read seam `StoreAgentMemory`. **NO UI** — proposal
+  card, Settings list, and L14 clear-conversation are Build 9. See `docs/decisions.md` 2026-08-24.
 
 - 2026-08-23 — **Phase 5.2 Build 10a — the Coach scope prompt (#5-adjacent) shipped.** `CoachSystemPrompt`
   (a single ~1,545-char constant + `version "coach-scope-1"`) is now sent FIRST on every turn, before the

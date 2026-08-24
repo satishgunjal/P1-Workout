@@ -68,6 +68,7 @@ final class AgentLoop {
     private let context: ModelContext
     private let consent: AgentConsentStore
     private let history: ConversationHistoryProviding
+    private let memory: AgentMemoryProviding
     private let spendGate: AgentSpendGate
     private let maxOutputTokens: Int
     private let now: () -> Date
@@ -94,6 +95,9 @@ final class AgentLoop {
         // of the conversation thread — behaving exactly as before. `AgentLoop.live` wires the real
         // store-backed history. Resolved in the body to avoid the main-actor default-argument warning.
         history: ConversationHistoryProviding? = nil,
+        // nil = NO memory (`EmptyAgentMemory`), so every existing call site (and the note-analysis card)
+        // sends the base prompt unchanged. `AgentLoop.live` wires the real store-backed memory (#17).
+        memory: AgentMemoryProviding? = nil,
         // nil = NO cap (`UnlimitedAgentSpendGate`), which keeps every existing call site behaving
         // exactly as before. ⚠️ Same shape as the empty `history` default that silently made the
         // conversation window dead code until Build 2b — so the mitigation is the same: `AgentLoop.live`
@@ -112,6 +116,7 @@ final class AgentLoop {
         self.configuration = configuration ?? AgentConfiguration()
         self.consent = consent ?? InMemoryAgentConsentStore()
         self.history = history ?? EmptyConversationHistory()
+        self.memory = memory ?? EmptyAgentMemory()
         self.spendGate = spendGate ?? UnlimitedAgentSpendGate()
         self.maxOutputTokens = maxOutputTokens
         self.now = now
@@ -148,6 +153,7 @@ final class AgentLoop {
             configuration: config,
             consent: consent ?? UserDefaultsAgentConsentStore(),
             history: StoreConversationHistory(context: context),
+            memory: StoreAgentMemory(context: context),
             // The REAL spend meter (#14): reads this month's turns, prices them from configuration, and
             // compares against the operator's UserDefaults cap. Injectable for the same reason
             // `provider`/`consent` are — so a test path goes THROUGH this factory rather than around it.
@@ -213,14 +219,18 @@ final class AgentLoop {
         //
         // The SYSTEM PROMPT (Build 10a, S1–S10) is the single most stable content in the request, so it
         // goes FIRST — that is what lets provider prefix-caching discount the resends across a multi-step
-        // turn (#14). It is one constant (`CoachSystemPrompt.text`), never assembled here, and it is added
-        // ONCE per turn: subsequent iterations only APPEND function_call/tool_result items to `messages`,
-        // so the prompt stays at index 0 and is sent exactly once per request, not per iteration. The
-        // vocabulary primer (#5) will EXTEND `CoachSystemPrompt.text` rather than add a second block.
+        // turn (#14). `CoachSystemPrompt.withMemory` appends the user's durable memory (#17, Build 8) when
+        // there is any, so it stays ONE system message (not two — the vocabulary primer #5 will extend the
+        // same assembly). Empty memory adds nothing, so a user with no stored facts sends the base prompt
+        // byte-for-byte. It is added ONCE per turn: subsequent iterations only APPEND function_call/
+        // tool_result items to `messages`, so the prompt stays at index 0 and is sent once per request.
+        //
+        // Memory is read HERE, inside the consent-gated core — so consent withheld means no request is
+        // made and NOTHING is transmitted (the read never happens); R6 delimiting lives in `withMemory`.
         //
         // The conversation window (L10) is TEXT ONLY (L10b), bounded oldest-first by the character
         // backstop (L10d); the current user message follows it (Build 1 / Build D1 shapes unchanged).
-        var messages = [LLMMessage(role: .system, content: CoachSystemPrompt.text)]
+        var messages = [LLMMessage(role: .system, content: CoachSystemPrompt.withMemory(memory.currentMemories()))]
         messages += ConversationWindow.fit(
             history.priorExchanges(limit: configuration.historyExchangeLimit),
             characterBudget: configuration.historyCharacterBudget)

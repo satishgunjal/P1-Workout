@@ -267,6 +267,15 @@ bump (still `"4.0"`).
   resolves its custom exercise via the merged catalog at read time regardless. `clearAllData`
   (restore-replace) deletes `CustomExercise` rows too. The Build 0 coupling guard's expected list was
   extended for `CustomExercise`. Owner doc: docs/features/exercise-catalog.md.
+- **v12 agent memory in the payload (Phase 5.2 Build 8).** `BackupPayload.memories: [AgentMemoryBackup]?`
+  (optional + defaulted → additive; pre-v12 backups decode as nil; payload format stays `"4.0"`). The DTO
+  carries `id`, `text`, `createdAt`, `provenance`. Memory is USER DATA, so — UNLIKE `AgentTurn`, which is a
+  diagnostic log and is DELIBERATELY EXCLUDED (no DTO, asserted excluded) — it IS backed up. Restore
+  inserts memories independently (UUID id, no relationship; skip-existing by id), and `clearAllData`
+  (restore-replace) deletes `AgentMemory` rows too (a stale pre-restore memory must not survive a replace);
+  `AgentTurn` is NOT cleared on restore (it is not part of the backup). The Build 0 coupling guard's
+  expected list was extended for `AgentMemory` (with a round-trip test), and the store-schema stamp moved to
+  v12 (per-model attribute counts total 74 across nine models). Owner doc: docs/features/agent-layer.md.
 - **Store-schema stamp (`BackupPayload.storeSchemaVersion: Int?`).** The exported payload now records
   the current STORE schema version as INFORMATIONAL metadata, sourced from the single constant
   `fitLogStoreSchemaVersion` (`FitLog/Data/StoreSchemaVersion.swift`, currently 8) — never a hardcoded
