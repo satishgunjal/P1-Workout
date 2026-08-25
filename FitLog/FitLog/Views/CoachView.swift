@@ -191,7 +191,9 @@ struct CoachView: View {
             // putting a control under a half-streamed answer; the control lives only in
             // `settledExchange`, which takes an `Exchange`, and an in-flight turn is not one yet.
             if let pending = model.pendingUserText {
-                exchangeView(question: pending, answer: model.answer, streaming: model.phase == .running)
+                // `streamingDisplay` strips any memory-proposal marker so its characters never leak while
+                // streaming (Build 9b); the card itself appears only once the turn settles.
+                exchangeView(question: pending, answer: model.streamingDisplay, streaming: model.phase == .running)
             }
 
             if model.phase == .running {
@@ -224,7 +226,58 @@ struct CoachView: View {
         VStack(alignment: .leading, spacing: 10) {
             exchangeView(question: exchange.userText, answer: exchange.answer, streaming: false)
             ratingControl(for: exchange)
+            // The memory-proposal card (L13/Build 9b): shown only when THIS live turn offered a fact.
+            // Transient — it never returns on reopen (see CoachModel). After Remember it is replaced by a
+            // brief "saved" line; No thanks removes it silently.
+            if let fact = exchange.proposedMemory {
+                proposalCard(exchange, fact: fact)
+            } else if exchange.memoryConfirmed {
+                savedNote
+            }
         }
+    }
+
+    /// "Remember this?" — the fact the model offered, shown BEFORE the user confirms (it is going into
+    /// every subsequent prompt), with Remember / No thanks. Remember writes durable memory with provenance
+    /// `confirmedProposal` and only then dismisses; No thanks writes nothing. The wording is not editable
+    /// here — decline and add it in Settings if it is off (Build 9a).
+    private func proposalCard(_ exchange: CoachModel.Exchange, fact: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "brain")
+                    .foregroundStyle(Color.accentColor)
+                Text("Remember this?")
+                    .font(.subheadline.weight(.semibold))
+            }
+            Text(fact)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("coachProposalFact")
+            HStack(spacing: 12) {
+                Button("Remember") { model.confirmProposal(exchange.id) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("coachProposalRemember")
+                Button("No thanks") { model.dismissProposal(exchange.id) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("coachProposalDismiss")
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+        // NOTE: no identifier on this CONTAINER. In SwiftUI an `.accessibilityIdentifier` on a container
+        // PROPAGATES to its descendants, shadowing the buttons' own `coachProposalRemember`/`…Dismiss`
+        // ids — which made the two buttons unfindable by identifier (measured, Build 9b). The children
+        // carry the identifiers; the card needs none.
+    }
+
+    private var savedNote: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Text("Saved to Coach Memory").font(.footnote).foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("coachProposalSaved")
     }
 
     /// Thumbs up / thumbs down under a settled answer. Two states per button and no third "neutral"

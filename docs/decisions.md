@@ -6,6 +6,89 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-24 — Phase 5.2 Build 9b: the memory proposal card (L13) — a model marker, Swift renders the card
+**Status:** Adopted (UI + prompt; no schema change, v12; no write tool). Closes L13; #17's proposal half.
+
+**Decision:** Coach can OFFER to remember a durable fact; the user confirms. The model emits a structured
+marker in its answer, Swift detects it and renders a "Remember this?" card, and **Remember** writes the fact
+via `WorkoutRepository.addMemory` with provenance `confirmedProposal` (the distinction Build 8 stored for
+exactly this). NOT built: editing the proposed text before accepting, any agent-initiated write without
+confirmation, any agent-initiated deletion/amendment of an existing fact.
+
+## The mechanism — option B of three (marker), the other two rejected
+
+- **Prose ("want me to remember that?") — rejected.** No write tool exists until 5.3, so it would need a
+  special case, and parsing a free-text "yes" is ambiguous.
+- **Swift deciding on its own ("does this sound durable?") — rejected.** That is exactly the classifier
+  judgement R6 says not to build; false offers would be constant.
+- **A structured marker the model emits, Swift detects — ADOPTED.** `⟦REMEMBER: <fact>⟧` on its own line at
+  the end of the answer. `AgentMemoryProposal` (pure) extracts the fact and strips the marker from display.
+
+## Marker FORMAT: `⟦REMEMBER: … ⟧`, and why it is safe
+
+`⟦`/`⟧` are U+27E6/U+27E7 — the same rare bracket family that fences note/memory DATA in the prompt, and
+they do not occur in normal answer prose. That is what makes the streaming rule below safe: hiding any
+TRAILING unclosed `⟦…` cannot eat real text. The keyword `REMEMBER:` distinguishes it from the input
+`⟦USER_NOTE⟧`/`⟦USER_MEMORY⟧` fences (which appear only in the model's INPUT, never its output, and are not
+what `strip` targets).
+
+## Streaming: detection runs ONLY on settle; the marker is stripped from the display continuously
+
+The card (the FACT) is parsed ONLY on settle, from the COMPLETE answer — so a truncated/streaming marker
+never produces a card (the Build J plain-while-streaming, render-on-settle rule). But the marker's CHARACTERS
+must never leak even mid-stream, so the DISPLAY strip runs continuously: `CoachModel.streamingDisplay`
+removes complete markers and hides a trailing unclosed `⟦…`. The two are separate on purpose — WHEN to offer
+a card (settle, complete) is a stricter question than WHAT to show (always, marker-free).
+
+## One proposal per answer; malformed degrades to nothing
+
+`firstFact` returns the FIRST complete marker only — more than one card under one answer is noise. A marker
+with no closer, or an empty fact, yields nil: no card, no crash, no marker text. Asserted in
+`AgentMemoryProposalTests` and `CoachProposalTests`.
+
+## WHY this Swift-side detection is ACCEPTABLE where S3's grounded/general badge was REJECTED
+
+Both are "the model emits a marker, Swift acts on its presence" — the pattern S3 rejected. **The difference
+is the FAILURE MODE, and it is the whole justification.** At S3 a missing marker made ungrounded text render
+as GROUNDED — a silent WRONG CLAIM, the worst outcome (it fails OPEN, teaching the user that unmarked =
+trustworthy). Here a missing marker means NO CARD APPEARS — a MISSED OFFER, and the user can still add the
+fact by hand in Settings (Build 9a). **The worst case is silence, not a lie.** A forgotten marker costs a
+convenience, not correctness. That distinction is recorded here explicitly so a future reader does not see a
+rejected pattern reused and assume the rejection was forgotten — it was not; the calculus is different.
+
+## The card is TRANSIENT — an un-actioned offer never returns
+
+`Exchange.proposedMemory` is set ONLY on the live settle of the current turn. `loadThread` strips the marker
+for display but leaves `proposedMemory` nil, so reopening Coach cannot resurrect an offer — nothing stores
+it. The turn ROW keeps the marker in `responseText` (history is not rewritten), but it is invisible and
+never re-offered. `CoachProposalTests.testProposal_doesNotSurviveReopen_whenUnactioned` pins this.
+
+## Failed write: toast, and NEVER show the fact as remembered
+
+Remember dismisses the card ONLY after the write succeeds (the Build 3 rating-control discipline). A failed
+write is USER DATA: log + toast, and the card is LEFT up — optimistic rendering that then loses the write is
+the worse bug. Tested via an injected throwing `memoryWriter` seam (the only override; production is exactly
+the repository call).
+
+## The prompt
+
+`CoachSystemPrompt` gains a paragraph teaching WHEN to offer (durable and about the user — a preference,
+injury, hard rule, or correction; never a one-off, never after an ordinary question, never a duplicate) and
+the exact marker form, and forbidding describing it in prose. Version `coach-scope-4` → `coach-scope-5`; size
+~2,452 → **~3,298 characters** (S7's brevity discipline honoured, but the trend is one-directional and
+noted). Efficacy — whether the model offers well — is UNMEASURED until the golden set (#19), like every prior
+prompt change.
+
+**Alternatives rejected:** prose confirmation and Swift-side durability detection (above); an editable
+proposed fact (rejected — decline and add it in Settings if the wording is off; editing invites a
+half-committed state); persisting an un-actioned proposal so it survives reopen (rejected — transience is the
+point; a stored pending offer is a to-do list Coach never promised); seeding the card through a turn row for
+the screenshot (rejected — impossible by construction: loadThread strips the marker, so the screenshot must
+drive a live scripted send, which is the faithful production path anyway); a second system block for the
+proposal rule (rejected — it extends the one `CoachSystemPrompt.text`, like memory and the future primer).
+
+---
+
 ## 2026-08-24 — Phase 5.2 Build 9a: the memory list + clear-conversation, both in Settings
 **Status:** Adopted (UI only; no schema change, v12). Also REVISES the 5.2 build order (golden set before
 feedback export) — recorded below, not silently edited.

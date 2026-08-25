@@ -587,8 +587,47 @@ No schema change (v12), no agent write path, no proposal card (9b), no "delete a
     touch a Coach surface (off-limits this build) and the prompt half is already correct.
 
 **WHAT BUILD 9b STILL OWES:** the "Remember this?" agent proposal card (L13) — the ONLY memory path that
-writes `.confirmedProposal`, and the point at which the row gains a provenance marker. It needs its own
-design decision first. The "delete all agent data" action (covering turns AND memory) is later still.
+writes `.confirmedProposal`. It needs its own design decision first. The "delete all agent data" action
+(covering turns AND memory) is later still.
+
+#### Agent memory (#17) — proposal half AS BUILT (Phase 5.2 Build 9b, L13) — the "Remember this?" card
+
+Build 9b closes L13: Coach can OFFER to remember a durable fact and the user confirms. No schema change
+(v12), no write TOOL (the agent has no autonomous write; the user's tap is the write), and no change to the
+tools, the loop's plumbing, the spend meter, or the consent gate.
+
+- **The mechanism — a model MARKER, Swift renders the card (design gate, option B of three).** The model
+  emits `⟦REMEMBER: <fact>⟧` in its answer; `Agent/AgentMemoryProposal.swift` (pure) extracts the fact and
+  strips the marker. Prose ("want me to remember that?") and Swift-side durability detection were both
+  rejected — see `docs/decisions.md` 2026-08-24 (Build 9b) for the three-way choice.
+- **The marker NEVER renders as text.** `AgentMemoryProposal.strip` removes it everywhere: continuously
+  during streaming (`CoachModel.streamingDisplay`, so a half-arrived marker's characters never leak) and on
+  settle. A marker-free answer passes through byte-identical — the regression guarantee.
+- **Detection (the card) runs ONLY on settle, from the COMPLETE answer** — so a truncated marker never
+  produces a card. WHEN to offer (settle, complete) is deliberately a stricter question than WHAT to show
+  (always, marker-free). **One proposal per answer** (`firstFact` = the first complete marker); malformed or
+  truncated markers degrade to nothing (no card, no crash, no marker text).
+- **The card** (`CoachView.proposalCard`) shows the fact BEFORE confirming (it is going into every
+  subsequent prompt), with **Remember** and **No thanks**. Remember writes via `WorkoutRepository.addMemory`
+  with provenance `confirmedProposal` and only then dismisses (a brief "Saved to Coach Memory" replaces it);
+  No thanks writes nothing. The fact then appears in the Build 9a Settings list. A failed write is USER DATA
+  (log + toast) and the card is LEFT up — never shown as remembered (the Build 3 discipline). The text is not
+  editable here: decline and add it in Settings if the wording is off.
+- **TRANSIENT — an un-actioned offer never returns.** `Exchange.proposedMemory` is set only on the live
+  settle; `loadThread` strips the marker for display but leaves it nil, so reopening Coach cannot resurrect
+  an offer. The turn row keeps the marker in `responseText` (history is not rewritten) but it is invisible.
+- **WHY this Swift-side detection is acceptable where S3's grounded/general badge was rejected:** the failure
+  mode differs. A missing marker here is a MISSED OFFER (silence; the user can add the fact in Settings), not
+  S3's silent WRONG CLAIM (ungrounded text rendered as grounded). The worst case is silence, not a lie —
+  recorded in decisions so the reused-rejected-pattern is not mistaken for an oversight.
+- **The prompt** gains a WHEN-to-offer paragraph and the exact marker form; `promptVersion` bumped
+  `coach-scope-4` → `coach-scope-5` (~3,298 chars). Efficacy is UNMEASURED until the golden set (#19).
+- Tests: `AgentMemoryProposalTests` (pure parser) + `CoachProposalTests` (card, Remember/No-thanks,
+  malformed, two-markers, transience-on-reopen, failed-write). Screenshot: `MemoryProposalScreenshotTests`
+  drives a LIVE scripted send (`-uitestCoachProposal`) — the card cannot be seeded through a turn row
+  (transience strips it), so the screenshot uses the real detect-on-settle path.
+
+**STILL OWED (later):** the "delete all agent data" action (turns AND memory).
 
 #### Loop ↔ registry wiring (#2 × #3) — AS BUILT (Phase 5.1 Build E)
 

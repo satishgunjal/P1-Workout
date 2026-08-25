@@ -52,6 +52,10 @@
 #   clear-conversation row — identity map, `coach-memory-NN-…-dark.png` under screenshots/coach-memory/.
 #   The populated list is seeded through `AgentMemory` ROWS via `-uitestSeedAgentMemory`; the empty/add/
 #   clear frames use `-uitestClean`.
+#   MemoryProposalScreenshotTests (Phase 5.2 Build 9b) captures the "Remember this?" card under a settled
+#   answer — identity map, `coach-proposal-NN-…-dark.png` under screenshots/coach-proposal/. It cannot be
+#   seeded through a turn row (loadThread strips the marker by design, the transience invariant), so it
+#   drives a LIVE scripted send via `-uitestCoachProposal` whose answer carries the ⟦REMEMBER⟧ marker.
 #
 # --- USAGE (selector added 2026-08-20) ---
 #   ./scripts/regen-screenshots.sh                  # everything (unchanged default)
@@ -134,7 +138,7 @@ shotNameFor() {
 }
 
 # --- selection (optional first argument) -------------------------------------------------
-ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach coach-memory load-model"
+ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach coach-memory coach-proposal load-model"
 
 # feature folder -> the UI suite(s) that produce its shots.
 suitesFor() {
@@ -150,6 +154,7 @@ suitesFor() {
     voice-notes) echo "VoiceNotesScreenshotTests" ;;
     coach)       echo "CoachScreenshotTests" ;;
     coach-memory) echo "AgentMemoryScreenshotTests" ;;   # Phase 5.2 Build 9a — Settings memory list + clear-conversation
+    coach-proposal) echo "MemoryProposalScreenshotTests" ;;   # Phase 5.2 Build 9b — the "Remember this?" card
     load-model)  echo "" ;;   # manual capture only — see the header's coverage-gap note
     *)           echo "__UNKNOWN__" ;;
   esac

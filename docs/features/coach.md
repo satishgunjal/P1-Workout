@@ -175,6 +175,32 @@ should imply threads are objects to manage). It records a CUTOFF TIMESTAMP; it *
 - **Not in this build:** no comment field, no rated-at timestamp, no filtering, no export, and no
   retention pruning. Feedback export is #18 and the golden set is #19.
 
+### The memory proposal card (L13) — AS BUILT (Phase 5.2 Build 9b)
+
+Coach can OFFER to remember a durable fact; the user confirms. The model emits a marker in its answer, Swift
+renders a "Remember this?" card under the settled answer.
+
+- **The marker is `⟦REMEMBER: <fact>⟧`** (`Agent/AgentMemoryProposal.swift`, pure). It is **NEVER shown as
+  text:** `strip` removes it continuously while streaming (`CoachModel.streamingDisplay`, so a half-arrived
+  marker never leaks a character) and on settle. A marker-free answer is byte-identical to today (regression
+  guaranteed) — ordinary answers render exactly as before.
+- **The card is detected ONLY on settle**, from the complete answer (the Build J plain-while-streaming rule):
+  a truncated marker never produces a card. **One proposal per answer** (the first complete marker);
+  malformed/truncated markers degrade to nothing (no card, no crash, no marker text).
+- **The card** (`settledExchange` → `proposalCard`) shows the fact BEFORE the user confirms — it is going
+  into every subsequent prompt. **Remember** writes via `WorkoutRepository.addMemory` with provenance
+  `confirmedProposal` and only then dismisses (a brief "Saved to Coach Memory" line replaces it, and the fact
+  appears in the Settings memory list, Build 9a); **No thanks** writes nothing. A failed write is USER DATA
+  (toast + log) and the card is LEFT up — never shown as remembered (the rating-control discipline). The text
+  is not editable here — decline and add it in Settings if the wording is off.
+- **TRANSIENT — an un-actioned offer never returns on reopen.** `Exchange.proposedMemory` is set only on the
+  live settle; `loadThread` strips the marker for display but leaves it nil, so nothing resurrects a card. The
+  turn row keeps the marker in `responseText` (history is not rewritten) but it is invisible.
+- **WHY the Swift-side marker is acceptable here where S3's grounded/general badge was rejected:** the failure
+  mode differs — a forgotten marker here is a MISSED OFFER (silence; the user can add the fact in Settings),
+  not S3's silent WRONG CLAIM. See `docs/decisions.md` 2026-08-24 (Build 9b) and `docs/features/agent-layer.md`.
+- The prompt gained a WHEN-to-offer paragraph; `promptVersion` → `coach-scope-5` (~3,298 chars).
+
 ### The spend cap in Coach — AS BUILT (Phase 5.2 Build 4)
 
 The allowance itself lives in **Settings**, not here — Coach has two controls (L8) and its conversation
@@ -389,9 +415,12 @@ autonomous process may change them; escalate to the human.
   Coach says why; the allowance display lives in Settings. See "The spend cap in Coach" above.
 - **✅ CLOSED (Build 9a) — agent memory (Settings) and the L14 clear-conversation row.** The Coach Memory
   list (view/add/edit/delete) and the Clear Conversation cutoff both ship in Settings. The clear-conversation
-  cutoff is respected by BOTH the visible thread and the prompt window from one shared rule (above). Still
-  owed: the 9b agent proposal card (the only `.confirmedProposal` writer). See "Clearing the conversation"
-  above and `docs/features/agent-layer.md` (#17 UI half).
+  cutoff is respected by BOTH the visible thread and the prompt window from one shared rule (above). See
+  "Clearing the conversation" above and `docs/features/agent-layer.md` (#17 UI half).
+- **✅ CLOSED (Build 9b) — the memory proposal card (L13).** Coach offers a `⟦REMEMBER⟧` fact; the user
+  confirms; Remember writes `confirmedProposal` memory. The card is transient (gone on reopen) and the marker
+  never renders. The only remaining #17 item is the later "delete all agent data" action. See "The memory
+  proposal card" above.
 - **✅ CLOSED (2026-08-21) — the fixture answer is in lbs.** `fixtureAnswerDoNotCopy` hardcoded kg while
   the app renders lbs, so three captures (`coach-03`, `coach-06`, `coach-09`) showed two units in one
   frame. Its figures are now lbs (225 lbs × 5, e1RM 262.5 lbs — still Epley-consistent, as the kg
@@ -417,6 +446,14 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-24 — **Build 9b — the memory proposal card (L13).** Coach can offer to remember a durable fact via
+  a `⟦REMEMBER: …⟧` marker (`AgentMemoryProposal`, pure) that Swift strips from display (streaming + settle,
+  byte-identical when absent) and renders as a "Remember this?" card under the settled answer. Detection runs
+  on settle only; one proposal per answer; malformed degrades to nothing. Remember writes `confirmedProposal`
+  memory then dismisses (failed write toasts, card stays); No thanks writes nothing; the offer is TRANSIENT
+  (gone on reopen — `loadThread` leaves `proposedMemory` nil). Prompt → `coach-scope-5` (~3,298 chars). New
+  `AgentMemoryProposalTests`, `CoachProposalTests`, `MemoryProposalScreenshotTests` (a live scripted send —
+  a card can't be seeded through a row). No schema change (v12). See `docs/decisions.md` 2026-08-24 (Build 9b).
 - 2026-08-24 — **Build 9a — the memory list + clear-conversation, both in Settings.** `AgentMemoryView` +
   `AgentMemoryListModel` (view/add/edit/delete stored facts, calling the Build 8 write path; the
   rating-control write-then-UI discipline, not `@Query`; provenance not shown — uniform until 9b). The

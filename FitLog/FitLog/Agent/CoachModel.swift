@@ -47,6 +47,19 @@ final class CoachModel {
         /// never be rendered as a zero, and never as a selected "no opinion" option — the control shows
         /// two states, and neither of them is on when this is nil.
         var rating: Int?
+
+        /// A durable fact the model offered to remember in THIS answer (L13 / #17), or nil for no offer.
+        ///
+        /// **TRANSIENT — this is the load-bearing invariant.** It is set ONLY on the live settle of the
+        /// current turn (parsed from the answer's marker) and is NEVER reconstructed on reload:
+        /// `loadThread` strips the marker for display but leaves this nil. So reopening Coach cannot
+        /// resurrect an un-actioned offer — nothing stores it. Cleared to nil on Remember (only AFTER the
+        /// write succeeds) or on No thanks.
+        var proposedMemory: String? = nil
+
+        /// True only after a Remember write SUCCEEDED — shows a brief "saved" line in place of the card.
+        /// Also transient (reset on reload); never persisted.
+        var memoryConfirmed: Bool = false
     }
 
     /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
@@ -65,6 +78,12 @@ final class CoachModel {
     /// text while `running`, exactly as the note-analysis card does (Build J) — partial markdown never
     /// renders half-parsed.
     private(set) var answer: String = ""
+
+    /// The in-flight answer AS SHOWN: `answer` with any memory-proposal marker stripped (L13, Build 9b),
+    /// so its characters never leak while streaming — even a half-arrived one. The card is created only on
+    /// settle, from the complete answer; this only hides the marker. A marker-free answer passes through
+    /// byte-identical, so ordinary streaming is unchanged.
+    var streamingDisplay: String { AgentMemoryProposal.strip(from: answer) }
     /// A plain one-line reason for `degraded`, or the error message for `failed`.
     private(set) var reason: String?
 
@@ -78,6 +97,11 @@ final class CoachModel {
     private let configuration: AgentConfiguration?
     private let makeProvider: () -> LLMProvider
     private let cutoffStore: ConversationCutoffStore
+    /// How a confirmed proposal is written (L13). PRODUCTION resolves to `WorkoutRepository.addMemory`
+    /// with provenance `confirmedProposal` — the write path Build 8 stored the provenance for. Injectable
+    /// ONLY so a test can drive the failed-write branch (there is no reachable save failure otherwise);
+    /// nothing else overrides it, so the shipping write path is exactly the repository call.
+    private let memoryWriter: (String) throws -> Void
     private var runTask: Task<Void, Never>?
 
     init(context: ModelContext,
@@ -89,6 +113,10 @@ final class CoachModel {
          // same turns the history provider does. Resolved in the body (not as a default argument) to
          // avoid the main-actor default-argument warning — the `AgentLoop` init convention.
          cutoffStore: ConversationCutoffStore? = nil,
+         // nil = the production repository write (`addMemory` with `confirmedProposal`). Resolved in the
+         // body so the shipped path is the repository; a test injects a throwing writer for the
+         // failed-write branch.
+         memoryWriter: ((String) throws -> Void)? = nil,
          phase: Phase = .idle,
          answer: String = "",
          reason: String? = nil,
@@ -98,6 +126,9 @@ final class CoachModel {
         self.configuration = configuration
         self.makeProvider = makeProvider
         self.cutoffStore = cutoffStore ?? UserDefaultsConversationCutoff()
+        self.memoryWriter = memoryWriter ?? { [context] fact in
+            try WorkoutRepository(context: context).addMemory(text: fact, provenance: .confirmedProposal)
+        }
         self.phase = phase
         self.reason = reason
         loadThread()
@@ -111,10 +142,15 @@ final class CoachModel {
             self.pendingUserText = question ?? "How did my last session go?"
             self.answer = answer
         } else if !answer.isEmpty {
+            // Apply the SAME display rule as production: strip the marker, parse the fact. Existing
+            // fixtures carry no marker, so strip is byte-identical and the fact is nil — they are
+            // unchanged; an injected marker-bearing state would show a card the same way a live turn does.
+            let injected = answer
             thread.append(Exchange(id: UUID(),
                                    userText: question ?? "How did my last session go?",
-                                   answer: answer,
-                                   rating: nil))
+                                   answer: AgentMemoryProposal.strip(from: injected),
+                                   rating: nil,
+                                   proposedMemory: AgentMemoryProposal.firstFact(in: injected)))
             self.answer = ""
         } else {
             self.answer = ""
@@ -133,7 +169,11 @@ final class CoachModel {
             sortBy: [SortDescriptor(\.createdAt, order: .forward)])
         do {
             thread = try context.fetch(descriptor).map {
-                Exchange(id: $0.id, userText: $0.userText, answer: $0.responseText, rating: $0.rating)
+                // TRANSIENCE (L13/Build 9b): strip the marker for DISPLAY, but leave `proposedMemory` nil.
+                // A reloaded turn never re-offers — an un-actioned proposal is gone once Coach is reopened,
+                // because nothing stores it. Only the LIVE settle sets a proposal.
+                Exchange(id: $0.id, userText: $0.userText,
+                         answer: AgentMemoryProposal.strip(from: $0.responseText), rating: $0.rating)
             }
         } catch {
             // TRANSIENT per the LOCKED CRUD convention: a failed read costs the scrollback, not user
@@ -222,6 +262,38 @@ final class CoachModel {
         }
     }
 
+    // MARK: - Memory proposal (Phase 5.2 Build 9b, L13)
+
+    /// The user tapped **Remember** on a proposal card. Writes the offered fact as durable memory with
+    /// provenance `confirmedProposal` (the distinction Build 8 stored for exactly this), then dismisses
+    /// the card and shows a brief "saved" line.
+    ///
+    /// **The card is dismissed ONLY after the write SUCCEEDS** — the rating-control discipline. A failed
+    /// write is USER DATA (log + toast) and the card is LEFT in place, so nothing ever reads as remembered
+    /// that is not on disk (optimistic rendering that then loses the write is the worse bug). The fact then
+    /// appears in the Settings memory list (Build 9a) — it goes into every subsequent prompt.
+    func confirmProposal(_ exchangeID: UUID) {
+        guard let index = thread.firstIndex(where: { $0.id == exchangeID }),
+              let fact = thread[index].proposedMemory else { return }
+        do {
+            try memoryWriter(fact)
+            thread[index].proposedMemory = nil
+            thread[index].memoryConfirmed = true
+        } catch {
+            print("[FitLog] ⚠️ Coach memory proposal save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+            // Leave the card up: nothing is shown as remembered.
+        }
+    }
+
+    /// The user tapped **No thanks**. Dismisses the card and writes NOTHING (#17 — memory is written only
+    /// on an explicit statement or a CONFIRMED proposal; a declined one is neither). The offer is gone and
+    /// does not return on reopen — nothing stored it.
+    func dismissProposal(_ exchangeID: UUID) {
+        guard let index = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
+        thread[index].proposedMemory = nil
+    }
+
     // MARK: - Run
 
     private func startTurn() {
@@ -280,10 +352,14 @@ final class CoachModel {
             // that produced text join it — the same rule the history provider applies, so the screen
             // and the prompt never disagree about which turns exist.
             if !turn.responseText.isEmpty {
+                // Displayed answer = marker stripped; the offered fact (if any) drives the card. Detection
+                // runs HERE, on settle, from the COMPLETE answer — never mid-stream — so a truncated marker
+                // never produces a card (L13/Build 9b).
                 thread.append(Exchange(id: turn.id,
                                        userText: turn.userText,
-                                       answer: turn.responseText,
-                                       rating: turn.rating))
+                                       answer: AgentMemoryProposal.strip(from: turn.responseText),
+                                       rating: turn.rating,
+                                       proposedMemory: AgentMemoryProposal.firstFact(in: turn.responseText)))
             }
             answer = ""
             pendingUserText = nil
@@ -462,6 +538,18 @@ struct CoachUITestState {
     - **May 18** — A drop to **185 lbs × 3** lines up with the *"tweaked knee"* note from that day.
     """
 
+    /// ⚠️ FIXTURE ONLY (Build 9b). A scripted proposal answer whose LAST line is the ⟦REMEMBER: …⟧ marker,
+    /// so a live scripted send settles into a proposal card via the REAL detect-on-settle path (a card
+    /// cannot be seeded through a turn ROW — `loadThread` strips the marker and leaves the proposal nil by
+    /// design, the transience invariant). The hardcoded lbs-free prose is do-not-copy fixture text; a real
+    /// answer's every figure comes from the tools, never a literal.
+    static let fixtureProposalAnswerDoNotCopy = """
+    Noted — a left shoulder that flares up on overhead work is worth planning around. When it does, lean \
+    on incline and landmine pressing and keep the bar out of the painful range.
+
+    ⟦REMEMBER: Bad left shoulder — avoid overhead pressing when it flares up.⟧
+    """
+
     static func fromLaunchArguments() -> CoachUITestState? {
         let args = ProcessInfo.processInfo.arguments
         func state(_ phase: CoachModel.Phase, _ answer: String, _ reason: String?,
@@ -504,6 +592,13 @@ struct CoachUITestState {
         }
         if args.contains("-uitestCoachEmpty") {
             return state(.idle, "", nil, .text(fixtureAnswerDoNotCopy))
+        }
+        if args.contains("-uitestCoachProposal") {
+            // Idle + granted; a live SEND drives the scripted answer, which carries the marker, so the
+            // loop settles into a real proposal card (the production detect-on-settle path, not an
+            // injected card). The test types the question and taps send.
+            return state(.idle, "", nil, .text(fixtureProposalAnswerDoNotCopy), granted: true,
+                         question: "I've got a bad left shoulder that flares up on overhead press")
         }
         return nil
     }
