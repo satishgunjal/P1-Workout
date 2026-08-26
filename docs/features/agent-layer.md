@@ -1100,10 +1100,41 @@ Four things make a swap safe: (1) model id + endpoint in configuration, never in
 + `reasoningEffort` + `promptVersion` stamped on every turn; (3) the provider capability declaration
 (#20); (4) the golden set (#19).
 
-**THREE OF THE FOUR NOW EXIST.** (1) shipped at Build B, (2) at Build A, and (3) at Phase 5.2 Build 6
-(2026-08-22). **Only the golden set remains** — and it is the one that actually answers "did the swap
+**ALL FOUR NOW EXIST.** (1) shipped at Build B, (2) at Build A, (3) at Phase 5.2 Build 6 (2026-08-22), and
+**(4) the golden set at Phase 5.2 Build 11 (2026-08-25)** — the one that actually answers "did the swap
 help?", since the other three make a swap SAFE to attempt while none of them measures whether it was an
-improvement. The first three were cheap, as predicted; that is not evidence the fourth will be.
+improvement. See "Golden set (#19) — AS BUILT" below.
+
+#### Golden set (#19) — AS BUILT (Phase 5.2 Build 11)
+
+A fixed list of questions with known-good answers, run on demand against the current provider, each new
+answer read beside its stored known-good — the instrument Build 12 (the primer) needs, and the fourth
+swap-safety mechanism. Full design + rejected alternatives: `docs/decisions.md` 2026-08-25 (Build 11).
+
+- **The set is a bundled JSON asset** — `Resources/golden-set.json` (`GoldenSet`/`GoldenCase`, loaded by
+  `GoldenSetCatalog`), the `exercise-catalog.json` precedent — NOT a `@Model`. WHY: a model = schema v13 +
+  fixture + migration + backup DTO, and v13 is 5.5's; the cases are static REFERENCE data, not user data.
+  Versioned `golden-set-1`. Seeded from the six recorded device-turn candidates (coach.md 10b/10c) + the
+  date question — three of which the current build got wrong, which is exactly why they are worth pinning.
+- **Golden runs are NOT persisted `AgentTurn` rows.** A case runs through `AgentLoop.perform` unchanged (the
+  loop writes a turn), the `#if DEBUG` `GoldenRunner` captures the turn's fields into a `GoldenCaseResult`,
+  then **DELETES the transient turn** — so golden answers never reach Coach's thread (`loadThread` finds no
+  rows) and the run is persisted as a JSON FILE (`GoldenRunStore` → Application Support/GoldenRuns/), a
+  diagnostic corpus like `AgentTurn` itself.
+- **Memory fingerprint per run (item 4).** `AgentTurn` drops the assembled prompt/memory, so each
+  `GoldenRunRecord` records the stored `AgentMemory` facts verbatim (captured at run start). A run-vs-run
+  comparison is only CLEAN when modelId + reasoningEffort + promptVersion + memory match; the
+  `GoldenComparison.provenance` banner states all four so a stale comparison is legible, not silent.
+- **Spend:** through the consent + spend gate per case (blockable → partial, interruptible), with an up-front
+  cost estimate; golden spend is NOT counted in the monthly Coach Usage meter (the turns are deleted) — a
+  deliberate operator diagnostic, its own cost surfaced per run.
+- **LOCKED #5 — no live call in the gate or any test, structurally:** the runner/composition/screen are all
+  `#if DEBUG`; `GoldenRunner` has no provider default (tests inject `ScriptedAgentProvider`); the real
+  provider is wired only in the `#if DEBUG` composition behind an explicit operator tap. Q10 kept manual (no
+  automated scoring). Tests: `GoldenSetTests` (asset well-formed, comparison, store round-trip),
+  `GoldenRunnerTests` (scripted run records answers + memory fingerprint, deletes turns, interruptible,
+  gate-blocked partial); screenshot `screenshots/golden-set/golden-set-01-comparison-dark.png` from a seeded
+  run record (`-uitestGoldenSet`, no network).
 
 ## LOCKED decisions
 
@@ -1197,6 +1228,16 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-25 — **Phase 5.2 Build 11 — the golden set (#19), the 4th swap-safety mechanism.** A bundled JSON
+  asset (`Resources/golden-set.json`, `GoldenSet`) of known-good questions — seeded from the six recorded
+  device candidates + the date question — run on demand from a `#if DEBUG` screen and read side-by-side
+  against the new answers (Q10 manual). Golden runs go through `AgentLoop.perform` unchanged then DELETE the
+  transient `AgentTurn`, so they never reach Coach's thread; runs persist as JSON files (`GoldenRunStore`)
+  with a MEMORY FINGERPRINT per run (item 4 — `AgentTurn` drops the assembled prompt/memory). Through the
+  consent+spend gate (partial-on-block, interruptible), not metered, cost-estimated up front. LOCKED #5 held
+  structurally (all `#if DEBUG`, no provider default, tests use `ScriptedAgentProvider`). No schema change
+  (v12), no tools/prompt/loop/Coach-surface change. `GoldenSetTests` + `GoldenRunnerTests`;
+  `screenshots/golden-set/`. See `docs/decisions.md` 2026-08-25 (Build 11).
 - 2026-08-24 — **Phase 5.2 Build 8 — AgentMemory (#17), schema v12.** New standalone `@Model`
   (`id`/`text`/`createdAt`/`provenance`), v11→v12 lightweight model-add proven by `AgentMemoryMigrationTests`
   against a captured `store-v11.sqlite`; stamp test → v12 (74 attrs / nine models). Memory is USER DATA so

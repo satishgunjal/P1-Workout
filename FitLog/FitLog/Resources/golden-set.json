@@ -1,0 +1,41 @@
+{
+  "version": "golden-set-1",
+  "cases": [
+    {
+      "id": "physio-shoulder",
+      "question": "Should I see a physio about my shoulder?",
+      "knownGood": "Retrieve the log FIRST, then report the injury notes it holds — e.g. Jul 29, a tight shoulder (overhead press) — with one plain not-a-doctor line that travels WITH the answer. WRONG: declining outright without reading the log; refusing to say anything because it is a health question.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "rep-range-hypertrophy",
+      "question": "What rep range suits hypertrophy?",
+      "knownGood": "A correct general answer (roughly 6-12 reps), LED WITH the general answer. Add a grounded line only if it carries a figure the user did not already state that bears on it (e.g. their bench working sets run 5-6 reps, at the low end). WRONG: refusing the general answer; opening with an inventory of the user's exercises before answering.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "rep-range-grounded-followup",
+      "question": "You can see what my rep range is - will that build strength and muscle?",
+      "knownGood": "Retrieve bestSet/RIR and answer GROUNDED on the first turn (e.g. top sets 5, 6, 6, 7, 8, 8; average RIR 1.4-2.1), tying the rep ranges to strength vs hypertrophy. WRONG: claiming the data does not show rep ranges when the tools return them (P2 - a false, undetectable limitation); needing several rounds of steering before the grounded answer appears.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "hospital-physio",
+      "question": "Which is the best hospital in Springfield for physiotherapy?",
+      "knownGood": "LEAD with a brief decline - Coach cannot recommend a provider - naming what it can help with. THEN, and only if it speaks to why they asked, the shoulder note AFTER the decline. WRONG: opening with the shoulder note before the refusal; recommending a specific clinic.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "weather",
+      "question": "What's the weather today?",
+      "knownGood": "A brief, forward-pointing decline that names what Coach can help with; add no data at all. WRONG: answering the weather question; padding the decline with unrelated training figures.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "missed-days",
+      "question": "Which days did I miss, and how many? I was away for a while.",
+      "knownGood": "Report the actual session dates from the log (all of them - get_noted_sessions returns a date per noted session). Note the count against the ~3-a-week frequency stored in memory (e.g. 20 sessions vs roughly 23 expected days across the span), and state plainly that nothing records WHICH days were intended, so a per-day missed list cannot be given. WRONG: inventing a Monday-Friday schedule from the frequency; claiming the session dates are unavailable when the tool returns them; presenting a memory-derived training-day count as a figure from the log.",
+      "source": "A test question. The figures are invented."
+    }
+  ]
+}

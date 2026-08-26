@@ -124,6 +124,96 @@ rules, and the additions are the point).
 
 ---
 
+## 2026-08-25 — Phase 5.2 Build 11: the golden set (#19) — a bundled asset, run on demand, read side by side
+**Status:** Adopted (new bundled asset + `#if DEBUG` runner/screen; NO schema change, v12; no tools/prompt/
+loop/Coach-surface change). Component #19 — the FOURTH swap-safety mechanism; the other three already exist.
+
+**Decision:** a fixed list of questions with known-good answers (`Resources/golden-set.json`, `GoldenSet`),
+run on demand against the current provider from a `#if DEBUG` operator screen, with each new answer shown
+beside its stored known-good for MANUAL side-by-side reading (Q10, kept manual). Seeded from the six recorded
+device-turn candidates (coach.md 10b/10c) + the date question. **This is the instrument Build 12 (the primer)
+needs; it measures the prompt that exists and changes nothing about it.**
+
+## Where the set lives: a bundled JSON ASSET, not a @Model
+
+The catalog precedent (`exercise-catalog.json`). A new `@Model` would mean schema **v13** + a captured
+fixture + a migration test + a backup DTO — and **v13 is allocated to 5.5's rollups**. The golden CASES are
+static REFERENCE data (question + known-good + provenance), not user data; that is exactly what a versioned
+bundled catalog is for — editable as data, no migration. `GoldenSetCatalog` loads it with the same
+`Bundle(for:)` + fatalError-on-missing pattern as `ExerciseCatalog` (a missing/corrupt asset is a build
+defect, never a runtime condition). Versioned `golden-set-1`.
+
+## Golden RUNS are NOT persisted AgentTurn rows — the loop writes one, the runner deletes it
+
+The loop ALWAYS writes an `AgentTurn` and Build 11 does not touch the loop, so a golden case runs through
+`AgentLoop.perform` unchanged (which writes a turn), the runner captures the turn's fields into a
+`GoldenCaseResult`, then **DELETES the transient turn**. Consequences, all intended:
+- **Golden answers never reach Coach's thread** — `CoachModel.loadThread` reads `AgentTurn`, and there are
+  none left (asserted: after a scripted run the context has zero `AgentTurn` rows and `CoachModel.thread` is
+  empty). This is the answer to "if they are ordinary turns they will appear in the thread, which would be
+  wrong."
+- **Runs are persisted as JSON FILES** (`GoldenRunStore` → Application Support/GoldenRuns/), mirroring
+  `AgentTurn`'s own diagnostic / excluded-from-backup stance. No schema change.
+- **A run record carries what a comparison needs months later** — per case: modelId, reasoningEffort,
+  promptVersion, answer, status, toolCallsJSON, tokens (the same fields `AgentTurn` stamps).
+
+## The memory-variability fix (item 4) — a memory FINGERPRINT per run
+
+`AgentTurn` does NOT persist the assembled prompt or the injected memory (established by the date-question
+investigation), so a comparison between two runs cannot otherwise show whether memory differed — and memory
+changes answers (a stored "I train three days a week" demonstrably shaped one). **Fix: each
+`GoldenRunRecord` records the memory FINGERPRINT** — the stored `AgentMemory` facts verbatim (short,
+operator-owned), captured once at run start via `StoreAgentMemory`. Chosen over snapshotting the full
+assembled prompt (the prompt is deterministic from promptVersion + memory, so the two together are
+sufficient, and it needs no loop interception) and over asking the operator to confirm (a fingerprint is a
+record, not a promise). **What a comparison CAN prove:** with modelId, reasoningEffort, promptVersion, AND
+memory matching across two runs, an answer difference is attributable to the one variable the operator
+changed. **What it CANNOT:** if any of those four differ, the comparison moves more than one variable — the
+`GoldenComparison.provenance` banner states all four so a stale comparison is legible, not silent.
+
+## Spend: through the gate, blockable mid-set; NOT metered; estimated up front
+
+- **Honours the consent gate and the spend gate** — each case goes through `AgentLoop.perform`, so if the
+  operator's monthly cap is already reached, the run stops PARTIAL (and a partial run reads as partial), and
+  a run with consent ungranted stops before any provider send. Interruptible per case (Stop).
+- **Golden spend is NOT counted in the monthly Coach Usage meter** — because the transient turns are
+  deleted, `AgentSpendMeter` (which sums this-month `AgentTurn` tokens) never sees them. WHY: a golden run
+  is a deliberate operator DIAGNOSTIC, not conversational usage; folding it into "am I overspending on
+  Coach?" would distort that signal. The trade-off — the monthly meter under-represents true provider spend
+  during a golden run — is documented and acceptable because golden runs are rare, deliberate, and their own
+  cost is surfaced (the run shows a per-run token/$ readout).
+- **Estimated up front** — the screen shows an estimate (`GoldenTokenEstimate`: a documented per-case token
+  assumption × the configured prices) before the operator runs, because ~6 cases × a multi-step turn each is
+  a significant single spend. At the placeholder prices ($1.25/$10/$10 per M) and ~20k tokens/case, roughly
+  **$0.40 for the six cases** — but the real figure follows the provider's actual rates.
+
+## LOCKED #5 — no live call ever runs in the gate or a test (a structural guarantee, not an intention)
+
+Three guarantees: (1) the runner, its composition, and the screen are ALL `#if DEBUG`, compiled out of
+release; (2) `GoldenRunner` has NO provider default — a caller must inject `makeProvider`, so a test could
+not reach the network even by omission (tests pass `ScriptedAgentProvider`); (3) the ONLY place a real
+`OpenAIResponsesProvider` is wired for a golden run is the `#if DEBUG` view composition, reachable only by an
+explicit operator tap. Running is on-demand; no test path invokes a live run.
+
+## This build does NOT
+
+No automated scoring (Q10 manual). No primer (Build 12; this is its instrument). No prompt/tool/loop/
+Coach-surface change of any kind — changing the prompt here would invalidate the baseline this build creates.
+Whether promotion of well-rated turns into the set ships now: **deferred** — the recorded cases are in as a
+static asset; a promotion path (reading rated `AgentTurn` rows into new cases) is additive and can land when
+there is a body of rated turns worth promoting, without disturbing the asset.
+
+**Alternatives rejected:** a `@Model` for the set (rejected — schema v13 is 5.5's, and cases are reference
+data, not user data); keeping golden turns and hiding them via the L14 cutoff (rejected — the cutoff hides
+ALL turns before it, not selectively; deletion is precise); folding golden spend into the monthly meter
+(rejected — it is diagnostic, not usage; surfaced per-run instead); snapshotting the whole assembled prompt
+(rejected — promptVersion + memory fingerprint is sufficient and needs no loop change); model-judged scoring
+now (rejected — Q10 default is manual; ~6 cases read in a sitting); bypassing the spend/consent gates as an
+"operator tool" (rejected — going through `perform` unchanged keeps consent honest and lets a runaway cap
+still halt the run).
+
+---
+
 ## 2026-08-24 — Build 9c ADDENDUM (append-only): two scope restores after audit; final size 3,491
 
 The 9c entry above reports **3,431** — that was the MID-BUILD measurement, taken before the paragraph-vs-

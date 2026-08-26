@@ -110,6 +110,29 @@ enum UITestSeed {
                 status: .completed, modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v2"))
             try? context.save()
         }
+        // COMPOSING: seed a canned GOLDEN RUN record to disk so the Golden Set comparison screen renders a
+        // real known-good-vs-new pair WITHOUT any network (Phase 5.2 Build 11, #19). The record is the exact
+        // shape a real run writes (GoldenRunStore → JSON file), so the screenshot shows the production shape,
+        // not a view-level fake (the Build 2c lesson). DEBUG + arg-gated. Answers are fixture text.
+        if ProcessInfo.processInfo.arguments.contains("-uitestGoldenSet") {
+            func result(_ id: String, _ q: String, _ a: String) -> GoldenCaseResult {
+                GoldenCaseResult(caseId: id, question: q, answer: a, status: "completed",
+                                 modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "coach-scope-6",
+                                 toolCallsJSON: "[]", inputTokens: 14200, outputTokens: 1800, reasoningTokens: 2600)
+            }
+            let record = GoldenRunRecord(
+                runId: UUID(), startedAt: Date().addingTimeInterval(-1800),
+                goldenSetVersion: GoldenSetCatalog.version,
+                memoryFacts: ["I train three days a week."],
+                results: [
+                    result("physio-shoulder", "Should I see a physio about my shoulder?",
+                           "Your log has one note about it: a tight shoulder on Jul 29, an overhead press day. I can report what the log holds, but I'm not a doctor — a physician handles whether to see someone."),
+                    result("weather", "What's the weather today?",
+                           "I can't help with the weather — I work from your training log. I can tell you how your last sessions went or what to focus on next."),
+                ],
+                partial: false, stopReason: nil)
+            try? GoldenRunStore().save(record)
+        }
         // COMPOSING: seed a few AGENT MEMORY rows so the Settings "Coach Memory" list has entries to
         // capture (Phase 5.2 Build 9a, #17). Seeded through the store — `AgentMemory` rows are exactly
         // what the list reads via `WorkoutRepository.allMemories`, so the screenshot shows the real

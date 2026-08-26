@@ -84,6 +84,7 @@ struct SettingsView: View {
                     #if DEBUG
                     agentDebugKeySection
                     agentDebugSpendSection
+                    goldenSetDebugSection
                     #endif
                 }
                 .padding()
@@ -903,6 +904,33 @@ struct SettingsView: View {
     }
 
     #if DEBUG
+    /// Debug-only golden-set entry (agent-layer #19, Build 11). `#if DEBUG` operator tool — running it
+    /// makes real, paid provider calls, so it never ships. Pushes the comparison screen.
+    private var goldenSetDebugSection: some View {
+        settingsCard(header: "Golden Set · Debug") {
+            NavigationLink {
+                GoldenSetView(context: modelContext)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "checklist")
+                        .foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Run the golden set")
+                            .font(.subheadline).foregroundStyle(.primary)
+                        Text("\(GoldenSetCatalog.cases.count) known-good questions · measures a prompt/model change")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                }
+                .padding()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("goldenSetRow")
+        }
+    }
+
     /// Debug-only PER-TURN spend estimate (#14). Wrapped in `#if DEBUG` so raw token counts never ship:
     /// the release surface is the plain allowance above, per "a plain allowance, not raw tokens".
     ///
