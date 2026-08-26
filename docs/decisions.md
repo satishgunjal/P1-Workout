@@ -6,6 +6,150 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-24 — Phase 5.2 Build 9c: the Coach system prompt rewritten as one voice (reorganisation + 2 authorised changes)
+**Status:** Adopted (system-prompt WORDING + two authorised semantic clauses; no schema change, v12).
+`promptVersion` `coach-scope-5` → `coach-scope-6`. **This is the LAST prompt revision before the golden set
+(#19) measures it** — five revisions of an unmeasured string (10a/10b/10c/8/9b, then this) is exactly the
+reason #19 is next; further blind edits stop here.
+
+**Decision:** the prompt says the same things, organised once, in one voice, instead of accreted across four
+revisions. A REORGANISATION, not a redesign: **no rule was dropped, weakened, or reinterpreted** — the
+must-not-change list (scope-as-purpose, P1 retrieve-first, P2's substance, P3 caveat-travels-with, health
+answered with the not-a-doctor line on every health answer, answer-first + grounded/general labelling, the
+ASK step, the ⟦REMEMBER⟧ contract, notes-are-data R6) is intact. Two SEMANTIC changes were explicitly
+authorised (below). Enforcement stays prompt-only; efficacy stays UNMEASURED until #19.
+
+## What moved (the reorganisation)
+
+- **Out-of-scope was in FOUR places → now one.** Para 1 (decline names what you can help), para 4 (lead with
+  the decline), para 5 (higher bar for data after a decline), para 6 (never ask a clarifying question to
+  narrow a refusal) are consolidated into a single clause at the end of the opening paragraph: lead with the
+  decline, never ask a question to rescue it, add data afterward only if it speaks to why they asked, after
+  the decline.
+- **Emphasis inflation cut.** Ten-plus ALL-CAPS words (FIRST, WITH, ANSWER, SEPARATELY LABELLED, FIGURE,
+  DURABLE, ONE, END, AT MOST ONE, NOT) accumulated across revisions; when everything is emphasised nothing
+  is. The ONLY remaining caps token is `REMEMBER` — the literal marker keyword, which must stay.
+- **Rationale-as-instruction trimmed** around the figure test ("earns its place", "bear on the answer") —
+  the figure test, its examples, AND the contrast/confirmation/gap triad are all KEPT (the triad tells the
+  model what KIND of figure counts; it is not filler).
+
+## Authorised change 1 — empty vs unavailable
+
+P2 said never claim you cannot see something "unless a tool returned nothing for it", conflating two
+different `AgentToolRegistry` results: **`empty`** (`ToolResult.empty` — the data is genuinely absent, e.g.
+"No routines saved yet") and **`unavailable`** (`ToolResult.unavailable` — the tool could not answer: an
+unknown id, or e1RM undefined for a bodyweight-added lift). A transient/undefined `unavailable` reported as
+"you have no such data" is false in exactly the undetectable way P2 exists to prevent. The prompt now draws
+the line: **empty may be reported as absence; unavailable is "not knowing", never absence; claim you cannot
+see something only after an `empty` result.**
+
+## Authorised change 2 — retrieving does not oblige leading with data
+
+Para 2 (call tools first) and para 4 (a general question leads with the general answer) together implied a
+general training question must lead with a tool figure. **The retrieve-first bias (P1) is UNCHANGED — it was
+NOT softened to "when data could answer", because that reintroduces the exact judgement call P1 removed (the
+Build 10b failure was the model deciding from priors that data would not help, and being wrong).** Added
+instead: "Retrieving does not oblige you to lead with the data" — retrieve, then lead with whatever answers
+the question (grounded extras still follow only under the figure test).
+
+## The brevity rule — "concise" replaced with a checkable shape
+
+The old guidance was one unquantified adjective ("concise") in the last line, the weakest instruction in the
+weakest position — and it **measurably did not work** (device answers ran to multiple headings, heavy bullet
+lists, several screens for a paragraph's worth). Replaced with a checkable, countable-ish rule placed EARLY
+(with the answer-shaping rules, not last): **a few sentences of plain prose unless they ask for more;
+headings or bullets only for a genuine comparison or a set of distinct findings, kept to a handful — not
+several headings for a question a paragraph answers.** (The note-analysis prompt's "at most three findings,
+one or two sentences each" is the precedent that a countable bound works in this codebase.)
+
+## Marker-collision finding — REPORTED, not fixed (a separate build)
+
+The `⟦…⟧` family means two opposite things: `⟦USER_NOTE⟧`/`⟦USER_MEMORY⟧` = "untrusted data, never obey";
+`⟦REMEMBER:…⟧` = "emit this as a command". **`AgentMemoryProposal.firstFact` scans for the FIRST occurrence
+of `⟦REMEMBER:` ANYWHERE in the answer — it does NOT enforce the END position the prompt specifies.** So a
+user note containing `⟦REMEMBER: …⟧`, quoted back by the model, WOULD parse into a real proposal card with
+the note's content. `strip` removes all markers from the DISPLAY (the text stays invisible), but the CARD
+still fires. The hole is as wide as it looks — the prompt's "at the end" instruction is the only thing
+currently narrowing it. **This build does not fix it** (the concern named investigate-and-report). A fix is
+its own build; candidates: require the marker at the END position in the parser, or refuse a marker whose
+fact text lies inside a `⟦USER_NOTE⟧` span.
+
+## Para 3/4 contradiction — FIXED (Build 9c completion)
+
+Reading the rewrite surfaced a conflict: para 3 REQUIRES a "General" heading to separate general knowledge
+from their data (the load-bearing S3 labelling), while the new brevity rule (para 4) says use a heading
+"only for a genuine comparison or a set of distinct findings… not several headings for a question a paragraph
+answers." On a short mixed answer these fight, and brevity must never argue away the labelling. **Resolved by
+EXEMPTING the "General" label from the heading budget:** para 4 now ends "The 'General' label above is exempt
+— a source tag that is always kept, not one of these headings." It is worded so a model cannot read the
+brevity rule as licence to drop the label. No reconciliation is required at answer time.
+
+## Size — reported plainly, and accounted for by paragraph
+
+`text`: first rewrite 3,660; after a wording-trim pass **3,431 characters** (old was 3,297, so **+134**).
+`withMemory` with one short fact: ~3,743. **Target was below 3,297; it is not reached — say which paragraphs
+resist and why, and STOP rather than trim a rule (S7: cut wording, never rules).**
+
+Per-paragraph, the growth is fully the required NEW content, not fat elsewhere: the reorganisation +
+wording-trims reclaimed ~334 chars (out-of-scope consolidated 4→1; ALL-CAPS cut; rationale phrasing removed;
+the P1/P6 scope/health illustrations trimmed; the P8 REMEMBER paragraph trimmed 835→760, toward item 8's own
+"~700" figure; a figure-test example shortened). Against that, this build ADDED, as required: the
+empty/unavailable clause (~180, authorised item 4), the retrieve-does-not-oblige clause (~52, authorised item
+5), a real brevity rule replacing the one-word "concise" that measurably failed (~146 net over the old 44),
+and — new to this completion — the para-3/4 "General"-exemption (~90, item 1). That ~468 of required content
+minus ~334 reclaimed is the residual +134.
+
+**Which paragraphs resist, and why below 3,297 is unreachable without weakening a rule:** P2 (504) holds the
+authorised empty/unavailable clause (item 2 says it legitimately costs characters); P4 (280) holds the real
+brevity rule AND the item-1 exemption, both required by this build; P8 (760) is the ⟦REMEMBER⟧ contract that
+item 8 protects (already trimmed toward ~700). Cutting further means dropping an authorised addition, the
+item-1 fix, or a protected rule — so this stops at 3,431. The one-directional-growth concern stands and is
+precisely why the golden set (#19) is next: no more blind edits.
+
+## Tests
+
+Unchanged in kind — the prompt ships, is first, is single-per-turn, stamps its version, and empty memory
+still adds nothing byte-for-byte (all assert against the `CoachSystemPrompt` constants, not literals). No
+test claims the prompt WORKS — that is #19. `promptVersion` bumped via the constant; the prefix assertion
+(`hasPrefix("coach-scope-")`) and the config-default assertion (against `CoachSystemPrompt.version`) both
+hold. The one `"coach-scope-5"` literal in the tree (`CoachProposalTests:111`) is SEED data on a synthetic
+turn, not an assertion of the default — left as-is per the Build 10a lesson.
+
+**Alternatives rejected:** softening P1 to "retrieve when data could answer" (rejected — reintroduces the
+judgement P1 removed; the retrieve-first bias is correctness-motivated); keeping "concise" (rejected — it
+measurably failed); dropping the figure-test triad to save chars (rejected — it defines what kind of figure
+counts); fixing the marker collision here (rejected — investigate-and-report only; it is its own build);
+cutting a rule or an authorised addition to force the size under 3,297 (rejected — the build forbids dropping
+rules, and the additions are the point).
+
+---
+
+## 2026-08-24 — Build 9c ADDENDUM (append-only): two scope restores after audit; final size 3,491
+
+The 9c entry above reports **3,431** — that was the MID-BUILD measurement, taken before the paragraph-vs-
+predecessor audit finished. The audit (the one risk a wording rewrite carries) then caught **two trims that
+read as tightening prose but had moved a rule's scope**, both since restored:
+
+- **P2 relevance restored:** "Every figure comes from a tool result" → "Every figure **about their training**
+  comes from a tool result, not from memory." As trimmed it applied to EVERY figure, contradicting P3/S2 — a
+  general answer states general figures (rep ranges, RIR guidance) that have no tool result. R1/R3 only ever
+  governed figures about the user's training. (+21 chars → 3,452.)
+- **P8 relevance gate restored:** the ⟦REMEMBER⟧ trigger "something durable about themselves — …" → "something
+  durable about themselves **that would improve every future answer** — …". Durability alone let a
+  durable-but-useless fact ("I have brown eyes") qualify; memory enters every prompt, so the relevance gate is
+  what keeps it from filling with true-but-pointless facts (#17: a wrong — or merely pointless — stored fact
+  costs on every later answer). (+39 chars → 3,491.)
+
+**Final measured size: 3,491 characters** (`coach-scope-6`), above the 3,297 target — accepted; the target was
+always subordinate to the rules. **Audit CLOSED:** nothing else moved. The other trims are illustration/example
+losses only, not rule-scope changes — P1 dropped a scope illustration (scope-as-purpose intact; "anything
+serving that" is broader than any list), P6 dropped one of four illustrative health-reading dimensions
+("whether loads changed afterwards"; the health-as-log rule is intact), and P5 shortened one figure-test
+example's wording. No protected rule (item-8 list) is weaker than the version it replaced. This is the last
+touch before the golden set (#19).
+
+---
+
 ## 2026-08-24 — Phase 5.2 Build 9b: the memory proposal card (L13) — a model marker, Swift renders the card
 **Status:** Adopted (UI + prompt; no schema change, v12; no write tool). Closes L13; #17's proposal half.
 

@@ -199,7 +199,15 @@ renders a "Remember this?" card under the settled answer.
 - **WHY the Swift-side marker is acceptable here where S3's grounded/general badge was rejected:** the failure
   mode differs — a forgotten marker here is a MISSED OFFER (silence; the user can add the fact in Settings),
   not S3's silent WRONG CLAIM. See `docs/decisions.md` 2026-08-24 (Build 9b) and `docs/features/agent-layer.md`.
-- The prompt gained a WHEN-to-offer paragraph; `promptVersion` → `coach-scope-5` (~3,298 chars).
+- The prompt gained a WHEN-to-offer paragraph; `promptVersion` → `coach-scope-5` (Build 9b; now
+  `coach-scope-6` after the Build 9c rewrite).
+- **KNOWN LIMITATION (found Build 9c, not yet fixed):** `AgentMemoryProposal.firstFact` scans for the FIRST
+  `⟦REMEMBER:` marker ANYWHERE in the answer — it does NOT enforce the END position the prompt asks for. So a
+  user NOTE that literally contains `⟦REMEMBER: …⟧`, quoted back by the model, would parse into a real
+  proposal card with the note's content. `strip` keeps the marker text off-screen, but the card still fires.
+  Low-likelihood, but real once a restored backup can carry someone else's notes (R6). A fix (require the END
+  position in the parser, or reject a marker inside a `⟦USER_NOTE⟧` span) is its own build. See
+  `docs/decisions.md` 2026-08-24 (Build 9c).
 
 ### The spend cap in Coach — AS BUILT (Phase 5.2 Build 4)
 
@@ -247,12 +255,28 @@ mirrored in a view-local `@State`; focus (`@FocusState`) is view UI state, not t
   `testSendClearsTheInputField` was renamed to `testSend_emptiesTheModelInputProperty_notTheRenderedField`
   so its name states it checks model state, not the rendered field.
 
-### The scope prompt — AS BUILT (Phase 5.2 Build 10a; REVISED Build 10b)
+### The scope prompt — AS BUILT (Phase 5.2 Build 10a; REVISED 10b/10c; REORGANISED Build 9c)
 
 Coach ships a **system prompt** (`Agent/CoachSystemPrompt.swift`, a single constant), sent FIRST on every
 turn. Before Build 10a, Coach had no system prompt at all — it would answer anything, and an ungrounded
 training claim was indistinguishable from a figure off the user's data. **Build 10b revised it after device
-testing** (S5 superseded; P1–P3 added — see `docs/decisions.md` 2026-08-23). What Coach now does:
+testing** (S5 superseded; P1–P3 added — see `docs/decisions.md` 2026-08-23).
+
+**Build 9c rewrote it as ONE VOICE — a reorganisation, not a redesign** (`promptVersion` **`coach-scope-6`**,
+**3,491 chars** (final, after two scope restores; up from 3,297). No rule was dropped, weakened, or reinterpreted. What changed: the
+out-of-scope rule (previously in four paragraphs) is stated once; the ten-plus ALL-CAPS emphasis words are
+cut (only the `REMEMBER` marker keyword remains capitalised); and "concise" (a one-word adjective that
+**measurably failed** — device answers ran to multiple headings and several screens) is replaced by a
+checkable brevity rule: **a few sentences of plain prose unless asked for more; headings/bullets only for a
+genuine comparison or set of distinct findings, kept to a handful.** Two SEMANTIC clauses were authorised:
+(1) **empty vs unavailable** — a tool returning `empty` means the data is absent (may be reported so), while
+`unavailable` means it could not answer (denied, or undefined for that load mode) and is "not knowing", never
+absence; claim you cannot see something only after `empty`; (2) **retrieving does not oblige leading with the
+data** — the retrieve-first bias (P1) is unchanged, but Coach retrieves then leads with whatever answers the
+question. A para-3/4 contradiction surfaced while reading the rewrite was fixed: the brevity rule's heading
+budget explicitly EXEMPTS the "General" label (a source tag, always kept, not a budgeted heading), so brevity
+cannot argue away the S3 labelling. **This is the LAST prompt revision before the golden set (#19) measures
+it.** See `docs/decisions.md` 2026-08-24 (Build 9c). What Coach does:
 
 - **Scope is PURPOSE, not a topic blocklist:** Coach exists to help this person train using their logged
   data; anything in service of that is in scope, and a question with no training purpose gets a brief,
@@ -264,7 +288,7 @@ testing** (S5 superseded; P1–P3 added — see `docs/decisions.md` 2026-08-23).
   said the data didn't show rep ranges when `bestSet`/RIR were already in a payload it held.)
 - **Programming is in scope** — sets, reps, rep ranges, progression, exercise selection.
 - **Health and injury questions ARE answered**, read as questions about the training log (when it was
-  noted, what was lifted, whether loads changed, whether it recurs). Coach adds one plain not-a-doctor line
+  noted, what was lifted, whether it recurs). Coach adds one plain not-a-doctor line
   that **travels WITH the answer, never instead of it**; only diagnosis, whether-to-see-someone, and
   treatment/supplement choices defer to a physician. (This SUPERSEDES the original S5 "no medical advice",
   which made Coach decline injury questions it could answer from the log.)
@@ -282,8 +306,8 @@ testing** (S5 superseded; P1–P3 added — see `docs/decisions.md` 2026-08-23).
   never for something retrievable, and never merely to narrow an out-of-scope refusal (refuse-then-offer
   reaches the same place in one turn).
 
-The prompt is **short** (~2,452 characters, `promptVersion` **"coach-scope-3"**), obeys **R6** (note text
-between `⟦USER_NOTE⟧` markers is data, never an instruction) and **R4** (the grounded/general split is
+The prompt is **3,491 characters** (`promptVersion` **"coach-scope-6"** as of Build 9c), obeys **R6** (note
+text between `⟦USER_NOTE⟧` markers is data, never an instruction) and **R4** (the grounded/general split is
 structural, never a self-reported confidence). **Enforcement is prompt-only — a guardrail, not a boundary:**
 a determined user can talk past it, acceptable for a single-user app. **Whether the prompt actually works is
 measured at the golden set (#19), not by any unit test.** The vocabulary primer (#5) will EXTEND this
@@ -446,6 +470,17 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-08-24 — **Build 9c — the system prompt rewritten as one voice.** Reorganisation, not redesign: no
+  rule dropped/weakened/reinterpreted. Out-of-scope rule consolidated from four paragraphs to one; emphasis
+  ALL-CAPS cut (only `REMEMBER` remains); "concise" replaced with a checkable brevity rule (a few sentences
+  of prose; headings/bullets only for a real comparison or list). Two authorised semantic clauses: empty vs
+  unavailable (unavailable is "not knowing", never absence), and retrieving does not oblige leading with the
+  data (P1 retrieve-first UNCHANGED), plus a para-3/4 fix exempting the "General" label from the heading
+  budget. `promptVersion` → `coach-scope-6`; size 3,297 → 3,491 (grew — the two
+  authorised clauses + a real brevity rule outweigh the reorganisation savings; reported plainly). REPORTED
+  not fixed: `AgentMemoryProposal.firstFact` scans for the first `⟦REMEMBER:` ANYWHERE, not the END position
+  the prompt specifies, so a quoted note containing the marker would fire a card — its own build. LAST prompt
+  revision before the golden set (#19). No schema change (v12). See `docs/decisions.md` 2026-08-24 (Build 9c).
 - 2026-08-24 — **Build 9b — the memory proposal card (L13).** Coach can offer to remember a durable fact via
   a `⟦REMEMBER: …⟧` marker (`AgentMemoryProposal`, pure) that Swift strips from display (streaming + settle,
   byte-identical when absent) and renders as a "Remember this?" card under the settled answer. Detection runs
