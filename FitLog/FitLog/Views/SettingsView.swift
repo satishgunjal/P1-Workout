@@ -60,6 +60,8 @@ struct SettingsView: View {
     // Debug-only agent API-key entry (Build H). Not compiled into release.
     @State private var agentKeyInput = ""
     @StateObject private var agentKeyModel = AgentKeyDebugModel()
+    // Debug-only feedback export (Build 10, agent-layer #18). The filter the export applies.
+    @State private var feedbackFilter = FeedbackExportFilter()
     #endif
 
     /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
@@ -85,6 +87,7 @@ struct SettingsView: View {
                     agentDebugKeySection
                     agentDebugSpendSection
                     goldenSetDebugSection
+                    feedbackExportDebugSection
                     #endif
                 }
                 .padding()
@@ -931,6 +934,61 @@ struct SettingsView: View {
         }
     }
 
+    /// Debug-only FEEDBACK EXPORT (agent-layer #18, Build 10). `#if DEBUG` because it exports the raw
+    /// turn log — tool-call JSON, token counts, model ids: a developer/design-session artifact, not an
+    /// end-user feature (the turn log is diagnostic data, which is exactly why it is excluded from
+    /// backup). It sits with the other debug agent cards and reuses the backup share-sheet path.
+    ///
+    /// The DEFAULT filter is `.all`, not rated-only: the FAILED turns worth exporting are the ones least
+    /// likely to have been rated (see `FeedbackRatingFilter`). The card surfaces the zero-tool-call
+    /// count — the ungrounded-answer signature — so the failure mode is visible before the operator even
+    /// opens the file.
+    private var feedbackExportDebugSection: some View {
+        let stats = FeedbackExporter(context: modelContext).stats()
+        return settingsCard(header: "Coach Feedback · Debug") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(stats.total) turn\(stats.total == 1 ? "" : "s") logged · \(stats.unrated) unrated · \(stats.zeroToolCallTurns) made no tool call")
+                    .font(.subheadline)
+                    .accessibilityIdentifier("feedbackExportStats")
+
+                Picker("Rating", selection: $feedbackFilter.rating) {
+                    ForEach(FeedbackRatingFilter.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("feedbackRatingFilter")
+
+                Picker("Dates", selection: $feedbackFilter.date) {
+                    ForEach(FeedbackDateFilter.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("feedbackDateFilter")
+
+                if !stats.promptVersions.isEmpty {
+                    Picker("Prompt version", selection: $feedbackFilter.promptVersion) {
+                        Text("All versions").tag(String?.none)
+                        ForEach(stats.promptVersions, id: \.self) { Text($0).tag(String?.some($0)) }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("feedbackVersionFilter")
+                }
+
+                Button {
+                    exportFeedback()
+                } label: {
+                    Label("Export feedback…", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(stats.total == 0)
+                .accessibilityIdentifier("feedbackExportButton")
+
+                Text("Debug builds only. Exports the Coach turn log — which is NOT in your backup — as a readable markdown file to share. This is how rated turns reach the design session (agent-layer #18).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+        }
+    }
+
     /// Debug-only PER-TURN spend estimate (#14). Wrapped in `#if DEBUG` so raw token counts never ship:
     /// the release surface is the plain allowance above, per "a plain allowance, not raw tokens".
     ///
@@ -1099,6 +1157,22 @@ struct SettingsView: View {
         while let presented = presenter.presentedViewController { presenter = presented }
         presenter.present(av, animated: true)
     }
+
+    #if DEBUG
+    /// Export the Coach turn log (agent-layer #18) as a readable markdown file and share it. Reuses the
+    /// same share-sheet presentation as `exportWorkouts()` — no second delivery mechanism.
+    private func exportFeedback() {
+        guard let url = try? FeedbackExporter(context: modelContext).writeTemporaryFile(feedbackFilter)
+        else { return }
+        let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        guard let scene = UIApplication.shared.connectedScenes
+            .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+              let root = scene.keyWindow?.rootViewController else { return }
+        var presenter = root
+        while let presented = presenter.presentedViewController { presenter = presented }
+        presenter.present(av, animated: true)
+    }
+    #endif
 
     private func handleImport(result: Result<URL, Error>) {
         switch result {

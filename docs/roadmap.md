@@ -264,10 +264,16 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
            `docs/decisions.md` 2026-08-24 (Build 9a).
          - **9b — the "Remember this?" agent proposal card (L13).** The only `.confirmedProposal` writer;
            needs its own design decision first. NOT built.
-      11. **Golden set** (#19). ← **NEXT** (PULLED FORWARD ahead of feedback export — see the revision note
-         below). **The scope prompt (10a–10c) ships BEFORE this (S9)** — the golden set stores known-good
-         answers, so changing the system prompt afterwards makes every stored answer stale (already done).
-      10. **Feedback export** (#18). ← **now AFTER the golden set.**
+      11. **Golden set** (#19) — the STRUCTURE. ✅ **SHIPPED (2026-08-25)** with six hand-carried device
+         cases + the date question, run on demand from a `#if DEBUG` screen. **The scope prompt (10a–10c)
+         shipped BEFORE this (S9)** — changing the system prompt afterwards would stale every stored answer.
+         See `docs/decisions.md` 2026-08-25 (Build 11).
+      10. **Feedback export** (#18). ✅ **SHIPPED (2026-08-26).** Rated (and unrated) turns export as a
+         readable markdown file from a `#if DEBUG` Settings card — the only path off the device for the turn
+         log (`AgentTurn` is excluded from backup). See `docs/decisions.md` 2026-08-26 (Build 10).
+      11b. **Golden-set POPULATION** — promote exported rated turns into new golden cases. ← **NEXT.**
+         Consumes Build 10's export. Deferred at Build 11 for want of anything to promote; include POSITIVE
+         cases (regression guards for a cheaper-model parity check), not just negatives.
       - **BUILD-ORDER REVISION (2026-08-24, Build 9a): golden set (11) before feedback export (10).** The
         original order (settled at `245b3c0`) put feedback export first. Revised because three system-prompt
         revisions (10a/10b/10c) shipped with device confirmation but NO repeatable measurement, and Build 12's
@@ -276,6 +282,15 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         rated turns that live on the device. Feedback export delivers the corpus to the design session, which
         is useful but not a prerequisite. Recorded as a revision with its reason (not a silent edit). See
         `docs/decisions.md` 2026-08-24 (Build 9a).
+      - **BUILD-ORDER REVISION (2026-08-26, Build 10): feedback export ahead of golden-set POPULATION (11b).**
+        The 9a revision put the golden-set STRUCTURE (Build 11) before feedback export — correct then, because
+        the structure had to exist before export could populate it, and the structure could ship with six
+        hand-carried cases needing no export. Build 11 shipped that structure (2026-08-25). Now feedback
+        export (Build 10, 2026-08-26) comes BEFORE **11b (golden-set population)**, because 11b CONSUMES the
+        export: the operator's other rated turns are device-only and `AgentTurn` is excluded from backup, so
+        the export is the only path off the device to feed 11b. Not a reversal of 9a — 9a ordered structure
+        vs export; this orders export vs POPULATION. Recorded as a revision with its reason (not a silent
+        edit). See `docs/decisions.md` 2026-08-26 (Build 10).
       10a. **Coach scope prompt** — the system prompt (S1–S10, LOCKED 2026-08-23). Three categories
          (grounded / general training knowledge / out-of-scope), structural whole-answer separation of
          ungrounded content (NOT inline marking — a Swift badge fails open), no medical/supplement advice,

@@ -56,6 +56,10 @@
 #   answer — identity map, `coach-proposal-NN-…-dark.png` under screenshots/coach-proposal/. It cannot be
 #   seeded through a turn row (loadThread strips the marker by design, the transience invariant), so it
 #   drives a LIVE scripted send via `-uitestCoachProposal` whose answer carries the ⟦REMEMBER⟧ marker.
+#   FeedbackExportScreenshotTests (Phase 5.2 Build 10) captures the DEBUG "Coach Feedback" export card —
+#   identity map, `coach-feedback-NN-…-dark.png` under screenshots/coach-feedback/. Seeded with
+#   `-uitestSeedAgentSpend` (turns with tokens + empty toolCallsJSON), so the card's zero-tool-call line
+#   is real. The export itself is a share sheet (a file), so the captured evidence is the card.
 #
 # --- USAGE (selector added 2026-08-20) ---
 #   ./scripts/regen-screenshots.sh                  # everything (unchanged default)
@@ -138,7 +142,7 @@ shotNameFor() {
 }
 
 # --- selection (optional first argument) -------------------------------------------------
-ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach coach-memory coach-proposal golden-set load-model"
+ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach coach-memory coach-proposal coach-feedback golden-set load-model"
 
 # feature folder -> the UI suite(s) that produce its shots.
 suitesFor() {
@@ -155,6 +159,7 @@ suitesFor() {
     coach)       echo "CoachScreenshotTests" ;;
     coach-memory) echo "AgentMemoryScreenshotTests" ;;   # Phase 5.2 Build 9a — Settings memory list + clear-conversation
     coach-proposal) echo "MemoryProposalScreenshotTests" ;;   # Phase 5.2 Build 9b — the "Remember this?" card
+    coach-feedback) echo "FeedbackExportScreenshotTests" ;;   # Phase 5.2 Build 10 — #18 export card
     golden-set)  echo "GoldenSetScreenshotTests" ;;   # Phase 5.2 Build 11 — #19 comparison screen
     load-model)  echo "" ;;   # manual capture only — see the header's coverage-gap note
     *)           echo "__UNKNOWN__" ;;

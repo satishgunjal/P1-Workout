@@ -58,6 +58,17 @@ units.
   monthly total says an expensive question happened sometime in the last four weeks; this says it was the
   one just asked, while the operator still remembers asking it. Reasoning tokens are billed and invisible
   and are included — a figure that drops them is not a spend figure.
+- **Coach Feedback · DEBUG (v2 Phase 5.2 Build 10) — `#if DEBUG` ONLY, compiled out of release.** A
+  card in the DEBUG agent group (after Coach Spend and Golden Set, before the API-key card) that exports
+  the Coach turn log (agent-layer #18) as a readable markdown file via the SAME share-sheet path as the
+  backup export. Shows a summary line ("N turns logged · N unrated · N made no tool call"), a rating
+  filter (All / Rated / Thumbs up / Thumbs down / Unrated — **default All**), a date filter (All time /
+  30 days / 7 days), an optional prompt-version filter, and an **Export feedback…** button. **WHY DEBUG,
+  not release:** the turn log is DIAGNOSTIC data (which is exactly why it is excluded from backup), and
+  the export dumps raw tool-call JSON / token counts / model ids — a developer / design-session artifact
+  (#18's purpose is closing the learning loop into the next build), not an end-user feature. It is the
+  ONLY path off the device for the turn log, and 11b (golden-set population) consumes it. Owner doc:
+  `docs/features/agent-layer.md` (#18).
 - **Agent API Key · DEBUG (v2 Phase 5.1 Build H) — `#if DEBUG` ONLY, compiled out of release.** A
   card at the BOTTOM of Settings for putting the OpenAI API key on the device during development. A
   `SecureField` to paste, a **Save** (replaces any existing key), a **Clear** (removes it), and a
@@ -391,3 +402,8 @@ via `scripts/regen-screenshots.sh`):
   the **Coach Memory** Settings card + populated list (seeded through `AgentMemory` rows via
   `-uitestSeedAgentMemory` — the same shape `allMemories` reads), the empty state + add sheet, and the
   **Clear Conversation** row + its confirmation. Captured on the simulator (dark), pending the regen run.
+- `screenshots/coach-feedback/coach-feedback-01-settings-card-dark.png` (Phase 5.2 Build 10,
+  `FeedbackExportScreenshotTests`): the DEBUG **Coach Feedback** export card. Seeded via
+  `-uitestSeedAgentSpend` (turns carrying token counts + empty `toolCallsJSON`), so the card's
+  "N made no tool call" line is real, not staged. The export itself is a share sheet (a file), so the
+  captured evidence is the card.

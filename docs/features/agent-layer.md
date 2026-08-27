@@ -1136,6 +1136,65 @@ swap-safety mechanism. Full design + rejected alternatives: `docs/decisions.md` 
   gate-blocked partial); screenshot `screenshots/golden-set/golden-set-01-comparison-dark.png` from a seeded
   run record (`-uitestGoldenSet`, no network).
 
+#### Feedback export (#18) — AS BUILT (Phase 5.2 Build 10)
+
+Rated (and unrated) turns leave the device as a readable file — the ONLY path off the device for the
+turn log, since `AgentTurn` is EXCLUDED from backup (a diagnostic log, not user data). It is also what
+**11b (golden-set population) consumes**: the operator's rated device turns reach the design session
+through this file, where a good or bad turn becomes a golden case. No schema change (v12); no change to
+the tools, the prompt, memory, the loop, or Coach's surface. Files: `Agent/FeedbackExport.swift` (pure
+logic + the store-reading `FeedbackExporter`, NOT `#if DEBUG` — like `GoldenRun.swift`, so the logic is
+plain testable code) and a `#if DEBUG` **Coach Feedback** card in `SettingsView`.
+
+- **FORMAT: ONE readable markdown document — not JSON, and not two exporters.** The document is pasted
+  into a chat and read by a person / the design session, and 11b's promotion is MANUAL (a human lifts a
+  turn into a `GoldenCase`), so a person-readable shape serves both goals. The one place a machine form
+  is wanted — the tool calls — is embedded VERBATIM in a fenced ` ```json ` block per turn, so nothing is
+  lost and no second exporter has to be kept in sync for a consumer that is a human anyway. Question and
+  answer are shown in ` ```text ` fences (verbatim — raw markdown in an answer reads literally, which is
+  what diagnosis wants, and cannot mangle the surrounding document).
+- **FILTER DEFAULT is `.all`, deliberately NOT rated-only.** #18 was written when nothing wrote a rating
+  and "rated" was the only interesting subset. But the turns that FAILED are the ones least likely to
+  have been rated in the moment — and those (the zero-tool-call ungrounded answers) are the diagnostic
+  gold. A rated-only default would hide exactly the turns worth exporting. Filters offered:
+  `FeedbackRatingFilter` (all / rated / positive / negative / unrated), `FeedbackDateFilter` (all time /
+  30 days / 7 days — coarse on purpose; no calendar picker for a debug diagnostic), and one optional
+  `promptVersion`. All default to "everything", so `FeedbackExportFilter()` exports the whole corpus.
+- **WHAT EACH TURN CARRIES:** the question, the answer, the rating (as words — "thumbs up"/"thumbs
+  down"/"unrated", no signed integer or glyph, portable and free of the load-notation minus rule),
+  status, `modelId` · `reasoningEffort` · `promptVersion`, all three token counts (input · output ·
+  reasoning), duration, the tool-call count + names, the error (when failed), and the raw `toolCallsJSON`
+  in a fenced block. All are already stamped on `AgentTurn`.
+- **TWO PROVENANCE GAPS carried IN the document (not hidden), via `FeedbackExport.provenanceNote`:**
+  1. **The assembled prompt + injected memory are NOT stored on a turn** (the date-question
+     investigation), so a turn cannot show WHICH memory shaped it. Build 11 fingerprints memory per
+     GOLDEN run going forward; ordinary turns carry none. The note says so, so a reader does not assume
+     an answer's provenance is complete.
+  2. **A ZERO-tool-call turn is the signature of the ungrounded-answer failure** (three instances this
+     phase). `toolCallsJSON` already holds this. The export surfaces the count PER TURN ("Tool calls: 0")
+     and an export-wide total ("zero-tool-call turns: K of N"), so the failure mode is COUNTABLE, not
+     anecdotal.
+- **RETENTION IS UNIMPLEMENTED — the export assumes nothing was pruned.** LOCKED #4 (negatives kept in
+  full indefinitely, positives as a rating plus short trace, unrated pruned at 90 days / 500 turns) is
+  not built, so every turn is present in full. The export reads whatever rows exist; it never implements,
+  or depends on, pruning. This build does NOT prune, does NOT delete exported turns, and does NOT promote
+  into the golden set (that is 11b, which consumes this).
+- **WHERE IT LIVES: `#if DEBUG`, with the other debug agent cards.** The turn log is diagnostic data
+  (which is exactly why it is excluded from backup); the export dumps raw tool-call JSON, token counts,
+  and model ids — a developer / design-session artifact, not an end-user feature (#18's stated purpose is
+  to reach the design session / Claude Code). It sits after the Golden Set · Debug card and REUSES the
+  backup share-sheet path (`UIActivityViewController`) verbatim — no second delivery mechanism. The
+  release Settings surface is unchanged.
+- Tests: `FeedbackExportTests` (filter subsets + the `.all` default, every stamped field survives,
+  tool-call count incl. zero + the total, empty result is a valid legible file, the provenance caveat is
+  present, date + prompt-version filters, the card stats, and the temp-file write). REGRESSION: the
+  `BackupCouplingGuardTests` `AgentTurn`-exclusion tests are UNTOUCHED and still assert the turn log is
+  not in the 4.0 payload (this build adds no backup DTO). Screenshot:
+  `screenshots/coach-feedback/coach-feedback-01-settings-card-dark.png` (`FeedbackExportScreenshotTests`,
+  seeded via `-uitestSeedAgentSpend` so the card's zero-tool-call line is real; the export itself is a
+  share sheet, so the captured evidence is the card).
+NOT built here: golden-set population (11b), retention pruning, deletion of exported turns.
+
 ## LOCKED decisions
 
 These seven were locked at the Phase 5 design gate (2026-08-10). No autonomous process may change
@@ -1228,6 +1287,18 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-26 — **Phase 5.2 Build 10 — feedback export (#18).** Rated (and unrated) turns leave the
+  device as ONE readable markdown document — the only path off the device for the turn log (`AgentTurn`
+  is excluded from backup), and what 11b consumes. `Agent/FeedbackExport.swift` (pure logic +
+  `FeedbackExporter`) + a `#if DEBUG` "Coach Feedback" Settings card reusing the backup share-sheet path.
+  Filter default is `.all` (NOT rated-only — the failed turns are least likely to be rated); filters by
+  rating / date / promptVersion. Each turn carries every stamped field + the raw `toolCallsJSON`. TWO
+  provenance gaps carried IN the document: the assembled prompt + memory are not stored (so a turn can't
+  show which memory shaped it), and the ZERO-tool-call count is surfaced per turn + as a total (the
+  ungrounded-answer signature, made countable). Retention (LOCKED #4) stays UNIMPLEMENTED — the export
+  assumes nothing was pruned and does not prune, delete, or promote (11b). No schema change (v12); tools,
+  prompt, memory, loop, and Coach surface untouched. `FeedbackExportTests`; `screenshots/coach-feedback/`.
+  See `docs/decisions.md` 2026-08-26 (Build 10).
 - 2026-08-25 — **Phase 5.2 Build 11 — the golden set (#19), the 4th swap-safety mechanism.** A bundled JSON
   asset (`Resources/golden-set.json`, `GoldenSet`) of known-good questions — seeded from the six recorded
   device candidates + the date question — run on demand from a `#if DEBUG` screen and read side-by-side

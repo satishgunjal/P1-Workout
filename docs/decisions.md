@@ -6,6 +6,77 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-26 — Phase 5.2 Build 10: feedback export (#18) — rated turns leave the device as a readable file
+**Status:** Adopted (new `Agent/FeedbackExport.swift` + a `#if DEBUG` Settings card; NO schema change, v12;
+no change to the tools, the prompt, memory, the loop, or Coach's surface).
+
+**NOTE ON THIS FILE'S ORDER (append-only discipline).** The log is "newest first", but the top entry was
+Build 9c (2026-08-24) sitting ABOVE Build 11 (2026-08-25) — a pre-existing misordering flagged at the
+Build 10 brief. This 2026-08-26 entry is inserted at the TOP (its correct chronological position). The
+existing entries were NOT reordered (moving an entry is a rewrite; the log is append-only) — the 9c/11
+inversion below is left as-is and simply recorded here.
+
+**Decision:** rated AND unrated turns export as ONE readable markdown document from a `#if DEBUG` "Coach
+Feedback" Settings card, reusing the backup share-sheet path. It is the ONLY path off the device for the
+turn log (`AgentTurn` is excluded from backup) and the input 11b (golden-set population) consumes.
+
+## Format — ONE markdown document, not JSON and not two exporters
+
+The consumer is a person / the design session READING the file pasted into a chat, and 11b's promotion is
+MANUAL (a human lifts a turn into a `GoldenCase`) — so a person-readable shape serves both goals. JSON-only
+reads poorly in a chat; a second JSON exporter would be a shape to keep in sync for a consumer that is a
+human anyway. The one place a machine form is genuinely wanted — the tool calls — is embedded VERBATIM in a
+fenced ` ```json ` block per turn, so nothing is lost without building a second exporter. Question and answer
+are shown in ` ```text ` fences (verbatim; raw markdown in an answer reads literally, which diagnosis wants,
+and cannot mangle the document).
+
+## Filter default — `.all`, deliberately NOT rated-only
+
+#18 named "rated" as the interesting subset because, when it was written, nothing wrote a rating. But the
+turns that FAILED are the ones least likely to have been rated in the moment — and those (the zero-tool-call
+ungrounded answers) are the diagnostic gold. A rated-only default would hide exactly the turns worth
+exporting. So a first export gives the whole corpus; the operator narrows from there (rating / date /
+promptVersion filters are all offered; all default to "everything").
+
+## Two provenance gaps carried IN the document, not hidden
+
+1. **The assembled prompt + injected memory are NOT stored on a turn** (the date-question investigation).
+   So an exported turn cannot show WHICH memory shaped it. Build 11 fingerprints memory per GOLDEN run going
+   forward; ordinary turns carry none. The document's provenance note says this outright, so a reader does
+   not assume an answer's provenance is complete.
+2. **A ZERO-tool-call turn is the ungrounded-answer signature** (three instances this phase). `toolCallsJSON`
+   already holds this; the export surfaces the count PER TURN and an export-wide total ("zero-tool-call turns:
+   K of N"). WHY it is worth surfacing: it turns "the model sometimes answers without looking at the data"
+   from an anecdote into a number you can watch move across builds — the same instinct as the golden set.
+
+## Where it lives — `#if DEBUG`
+
+The turn log is DIAGNOSTIC data (which is exactly why it is excluded from backup), and the export dumps raw
+tool-call JSON, token counts, and model ids — a developer / design-session artifact, not an end-user feature
+(#18's stated purpose is to reach the design session / Claude Code between builds). It sits with the other
+`#if DEBUG` agent cards (Coach Spend, Golden Set, API key) and reuses the share-sheet path verbatim. The
+release Settings surface is unchanged. The argument for shipping it (a user exporting their own diagnostic
+data) is real but weaker: a shipping user has no use for a markdown dump of tool-call traces, and this is a
+single-user app where the operator IS the developer.
+
+## What this build does NOT do
+
+No golden-set population (11b — it consumes this). No retention pruning — LOCKED #4 stays UNIMPLEMENTED and
+this build must not partially implement it; the export reads whatever rows exist and assumes nothing was
+pruned. No deletion of exported turns. The `BackupCouplingGuardTests` `AgentTurn`-exclusion tests are
+UNTOUCHED and still hold (this build adds no backup DTO).
+
+**Alternatives rejected:** JSON-only export (rejected — reads poorly in the chat it is pasted into, and 11b's
+promotion is manual anyway); two exporters, one JSON + one markdown (rejected — a second shape to keep in
+sync for a human consumer; the verbatim ```json tool-call block gives the machine form inside the one
+document); a rated-only default (rejected — the unrated failures are the point, see above); shipping it in
+release (rejected — diagnostic developer artifact, not an end-user feature; kept `#if DEBUG` with the other
+agent debug cards); implementing retention pruning here to bound the export (rejected — LOCKED #4 is its own
+work and this is one concern); reordering the existing decisions entries to fix the 9c/11 inversion (rejected
+— append-only; the inversion is recorded above, not rewritten).
+
+---
+
 ## 2026-08-24 — Phase 5.2 Build 9c: the Coach system prompt rewritten as one voice (reorganisation + 2 authorised changes)
 **Status:** Adopted (system-prompt WORDING + two authorised semantic clauses; no schema change, v12).
 `promptVersion` `coach-scope-5` → `coach-scope-6`. **This is the LAST prompt revision before the golden set
