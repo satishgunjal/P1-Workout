@@ -48,6 +48,13 @@ struct AgentToolRegistry: ToolExecutor {
     private let displayUnitProvider: DisplayUnitProviding
     private let barWeightProvider: BarWeightProviding
     private let maxNotedSessions = 20
+    /// Cap on the per-session date+id list `get_training_summary` returns (Build 7d). A date+id entry is
+    /// ~73 chars; the loop REPLACES a result over `toolResultCharacterLimit` (12,000) with a truncation
+    /// object, losing the WHOLE summary. 120 entries ≈ 8.8 KB, leaving comfortable headroom for the
+    /// counts/span/volume — whereas a year at 5×/week (~260) would be ~19 KB and get silently replaced.
+    /// So the list is capped most-recent-first and reports the true total; narrowing the range gives
+    /// complete coverage of a shorter window. `sessionCount` is always the true total regardless.
+    private let maxSummarySessions = 120
 
     init(context: ModelContext,
          now: @escaping () -> Date = Date.init,
@@ -181,13 +188,30 @@ struct AgentToolRegistry: ToolExecutor {
         let starts = sessions.map { $0.startedAt }
         let total = try repo.totalVolume(range: range)
 
+        // Every finished session's date + id, NEWEST FIRST (Build 7d). Total comparator: `startedAt`
+        // descending, then `id` ascending — the SAME ordering `get_noted_sessions` uses. Two sessions
+        // CAN share a `startedAt` (or just a calendar day), so the id tie-break is what makes the order
+        // deterministic across processes; a comparator on the date alone would leave a same-day pair in
+        // the unsorted fetch's arbitrary order (the 7a lesson). Then cap most-recent-first (see
+        // `maxSummarySessions`) and report the true total when capped — `sessionCount` stays the true total.
+        let ordered = sessions.sorted {
+            $0.startedAt == $1.startedAt ? $0.id.uuidString < $1.id.uuidString : $0.startedAt > $1.startedAt
+        }
+        let capped = Array(ordered.prefix(maxSummarySessions))
+        let dateList = capped.map { AgentSessionDate(date: Self.day($0.startedAt), sessionId: $0.id) }
+        let sessionsNote = ordered.count > capped.count
+            ? "Showing the \(capped.count) most recent of \(ordered.count) sessions (cap \(maxSummarySessions)). Narrow the range to see older dates."
+            : nil
+
         let summary = AgentTrainingSummary(
             sessionCount: sessions.count,
             from: Self.day(starts.min()),
             to: Self.day(starts.max()),
             perExerciseSessionCounts: perExerciseCounts,
             totalVolume: w(total.volumeKg),
-            volumeIsPartial: total.usedRepsOnlyFallback)
+            volumeIsPartial: total.usedRepsOnlyFallback,
+            sessions: dateList,
+            sessionsNote: sessionsNote)
         return ToolResult.data(summary.jsonObject(unit: unit))
     }
 
@@ -624,7 +648,7 @@ struct AgentToolRegistry: ToolExecutor {
             parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "get_training_summary",
-            description: "The big-picture summary for a range: finished-session count, date span, per-exercise session counts, and total working-set volume. Start here before drilling in. Volume is computed by the app (dumbbells count both; stack/band carry no load). ALL weight figures are in the user's display unit — each result has a `unit` field (\"kg\" or \"lbs\") and every weight field is suffixed with that unit (e.g. totalVolumeKg or totalVolumeLbs). Never convert; use the numbers as given.",
+            description: "The big-picture summary for a range: finished-session count, date span, per-exercise session counts, total working-set volume, AND the date of EVERY finished session in the range with its sessionId (`sessions`, newest first) — including sessions with no note, which get_noted_sessions cannot show. Use `sessions` to answer 'when did I train' / 'which days', and pass a session's sessionId to get_session_detail to drill into that specific day. The `sessions` list is capped at the 120 most recent; `sessionCount` is ALWAYS the true total, and when the list is capped `sessionsTruncated`/`sessionsNote` say so and to narrow the range for older dates. Start here before drilling in. Volume is computed by the app (dumbbells count both; stack/band carry no load). ALL weight figures are in the user's display unit — each result has a `unit` field (\"kg\" or \"lbs\") and every weight field is suffixed with that unit (e.g. totalVolumeKg or totalVolumeLbs). Never convert; use the numbers as given.",
             parametersJSON: #"{"type":"object","properties":{"range":{"type":"string","enum":["last_month","last_3_months","last_6_months","last_year","all"],"description":"Time window."}},"required":["range"],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "get_noted_sessions",

@@ -262,17 +262,47 @@ struct AgentTrainingSummary {
     let perExerciseSessionCounts: [AgentExerciseSessionCount]
     let totalVolume: Double
     let volumeIsPartial: Bool
+    /// EVERY finished session's date + id in the range, NEWEST FIRST — note-gated or not (Build 7d). This
+    /// is the gap it closes: `get_noted_sessions` shows only NOTED sessions, so an un-noted session's date
+    /// and id were unreachable by any tool. Capped below the true total when large (see `sessionsNote`);
+    /// `sessionCount` above is ALWAYS the true total, capped or not.
+    let sessions: [AgentSessionDate]
+    /// Non-nil ONLY when `sessions` was capped below the true total — states the cap and that narrowing
+    /// the range gives the older dates. nil (and omitted) in the common uncapped case.
+    let sessionsNote: String?
 
     func jsonObject(unit: AgentUnit) -> [String: Any] {
-        [
+        var object: [String: Any] = [
             "sessionCount": sessionCount,
             "dateSpan": ["from": from, "to": to],
             "perExerciseSessionCounts": perExerciseSessionCounts.map { $0.jsonObject },
+            "sessions": sessions.map { $0.jsonObject },
             "unit": unit.token,
             unit.key("totalVolume"): totalVolume,
             "volumeIsPartial": volumeIsPartial,
         ]
+        if let sessionsNote {
+            object["sessionsTruncated"] = true
+            object["sessionsNote"] = sessionsNote
+        }
+        return object
     }
+}
+
+/// One finished session's calendar day + its id, for the summary's session list (Build 7d).
+///
+/// **WHY THE ID IS CARRIED, not just the date.** A bare date answers "when did I train"; the id also
+/// lets the model drill into a specific day with `get_session_detail` WITHOUT guessing. That matters most
+/// for a session with NO note: `get_noted_sessions` is note-gated, so before this an un-noted session's
+/// id (and therefore its detail) was unreachable by any tool — the exact gap this build closes.
+/// `get_session_detail`'s own description already told the model a sessionId comes from
+/// `get_training_summary`; this makes that true.
+struct AgentSessionDate {
+    /// Calendar day key, `yyyy-MM-dd` — the SAME format every other tool uses, so the model never sees
+    /// two date shapes.
+    let date: String
+    let sessionId: UUID
+    var jsonObject: [String: Any] { ["date": date, "sessionId": sessionId.uuidString] }
 }
 
 /// One point in a variation's time series.

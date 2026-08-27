@@ -53,9 +53,24 @@ final class AgentDomainTests: XCTestCase {
 
         let summary = AgentTrainingSummary(
             sessionCount: 2, from: "2026-08-12", to: "2026-08-14",
-            perExerciseSessionCounts: [], totalVolume: 4486.5, volumeIsPartial: true)
+            perExerciseSessionCounts: [], totalVolume: 4486.5, volumeIsPartial: true,
+            sessions: [AgentSessionDate(date: "2026-08-14",
+                                        sessionId: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!)],
+            sessionsNote: nil)
         XCTAssertEqual(summary.jsonObject(unit: unit)["totalVolumeLbs"] as? Double, 4486.5)
         XCTAssertEqual(summary.jsonObject(unit: unit)["volumeIsPartial"] as? Bool, true)
+        // Build 7d: the session date+id list encodes; an absent note omits the truncation fields.
+        let encodedSessions = summary.jsonObject(unit: unit)["sessions"] as? [[String: Any]]
+        XCTAssertEqual(encodedSessions?.first?["date"] as? String, "2026-08-14")
+        XCTAssertEqual(encodedSessions?.first?["sessionId"] as? String, "11111111-1111-1111-1111-111111111111")
+        XCTAssertNil(summary.jsonObject(unit: unit)["sessionsTruncated"], "no note → no truncation fields")
+
+        let capped = AgentTrainingSummary(
+            sessionCount: 200, from: "d", to: "d", perExerciseSessionCounts: [],
+            totalVolume: 0, volumeIsPartial: false, sessions: [],
+            sessionsNote: "Showing the 120 most recent of 200 sessions.")
+        XCTAssertEqual(capped.jsonObject(unit: unit)["sessionsTruncated"] as? Bool, true)
+        XCTAssertNotNil(capped.jsonObject(unit: unit)["sessionsNote"])
 
         let trend = AgentTrend(exerciseId: "e", variationKey: "k", metric: "volume",
                                points: [AgentTrendPoint(date: "2026-08-14", value: 0.30000000000000004)])
@@ -69,7 +84,7 @@ final class AgentDomainTests: XCTestCase {
     func testEncoders_doNotConvertBetweenUnits() {
         let summary = AgentTrainingSummary(sessionCount: 1, from: "d", to: "d",
                                            perExerciseSessionCounts: [], totalVolume: 100,
-                                           volumeIsPartial: false)
+                                           volumeIsPartial: false, sessions: [], sessionsNote: nil)
         let kg = summary.jsonObject(unit: .kilograms)
         let lbs = summary.jsonObject(unit: .pounds)
         XCTAssertEqual(kg["totalVolumeKg"] as? Double, 100)
