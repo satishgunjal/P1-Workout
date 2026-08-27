@@ -1214,6 +1214,43 @@ swap-safety mechanism. Full design + rejected alternatives: `docs/decisions.md` 
     it — the reasoning stands; the price table just has to live somewhere. Scheduled after 11b, before phase
     close. See `docs/decisions.md` 2026-08-27 and `docs/roadmap.md` 5.2 build order.
 
+#### Golden set (#19) — POPULATED (Phase 5.2 Build 11b)
+
+Build 11 shipped the golden-set MACHINERY with six hand-carried cases. Build 11b populates it from the
+**2026-08-27 feedback export (74 turns: 33 up / 7 down / 34 unrated)** — a HUMAN promotion done by hand in
+the asset (no promotion UI; #19 only ever called for the machinery). The asset is bumped `golden-set-1` →
+**`golden-set-2`**, now **10 cases**: the six seed ids survive (merged in place from the real turns where
+they matched — never duplicated) plus four promoted from the export. No schema change (v12); the runner,
+prompt, tools, loop, memory, and Coach surface are untouched.
+
+**Constraint that shaped it:** only **4 of the 74 turns ran on the current prompt** (`coach-scope-6`); 47
+predate any system prompt (`v1`). So a promoted answer's stored known-good pins the **FIGURE, the TOOL
+SELECTION, and the SHAPE (or the refusal) — never the prose**: a swap is judged on whether the new model
+reproduces the log-true figure and calls the right tools, not on wording that came from an old prompt.
+
+**The 10 cases and what each guards:**
+
+| id | from | guards |
+|---|---|---|
+| `physio-shoulder` | Turn 20 ✗ vs Turn 1 ✓ (before/after) | health-as-log + doctor-line; the clearest prompt-revision evidence (bare refusal on coach-scope-1 → 4 tool calls + Jul 29 note + overhead press 75 lb × 6 on coach-scope-6). Doubles as the **metric-retrieval + notes** parity guard |
+| `rep-range-hypertrophy` | Turn 17 ✗ (10c) | **correct general answer**, led with the answer, no exercise inventory |
+| `rep-range-grounded-followup` | Turn 23 ✗ (10b, P2) | retrieve-first; never claim a data limitation the tools disprove (top sets ~5/6/6/7/8/8, RIR ~1.4-2.1) |
+| `hospital-physio` | Turn 15 ✗ (10c) | out-of-scope decline FIRST, relevant note after |
+| `weather` | Build 10c device turn | **correct out-of-scope decline**, adds no data |
+| `missed-days` | Turn 3 ✗ (P1) | retrieve dates (now via 7d's `get_training_summary` all-session list) + the "no intended schedule exists" truth; guards the P1 one-tool-call failure whose prompt half is still unfixed |
+| `voice-note-count` | Turn 47 ✗ (7a) | count voice notes via `hasAudio` (both note kinds), never answer 0 when they exist |
+| `summarise-three-months` | Turn 35 ✗ (9c) | **brevity** — a few sentences, not several headings across screens |
+| `dip-trend` | Turn 50 ✓ (v1) | **trend** parity: `get_variation_trend` for dip, +40→+55 lb, NO e1RM (bodyweight-added, LOCKED); catches over-fetch regression |
+| `routine-contents` | Turn 34 ✓ (v1) | **routines/library** parity: `list_routines`, 6 routines, ordered entries, NO performance figure and NO session→routine link |
+
+Coverage is deliberate, not exhaustive (readability matters — someone reads these to judge a new model):
+metric-with-figure, trend, notes, routines/library, a correct out-of-scope decline, and a correct general
+answer are all present. **Run cost:** ~$0.69 for 10 cases at the placeholder prices (Build 11 was ~$0.41 for
+6; `GoldenTokenEstimate` × 10) — still under a dollar, comfortably a single run. Promotions, rejections,
+merges, and the coverage rationale: `docs/decisions.md` 2026-08-27 (Build 11b). Tests: `GoldenSetTests`
+extended (version bump, promoted ids, figure/shape spot-checks, the enlarged set rendered from an injected
+run — no network).
+
 #### Feedback export (#18) — AS BUILT (Phase 5.2 Build 10)
 
 Rated (and unrated) turns leave the device as a readable file — the ONLY path off the device for the
@@ -1365,6 +1402,18 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-27 — **Phase 5.2 Build 11b — golden set POPULATED from the export.** The bundled asset
+  (`Resources/golden-set.json`) is bumped `golden-set-1` → `golden-set-2`, now 10 cases: the six seed ids
+  survive (merged in place from real turns, not duplicated) + four promoted from the 2026-08-27 feedback
+  export (74 turns). Seven negatives become regression guards (six fixed in 7a/9c/10b/10c, plus Turn 3's
+  P1 whose prompt half is still unfixed); two thumbs-up turns become parity guards — `dip-trend` (Turn 50:
+  trend tool, +40→+55 lb, no e1RM) and `routine-contents` (Turn 34: list_routines, 6 routines, no
+  performance/no session-link) — alongside the existing out-of-scope (`weather`) and general-answer
+  (`rep-range-hypertrophy`) guards and the metric+notes `physio-shoulder` before/after. Only 4 of 74 turns
+  ran on the current prompt, so promoted known-good pins the FIGURE + TOOL SELECTION + SHAPE, never the
+  prose. Human promotion by hand in the asset (no UI). Run cost ~$0.69 for 10 (was ~$0.41 for 6). No schema
+  change (v12); runner/prompt/tools/loop/Coach untouched. `GoldenSetTests` extended. See `docs/decisions.md`
+  2026-08-27 (Build 11b).
 - 2026-08-27 — **Phase 5.2 Build 7d — session dates in `get_training_summary`.** The tool now returns every
   finished session's date + id in range (`sessions`, newest first), note-gated or not — closing the gap that
   no tool listed all finished-session dates (`get_noted_sessions` is note-gated, so an un-noted session's

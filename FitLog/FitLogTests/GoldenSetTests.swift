@@ -23,10 +23,48 @@ final class GoldenSetTests: XCTestCase {
 
     func testGoldenSet_containsTheRecordedSeedCases() {
         let ids = Set(GoldenSetCatalog.cases.map(\.id))
+        // The original six ids SURVIVE the Build 11b population (merged in place, not dropped).
         for expected in ["physio-shoulder", "rep-range-hypertrophy", "rep-range-grounded-followup",
                          "hospital-physio", "weather", "missed-days"] {
             XCTAssertTrue(ids.contains(expected), "the seed must include \(expected)")
         }
+    }
+
+    // MARK: - Build 11b: the populated set
+
+    func testGoldenSet_build11b_versionBumped_andPromotedCasesPresent() {
+        XCTAssertEqual(GoldenSetCatalog.version, "golden-set-2", "the asset version is bumped on population")
+        let ids = Set(GoldenSetCatalog.cases.map(\.id))
+        // The four promoted-from-export cases (two negatives + two thumbs-up parity guards).
+        for promoted in ["voice-note-count", "summarise-three-months", "dip-trend", "routine-contents"] {
+            XCTAssertTrue(ids.contains(promoted), "the populated set must include \(promoted)")
+        }
+        XCTAssertEqual(GoldenSetCatalog.cases.count, 10, "6 seeds (merged in place) + 4 promoted")
+    }
+
+    /// The v1-era answers pin the FIGURE, TOOL SELECTION, and SHAPE — not the prose. Spot-check that the
+    /// load-bearing facts each promoted/merged case exists to guard are actually written into knownGood.
+    func testGoldenSet_promotedCases_pinFigureAndShape() {
+        func known(_ id: String) -> String {
+            GoldenSetCatalog.cases.first { $0.id == id }?.knownGood ?? ""
+        }
+        // physio-shoulder carries the real figure and the before/after evidence.
+        XCTAssertTrue(known("physio-shoulder").contains("75"), "the overhead-press figure is pinned")
+        XCTAssertTrue(known("physio-shoulder").lowercased().contains("before/after")
+                      || known("physio-shoulder").contains("coach-scope-1"),
+                      "the before/after prompt-revision evidence is recorded")
+        // dip-trend: the trend tool, the +45 figure, and the no-e1RM LOCKED guard.
+        XCTAssertTrue(known("dip-trend").contains("get_variation_trend"), "trend tool selection pinned")
+        XCTAssertTrue(known("dip-trend").contains("+55"), "the dip added-load figure is pinned")
+        XCTAssertTrue(known("dip-trend").contains("e1RM"), "the no-e1RM rule is guarded")
+        // routine-contents: list_routines, the 6-routines figure, and the no-performance prohibition.
+        XCTAssertTrue(known("routine-contents").contains("list_routines"), "routines tool selection pinned")
+        XCTAssertTrue(known("routine-contents").contains("6 routines"), "the routine-count figure is pinned")
+        // missed-days: updated to reference the 7d get_training_summary date list.
+        XCTAssertTrue(known("missed-days").contains("get_training_summary"),
+                      "missed-days now points at 7d's all-session date list")
+        // voice-note-count: the hasAudio shape, not the voice-only fallback.
+        XCTAssertTrue(known("voice-note-count").contains("hasAudio"), "audio counted via hasAudio")
     }
 
     // MARK: - Comparison (pure)
@@ -53,6 +91,18 @@ final class GoldenSetTests: XCTestCase {
         XCTAssertTrue(pairs[0].wasRun)
         XCTAssertNil(pairs[1].newAnswer, "a case the run did not cover reads as not-run")
         XCTAssertFalse(pairs[1].wasRun)
+    }
+
+    func testComparison_rendersEnlargedSet_fromInjectedRun_noNetwork() {
+        // The REAL enlarged set (10 cases) paired against an injected run covering two of them — proves
+        // the comparison view renders every case, with the rest reading as not-run, from data alone.
+        let set = GoldenSetCatalog.shared
+        let injected = run([result("dip-trend", "dip +40 -> +55"), result("weather", "I can't help with that.")])
+        let pairs = GoldenComparison.pairs(set: set, run: injected)
+        XCTAssertEqual(pairs.count, set.cases.count, "every case in the enlarged set renders")
+        XCTAssertEqual(pairs.filter { $0.wasRun }.count, 2, "the two injected answers are paired")
+        XCTAssertEqual(pairs.filter { !$0.wasRun }.count, set.cases.count - 2, "the rest read as not-run")
+        XCTAssertEqual(pairs.first { $0.caseId == "dip-trend" }?.newAnswer, "dip +40 -> +55")
     }
 
     func testComparison_nilRun_showsKnownGoodButNoAnswers() {

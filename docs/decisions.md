@@ -6,6 +6,95 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-27 — Phase 5.2 Build 11b: populate the golden set from the 2026-08-27 export
+**Status:** Adopted (a HUMAN promotion, done by hand in the bundled asset; version `golden-set-1` →
+`golden-set-2`; NO schema change, v12; runner/prompt/tools/loop/memory/Coach untouched).
+
+**Decision:** promote real turns from the 2026-08-27 feedback export (74 turns: 33 up / 7 down / 34 unrated)
+into `Resources/golden-set.json`. Now **10 cases**: the six seed ids survive (merged in place) + four
+promoted. **The set stays a versioned bundled ASSET** — promotion is a human decision made here, not a
+feature (#19 called only for the machinery, shipped Build 11); a promotion UI is out of scope, and v13 is
+5.5's, so no `@Model`.
+
+## The constraint: only 4 of 74 turns ran on the current prompt
+
+47 turns predate any system prompt (`v1`); 2 on `v2`; then 7 / 4 / 5 / 5 / 4 across `coach-scope-1..6`. So
+most rated turns were answered by a prompt that no longer ships. **Consequence, applied to every promoted
+case: the stored known-good pins the FIGURE, the TOOL SELECTION, and the SHAPE (or the refusal) — never the
+prose.** A swap is judged on whether a new model reproduces the log-true figure and calls the right tools,
+not on wording inherited from an old prompt. The asset expresses this in each `knownGood` (it names the
+tool, the figure that must hold, and the WRONG behaviour), and several say outright "pin the figure + shape,
+not the wording".
+
+## The seven negatives → regression guards (six fixed, one half-fixed)
+
+Each proves a shipped fix holds: Turn 20 physio decline (S5, 10b) · Turn 23 false "rep ranges unavailable"
+(P2, 10b) · Turn 15 hospital led with the note (10c) · Turn 17 rep-range led with an inventory (10c) · Turn
+47 voice-note count = 0 (no audio field, 7a) · Turn 35 summarise ran to several screens (brevity, 9c) · Turn
+3 "which days did I miss" (P1 — called ONE tool, never get_noted_sessions). **Turn 3 is the only one whose
+fix is incomplete:** 7d gave get_training_summary the session dates (the tool half), but the prompt-adherence
+half — the model calling more than one tool — is unfixed and is exactly what this case measures. Turn 3's
+known-good now points at 7d's all-session date list.
+
+## Two thumbs-up turns → parity guards (the operator's required, non-optional coverage)
+
+A set of only failures cannot show whether a cheaper model HOLDS ground the current one holds. Promoted for
+coverage, not count:
+- **`dip-trend` (Turn 50, thumbs up, v1)** — "How has my deep changed?" ('deep' is the dictated
+  transcription of 'dip'; stored VERBATIM — a golden case that silently corrects the input is not the case
+  that ran). Guards the TREND path: `get_variation_trend` for dip, heaviest added load +40→+55 lb, best set
+  +40×7 (Jul 27)→+55×7 (Aug 20), and NO e1RM (bodyweight-added, LOCKED metric rule). Also catches a
+  regression to pre-Build-D over-fetch (looping get_session_detail).
+- **`routine-contents` (Turn 34, thumbs up, v1)** — "What's in my routine?". Guards the ROUTINES/LIBRARY
+  path: `list_routines`, 6 routines, ordered entries (Squats = Dip then Squat; Bench Press Barbell = three
+  pull-up entries then three bench press entries), and — the real value — NO volume/count/performance
+  (routines are templates, routines.md LOCKED #6) and NO session→routine link (transient queue, LOCKED #9).
+
+With these plus the existing `weather` (correct out-of-scope decline), `rep-range-hypertrophy` (correct
+general answer), and `physio-shoulder` (metric-retrieval + notes, via Turn 1's overhead press 75 lb × 6),
+the required coverage — metric-with-figure, trend, notes, routines/library, out-of-scope, general — is all
+present.
+
+## The before/after pair, recorded as ONE case
+
+`physio-shoulder` folds the clearest prompt-revision evidence in the corpus: the SAME question got a bare
+refusal (Turn 20, coach-scope-1, 0 tool calls, 59 output tokens) and a correct grounded answer (Turn 1,
+coach-scope-6, 4 tool calls, Jul 29 note cited, overhead press across three sessions at 75 lb × 6, doctor
+line attached) — only the prompt differed. One case, because it is one question.
+
+## Merges against the existing six (dedup, real behaviour preferred)
+
+Five seed ids were MERGED in place from the matching export turn, keeping the id (so the Build 11 seed test
+still holds) and preferring the real turn's recorded behaviour + provenance over the hand-written seed:
+`physio-shoulder`←Turn 20/1, `rep-range-hypertrophy`←Turn 17, `rep-range-grounded-followup`←Turn 23,
+`hospital-physio`←Turn 15, `missed-days`←Turn 3 (updated for 7d). `weather` was left as the Build 10c device
+turn (no export turn maps to it; it is the out-of-scope parity guard). Two export turns had no seed →
+new ids `voice-note-count` (Turn 47), `summarise-three-months` (Turn 35), `dip-trend` (Turn 50),
+`routine-contents` (Turn 34). No duplicate case was created.
+
+## What was NOT promoted, and why
+
+The other unrated (34) and most thumbs-up (33) turns were left out deliberately — **coverage, not
+exhaustiveness** (the operator reads these to judge a new model; bloat makes that worse). v1-era turns whose
+value was only their (now-stale) prose, with no distinct figure/tool/shape to guard, add nothing a swap can
+be judged on. The set is kept to 10.
+
+## Run cost
+
+~$0.69 for 10 cases at the placeholder prices (Build 11 measured ~$0.41 for 6; `GoldenTokenEstimate` scales
+linearly). Under a dollar — comfortably a single run. If the set later grows past what one run should cost,
+that is the operator's call to make, not the build's.
+
+**Alternatives rejected:** a promotion UI / making promotion a feature (rejected — #19 called for the
+machinery; the promotion itself is a human judgement, done in the asset); a `@Model` for the set (rejected —
+v13 is 5.5's; cases are reference data); duplicating rather than merging the matching seeds (rejected — the
+Build 11 seed ids must survive and a duplicate question is noise); storing the promoted answers' PROSE as
+known-good (rejected — v1-era prose is stale; pin figure + tool + shape); correcting "deep"→"dip" in Turn
+50's stored question (rejected — the case must be the one that ran); promoting for count/exhaustiveness
+(rejected — readability; coverage over count).
+
+---
+
 ## 2026-08-27 — Model-swap comparison requirement (golden set #19 is incomplete for a swap decision)
 **Status:** Adopted (REQUIREMENT recorded; docs-only, nothing built). A REPORT over already-stamped fields,
 NOT a new measurement mechanism and NOT an automated scorer. Q10 (manual answer-reading) is UNCHANGED.
