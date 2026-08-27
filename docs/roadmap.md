@@ -274,6 +274,18 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
       11b. **Golden-set POPULATION** — promote exported rated turns into new golden cases. ← **NEXT.**
          Consumes Build 10's export. Deferred at Build 11 for want of anything to promote; include POSITIVE
          cases (regression guards for a cheaper-model parity check), not just negatives.
+      11c. **Model-swap comparison REPORT** — AFTER 11b, before phase close. The golden set (#19) as built
+         answers "is the answer still good?" (by eye, Q10) but not "does it cost more?" or "does it still
+         call the right tools?" — so a swap decision on price-per-token alone is a guess (a cheaper token can
+         mean 3× the tokens, wrong tool calls, a worse answer). A REPORT over fields already stamped on
+         `AgentTurn` and captured per golden run: tools called (order + count), input/output/**reasoning**
+         tokens, cost at that model's prices, duration, failure/degradation/cancellation, and set-level
+         aggregates (esp. cases where tool selection differed or the answer degraded). Arithmetic, not a new
+         measurement; Q10's manual answer-read is UNCHANGED. Prerequisite: a per-model price table
+         (`AgentConfiguration` holds one set today), which REOPENS — does not overturn — the Build 6
+         price-out-of-capabilities decision. Cheap (fields exist), needs 11b's populated set, not urgent (no
+         swap forced today) — but its absence is the guess it exists to prevent. See `docs/decisions.md`
+         2026-08-27 and `docs/features/agent-layer.md` (#19 + "Forward compatibility").
       - **BUILD-ORDER REVISION (2026-08-24, Build 9a): golden set (11) before feedback export (10).** The
         original order (settled at `245b3c0`) put feedback export first. Revised because three system-prompt
         revisions (10a/10b/10c) shipped with device confirmation but NO repeatable measurement, and Build 12's

@@ -6,6 +6,134 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-27 — Model-swap comparison requirement (golden set #19 is incomplete for a swap decision)
+**Status:** Adopted (REQUIREMENT recorded; docs-only, nothing built). A REPORT over already-stamped fields,
+NOT a new measurement mechanism and NOT an automated scorer. Q10 (manual answer-reading) is UNCHANGED.
+
+**Decision:** record, so it stops living only in a design chat, what a model-swap decision must have MEASURED
+rather than guessed. Cheaper open-source models are appearing, and deciding whether to swap must not rest on
+price per token: a model can cost half as much per token, consume three times as many, call the wrong tools,
+and produce a worse answer — and the golden set (#19) as built (Build 11) measures only the LAST of those, by
+eye. The missing half is arithmetic over fields `AgentTurn` already stamps and each golden run already
+captures.
+
+## What a swap decision needs measured
+
+- **Per case:** which tools were called, in what order, and how many; input / output / **reasoning** tokens
+  (reasoning is billed and invisible — the Q4 benchmark measured one run spending 10,725 output tokens where
+  a comparable answer took 1,452); cost per case at THAT model's prices; duration per case; and failure /
+  degradation / cancellation status.
+- **Across the set:** the aggregates, and specifically the cases where **tool selection differed** between
+  models and the cases where the **answer degraded**.
+
+## Evidence this is not hypothetical — the 2026-08-27 feedback export (74 turns)
+
+Three turns, three cost profiles, no relationship between spend and quality:
+- **Turn 1:** 19,610 input tokens, 4 tool calls, a good grounded answer.
+- **Turn 3:** 9,512 input but **474 reasoning** tokens, 1 tool call, a WRONG answer — it never called
+  `get_noted_sessions` and then said the dates were unavailable.
+- **Turn 20:** 3,931 input, 0 reasoning, a bare refusal.
+
+Price per token would have ranked these by cost and told you nothing about which was worth keeping.
+
+## It is a REPORT, not a new mechanism
+
+Everything above is arithmetic over fields already on `AgentTurn` (tool calls in `toolCallsJSON`;
+input/output/reasoning tokens; `durationMs`; `status`; `modelId`/`reasoningEffort`/`promptVersion`) and
+already captured per golden run (Build 11's `GoldenCaseResult` + the memory fingerprint). **Answer quality
+stays a HUMAN read — Q10 is unchanged; this adds no automated scorer.**
+
+## The one real prerequisite — a per-model price table (reopens, does not overturn, Build 6)
+
+`AgentConfiguration` holds ONE set of token prices; a cost comparison needs prices PER MODEL. Build 6
+deliberately kept price OUT of the provider capability declaration because price is as much an ACCOUNT fact
+(a negotiated rate, the future proxy's markup) as a provider fact — **that reasoning stands and is not
+overturned.** But a per-model price table has to live somewhere, so the Build 6 decision is REOPENED for
+where price belongs, not contradicted.
+
+## Scheduling
+
+After 11b (golden-set population), before phase close: cheap because the fields exist; worth running only
+against 11b's populated set; not urgent because nothing forces a swap today — but its absence is exactly the
+guess it exists to prevent. See `docs/roadmap.md` 5.2 build order and `docs/features/agent-layer.md` (#19 +
+"Forward compatibility").
+
+**Alternatives rejected:** deciding a swap on price per token (rejected — the three-turn evidence shows spend
+and quality are unrelated); an automated answer scorer (rejected — Q10 stays manual; this is arithmetic over
+metadata, not a quality judge); moving price onto the provider capability (rejected — Build 6's account-fact
+reasoning stands; a separate per-model price table is the fix); building it now (deferred — it needs 11b's
+populated set and nothing forces a swap yet).
+
+---
+
+## 2026-08-27 — Phase 5.2 Build 7d: session dates in get_training_summary
+**Status:** Adopted (one tool gains a field + a cap; NO schema change, v12; no change to the prompt, loop,
+memory, Coach surface, or the other eight tools). `get_noted_sessions` is untouched.
+
+**Decision:** `get_training_summary` now returns **every finished session's date + id in the range**
+(`sessions`, newest first), note-gated or not. It already walked those sessions to compute per-exercise
+counts, so this exposes what it had in hand.
+
+## The measured device evidence
+
+A device turn asked which days were missed. Coach called exactly ONE tool — `get_training_summary` with
+`range: last_3_months` — then said *"I can't reliably identify the exact dates from the available session
+summary, since it doesn't show the calendar dates of all 20 sessions."* **The claim was TRUE of the tool it
+called:** `get_training_summary` returned a count and a from/to span, no per-session dates. Two defects sat
+behind that one sentence: (1) the model should have called more tools — a PROMPT-ADHERENCE problem, measured
+at the golden set (#19), NOT fixed here; and (2) no tool listed all finished-session dates — `get_noted_sessions`
+returns dates but is note-gated (session note OR any exercise note), so an un-noted finished session's date
+was unreachable by ANY tool. This build fixes only (2).
+
+## date + sessionId, not a bare date list
+
+A bare date answers "when did I train"; the id also lets the model call `get_session_detail` for a specific
+day WITHOUT guessing. Decisive reasons for id: (a) for an UN-NOTED session this tool is now the ONLY source
+of its id — `get_noted_sessions` won't surface it, which is the exact gap being closed, so a date-without-id
+would be a half-fix (the model sees the day but still can't drill in); (b) `get_session_detail`'s description
+already told the model a sessionId comes from `get_training_summary`, which was previously FALSE — date+id
+makes it true. Same `yyyy-MM-dd` format as every other tool (no second date shape). Built as a domain value
+(`AgentSessionDate`) with its own encoder — a tool builds a value, it does not hand-assemble JSON (Build 5).
+
+## The size finding — a cap IS needed
+
+A date+id entry is ~73 chars. At the operator's current **20 sessions** the `sessions` array is ~1.2 KB
+(whole result ~1.7 KB) — trivial. A year at 5×/week (**~260 sessions**) UNCAPPED would be ~19 KB, and the
+loop REPLACES any result over `toolResultCharacterLimit` (12,000) with a truncation object — so year two
+would silently lose the WHOLE summary, not just the tail. So the list is **capped at the 120 most recent**
+(~8.8 KB, comfortable headroom), `sessionCount` stays the TRUE total, and when capped
+`sessionsTruncated`/`sessionsNote` say so and to narrow the range (which gives complete coverage of a
+shorter window). Chosen over shipping uncapped-and-silently-truncating (the prompt's explicit warning) and
+over dropping the id to fit more dates (that reopens the un-noted drill-in gap this build exists to close).
+A test asserts the capped result stays under the loop limit.
+
+## Ordering — the 7a discipline
+
+Newest first by a TOTAL comparator: `startedAt` descending, then `id` ascending — the same ordering
+`get_noted_sessions` uses. Two sessions CAN share a `startedAt` (or a calendar day), and the source is an
+unsorted fetch, so a date-only comparator would leave a same-day pair in arbitrary per-process order (the 7a
+lesson: a single green run is not evidence). `AgentTrainingSummaryDatesTests` constructs the same-instant tie
+and asserts id-ascending order; it was run across five independent processes. The comparator is provably
+total (unique id as the final key), so — unlike 7a's shared-sortOrder case — there is no residual coin flip
+to observe; the multi-process runs confirm stability rather than hunting an instability that the total
+comparator precludes.
+
+## What this still cannot answer
+
+"Which days did I MISS" has NO ground truth: nothing records an INTENDED schedule. Routines carry no days
+(routines.md LOCKED — a template, never dated), there is no settings key for training days, and memory holds
+a frequency at most. The tool provides the days TRAINED; the gap between that and days INTENDED is not
+closable from the data. Recorded so a future reader does not mistake this build for closing "missed days".
+
+**Alternatives rejected:** a bare date list without ids (rejected — leaves the un-noted drill-in gap open,
+the whole point; and `get_session_detail` already documents the id comes from here); dates-only to fit more
+sessions in the budget (same reason); shipping uncapped (rejected — silent whole-summary replacement in year
+two, the prompt's explicit warning); a higher `toolResultCharacterLimit` to avoid a cap (rejected —
+out of scope, and a cap with an honest note + range-narrowing is the bounded answer); date-only comparator
+(rejected — non-deterministic on same-day ties, 7a).
+
+---
+
 ## 2026-08-26 — Phase 5.2 Build 10: feedback export (#18) — rated turns leave the device as a readable file
 **Status:** Adopted (new `Agent/FeedbackExport.swift` + a `#if DEBUG` Settings card; NO schema change, v12;
 no change to the tools, the prompt, memory, the loop, or Coach's surface).

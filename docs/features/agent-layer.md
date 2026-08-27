@@ -459,6 +459,49 @@ offers NINE schemas.
 NOT built in Build 7c: any write tool, any UI, the note-volume cap (still not triggered — no tool returns
 note text).
 
+#### `get_training_summary` session dates (#3) — AS BUILT (Phase 5.2 Build 7d)
+
+`get_training_summary` now returns **every finished session's date + id in the range** (`sessions`, newest
+first), alongside the count/span/per-exercise-counts/volume it already had. No schema change (v11-era code,
+store v12), no new tool, no change to the other eight tools; `get_noted_sessions` is untouched.
+
+- **THE GAP IT CLOSED — measured on device.** A device turn asked which days were missed. Coach called
+  exactly ONE tool — `get_training_summary` with `range: last_3_months` — then said *"I can't reliably
+  identify the exact dates … it doesn't show the calendar dates of all 20 sessions."* **That claim was TRUE
+  of the tool it called:** `get_training_summary` returned a count and a from/to span, no per-session dates.
+  `get_noted_sessions` DOES return dates, but it is note-gated (session note OR any exercise note), so an
+  un-noted finished session's date was unreachable by ANY tool. (The other defect that turn showed — the
+  model should have called more tools — is prompt adherence, measured at the golden set #19, NOT this build.)
+- **date + sessionId per session, not a bare date list.** A date answers "when did I train"; the id also
+  lets the model drill into a specific day via `get_session_detail` WITHOUT guessing — and for an UN-NOTED
+  session this tool is now the ONLY source of its id (`get_noted_sessions` won't show it). It also makes
+  `get_session_detail`'s description honest: that description already told the model a sessionId comes from
+  `get_training_summary`, which was previously false.
+- **Same date format** (`yyyy-MM-dd`, via `Self.day`) as every other tool, so the model never sees two date
+  shapes. Built as a domain value (`AgentSessionDate` in `AgentDomain.swift`) with its own encoder — a tool
+  builds a value, it does not hand-assemble JSON (Build 5).
+- **Ordering is deterministic (7a discipline).** Newest first by a TOTAL comparator — `startedAt` descending,
+  then `id` ascending — the same ordering `get_noted_sessions` uses. Two sessions CAN share a `startedAt` (or
+  a calendar day), so the id tie-break is what makes the order stable across processes; date-only would leave
+  a same-day pair in the unsorted fetch's arbitrary order. `AgentTrainingSummaryDatesTests` constructs the
+  same-instant tie and asserts id-ascending order, run across multiple processes (a single green run is not
+  evidence).
+- **Capped at 120 most recent, true total always reported.** A date+id entry is ~73 chars; the loop REPLACES
+  a result over `toolResultCharacterLimit` (12,000) with a truncation object, which would silently drop the
+  WHOLE summary. **Sizes:** at 20 sessions the `sessions` array is ~1.2 KB (whole result
+  ~1.7 KB) — trivial; a year at 5×/week (~260) UNCAPPED would be ~19 KB and get replaced. So the list caps
+  at the 120 most recent (~8.8 KB, comfortable headroom), `sessionCount` stays the TRUE total, and when
+  capped `sessionsTruncated`/`sessionsNote` say so and to narrow the range (which gives complete coverage of
+  a shorter window). `AgentTrainingSummaryDatesTests` asserts the capped result stays under the loop limit.
+- **WHAT THIS STILL CANNOT ANSWER — "which days did I MISS" has no ground truth.** Nothing records an
+  INTENDED schedule: routines carry no days (`routines.md` LOCKED — a template, never dated), there is no
+  settings key for training days, and memory holds a frequency at most. This tool provides the days
+  TRAINED; the gap between that and days INTENDED is not closable from the data. The model can now list and
+  count trained days and reason about gaps between them, but "missed vs plan" needs a plan the app does not store.
+- Tests: `AgentTrainingSummaryDatesTests` (un-noted session appears, active excluded, range + empty, same-
+  instant determinism, cap + size bound); `AgentToolGoldenTests` `get_training_summary` golden updated (kg +
+  lbs) with the `sessions` array and nothing else — the other eight tools' goldens are byte-identical.
+
 #### Coach scope prompt (#5-adjacent) — AS BUILT (Phase 5.2 Build 10a, 2026-08-23)
 
 **BUILT.** `Agent/CoachSystemPrompt.swift` holds the prompt as a SINGLE CONSTANT (`CoachSystemPrompt.text`,
@@ -1105,6 +1148,19 @@ Four things make a swap safe: (1) model id + endpoint in configuration, never in
 help?", since the other three make a swap SAFE to attempt while none of them measures whether it was an
 improvement. See "Golden set (#19) — AS BUILT" below.
 
+**(4) IS PRESENT BUT INCOMPLETE FOR A SWAP DECISION (recorded 2026-08-27).** The golden set as built
+answers ONE of the three questions a swap raises — "is the answer still good?" — by human eye (Q10). It does
+NOT answer "does it cost more?" or "does it still call the right tools?". A cheaper-per-token model can burn
+three times the tokens, call the wrong tools, and answer worse; price per token decides none of that. The
+missing half is a **model-swap comparison REPORT** over the fields already stamped on `AgentTurn` and already
+captured per golden run (tool calls + order + count, input/output/**reasoning** tokens, cost at that model's
+prices, duration, failure/degradation/cancellation counts, and the set-level aggregates — especially the
+cases where TOOL SELECTION differed or the answer degraded). It is arithmetic, not a new measurement or an
+automated scorer; Q10's manual answer-read is unchanged. Its one real prerequisite is a **per-model price
+table** (`AgentConfiguration` holds one set of prices today) — which REOPENS, not overturns, the Build 6
+decision to keep price out of the provider-capability declaration. Scheduled after 11b, before phase close
+(`docs/roadmap.md`); requirement + evidence in `docs/decisions.md` 2026-08-27.
+
 #### Golden set (#19) — AS BUILT (Phase 5.2 Build 11)
 
 A fixed list of questions with known-good answers, run on demand against the current provider, each new
@@ -1135,6 +1191,28 @@ swap-safety mechanism. Full design + rejected alternatives: `docs/decisions.md` 
   `GoldenRunnerTests` (scripted run records answers + memory fingerprint, deletes turns, interruptible,
   gate-blocked partial); screenshot `screenshots/golden-set/golden-set-01-comparison-dark.png` from a seeded
   run record (`-uitestGoldenSet`, no network).
+
+- **WHAT A MODEL-SWAP COMPARISON MUST REPORT — NOT YET BUILT (requirement recorded 2026-08-27).** As built,
+  #19 compares ANSWERS by eye (Q10). A swap decision needs the two things it does not surface, both pure
+  arithmetic over fields already stamped on `AgentTurn` and already captured per golden run — **a report, not
+  a new measurement, and not an automated scorer; Q10's human answer-read is unchanged:**
+  - **per case:** which tools were called, in what order, and how many; input / output / **reasoning** tokens
+    (reasoning is billed and invisible — the Q4 benchmark measured 10,725 output tokens on a run where a
+    comparable answer took 1,452); cost at THAT model's prices; duration; and the status (failure /
+    degradation / cancellation).
+  - **across the set:** the aggregates, and specifically the cases where **tool selection differed** between
+    models and the cases where the **answer degraded**.
+  - **WHY it is needed — a cheaper token is not a cheaper model.** A model can cost half as much per token,
+    consume three times as many, call the wrong tools, and answer worse; #19-as-built catches only the last,
+    by eye. Real evidence from the 2026-08-27 feedback export (74 turns), three turns with three cost
+    profiles and no relation between spend and quality: Turn 1 — 19,610 input, 4 tool calls, a good grounded
+    answer; Turn 3 — 9,512 input but **474 reasoning**, 1 tool call, WRONG (never called `get_noted_sessions`,
+    then claimed the dates were unavailable); Turn 20 — 3,931 input, 0 reasoning, a bare refusal.
+  - **Prerequisite: a per-model price table.** `AgentConfiguration` holds ONE set of token prices; a cost
+    comparison needs prices per model. This REOPENS the Build 6 decision (price kept out of the provider
+    capability declaration because it is as much an account fact as a provider fact) rather than overturning
+    it — the reasoning stands; the price table just has to live somewhere. Scheduled after 11b, before phase
+    close. See `docs/decisions.md` 2026-08-27 and `docs/roadmap.md` 5.2 build order.
 
 #### Feedback export (#18) — AS BUILT (Phase 5.2 Build 10)
 
@@ -1287,6 +1365,17 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-27 — **Phase 5.2 Build 7d — session dates in `get_training_summary`.** The tool now returns every
+  finished session's date + id in range (`sessions`, newest first), note-gated or not — closing the gap that
+  no tool listed all finished-session dates (`get_noted_sessions` is note-gated, so an un-noted session's
+  date/id were unreachable). date+id (not bare dates) so the model can drill into a specific day via
+  `get_session_detail`; same `yyyy-MM-dd` format; built as `AgentSessionDate` with its own encoder. Ordering
+  is a total comparator (startedAt desc, id asc — same-instant ties broken by id), proven across multiple
+  processes. Capped at 120 most recent (a date+id is ~73 chars; ~260/yr uncapped ≈ 19 KB would breach the
+  12 KB loop cap and be silently replaced), true `sessionCount` always reported, `sessionsTruncated`/note when
+  capped. STILL unanswerable: "which days did I miss" — no intended-schedule data exists. No schema change
+  (v12); `get_noted_sessions` and the other seven tools untouched (goldens byte-identical). New
+  `AgentTrainingSummaryDatesTests`; `get_training_summary` golden updated. See `docs/decisions.md` 2026-08-27.
 - 2026-08-26 — **Phase 5.2 Build 10 — feedback export (#18).** Rated (and unrated) turns leave the
   device as ONE readable markdown document — the only path off the device for the turn log (`AgentTurn`
   is excluded from backup), and what 11b consumes. `Agent/FeedbackExport.swift` (pure logic +
