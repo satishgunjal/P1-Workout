@@ -40,7 +40,14 @@ import SwiftData
 /// been rated in the moment — and those are exactly the diagnostic gold (the zero-tool-call ungrounded
 /// answers). A rated-only default would hide precisely the turns worth exporting. So a first export gives
 /// the whole corpus; the operator narrows from there.
-enum FeedbackRatingFilter: String, CaseIterable, Identifiable {
+// `nonisolated` (Build 7e-fix 2): these three are PURE VALUE types — a rating enum, a date-window enum,
+// and the filter struct that composes them — touching no actor state. Under the project's default-MainActor
+// isolation they would otherwise be main-actor-isolated, and `FeedbackExportFilter()`'s init used as a
+// DEFAULT ARGUMENT (evaluated in a nonisolated context) warned ("call to main actor-isolated initializer
+// in a synchronous nonisolated context"; error in Swift 6 mode). Making the data nonisolated fixes the root
+// and keeps the readable default-argument API + the `.all` default. NOT suppressed. Sibling top-level types
+// do not inherit the annotation, so all three carry it.
+nonisolated enum FeedbackRatingFilter: String, CaseIterable, Identifiable {
     case all
     case rated
     case positive
@@ -74,7 +81,7 @@ enum FeedbackRatingFilter: String, CaseIterable, Identifiable {
 
 /// A coarse date window for a feedback export. Kept coarse deliberately (no calendar picker): the export
 /// is a DEBUG diagnostic and "recent vs all" is the real question. Satisfies #18's "filterable by date".
-enum FeedbackDateFilter: String, CaseIterable, Identifiable {
+nonisolated enum FeedbackDateFilter: String, CaseIterable, Identifiable {
     case allTime
     case last30Days
     case last7Days
@@ -101,7 +108,7 @@ enum FeedbackDateFilter: String, CaseIterable, Identifiable {
 
 /// The full filter a feedback export applies: rating, date window, and (optionally) one `promptVersion`.
 /// All default to "everything", so `FeedbackExportFilter()` exports the whole corpus (see `.all` above).
-struct FeedbackExportFilter {
+nonisolated struct FeedbackExportFilter {
     var rating: FeedbackRatingFilter = .all
     var date: FeedbackDateFilter = .allTime
     /// nil = every prompt version; a value = only turns stamped with that `promptVersion`.

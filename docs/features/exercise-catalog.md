@@ -209,6 +209,24 @@ shows only exercises with logged sets, so a created-but-never-trained exercise w
 agent could not tell "does not exist" from "never logged". `loadKind` only (never `loadType` — the
 STANDING RULE above). Owner doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
 
+## Exercise NAMES are matchable (Phase 5.2 Build 7e — LOCKED #6)
+
+Exercise names can now be resolved to ids by the agent (the operator DICTATES, so a spoken name arrives
+mis-transcribed — "deep" for "dip"). The matcher is `Agent/ExerciseMatcher.swift` (Soundex + Levenshtein,
+pure/deterministic); the `resolve_exercise` tool exposes it. Two things this pins for the catalog:
+
+- **The candidate set is the FULL merged catalog INCLUDING archived.** The matcher is fed
+  `ExerciseCatalog.bundled` + `WorkoutRepository.customExercises(includeArchived: true)`. **Archived
+  exercises are matchable by name** (they were excluded from the pickable `all`, but their history still
+  renders via `exercise(id:)`, so a name query for one must resolve) — and the result **flags
+  `isArchived`** so the answer can say the exercise is archived. This REVERSES the 7e investigation's lean
+  (which suggested excluding archived from name-matching); see `docs/decisions.md` 2026-08-27 (Build 7e).
+- **Shared tokens across custom + bundled are real ambiguity, not a bug.** "press" is in Bench Press,
+  Overhead Press AND a custom "Leg Press"; "pull" is in Pull-up AND a custom "Pull-up Assist Band". A bare
+  such token resolves AMBIGUOUS (the matcher returns the candidates and the model asks); a correct FULL
+  name ("leg press", "pull-up") resolves to itself via the exact-name gate. Owner doc: `docs/features/agent-layer.md`
+  ("Exercise name matching (#6)").
+
 ## Open items
 
 - **Build 3d — stack/band ENTRY in the logger.** A user can CREATE a stack/band exercise now, but the

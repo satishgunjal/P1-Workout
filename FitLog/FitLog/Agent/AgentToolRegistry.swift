@@ -113,6 +113,7 @@ struct AgentToolRegistry: ToolExecutor {
         case "list_exercise_library": return try exerciseLibrary()
         case "get_personal_records":  return try personalRecords(args)
         case "get_settings":          return try settings()
+        case "resolve_exercise":      return try resolveExercise(args)
         default:                      return ToolResult.error("unknown tool '\(name)'")
         }
     }
@@ -464,6 +465,54 @@ struct AgentToolRegistry: ToolExecutor {
         return ToolResult.data(value.jsonObject(unit: unit))
     }
 
+    // MARK: - Tool: resolve_exercise (Build 7e) — LOCKED #6, name → id in SWIFT
+
+    /// Resolve an exercise NAME (as the user said/dictated it) to a catalog id — the matcher LOCKED #6
+    /// always intended and Coach never had. Matching is `ExerciseMatcher` (Soundex + Levenshtein, pure,
+    /// deterministic); SWIFT decides confident / ambiguous / miss, never the model.
+    ///
+    /// **Candidates = the FULL merged catalog INCLUDING archived** (my Build 7e call, reversing the
+    /// investigation's lean): an archived exercise's history still renders, so a name query for it must
+    /// resolve — with `isArchived` flagged so the answer can say so. Sorted into a STABLE order (bundled by
+    /// sortOrder, then custom by name+id — the `list_exercise_library` ordering) so an AMBIGUOUS candidate
+    /// list is deterministic across processes.
+    private func resolveExercise(_ args: [String: Any]) throws -> String {
+        let name = (args["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            return ToolResult.unavailable("Provide the exercise name to resolve (the word the user used).")
+        }
+
+        var candidates = ExerciseCatalog.bundled
+            .sorted { $0.sortOrder < $1.sortOrder }
+            .map { ExerciseMatcher.Candidate(id: $0.id, name: $0.name, isArchived: false) }
+        let customs = ((try? repo.customExercises(includeArchived: true)) ?? [])
+            .sorted { a, b in
+                let an = a.name.lowercased(), bn = b.name.lowercased()
+                return an == bn ? a.id < b.id : an < bn
+            }
+        candidates += customs.map {
+            ExerciseMatcher.Candidate(id: $0.id, name: $0.name, isArchived: $0.isArchived)
+        }
+
+        switch ExerciseMatcher.match(name, in: candidates) {
+        case .confident(let c, let via):
+            let match = AgentExerciseMatch(exerciseId: c.id, name: c.name,
+                                           isArchived: c.isArchived, matchedVia: via.rawValue)
+            return ToolResult.data(["resolution": "confident", "match": match.jsonObject])
+        case .ambiguous(let cands):
+            let values = cands.map { AgentExerciseCandidate(exerciseId: $0.id, name: $0.name,
+                                                            isArchived: $0.isArchived) }
+            return ToolResult.data([
+                "resolution": "ambiguous",
+                "candidates": values.map { $0.jsonObject },
+                "note": "Ambiguous — ASK the user which exercise they mean; do not pick one yourself.",
+            ])
+        case .miss:
+            return ToolResult.empty("No exercise matches '\(name)'. Call list_exercises for the exercises "
+                + "the user has logged, or list_exercise_library for every exercise.")
+        }
+    }
+
     // MARK: - Shared per-session summary (used by get_noted_sessions AND get_session_detail)
 
     /// Build the `AgentSessionSummary` domain value for one session. THE BUILDER: every figure is read
@@ -678,6 +727,10 @@ struct AgentToolRegistry: ToolExecutor {
             name: "get_settings",
             description: "The user settings that shape how you report figures: their display unit (kg or lbs) and their configured barbell weight (the weight shown in the logger's reminder to enter the TOTAL load including the bar). The app does NOT do any per-side plate breakdown, so do not describe or offer one. Use this to answer questions like 'why are you showing me pounds?' or 'what bar weight am I set to?'. barWeight is in the display unit (unit-suffixed, e.g. barWeightKg or barWeightLbs). This does NOT expose app lock, backup, or any API-key setting.",
             parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
+        LLMToolSchema(
+            name: "resolve_exercise",
+            description: "Turn an exercise NAME the user said or typed into the exact exerciseId the other tools need. ALWAYS call this to resolve a name — do NOT pick an exerciseId from list_exercises yourself, and do NOT guess: the user dictates, so a name arrives mis-transcribed ('deep' means dip, 'squad' or 'Scott' means squat, 'deadly' means deadlift). Matching runs in the app (phonetic + edit-distance), deterministically. The result's `resolution` is one of: \"confident\" — a single `match` (exerciseId, name, isArchived, matchedVia); use that exerciseId. \"ambiguous\" — a `candidates` list; ASK the user which one they mean, NEVER choose for them. Or status \"empty\" — no exercise matches, so tell the user (it may not be an exercise, e.g. 'rep range') and offer list_exercises. `isArchived: true` means the exercise is archived (hidden from the picker) but its past sets still count — say so if you report on it. Pass ONLY the exercise name (e.g. \"deep\", \"bench press\"), never the whole question.",
+            parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The exercise name as the user said it (just the name, not the whole question)."}},"required":["name"],"additionalProperties":false}"#),
     ]
 }
 

@@ -502,6 +502,63 @@ store v12), no new tool, no change to the other eight tools; `get_noted_sessions
   instant determinism, cap + size bound); `AgentToolGoldenTests` `get_training_summary` golden updated (kg +
   lbs) with the `sessions` array and nothing else — the other eight tools' goldens are byte-identical.
 
+#### Exercise name matching (#6, LOCKED) — AS BUILT (Phase 5.2 Build 7e)
+
+LOCKED #6 (*"fuzzy exercise matching stays in Swift … the model may ask a disambiguating question but
+NEVER picks the match itself"*) was written at the Phase 5 gate and never built. Build 7e builds it, in
+**four layers, because no single one closes the case.** No schema change (v12); the loop, memory, spend
+meter, Coach surface, and every metric are untouched.
+
+**The measured failure:** on a golden run the operator asked *"How has my deep changed?"* ("deep" = their
+dictation of "dip"). Coach answered about **DEADLIFT** with correct deadlift figures — R1 held, the model
+asked for the wrong exercise and passed a VALID id, so no `unavailable` fired. No algorithm produces that
+answer (Soundex maps deep→dip uniquely); the defect was the ABSENCE of a matcher.
+
+- **Layer 1 — the matcher (`Agent/ExerciseMatcher.swift`, pure, deterministic).** **Soundex primary +
+  Levenshtein backstop**, chosen on the 7e investigation's measurements: Soundex maps deep→dip (unique
+  D100) and squad/Scott→squat (S300) where edit distance is weak (Scott 0.40); Levenshtein catches
+  deadly→deadlift (sim 0.62, wide gap) which Soundex misses by one digit (D340 vs D341). **Jaro-Winkler is
+  REJECTED and that is recorded** — its prefix bonus scored deep~deadlift 0.67 against dip's 0.75, nearly
+  reproducing the failure; it is the algorithm one reaches for first, so the negative result is worth
+  keeping. Zero deps (~35 lines Soundex, ~15 Levenshtein; Foundation offers nothing phonetic); Double
+  Metaphone rejected (~800 lines, no measured gain). An **exact normalized-name gate runs first** — added
+  beyond the two measured algorithms because a correct multi-word name ("pull up", "bench press") must
+  resolve to ITSELF, and pure token-Soundex ties "pull up" between Pull-up and the custom "Pull-up Assist
+  Band"; it is a strict superset of "unique match", not a new heuristic.
+  - **SWIFT decides the outcome, never the model** (#6's whole point): **confident** (unique Soundex
+    match, or Levenshtein sim ≥ 0.60 with a ≥ 0.20 gap) → one exercise; **ambiguous** (shared top Soundex
+    code, or sims within 0.10) → the candidates, for the model to ASK; **miss** (no Soundex match AND best
+    sim < 0.55) → nothing. Every boundary is the investigation's measured number (rap 0.33 / rape 0.29
+    against deadly 0.62 is a safe band, clean only because JW is not used); `ExerciseMatcherTests` validates
+    each case lands where the investigation predicted, with the deciding LAYER asserted (deep→soundex,
+    deadly→levenshtein, correct names→exact).
+  - **Matches the FULL merged catalog INCLUDING archived** (my call, reversing the investigation's lean):
+    an archived exercise's history still renders, so a name query for it must resolve — flagged
+    `isArchived` in the result so the answer can say so. Custom exercises share tokens ("press" ×3, "pull"
+    ×2) and produce real ambiguity — the ambiguous path working, not a defect.
+- **Layer 2 — the tool (`resolve_exercise`).** The model calls it with a name; it returns the confident
+  match, the ambiguous candidates, or an `empty` miss (the three-state envelope). Its DESCRIPTION says
+  plainly the model must NOT resolve names itself and must ASK on ambiguity, never pick. The loop now
+  offers TEN schemas.
+- **Layer 3 — the prompt.** One rule: resolve a named exercise through `resolve_exercise` rather than
+  picking an id; ambiguous → ask. `promptVersion` `coach-scope-6` → **`coach-scope-7`**; size 3,491 →
+  **3,811** (+320 for two load-bearing rules; my two additions were tightened and one "instead" cut
+  elsewhere, but 9c's protected prose — the figure-test examples, the ⟦REMEMBER⟧ contract, empty/unavailable
+  — was NOT trimmed to force the count down; S7 reported, not violated).
+- **Layer 4 — name what you answered about.** A prompt rule: an answer about a specific exercise names it,
+  so a wrong match shows in the first line (had the failing answer opened with "Deadlift", the operator
+  catches it immediately). No new data — tool results already carry the name.
+- **WHAT THIS DOES AND DOES NOT CLOSE — stated plainly.** Layer 1 (Swift) is deterministic and unit-tested:
+  it CANNOT be fooled by dictation the way the model was. But layers 3 and 4 are **prompt-adherence**
+  rules, the same class as P1/P2, and those fail intermittently — the model can still skip the resolver and
+  pass a valid-wrong id, exactly the failure that started this. So the Swift matcher REDUCES the frequency
+  and makes a match auditable; layer 4 converts a silent wrong answer into a visible one; **neither closes
+  the valid-wrong-id case.** What closes it is measurement — the golden set (#19) and the model-swap report
+  (11c) — not this build. Tests: `ExerciseMatcherTests` (pure, all cases + layers + determinism, run across
+  processes), `ResolveExerciseToolTests` (tool over a store: custom, archived, ambiguous, miss), a
+  `resolve_exercise` golden in `AgentToolGoldenTests`, and the ten-schema set in `AgentLoopRegistryTests`;
+  the other tools' goldens are byte-identical. See `docs/decisions.md` 2026-08-27 (Build 7e).
+
 #### Coach scope prompt (#5-adjacent) — AS BUILT (Phase 5.2 Build 10a, 2026-08-23)
 
 **BUILT.** `Agent/CoachSystemPrompt.swift` holds the prompt as a SINGLE CONSTANT (`CoachSystemPrompt.text`,
@@ -1402,6 +1459,18 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-27 — **Phase 5.2 Build 7e — phonetic exercise matching (LOCKED #6, finally built).** Four
+  layers: (1) a pure `Agent/ExerciseMatcher.swift` (Soundex primary + Levenshtein backstop + an exact
+  normalized-name gate; Jaro-Winkler rejected as recorded) that returns confident / ambiguous / miss — SWIFT
+  decides, never the model; (2) a `resolve_exercise` tool (tenth schema) whose description forbids the model
+  resolving names itself; (3) a prompt rule to resolve names via the tool and ask on ambiguity; (4) a prompt
+  rule to name the exercise an answer is about. Matches the full merged catalog INCLUDING archived (flagged
+  `isArchived`), reversing the investigation's lean. Boundaries are the investigation's measured numbers
+  (confident sim ≥0.60/gap ≥0.20; miss <0.55). `promptVersion` → `coach-scope-7` (3,491 → 3,811). Layers 3/4
+  are prompt-adherence and do NOT close the valid-wrong-id case — the Swift matcher reduces frequency and
+  makes matches auditable; measurement (#19, 11c) closes it. No schema change (v12); loop/memory/spend/Coach
+  surface/metrics untouched. `ExerciseMatcherTests`, `ResolveExerciseToolTests`, a `resolve_exercise` golden.
+  See `docs/decisions.md` 2026-08-27 (Build 7e).
 - 2026-08-27 — **Phase 5.2 Build 11b — golden set POPULATED from the export.** The bundled asset
   (`Resources/golden-set.json`) is bumped `golden-set-1` → `golden-set-2`, now 10 cases: the six seed ids
   survive (merged in place from real turns, not duplicated) + four promoted from the 2026-08-27 feedback

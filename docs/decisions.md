@@ -6,6 +6,117 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-27 — Phase 5.2 Build 7e: phonetic exercise matching built (LOCKED #6)
+**Status:** Adopted (four layers; NO schema change, v12; loop/memory/spend/Coach-surface/metrics untouched).
+Implements LOCKED #6, unbuilt since the Phase 5 design gate. Chosen on the 7e investigation's measurements
+(2026-08-27, above).
+
+**Decision:** build the matcher #6 always described, in four layers because none alone closes the failure.
+The measured failure: "How has my deep changed?" ("deep" = dictated "dip") → Coach answered about DEADLIFT
+with a VALID id, so no `unavailable` fired. No algorithm produces that — the defect was the ABSENCE of a
+matcher.
+
+## The algorithm — Soundex primary + Levenshtein backstop (+ an exact gate), measured not asserted
+
+- **Soundex** maps deep→dip (unique D100) and squad/Scott→squat (S300) where edit distance is weak (Scott→
+  squat only 0.40) or would tie. **Levenshtein** catches deadly→deadlift (sim 0.62, gap 0.45) which Soundex
+  misses by one digit (D340 vs D341). Together they cover the whole dictation workload.
+- **Jaro-Winkler REJECTED, recorded** — its prefix bonus scored deep~deadlift 0.67 against dip's 0.75,
+  nearly reproducing the failure; it is the algorithm a reasonable person reaches for first, so the negative
+  result is kept so no one re-adopts it.
+- **An exact normalized-name gate runs FIRST** — added beyond the two measured algorithms. A correct
+  multi-word name ("pull up", "bench press") must resolve to ITSELF, and pure token-Soundex ties "pull up"
+  between Pull-up and the custom "Pull-up Assist Band" (both contain pull+up) and calls "bench press"
+  ambiguous via the shared "press" token. The exact gate is a strict superset of "unique match", not a new
+  heuristic; it is why `pull-up`/`bench press` resolve confidently while `deep`/`deadly` fall to
+  Soundex/Levenshtein. Layer attribution in the result (`matchedVia`: exact | soundex | levenshtein) makes a
+  regression in any layer traceable.
+- Zero deps (Foundation offers nothing phonetic): ~35 lines Soundex, ~15 Levenshtein. Double Metaphone
+  rejected (~800 lines, no measured gain on this workload).
+
+## The boundaries — the investigation's measured numbers, validated
+
+Confident = unique Soundex match OR Levenshtein sim ≥ 0.60 with a ≥ 0.20 gap; ambiguous = shared top Soundex
+code (measured: pull → Pull-up + Pull-up Assist Band) or sims within 0.10; miss = no Soundex match AND best
+sim < 0.55. rap 0.33 / rape 0.29 sit under the miss ceiling; deadly 0.62 sits over the confident floor — a
+safe band, clean ONLY because JW (which scored rape~"press" 0.63) is not used. `ExerciseMatcherTests`
+validates every investigation case lands as predicted, with the deciding layer asserted; no case landed
+differently than the investigation predicted.
+
+## Archived INCLUDED in name-matching — reverses the investigation's lean
+
+The investigation leaned toward EXCLUDING archived exercises from name-candidates (match the picker). This
+build INCLUDES them (candidates = `ExerciseCatalog.bundled` + `WorkoutRepository.customExercises(includeArchived:
+true)`), flagging `isArchived` in the result. WHY the reversal: an archived exercise's history still renders
+(`exercise(id:)` resolves it), so asking about it by name and getting "no such exercise" would be wrong; the
+flag lets the answer say it is archived. The picker excludes archived because you cannot log NEW sets to it;
+name-matching is about READING existing history, a different question.
+
+## The tool + the prompt (layers 2–3)
+
+`resolve_exercise` exposes the matcher with the three-state envelope (confident data / ambiguous data /
+empty miss); its description forbids the model resolving names itself and tells it to ASK on ambiguity. The
+prompt gains one resolve-via-tool rule (`coach-scope-6` → `coach-scope-7`, 3,491 → 3,811 — the +320 is two
+load-bearing rules; my additions were tightened and one "instead" cut, but 9c's protected prose was NOT
+trimmed to force the count down; S7 reported, not violated).
+
+## Layer 4 and the honest limit — the Swift matcher does NOT close the valid-wrong-id case
+
+Layer 4 (name the exercise the answer is about) converts a silent wrong answer into a visible one. But layers
+3 and 4 are PROMPT-ADHERENCE rules, the same class as P1/P2, and those fail intermittently: the model can
+still skip `resolve_exercise` and pass a valid-wrong id — exactly the failure that started this. **So this
+build REDUCES the frequency and makes a match auditable/visible; it does NOT close the case.** What closes it
+is measurement — the golden set (#19, which now holds `dip-trend`) and the model-swap report (11c) — not this
+build. Said plainly so a future reader does not mistake "matcher shipped" for "problem solved".
+
+**Alternatives rejected:** Jaro-Winkler (above); Double Metaphone (above); excluding archived from
+name-matching (above); resolving names inside the existing tools on an unknown id (rejected — the failure
+passed a VALID id, so that path never triggers); a phonetic key on `list_exercises` (rejected — hands
+matching to the model, exactly what #6 forbids); trimming 9c's protected prose to hold the prompt size
+(rejected — S7 says cut wording not rules, and the protected clauses are rules; the size is reported instead).
+
+**Addendum (2026-08-28, Build 7e-fix) — four source warnings, fixed by ANNOTATION not suppression.** The
+first 7e gate returned HEALTHY-WITH-WARNINGS: a forced test-target recompile surfaced 4 SOURCE warnings at
+`ExerciseMatcherTests.swift:49,50,120,122` — *"main actor-isolated conformance of `ExerciseMatcher.Match`
+to `Equatable` cannot be used in nonisolated context; error in Swift 6 language mode."* Cause: the project
+builds under default-MainActor isolation, so `enum Match` (and its synthesized `Equatable`) was implicitly
+main-actor-isolated, while the pure `ExerciseMatcherTests` compares `Match` values from a nonisolated
+context. **The `ExerciseMatcher.swift` doc comment had CLAIMED the type was `nonisolated` since the file was
+written — but the code carried no such annotation; the fix makes the code match the claim** (`nonisolated`
+on `ExerciseMatcher` and each nested `Candidate`/`Layer`/`Match`, since nested-type isolation does not
+inherit the enclosing annotation). The matcher is pure (a name + a candidate list, no actor state), so
+nonisolated is correct on its own terms. **NOT suppressed** (Build 6b's rule: no `@preconcurrency`, no
+`@unchecked Sendable`, no flag) — and NOT Build 6b's fix either (that annotated the TEST classes `@MainActor`
+because those tests exercised main-actor app types; here the app type is genuinely nonisolated, so annotating
+the test would paper over a wrong isolation on the production type — different cause, different fix). Verified
+by a `clean` + `build-for-testing` (a warm cache proves nothing). Siblings checked: the 7e `AgentDomain`
+types (`AgentExerciseMatch`/`AgentExerciseCandidate`) make no isolation claim and are not compared via
+`Equatable`, so no mismatch. **This is the SECOND real warning surfaced by Build 6a's test-target coverage**
+(the `AgentSpendTests` isolation warning was the first) — a warning invisible to an app-target-only build,
+which is exactly the blind spot 6a closed.
+
+**Addendum 2 (2026-08-28, Build 7e-fix 2) — two more source warnings, and the 0-warning baseline was wrong
+since `02689a9`.** The 7e-fix forced clean recompile (which the fix's own verification required) then
+surfaced TWO MORE source warnings, in a DIFFERENT file: `FeedbackExport.swift:255,264` — *"call to main
+actor-isolated initializer 'init()' in a synchronous nonisolated context"* — from the default argument
+`= FeedbackExportFilter()` on `document(_:)` and `writeTemporaryFile(_:)`. A default argument is evaluated
+in a NONISOLATED context, so a main-actor-isolated struct init cannot be called there (the same trap
+`AgentLoop.init` documents for `AgentConfiguration` and Build 4 documents for `AgentSpendMeter`). **These are
+Build 10's COMMITTED code — not introduced by 7e — and were invisible to every prior gate because the
+app-target build ran WARM and never recompiled that path.** So the phase's "0 source warnings" baseline has
+been WRONG since `02689a9` (Build 10's commit): not a new defect, a defect nothing looked for until a clean
+build was forced. **Fix route: annotate the pure value types `nonisolated`** (`FeedbackRatingFilter`,
+`FeedbackDateFilter`, `FeedbackExportFilter` — all top-level, none inherits a sibling's annotation), the
+7e-fix precedent, chosen over the nil-default-resolve-in-body route because these are plain data that should
+never have been main-actor-isolated — fixing the root keeps the readable default-argument API and preserves
+the `.all` default value Build 10 locked (turns worth exporting are the least-rated). NOT suppressed.
+Verified by a `clean` + `build-for-testing`; a tree-wide SWEEP for remaining source warnings was run (see the
+build handback). Lesson recorded: a warm-cache app-target build cannot certify "0 source warnings" — only a
+forced clean recompile can, and it has now caught real warnings in three files (AgentSpendTests via 6a,
+ExerciseMatcherTests, and this).
+
+---
+
 ## 2026-08-27 — Phase 5.2 Build 11b: populate the golden set from the 2026-08-27 export
 **Status:** Adopted (a HUMAN promotion, done by hand in the bundled asset; version `golden-set-1` →
 `golden-set-2`; NO schema change, v12; runner/prompt/tools/loop/memory/Coach untouched).

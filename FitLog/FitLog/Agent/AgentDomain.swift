@@ -444,6 +444,34 @@ struct AgentVariationPRs {
     }
 }
 
+// MARK: - Exercise name resolution (Build 7e)
+
+/// A confident name→exercise resolution (agent-layer LOCKED #6). `matchedVia` names the layer that
+/// decided it (exact | soundex | levenshtein) — carried so the model (and a diagnostic) can see how the
+/// name resolved. `isArchived` is surfaced so the answer can say an exercise is archived (hidden from the
+/// picker) yet still has counted history.
+struct AgentExerciseMatch {
+    let exerciseId: String
+    let name: String
+    let isArchived: Bool
+    let matchedVia: String
+
+    var jsonObject: [String: Any] {
+        ["exerciseId": exerciseId, "name": name, "isArchived": isArchived, "matchedVia": matchedVia]
+    }
+}
+
+/// One candidate in an AMBIGUOUS resolution — the model must ASK which, never pick (LOCKED #6).
+struct AgentExerciseCandidate {
+    let exerciseId: String
+    let name: String
+    let isArchived: Bool
+
+    var jsonObject: [String: Any] {
+        ["exerciseId": exerciseId, "name": name, "isArchived": isArchived]
+    }
+}
+
 // MARK: - Settings (Build 7c)
 
 /// The user-facing settings that shape the agent's OWN output — deliberately narrow. `displayUnit` is

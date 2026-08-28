@@ -152,6 +152,17 @@ final class AgentToolGoldenTests: XCTestCase {
         try await expect(ctx, "lbs", "get_session_detail", args, lbs)
     }
 
+    func testGolden_resolveExercise() async throws {
+        // Build 7e. Unit-invariant (no weights). Bundled-only seed store, so Dip resolves from the catalog
+        // regardless of logged sets. `.sortedKeys` orders match < resolution < status, and inside match
+        // exerciseId < isArchived < matchedVia < name.
+        let ctx = try makeContext(); try seed(ctx)
+        let confident = #"{"match":{"exerciseId":"dip","isArchived":false,"matchedVia":"soundex","name":"Dip"},"resolution":"confident","status":"data"}"#
+        try await expect(ctx, "kg", "resolve_exercise", #"{"name":"deep"}"#, confident)
+        let miss = #"{"message":"No exercise matches 'rap range'. Call list_exercises for the exercises the user has logged, or list_exercise_library for every exercise.","status":"empty"}"#
+        try await expect(ctx, "kg", "resolve_exercise", #"{"name":"rap range"}"#, miss)
+    }
+
     func testGolden_variationTrend() async throws {
         let ctx = try makeContext(); try seed(ctx)
         let benchArgs = { (m: String) in "{\"exerciseId\":\"bench_press\",\"variationKey\":\"\(self.benchKey)\",\"metric\":\"\(m)\",\"range\":\"last_3_months\"}" }
