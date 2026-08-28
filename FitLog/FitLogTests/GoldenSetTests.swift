@@ -33,13 +33,29 @@ final class GoldenSetTests: XCTestCase {
     // MARK: - Build 11b: the populated set
 
     func testGoldenSet_build11b_versionBumped_andPromotedCasesPresent() {
-        XCTAssertEqual(GoldenSetCatalog.version, "golden-set-2", "the asset version is bumped on population")
+        // Bumped golden-set-2 → golden-set-3 at Build 11d (dip-trend known-good de-instructioned).
+        XCTAssertEqual(GoldenSetCatalog.version, "golden-set-3", "the asset version is bumped on every content change")
         let ids = Set(GoldenSetCatalog.cases.map(\.id))
         // The four promoted-from-export cases (two negatives + two thumbs-up parity guards).
         for promoted in ["voice-note-count", "summarise-three-months", "dip-trend", "routine-contents"] {
             XCTAssertTrue(ids.contains(promoted), "the populated set must include \(promoted)")
         }
         XCTAssertEqual(GoldenSetCatalog.cases.count, 10, "6 seeds (merged in place) + 4 promoted")
+    }
+
+    /// Build 11d — a golden case's known-good describes the expected ANSWER, never how to reach it. The
+    /// `dip-trend` case had a model-directed instruction ("answer it as a dip question; do not ask what
+    /// 'deep' means") — removed. It must still pin its figures/tool/no-e1RM, and now describe that a correct
+    /// answer is about dip and names the exercise it answered about.
+    func testGoldenSet_dipTrend_knownGood_describesAnswer_notInstruction() {
+        let known = GoldenSetCatalog.cases.first { $0.id == "dip-trend" }?.knownGood ?? ""
+        XCTAssertFalse(known.contains("do not ask"), "no model-directed instruction remains")
+        XCTAssertFalse(known.lowercased().contains("answer it as a dip question"), "the dictation hint is gone")
+        XCTAssertTrue(known.contains("+55"), "the figure still holds")
+        XCTAssertTrue(known.contains("get_variation_trend"), "the tool expectation still holds")
+        XCTAssertTrue(known.contains("e1RM"), "the no-e1RM rule still holds")
+        XCTAssertTrue(known.contains("NAMES the exercise"), "the name-the-exercise expectation is present")
+        XCTAssertTrue(known.uppercased().contains("DIP"), "a correct answer is described as being about dip")
     }
 
     /// The v1-era answers pin the FIGURE, TOOL SELECTION, and SHAPE — not the prose. Spot-check that the

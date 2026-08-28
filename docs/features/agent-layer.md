@@ -1308,6 +1308,17 @@ merges, and the coverage rationale: `docs/decisions.md` 2026-08-27 (Build 11b). 
 extended (version bump, promoted ids, figure/shape spot-checks, the enlarged set rendered from an injected
 run — no network).
 
+**STANDING RULE for `knownGood` (Build 11d) — describe the expected ANSWER, never how to reach it.** A
+case's `knownGood` is what a HUMAN reads beside a new answer to judge it (Q10), so it describes what a
+correct answer LOOKS LIKE — its figures, its tool selection (visible in the run's trace), the exercise it is
+about, and (as `WRONG:` notes / `MUST NOT appear`) the forms a wrong answer takes. It must NOT contain an
+INSTRUCTION to the model or a hint that pre-supplies the resolution the case exists to test. The line: does
+the sentence describe the ANSWER, or direct the MODEL? "No e1RM may appear", "no performance figure", "no
+session→routine claim", and the `WRONG:` notes are descriptions of a correct/incorrect answer and stay;
+`dip-trend` once carried "answer it as a dip question; do not ask what 'deep' means" — a model-directed
+instruction that also defeated the very deep→dip resolution Build 7e's matcher now performs — and it was
+removed (Build 11d, version `golden-set-3`). Anyone adding a case follows this.
+
 #### Feedback export (#18) — AS BUILT (Phase 5.2 Build 10)
 
 Rated (and unrated) turns leave the device as a readable file — the ONLY path off the device for the
@@ -1459,6 +1470,16 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-28 — **Phase 5.2 Build 11d — golden-set known-good describes the answer, not the model's process.**
+  Removed a model-directed instruction from `dip-trend`'s `knownGood` ("answer it as a dip question; do not
+  ask what 'deep' means") — the wrong kind of content (known-good describes a correct ANSWER, read by a human
+  beside a new one) and, post-7e, test-defeating (it pre-supplied the deep→dip resolution the case tests).
+  Kept its figures/tool/no-e1RM and added that a correct answer is about DIP and names the exercise. Audited
+  all ten cases: this was the only model-directed instruction; imperative-voiced descriptions, `WRONG:` notes,
+  and `MUST NOT appear` clauses describe the answer and stay. Recorded the STANDING RULE under #19. Version
+  `golden-set-2` → `golden-set-3`; no schema change (v12); runner/prompt/tools/matcher untouched; first-case
+  screenshot unaffected (physio-shoulder unchanged). `GoldenSetTests` updated. See `docs/decisions.md`
+  2026-08-28 (Build 11d).
 - 2026-08-27 — **Phase 5.2 Build 7e — phonetic exercise matching (LOCKED #6, finally built).** Four
   layers: (1) a pure `Agent/ExerciseMatcher.swift` (Soundex primary + Levenshtein backstop + an exact
   normalized-name gate; Jaro-Winkler rejected as recorded) that returns confident / ambiguous / miss — SWIFT

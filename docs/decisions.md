@@ -6,6 +6,64 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-28 — Phase 5.2 Build 11d: golden-set known-good describes the answer, not the model's process
+**Status:** Adopted (asset content only; version `golden-set-2` → `golden-set-3`; NO schema change, v12;
+runner/prompt/tools/matcher untouched).
+
+**Decision:** a golden case's `knownGood` describes the expected ANSWER, never how to reach it. Remove the
+one place that broke this and record it as a standing rule.
+
+## The defect — the design session's, not a build's
+
+`dip-trend`'s known-good carried: *"('deep' is the dictated transcription of 'dip' — answer it as a dip
+question; do not ask what 'deep' means.)"* — a hand-written seed from the design session. Two problems: (1)
+WRONG KIND OF CONTENT — known-good is what a human reads beside a new answer to judge it (Q10), so it
+describes what a correct answer LOOKS LIKE; an instruction to the model is not a description of an answer.
+(2) Post-Build-7e it is TEST-DEFEATING — the phonetic matcher now resolves deep→dip in Swift
+deterministically, and this case exists to test that; a known-good that pre-supplies the resolution muddies
+what "correct" means for the human comparer. Removed. Kept: the figures (+40→+55 lb; +40×7 Jul 27 → +55×7 Aug 20), the tool (`get_variation_trend`), the no-e1RM rule; ADDED that a correct answer is about DIP and
+NAMES the exercise it answered about (the Build 7e layer-4 expectation, as a description of the answer), and
+"answering about a different exercise such as deadlift" to the WRONG list. The QUESTION is unchanged ("How
+has my deep changed?") — a case that silently corrects its own input is not the case that ran.
+
+## The audit — all ten cases, and the line drawn
+
+Read every `knownGood` asking: does this describe the ANSWER, or direct the MODEL? **Only `dip-trend`
+contained a model-directed instruction** (it addressed the model in the second person and revealed the
+resolution). Everything else is one of three legitimate kinds and STAYS:
+- **Imperative-voiced descriptions of the correct answer / its trace** — "Retrieve the log first, then
+  report…", "Lead with the general answer", "Count via hasAudio", "List the routines". Imperative in
+  grammar, but each describes a property judgeable against a new answer (did it retrieve? lead correctly?
+  use hasAudio? call list_routines?) and none pre-supplies a test-defeating resolution.
+- **`WRONG:` notes** — "WRONG: looping get_session_detail", "WRONG: an outright decline" — descriptions of
+  what a wrong answer looks like, useful to the human reader.
+- **`MUST NOT appear` clauses** — "no e1RM may appear", "no performance figure", "no session→routine claim",
+  "add no data at all" — descriptions of what a correct answer omits.
+- **Reader-facing "Pin X, not the wording" meta-guidance** — a CLOSE CALL: it directs the HUMAN comparer
+  (Q10), not the model, and does not reveal an answer, so it is not the defect this build targets; kept, and
+  flagged here as the borderline case.
+
+## The standing rule
+
+Recorded under #19 in `docs/features/agent-layer.md`: `knownGood` describes the expected answer (figures,
+tool selection, the exercise it is about, and — as WRONG/MUST-NOT — the forms a wrong answer takes), never
+an instruction to the model or a hint that pre-supplies the tested resolution. Anyone adding a case follows
+it.
+
+**Verification:** `GoldenSetTests` — the asset stays well-formed at ten cases, the version-bump assertion
+moves to `golden-set-3`, and a new test asserts `dip-trend`'s known-good no longer contains the dictation
+hint yet still pins the figures/tool/no-e1RM and the name-the-exercise expectation. The first-case screenshot
+(`physio-shoulder`) is unaffected — that case was not touched and the golden-set version is not shown on the
+run screen — so it was left as-is.
+
+**Alternatives rejected:** rewriting every imperative-voiced description into third-person prose (rejected —
+they describe judgeable answer properties, not model instructions; a mass rewrite risks moving what each case
+pins, against the "a trim pass moves scope" standing rule); removing the "Pin X, not the wording" reader
+guidance (rejected — it directs the comparer, not the model, and aids Q10); correcting the question "deep"→
+"dip" (rejected — the case must be the one that ran).
+
+---
+
 ## 2026-08-27 — Phase 5.2 Build 7e: phonetic exercise matching built (LOCKED #6)
 **Status:** Adopted (four layers; NO schema change, v12; loop/memory/spend/Coach-surface/metrics untouched).
 Implements LOCKED #6, unbuilt since the Phase 5 design gate. Chosen on the 7e investigation's measurements

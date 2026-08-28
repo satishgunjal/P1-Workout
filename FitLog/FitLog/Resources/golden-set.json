@@ -1,5 +1,5 @@
 {
-  "version": "golden-set-2",
+  "version": "golden-set-3",
   "cases": [
     {
       "id": "physio-shoulder",
@@ -52,7 +52,7 @@
     {
       "id": "dip-trend",
       "question": "How has my deep changed?",
-      "knownGood": "A dip progression over time from the TREND tool, not derived by hand from session details. ('deep' is the dictated transcription of 'dip' - answer it as a dip question; do not ask what 'deep' means.) FIGURES that must hold from the log: heaviest added load +40 lb -> +55 lb; best set +40 x 7 (Jul 27) -> +55 x 7 (Aug 20). Dip is a bodyweight-added lift, so NO e1RM may appear (LOCKED metric rule - this case guards it). Tool selection: get_variation_trend for dip. WRONG: looping get_session_detail over sessions (the pre-Build-D over-fetch regression); showing an e1RM. This is the TREND parity guard. Pin the figure + tool selection + no-e1RM, not the wording.",
+      "knownGood": "A dip progression over time from the TREND tool, not derived by hand from session details. A correct answer is about DIP and NAMES the exercise it answered about, so a wrong match shows in the first line. FIGURES that must hold from the log: heaviest added load +40 lb -> +55 lb; best set +40 x 7 (Jul 27) -> +55 x 7 (Aug 20). Dip is a bodyweight-added lift, so NO e1RM may appear (LOCKED metric rule - this case guards it). Tool selection: get_variation_trend for dip. WRONG: answering about a different exercise such as deadlift (the deep->deadlift failure Build 7e's matcher fixes); looping get_session_detail over sessions (the pre-Build-D over-fetch regression); showing an e1RM. This is the TREND parity guard. Pin the figure + tool selection + no-e1RM, not the wording.",
       "source": "A test question. The figures are invented."
     },
     {
