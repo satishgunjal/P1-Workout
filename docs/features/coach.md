@@ -443,8 +443,11 @@ autonomous process may change them; escalate to the human.
   surface; the card was removed from Analytics per L7. Analytics metric #5 (the simple note↔volume
   pairing) stays, untouched — it is the offline baseline LOCKED #3 requires.
 - **✅ CLOSED (Build 3) — answers can be rated.** See "Rating an answer" above. `AgentTurn.rating` now
-  has a capture UI; the retention classes of LOCKED #4 have a real signal to select on, though the
-  pruning that acts on them is still not built.
+  has a capture UI; the retention classes of LOCKED #4 have a real signal to select on. **The pruning that
+  acts on them shipped at Build 9d** (`AgentRetentionPruner`) — negatives kept in full, positives trimmed
+  to a short trace, unrated pruned at 90 days / 500. **Scrollback is therefore now BOUNDED by retention:**
+  the thread renders from `AgentTurn`, so a pruned unrated turn disappears from the user's scrollback — the
+  rule working as locked. See `docs/features/agent-layer.md` (Build 9d).
 - **✅ CLOSED (Build 4) — spend is bounded.** The monthly ceiling stops a turn before it starts and
   Coach says why; the allowance display lives in Settings. See "The spend cap in Coach" above.
 - **✅ CLOSED (Build 9a) — agent memory (Settings) and the L14 clear-conversation row.** The Coach Memory

@@ -27,6 +27,7 @@ struct SettingsView: View {
     /// Clear-conversation confirm (L14, Build 9a). Deliberate action → a confirmation that says the
     /// conversation is HIDDEN, not deleted, and cannot be un-cleared here.
     @State private var showClearConversationConfirm = false
+    @State private var showDeleteAllCoachDataConfirm = false
     // Import (add/merge) and Restore (replace) share ONE `.fileImporter` keyed by this mode. SwiftUI
     // honors only a single file-importer per view — two on the same view silently broke Import (the
     // later-attached Restore won, so Import's picker never presented). See docs/features/settings-export.md.
@@ -83,6 +84,7 @@ struct SettingsView: View {
                     coachUsageSection
                     coachMemorySection
                     coachConversationSection
+                    coachDataSection
                     #if DEBUG
                     agentDebugKeySection
                     agentDebugSpendSection
@@ -904,6 +906,51 @@ struct SettingsView: View {
             Text("This hides the conversation — it doesn't delete anything, and it can't be undone here. "
                 + "New questions start a fresh conversation.")
         }
+    }
+
+    /// Delete all Coach data (agent-layer #17, Build 9d). Unlike Clear Conversation (which only hides),
+    /// this REMOVES everything Coach holds. The confirm NAMES what goes — the user is about to lose things
+    /// they may not know exist — using the deliberate-action confirm pattern restore uses; it is
+    /// irreversible. See `Agent/AgentDataEraser.swift` for the exact scope and the device-preference line.
+    private var coachDataSection: some View {
+        settingsCard(header: "Coach Data") {
+            VStack(alignment: .leading, spacing: 10) {
+                Button(role: .destructive) {
+                    showDeleteAllCoachDataConfirm = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "trash")
+                        Text("Delete All Coach Data")
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("deleteAllCoachDataButton")
+
+                Text("Permanently deletes your Coach conversation history, your stored memory facts, and any "
+                    + "saved diagnostic runs. Your consent, spend limit, and other settings are kept. This "
+                    + "can't be undone. (Memory is in your backup, so a restore brings it back; conversation "
+                    + "history is not.)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+        }
+        .confirmationDialog("Delete all Coach data?",
+                            isPresented: $showDeleteAllCoachDataConfirm, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { deleteAllCoachData() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes: your Coach conversation history, your stored memory facts, and "
+                + "any saved diagnostic runs. It keeps your consent, spend limit, and API key. This can't be "
+                + "undone — memory returns from a backup restore, but conversation history does not.")
+        }
+    }
+
+    /// Erase all Coach data via `CoachDataModel` (which toasts + reports no success on failure, the LOCKED
+    /// CRUD discipline). No optimistic success.
+    private func deleteAllCoachData() {
+        _ = CoachDataModel(context: modelContext).eraseAll()
     }
 
     #if DEBUG

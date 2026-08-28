@@ -83,6 +83,7 @@ struct FitLogApp: App {
                     runBodyweightBackfillIfNeeded()
                     runLoadModeBackfillIfNeeded()
                     runVoiceNoteOrphanSweep()
+                    runAgentRetentionPruneIfNeeded()
                 }
         }
         .modelContainer(sharedModelContainer)
@@ -95,6 +96,26 @@ struct FitLogApp: App {
         let ctx = ModelContext(sharedModelContainer)
         ExerciseCatalog.registerCustomProvider {
             (try? ctx.fetch(FetchDescriptor<CustomExercise>())) ?? []
+        }
+    }
+
+    /// Turn-log retention prune (LOCKED #4, Build 9d): trim positives to their short trace and delete
+    /// unrated turns past 90 days / 500. RECURRING (unlike the one-time backfills), so it is guarded by a
+    /// 24h timestamp rather than a done-flag — at most once per day, not every launch. Runs at launch, on
+    /// the main actor, BEFORE any Coach turn, so it can never run mid-turn (iOS background execution is
+    /// unreliable, so not backgrounded — the rollup design's reasoning).
+    private func runAgentRetentionPruneIfNeeded() {
+        let key = UserDefaultsKeys.lastAgentPruneAt
+        let last = UserDefaults.standard.object(forKey: key) as? Date
+        if let last, Date().timeIntervalSince(last) < 24 * 60 * 60 { return }
+        let ctx = ModelContext(sharedModelContainer)
+        do {
+            _ = try AgentRetentionPruner(context: ctx).prune()
+            UserDefaults.standard.set(Date(), forKey: key)
+        } catch {
+            // TRANSIENT per the CRUD convention: a failed maintenance prune costs nothing the user did —
+            // log only, and do NOT stamp the timestamp, so it is retried next launch.
+            print("[FitLog] ⚠️ Agent retention prune failed: \(error)")
         }
     }
 

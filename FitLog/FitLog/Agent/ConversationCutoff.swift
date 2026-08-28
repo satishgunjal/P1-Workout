@@ -21,6 +21,13 @@ protocol ConversationCutoffStore {
     func cutoff() -> Date?
     /// Record `date` as the cutoff — Coach then hides every turn at or before it. Nothing is deleted.
     func setCutoff(_ date: Date)
+    /// Reset to "never cleared" (Build 9d, for delete-all). A no-op by default so test doubles need not
+    /// implement it — only the production store must actually clear the key.
+    func clearCutoff()
+}
+
+extension ConversationCutoffStore {
+    func clearCutoff() {}
 }
 
 /// Production store: one timestamp under a UserDefaults key. A DEVICE PREFERENCE — like the consent
@@ -40,6 +47,13 @@ struct UserDefaultsConversationCutoff: ConversationCutoffStore {
 
     func setCutoff(_ date: Date) {
         defaults.set(date.timeIntervalSinceReferenceDate, forKey: UserDefaultsKeys.agentConversationCutoff)
+    }
+
+    /// Delete-all resets the cutoff to "never cleared": it is conversation-view state, and after the
+    /// conversation is wiped it refers to nothing. Removing the key (not writing 0) keeps `cutoff()`'s
+    /// missing-key-means-nil contract intact.
+    func clearCutoff() {
+        defaults.removeObject(forKey: UserDefaultsKeys.agentConversationCutoff)
     }
 }
 

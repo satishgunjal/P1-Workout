@@ -1173,8 +1173,9 @@ result truncation → Build 1 ✅; #5 primer → Build 12, MEASURED against the 
   control on an in-flight answer. Owner doc: `docs/features/coach.md` ("Rating an answer"). **What this
   changes for LOCKED #4:** its retention classes now have a REAL signal to select on — before this,
   every turn was unrated, so "rated negatives kept indefinitely" described a set that could never be
-  non-empty. **The pruning itself is still NOT built**: nothing yet deletes an unrated turn at 90 days or
-  500 turns, so the log still grows without bound. Rating makes the retention rule implementable; it does
+  non-empty. **The pruning itself was NOT built until Phase 5.2 Build 9d** (now BUILT — `AgentRetentionPruner`,
+  see the Build 9d section above); at Build 3 nothing yet deleted an unrated turn at 90 days or 500 turns.
+  Rating makes the retention rule implementable; it does
   not implement it.
 - **Oversized-tool-result truncation in the loop — ✅ BUILT (Phase 5.2 Build 1).** Was: the loop did not
   truncate tool results before threading them back (the registry self-caps `get_noted_sessions` at 20, but
@@ -1378,6 +1379,57 @@ plain testable code) and a `#if DEBUG` **Coach Feedback** card in `SettingsView`
   share sheet, so the captured evidence is the card).
 NOT built here: golden-set population (11b), retention pruning, deletion of exported turns.
 
+#### Delete all agent data + retention pruning (#17 / LOCKED #4) — AS BUILT (Phase 5.2 Build 9d)
+
+Two pieces that together stop the turn log being permanent-by-default: the user can WIPE it, and the app
+PRUNES what LOCKED #4 says to prune. No schema change (v12); tools, prompt, matcher, loop, and Coach's
+conversation surface untouched.
+
+**Delete all agent data (#17's required action).** `Agent/AgentDataEraser.swift` — a Settings "Coach Data"
+card with a deliberate-action confirm (the restore pattern) whose copy NAMES what goes, because the user is
+about to lose things they may not know exist. Scope, each decided:
+- **Erased:** `AgentTurn` rows (the log), `AgentMemory` rows (the data-model section requires both), the
+  golden-run result files (`Application Support/GoldenRuns/` — they hold the user's questions + the model's
+  answers, so an all-except-one-folder wipe would be a footnote), and the **L14 conversation cutoff**
+  (conversation-view state that refers to nothing once the conversation is gone — reset for a clean slate).
+- **Kept, and why (the device-preference line):** **consent** (a privacy DECISION the user made, not data
+  Coach recorded — wiping it would silently re-prompt), the **monthly spend cap** (a budget PREFERENCE;
+  usage is computed from turns and auto-zeroes when they go), and the **debug API key** (an access
+  CREDENTIAL, `#if DEBUG` only — wiping it would just break Coach). These are preferences/credentials, not
+  recorded agent data.
+- **Memory is in backups; turns are not** — so a restore brings memory back and cannot bring turns back.
+  The confirm says so; recorded here regardless.
+- **A failed wipe is USER DATA.** The SwiftData delete of turns + memory is the user-data operation: if its
+  save throws, `CoachDataModel.eraseAll()` logs `[FitLog] ⚠️` + toasts and reports NO success (the
+  rating-control discipline). Golden-run and cutoff cleanup are best-effort (logged) — the turns/memory are
+  already gone, so a leftover diagnostic file must not report the whole wipe as failed.
+
+**Retention pruning (LOCKED #4) — now BUILT.** `Agent/AgentRetention.swift` (`AgentRetentionPruner`):
+- **Rated negative** — kept in FULL, indefinitely (never touched). **Rated positive** — kept as the rating +
+  a SHORT TRACE. **Unrated** — deleted at 90 days OR 500, both bounds (delete older than 90 days; then if
+  more than 500 unrated remain, delete oldest-first down to 500).
+- **The SHORT TRACE, defined concretely (the build's main decision):** a positive keeps everything EXCEPT
+  `toolCallsJSON`, which is reset to `"[]"`. The question, the answer, the rating, and the stamps (modelId /
+  reasoningEffort / promptVersion / tokens / durationMs / status / createdAt) survive — the Q + A are the
+  raw material a future golden-set promotion reads, and the stamps are tiny. `toolCallsJSON` (tool names +
+  arguments + truncated results) is the bulk LOCKED #4 drops. Positives are never DELETED by age/count, only
+  trimmed; negatives never trimmed.
+- **Trigger:** at app launch, at most once per 24h (a `lastAgentPruneAt` timestamp guard — recurring, so a
+  timestamp not a done-flag), on the main actor BEFORE any Coach turn, so it can never run mid-turn. NOT
+  backgrounded (iOS background execution is unreliable — the rollup design's reasoning). Idempotent; a no-op
+  on an empty log.
+- **Scrollback is now BOUNDED by retention** — the thread renders from `AgentTurn`, so a pruned unrated turn
+  disappears from the user's scrollback. That is the rule working as locked; see `docs/features/coach.md`.
+  No new UI tells the user (the wipe is explicit; the age/count prune is silent maintenance, and surfacing
+  "N old turns removed" would be noise) — recorded as a deliberate choice.
+- **The golden set is safe from pruning:** the bundled set (`golden-set.json`) holds static cases, and golden
+  RUN records are separate JSON files — neither references an `AgentTurn` id. Negatives (the diagnostic gold)
+  survive indefinitely, so nothing a future promotion needs can be pruned away.
+- Tests: `AgentDataEraserTests` (erases turns/memory/golden/cutoff, keeps consent/cap — both directions;
+  idempotent; failed-erase toasts + reports no success) and `AgentRetentionTests` (negatives survive any
+  age/count; positives trimmed to Q+A+stamps with `toolCallsJSON` dropped; unrated pruned at 90 days and at
+  500 independently; idempotent; empty no-op; memory untouched). Screenshot: `screenshots/coach-data/`.
+
 ## LOCKED decisions
 
 These seven were locked at the Phase 5 design gate (2026-08-10). No autonomous process may change
@@ -1470,6 +1522,16 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-28 — **Phase 5.2 Build 9d — delete all agent data + retention pruning (LOCKED #4 now BUILT).**
+  A Settings "Coach Data" card wipes turns, memory, golden-run files, and the L14 cutoff (keeping consent,
+  spend cap, and the debug key — preferences/credentials, not recorded data); the confirm names each
+  category, and a failed wipe toasts + reports no success. Retention (`AgentRetentionPruner`) implements
+  LOCKED #4: negatives kept in full forever; positives kept as rating + SHORT TRACE (everything but
+  `toolCallsJSON`, which is dropped); unrated deleted at 90 days OR 500 (both bounds). Pruned at launch, once
+  per 24h, before any turn (never mid-turn; not backgrounded). Scrollback is now bounded by retention. The
+  golden set holds no `AgentTurn` reference, and negatives survive, so nothing promotable is pruned away. No
+  schema change (v12); tools/prompt/matcher/loop/Coach-surface untouched. `AgentDataEraserTests`,
+  `AgentRetentionTests`; `screenshots/coach-data/`. See `docs/decisions.md` 2026-08-28 (Build 9d).
 - 2026-08-28 — **Phase 5.2 Build 11d — golden-set known-good describes the answer, not the model's process.**
   Removed a model-directed instruction from `dip-trend`'s `knownGood` ("answer it as a dip question; do not
   ask what 'deep' means") — the wrong kind of content (known-good describes a correct ANSWER, read by a human

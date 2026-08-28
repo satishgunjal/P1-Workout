@@ -6,6 +6,72 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-28 — Phase 5.2 Build 9d: delete all agent data, and retention pruning (LOCKED #4)
+**Status:** Adopted (new `AgentDataEraser`/`CoachDataModel` + `AgentRetentionPruner` + a Settings card + a
+launch trigger; NO schema change, v12; tools/prompt/matcher/loop/Coach-surface untouched).
+
+**Decision:** the turn log stops being permanent-by-default. The user can WIPE all agent data, and the app
+PRUNES what LOCKED #4 says to prune. L14's clear-conversation only hides and its copy promises the data
+"stays on this device" — a promise that is only honest with a real delete; and LOCKED #4's retention rule
+had been unimplemented since Phase 5.1, so "negatives kept indefinitely" described a set nothing ever pruned.
+
+## Delete-all scope, and the line drawn on device preferences
+
+ERASED (agent DATA): `AgentTurn` rows; `AgentMemory` rows (the data-model section requires both); golden-run
+result files (`Application Support/GoldenRuns/` — they hold the user's questions and the model's answers, so
+excluding them makes "delete all" a footnote); and the L14 conversation cutoff (conversation-view state that
+refers to nothing once the conversation is gone). KEPT: **consent** (a privacy DECISION, not recorded data —
+wiping it would silently re-prompt), the **monthly spend cap** (a budget PREFERENCE; usage is computed from
+turns and auto-zeroes when they go), and the **debug API key** (an access CREDENTIAL, `#if DEBUG` — wiping it
+just breaks Coach). The line: erase what Coach RECORDED (conversation, memory, diagnostics); keep the
+PREFERENCES and CREDENTIALS the user set to configure/allow Coach. The confirm NAMES each category (the user
+may not know golden runs or memory exist), using restore's deliberate-action pattern; a failed wipe is USER
+DATA (log + toast, no success reported — the rating-control discipline). Memory is in backups, turns are not,
+so a restore brings memory back and cannot bring turns back — stated in the confirm.
+
+## The short trace — the build's main decision
+
+LOCKED #4 keeps a positive as "a rating plus a short trace." DEFINED concretely: a positive keeps everything
+EXCEPT `toolCallsJSON`, which is reset to `"[]"`. The question and answer are the raw material a future
+golden-set promotion reads, and the rating + stamps (modelId/effort/promptVersion/tokens/duration/status/
+createdAt) are tiny; `toolCallsJSON` (tool names + arguments + truncated results) is the bulk. So Q + A +
+rating + stamps survive; the tool-call blob does not. A vague "short" would be interpreted differently every
+run — this is exact. Positives are never DELETED by age/count (only trimmed); negatives never trimmed; only
+UNRATED turns are deleted, at 90 days OR 500 (both bounds: delete >90 days, then cap survivors at 500
+oldest-first).
+
+## The prune trigger
+
+At app launch, guarded to run at most once per 24h (a `lastAgentPruneAt` timestamp — recurring, so a
+timestamp not a done-flag, mirroring the launch-cleanup passes). On the main actor, BEFORE any Coach turn, so
+it can never run mid-turn. NOT backgrounded — iOS background execution is unreliable (the rollup design's
+reasoning). A failed prune logs only and does NOT stamp the timestamp, so it retries next launch (TRANSIENT —
+a maintenance pass, not user data). Idempotent; no-op on an empty log.
+
+## The visible-scrollback consequence
+
+Pruning deletes user-visible history: the thread renders from `AgentTurn`, so a pruned unrated turn
+disappears from the user's scrollback. That is the rule working as locked, but it is a consequence nobody has
+seen (74 turns, nothing ever removed). Recorded in `docs/features/coach.md` that scrollback is bounded by
+retention. **No new UI tells the user:** the wipe is explicit, and the age/count prune is silent maintenance
+— surfacing "N old turns removed" would be noise. Decided, not overlooked.
+
+## The golden set is safe from pruning
+
+The bundled set (`golden-set.json`) holds static cases and golden RUN records are separate JSON files;
+neither references an `AgentTurn` id. Negatives (the diagnostic gold) survive indefinitely, so nothing a
+future promotion path needs can be pruned away — confirmed, not assumed.
+
+**Alternatives rejected:** wiping consent/cap/key too (rejected — preferences/credentials, not recorded data;
+wiping consent re-prompts, wiping the key breaks Coach); keeping golden runs out of delete-all (rejected — an
+all-except-one-folder promise with a footnote); a vaguer "short trace" (rejected — non-reproducible; the
+exact field-drop is the decision); pruning on every launch (rejected — a scan cost; 24h guard) or in the
+background (rejected — unreliable on iOS); deleting positives/negatives by age or count (rejected — LOCKED #4
+keeps negatives full forever and positives as a trimmed record); a UI notice for the silent prune (rejected —
+noise; the wipe is the explicit control).
+
+---
+
 ## 2026-08-28 — Phase 5.2 Build 11d: golden-set known-good describes the answer, not the model's process
 **Status:** Adopted (asset content only; version `golden-set-2` → `golden-set-3`; NO schema change, v12;
 runner/prompt/tools/matcher untouched).

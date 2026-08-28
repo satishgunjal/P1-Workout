@@ -142,7 +142,7 @@ shotNameFor() {
 }
 
 # --- selection (optional first argument) -------------------------------------------------
-ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach coach-memory coach-proposal coach-feedback golden-set load-model"
+ALL_FEATURES="analytics history progress logger settings home routines exercises voice-notes coach coach-memory coach-proposal coach-feedback coach-data golden-set load-model"
 
 # feature folder -> the UI suite(s) that produce its shots.
 suitesFor() {
@@ -160,6 +160,7 @@ suitesFor() {
     coach-memory) echo "AgentMemoryScreenshotTests" ;;   # Phase 5.2 Build 9a — Settings memory list + clear-conversation
     coach-proposal) echo "MemoryProposalScreenshotTests" ;;   # Phase 5.2 Build 9b — the "Remember this?" card
     coach-feedback) echo "FeedbackExportScreenshotTests" ;;   # Phase 5.2 Build 10 — #18 export card
+    coach-data)  echo "CoachDataScreenshotTests" ;;   # Phase 5.2 Build 9d — delete-all card + itemised confirm
     golden-set)  echo "GoldenSetScreenshotTests" ;;   # Phase 5.2 Build 11 — #19 comparison screen
     load-model)  echo "" ;;   # manual capture only — see the header's coverage-gap note
     *)           echo "__UNKNOWN__" ;;

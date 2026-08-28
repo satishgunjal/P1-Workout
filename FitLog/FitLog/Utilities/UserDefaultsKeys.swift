@@ -46,6 +46,9 @@ enum UserDefaultsKeys {
     /// cleared. A DEVICE PREFERENCE, not user data: not in the schema, not in backups. Read/written only
     /// through `ConversationCutoffStore` (Agent/ConversationCutoff.swift), never a raw view binding.
     static let agentConversationCutoff = "agentConversationCutoff"
+    /// When the turn-log retention prune (LOCKED #4) last ran — a launch-time guard so it runs at most
+    /// once per 24h rather than on every launch (Build 9d).
+    static let lastAgentPruneAt = "lastAgentPruneAt"
 
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41

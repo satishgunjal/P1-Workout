@@ -70,6 +70,16 @@ struct GoldenRunStore {
         try encoder.encode(record).write(to: url)
     }
 
+    /// Delete every stored golden run (Build 9d, for delete-all). Golden runs hold the user's questions
+    /// and the model's answers, so "delete all agent data" includes them — an all-except-one-folder wipe
+    /// would be a promise with a footnote. Best-effort: removes the directory if present; a missing dir
+    /// (the release/no-runs case) is a no-op, not a failure.
+    func deleteAll() {
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        do { try FileManager.default.removeItem(at: directory) }
+        catch { print("[FitLog] ⚠️ Golden-run delete-all failed: \(error)") }
+    }
+
     /// The most recent run on disk, or nil if none.
     func latest() -> GoldenRunRecord? {
         guard let files = try? FileManager.default.contentsOfDirectory(

@@ -53,6 +53,15 @@ units.
   Coach thread and the prompt window — it **deletes nothing** (LOCKED #4). A confirmation says the
   conversation is hidden, not deleted, and can't be un-cleared here. Lives in Settings, not Coach (L14).
   Owner doc: `docs/features/agent-layer.md` (#17 UI half — the cutoff).
+- **Coach Data card (v2 Phase 5.2 Build 9d, shipped) — Delete All Coach Data (agent-layer #17).** A
+  destructive **Delete All Coach Data** button placed right AFTER Coach Conversation, with a
+  deliberate-action confirm (the restore pattern) whose copy NAMES what goes: the conversation history, the
+  stored memory facts, and any saved diagnostic (golden-run) files, plus the L14 cutoff. It KEEPS consent,
+  the spend cap, and the debug API key (preferences/credentials, not recorded data). Unlike Clear
+  Conversation (which only HIDES), this REMOVES — the promise that made delete-all required. Irreversible;
+  the copy notes memory returns from a backup restore but conversation history does not. A failed wipe is
+  USER DATA (toast + log, no success reported), via `CoachDataModel`. Owner doc: `docs/features/agent-layer.md`
+  (#17 / LOCKED #4 — Build 9d).
 - **Coach Spend · DEBUG (v2 Phase 5.2 Build 4) — `#if DEBUG` ONLY.** The per-turn estimate: last turn's
   cost plus its input/output/**reasoning** token split, and the month's token total. **WHY per-turn:** a
   monthly total says an expensive question happened sometime in the last four weeks; this says it was the
@@ -407,3 +416,7 @@ via `scripts/regen-screenshots.sh`):
   `-uitestSeedAgentSpend` (turns carrying token counts + empty `toolCallsJSON`), so the card's
   "N made no tool call" line is real, not staged. The export itself is a share sheet (a file), so the
   captured evidence is the card.
+- `screenshots/coach-data/coach-data-01-card-dark.png` / `-02-confirm-dark.png` (Phase 5.2 Build 9d,
+  `CoachDataScreenshotTests`): the **Coach Data** delete-all card and its itemised confirmation (which
+  names each category that will be deleted). The confirm is captured, then Cancel is tapped — the shot is
+  the confirm, not an actual wipe. Dark.
