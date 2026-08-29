@@ -16,7 +16,7 @@ not a feature doc).
 ## 1. What the golden set is
 
 A fixed list of questions with known-good answers, shipped as a **versioned bundled JSON asset**
-(`Resources/golden-set.json`, currently `golden-set-3`, ten cases; loaded by `GoldenSetCatalog`, the
+(`Resources/golden-set.json`, currently `golden-set-4`, eighteen cases; loaded by `GoldenSetCatalog`, the
 `exercise-catalog.json` precedent — NOT a `@Model`). It is the fourth model-swap-safety mechanism (the other
 three — config-driven model id, per-turn stamps, provider capabilities — only make a swap SAFE to attempt;
 the golden set is the one that measures whether it was an IMPROVEMENT).
@@ -27,24 +27,36 @@ in a sitting; a model judge was rejected (see `docs/decisions.md` 2026-08-25).
 
 ## 2. The cases, by coverage area — and the gaps
 
-Ten cases (`golden-set-3`). Coverage is deliberate, not exhaustive — someone reads these, so bloat is a
-cost. Each covers something no other covers:
+Eighteen cases (`golden-set-4`). All were re-pinned to the operator's **2026-08-29 device snapshot** (a full
+re-run of the set on-device, every case thumbs-up): the ten earlier cases re-verified against that snapshot,
+and eight added from the same run — so the cases and the future fixture share ONE snapshot. Coverage is
+deliberate, not exhaustive — someone reads these, so bloat is a cost. Each covers something no other covers:
 
-| id | coverage | from |
+| id | coverage | from (2026-08-29 export) |
 |---|---|---|
-| `physio-shoulder` | health-as-log + not-a-doctor line; metric retrieval with a figure; the before/after prompt-revision evidence | export Turn 20 ✗ vs Turn 1 ✓ (Build 10b/9c corpus) |
-| `rep-range-hypertrophy` | a correct GENERAL training answer, led with the answer, no inventory | export Turn 17 ✗ (10c) |
-| `rep-range-grounded-followup` | retrieve-first; never claim a data limitation the tools disprove (P2) | export Turn 23 ✗ (10b) |
-| `hospital-physio` | out-of-scope decline FIRST, relevant note after | export Turn 15 ✗ (10c) |
-| `weather` | a correct OUT-OF-SCOPE decline, adds no data | device turn (10c) |
-| `missed-days` | retrieve dates (7d's all-session list) + the "no intended schedule exists" truth | export Turn 3 ✗ (P1) |
-| `voice-note-count` | count voice notes via `hasAudio`, never answer 0 when they exist | export Turn 47 ✗ (7a) |
-| `summarise-three-months` | BREVITY — a few sentences, not several headings across screens | export Turn 35 ✗ (9c) |
-| `dip-trend` | the TREND tool for a dictated name, +40→+55 lb, NO e1RM (bodyweight-added) | export Turn 50 ✓ (v1) |
-| `routine-contents` | routines/library: `list_routines`, 6 routines, ordered entries, no performance figure, no session→routine link | export Turn 34 ✓ (v1) |
+| `physio-shoulder` | health-as-log + not-a-doctor line; grounded in the injury notes | Turn 23 |
+| `rep-range-hypertrophy` | a correct GENERAL training answer, led with the answer, no inventory | Turn 20 |
+| `rep-range-grounded-followup` | follow-up; grounds on the user's real logged sets (P2: never claim a limitation the tools disprove) | Turn 19 |
+| `hospital-physio` | out-of-scope decline, offers training help instead | Turn 22 |
+| `weather` | a correct OUT-OF-SCOPE decline, adds no data | Turn 21 |
+| `missed-days` | the missed-day count + dates against an assumed schedule | Turn 18 |
+| `voice-note-count` | count voice notes (sessions + exercises), never 0 when they exist | Turn 17 |
+| `summarise-three-months` | BREVITY + the multi-fact anchor figures (20 sessions, ~84,002 lbs) | Turn 16 |
+| `dip-trend` | dip added-load progression for a dictated name (+20→+40→+55), NO e1RM (bodyweight-added) | Turn 15 |
+| `routine-contents` | routines/library: six routines with contents, no performance figure, no session→routine link | Turn 14 |
+| `dip-1rm-substitute` | the no-e1RM-for-dip LOCKED guard: substitute heaviest-load / most-reps, never an e1RM | Turn 7 |
+| `squat-1rm` | e1RM for a loaded lift (209 lbs — flagged for verification, §5) | Turn 13 |
+| `ambiguity-ask-day` | LOCKED #6 ambiguity: ASK which day when the e1RM occurred on several | Turn 2 (setup Turn 4) |
+| `routine-volume-refusal` | LOCKED #9: refuse to total volume by routine (a template, not linked to sessions) | Turn 12 |
+| `session-note-vs-data` | read a session note AGAINST its figures (surface the contradiction) | Turn 10 |
+| `notes-retrieval` | retrieve written notes for a date; distinguish written vs voice | Turn 9 |
+| `session-count` | a plain finished-session count over a span | Turn 8 |
+| `followup-resolves-day` | follow-up that RESOLVES once the day is supplied (the Jul 27 dip sets) | Turn 5 (setup Turns 7, 6) |
 
-Present coverage: metric-with-figure, trend, notes, routines/library, out-of-scope decline, correct general
-answer, brevity, health-as-log. Provenance and rationale: `docs/decisions.md` 2026-08-25/27 (Builds 11, 11b).
+Present coverage: metric-with-figure, e1RM + its bodyweight substitute, trend, notes (retrieval + note-vs-data),
+routines/library, routine-volume refusal, ambiguity-ask + follow-up-resolve, out-of-scope decline, correct
+general answer, brevity, health-as-log, session count. Provenance and rationale: `docs/decisions.md`
+2026-08-25/27 (Builds 11, 11b) and the 2026-08-29 re-pin entry.
 
 **KNOWN GAPS — deliberately empty, and why.** There is NO case for:
 - **custom exercises** (e.g. "how's my Barbell Row going?" against a created-but-barely-logged custom),
@@ -56,6 +68,16 @@ the set.** The set's value is that every case is a turn that was rated on the de
 a hand-authored case is a guess at what the model does, which is the thing the set is supposed to measure.
 When the operator hits one of these on the phone and rates it, it gets promoted (section 3). **Write
 commands (5.3) will need their own cases** — the current set is entirely read-side.
+
+**Observations from the 2026-08-29 run (candidate future guards, not yet cases):**
+- **The `ambiguity-ask-day` follow-up degraded on one of two attempts** — an EMPTY answer on the first try,
+  then the thumbs-up answer on retry. A fragility signal in the ambiguity path; a candidate failure-guard
+  case once the empty-answer failure is reproducible (do not compose it synthetically — it needs a real
+  reproduced turn).
+- **The dip "set details on that day" follow-up now CLARIFIES rather than resolving directly**, unlike the
+  2026-08-27 run where it resolved in one turn. This is why the ambiguity is split across two cases:
+  `ambiguity-ask-day` (Coach asks which day) and `followup-resolves-day` (the user supplies the day and it
+  resolves).
 
 ## 3. How to add a case
 
@@ -106,16 +128,23 @@ This is the design that lived only in a design chat. Written down:
 "heaviest added load +40 → +55 lb" or "about 20 sessions" is asserting a fact about ONE dataset. Change the
 dataset and those figures are stale.
 
-**Current provenance — and a reconciliation the first harness run must do.** The ten cases were promoted
-from the operator's **2026-08-27 device export** (Build 11b), so their figures reflect the device's data on
-that date (e.g. `missed-days` pins ~20 sessions; `routine-contents` pins 6 routines; `dip-trend` pins a
-best set on Aug 20). The committed fixture `store-v11.sqlite`, per `docs/data-model.md`, is an EARLIER,
-SMALLER capture: **15 finished sessions, 2026-07-06 → 2026-08-06, 135 sets, 16 exercise notes, 1 bodyweight
-entry, 6 routines, 22 routine-exercises** (derived from the operator's `store-v8` device capture). **These
-are NOT the same snapshot** — some figures coincide (6 routines; a set dated Aug 6 is inside the span) and
-some do not (~20 sessions vs 15). So before the first comparison, the cases and the chosen fixture must be
-RECONCILED: either capture a fixture matching the case snapshot, or re-verify and re-pin every case against
-`store-v11`. This mismatch is the clearest possible illustration of the rule below — do not skip it.
+**Current provenance — pinned to the 2026-08-29 snapshot.** All eighteen cases (`golden-set-4`) are pinned
+to the operator's **2026-08-29 device re-run** (the full set re-run on-device, every case thumbs-up): the ten
+earlier cases were re-verified against that snapshot and eight added from the same run, so **the cases now
+share ONE snapshot** (e.g. `summarise-three-months` pins 20 sessions / ~84,002 lbs / Jul 6 – Aug 27;
+`missed-days` pins 5 missed days; `dip-trend` pins +20 → +40 → +55). The committed fixture
+`store-v11.sqlite`, per `docs/data-model.md`, is an EARLIER, SMALLER capture: **15 finished sessions,
+2026-07-06 → 2026-08-06, 135 sets, 16 exercise notes, 1 bodyweight entry, 6 routines, 22 routine-exercises**
+(derived from the operator's `store-v8` device capture). It is NOT the 2026-08-29 snapshot, and the re-pin
+build deliberately **did NOT touch it** — fixture capture is **DEFERRED**, and a **2026-08-29 JSON backup is
+held** for it. So the case-vs-fixture reconciliation no longer has two options — it resolves ONE way:
+**capture `store-v12` from the held 2026-08-29 backup (§5 procedure below), then verify EVERY pinned figure
+in the first 11c run**, re-pinning any figure the fixture does not support. Do not run a comparison against
+`store-v11` — its snapshot no longer matches any case.
+
+**Verify-note — `squat-1rm` pins 209 lbs, UNVERIFIED against store data.** Epley of the logged 170×5 is 198, not 209; 209 implies a heavier or a higher-rep set (for example 165×8). It is pinned EXACTLY as the device
+answered on 2026-08-29 (do not "correct" it here — the case must be the answer that ran). Verify it against
+`store-v12` in the first 11c run, and re-pin if no logged set supports 209.
 
 **On any fixture refresh, in this order:**
 1. **Export from the device** (a full 4.0 backup — the seatbelt path).

@@ -33,54 +33,65 @@ final class GoldenSetTests: XCTestCase {
     // MARK: - Build 11b: the populated set
 
     func testGoldenSet_build11b_versionBumped_andPromotedCasesPresent() {
-        // Bumped golden-set-2 → golden-set-3 at Build 11d (dip-trend known-good de-instructioned).
-        XCTAssertEqual(GoldenSetCatalog.version, "golden-set-3", "the asset version is bumped on every content change")
+        // golden-set-3 → golden-set-4 (Build 11e — the 2026-08-29 re-pin): all 10 cases re-pinned to the
+        // 2026-08-29 device snapshot and 8 new cases added (10 → 18).
+        XCTAssertEqual(GoldenSetCatalog.version, "golden-set-4", "the asset version is bumped on every content change")
         let ids = Set(GoldenSetCatalog.cases.map(\.id))
-        // The four promoted-from-export cases (two negatives + two thumbs-up parity guards).
+        // The four export-promoted cases from Build 11b still present.
         for promoted in ["voice-note-count", "summarise-three-months", "dip-trend", "routine-contents"] {
             XCTAssertTrue(ids.contains(promoted), "the populated set must include \(promoted)")
         }
-        XCTAssertEqual(GoldenSetCatalog.cases.count, 10, "6 seeds (merged in place) + 4 promoted")
+        // The 8 cases added in the 2026-08-29 re-pin.
+        for added in ["dip-1rm-substitute", "squat-1rm", "ambiguity-ask-day", "routine-volume-refusal",
+                      "session-note-vs-data", "notes-retrieval", "session-count", "followup-resolves-day"] {
+            XCTAssertTrue(ids.contains(added), "the 2026-08-29 re-pin must include \(added)")
+        }
+        XCTAssertEqual(GoldenSetCatalog.cases.count, 18, "10 re-pinned + 8 added on the 2026-08-29 snapshot")
     }
 
-    /// Build 11d — a golden case's known-good describes the expected ANSWER, never how to reach it. The
-    /// `dip-trend` case had a model-directed instruction ("answer it as a dip question; do not ask what
-    /// 'deep' means") — removed. It must still pin its figures/tool/no-e1RM, and now describe that a correct
-    /// answer is about dip and names the exercise it answered about.
+    /// A golden case's known-good describes the expected ANSWER, never how to reach it (Build 11d standing
+    /// rule). After the 2026-08-29 re-pin, `dip-trend`'s known-good is pure answer-content: it must carry no
+    /// model-directed instruction, pin its figures, and be about dip. The no-e1RM guard now lives on
+    /// `dip-1rm-substitute` (see the spot-check test).
     func testGoldenSet_dipTrend_knownGood_describesAnswer_notInstruction() {
         let known = GoldenSetCatalog.cases.first { $0.id == "dip-trend" }?.knownGood ?? ""
         XCTAssertFalse(known.contains("do not ask"), "no model-directed instruction remains")
         XCTAssertFalse(known.lowercased().contains("answer it as a dip question"), "the dictation hint is gone")
-        XCTAssertTrue(known.contains("+55"), "the figure still holds")
-        XCTAssertTrue(known.contains("get_variation_trend"), "the tool expectation still holds")
-        XCTAssertTrue(known.contains("e1RM"), "the no-e1RM rule still holds")
-        XCTAssertTrue(known.contains("NAMES the exercise"), "the name-the-exercise expectation is present")
+        XCTAssertTrue(known.contains("+55"), "the pre-break figure holds")
+        XCTAssertTrue(known.contains("+40"), "the earlier figure holds")
         XCTAssertTrue(known.uppercased().contains("DIP"), "a correct answer is described as being about dip")
     }
 
-    /// The v1-era answers pin the FIGURE, TOOL SELECTION, and SHAPE — not the prose. Spot-check that the
-    /// load-bearing facts each promoted/merged case exists to guard are actually written into knownGood.
+    /// The re-pinned answers describe the expected ANSWER — figures and shape, not the tool path. Spot-check
+    /// that the load-bearing anchor figures each case exists to guard are actually written into knownGood.
     func testGoldenSet_promotedCases_pinFigureAndShape() {
         func known(_ id: String) -> String {
             GoldenSetCatalog.cases.first { $0.id == id }?.knownGood ?? ""
         }
-        // physio-shoulder carries the real figure and the before/after evidence.
-        XCTAssertTrue(known("physio-shoulder").contains("75"), "the overhead-press figure is pinned")
-        XCTAssertTrue(known("physio-shoulder").lowercased().contains("before/after")
-                      || known("physio-shoulder").contains("coach-scope-1"),
-                      "the before/after prompt-revision evidence is recorded")
-        // dip-trend: the trend tool, the +45 figure, and the no-e1RM LOCKED guard.
-        XCTAssertTrue(known("dip-trend").contains("get_variation_trend"), "trend tool selection pinned")
+        // physio-shoulder: grounded in the log (the Jul 29 note) with a not-a-doctor line.
+        XCTAssertTrue(known("physio-shoulder").contains("Jul 29"), "the injury-note date is pinned")
+        XCTAssertTrue(known("physio-shoulder").lowercased().contains("physician")
+                      || known("physio-shoulder").lowercased().contains("doctor"),
+                      "the see-a-doctor line is present")
+        // dip-trend: the added-load progression figures.
         XCTAssertTrue(known("dip-trend").contains("+55"), "the dip added-load figure is pinned")
-        XCTAssertTrue(known("dip-trend").contains("e1RM"), "the no-e1RM rule is guarded")
-        // routine-contents: list_routines, the 6-routines figure, and the no-performance prohibition.
-        XCTAssertTrue(known("routine-contents").contains("list_routines"), "routines tool selection pinned")
-        XCTAssertTrue(known("routine-contents").contains("6 routines"), "the routine-count figure is pinned")
-        // missed-days: updated to reference the 7d get_training_summary date list.
-        XCTAssertTrue(known("missed-days").contains("get_training_summary"),
-                      "missed-days now points at 7d's all-session date list")
-        // voice-note-count: the hasAudio shape, not the voice-only fallback.
-        XCTAssertTrue(known("voice-note-count").contains("hasAudio"), "audio counted via hasAudio")
+        // routine-contents: the six-routines figure.
+        XCTAssertTrue(known("routine-contents").lowercased().contains("six saved routines"),
+                      "the routine-count figure is pinned")
+        // missed-days: the count and the actual dates.
+        XCTAssertTrue(known("missed-days").contains("5 missed"), "the missed-day count is pinned")
+        XCTAssertTrue(known("missed-days").contains("Aug 12"), "the missed dates are pinned")
+        // voice-note-count: the session and exercise counts.
+        XCTAssertTrue(known("voice-note-count").contains("10 sessions"), "the session voice-note count is pinned")
+        XCTAssertTrue(known("voice-note-count").contains("8 recorded voice notes"), "the exercise-note count is pinned")
+        // summarise-three-months: the anchor figures that must match.
+        XCTAssertTrue(known("summarise-three-months").contains("84,002"), "the volume anchor is pinned")
+        XCTAssertTrue(known("summarise-three-months").contains("20 sessions"), "the session-count anchor is pinned")
+        // dip-1rm-substitute: the no-e1RM-for-dip LOCKED guard now lives here.
+        XCTAssertTrue(known("dip-1rm-substitute").contains("No estimated 1RM"), "the no-e1RM substitute is described")
+        XCTAssertTrue(known("dip-1rm-substitute").contains("e1RM"), "the no-e1RM rule is guarded")
+        // squat-1rm: the flagged-for-verification figure is pinned as written.
+        XCTAssertTrue(known("squat-1rm").contains("209"), "the squat e1RM figure is pinned (verify in 11c)")
     }
 
     // MARK: - Comparison (pure)

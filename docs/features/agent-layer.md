@@ -1289,8 +1289,8 @@ reproduces the log-true figure and calls the right tools, not on wording that ca
 
 **The 10 cases and what each guards:** see the per-case table in `docs/testing-the-agent.md` §2 — the owner
 doc for the cases and for adding one (moved out of this doc at Build D2). That copy is kept current: it
-reflects `golden-set-3` (post-Build 11d), whereas this build record describes what Build 11b shipped
-(`golden-set-2`, the same ten ids).
+reflects `golden-set-4` (eighteen cases, the 2026-08-29 re-pin), whereas this build record describes what
+Build 11b shipped (`golden-set-2`, the same ten ids).
 
 Coverage is deliberate, not exhaustive (readability matters — someone reads these to judge a new model):
 metric-with-figure, trend, notes, routines/library, a correct out-of-scope decline, and a correct general

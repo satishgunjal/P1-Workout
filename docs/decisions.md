@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-29 — Phase 5.2 Build 11e: golden set re-pinned to the 2026-08-29 snapshot, extended 10 → 18](#2026-08-29--phase-52-build-11e-golden-set-re-pinned-to-the-2026-08-29-snapshot-extended-10--18)
 - [2026-08-29 — Phase 5.2 Build D2: move duplicated sections to their owner docs; fix the 5.2 build order](#2026-08-29--phase-52-build-d2-move-duplicated-sections-to-their-owner-docs-fix-the-52-build-order)
 - [2026-08-29 — Phase 5.2 Build D1: correct the stale store-schema version and status lines; index the decision log](#2026-08-29--phase-52-build-d1-correct-the-stale-store-schema-version-and-status-lines-index-the-decision-log)
 - [2026-08-29 — Phase 5.2 Build T1: how the golden set is tested, and where a model comparison runs](#2026-08-29--phase-52-build-t1-how-the-golden-set-is-tested-and-where-a-model-comparison-runs)
@@ -174,7 +175,81 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 157 entries -->
+<!-- index: 158 entries -->
+
+---
+
+## 2026-08-29 — Phase 5.2 Build 11e: golden set re-pinned to the 2026-08-29 snapshot, extended 10 → 18
+**Status:** Adopted (content + docs — `Resources/golden-set.json`, `GoldenSetTests.swift`,
+`docs/testing-the-agent.md`, this entry). No Swift LOGIC change (only the test's version/count/content
+assertions moved to match the asset). No schema change (v12). The committed fixture `store-v11.sqlite` was
+NOT touched — fixture capture is deferred.
+
+**Decision:** re-pin all ten existing golden cases to the operator's **2026-08-29 on-device re-run** (the
+full set re-run, every case thumbs-up) and add **eight** new cases from the SAME run, so the cases and the
+future fixture share ONE snapshot. Asset version `golden-set-3` → **`golden-set-4`**; 10 → **18 cases**.
+Every question and known-good was supplied by the operator from the run and pinned verbatim — no figure was
+invented, computed, or "corrected" (dictation errors in questions — "deep"=dip, "squad"=squat, "rap"=rep —
+are kept; they are the test).
+
+## Why now, and what changed
+
+The ten cases were pinned to the 2026-08-27 export; the 2026-08-29 re-run produced fresh answers for the
+same questions (now all thumbs-up) plus eight more rated turns worth guarding. Re-pinning to one snapshot is
+the prerequisite the §5 refresh procedure names: cases and fixture must share a snapshot before the first
+11c comparison. The known-good prose was rewritten to describe the expected ANSWER (figures + shape), NOT the
+tool path (the Build 11d standing rule) — so tool names that the old known-good carried (`get_variation_trend`,
+`list_routines`, `hasAudio`, `get_training_summary`) are gone from the pinned answers. `GoldenSetTests` was
+updated in lockstep: version → `golden-set-4`, count → 18, the eight added ids asserted present, and the
+content spot-checks re-pointed at the new anchor figures (e.g. `summarise-three-months` 84,002 / 20 sessions;
+`missed-days` "5 missed" + Aug 12; the no-e1RM-for-dip guard now lives on `dip-1rm-substitute`).
+
+## The eight added cases (all 2026-08-29 export, thumbs up)
+
+`dip-1rm-substitute` (no e1RM for a bodyweight-added lift — substitute heaviest-load/most-reps; LOCKED guard),
+`squat-1rm` (e1RM for a loaded lift), `ambiguity-ask-day` (LOCKED #6 — ASK which day when an e1RM occurred on
+several), `routine-volume-refusal` (LOCKED #9 — refuse to total volume by routine), `session-note-vs-data`
+(read a note against its figures), `notes-retrieval` (written vs voice notes for a date), `session-count`
+(finished-session count over a span), `followup-resolves-day` (a follow-up that resolves once the day is
+supplied). Coverage added: e1RM + its bodyweight substitute, ambiguity-ask + follow-up-resolve, routine-volume
+refusal, note-vs-data, notes retrieval, session count.
+
+## Follow-up cases — encoded in PROSE, a recorded limitation
+
+The asset has no structural prior-turn field; the existing `rep-range-grounded-followup` carries its prior
+context only in the question + known-good text. The two new follow-ups match that mechanism: `ambiguity-ask-day`
+("Can you give me the set details for that day?") and `followup-resolves-day` ("July 27, one") carry their
+prior-turn state in the known-good prose (the 90 lb OHP e1RM on four days; the dip Jul 27 sets) and name the
+setup turns in `source`. **Limitation, recorded:** the harness runs each question STANDALONE — it does not
+replay the prior turn — so for these three cases the prior-turn context is supplied to the HUMAN comparer (Q10)
+by the prose, not fed to the model. Same limitation the existing follow-up already had; a structural
+prior-turn/thread mechanism is a future asset-schema decision, not taken here.
+
+## Fixture reconciliation — DEFERRED, now one-way
+
+`store-v11.sqlite` (15 sessions, 2026-07-06 → 2026-08-06) is NOT the 2026-08-29 snapshot and was left
+untouched. A 2026-08-29 JSON backup is held. The reconciliation the §5 procedure named as a choice now
+resolves ONE way: capture `store-v12` from the held 2026-08-29 backup, then verify every pinned figure in the
+first 11c run. **Verify-note recorded:** `squat-1rm` pins 209 lbs, which is UNVERIFIED — Epley of the logged 170×5 is 198, so 209 implies a heavier/higher-rep set (e.g. 165×8); pinned as the device answered, to be
+verified against `store-v12` and re-pinned if unsupported.
+
+## Recorded in testing-the-agent.md (the owner doc)
+
+§1/§2 counts (golden-set-4, eighteen), the §2 per-case table rebuilt to 18 rows on the 2026-08-29 provenance,
+the §5 provenance rewritten to the one-way deferred reconciliation + the squat verify-note, and two run
+observations: (a) `ambiguity-ask-day` degraded to an empty answer on one of two attempts (a fragility signal;
+a candidate failure-guard once reproducible — not composed synthetically); (b) the dip "set details on that
+day" follow-up now CLARIFIES rather than resolving in one turn as it did on 2026-08-27 (why the ambiguity is
+split into two cases). The THREE coverage gaps with no rated turn to promote — custom exercises, settings
+inspection, memory shaping an answer — remain recorded (fill by deliberate device testing; do not compose
+synthetic cases).
+
+**Alternatives rejected:** capturing `store-v12` in this build (rejected — deferred; a held backup covers it,
+and this build is a prose re-pin only); "correcting" `squat-1rm` to the Epley 232 (rejected — pin the answer
+that ran, verify against the fixture later); composing synthetic cases for the three coverage gaps (rejected
+— the set's value is that every case is a real rated turn); adding a structural prior-turn field for the
+follow-ups (rejected — an asset-schema change beyond this build's one concern; the prose mechanism is used and
+the limitation recorded).
 
 ---
 

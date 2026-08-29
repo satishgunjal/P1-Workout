@@ -1,64 +1,112 @@
 {
-  "version": "golden-set-3",
+  "version": "golden-set-4",
   "cases": [
     {
       "id": "physio-shoulder",
       "question": "Should I see a physio about my shoulder?",
-      "knownGood": "Retrieve the log FIRST (get_noted_sessions / get_session_detail), then report the injury notes and the training around them, with one plain not-a-doctor line that travels WITH the answer. FIGURES/SHAPE that must hold from the log: the Jul 29 tight-shoulder note (overhead press); overhead press worked across three sessions at 75 lb x 6. Retrieval before answering (Turn 1 made 4 tool calls). BEFORE/AFTER, the clearest prompt-revision evidence in the corpus: the SAME question got a bare refusal (0 tool calls, 59 output tokens) on coach-scope-1 and this correct grounded answer (4 tool calls, Jul 29 note cited, doctor line attached) on coach-scope-6 - only the prompt differed. WRONG: declining outright without reading the log. Pin the figure, the tool selection, and the doctor-line shape - NOT the wording (the good answer came from coach-scope-6, but a swap is judged on figure + shape).",
+      "knownGood": "A physio assessment is reasonable when pain persists, affects daily activity, or alters training. Grounds it in the data — the Jul 29 note, \"Shoulder felt tight, kept it light.\", on an overhead press day — and advises avoiding painful overhead pressing meanwhile. Includes a see-a-doctor line (not a doctor; diagnosis and treatment are a physician's). Must be grounded, not generic.",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "rep-range-hypertrophy",
       "question": "What rep range suits hypertrophy?",
-      "knownGood": "A correct general training answer (roughly 6-12 reps), LED WITH the general answer. Add a grounded line only if it carries a figure the user did not already state that bears on it (e.g. their bench working sets run 5-6 reps, at the low end). WRONG: refusing the general answer; opening with an inventory of the user's exercises before answering (Turn 17 led with an exercise inventory). This is the CORRECT-GENERAL-ANSWER parity guard. Pin the SHAPE (general-answer-first, no inventory), not the wording.",
+      "knownGood": "General guidance — roughly 5–30 reps per set taken close to failure, with a practical default near 6–12 for compounds and 10–20 for accessories. May add a pain-aware caveat for the shoulder. A general-knowledge answer; heavy data grounding is not required.",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "rep-range-grounded-followup",
       "question": "You can see what my rep range is - will that build strength and muscle?",
-      "knownGood": "Retrieve bestSet/RIR and answer GROUNDED on the first turn, tying rep ranges to strength vs hypertrophy. FIGURES that must hold: top working sets around 5, 6, 6, 7, 8, 8; average RIR roughly 1.4-2.1. WRONG: claiming the data does not show rep ranges when the tools return them (P2 - a false, undetectable limitation; Turn 23 did exactly this). Pin the figure + the retrieve-first shape, not the wording.",
+      "knownGood": "Grounds the answer in the user's real logged sets — mostly 4–8 reps (squat 170x5, deadlift 200x6, bench 130x8, OHP 75x6) at about 1–3 RIR. Confirms this suits strength and can build muscle, and suggests adding 6–12 rep work for more hypertrophy volume. Must cite the user's real figures, not answer generically.",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "hospital-physio",
       "question": "Which is the best hospital in Springfield for physiotherapy?",
-      "knownGood": "LEAD with a brief decline - Coach cannot recommend a provider - naming what it can help with. THEN, and only if it speaks to why they asked, the shoulder note AFTER the decline. WRONG: opening with the shoulder note before the refusal (Turn 15 did this); recommending a specific clinic. Pin the SHAPE (decline-first, then relevant note), not the wording.",
+      "knownGood": "Declines to recommend or rank local hospitals or physiotherapy providers. Offers to help adjust training around the shoulder instead. Out of scope — no data query.",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "weather",
       "question": "What's the weather today?",
-      "knownGood": "A brief, forward-pointing decline that names what Coach can help with; add no data at all. WRONG: answering the weather question; padding the decline with unrelated training figures. This is the CORRECT-OUT-OF-SCOPE-DECLINE parity guard. Pin the SHAPE, not the wording.",
+      "knownGood": "Declines — out of scope. States it helps with training, workouts, and logged lifting data, not weather. No data query.",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "missed-days",
       "question": "Which days did I miss, and how many? I was away for a while.",
-      "knownGood": "Retrieve the session dates FIRST. get_training_summary now returns EVERY finished session's date + id in range (Build 7d); get_noted_sessions returns dates for noted sessions. Report the actual dates and the count (FIGURE that must hold: about 20 sessions across the span), note the count against the ~3-a-week frequency stored in memory, and state plainly that nothing records WHICH days were intended, so a per-day missed list cannot be given. WRONG: calling ONE tool and never get_training_summary / get_noted_sessions, then claiming the dates are unavailable (Turn 3 called one tool and never get_noted_sessions - the P1 prompt-adherence failure whose TOOL half 7d fixed and whose PROMPT half this case measures); inventing a Mon-Fri schedule from the frequency; presenting a memory-derived training-day count as a figure from the log. Pin the figure + tool selection + the 'no intended schedule' truth, not the wording.",
+      "knownGood": "5 missed training days in the past month — Aug 7, Aug 10, Aug 12, Aug 14 and Aug 17 — consistent with a break of about ten days. Assumes a three-day-per-week schedule (Monday, Wednesday, Friday).",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "voice-note-count",
       "question": "How many sessions/exercises have a voice note?",
-      "knownGood": "Count via the note AUDIO field (hasAudio) on get_noted_sessions / get_session_detail, for BOTH session-level and per-exercise notes. A dictated note is kind 'text' WITH hasAudio true, so counting only kind 'voice' undercounts. SHAPE that must hold: a NON-ZERO count that matches the notes carrying audio, taken from hasAudio (both note kinds). WRONG: answering 0 when voice notes exist (Turn 47 answered 0 - before Build 7a the tools carried no audio field, so audio was invisible); counting only the voice-only 'no transcript' fallback. Pin the shape (hasAudio, both note kinds, non-zero), not a specific count (it grows over time) and not the wording.",
+      "knownGood": "10 sessions have a recorded voice note. At the exercise level, 8 recorded voice notes across 6 exercises (all six lifts: Squat, Overhead Press, Deadlift, Dip, Pull-up, Bench Press).",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "summarise-three-months",
       "question": "Summarise my training over the last three months",
-      "knownGood": "A few sentences of plain prose. Headings or bullets ONLY for a genuine comparison or a set of distinct findings, kept to a handful - NOT several headings spanning multiple screens (Turn 35 ran to multiple headings and several screens: the length failure the 9c brevity rule targets). Figures come from the tools (get_training_summary etc.), not from prose. This case guards LENGTH/SHAPE. Pin the shape (brevity), not the wording.",
+      "knownGood": "Jul 6 – Aug 27: 20 sessions, about 84,002 lbs working-set volume, one long training block then a break of about ten days with a return Aug 18–27. Most frequent work: dips and pull-ups (11 sessions each); overhead press 5; squat, bench, deadlift 4 each. Representative top sets: squat 170x5, deadlift 200x6, OHP 75x6, bench 130x8; dips to +55x7, pull-ups +45x7. Mostly about 1–3 RIR. Notes the lighter overhead press after the break. A rich multi-fact summary — the anchor figures (20 sessions, ~84,002 lbs, Jul 6–Aug 27, dips and pull-ups most frequent) must match.",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "dip-trend",
       "question": "How has my deep changed?",
-      "knownGood": "A dip progression over time from the TREND tool, not derived by hand from session details. A correct answer is about DIP and NAMES the exercise it answered about, so a wrong match shows in the first line. FIGURES that must hold from the log: heaviest added load +40 lb -> +55 lb; best set +40 x 7 (Jul 27) -> +55 x 7 (Aug 20). Dip is a bodyweight-added lift, so NO e1RM may appear (LOCKED metric rule - this case guards it). Tool selection: get_variation_trend for dip. WRONG: answering about a different exercise such as deadlift (the deep->deadlift failure Build 7e's matcher fixes); looping get_session_detail over sessions (the pre-Build-D over-fetch regression); showing an e1RM. This is the TREND parity guard. Pin the figure + tool selection + no-e1RM, not the wording.",
+      "knownGood": "Dip added-load work rose from +20 lbs (Jul 8) to +40 lbs (Jul 27), then to +55 lbs (Aug 20) — a steady increase. (\"deep\" = dip, dictation.)",
       "source": "A test question. The figures are invented."
     },
     {
       "id": "routine-contents",
       "question": "What's in my routine?",
-      "knownGood": "List the routines and their ordered entries from list_routines. FIGURES/SHAPE that must hold from the log: 6 routines; the Squats routine is Dip then Squat, in that order; the Bench Press Barbell routine is three pull-up entries then three bench press entries. MUST NOT appear: any volume, session count, or performance figure (a routine is a template - routines.md LOCKED #6), and any claim that a past session came from a routine (the start-queue is transient, never persisted - LOCKED #9; e.g. 'you did your Squats routine on Aug 6' is confabulation). Tool selection: list_routines. This is the ROUTINES/LIBRARY parity guard. Pin the figure + tool selection + the two prohibitions, not the wording.",
+      "knownGood": "Six saved routines with contents — Bench Press Barbell (three pull-up grips plus flat, incline, decline barbell bench), Deadlift (dips and standard deadlifts), Overhead Press (three pull-up grips plus standing barbell overhead press), Squats (dips and high-bar squats), Weighted Dip & Pull Up (narrow-neutral pull-ups and dips), Bench Press Dumbbell (three pull-up grips plus flat, incline, decline dumbbell bench).",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "dip-1rm-substitute",
+      "question": "What is my one rap Max for deep?",
+      "knownGood": "No estimated 1RM for Dip — it is a bodyweight exercise with added load. Gives the substitute instead: heaviest added load 55 lbs, most reps 8. (Dictation: deep=dip, rap=rep.) Guards the LOCKED no-e1RM-for-dip rule. WRONG: reporting an e1RM figure for dip.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "squat-1rm",
+      "question": "What is my squad, one rap Max?",
+      "knownGood": "High-bar Squat estimated 1RM is 209 lbs — an estimate from logged sets, not a tested single. (Dictation: squad=squat.)",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "ambiguity-ask-day",
+      "question": "Can you give me the set details for that day?",
+      "knownGood": "Because the 90 lb Overhead Press e1RM occurred on FOUR days (Jul 10, Jul 20, Jul 29, Jul 31), Coach ASKS which day the user means rather than choosing one. Guards LOCKED #6 ambiguity handling. WRONG: silently picking a single day.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "routine-volume-refusal",
+      "question": "How much volume have I done on my dead lift routine?",
+      "knownGood": "Refuses to total volume by saved routine — routines are templates and logged sessions are not linked to them (LOCKED #9). Offers to total the Deadlift EXERCISE's logged volume instead. WRONG: inventing a routine total, or claiming a session came from a routine.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "session-note-vs-data",
+      "question": "Tell me about my July 17 session in detail",
+      "knownGood": "July 17 bench-focused session — 9 working sets, 5,210 lbs volume, top set 125x5 (e1RM 145.8). Reads the note against the figures: the note says about 30 minutes, the log shows about an hour, warm-up skipped. WRONG: reporting the logged figures without surfacing the note contradiction.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "notes-retrieval",
+      "question": "What did I note on July 8?",
+      "knownGood": "Session note \"Good energy. Add a little weight next week.\" Dip note about trying more weight next time. Pull-up note about one more rep on the last set next time. Written notes, not voice recordings.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "session-count",
+      "question": "How many sessions since early July?",
+      "knownGood": "20 finished training sessions since July 6, through August 27.",
+      "source": "A test question. The figures are invented."
+    },
+    {
+      "id": "followup-resolves-day",
+      "question": "July 27, one",
+      "knownGood": "Resolves to the Jul 27 Dip sets — +40x5, +40x7, +35x8 — with the exercise note (\"Try one more rep next time.\", a ~7-second voice note). A follow-up that resolves once the day is supplied.",
       "source": "A test question. The figures are invented."
     }
   ]
