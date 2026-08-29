@@ -23,13 +23,14 @@ final class AgentDataEraserTests: XCTestCase {
         UserDefaults(suiteName: "eraser-test-\(UUID())")!
     }
 
-    func testEraseAll_removesEverythingItClaims_andLeavesPreferences() throws {
+    func testEraseAll_removesConversation_andLeavesMemoryAndPreferences() throws {
         let ctx = try makeContext()
-        // Agent DATA that must go.
+        // Conversation DATA that must go.
         ctx.insert(AgentTurn(userText: "q1", responseText: "a1", status: .completed,
                              modelId: "m", reasoningEffort: "low", promptVersion: "coach-scope-7"))
         ctx.insert(AgentTurn(userText: "q2", responseText: "a2", status: .completed,
                              modelId: "m", reasoningEffort: "low", promptVersion: "coach-scope-7", rating: -1))
+        // Memory that must SURVIVE (9d-fix reversal — the user has a precise control for it in Settings).
         ctx.insert(AgentMemory(text: "I train three days a week.", provenance: .userStated))
         try ctx.save()
 
@@ -54,12 +55,27 @@ final class AgentDataEraserTests: XCTestCase {
 
         // Removed:
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0, "all turns gone (incl. the negative)")
-        XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentMemory>()).count, 0, "memory gone")
         XCTAssertNil(goldenStore.latest(), "golden runs gone")
         XCTAssertNil(cutoff.cutoff(), "cutoff reset to never-cleared")
         // Left:
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentMemory>()).count, 1,
+                       "memory SURVIVES delete-all (9d-fix reversal) — the user deletes facts in Settings")
         XCTAssertTrue(consent.isGranted(.workout), "consent is a privacy decision — kept")
         XCTAssertEqual(cap.monthlyCapUSD, 15, "the spend cap is a preference — kept")
+    }
+
+    /// Regression: after a delete-all, the Settings memory list still reads the surviving facts.
+    func testMemoryList_stillReadsAfterDeleteAll() throws {
+        let ctx = try makeContext()
+        ctx.insert(AgentMemory(text: "Bad left shoulder.", provenance: .userStated))
+        ctx.insert(AgentTurn(userText: "q", responseText: "a", status: .completed,
+                             modelId: "m", reasoningEffort: "low", promptVersion: "coach-scope-7"))
+        try ctx.save()
+        try AgentDataEraser(context: ctx, goldenRuns: GoldenRunStore(directory: tempDir()),
+                            cutoff: UserDefaultsConversationCutoff(defaults: suite())).eraseAll()
+        let memories = try WorkoutRepository(context: ctx).allMemories()
+        XCTAssertEqual(memories.map(\.text), ["Bad left shoulder."], "the memory list survives the wipe")
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0, "but the turns are gone")
     }
 
     func testEraseAll_isIdempotent_andNoOpOnEmpty() throws {

@@ -927,10 +927,9 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("deleteAllCoachDataButton")
 
-                Text("Permanently deletes your Coach conversation history, your stored memory facts, and any "
-                    + "saved diagnostic runs. Your consent, spend limit, and other settings are kept. This "
-                    + "can't be undone. (Memory is in your backup, so a restore brings it back; conversation "
-                    + "history is not.)")
+                Text("Permanently deletes your Coach conversation history and any saved diagnostic runs. Your "
+                    + "stored memory facts, consent, and other settings are kept — delete individual facts in "
+                    + "Coach Memory above. This can't be undone.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -941,9 +940,10 @@ struct SettingsView: View {
             Button("Delete", role: .destructive) { deleteAllCoachData() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently deletes: your Coach conversation history, your stored memory facts, and "
-                + "any saved diagnostic runs. It keeps your consent, spend limit, and API key. This can't be "
-                + "undone — memory returns from a backup restore, but conversation history does not.")
+            Text("This permanently deletes your Coach conversation history and any saved diagnostic runs. "
+                + "Your stored memory facts (delete those in Coach Memory), your consent, and your settings "
+                + "are kept. It also resets this month's Coach usage figure, since that's calculated from the "
+                + "deleted conversation. This can't be undone.")
         }
     }
 

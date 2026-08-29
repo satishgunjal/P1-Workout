@@ -6,6 +6,72 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-28 — Phase 5.2 Build 9d-fix: memory survives delete-all (reversal); spend-reset is an OPEN decision
+**Status:** Adopted for the memory reversal (code + copy + tests); the spend-reset is REPORTED as an OPEN
+decision, deliberately NOT settled here. No schema change (v12).
+
+Two findings from device testing of Build 9d.
+
+## 1. Memory comes OUT of delete-all — a REVERSAL, not a correction
+
+Build 9d erased `AgentMemory` along with the conversation, because agent-layer's data-model note said
+"delete-all must cover turns AND memory." **Reversed:** delete-all now wipes the CONVERSATION (turns, golden
+runs, the L14 cutoff) and LEAVES memory. WHY, and why it is a reversal rather than a bugfix: the "AND memory"
+note was written BEFORE memory had a UI. Settings now lists every fact, individually editable and deletable
+(Build 9a), so the user has a PRECISE control for memory; bundling it into delete-all made "clear my chat
+history" silently wipe training preferences with no way to do one without the other. The original reasoning
+was sound when written — a trace is as sensitive as its source, so it must be wipeable — and the memory UI is
+exactly what changed the calculus (memory is now separately wipeable, precisely). Recorded as a reversal so a
+future reader does not see the data-model note and "re-fix" it back. The confirmation copy no longer names
+memory among what goes and says memory is kept (delete facts in Coach Memory); the itemised list stays
+itemised (conversation history + diagnostic runs). Tests assert both directions: turns/golden/cutoff go,
+memory rows survive, and the memory list still reads after a wipe.
+
+## 2. Spend reads $0 after a wipe — the mechanism, and the options (OPEN)
+
+Device-observed: after delete-all, Coach Usage read "0 of 5 this month." **Mechanism, confirmed from the
+code (not assumed):** `AgentSpendMeter.summary()` fetches `AgentTurn` rows with `createdAt >= periodStart`
+and sums their `inputTokens`/`outputTokens`/`reasoningTokens`, then `estimatedUSD = prices.cost(...)`. Spend
+is COMPUTED from the token counts on turns (#14, Build A — cost is NEVER stored, so a price change need not
+rewrite history). The eraser touches no cap or spend preference; deleting the turns removes the inputs, so
+the meter sums nothing. **This matters because the cap is the only spend guardrail** — and unlike the
+documented "a local cap can't be enforced against a determined user", this is an ORDINARY action resetting it
+by accident.
+
+**Options, reported for the design session — this build implements NONE:**
+- **Accept it.** Delete-all restores the allowance; note it in the confirmation so it is not a surprise.
+  Cost: one copy line. Breaks: nothing, but a reasonable action silently removes the guardrail. Schema: none.
+- **Store a running period total** separate from per-turn costs, unaffected by turn deletion. Arguably not a
+  contradiction of "cost is NOT stored": that rule exists so a PRICE change need not rewrite history, and a
+  period TOTAL is not a per-turn cost. Cost: a deliberate design + likely a stored field (a SCHEMA change,
+  NOT in this build) or a UserDefaults running total (no schema, but then it is a device preference that
+  survives reinstall-clear differently than the turns). Breaks: adds a second source of spend truth to keep
+  consistent with the computed figure. Schema: yes, if stored on a model.
+- **Something else** (e.g. warn on delete-all when close to the cap; or a UserDefaults month-total the meter
+  adds to the computed figure). Cost/schema vary.
+
+Recorded as an OPEN decision; this build changed nothing about spend and added no spend note to the
+confirmation (that would be choosing option 1).
+
+**SETTLED (9d-fix 2, 2026-08-28) — option 1: accept the reset and DISCLOSE it; no stored total.** The
+confirmation gained one plain-language line: deleting the conversation also resets this month's Coach usage
+figure, because usage is calculated from the deleted turns (no mention of tokens or computed-vs-stored).
+**Why option 2 (store a period total) was REJECTED:** it is a second source of truth for money and needs a
+schema field — against Build A's "cost is computed, never stored" (so a price change need not rewrite
+history) and the same shape Build 6 rejected when it kept prices out of the capability declaration. The cap
+is a guardrail against the operator's own runaway session, not a security control (the docs say so), and
+delete-all is deliberate, itemised, and confirmed — nobody reaches it by accident. So the reset is a
+consequence to be TOLD about, not one worth a schema change to prevent. "Something else" (a warning near the
+cap, a UserDefaults running total) was not pursued for the same cost-vs-value reason. Dialog only — the card
+caption does not mention usage, so its screenshot (`coach-data-01`) was left unchanged;
+`coach-data-02-confirm-dark.png` was regenerated. No logic/test/schema change.
+
+**Alternatives rejected (this build):** keeping memory in delete-all (rejected — the reversal, above);
+implementing any spend option (rejected — "report, decide nothing"); adding a spend line to the confirm
+(rejected — that is option 1's mitigation, a design-session call).
+
+---
+
 ## 2026-08-28 — Phase 5.2 Build 9d: delete all agent data, and retention pruning (LOCKED #4)
 **Status:** Adopted (new `AgentDataEraser`/`CoachDataModel` + `AgentRetentionPruner` + a Settings card + a
 launch trigger; NO schema change, v12; tools/prompt/matcher/loop/Coach-surface untouched).

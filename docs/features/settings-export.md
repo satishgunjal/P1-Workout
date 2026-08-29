@@ -53,15 +53,18 @@ units.
   Coach thread and the prompt window — it **deletes nothing** (LOCKED #4). A confirmation says the
   conversation is hidden, not deleted, and can't be un-cleared here. Lives in Settings, not Coach (L14).
   Owner doc: `docs/features/agent-layer.md` (#17 UI half — the cutoff).
-- **Coach Data card (v2 Phase 5.2 Build 9d, shipped) — Delete All Coach Data (agent-layer #17).** A
-  destructive **Delete All Coach Data** button placed right AFTER Coach Conversation, with a
-  deliberate-action confirm (the restore pattern) whose copy NAMES what goes: the conversation history, the
-  stored memory facts, and any saved diagnostic (golden-run) files, plus the L14 cutoff. It KEEPS consent,
-  the spend cap, and the debug API key (preferences/credentials, not recorded data). Unlike Clear
-  Conversation (which only HIDES), this REMOVES — the promise that made delete-all required. Irreversible;
-  the copy notes memory returns from a backup restore but conversation history does not. A failed wipe is
-  USER DATA (toast + log, no success reported), via `CoachDataModel`. Owner doc: `docs/features/agent-layer.md`
-  (#17 / LOCKED #4 — Build 9d).
+- **Coach Data card (v2 Phase 5.2 Build 9d; scope revised 9d-fix) — Delete All Coach Data (agent-layer #17).**
+  A destructive **Delete All Coach Data** button placed right AFTER Coach Conversation, with a
+  deliberate-action confirm (the restore pattern) whose copy NAMES what goes: the Coach **conversation
+  history** and any saved **diagnostic (golden-run) files** (plus the L14 cutoff). **It KEEPS the stored
+  memory facts** (delete those individually in Coach Memory — the 9d-fix reversal, so "clear my chat history"
+  doesn't wipe training preferences), consent, the spend cap, and the debug API key. Unlike Clear
+  Conversation (which only HIDES), this REMOVES — the promise that made delete-all required. Irreversible.
+  **The confirmation also discloses that deleting the conversation resets this month's Coach usage figure**
+  (9d-fix 2 — usage is calculated from the deleted turns; the design session accepted the reset and chose to
+  DISCLOSE it rather than store a period total). Plain language, one line, dialog only — the card caption
+  does not mention usage. A failed wipe is USER DATA (toast + log, no success reported), via `CoachDataModel`.
+  Owner doc: `docs/features/agent-layer.md` (#17 / LOCKED #4).
 - **Coach Spend · DEBUG (v2 Phase 5.2 Build 4) — `#if DEBUG` ONLY.** The per-turn estimate: last turn's
   cost plus its input/output/**reasoning** token split, and the month's token total. **WHY per-turn:** a
   monthly total says an expensive question happened sometime in the last four weeks; this says it was the

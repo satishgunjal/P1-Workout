@@ -193,8 +193,13 @@ Real numbers: ~5 sessions/week × 9 sets ≈ 1,000 sessions / 9,400 sets over fo
   `dimensionsJSON` pattern on `CustomExercise`.
 - Both need backup DTO decisions; `BackupCouplingGuardTests` will FORCE that decision rather than
   let it pass silently. Excluding turns from backups is a deliberate choice to record.
-- A **"delete all agent data"** action must exist, covering turns AND memory — traces contain notes
-  and health figures, as sensitive as the source.
+- A **"delete all agent data"** action must exist — traces contain notes and health figures, as
+  sensitive as the source. **This originally said "covering turns AND memory"; REVERSED at Build 9d-fix
+  (2026-08-28): delete-all wipes the CONVERSATION (turns, golden runs, cutoff) and LEAVES memory.** The
+  "AND memory" was written before memory had a UI; Settings now lists every fact, individually deletable,
+  so the user has a precise control and delete-all should not be a blunt one that silently wipes training
+  preferences with "clear my chat history". The original reasoning was sound when written; the memory UI
+  changed it. See the Build 9d/9d-fix section and `docs/decisions.md` 2026-08-28.
 - `AgentTurn` = schema v11 (5.1); `AgentMemory` = schema v12 (5.2); rollup store = schema v13 (5.5).
   All three are the model-add lightweight-migration pattern already proven at v5/v8/v10.
 
@@ -1388,15 +1393,26 @@ conversation surface untouched.
 **Delete all agent data (#17's required action).** `Agent/AgentDataEraser.swift` — a Settings "Coach Data"
 card with a deliberate-action confirm (the restore pattern) whose copy NAMES what goes, because the user is
 about to lose things they may not know exist. Scope, each decided:
-- **Erased:** `AgentTurn` rows (the log), `AgentMemory` rows (the data-model section requires both), the
-  golden-run result files (`Application Support/GoldenRuns/` — they hold the user's questions + the model's
-  answers, so an all-except-one-folder wipe would be a footnote), and the **L14 conversation cutoff**
-  (conversation-view state that refers to nothing once the conversation is gone — reset for a clean slate).
+- **Erased:** `AgentTurn` rows (the log), the golden-run result files (`Application Support/GoldenRuns/` —
+  they hold the user's questions + the model's answers, so an all-except-one-folder wipe would be a
+  footnote), and the **L14 conversation cutoff** (conversation-view state that refers to nothing once the
+  conversation is gone — reset for a clean slate). It is a CONVERSATION wipe.
+- **`AgentMemory` is NOT erased — REVERSED at Build 9d-fix (2026-08-28).** Build 9d erased it too (the
+  data-model note said "turns AND memory"); device testing showed that made "clear my chat history" silently
+  wipe training preferences. Memory now has a precise per-fact control in Settings, so delete-all leaves it.
+  The original reasoning was sound; the memory UI is what changed it. (Memory is also in backups; turns are
+  not.)
 - **Kept, and why (the device-preference line):** **consent** (a privacy DECISION the user made, not data
-  Coach recorded — wiping it would silently re-prompt), the **monthly spend cap** (a budget PREFERENCE;
-  usage is computed from turns and auto-zeroes when they go), and the **debug API key** (an access
-  CREDENTIAL, `#if DEBUG` only — wiping it would just break Coach). These are preferences/credentials, not
-  recorded agent data.
+  Coach recorded — wiping it would silently re-prompt), the **monthly spend cap** (a budget PREFERENCE), and
+  the **debug API key** (an access CREDENTIAL, `#if DEBUG` only — wiping it would just break Coach). These
+  are preferences/credentials, not recorded conversation data.
+- **SPEND RESETS as a side effect (open decision, 9d-fix).** `AgentSpendMeter.summary()` sums the token
+  counts on this-month `AgentTurn` rows (#14, Build A — cost is COMPUTED, never stored), so erasing turns
+  makes it sum to $0: device-observed "0 of 5 this month" after a wipe. The cap is untouched; the reset is
+  a side effect of computed-spend, and the cap is the only spend guardrail — so an ordinary action resets it
+  by accident. Options (accept + note it in the confirm; store a period total separate from per-turn cost,
+  which may need a schema field; or something else) are an OPEN design-session decision — see
+  `docs/decisions.md` 2026-08-28 (9d-fix). This build changes nothing about spend and adds no spend note.
 - **Memory is in backups; turns are not** — so a restore brings memory back and cannot bring turns back.
   The confirm says so; recorded here regardless.
 - **A failed wipe is USER DATA.** The SwiftData delete of turns + memory is the user-data operation: if its
@@ -1522,9 +1538,21 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-28 — **Phase 5.2 Build 9d-fix — memory survives delete-all; spend-reset recorded as an open
+  decision.** Device testing found two things. (1) Delete-all erased `AgentMemory` too, so "clear my chat
+  history" silently wiped training preferences — REVERSED: delete-all now wipes the CONVERSATION (turns,
+  golden runs, cutoff) and LEAVES memory (the user deletes facts individually in Settings). The confirm copy
+  no longer names memory and is corrected accordingly; recorded as a reversal (the "AND memory" note predated
+  the memory UI). (2) After a wipe, Coach Usage read "0 of 5 this month" because `AgentSpendMeter` COMPUTES
+  spend from this-month `AgentTurn` token counts (#14, Build A — never stored), so erasing turns zeroes it;
+  the cap is untouched but is the only spend guardrail. This build DECIDES NOTHING on spend — the options
+  (accept + note it; store a period total, possibly a schema field; or other) are an OPEN design-session
+  decision. No schema change (v12). `AgentDataEraserTests` updated (memory survives; list still reads after a
+  wipe); `coach-data-02-confirm-dark.png` regenerated. See `docs/decisions.md` 2026-08-28 (Build 9d-fix).
 - 2026-08-28 — **Phase 5.2 Build 9d — delete all agent data + retention pruning (LOCKED #4 now BUILT).**
   A Settings "Coach Data" card wipes turns, memory, golden-run files, and the L14 cutoff (keeping consent,
-  spend cap, and the debug key — preferences/credentials, not recorded data); the confirm names each
+  spend cap, and the debug key — preferences/credentials, not recorded data) — **memory-erase REVERSED at
+  Build 9d-fix (above); delete-all now leaves memory**; the confirm names each
   category, and a failed wipe toasts + reports no success. Retention (`AgentRetentionPruner`) implements
   LOCKED #4: negatives kept in full forever; positives kept as rating + SHORT TRACE (everything but
   `toolCallsJSON`, which is dropped); unrated deleted at 90 days OR 500 (both bounds). Pruned at launch, once

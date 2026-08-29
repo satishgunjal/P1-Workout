@@ -7,34 +7,47 @@ import SwiftData
 /// on this device" — a promise that is only honest if there is a way to actually remove it. A turn trace
 /// holds the user's notes and health figures, as sensitive as the source, so a real wipe is required.
 ///
-/// **SCOPE — what this erases, and the line drawn on device preferences (see `docs/decisions.md` 9d):**
+/// **SCOPE — this wipes the CONVERSATION, not the memory (see `docs/decisions.md` 9d + the 9d-fix reversal):**
 /// - **`AgentTurn`** rows — the point: the whole conversation/turn log.
-/// - **`AgentMemory`** rows — the data-model section requires delete-all to cover BOTH. Note memory IS in
-///   backups (turns are not), so a later restore brings memory back and cannot bring turns back.
 /// - **Golden run results** (`Application Support/GoldenRuns/`) — they hold the user's questions and the
 ///   model's answers, so they are agent data; excluding them would make "delete all" a footnote.
 /// - **The L14 conversation cutoff** — conversation-view state that, once the conversation is wiped, refers
 ///   to nothing; reset for a genuine clean slate.
-/// It deliberately does NOT touch **consent** (a privacy DECISION the user made, not data Coach recorded —
-/// wiping it would silently re-prompt), the **monthly spend cap** (a budget PREFERENCE; usage is computed
-/// from turns and auto-zeroes when they go), or the **debug API key** (an access CREDENTIAL, `#if DEBUG`
-/// only — wiping it would just break Coach). Those are preferences/credentials, not recorded agent data.
+///
+/// **`AgentMemory` is NOT erased — a deliberate reversal of Build 9d.** Agent-layer's "delete-all must
+/// cover turns AND memory" was written BEFORE memory had a UI. Settings now lists every fact, individually
+/// editable and deletable, so the user already has a PRECISE control for memory; bundling it here would
+/// make "clear my chat history" silently wipe training preferences with no way to do one without the other.
+/// The original reasoning was sound when written; the memory UI is what changed it. (Memory is also in
+/// backups; turns are not.)
+///
+/// It also does NOT touch **consent** (a privacy DECISION the user made — wiping it would silently
+/// re-prompt), the **monthly spend cap** (a budget PREFERENCE), or the **debug API key** (an access
+/// CREDENTIAL, `#if DEBUG` only). Those are preferences/credentials, not recorded conversation data.
+///
+/// **KNOWN CONSEQUENCE, decided at the design session (9d-fix):** spend is COMPUTED from the token counts
+/// on `AgentTurn` rows (#14, Build A — cost is never stored), so erasing turns makes `AgentSpendMeter` sum
+/// nothing and the month's usage resets to $0. The cap itself is untouched; the RESET is a side effect of
+/// computed-spend. **SETTLED (9d-fix 2): accept the reset and DISCLOSE it — no stored period total.** A
+/// stored total would be a second source of truth for money and a schema field, against Build A's
+/// "cost is computed, never stored"; and delete-all is deliberate/itemised/confirmed, so the reset is a
+/// consequence to tell the user about, not one worth a schema change to prevent. The confirmation copy now
+/// says the month's usage resets. See `docs/decisions.md` 2026-08-28 (9d-fix).
 ///
 /// **The SwiftData wipe is the USER-DATA operation; golden/cutoff cleanup is best-effort.** `eraseAll`
-/// deletes turns + memory and saves — if that save throws, it THROWS (the caller toasts and reports no
-/// success, per the LOCKED CRUD convention). Golden-run and cutoff cleanup are best-effort (logged, never
-/// fail the wipe): the user's turns and memory are already gone, and a leftover diagnostic file must not
-/// report the whole wipe as failed.
+/// deletes the turns and saves — if that save throws, it THROWS (the caller toasts and reports no success,
+/// per the LOCKED CRUD convention). Golden-run and cutoff cleanup are best-effort (logged, never fail the
+/// wipe): the turns are already gone, and a leftover diagnostic file must not report the whole wipe as failed.
 @MainActor
 struct AgentDataEraser {
     let context: ModelContext
     var goldenRuns = GoldenRunStore()
     var cutoff: ConversationCutoffStore = UserDefaultsConversationCutoff()
 
-    /// Erase all agent data. Throws only if the SwiftData delete of turns + memory fails.
+    /// Erase the conversation (turns), golden runs, and the cutoff. Memory is LEFT untouched (above).
+    /// Throws only if the SwiftData delete of turns fails.
     func eraseAll() throws {
         for turn in try context.fetch(FetchDescriptor<AgentTurn>()) { context.delete(turn) }
-        for memory in try context.fetch(FetchDescriptor<AgentMemory>()) { context.delete(memory) }
         try context.save()                 // USER DATA — a failure here is surfaced by the caller.
         goldenRuns.deleteAll()             // best-effort (logged) — see the type doc.
         cutoff.clearCutoff()               // reset the now-meaningless conversation-view state.
