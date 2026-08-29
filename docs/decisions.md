@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-29 — Phase 5.2: store-v12 fixture captured from the 2026-08-29 backup (restore-into-fresh); reconciliation closed](#2026-08-29--phase-52-store-v12-fixture-captured-from-the-2026-08-29-backup-restore-into-fresh-reconciliation-closed)
 - [2026-08-29 — Phase 5.2 Build 11e: golden set re-pinned to the 2026-08-29 snapshot, extended 10 → 18](#2026-08-29--phase-52-build-11e-golden-set-re-pinned-to-the-2026-08-29-snapshot-extended-10--18)
 - [2026-08-29 — Phase 5.2 Build D2: move duplicated sections to their owner docs; fix the 5.2 build order](#2026-08-29--phase-52-build-d2-move-duplicated-sections-to-their-owner-docs-fix-the-52-build-order)
 - [2026-08-29 — Phase 5.2 Build D1: correct the stale store-schema version and status lines; index the decision log](#2026-08-29--phase-52-build-d1-correct-the-stale-store-schema-version-and-status-lines-index-the-decision-log)
@@ -175,7 +176,72 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 158 entries -->
+<!-- index: 159 entries -->
+
+---
+
+## 2026-08-29 — Phase 5.2: store-v12 fixture captured from the 2026-08-29 backup (restore-into-fresh); reconciliation closed
+**Status:** Adopted (fixture + docs — `FitLogTests/Fixtures/store-v12.sqlite`, `docs/data-model.md`,
+`docs/testing-the-agent.md`, this entry). No app-logic change, no schema change (v12). The throwaway build
+test was deleted before commit; `store-v11.sqlite` was not touched.
+
+**Decision:** build the committed harness fixture `store-v12.sqlite` at the SAME 2026-08-29 snapshot the
+golden set (`golden-set-4`, Build 11e) is pinned to, by RESTORING the operator's 2026-08-29 4.0 backup
+through the REAL `BackupService.importContainer` into a FRESH empty v12 store — a NEW recipe, distinct from
+both the device capture (store-v8) and the migrate-a-prior-store recipe (store-v9/v10/v11).
+
+## The recipe (record it — it is new)
+
+A throwaway test (deleted before commit): `ModelConfiguration(schema: Schema(fitLogModels), url: <target>)`
+→ `ModelContainer` → `ModelContext` → `BackupService(context:)` with `audioDirectoryOverride` set to a scratch
+dir → `importContainer(at: <2026-08-29 backup>)` → `save()` → release the container → host `sqlite3`
+`PRAGMA wal_checkpoint(TRUNCATE)` → drop the `-wal`/`-shm` sidecars so the committed fixture is a single file.
+The backup was read from a host path OUTSIDE the repo (`~/fitlog-fixture-src`, expanded to the operator's real
+home — NOT `~`/NSHomeDirectory, which in the simulator is the app container). Restore into a FRESH store means
+skip-existing-by-id finds nothing to skip, so every row inserts. Result is COMPACT (159,744 B, smaller than
+the migrated store-v11's 360,448) — a fresh store carries no accumulated free pages.
+
+## Voice notes reproduce from the STORE alone — no audio committed
+
+Audio was diverted to a scratch dir via `audioDirectoryOverride`, so NO `.m4a` are committed. This is safe
+because the agent's voice-note count reads the STORE (`AgentToolRegistry.note` → `hasAudio = audioPath != nil`),
+never disk; `applyPayload` sets each owner's `audioPath` from the payload regardless of file presence. Measured:
+18 notes carry audio (10 session + 8 exercise) — reproduced from the store with no `.m4a` present. The `.m4a`
+matter only for playback, which the golden set does not exercise.
+
+## Measured shape (asserted at capture; re-measured via sqlite3 after sidecar removal → self-contained)
+
+20 sessions (all 20 finished), 180 sets, 6 routines, 22 routine-exercises, 3 custom exercises, 1 agent memory,
+1 bodyweight entry, 19 exercise notes; 18 audio-carrying notes; plus an EMPTY `AgentTurn` table (`AgentTurn` is
+excluded from backup, so it restores empty). Every figure matched the backup shape; the run fails on mismatch.
+
+## squat-1rm 209 is SUPPORTED (reported, not re-pinned here)
+
+The `squat-1rm` golden case pins e1RM 209 lbs, flagged UNVERIFIED (Epley of 170×5 = 198). The captured store
+shows **165 lb × 8 (high-bar squat, 2026-08-06) → Epley e1RM 209.0 lbs** — a logged set supports 209. The next
+two by e1RM are 160×8 = 202.7. Per the build's instruction the pin and its verify-note were LEFT UNCHANGED;
+the re-pin/resolve decision (keep 209, retire the verify-note) is made next from this figure.
+
+## Reconciliation closed
+
+The case-vs-fixture reconciliation the prior entries flagged (cases pinned to 2026-08-29, fixture was the Aug-7
+store-v11) is CLOSED: `golden-set-4` and `store-v12` now share the 2026-08-29 snapshot. The one remaining step
+is per-FIGURE verification through the real tools against `store-v12` in the first 11c harness run (re-pin any
+figure the fixture does not support). `testing-the-agent.md` §5 flipped DEFERRED → CAPTURED; §4/prior-art and
+the ledger now name `store-v12` as the harness fixture.
+
+## NOT repo-reproducible (recorded, same status as store-v8)
+
+The raw 2026-08-29 backup is the operator's real data + 18 `.m4a`; it is kept OUT of git (confirmed: no
+`.m4a`/`payload.json`/`fitlog-fixture-src` tracked). Only `store-v12.sqlite` is committed. So the fixture is
+NOT reproducible from the repo alone — the same accepted trade-off as store-v8, and the reason the shape is
+recorded in the ledger.
+
+**Alternatives rejected:** deriving store-v12 from store-v11 by opening under v12 (rejected — that yields v12
+shape but the STALE 15-session Aug-7 data, not the 2026-08-29 snapshot the cases need); committing the `.m4a`
+(rejected — the count reproduces from the store's `audioPath`, and the audio is real personal data);
+re-pinning squat-1rm to 198 in this build (rejected — 165×8 supports 209, and the build is capture-only —
+report the figure, decide next).
 
 ---
 

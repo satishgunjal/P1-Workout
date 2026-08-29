@@ -180,6 +180,23 @@ Committed pre-migration store snapshots, each opened by its migration test after
   `AgentMemoryMigrationTests` (v11→v12 model-add) — this migration's OWN fixture; captured via a throwaway
   test that opened a copy under an explicit 8-model v11 `Schema` (so the derivation is correct even after
   `fitLogModels` moved to v12), then deleted.
+- `store-v12.sqlite` (added Phase 5.2, the golden-set fixture capture — 159,744 B). **RESTORED — a NEW recipe,
+  neither device-captured (store-v8) nor migrated-from-a-prior-store (store-v9/v10/v11).** Built by restoring
+  the operator's **2026-08-29 4.0 backup** (`payload.json` + `VoiceNotes/`) through the REAL
+  `BackupService.importContainer` into a FRESH empty v12 store, via a throwaway test (deleted before commit):
+  `ModelConfiguration(schema: Schema(fitLogModels), url:)` → `importContainer(at:)` → `save()` → release the
+  container → `sqlite3` `PRAGMA wal_checkpoint(TRUNCATE)` → drop the `-wal`/`-shm` sidecars. Audio was diverted
+  to a scratch dir (`BackupService.audioDirectoryOverride`), so **no `.m4a` are committed** — the voice-note
+  figures reproduce from the STORE alone (each owner row's `audioPath`; the agent tool reads `audioPath != nil`,
+  never disk). MEASURED shape (sqlite3, sidecars removed → self-contained): **20 sessions (all finished), 180
+  sets, 6 routines, 22 routine-exercises, 3 custom exercises, 1 agent memory, 1 bodyweight entry, 19 exercise
+  notes; 18 notes carry audio (10 session + 8 exercise)**, plus an EMPTY `ZAGENTTURN` table (`AgentTurn` is
+  excluded from backup). This is the fixture the golden set (`golden-set-4`) is pinned to — the **2026-08-29
+  snapshot** — and the one the 11c harness runs against; it is the counterpart the case-vs-fixture
+  reconciliation needed (`docs/testing-the-agent.md` §5). **NOT repo-reproducible** — the raw backup is the
+  operator's real data + audio, kept OUT of git (same status as `store-v8`). No migration test consumes it (a
+  v12→v13 test would be its future consumer); it exists for the harness. See `docs/decisions.md` 2026-08-29
+  (store-v12 fixture capture).
 
 ## Bundled catalog
 

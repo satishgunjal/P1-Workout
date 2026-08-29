@@ -109,9 +109,10 @@ This is the design that lived only in a design chat. Written down:
 - **The golden set is a JSON asset in the repo** — readable outside the app, no build required.
 - **The tool layer is Swift** (`AgentToolRegistry`, `WorkoutRepository`, `SetFormatting`, the LOCKED metric
   code) — so the same code that serves the phone can run outside it.
-- **The repo already commits real training data as migration fixtures** (`store-v11.sqlite`, derived from
-  the operator's device capture — see `docs/data-model.md`). **So a harness can run the REAL tools against a
-  REAL copy of the data — not a mock.** That is what makes an off-device comparison faithful, and it is the
+- **The repo commits real training data as fixtures** — the harness runs against **`store-v12.sqlite`**, the
+  2026-08-29 snapshot the golden set is pinned to (restored from the operator's backup; `store-v11.sqlite` and
+  the earlier stores stay migration fixtures — see `docs/data-model.md`). **So a harness can run the REAL tools
+  against a REAL copy of the data — not a mock.** That is what makes an off-device comparison faithful, and it is the
   key upgrade over `tools/agent-benchmark/`, which answered every tool call from a hand-authored
   `fixture.json` (synthetic tool outputs, not the real tools).
 - **The on-device runner STAYS** (agent-layer #19). It proves the whole stack end-to-end against the live
@@ -135,16 +136,20 @@ share ONE snapshot** (e.g. `summarise-three-months` pins 20 sessions / ~84,002 l
 `missed-days` pins 5 missed days; `dip-trend` pins +20 → +40 → +55). The committed fixture
 `store-v11.sqlite`, per `docs/data-model.md`, is an EARLIER, SMALLER capture: **15 finished sessions,
 2026-07-06 → 2026-08-06, 135 sets, 16 exercise notes, 1 bodyweight entry, 6 routines, 22 routine-exercises**
-(derived from the operator's `store-v8` device capture). It is NOT the 2026-08-29 snapshot, and the re-pin
-build deliberately **did NOT touch it** — fixture capture is **DEFERRED**, and a **2026-08-29 JSON backup is
-held** for it. So the case-vs-fixture reconciliation no longer has two options — it resolves ONE way:
-**capture `store-v12` from the held 2026-08-29 backup (§5 procedure below), then verify EVERY pinned figure
-in the first 11c run**, re-pinning any figure the fixture does not support. Do not run a comparison against
-`store-v11` — its snapshot no longer matches any case.
+(derived from the operator's `store-v8` device capture). It is NOT the 2026-08-29 snapshot and was left
+untouched. **`store-v12.sqlite` is now CAPTURED** (159,744 B) — restored from the held 2026-08-29 4.0 backup
+through the real `BackupService.importContainer` into a fresh v12 store, then checkpointed (the RESTORE recipe;
+see `docs/data-model.md`). Its shape was asserted at capture and re-measured via `sqlite3`: 20 sessions (all
+finished), 180 sets, 6 routines, 22 routine-exercises, 3 custom, 1 memory, 1 bodyweight, 19 notes, 18
+audio-carrying notes. **The case-vs-fixture reconciliation is therefore CLOSED — the cases (`golden-set-4`)
+and `store-v12` now share the 2026-08-29 snapshot.** The one remaining step is per-FIGURE verification: run
+the golden set through the real tools against `store-v12` in the first 11c run and confirm each pinned figure
+(re-pin any the fixture does not support). Run comparisons against `store-v12`, NOT `store-v11` (whose Aug-6 snapshot matches no case).
 
-**Verify-note — `squat-1rm` pins 209 lbs, UNVERIFIED against store data.** Epley of the logged 170×5 is 198, not 209; 209 implies a heavier or a higher-rep set (for example 165×8). It is pinned EXACTLY as the device
-answered on 2026-08-29 (do not "correct" it here — the case must be the answer that ran). Verify it against
-`store-v12` in the first 11c run, and re-pin if no logged set supports 209.
+**Verify-note — `squat-1rm` 209 lbs CONFIRMED against `store-v12`.** The store-v12 capture measured a high-bar
+Squat set of 165 lb × 8 on 2026-08-06 (Epley e1RM 209.0 lb), which supports the pinned 209 — the pin was
+already correct, no re-pin needed. (The earlier concern assumed only 170×5 = 198 existed; the 165×8 set is the
+one behind it.)
 
 **On any fixture refresh, in this order:**
 1. **Export from the device** (a full 4.0 backup — the seatbelt path).
@@ -201,7 +206,7 @@ tool calls, and the full answer; **manual scoring**; offline, no gate, outside t
 
 **Does NOT carry over — the deliberate upgrade:** the benchmark answered every tool call from a hand-authored
 `fixture.json` with six SYNTHETIC traps, and asked ONE fixed question. The harness this doc describes instead
-runs the **real Swift tool layer** against a **real committed data fixture** (`store-v11.sqlite`), over the
-**ten real golden cases** — so it measures the model against the actual tool outputs and the operator's
+runs the **real Swift tool layer** against a **real committed data fixture** (`store-v12.sqlite`), over the
+**eighteen real golden cases** — so it measures the model against the actual tool outputs and the operator's
 actual history, not a mock. That faithfulness is the whole reason the harness is worth building rather than
 re-running the benchmark.
