@@ -25,10 +25,19 @@ offline — a deliberate, contained exception (see the offline-first tension bel
 
 ## Key files
 
-**None yet — nothing is built.** The intended module map is the 20 components in "How it works →
-Components"; each is a planned Swift file/type. The agent reuses existing plumbing where noted
-(backup export for feedback export; the Phase 3 snapshot-undo for write undo; `docs/metrics.md`
-code for every figure). File paths are fixed at each sub-phase's Build 0.
+The read stack is BUILT. **`FitLog/FitLog/Agent/`** holds it (~28 files): provider adapter
+(`LLMProvider`, `OpenAIResponsesProvider`, `AgentConfiguration`, `KeyProvider`); the loop (`AgentLoop`,
+`ToolExecutor`, `ConversationHistory`); tools + domain (`AgentToolRegistry`, `AgentDomain`,
+`ExerciseMatcher`); gates (`AgentConsent`, `AgentSpend`, `AgentRetention`, `AgentDataEraser`); memory
+(`AgentMemoryProvider`, `AgentMemoryProposal`, `AgentMemoryListModel`); the prompt
+(`CoachSystemPrompt`); the golden set (`GoldenSet`, `GoldenRun`, `GoldenRunner`); feedback export
+(`FeedbackExport`); and the Coach model (`CoachModel`, `CoachComposition`). Models:
+`Models/AgentTurn.swift` (v11), `Models/AgentMemory.swift` (v12). The Coach SURFACE (`Views/CoachView.swift`)
+is owned by `docs/features/coach.md`; the off-device harness procedure by `docs/testing-the-agent.md`.
+The agent reuses existing plumbing where noted (backup export for feedback export; the Phase 3
+snapshot-undo for write undo; `docs/metrics.md` code for every figure). What is NOT yet built: the
+command layer + write tools (5.3), Apple Health tools (5.4), and rollups (5.5). Per-build detail: the
+AS-BUILT sections below.
 
 ## How it works
 
@@ -927,7 +936,9 @@ the conversation THREAD and REMOVED the note-analysis card** (all 2026-08-20), a
 RATING CONTROL** (2026-08-21). Coach is now the app's single agent surface: send drives a real turn
 through `AgentLoop.perform`, text streams, consent is asked inline, the stop button cancels, all eight
 phases are reachable, the whole conversation is scrollable, and every settled answer can be rated.
-Still not built: agent memory, and the L14 clear-conversation row.
+Agent memory (the "Remember this?" proposal card + the Settings list) and the L14 clear-conversation
+cutoff shipped later in 5.2 (Builds 8 / 9a / 9b) — see the AS-BUILT memory sections below and
+`docs/features/coach.md`.
 Owner doc: `docs/features/coach.md`.
 
 > **OWNER DOC: `docs/features/coach.md`.** That file is now authoritative for the Coach surface — its

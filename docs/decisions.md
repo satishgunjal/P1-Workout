@@ -4,6 +4,227 @@ Chronological log of design/architecture decisions (newest first). Check this
 file — especially Rejected/Reverted entries — before making any architectural
 proposal. Entry format: date · title · Status · Decision · Why · Alternatives.
 
+## Index
+
+Date-descending map of every entry below (generated; **additive — it touches no entry**). It exists
+because the log is newest-first by convention but the physical order has drifted (e.g. Build 9c sits
+above Build 11); this index restores the chronological view without moving anything. **Regenerate it
+when appending a new entry** — do not hand-edit individual lines.
+
+- [2026-08-29 — Phase 5.2 Build D1: correct the stale store-schema version and status lines; index the decision log](#2026-08-29--phase-52-build-d1-correct-the-stale-store-schema-version-and-status-lines-index-the-decision-log)
+- [2026-08-29 — Phase 5.2 Build T1: how the golden set is tested, and where a model comparison runs](#2026-08-29--phase-52-build-t1-how-the-golden-set-is-tested-and-where-a-model-comparison-runs)
+- [2026-08-28 — Phase 5.2 Build 9d-fix: memory survives delete-all (reversal); spend-reset is an OPEN decision](#2026-08-28--phase-52-build-9d-fix-memory-survives-delete-all-reversal-spend-reset-is-an-open-decision)
+- [2026-08-28 — Phase 5.2 Build 9d: delete all agent data, and retention pruning (LOCKED #4)](#2026-08-28--phase-52-build-9d-delete-all-agent-data-and-retention-pruning-locked-4)
+- [2026-08-28 — Phase 5.2 Build 11d: golden-set known-good describes the answer, not the model's process](#2026-08-28--phase-52-build-11d-golden-set-known-good-describes-the-answer-not-the-models-process)
+- [2026-08-27 — Phase 5.2 Build 7e: phonetic exercise matching built (LOCKED #6)](#2026-08-27--phase-52-build-7e-phonetic-exercise-matching-built-locked-6)
+- [2026-08-27 — Phase 5.2 Build 11b: populate the golden set from the 2026-08-27 export](#2026-08-27--phase-52-build-11b-populate-the-golden-set-from-the-2026-08-27-export)
+- [2026-08-27 — Model-swap comparison requirement (golden set #19 is incomplete for a swap decision)](#2026-08-27--model-swap-comparison-requirement-golden-set-19-is-incomplete-for-a-swap-decision)
+- [2026-08-27 — Phase 5.2 Build 7d: session dates in get_training_summary](#2026-08-27--phase-52-build-7d-session-dates-in-get_training_summary)
+- [2026-08-26 — Phase 5.2 Build 10: feedback export (#18) — rated turns leave the device as a readable file](#2026-08-26--phase-52-build-10-feedback-export-18--rated-turns-leave-the-device-as-a-readable-file)
+- [2026-08-25 — Phase 5.2 Build 11: the golden set (#19) — a bundled asset, run on demand, read side by side](#2026-08-25--phase-52-build-11-the-golden-set-19--a-bundled-asset-run-on-demand-read-side-by-side)
+- [2026-08-24 — Phase 5.2 Build 9c: the Coach system prompt rewritten as one voice (reorganisation + 2 authorised changes)](#2026-08-24--phase-52-build-9c-the-coach-system-prompt-rewritten-as-one-voice-reorganisation--2-authorised-changes)
+- [2026-08-24 — Build 9c ADDENDUM (append-only): two scope restores after audit; final size 3,491](#2026-08-24--build-9c-addendum-append-only-two-scope-restores-after-audit-final-size-3491)
+- [2026-08-24 — Phase 5.2 Build 9b: the memory proposal card (L13) — a model marker, Swift renders the card](#2026-08-24--phase-52-build-9b-the-memory-proposal-card-l13--a-model-marker-swift-renders-the-card)
+- [2026-08-24 — Phase 5.2 Build 9a: the memory list + clear-conversation, both in Settings](#2026-08-24--phase-52-build-9a-the-memory-list--clear-conversation-both-in-settings)
+- [2026-08-24 — Phase 5.2 Build 8: AgentMemory (#17), schema v12 — model, migration, injection (NO UI)](#2026-08-24--phase-52-build-8-agentmemory-17-schema-v12--model-migration-injection-no-ui)
+- [2026-08-23 — Phase 5.2 Build 10c: answer-first ordering (S3's order revised; labelling and P1–P3 stay)](#2026-08-23--phase-52-build-10c-answer-first-ordering-s3s-order-revised-labelling-and-p1p3-stay)
+- [2026-08-23 — Phase 5.2 Build 10b: revise the scope prompt after device testing (S5 superseded; P1–P3 added)](#2026-08-23--phase-52-build-10b-revise-the-scope-prompt-after-device-testing-s5-superseded-p1p3-added)
+- [2026-08-23 — Phase 5.2 Build 10a: the Coach scope prompt (built from the S1–S10 gate)](#2026-08-23--phase-52-build-10a-the-coach-scope-prompt-built-from-the-s1s10-gate)
+- [2026-08-23 — Phase 5.2 Coach scope design gate: three categories, structural separation, prompt-only](#2026-08-23--phase-52-coach-scope-design-gate-three-categories-structural-separation-prompt-only)
+- [2026-08-23 — Phase 5.2 Build 8b: render markdown tables in Coach](#2026-08-23--phase-52-build-8b-render-markdown-tables-in-coach)
+- [2026-08-23 — Phase 5.2 Build 8a: resign the input field on send (fix, mechanism inferred not measured)](#2026-08-23--phase-52-build-8a-resign-the-input-field-on-send-fix-mechanism-inferred-not-measured)
+- [2026-08-22 — Phase 5.2 Build 7c: personal records and settings inspection as read-only tools](#2026-08-22--phase-52-build-7c-personal-records-and-settings-inspection-as-read-only-tools)
+- [2026-08-22 — Phase 5.2 Build 7b: routines and the exercise library as read-only tools](#2026-08-22--phase-52-build-7b-routines-and-the-exercise-library-as-read-only-tools)
+- [2026-08-22 — Phase 5.2 build order recorded; the hardening-scheduling half of the shell gate is closed](#2026-08-22--phase-52-build-order-recorded-the-hardening-scheduling-half-of-the-shell-gate-is-closed)
+- [2026-08-22 — Phase 5.2 Build 7a: the tools could not see audio, and five more orderings were coin flips](#2026-08-22--phase-52-build-7a-the-tools-could-not-see-audio-and-five-more-orderings-were-coin-flips)
+- [2026-08-22 — Build 6b: 51 Swift-6 isolation warnings in the test target, fixed by isolation not suppression](#2026-08-22--build-6b-51-swift-6-isolation-warnings-in-the-test-target-fixed-by-isolation-not-suppression)
+- [2026-08-22 — Phase 5.2 Build 6: provider capabilities (#20) — two declarations, both acted on](#2026-08-22--phase-52-build-6-provider-capabilities-20--two-declarations-both-acted-on)
+- [2026-08-22 — Build 6a: the 0-warning rule was enforced on one target out of three](#2026-08-22--build-6a-the-0-warning-rule-was-enforced-on-one-target-out-of-three)
+- [2026-08-21 — Phase 5.2 Build 5: the domain model (#4) — display-unit values, byte-identical output, and a nondeterminism it caught](#2026-08-21--phase-52-build-5-the-domain-model-4--display-unit-values-byte-identical-output-and-a-nondeterminism-it-caught)
+- [2026-08-21 — Phase 5.2 Build 4: cost and quota, the client half (calendar month, Settings, unenforceable by design)](#2026-08-21--phase-52-build-4-cost-and-quota-the-client-half-calendar-month-settings-unenforceable-by-design)
+- [2026-08-21 — Phase 5.2 Build 3: the rating control (every answer, toggle-to-clear, nil ≠ neutral)](#2026-08-21--phase-52-build-3-the-rating-control-every-answer-toggle-to-clear-nil--neutral)
+- [2026-08-21 — Test-count stability: the gate was counting the wrong quantity, on both axes](#2026-08-21--test-count-stability-the-gate-was-counting-the-wrong-quantity-on-both-axes)
+- [2026-08-20 — Phase 5.2 Build 2c: the thread renders, the note-analysis card is retired (L7 slip recorded)](#2026-08-20--phase-52-build-2c-the-thread-renders-the-note-analysis-card-is-retired-l7-slip-recorded)
+- [2026-08-20 — Phase 5.2 Build 2b: Coach runs a real turn](#2026-08-20--phase-52-build-2b-coach-runs-a-real-turn)
+- [2026-08-20 — Screenshot capture: the wrong predicate, and a pinned device](#2026-08-20--screenshot-capture-the-wrong-predicate-and-a-pinned-device)
+- [2026-08-20 — Every gate check must be able to fail (audit + repair)](#2026-08-20--every-gate-check-must-be-able-to-fail-audit--repair)
+- [2026-08-20 — Harness pass: gate corrections (inert invariant, selectable regen, reviewer independence)](#2026-08-20--harness-pass-gate-corrections-inert-invariant-selectable-regen-reviewer-independence)
+- [2026-08-20 — Phase 5.2 Build 2a: the Coach shell (no turn execution)](#2026-08-20--phase-52-build-2a-the-coach-shell-no-turn-execution)
+- [2026-08-19 — Phase 5.2 Build 1: loop bounds (conversation window, tool-result cap, history backstop)](#2026-08-19--phase-52-build-1-loop-bounds-conversation-window-tool-result-cap-history-backstop)
+- [2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED](#2026-08-19--phase-52-agent-first-shell-design-gate-locked)
+- [2026-08-18 — Phase 5.1 CLOSE: core complete, hardening deferred to 5.2](#2026-08-18--phase-51-close-core-complete-hardening-deferred-to-52)
+- [2026-08-18 — Phase 5.1 Build J: scope the note-analysis card (picker, v2 brevity, markdown)](#2026-08-18--phase-51-build-j-scope-the-note-analysis-card-picker-v2-brevity-markdown)
+- [2026-08-18 — Phase 5.1 Build I: tool naming + display units; CLAUDE.md rule #4 amended](#2026-08-18--phase-51-build-i-tool-naming--display-units-claudemd-rule-4-amended)
+- [2026-08-18 — Phase 5.1 Build H: debug-only API-key entry (Keychain writer)](#2026-08-18--phase-51-build-h-debug-only-api-key-entry-keychain-writer)
+- [2026-08-17 — Phase 5.1 Build G: note-analysis card on Analytics](#2026-08-17--phase-51-build-g-note-analysis-card-on-analytics)
+- [2026-08-17 — Consent bypass closed: wrapped-entry approach REVERTED](#2026-08-17--consent-bypass-closed-wrapped-entry-approach-reverted)
+- [2026-08-17 — Phase 5.1 Build F: consent gate (store + check + loop enforcement)](#2026-08-17--phase-51-build-f-consent-gate-store--check--loop-enforcement)
+- [2026-08-17 — Over-fetch mitigation confirmed effective by live measurement](#2026-08-17--over-fetch-mitigation-confirmed-effective-by-live-measurement)
+- [2026-08-17 — Phase 5.1 Build E: wire the tool registry into the agent loop](#2026-08-17--phase-51-build-e-wire-the-tool-registry-into-the-agent-loop)
+- [2026-08-17 — Phase 5.1 Build D: tool registry + five read-only tools](#2026-08-17--phase-51-build-d-tool-registry--five-read-only-tools)
+- [2026-08-17 — Phase 5.1 Build D1: real-API tool-call threading](#2026-08-17--phase-51-build-d1-real-api-tool-call-threading)
+- [2026-08-16 — Phase 5.1 Build C: agent loop](#2026-08-16--phase-51-build-c-agent-loop)
+- [2026-08-15 — Phase 5.1 Build B: LLM provider adapter](#2026-08-15--phase-51-build-b-llm-provider-adapter)
+- [2026-08-15 — Phase 5.1 Build A: AgentTurn model + schema v11](#2026-08-15--phase-51-build-a-agentturn-model--schema-v11)
+- [2026-08-15 — Phase 5.1 — Q4 RESOLVED: model choice](#2026-08-15--phase-51--q4-resolved-model-choice)
+- [2026-08-15 — Phase 5.1 Build 1: agent benchmark harness (Q4 MEASURED-PENDING)](#2026-08-15--phase-51-build-1-agent-benchmark-harness-q4-measured-pending)
+- [2026-08-10 — v2 Phase 5 Agent layer DESIGN GATE (docs-only; seven locked decisions + rejected approaches)](#2026-08-10--v2-phase-5-agent-layer-design-gate-docs-only-seven-locked-decisions--rejected-approaches)
+- [2026-08-10 — History calendar flicker: PARKED (theory 4 disproven; mechanism measured — one-row height squeeze proposed by the parent)](#2026-08-10--history-calendar-flicker-parked-theory-4-disproven-mechanism-measured--one-row-height-squeeze-proposed-by-the-parent)
+- [2026-08-10 — Phase 4 CLOSE (Schema expansions) — phase-level learnings](#2026-08-10--phase-4-close-schema-expansions--phase-level-learnings)
+- [2026-08-10 — Phase 4 Build 3e: loadType / loadKind audit sweep (no schema change, no behavior change for bundled)](#2026-08-10--phase-4-build-3e-loadtype--loadkind-audit-sweep-no-schema-change-no-behavior-change-for-bundled)
+- [2026-08-09 — Phase 4 Build 3d: stack & band entry in the logger (no schema change)](#2026-08-09--phase-4-build-3d-stack--band-entry-in-the-logger-no-schema-change)
+- [2026-08-09 — Phase 4 Build 3c: custom-exercise CRUD UI (Settings, no schema change)](#2026-08-09--phase-4-build-3c-custom-exercise-crud-ui-settings-no-schema-change)
+- [2026-08-09 — Phase 4 Build 3b: stack & band load kinds reachable (no schema change, NO UI)](#2026-08-09--phase-4-build-3b-stack--band-load-kinds-reachable-no-schema-change-no-ui)
+- [2026-08-09 — Phase 4 Build 3a: custom exercises — model + merged catalog (schema v10, NO UI)](#2026-08-09--phase-4-build-3a-custom-exercises--model--merged-catalog-schema-v10-no-ui)
+- [2026-08-09 — Phase 4 Build 2: bundled catalog → versioned JSON asset (no schema change)](#2026-08-09--phase-4-build-2-bundled-catalog--versioned-json-asset-no-schema-change)
+- [2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)](#2026-08-09--phase-4-build-1-explicit-load-mode-schema-v9)
+- [2026-08-09 — v8 migration fixture captured from REAL device data (committed as-is, with a coverage gap + privacy re-decision flag)](#2026-08-09--v8-migration-fixture-captured-from-real-device-data-committed-as-is-with-a-coverage-gap--privacy-re-decision-flag)
+- [2026-08-08 — Phase 4 Build 0: backup coupling guard + informational store-schema stamp](#2026-08-08--phase-4-build-0-backup-coupling-guard--informational-store-schema-stamp)
+- [2026-08-08 — v2 Phase 3 (Security & Backup) CLOSE](#2026-08-08--v2-phase-3-security--backup-close)
+- [2026-08-08 — OPEN / UNRESOLVED: History-tab overscroll flicker — three theories disproven; next attempt must start from an empirical repro](#2026-08-08--open--unresolved-history-tab-overscroll-flicker--three-theories-disproven-next-attempt-must-start-from-an-empirical-repro)
+- [2026-08-08 — Phase 3 [T2] device sign-offs recorded (operator-confirmed on a physical device)](#2026-08-08--phase-3-t2-device-sign-offs-recorded-operator-confirmed-on-a-physical-device)
+- [2026-08-08 — Undo: restore from the most-recent pre-restore snapshot (the safety net is now usable, U1–U7)](#2026-08-08--undo-restore-from-the-most-recent-pre-restore-snapshot-the-safety-net-is-now-usable-u1u7)
+- [2026-08-08 — Settings → Data split into "On This Device" / "iCloud" subheaders + "Restore from a File" rename](#2026-08-08--settings--data-split-into-on-this-device--icloud-subheaders--restore-from-a-file-rename)
+- [2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view](#2026-08-07--bug-fix-import-workout-data-silently-broken-by-two-fileimporters-on-one-view)
+- [2026-08-07 — iCloud restore (Build B): pull the package (download-gated) → feed the existing restoreReplace](#2026-08-07--icloud-restore-build-b-pull-the-package-download-gated--feed-the-existing-restorereplace)
+- [2026-08-07 — iCloud backup (Build A, WRITE): 4.0 container → iCloud Drive as a `.fitlogbackup` package](#2026-08-07--icloud-backup-build-a-write-40-container--icloud-drive-as-a-fitlogbackup-package)
+- [2026-08-07 — C1: Face ID lock restructured onto an opaque UIWindow (fixes Issue-1; subsumes privacy-cover migration)](#2026-08-07--c1-face-id-lock-restructured-onto-an-opaque-uiwindow-fixes-issue-1-subsumes-privacy-cover-migration)
+- [2026-08-06 — Bodyweight load direct-edit (Issue 2): mode selector + positive magnitude](#2026-08-06--bodyweight-load-direct-edit-issue-2-mode-selector--positive-magnitude)
+- [2026-08-06 — Logger per-set delete (Issue 3): visible trash control, immediate (D1 revised from swipe)](#2026-08-06--logger-per-set-delete-issue-3-visible-trash-control-immediate-d1-revised-from-swipe)
+- [2026-08-06 — Parked Settings/voice-note screenshots batch captured (first Tier-1 simulator sign-off)](#2026-08-06--parked-settingsvoice-note-screenshots-batch-captured-first-tier-1-simulator-sign-off)
+- [2026-08-06 — Two-tier device sign-off: adopted the inbuilt iOS Simulator for Tier-1 sign-off](#2026-08-06--two-tier-device-sign-off-adopted-the-inbuilt-ios-simulator-for-tier-1-sign-off)
+- [2026-08-06 — CRUD-failure UX gate: CLOSED (device-signed, debug scaffold removed)](#2026-08-06--crud-failure-ux-gate-closed-device-signed-debug-scaffold-removed)
+- [2026-08-06 — Gate-harness fix: explicit timeout on verify-fitlog's long steps + a stall-fallback rule](#2026-08-06--gate-harness-fix-explicit-timeout-on-verify-fitlogs-long-steps--a-stall-fallback-rule)
+- [2026-08-06 — CRUD-UX gate, Build 3: moved the failure toast to a UIWindow-level passthrough host (visible over sheets/covers)](#2026-08-06--crud-ux-gate-build-3-moved-the-failure-toast-to-a-uiwindow-level-passthrough-host-visible-over-sheetscovers)
+- [2026-08-05 — CRUD-failure UX gate, Build 2: swept remaining CRUD sites onto the reporter (user-data toasts, transient stays quiet)](#2026-08-05--crud-failure-ux-gate-build-2-swept-remaining-crud-sites-onto-the-reporter-user-data-toasts-transient-stays-quiet)
+- [2026-08-05 — CRUD-failure UX gate, Build 1: app-wide error reporter + passive toast (proven on Routines)](#2026-08-05--crud-failure-ux-gate-build-1-app-wide-error-reporter--passive-toast-proven-on-routines)
+- [2026-08-05 — Voice-note transcription: root cause CONFIRMED (file segmentation); best-effort accepted, streaming fix PARKED](#2026-08-05--voice-note-transcription-root-cause-confirmed-file-segmentation-best-effort-accepted-streaming-fix-parked)
+- [2026-08-05 — Voice-note transcription truncation fixed: `shouldReportPartialResults = false`](#2026-08-05--voice-note-transcription-truncation-fixed-shouldreportpartialresults--false)
+- [2026-08-05 — Voice-note playback added to session detail (closes the History/Today no-playback gap)](#2026-08-05--voice-note-playback-added-to-session-detail-closes-the-historytoday-no-playback-gap)
+- [2026-08-04 — v2 Phase 3 Backup gate, Build B2.1: surface last pre-restore snapshot timestamp in Settings](#2026-08-04--v2-phase-3-backup-gate-build-b21-surface-last-pre-restore-snapshot-timestamp-in-settings)
+- [2026-08-04 — v2 Phase 3 Backup gate, Build B2: restore-replace + pre-restore seatbelt (local only)](#2026-08-04--v2-phase-3-backup-gate-build-b2-restore-replace--pre-restore-seatbelt-local-only)
+- [2026-08-04 — v2 Phase 3 Backup gate, Build B1: backup format 3.0 → 4.0 (full-restore container, local only)](#2026-08-04--v2-phase-3-backup-gate-build-b1-backup-format-30--40-full-restore-container-local-only)
+- [2026-08-04 — AppLock singleton actor-isolation warning fixed; 0-warning baseline restored](#2026-08-04--applock-singleton-actor-isolation-warning-fixed-0-warning-baseline-restored)
+- [2026-08-04 — Voice-note transcription: diagnostic log for the long-note bug (log-only, no fix)](#2026-08-04--voice-note-transcription-diagnostic-log-for-the-long-note-bug-log-only-no-fix)
+- [2026-08-04 — v2 Phase 3 Security gate CLOSE: shipped + device-signed; two deferrals + two voice-notes reports parked](#2026-08-04--v2-phase-3-security-gate-close-shipped--device-signed-two-deferrals--two-voice-notes-reports-parked)
+- [2026-08-04 — Two voice-notes reports surfaced on device (Phase 2b items, logged during Phase 3, DEFERRED)](#2026-08-04--two-voice-notes-reports-surfaced-on-device-phase-2b-items-logged-during-phase-3-deferred)
+- [2026-08-03 — v2 Phase 3 Security gate, Build 2b: opt-in Face ID app-lock (replacement gate)](#2026-08-03--v2-phase-3-security-gate-build-2b-opt-in-face-id-app-lock-replacement-gate)
+- [2026-08-03 — v2 Phase 3 Security gate, Build 2a: notification route survives an absent consumer (compare-and-consume)](#2026-08-03--v2-phase-3-security-gate-build-2a-notification-route-survives-an-absent-consumer-compare-and-consume)
+- [2026-08-03 — v2 Phase 3 Security gate, Build 1: `.complete` file protection on `VoiceNotes/*.m4a`](#2026-08-03--v2-phase-3-security-gate-build-1-complete-file-protection-on-voicenotesm4a)
+- [2026-08-03 — v2 Phase 2b CLOSE: Routines + Voice notes DONE; marker moved to Phase 3](#2026-08-03--v2-phase-2b-close-routines--voice-notes-done-marker-moved-to-phase-3)
+- [2026-08-03 — HistoryView session-detail header routed through SessionFormatting (closes the 2026-07-30 consistency item)](#2026-08-03--historyview-session-detail-header-routed-through-sessionformatting-closes-the-2026-07-30-consistency-item)
+- [2026-08-02 — Recaptured mislabeled `analytics-04` tab-icons screenshot (was a duplicate of `analytics-01`)](#2026-08-02--recaptured-mislabeled-analytics-04-tab-icons-screenshot-was-a-duplicate-of-analytics-01)
+- [2026-08-02 — Voice file-handling hardening: filename-safety guard + Swift-6 capture-warning fix](#2026-08-02--voice-file-handling-hardening-filename-safety-guard--swift-6-capture-warning-fix)
+- [2026-08-02 — Phase 2b close screenshot sweep: settings refreshed, home + routines capture infra added](#2026-08-02--phase-2b-close-screenshot-sweep-settings-refreshed-home--routines-capture-infra-added)
+- [2026-08-02 — Resolved 3 unused-`try?` warnings in RoutinesView (Build 1 residue); matched the existing logged-swallow convention](#2026-08-02--resolved-3-unused-try-warnings-in-routinesview-build-1-residue-matched-the-existing-logged-swallow-convention)
+- [2026-08-02 — Routines advance-cue shows the resolved variation (canonical formatter), not just the exercise name](#2026-08-02--routines-advance-cue-shows-the-resolved-variation-canonical-formatter-not-just-the-exercise-name)
+- [2026-08-02 — v2 Phase 2b Routines Build 2 (start-from-routine): transient queue through the selectExercise choke point](#2026-08-02--v2-phase-2b-routines-build-2-start-from-routine-transient-queue-through-the-selectexercise-choke-point)
+- [2026-08-02 — v2 Phase 2b Routines Build 1 (data + management): schema v8, repository, CRUD screen](#2026-08-02--v2-phase-2b-routines-build-1-data--management-schema-v8-repository-crud-screen)
+- [2026-08-02 — Security review #5 (voice-note file-handling) completed; two items deferred to Phase 3](#2026-08-02--security-review-5-voice-note-file-handling-completed-two-items-deferred-to-phase-3)
+- [2026-08-02 — gate-commit-guard docs-only auto-exemption (fail-closed)](#2026-08-02--gate-commit-guard-docs-only-auto-exemption-fail-closed)
+- [2026-08-01 — Session-note keyboard dismissal (swipe + Done toolbar)](#2026-08-01--session-note-keyboard-dismissal-swipe--done-toolbar)
+- [2026-08-01 — Voice-note audio file cleanup is NOT unit-tested (documented limitation)](#2026-08-01--voice-note-audio-file-cleanup-is-not-unit-tested-documented-limitation)
+- [2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire](#2026-08-01--v2-phase-2b-session-level-voice-note-schema-v7-id-based-funnel-refactor-sweep-union-clear-script-v7-rewire)
+- [2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only)](#2026-08-01--v2-phase-2b-voice-notes-build-2-playback-inline-playpause--shared-player-backup-format-ambiguity-resolved-docs-only)
+- [2026-08-01 — Session-level voice note raised and DEFERRED (decide at end of Phase 2b)](#2026-08-01--session-level-voice-note-raised-and-deferred-decide-at-end-of-phase-2b)
+- [2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired](#2026-08-01--v2-phase-2b-voice-notes-build-1-capture-schema-v6-storage-funnel-on-device-transcription-clear-script-rewired)
+- [2026-07-30 — Schema-version markers corrected to the live v5 (docs + 2 comments); first schema-guard-clear rehearsal](#2026-07-30--schema-version-markers-corrected-to-the-live-v5-docs--2-comments-first-schema-guard-clear-rehearsal)
+- [2026-07-30 — Screenshot-regen script + dark-mode capture fix for Logger/History/Progress](#2026-07-30--screenshot-regen-script--dark-mode-capture-fix-for-loggerhistoryprogress)
+- [2026-07-30 — Gate-passed commit guard adopted (Hook B); per-committed-blob tight key](#2026-07-30--gate-passed-commit-guard-adopted-hook-b-per-committed-blob-tight-key)
+- [2026-07-30 — Schema-guard edit interlock adopted; "sentinel proves work" revised to anti-forgetting](#2026-07-30--schema-guard-edit-interlock-adopted-sentinel-proves-work-revised-to-anti-forgetting)
+- [2026-07-30 — New command: /stage captures the build-prompt ritual](#2026-07-30--new-command-stage-captures-the-build-prompt-ritual)
+- [2026-07-30 — New convention: device sign-off checklist + phase-close gate rule](#2026-07-30--new-convention-device-sign-off-checklist--phase-close-gate-rule)
+- [2026-07-27 — Cleanup: refreshed stale committed screenshots (Phase 2 end)](#2026-07-27--cleanup-refreshed-stale-committed-screenshots-phase-2-end)
+- [2026-07-27 — v2 Phase 2 Notifications Stage 2: tap handler + foreground rest-end cue](#2026-07-27--v2-phase-2-notifications-stage-2-tap-handler--foreground-rest-end-cue)
+- [2026-07-27 — Bug fix: black screen after discarding a workout](#2026-07-27--bug-fix-black-screen-after-discarding-a-workout)
+- [2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move](#2026-07-27--v2-phase-2-notifications-stage-1-rest-done-alert--foreground-suppression--permission-move)
+- [2026-07-27 — Three tracking updates: auto-lock NOT-a-bug, first-run Deny done, primer-flash deferred](#2026-07-27--three-tracking-updates-auto-lock-not-a-bug-first-run-deny-done-primer-flash-deferred)
+- [2026-07-27 — Bug observation logged (unconfirmed): screen does not auto-lock while app is open](#2026-07-27--bug-observation-logged-unconfirmed-screen-does-not-auto-lock-while-app-is-open)
+- [2026-07-27 — Cleanup: removed the temporary DEBUG wrist-temp probe (resolves ledger item 4)](#2026-07-27--cleanup-removed-the-temporary-debug-wrist-temp-probe-resolves-ledger-item-4)
+- [2026-07-27 — Cleanup: routed the logger input echo through SetFormatting (resolves ledger item 1)](#2026-07-27--cleanup-routed-the-logger-input-echo-through-setformatting-resolves-ledger-item-1)
+- [2026-07-27 — Workflow-hardening candidate logged: data-safety rule → deterministic hook](#2026-07-27--workflow-hardening-candidate-logged-data-safety-rule--deterministic-hook)
+- [2026-07-27 — v2 Phase 2 HealthKit Stage 5: Settings "Apple Health" card (entry point)](#2026-07-27--v2-phase-2-healthkit-stage-5-settings-apple-health-card-entry-point)
+- [2026-07-27 — Wrist-temperature read BOXED as a known HealthKit read-access issue (deferred)](#2026-07-27--wrist-temperature-read-boxed-as-a-known-healthkit-read-access-issue-deferred)
+- [2026-07-27 — TEMPORARY DEBUG wrist-temp diagnostic added (to be removed)](#2026-07-27--temporary-debug-wrist-temp-diagnostic-added-to-be-removed)
+- [2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp)](#2026-07-27--healthkit-honest-empty-state-copy--overnight-window--surfaced-errors-wrist-temp)
+- [2026-07-26 — v2 Phase 2 HealthKit Stage 4: readiness detail screen + routing fix + duration format](#2026-07-26--v2-phase-2-healthkit-stage-4-readiness-detail-screen--routing-fix--duration-format)
+- [2026-07-26 — v2 Phase 2 HealthKit Stage 3: readiness triad card on Today](#2026-07-26--v2-phase-2-healthkit-stage-3-readiness-triad-card-on-today)
+- [2026-07-26 — Phase 2 end-of-phase cleanup gate: three DEFERRED items (ledger)](#2026-07-26--phase-2-end-of-phase-cleanup-gate-three-deferred-items-ledger)
+- [2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI)](#2026-07-26--v2-phase-2-healthkit-stage-2-reads--baseline-engine-fetchlogic-split-no-ui)
+- [2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer](#2026-07-26--v2-phase-2-healthkit-stage-1-readiness--signals-no-score-plumbing--primer)
+- [2026-07-25 — /brief command added (standardize phase-start briefing)](#2026-07-25--brief-command-added-standardize-phase-start-briefing)
+- [2026-07-25 — Phase 1 (Analytics) CLOSED](#2026-07-25--phase-1-analytics-closed)
+- [2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing)](#2026-07-25--analytics-5-last-phase-1-noteperformance-simple-pairing)
+- [2026-07-25 — Analytics #4: RIR trends (session-average over time)](#2026-07-25--analytics-4-rir-trends-session-average-over-time)
+- [2026-07-25 — Analytics #3: workout duration & density (two per-session charts)](#2026-07-25--analytics-3-workout-duration--density-two-per-session-charts)
+- [2026-07-25 — Set-number display standardized to plain 1-based (no "#" prefix)](#2026-07-25--set-number-display-standardized-to-plain-1-based-no--prefix)
+- [2026-07-25 — RESOLVED: hardened the carried-forward force-unwrap (WorkoutRepository:133)](#2026-07-25--resolved-hardened-the-carried-forward-force-unwrap-workoutrepository133)
+- [2026-07-25 — REVERTED: per-side plate-math hint requirement (Option A)](#2026-07-25--reverted-per-side-plate-math-hint-requirement-option-a)
+- [2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run)](#2026-07-25--fixed-6-pre-existing-v1-ui-drift-findings-ui-reviewers-first-run)
+- [2026-07-25 — Verification gate made real: /gate spawns both subagents](#2026-07-25--verification-gate-made-real-gate-spawns-both-subagents)
+- [2026-07-25 — Analytics #2: rest time; Analytics icon; screenshot convention](#2026-07-25--analytics-2-rest-time-analytics-icon-screenshot-convention)
+- [2026-07-25 — v2 Phase 1: weigh-in log + Analytics tab (bodyweight over time)](#2026-07-25--v2-phase-1-weigh-in-log--analytics-tab-bodyweight-over-time)
+- [2026-07-23 — Phase 0 (Foundations) closed; verify-fitlog gate certified](#2026-07-23--phase-0-foundations-closed-verify-fitlog-gate-certified)
+- [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
+- [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
+
+<!-- index: 156 entries -->
+
+---
+
+## 2026-08-29 — Phase 5.2 Build D1: correct the stale store-schema version and status lines; index the decision log
+**Status:** Adopted (DOCUMENTATION ONLY — `CLAUDE.md`, `docs/data-model.md`, `docs/features/coach.md`,
+`docs/features/agent-layer.md`, this file's new top-of-file index, and this entry). No Swift change, no
+schema change (v12), no gate (docs-only, GATE_OVERRIDE=1). Corrections from the 2026-08-29 docs-drift
+investigation; the roadmap build-order detangle and the agent-layer↔coach/testing-the-agent duplication
+are D2 (they need a decision) and are NOT touched here.
+
+**The consequential fix — the store-schema version.** `CLAUDE.md` said the store schema was **v8**; it is
+**v12** (`fitLogStoreSchemaVersion`, `Data/StoreSchemaVersion.swift` — the constant was read, not copied
+from the prompt). `docs/data-model.md` carried the same stale **v8/8** in its backup-payload section (its
+schema-versioning section at the top was already correct at v12, which is how the drift hid). This was the
+one finding that could actively MISLEAD a build: CLAUDE.md is the file every agent reads first and it
+governs schema work — and this project's schema-edit interlock exists because of a real data-loss incident
+— so a wrong version in the governing file is the worst-placed staleness in the tree. Both files now read
+v12; CLAUDE.md names the constant as the single source of truth and adds terse v9–v12 lines (full
+per-version detail stays in data-model.md). The backup PAYLOAD format (`"4.0"`) was checked and is CURRENT
+— it is versioned separately from the store schema, which is exactly the distinction that section draws.
+
+**Other version-like figures swept.** `data-model.md`'s "198 unit tests green" was a self-staling baseline
+— replaced with a pointer to the `/gate` baseline, NOT a fresh hardcoded count (an unverified new number
+is worse than a stale one, and a count cannot be verified in a docs-only build). Attribute counts (70/74)
+and the payload format ("4.0") were checked and are correct.
+
+**The stale status lines.** Four "not built" claims described shipped work: `coach.md`'s STATUS header and
+its later open-item both listed memory / the L14 clear-conversation row / feedback export as unbuilt (all
+shipped — Builds 8/9a/9b and 10; the open-item bullet also contradicted the ✅ CLOSED bullets above it in
+the same file); `agent-layer.md`'s "Key files: None yet — nothing is built" (there are 28 files under
+`Agent/`); and an `agent-layer.md` #10 line still saying memory + the L14 row were unbuilt. Each was
+rewritten to describe what the surface IS and to point at the changelog for per-build detail —
+deliberately NOT an enumeration of every build, which is what let the header go stale to begin with.
+
+**The routing table and the index.** Added a `docs/security.md` row to CLAUDE.md's routing table (the file
+existed and was authoritative for the security ledger but was unmapped; every other doc, including
+`testing-the-agent.md` added at T1, is mapped with no dead rows). Added a top-of-file **INDEX** to this
+file (date-descending, generated, GitHub-anchored) — the one addition the roadmap's hygiene note
+sanctions, worth having now that the newest entry is not physically first (Build 9c sits above Build 11).
+The index **touches no existing entry** and restores the chronological view without reordering (reordering
+is forbidden here); regenerate it when appending.
+
+**Why this was needed at all — a doc claim is not self-checking.** The investigation found these by a
+deliberate read, but two of this phase's other doc-vs-code mismatches were caught only by UNRELATED work:
+`ExerciseMatcher`'s doc claimed `nonisolated` while the code was not (surfaced by a forced clean recompile,
+Build 7e-fix), and `get_session_detail`'s description claimed session ids came from `get_training_summary`
+before Build 7d actually supplied them. Nothing verifies a doc against the code automatically, so periodic
+drift passes are the only mechanism — recorded so the next one is expected, not a surprise.
+
+**Alternatives rejected:** copying "v12" from the build prompt instead of reading the constant (rejected —
+a docs fix that hardcodes an unverified number is the very failure it is meant to prevent); replacing
+"198 unit tests" with a specific new count (rejected — unverifiable in a docs-only build, and self-staling);
+reordering `decisions.md` to fix 9c-above-11 (rejected — append-only; the index solves navigation without
+moving anything); folding the D2 items into this build (rejected — they need a design decision; this build
+is corrections only).
+
 ---
 
 ## 2026-08-29 — Phase 5.2 Build T1: how the golden set is tested, and where a model comparison runs

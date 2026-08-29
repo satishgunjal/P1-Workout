@@ -200,15 +200,15 @@ Single continuous signed scale; bodyweight is the zero point.
 ## Backup payload format (distinct from the store schema version)
 
 The exported **backup payload format** is versioned SEPARATELY from the SwiftData store schema
-(store is at v8). It is now **`"4.0"`** (Phase 3, Backup gate B1) — a CONTAINER (a directory:
+(store is at v12). It is now **`"4.0"`** (Phase 3, Backup gate B1) — a CONTAINER (a directory:
 `payload.json` + optional `VoiceNotes/*.m4a`) carrying all six models + optional audio + a
 `{displayUnit, appearance, barWeightKg}` settings whitelist. 3.0 (single `.json`, history-only)
 still imports (back-compat). Full detail lives in `docs/features/settings-export.md` (the owner
-doc). Do NOT conflate `schemaVersion "4.0"` (payload) with the store schema `v8`.
+doc). Do NOT conflate `schemaVersion "4.0"` (payload) with the store schema `v12`.
 
 **Store-schema stamp (Phase 4, Build 0).** The payload ALSO carries an optional, informational
 `storeSchemaVersion: Int?` — the store schema version at export time, sourced from the single
-constant `fitLogStoreSchemaVersion` (`Data/StoreSchemaVersion.swift`, currently 8; bump it in
+constant `fitLogStoreSchemaVersion` (`Data/StoreSchemaVersion.swift`, currently 12; bump it in
 lockstep with `fitLogModels`). It does NOT bump the payload format (still `"4.0"`) and restore
 never gates on it (read + logged only). It exists so a future restore can tell which store schema
 produced a backup. Separately, a test guard (`BackupCouplingGuardTests`) fails if any `@Model`
@@ -217,4 +217,4 @@ change can no longer silently drop a field from backups. See `docs/features/sett
 
 ## Repository (WorkoutRepository)
 
-All queries implemented and tested. Key methods: `previousWorkoutSets`, `smartDefault`, `loggedSets`, `progressSets`, `movedLoadKg`, `e1RM`, `variationVolume`, PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). `deleteSession` and `deleteVariation` handle explicit multi-table cleanup (no SwiftData cascade). Routine CRUD + entry methods added in v8 (see `docs/features/routines.md`). 198 unit tests green.
+All queries implemented and tested. Key methods: `previousWorkoutSets`, `smartDefault`, `loggedSets`, `progressSets`, `movedLoadKg`, `e1RM`, `variationVolume`, PR detection, progress metric series (e1RM/top-set/volume over time, range filter; bodyweight → added-load/reps not e1RM). `deleteSession` and `deleteVariation` handle explicit multi-table cleanup (no SwiftData cascade). Routine CRUD + entry methods added in v8 (see `docs/features/routines.md`). All repository methods are unit-tested (current test counts live in the `/gate` baseline, not here — a hardcoded count self-stales).

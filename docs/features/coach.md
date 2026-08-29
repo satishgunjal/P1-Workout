@@ -5,11 +5,12 @@ Read this before touching `CoachView`, `CoachModel`, the tab shell, or anything 
 Owner doc for agent-layer component **#10 (Agent surface)**; the agent layer as a whole is
 `docs/features/agent-layer.md`.
 
-> **STATUS: Phase 5.2 Build 4 — spend is bounded.** Coach is the app's only agent surface: it runs
-> real turns, renders the whole conversation as a scrollable thread (the note-analysis card that used to
-> live on Analytics is gone, L7), every settled answer carries a thumbs-up/thumbs-down that writes
-> `AgentTurn.rating`, and a monthly spend ceiling now stops a turn before it starts. Still NOT built:
-> agent memory, the L14 clear-conversation row, and feedback export.
+> **STATUS: Phase 5.2 — Coach is the app's only agent surface and is complete for READ.** It runs real
+> turns against the read-only tools, streams answers, renders the whole conversation as a scrollable
+> thread (markdown incl. tables), rates every settled answer (`AgentTurn.rating`), bounds spend with a
+> monthly ceiling, and offers durable memory via the "Remember this?" card (Settings lists/edits every
+> fact; Clear Conversation is an L14 cutoff). Write tools (the ACT starter) arrive in 5.3. Per-build
+> detail is in the Changelog at the bottom of this file — do not restate it here (it self-stales).
 
 ## What it does
 
@@ -478,8 +479,9 @@ autonomous process may change them; escalate to the human.
     DISPLAYED COPY and follows the user-facing rules like any other label. The tell was already in the
     tree: `ui-reviewer` flagged it twice, and the second time it escalated the whole gate to FAIL rather
     than accept the documented deferral.
-- **Not built here (later still):** the L14 Settings "Clear conversation" cutoff row, and the L7 move of
-  the note-analysis card off Analytics into Coach.
+- **✅ CLOSED — both shipped.** The L14 Settings "Clear conversation" cutoff row shipped at Build 9a
+  (see "Clearing the conversation" above); the L7 move of the note-analysis card off Analytics into
+  Coach shipped at Build 2c (see the ✅ CLOSED note above). No agent functionality lives outside Coach.
 
 ## Changelog
 
