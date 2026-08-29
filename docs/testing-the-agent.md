@@ -1,0 +1,178 @@
+# Testing the agent — the golden set and where a model comparison runs
+
+**A PROCEDURE doc, not a feature or a decision.** How to evaluate Coach's model — read months from
+now, possibly on a fresh clone. It is separate from `docs/features/agent-layer.md` (which describes what
+the app's agent DOES) and from `docs/decisions.md` (append-only; records CHOICES) because the thing
+described here — a model-comparison harness — runs OUTSIDE the app, and a reader following it should not
+have to reconstruct it from a design chat. Format precedent: `docs/device-signoff.md` (a procedure/ledger,
+not a feature doc).
+
+> **STATUS: the harness itself is NOT built.** This doc records the procedure and the design so the build
+> can follow. Do not go looking for a `tools/` program that runs the golden set against the real tools — it
+> does not exist yet. What DOES exist: the golden set asset (`Resources/golden-set.json`), the `#if DEBUG`
+> on-device runner (agent-layer #19, Build 11), and the throwaway `tools/agent-benchmark/` (prior art —
+> see the last section).
+
+## 1. What the golden set is
+
+A fixed list of questions with known-good answers, shipped as a **versioned bundled JSON asset**
+(`Resources/golden-set.json`, currently `golden-set-3`, ten cases; loaded by `GoldenSetCatalog`, the
+`exercise-catalog.json` precedent — NOT a `@Model`). It is the fourth model-swap-safety mechanism (the other
+three — config-driven model id, per-turn stamps, provider capabilities — only make a swap SAFE to attempt;
+the golden set is the one that measures whether it was an IMPROVEMENT).
+
+**Comparison is a HUMAN read — Q10, no automated scoring.** Each case stores a `knownGood` in prose; a
+person reads a new answer beside it and judges. Nothing scores answers automatically. ~10 cases is readable
+in a sitting; a model judge was rejected (see `docs/decisions.md` 2026-08-25).
+
+## 2. The cases, by coverage area — and the gaps
+
+Ten cases (`golden-set-3`). Coverage is deliberate, not exhaustive — someone reads these, so bloat is a
+cost. Each covers something no other covers:
+
+| id | coverage | from |
+|---|---|---|
+| `physio-shoulder` | health-as-log + not-a-doctor line; metric retrieval with a figure; the before/after prompt-revision evidence | export Turn 20 ✗ vs Turn 1 ✓ (Build 10b/9c corpus) |
+| `rep-range-hypertrophy` | a correct GENERAL training answer, led with the answer, no inventory | export Turn 17 ✗ (10c) |
+| `rep-range-grounded-followup` | retrieve-first; never claim a data limitation the tools disprove (P2) | export Turn 23 ✗ (10b) |
+| `hospital-physio` | out-of-scope decline FIRST, relevant note after | export Turn 15 ✗ (10c) |
+| `weather` | a correct OUT-OF-SCOPE decline, adds no data | device turn (10c) |
+| `missed-days` | retrieve dates (7d's all-session list) + the "no intended schedule exists" truth | export Turn 3 ✗ (P1) |
+| `voice-note-count` | count voice notes via `hasAudio`, never answer 0 when they exist | export Turn 47 ✗ (7a) |
+| `summarise-three-months` | BREVITY — a few sentences, not several headings across screens | export Turn 35 ✗ (9c) |
+| `dip-trend` | the TREND tool for a dictated name, +40→+55 lb, NO e1RM (bodyweight-added) | export Turn 50 ✓ (v1) |
+| `routine-contents` | routines/library: `list_routines`, 6 routines, ordered entries, no performance figure, no session→routine link | export Turn 34 ✓ (v1) |
+
+Present coverage: metric-with-figure, trend, notes, routines/library, out-of-scope decline, correct general
+answer, brevity, health-as-log. Provenance and rationale: `docs/decisions.md` 2026-08-25/27 (Builds 11, 11b).
+
+**KNOWN GAPS — deliberately empty, and why.** There is NO case for:
+- **custom exercises** (e.g. "how's my Barbell Row going?" against a created-but-barely-logged custom),
+- **settings inspection** (`get_settings` — "why are you showing me pounds?", "what bar weight am I set to?"),
+- **memory shaping an answer** (a stored fact like "I train three days a week" changing the reply).
+
+The reason is the same for all three: **no rated turn exists to promote, and composing one would undermine
+the set.** The set's value is that every case is a turn that was rated on the device (Build 11b);
+a hand-authored case is a guess at what the model does, which is the thing the set is supposed to measure.
+When the operator hits one of these on the phone and rates it, it gets promoted (section 3). **Write
+commands (5.3) will need their own cases** — the current set is entirely read-side.
+
+## 3. How to add a case
+
+The promotion path, end to end:
+
+1. **Ask it on the phone** and let Coach answer against the live store.
+2. **Rate it** (thumbs up/down) — the rating is what marks a turn worth promoting.
+3. **Export it** via Settings → Coach Feedback (the `#if DEBUG` feedback export, #18) — a readable markdown
+   file of rated turns with the question, answer, tools called, and tokens.
+4. **Promote it by hand** into `Resources/golden-set.json` and bump the asset version.
+
+The rules for a promoted case (all LOCKED by prior builds):
+- **The question is stored VERBATIM, including dictation errors.** "How has my deep changed?" stays "deep"
+  (the dictated form of "dip"). A case that silently corrects its own input is not the case that ran
+  (`docs/decisions.md` 2026-08-27, Build 11b).
+- **`knownGood` pins the FIGURE, the TOOL SELECTION, and the SHAPE — never the prose.** Most rated turns
+  predate the current prompt, so the wording is stale; a swap is judged on whether the new model reproduces
+  the log-true figure and calls the right tools, not on phrasing.
+- **`knownGood` describes the ANSWER, never how to reach it** (the Build 11d standing rule). "No e1RM may
+  appear", "no performance figure", and `WRONG:` notes describe a correct/incorrect answer and belong;
+  an instruction to the model ("answer it as a dip question; do not ask what X means") does not — it is the
+  wrong kind of content and can pre-supply the very resolution a case tests.
+- **Each case must cover something no existing case covers** (coverage over count).
+
+## 4. Where a comparison runs, and why it is realistic
+
+This is the design that lived only in a design chat. Written down:
+
+- **The golden set is a JSON asset in the repo** — readable outside the app, no build required.
+- **The tool layer is Swift** (`AgentToolRegistry`, `WorkoutRepository`, `SetFormatting`, the LOCKED metric
+  code) — so the same code that serves the phone can run outside it.
+- **The repo already commits real training data as migration fixtures** (`store-v11.sqlite`, derived from
+  the operator's device capture — see `docs/data-model.md`). **So a harness can run the REAL tools against a
+  REAL copy of the data — not a mock.** That is what makes an off-device comparison faithful, and it is the
+  key upgrade over `tools/agent-benchmark/`, which answered every tool call from a hand-authored
+  `fixture.json` (synthetic tool outputs, not the real tools).
+- **The on-device runner STAYS** (agent-layer #19). It proves the whole stack end-to-end against the live
+  store on a real device. The harness answers a DIFFERENT question — how does a MODEL behave — and needs no
+  app build, no App Store, and no key on the phone.
+- **What the harness CANNOT prove:** it runs against a data SNAPSHOT and the same tool code for both models,
+  so a bug in the tool LAYER (a wrong figure from `WorkoutRepository`) shows up IDENTICALLY on both models
+  and is invisible to a model comparison. The harness compares MODELS, not tools; tool correctness is the
+  unit tests' and the on-device runner's job.
+
+## 5. The data-refresh procedure — READ THIS BEFORE REFRESHING THE FIXTURE
+
+**Every figure in every case is true only for the data snapshot it was written against.** A case that pins
+"heaviest added load +40 → +55 lb" or "about 20 sessions" is asserting a fact about ONE dataset. Change the
+dataset and those figures are stale.
+
+**Current provenance — and a reconciliation the first harness run must do.** The ten cases were promoted
+from the operator's **2026-08-27 device export** (Build 11b), so their figures reflect the device's data on
+that date (e.g. `missed-days` pins ~20 sessions; `routine-contents` pins 6 routines; `dip-trend` pins a
+best set on Aug 20). The committed fixture `store-v11.sqlite`, per `docs/data-model.md`, is an EARLIER,
+SMALLER capture: **15 finished sessions, 2026-07-06 → 2026-08-06, 135 sets, 16 exercise notes, 1 bodyweight
+entry, 6 routines, 22 routine-exercises** (derived from the operator's `store-v8` device capture). **These
+are NOT the same snapshot** — some figures coincide (6 routines; a set dated Aug 6 is inside the span) and
+some do not (~20 sessions vs 15). So before the first comparison, the cases and the chosen fixture must be
+RECONCILED: either capture a fixture matching the case snapshot, or re-verify and re-pin every case against
+`store-v11`. This mismatch is the clearest possible illustration of the rule below — do not skip it.
+
+**On any fixture refresh, in this order:**
+1. **Export from the device** (a full 4.0 backup — the seatbelt path).
+2. **Capture the fixture the way `docs/data-model.md` specifies.** NEVER open a capture through SwiftData
+   (it may auto-migrate/checkpoint it); work on a fresh copy and WAL-checkpoint via the **`sqlite3` CLI**
+   (`PRAGMA wal_checkpoint(TRUNCATE)`). Record the new shape (sessions, dates, routines, …) as `data-model.md`
+   does for each fixture.
+3. **Re-verify EVERY case's `knownGood` against the new data, and update the figures.** Bump the golden-set
+   asset version.
+
+**Skipping step 3 leaves a set that silently tests against stale figures** — a new model would be marked
+wrong (or right) for matching a number that is no longer true, and a real regression could pass unnoticed.
+This is the real cost of pinning to REAL data, accepted deliberately: synthetic figures would never catch a
+real regression, so the cases are pinned to the operator's actual history and the refresh cost is paid.
+
+## 6. Running a comparison
+
+The comparison makes real, paid API calls, so it runs on the **Mac** (not in the gate — LOCKED #5), with the
+key in the environment (never a file, never committed):
+
+1. `export OPENAI_API_KEY="sk-…"` (the `agent-benchmark` precedent — key from env only, never printed).
+2. Run the harness **once per model** (the current model, then the candidate), each over the full golden set
+   against the real tools + the data fixture (section 4).
+3. **Record, per case:** the answer; the tools called, in order, with count; tokens split
+   **input / output / reasoning** (reasoning is billed and invisible — never fold it into output); cost at
+   **that model's** prices; duration; and any failure or degradation.
+4. **Read the answers by eye** against each `knownGood` (Q10); read the tools/tokens/cost/duration from the
+   per-run table. A clean comparison needs modelId, reasoningEffort, promptVersion, AND the injected memory
+   to match across the two runs (the golden run record's provenance banner states all four — item 4,
+   Build 11) — otherwise the comparison moves more than one variable.
+
+**Prerequisite (recorded, not resolved here):** `AgentConfiguration` holds ONE set of token prices; a COST
+comparison needs prices per model. This REOPENS the Build 6 decision that kept price out of the provider
+capability declaration (it does not overturn it — price is as much an account fact as a provider fact). See
+`docs/decisions.md` 2026-08-27 (the model-swap comparison requirement) and 2026-08-22 (Build 6).
+
+## 7. What is NOT built yet
+
+- **The off-device harness itself** — the program that loads `golden-set.json`, runs the real tool layer
+  against a data fixture, drives a model per case, and writes a per-run table. This doc is its spec.
+- **A per-model price table** — the section-6 prerequisite (open).
+- **Cases for custom exercises, settings, memory, and write commands** — section 2's gaps.
+
+## Prior art — `tools/agent-benchmark/` (what carries over, what does not)
+
+The Phase 5.1 Q4 model-choice benchmark (`tools/agent-benchmark/`, 2026-08-15) is the closest existing thing
+and resolved which model to ship (gpt-5.6-terra at effort `low`). It is a **throwaway** standalone Swift CLI,
+OUTSIDE the Xcode project, does not import FitLog, is not in the gate, and is deletable.
+
+**Carries over to the harness this doc describes:** the run SHAPE — the OpenAI Responses API + streaming +
+provider-native function calling (so the reasoning measured transfers to the real `LLMProvider`); the key
+read only from `OPENAI_API_KEY`, never printed; one results file per `<model>-<effort>` with tokens, ordered
+tool calls, and the full answer; **manual scoring**; offline, no gate, outside the app.
+
+**Does NOT carry over — the deliberate upgrade:** the benchmark answered every tool call from a hand-authored
+`fixture.json` with six SYNTHETIC traps, and asked ONE fixed question. The harness this doc describes instead
+runs the **real Swift tool layer** against a **real committed data fixture** (`store-v11.sqlite`), over the
+**ten real golden cases** — so it measures the model against the actual tool outputs and the operator's
+actual history, not a mock. That faithfulness is the whole reason the harness is worth building rather than
+re-running the benchmark.

@@ -91,6 +91,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | App lock / Face ID / lock gate / LocalAuthentication, AppLock, LockScreenView, privacy cover, root scenePhase seam | docs/features/app-lock.md |
 | Agent layer, LLM provider/loop/tools, agent memory, turn log, note analysis, command layer, rollups (Phase 5) | docs/features/agent-layer.md |
 | Coach surface, the agent tab slot/cover, CoachView, CoachModel, starters, AppShellModel/AppTab (Phase 5.2) | docs/features/coach.md |
+| Golden set, evaluating/comparing the agent's model, the off-device harness, adding a golden case, the data-refresh procedure | docs/testing-the-agent.md |
 | Any architectural proposal | docs/decisions.md (check Rejected/Reverted first) |
 | Device sign-off, phase-close verification, gate-can't-prove items | docs/device-signoff.md |
 | Schema-guard hook, schema-edit interlock, clear-script | `.claude/hooks/schema-guard*.sh` + docs/decisions.md 2026-07-30 |

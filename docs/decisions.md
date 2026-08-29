@@ -6,6 +6,60 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ---
 
+## 2026-08-29 — Phase 5.2 Build T1: how the golden set is tested, and where a model comparison runs
+**Status:** Adopted (documentation only — new `docs/testing-the-agent.md`, a routing-table row, this entry).
+No code, no schema change (v12). The harness the doc specifies is NOT built.
+
+**Decision:** the model-comparison harness runs in **Claude Code (off-device), against the REAL Swift tool
+layer and a REAL committed data fixture** (`store-v11.sqlite`), NOT on the phone and NOT against a mock.
+Recorded as a procedure doc, separate from the feature/decision docs, so it can be followed months from now
+on a fresh clone.
+
+## Why off-device + real tools + real data
+
+The golden set is a JSON asset in the repo; the tool layer (`AgentToolRegistry`/`WorkoutRepository`/
+`SetFormatting`) is Swift, so the same code that serves the phone runs outside it; and the repo already
+commits real training data as migration fixtures. So a harness can drive a candidate model over the ten
+golden cases with the REAL tools answering from a REAL copy of the operator's history — the faithful thing —
+with no app build, no App Store, and no key on the phone. This is the deliberate UPGRADE over
+`tools/agent-benchmark/` (Q4, Build 1), which answered tool calls from a hand-authored synthetic
+`fixture.json`; the run SHAPE (Responses API + streaming + function calling, env-only key, per-run results,
+manual Q10 scoring, offline/no-gate) carries over, the mocked tools do not.
+
+## The on-device runner is KEPT — it proves a different thing
+
+The `#if DEBUG` on-device runner (#19, Build 11) stays: it proves the whole stack end-to-end against the
+LIVE store on a real device. The off-device harness answers "how does a MODEL behave" and cannot prove tool
+correctness — it runs against a snapshot with the same tool code for both models, so a tool-LAYER bug shows
+up identically on both and is invisible to a model comparison. Two instruments, two questions.
+
+## Why a separate PROCEDURE doc
+
+`decisions.md` is append-only and records CHOICES; `agent-layer.md` describes what the app's agent DOES; the
+harness runs OUTSIDE the app and is a PROCEDURE followed later. `docs/device-signoff.md` is the format
+precedent (a procedure/ledger, not a feature doc). Added to CLAUDE.md's routing table.
+
+## Finding recorded while writing it — the cases and store-v11 are DIFFERENT snapshots
+
+The ten cases were promoted from the operator's **2026-08-27 device export** (Build 11b), so their figures
+reflect that snapshot (e.g. `missed-days` pins ~20 sessions). The committed `store-v11.sqlite`, per
+`data-model.md`, is an EARLIER capture: **15 finished sessions, 2026-07-06 → 2026-08-06, 6 routines** (from
+`store-v8`). They coincide on some figures (6 routines) and not others (~17 vs 15 sessions), so before the
+first comparison the cases and the chosen fixture must be RECONCILED (capture a matching fixture, or
+re-verify + re-pin every case against `store-v11`). This is the data-refresh procedure the doc's section 5
+mandates, and the reason it is the doc's most important section: every pinned figure is true only for its
+snapshot, so refreshing the fixture invalidates the figures and skipping re-verification silently tests
+against stale numbers. Recorded so the mismatch is not mistaken for a model regression on the first run.
+
+**Alternatives rejected:** running the comparison on the phone (rejected — needs an app build + a key on
+device, and answers the wrong question; the on-device runner already covers end-to-end); mocking tool outputs
+like `agent-benchmark` (rejected — the real Swift tools + real fixture are available and faithful; a mock
+would not exercise the actual metric code); folding the procedure into `agent-layer.md` (rejected — it is an
+out-of-app procedure, not app behaviour); synthetic case figures to avoid the refresh cost (rejected — they
+would never catch a real regression, which is the whole point).
+
+---
+
 ## 2026-08-28 — Phase 5.2 Build 9d-fix: memory survives delete-all (reversal); spend-reset is an OPEN decision
 **Status:** Adopted for the memory reversal (code + copy + tests); the spend-reset is REPORTED as an OPEN
 decision, deliberately NOT settled here. No schema change (v12).
