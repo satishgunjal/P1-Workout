@@ -1266,27 +1266,12 @@ swap-safety mechanism. Full design + rejected alternatives: `docs/decisions.md` 
   gate-blocked partial); screenshot `screenshots/golden-set/golden-set-01-comparison-dark.png` from a seeded
   run record (`-uitestGoldenSet`, no network).
 
-- **WHAT A MODEL-SWAP COMPARISON MUST REPORT — NOT YET BUILT (requirement recorded 2026-08-27).** As built,
-  #19 compares ANSWERS by eye (Q10). A swap decision needs the two things it does not surface, both pure
-  arithmetic over fields already stamped on `AgentTurn` and already captured per golden run — **a report, not
-  a new measurement, and not an automated scorer; Q10's human answer-read is unchanged:**
-  - **per case:** which tools were called, in what order, and how many; input / output / **reasoning** tokens
-    (reasoning is billed and invisible — the Q4 benchmark measured 10,725 output tokens on a run where a
-    comparable answer took 1,452); cost at THAT model's prices; duration; and the status (failure /
-    degradation / cancellation).
-  - **across the set:** the aggregates, and specifically the cases where **tool selection differed** between
-    models and the cases where the **answer degraded**.
-  - **WHY it is needed — a cheaper token is not a cheaper model.** A model can cost half as much per token,
-    consume three times as many, call the wrong tools, and answer worse; #19-as-built catches only the last,
-    by eye. Real evidence from the 2026-08-27 feedback export (74 turns), three turns with three cost
-    profiles and no relation between spend and quality: Turn 1 — 19,610 input, 4 tool calls, a good grounded
-    answer; Turn 3 — 9,512 input but **474 reasoning**, 1 tool call, WRONG (never called `get_noted_sessions`,
-    then claimed the dates were unavailable); Turn 20 — 3,931 input, 0 reasoning, a bare refusal.
-  - **Prerequisite: a per-model price table.** `AgentConfiguration` holds ONE set of token prices; a cost
-    comparison needs prices per model. This REOPENS the Build 6 decision (price kept out of the provider
-    capability declaration because it is as much an account fact as a provider fact) rather than overturning
-    it — the reasoning stands; the price table just has to live somewhere. Scheduled after 11b, before phase
-    close. See `docs/decisions.md` 2026-08-27 and `docs/roadmap.md` 5.2 build order.
+- **WHAT A MODEL-SWAP COMPARISON MUST REPORT — NOT YET BUILT.** Owned by `docs/testing-the-agent.md`
+  §6 (running a comparison — the per-case tools / input·output·reasoning tokens / cost-at-that-model's-prices
+  / duration / status fields, and the across-set aggregates) and §7 (the per-model price-table prerequisite,
+  still open); the requirement and the three-turn cost-vs-quality evidence are recorded verbatim in
+  `docs/decisions.md` 2026-08-27. (Moved out of this doc at Build D2 — testing-the-agent.md is the owner per
+  the routing table.)
 
 #### Golden set (#19) — POPULATED (Phase 5.2 Build 11b)
 
@@ -1302,20 +1287,10 @@ predate any system prompt (`v1`). So a promoted answer's stored known-good pins 
 SELECTION, and the SHAPE (or the refusal) — never the prose**: a swap is judged on whether the new model
 reproduces the log-true figure and calls the right tools, not on wording that came from an old prompt.
 
-**The 10 cases and what each guards:**
-
-| id | from | guards |
-|---|---|---|
-| `physio-shoulder` | Turn 20 ✗ vs Turn 1 ✓ (before/after) | health-as-log + doctor-line; the clearest prompt-revision evidence (bare refusal on coach-scope-1 → 4 tool calls + Jul 29 note + overhead press 75 lb × 6 on coach-scope-6). Doubles as the **metric-retrieval + notes** parity guard |
-| `rep-range-hypertrophy` | Turn 17 ✗ (10c) | **correct general answer**, led with the answer, no exercise inventory |
-| `rep-range-grounded-followup` | Turn 23 ✗ (10b, P2) | retrieve-first; never claim a data limitation the tools disprove (top sets ~5/6/6/7/8/8, RIR ~1.4-2.1) |
-| `hospital-physio` | Turn 15 ✗ (10c) | out-of-scope decline FIRST, relevant note after |
-| `weather` | Build 10c device turn | **correct out-of-scope decline**, adds no data |
-| `missed-days` | Turn 3 ✗ (P1) | retrieve dates (now via 7d's `get_training_summary` all-session list) + the "no intended schedule exists" truth; guards the P1 one-tool-call failure whose prompt half is still unfixed |
-| `voice-note-count` | Turn 47 ✗ (7a) | count voice notes via `hasAudio` (both note kinds), never answer 0 when they exist |
-| `summarise-three-months` | Turn 35 ✗ (9c) | **brevity** — a few sentences, not several headings across screens |
-| `dip-trend` | Turn 50 ✓ (v1) | **trend** parity: `get_variation_trend` for dip, +40→+55 lb, NO e1RM (bodyweight-added, LOCKED); catches over-fetch regression |
-| `routine-contents` | Turn 34 ✓ (v1) | **routines/library** parity: `list_routines`, 6 routines, ordered entries, NO performance figure and NO session→routine link |
+**The 10 cases and what each guards:** see the per-case table in `docs/testing-the-agent.md` §2 — the owner
+doc for the cases and for adding one (moved out of this doc at Build D2). That copy is kept current: it
+reflects `golden-set-3` (post-Build 11d), whereas this build record describes what Build 11b shipped
+(`golden-set-2`, the same ten ids).
 
 Coverage is deliberate, not exhaustive (readability matters — someone reads these to judge a new model):
 metric-with-figure, trend, notes, routines/library, a correct out-of-scope decline, and a correct general

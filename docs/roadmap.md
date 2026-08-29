@@ -244,50 +244,62 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     - **Build order — ✅ SETTLED 2026-08-19** (the hardening-SCHEDULING half of the shell gate, which
       L1–L20 left open). This order was settled in the design session **before Build 1** and has driven
       every build since; it is recorded here because until now it lived only in chat — nine builds shipped
-      against an order the repo did not hold. Which 5.1-deferred component lands in which build:
-      1. **Loop bounds** — conversation window, tool-result truncation, history backstop (L20's required
-         scope; #12 history-length + oversized-result caps). ✅ shipped
-      2a. **Coach shell** — fifth slot, full-screen cover, four starter categories. ✅ shipped
-      2b. **Coach turn execution** — `live()` loop, ownership above the cover, consent. ✅ shipped
-      2c. **Thread rendering + note-analysis card retirement** (L7). ✅ shipped
-      3. **Rating control.** ✅ shipped
-      4. **Cost and quota, client half** — computed spend, monthly allowance, hard local cap (#14). ✅ shipped
-      5. **Domain model** (#4). ✅ shipped
-      6. **Provider capabilities** (#20). ✅ shipped
-      7a. **Note audio + ordering sweep.** ✅ shipped
-      7b. **Tool breadth — routines and custom exercises.** NEXT
-      7c. **Tool breadth — PRs and settings inspection.**
-      8. **AgentMemory** (#17) — schema v12.
-      9. **Memory UI** — proposal card (L13), Settings list, L14 clear-conversation row.
-         - **9a ✅ SHIPPED (2026-08-24)** — the Settings memory list (view/add/edit/delete) and the L14
-           clear-conversation cutoff row. Calls Build 8's shipped write path; no schema change (v12). See
-           `docs/decisions.md` 2026-08-24 (Build 9a).
-         - **9b — the "Remember this?" agent proposal card (L13).** The only `.confirmedProposal` writer;
-           needs its own design decision first. NOT built.
-      11. **Golden set** (#19) — the STRUCTURE. ✅ **SHIPPED (2026-08-25)** with six hand-carried device
-         cases + the date question, run on demand from a `#if DEBUG` screen. **The scope prompt (10a–10c)
-         shipped BEFORE this (S9)** — changing the system prompt afterwards would stale every stored answer.
-         See `docs/decisions.md` 2026-08-25 (Build 11).
-      10. **Feedback export** (#18). ✅ **SHIPPED (2026-08-26).** Rated (and unrated) turns export as a
-         readable markdown file from a `#if DEBUG` Settings card — the only path off the device for the turn
-         log (`AgentTurn` is excluded from backup). See `docs/decisions.md` 2026-08-26 (Build 10).
-      11b. **Golden-set POPULATION** — promote exported rated turns into new golden cases. ✅ **SHIPPED
-         (2026-08-27)** — the asset is `golden-set-2`, 10 cases (6 seeds merged in place + 4 promoted from
-         the 2026-08-27 export: 7 negatives as regression guards + the `dip-trend`/`routine-contents` parity
-         guards). Known-good pins figure + tool + shape (only 4 of 74 turns ran on the current prompt). See
-         `docs/decisions.md` 2026-08-27 (Build 11b).
-      11c. **Model-swap comparison REPORT** — ← **NEXT** (AFTER 11b, before phase close). The golden set (#19) as built
-         answers "is the answer still good?" (by eye, Q10) but not "does it cost more?" or "does it still
-         call the right tools?" — so a swap decision on price-per-token alone is a guess (a cheaper token can
-         mean 3× the tokens, wrong tool calls, a worse answer). A REPORT over fields already stamped on
-         `AgentTurn` and captured per golden run: tools called (order + count), input/output/**reasoning**
-         tokens, cost at that model's prices, duration, failure/degradation/cancellation, and set-level
-         aggregates (esp. cases where tool selection differed or the answer degraded). Arithmetic, not a new
-         measurement; Q10's manual answer-read is UNCHANGED. Prerequisite: a per-model price table
-         (`AgentConfiguration` holds one set today), which REOPENS — does not overturn — the Build 6
-         price-out-of-capabilities decision. Cheap (fields exist), needs 11b's populated set, not urgent (no
-         swap forced today) — but its absence is the guess it exists to prevent. See `docs/decisions.md`
-         2026-08-27 and `docs/features/agent-layer.md` (#19 + "Forward compatibility").
+      against an order the repo did not hold. **Refreshed 2026-08-29 (Build D2)** to list every shipped
+      build with its status, remove a duplicated item number and a second NEXT marker, and add the eight
+      builds that were missing (7d, 7e, 8a, 8b, 9c, 9d, 9d-fix, 11d). Build NUMBERS are the original
+      component-schedule labels, not strictly chronological.
+
+      ✅ **Shipped:**
+      1. **Loop bounds** — conversation window, tool-result truncation, history backstop (L20; #12 caps). ✅
+      2a. **Coach shell** — fifth slot, full-screen cover, four starter categories. ✅
+      2b. **Coach turn execution** — `live()` loop, ownership above the cover, consent. ✅
+      2c. **Thread rendering + note-analysis card retirement** (L7). ✅
+      3. **Rating control.** ✅
+      4. **Cost and quota, client half** — computed spend, monthly allowance, hard local cap (#14). ✅
+      5. **Domain model** (#4). ✅
+      6. **Provider capabilities** (#20). ✅
+      7a. **Note audio + ordering sweep.** ✅
+      7b. **Tool breadth — routines and custom exercises.** ✅
+      7c. **Tool breadth — PRs and settings inspection.** ✅
+      7d. **Session dates in `get_training_summary`.** ✅
+      7e. **Phonetic exercise matching** (LOCKED #6 — `ExerciseMatcher` + `resolve_exercise`). ✅
+      8. **AgentMemory** (#17) — schema v12 (model + injection). ✅
+      8a. **Input field resigned on send.** ✅
+      8b. **Markdown tables in Coach.** ✅
+      9a. **Memory UI** — Settings memory list + L14 clear-conversation cutoff. ✅
+      9b. **Memory proposal card** (L13 — the “Remember this?” card). ✅
+      9c. **System prompt rewritten as one voice** (`coach-scope-6`). ✅
+      9d. **Delete all agent data + retention pruning** (LOCKED #4). ✅
+      9d-fix. **Memory survives delete-all** (reversal); spend-reset disclosed. ✅
+      10a. **Coach scope prompt** (S1–S10, `coach-scope-1`). ✅
+      10b. **Scope prompt revised** — health/injury answered, retrieve-first (P1/P2). ✅
+      10c. **Answer-first ordering.** ✅
+      10. **Feedback export** (#18) — rated turns leave the device as a readable file. ✅
+      11. **Golden set** (#19) — the STRUCTURE, `#if DEBUG` on-demand runner. ✅
+      11b. **Golden-set POPULATION** — 10 cases promoted from the 2026-08-27 export (`golden-set-2`). ✅
+      11d. **Golden-set known-good describes the answer, not the process** (`golden-set-3`). ✅
+      T1. **`docs/testing-the-agent.md`** — the golden-set test + model-comparison procedure (doc). ✅
+      D1. **Docs** — corrected the store-schema version + stale status lines; indexed the decision log. ✅
+      D2. **Docs** — moved duplicated sections to their owner docs; refreshed this build-order list. (this build) ✅
+
+      ⏭ **Remaining, in order:**
+      11e. **Golden-set extension** — grow the set toward 18 cases. ← **NEXT**
+      **Fixture reconciliation** — the cases pin the 2026-08-27 export (~20 sessions) but `store-v11.sqlite`
+         is 15 sessions through Aug 6; re-verify/re-pin every case against the fixture the harness will use
+         (`docs/testing-the-agent.md` §5) before any comparison. ← **NEXT (before 11c)**
+      11c. **Model-swap harness** — off-device, runs the golden set through the REAL Swift tool layer against
+         the committed fixture (`docs/testing-the-agent.md` §4).
+      11c-report. **Model-swap comparison report** — tools/tokens/cost/duration/failures side by side; Q10
+         answer-quality stays a human read. Prerequisite: a per-model price table (reopens, not overturns, Build 6).
+      12. **Vocabulary primer** (#5), MEASURED against the golden set — may end in “do not build it”. EXTENDS
+         the scope prompt; the comparison is “system prompt WITH vocabulary vs WITHOUT” (S10).
+      **Harness cluster** — marker END-position enforcement in `AgentMemoryProposal.firstFact`; verify-fitlog
+         4a force-unwrap grep excluding `Agent/`; VoiceNotesScreenshotTests hardening; the `AnalyticsView` L2 comment.
+      **Warm-cache warning decision** — force a clean test-target build in the gate, or make the 0-warning rule aspirational.
+      **Phase close** — docs, roadmap status, 5.3 handoff note.
+
+      - **S9 (ordering fact, preserved):** the scope prompt (10a–10c) shipped BEFORE the golden set (11);
+        changing the system prompt after storing known-good answers would stale every stored answer.
       - **BUILD-ORDER REVISION (2026-08-24, Build 9a): golden set (11) before feedback export (10).** The
         original order (settled at `245b3c0`) put feedback export first. Revised because three system-prompt
         revisions (10a/10b/10c) shipped with device confirmation but NO repeatable measurement, and Build 12's
@@ -305,17 +317,6 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         the export is the only path off the device to feed 11b. Not a reversal of 9a — 9a ordered structure
         vs export; this orders export vs POPULATION. Recorded as a revision with its reason (not a silent
         edit). See `docs/decisions.md` 2026-08-26 (Build 10).
-      10a. **Coach scope prompt** — the system prompt (S1–S10, LOCKED 2026-08-23). Three categories
-         (grounded / general training knowledge / out-of-scope), structural whole-answer separation of
-         ungrounded content (NOT inline marking — a Swift badge fails open), no medical/supplement advice,
-         short, `promptVersion`-versioned. Enforcement is prompt-only (a known limit, not a boundary);
-         efficacy unmeasured until the golden set. See `docs/decisions.md` 2026-08-23.
-      11. **Golden set** (#19). **The scope prompt (10a) ships BEFORE this (S9)** — the golden set stores
-         known-good answers, so changing the system prompt afterwards makes every stored answer stale.
-      12. **Vocabulary primer** (#5), MEASURED against the golden set — may end in "do not build it". It
-         EXTENDS the scope prompt (10a) rather than being a separate block, so **S10: Build 12's comparison
-         becomes "system prompt WITH vocabulary vs WITHOUT"** — not the old "no prompt vs primer" (which
-         moved two variables at once).
       - **ORDERING CONSTRAINTS** (the sequence is not arbitrary; do not reshuffle):
         - **The rating control ships early (3) because rated turns need CALENDAR TIME to accumulate.**
           The golden set (11) is built from them and the primer measurement (12) is read against them.

@@ -172,6 +172,77 @@ when appending a new entry** — do not hand-edit individual lines.
 
 ---
 
+## 2026-08-29 — Phase 5.2 Build D2: move duplicated sections to their owner docs; fix the 5.2 build order
+**Status:** Adopted (DOCUMENTATION ONLY — `docs/features/agent-layer.md`, `docs/roadmap.md`, and this entry;
+`coach.md` and `testing-the-agent.md` byte-UNCHANGED). No Swift change, no schema change (v12), no gate
+(docs-only, GATE_OVERRIDE=1). Second half of the 2026-08-29 docs-drift work — D1 fixed the stale FACTS
+(schema version, status lines, the index); D2 is the RELOCATION and the roadmap detangle, which needed a
+pass rather than a one-token correction.
+
+**What moved, and the rule it moved under.** Two subjects owned by `docs/testing-the-agent.md` (per the
+routing table it owns evaluating/comparing the model, the harness, the cases, and adding a case) were
+DUPLICATED in `agent-layer.md`. Both were REMOVED from agent-layer and replaced with a one-line pointer to
+the owner — never summarised (a summary is a third copy that goes stale):
+- The **model-swap-report spec** ("WHAT A MODEL-SWAP COMPARISON MUST REPORT") → `testing-the-agent.md`
+  §6–§7. The three-turn cost-vs-quality evidence it carried survives verbatim in THIS log at 2026-08-27
+  (the model-swap-requirement entry), so nothing was lost.
+- The **golden-set cases table** (the ten-case "what each guards" table) → `testing-the-agent.md` §2.
+
+**THE RULE that governed this build: MOVE VERBATIM — never rewrite, condense, merge, or tidy a sentence.**
+This is the Build 9c lesson at scale: a trim pass that reads as tightening prose is exactly how a rule's
+scope moves silently, and 9c moved two rules before anyone noticed on a re-read. So where the owner already
+held a copy, the current one was KEPT untouched and the stale duplicate removed — no re-typing that could
+drift a word.
+
+**Where the two copies had DRIFTED (a finding, recorded — not silently resolved).** The owner copies were
+NEWER: `testing-the-agent.md` (created at T1, 2026-08-29) reflects **`golden-set-3`** (post-Build 11d),
+while agent-layer's cases table sat in the Build 11b record at **`golden-set-2`** with a different column
+layout (id/from/guards vs id/coverage/from). They did not CONTRADICT — same ten ids, same substance; the
+difference is version + presentation. The current (`golden-set-3`) copy was kept; agent-layer's pointer now
+names the version gap so the Build 11b record stays honest about what 11b shipped. The two model-swap-spec
+copies agreed in substance (testing-the-agent's is the fuller procedure).
+
+**What did NOT move, and why.** The 20 components, R1–R6, LOCKED #1–#7, the note-analysis REMOVED-surface
+record, and agent-layer's changelog all stay — agent-layer owns the agent layer's design and its own
+history. The **Coach-surface memory duplication** (the #17 9a/9b AS-BUILT sections vs `coach.md`) was NOT
+moved: it is INTERLEAVED with agent-layer-owned mechanism (the `AgentMemory` model, `CoachSystemPrompt`
+injection, the `WorkoutRepository.addMemory` write path, the LOCKED #4 retention linkage), so separating
+the surface bits from the mechanism bits would require REWRITING — which the verbatim rule forbids. Per the
+rule ("if a section seems to need rewriting, STOP and report it"), it is reported as an open
+boundary-decision, not hacked apart. The rating-control note in agent-layer was kept: it already carries a
+`coach.md` pointer and covers the LOCKED #4/retention angle the surface doc does not.
+
+**Line counts (three-doc total).** agent-layer.md 1911 → 1886; coach.md 595 → 595 (untouched);
+testing-the-agent.md 178 → 178 (untouched); total 2684 → 2659 (−25). The shrink is entirely DEDUP — two
+stale duplicate blocks removed, whose current copies already live (byte-unchanged) in
+`testing-the-agent.md` — NOT condensing: no surviving sentence in any file was rewritten. The "total should
+be roughly unchanged" guard assumes a cut-and-PASTE move; here the owner already held the current copy, so
+keeping it and removing the stale duplicate legitimately shrinks the total. The guard's real target —
+condensed prose — did not happen.
+
+**The roadmap 5.2 build-order detangle.** `roadmap.md`'s list had item 11 twice (different content), two
+conflicting NEXT markers (7b and 11c), stale statuses (7b "NEXT", 9b "NOT built"), and eight shipped builds
+missing entirely (7d, 7e, 8a, 8b, 9c, 9d, 9d-fix, 11d). Rewritten in place (the roadmap is not append-only)
+into a single ✅ Shipped list — every shipped build with status, through D2 — and a ⏭ Remaining list in the
+design session's order: 11e and the fixture reconciliation as the next two, then 11c (harness) →
+11c-report → 12 (primer) → harness cluster → warm-cache decision → phase close. The two BUILD-ORDER
+REVISION records and the ORDERING-CONSTRAINTS notes were PRESERVED VERBATIM (extracted and re-inserted
+unchanged); the S9 scope-before-golden-set ordering fact was preserved as an explicit note. Build numbers
+were flagged as planning labels, not chronological.
+
+**A doc claim is not self-checking (carried from D1).** These duplications and the drift were found by a
+deliberate investigation; nothing verifies a doc against its owner automatically. Recorded so the next
+drift pass is expected.
+
+**Alternatives rejected:** pasting agent-layer's stale copies into the owner to keep the total constant
+(rejected — it would duplicate the current owner copy; "keep the current one"); rewriting the interleaved
+memory sections to extract the surface half (rejected — the verbatim rule forbids it; reported instead);
+leaving a summary rather than a pointer where content was removed (rejected — a summary is a third copy that
+goes stale); reordering `decisions.md` while fixing the roadmap (rejected — this file is append-only; only
+the roadmap, which is not, was reordered).
+
+---
+
 ## 2026-08-29 — Phase 5.2 Build D1: correct the stale store-schema version and status lines; index the decision log
 **Status:** Adopted (DOCUMENTATION ONLY — `CLAUDE.md`, `docs/data-model.md`, `docs/features/coach.md`,
 `docs/features/agent-layer.md`, this file's new top-of-file index, and this entry). No Swift change, no
