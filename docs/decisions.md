@@ -6,11 +6,17 @@ proposal. Entry format: date · title · Status · Decision · Why · Alternativ
 
 ## Index
 
-Date-descending map of every entry below (generated; **additive — it touches no entry**). It exists
-because the log is newest-first by convention but the physical order has drifted (e.g. Build 9c sits
-above Build 11); this index restores the chronological view without moving anything. **Regenerate it
-when appending a new entry** — do not hand-edit individual lines.
+Date-descending map of every entry below (generated). It exists because the log is newest-first by
+convention but the physical order has drifted (e.g. Build 9c sits above Build 11); this index restores
+the chronological view without moving anything.
 
+**Regeneration is not a rewrite of the log.** The index is DERIVED from the entry headings and touches
+no entry — so regenerating it is always safe under the append-only rule (which protects ENTRIES from
+being reordered, merged, deleted, or rewritten; generated metadata is not an entry). **A build that
+appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
+hand-edit individual lines.
+
+- [2026-08-29 — Phase 5.2 Build D2: move duplicated sections to their owner docs; fix the 5.2 build order](#2026-08-29--phase-52-build-d2-move-duplicated-sections-to-their-owner-docs-fix-the-52-build-order)
 - [2026-08-29 — Phase 5.2 Build D1: correct the stale store-schema version and status lines; index the decision log](#2026-08-29--phase-52-build-d1-correct-the-stale-store-schema-version-and-status-lines-index-the-decision-log)
 - [2026-08-29 — Phase 5.2 Build T1: how the golden set is tested, and where a model comparison runs](#2026-08-29--phase-52-build-t1-how-the-golden-set-is-tested-and-where-a-model-comparison-runs)
 - [2026-08-28 — Phase 5.2 Build 9d-fix: memory survives delete-all (reversal); spend-reset is an OPEN decision](#2026-08-28--phase-52-build-9d-fix-memory-survives-delete-all-reversal-spend-reset-is-an-open-decision)
@@ -168,7 +174,7 @@ when appending a new entry** — do not hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 156 entries -->
+<!-- index: 157 entries -->
 
 ---
 
