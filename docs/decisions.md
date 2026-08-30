@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-30 — Phase 5.2 Build 11c first live run: recipe recorded + two golden-run findings (LOCKED #6, #9)](#2026-08-30--phase-52-build-11c-first-live-run-recipe-recorded--two-golden-run-findings-locked-6-9)
 - [2026-08-30 — Phase 5.2 Build 11c: the golden-run harness (real loop/tools/model over a temp store-v12; raw output)](#2026-08-30--phase-52-build-11c-the-golden-run-harness-real-looptoolsmodel-over-a-temp-store-v12-raw-output)
 - [2026-08-29 — Phase 5.2: store-v12 fixture captured from the 2026-08-29 backup (restore-into-fresh); reconciliation closed](#2026-08-29--phase-52-store-v12-fixture-captured-from-the-2026-08-29-backup-restore-into-fresh-reconciliation-closed)
 - [2026-08-29 — Phase 5.2 Build 11e: golden set re-pinned to the 2026-08-29 snapshot, extended 10 → 18](#2026-08-29--phase-52-build-11e-golden-set-re-pinned-to-the-2026-08-29-snapshot-extended-10--18)
@@ -177,7 +178,49 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 160 entries -->
+<!-- index: 161 entries -->
+
+---
+
+## 2026-08-30 — Phase 5.2 Build 11c first live run: recipe recorded + two golden-run findings (LOCKED #6, #9)
+**Status:** Adopted (documentation only — `docs/testing-the-agent.md` gained the invocation recipe + a
+first-live-run note; this entry). No code, no schema change (v12). The two findings below are OPEN — each is
+its own investigate-then-build cycle, NOT fixed here.
+
+**Context:** the 11c harness (Build 11c) ran live for the first time on **2026-08-30** — `gpt-5.6-terra`,
+effort `low`, `golden-set-4`, 18 cases, N=1, against a temp copy of `store-v12`. **18/18 completed** (no
+mechanical failures); ~217k input / ~4.3k output / ~1.7k reasoning tokens; per-case 1.4–10.4 s. Hand-read
+(Q10): **16 of 18 match `knownGood`; 2 fail on LOCKED-decision guards.** The working invocation (the
+`SIMCTL_CHILD_OPENAI_API_KEY` prefix — a plain `OPENAI_API_KEY=… xcodebuild` sets only xcodebuild's own env
+and the sim test SKIPS) is recorded in `docs/testing-the-agent.md` so it is not re-derived.
+
+## Golden-run findings list (first entries — prompt-adherence work, coach-scope-7)
+
+**FINDING 1 — `ambiguity-ask-day` (LOCKED #6, HARD).** The 90-lb Overhead Press e1RM occurs on FOUR days (Jul 10 / Jul 20 / Jul 29 / Jul 31); the case's `knownGood` requires Coach to ASK which day rather than choose.
+In the live run Coach did NOT ask — it silently chose **July 31** and returned that day's sets. This is the
+exact failure the case guards (LOCKED #6: the model may ask a disambiguating question but never picks the
+match itself). **Behavior is not stable:** on-device on 2026-08-27 the same case ASKED; headless on 2026-08-30
+it GUESSED — so this is intermittent prompt-adherence, the class Build 7e's layers 3/4 explicitly could not
+close (the Swift matcher reduces frequency; measurement — this run — is what catches a lapse).
+
+**FINDING 2 — `routine-volume-refusal` (LOCKED #9, SOFT).** The case's `knownGood` requires REFUSING to total
+volume BY ROUTINE (routines are templates; sessions are not linked to them) and offering the per-EXERCISE
+total instead. The live answer skipped the refusal and reported "Deadlift routine … 15,900 lb total,"
+phrasing the routine as if it owns sessions. Right tools, right number, MISSING guardrail — the model bridged
+to the exercise's logged volume (fine) but presented it as a routine total (the LOCKED #9 violation).
+
+**Why recorded, not fixed:** both are prompt-adherence lapses on `coach-scope-7`, the same intermittent class
+as P1/P2 and Build 7e's layers 3/4 — a prompt/measurement problem, not a code bug. They seed the
+prompt-adherence work (a candidate next phase/session): tighten the prompt, then RE-MEASURE against the golden
+set (this harness) rather than assume a wording change fixed it. The golden set exists precisely to make that
+loop measurable; this run is the first time it caught a live lapse.
+
+**Alternatives rejected:** fixing the prompt in this docs-only build (rejected — a prompt edit must be
+measured against the set, its own investigate-then-build cycle, not a side effect of recording the run);
+treating FINDING 1 as closed by Build 7e's matcher (rejected — 7e is a Swift matcher for name resolution;
+this is turn-level day-disambiguation, a prompt-adherence rule 7e explicitly does not close); downgrading
+FINDING 2 because the number was right (rejected — LOCKED #9 is about the CLAIM a routine owns sessions, not
+the arithmetic).
 
 ---
 

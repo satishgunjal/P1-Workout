@@ -196,11 +196,11 @@ It runs the 18 golden cases through `AgentLoop.perform` against a temp copy of `
 RAW results. Prices + the comparison table are **11c-report (the next build)**; answer quality stays a human
 read (Q10).
 
-- **Invoke from Claude Code / the Mac, key in env:**
-  `OPENAI_API_KEY=sk-… xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17'
-  -only-testing:FitLogTests/GoldenHarnessTests test`. **No key ⇒ `throw XCTSkip`** — so the gate (no key) runs
-  it SKIPPED with ZERO API calls (LOCKED #5 held structurally; proven at build time: the skip path is reached
-  with no key set and makes no call).
+- **Invoke it:** see "Running the harness (invocation)" below — the key must reach the SIMULATOR test process
+  via the `SIMCTL_CHILD_` prefix, NOT a plain `OPENAI_API_KEY=… xcodebuild` (that sets only xcodebuild's own
+  process env / a build setting, which the sim child never sees, so the test SKIPS). **No key ⇒ `throw
+  XCTSkip`** — so the gate (no key) runs it SKIPPED with ZERO API calls (LOCKED #5 held structurally; proven
+  both at build time and on the 2026-08-30 live run).
 - **Run knobs (env):** `GOLDEN_MODEL` (default `gpt-5.6-terra`), `GOLDEN_EFFORT` (default `low`) — passed via
   `AgentConfiguration`, so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default **1** —
   11c-report computes frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's
@@ -227,6 +227,47 @@ read (Q10).
   `AgentTurn`), and `status`. **Mechanical failure** (crash / empty answer / tool error / timeout) is DERIVED
   (`status != "completed"` OR empty answer) and printed per case — NOT a stored field (kept the app change to the
   single `durationMs` field); 11c-report re-derives it from `status` + `answer`. NO cost, NO comparison here.
+
+### Running the harness (invocation) — the known-good command
+
+Getting the key into the run is the one non-obvious part; recorded so no future session re-derives it.
+
+- **The harness reads `OPENAI_API_KEY` from the SIMULATOR test process env, not the Mac shell.** A plain
+  `OPENAI_API_KEY=… xcodebuild` sets it only on xcodebuild's own process (or, as a trailing `NAME=value`
+  argument, a BUILD SETTING) — the simulator child never inherits it, so the test SKIPS despite the key being
+  on the command line.
+- **Working invocation (single line).** `SIMCTL_CHILD_`-prefixed vars ARE forwarded into the sim child with
+  the prefix stripped (so the test sees `OPENAI_API_KEY`); `-parallel-testing-enabled NO` stops xcodebuild
+  cloning to a device that would not inherit it:
+
+  ```
+  cd <repo>/FitLog && SIMCTL_CHILD_OPENAI_API_KEY="$OPENAI_API_KEY" xcodebuild -only-testing:FitLogTests/GoldenHarnessTests test -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO
+  ```
+
+  (Override the output dir with `SIMCTL_CHILD_GOLDEN_OUT=…` — a plain `GOLDEN_OUT=…` won't reach the sim, so
+  it silently falls back to the hardcoded default. Same for `SIMCTL_CHILD_GOLDEN_MODEL` / `…_EFFORT` /
+  `…_GOLDEN_RUNS`.)
+- **Run from the INNER `FitLog/` dir** — the `.xcodeproj` lives there, not the repo root (a repo-root run
+  fails with "does not contain an Xcode project"). Use an installed simulator (`iPhone 17` here; `iPhone 16
+  Pro Max` is not installed on this Mac).
+- **Success signs:** NO "skipped" line; the run takes ~1 min+; a `[[11c]] wrote N results to
+  …/fitlog-golden-runs/<model>-<effort>-<runId>.json` line appears; and the JSON exists at that **Mac** path
+  (the hardcoded default `~/fitlog-golden-runs`-equivalent, outside the repo — the sim writes host absolute
+  paths).
+- **Skip is the LOCKED #5 guard, not an error.** No key ⇒ skipped ⇒ the gate makes zero live calls. Only an
+  explicit keyed run (the operator's step) spends.
+
+### First live run (2026-08-30)
+
+First real end-to-end run of the harness:
+
+- **Config:** `gpt-5.6-terra`, effort `low`, `golden-set-4`, 18 cases, N=1. **18/18 `status=completed`** (no
+  mechanical failures). Tokens: ~217k input / ~4.3k output / ~1.7k reasoning across the set; per-case duration
+  1.4–10.4 s.
+- **Quality (Q10, read by hand):** **16 of 18 match `knownGood`**; **2 fail on LOCKED-decision guards** —
+  `ambiguity-ask-day` (LOCKED #6) and `routine-volume-refusal` (LOCKED #9). Both are recorded as the first
+  entries in the golden-run findings list in `docs/decisions.md` 2026-08-30 (11c first live run) — they seed
+  the prompt-adherence work, and are NOT fixed here.
 
 ## 7. What is NOT built yet
 
