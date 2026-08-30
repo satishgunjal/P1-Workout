@@ -7,11 +7,12 @@ described here — a model-comparison harness — runs OUTSIDE the app, and a re
 have to reconstruct it from a design chat. Format precedent: `docs/device-signoff.md` (a procedure/ledger,
 not a feature doc).
 
-> **STATUS: the harness itself is NOT built.** This doc records the procedure and the design so the build
-> can follow. Do not go looking for a `tools/` program that runs the golden set against the real tools — it
-> does not exist yet. What DOES exist: the golden set asset (`Resources/golden-set.json`), the `#if DEBUG`
-> on-device runner (agent-layer #19, Build 11), and the throwaway `tools/agent-benchmark/` (prior art —
-> see the last section).
+> **STATUS: the off-device harness is BUILT (Build 11c) — it emits RAW results; the comparison REPORT (prices
+> + table) is 11c-report, NOT yet built.** The harness is `FitLog/FitLogTests/GoldenHarnessTests.swift`
+> (`#if DEBUG` XCTest, key-gated so the gate runs it skipped) — see "The harness — AS BUILT (Build 11c)" in §6.
+> Also present: the golden set asset (`Resources/golden-set.json`), the committed fixture (`store-v12.sqlite`),
+> the `#if DEBUG` on-device runner (agent-layer #19, Build 11), and the throwaway `tools/agent-benchmark/`
+> (prior art — see the last section).
 
 ## 1. What the golden set is
 
@@ -186,11 +187,52 @@ comparison needs prices per model. This REOPENS the Build 6 decision that kept p
 capability declaration (it does not overturn it — price is as much an account fact as a provider fact). See
 `docs/decisions.md` 2026-08-27 (the model-swap comparison requirement) and 2026-08-22 (Build 6).
 
+### The harness — AS BUILT (Build 11c)
+
+`FitLog/FitLogTests/GoldenHarnessTests.swift` — a **`#if DEBUG` XCTest** (`@testable import FitLog`), NOT a
+standalone SwiftPM CLI: it needs the REAL app types (`AgentLoop`, `AgentToolRegistry`, the models,
+`CoachSystemPrompt`), which a separate package cannot import — the exact reason `agent-benchmark` had to mock.
+It runs the 18 golden cases through `AgentLoop.perform` against a temp copy of `store-v12.sqlite` and writes
+RAW results. Prices + the comparison table are **11c-report (the next build)**; answer quality stays a human
+read (Q10).
+
+- **Invoke from Claude Code / the Mac, key in env:**
+  `OPENAI_API_KEY=sk-… xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17'
+  -only-testing:FitLogTests/GoldenHarnessTests test`. **No key ⇒ `throw XCTSkip`** — so the gate (no key) runs
+  it SKIPPED with ZERO API calls (LOCKED #5 held structurally; proven at build time: the skip path is reached
+  with no key set and makes no call).
+- **Run knobs (env):** `GOLDEN_MODEL` (default `gpt-5.6-terra`), `GOLDEN_EFFORT` (default `low`) — passed via
+  `AgentConfiguration`, so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default **1** —
+  11c-report computes frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's
+  `~/fitlog-golden-runs` host path, OUTSIDE the repo).
+- **Fixture isolation:** copies `store-v12.sqlite` to a temp URL and opens the `ModelContext` THERE — it never
+  opens the committed fixture (a WAL-mode open respawns `-wal`/`-shm` next to it). Teardown removes the temp dir;
+  the committed `Fixtures/` keeps a single `store-v12.sqlite`.
+- **Non-fixture reads PINNED:** the registry is built with `FixedDisplayUnitProvider("lbs")` +
+  `FixedBarWeightProvider(20.41)` — NOT the Mac's `UserDefaults` — because those drive EVERY weight conversion,
+  not just `get_settings`; unpinned, every figure would shift silently. (This is why the loop is built directly
+  rather than via `AgentLoop.live`, which hardcodes the UserDefaults providers; everything else `live` wires —
+  `StoreConversationHistory`, `StoreAgentMemory`, granted consent, `UnlimitedAgentSpendGate` — is replicated.)
+- **Multi-turn (the 3 follow-ups):** setup chains live in an in-code SIDE TABLE (golden-set.json stays
+  id/question/knownGood/source). `ambiguity-ask-day` ← "What is my overhead press estimated 1RM?";
+  `followup-resolves-day` ← "What is my one rap Max for deep?" then "Set details on that day";
+  `rep-range-grounded-followup` ← "What rep range suits hypertrophy?". Each setup runs through the SAME temp
+  context first, so its persisted `AgentTurn` auto-surfaces as history; only the graded turn is recorded.
+  **Delete-at-case-end:** every `AgentTurn` a case creates (setups + graded) is deleted only AFTER the graded
+  turn has run — deleting a setup early would erase the history the follow-up needs.
+- **Memory fingerprint** is captured once (`StoreAgentMemory.currentMemories()`) into `GoldenRunRecord.memoryFacts`.
+- **Output:** one JSON file per run, `<model>-<effort>-<runId>.json`, as a `GoldenRunRecord` (runId, startedAt,
+  goldenSetVersion, memoryFacts, results[], partial, stopReason). Each `GoldenCaseResult` carries the answer,
+  `toolCallsJSON` (names + args), input/output/reasoning tokens, **`durationMs`** (new field, stamped from
+  `AgentTurn`), and `status`. **Mechanical failure** (crash / empty answer / tool error / timeout) is DERIVED
+  (`status != "completed"` OR empty answer) and printed per case — NOT a stored field (kept the app change to the
+  single `durationMs` field); 11c-report re-derives it from `status` + `answer`. NO cost, NO comparison here.
+
 ## 7. What is NOT built yet
 
-- **The off-device harness itself** — the program that loads `golden-set.json`, runs the real tool layer
-  against a data fixture, drives a model per case, and writes a per-run table. This doc is its spec.
-- **A per-model price table** — the section-6 prerequisite (open).
+- **A per-model price table** — the section-6 prerequisite (open); with it, **11c-report** turns these raw runs
+  into the cost + tool-selection comparison. (The off-device harness itself is now BUILT — see "The harness —
+  AS BUILT (Build 11c)" above.)
 - **Cases for custom exercises, settings, memory, and write commands** — section 2's gaps.
 
 ## Prior art — `tools/agent-benchmark/` (what carries over, what does not)

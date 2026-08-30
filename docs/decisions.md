@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-30 — Phase 5.2 Build 11c: the golden-run harness (real loop/tools/model over a temp store-v12; raw output)](#2026-08-30--phase-52-build-11c-the-golden-run-harness-real-looptoolsmodel-over-a-temp-store-v12-raw-output)
 - [2026-08-29 — Phase 5.2: store-v12 fixture captured from the 2026-08-29 backup (restore-into-fresh); reconciliation closed](#2026-08-29--phase-52-store-v12-fixture-captured-from-the-2026-08-29-backup-restore-into-fresh-reconciliation-closed)
 - [2026-08-29 — Phase 5.2 Build 11e: golden set re-pinned to the 2026-08-29 snapshot, extended 10 → 18](#2026-08-29--phase-52-build-11e-golden-set-re-pinned-to-the-2026-08-29-snapshot-extended-10--18)
 - [2026-08-29 — Phase 5.2 Build D2: move duplicated sections to their owner docs; fix the 5.2 build order](#2026-08-29--phase-52-build-d2-move-duplicated-sections-to-their-owner-docs-fix-the-52-build-order)
@@ -176,7 +177,77 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 159 entries -->
+<!-- index: 160 entries -->
+
+---
+
+## 2026-08-30 — Phase 5.2 Build 11c: the golden-run harness (real loop/tools/model over a temp store-v12; raw output)
+**Status:** Adopted (additive test target + ONE app field + docs — `FitLog/FitLogTests/GoldenHarnessTests.swift`
+(new), `GoldenCaseResult.durationMs` (new field, `Agent/GoldenRun.swift`; stamped in `GoldenRunner`/`UITestSeed`/
+the `GoldenSetTests` helper), `docs/testing-the-agent.md`, this entry). No app LOGIC change; no schema change (v12).
+This build emits RAW results only — prices + the comparison table are **11c-report**, the next build.
+
+**Decision:** run the 18 golden cases (`golden-set-4`) through the REAL `AgentLoop.perform` / `AgentToolRegistry` /
+`OpenAIResponsesProvider` against a TEMP COPY of `store-v12.sqlite`, recording per graded case: final answer, tools
+(name + args), input/output/reasoning tokens, `durationMs`, and status. Answer quality stays a human read (Q10).
+
+## Location — a #if DEBUG test target, not a standalone CLI (and why)
+
+The harness is a `#if DEBUG` `XCTest` (`@testable import FitLog`), NOT a standalone SwiftPM CLI like
+`agent-benchmark`. It needs the REAL app types (`AgentLoop`, `AgentToolRegistry`, the models, `CoachSystemPrompt`,
+`fitLogModels`), and a separate package cannot import the app target — which is exactly why `agent-benchmark` had to
+MOCK its provider + tools. The test target can `@testable import` them, so the harness runs the real stack. It reuses
+the shipped seams (the 11c investigation): `GoldenCaseResult`/`GoldenRunRecord`/`GoldenRunStore`, the memory
+fingerprint (`StoreAgentMemory.currentMemories()`), and `AgentLoop.perform` — no new agent loop was hand-rolled.
+
+## LOCKED #5 held — skip without a key, proven
+
+`throw XCTSkip` when `OPENAI_API_KEY` is absent, so the gate (no key) runs it SKIPPED with ZERO API calls — proven
+at build time: with no key set the case reported "skipped" (0.004 s) and made no network call. A real 18-case run is
+the operator's separate step (`OPENAI_API_KEY=… xcodebuild -only-testing:FitLogTests/GoldenHarnessTests test`).
+Key read from the env via a test-target `EnvKeyProvider: KeyProvider` (no Keychain).
+
+## Built DIRECTLY, not via AgentLoop.live — the fixed-provider trap
+
+`AgentLoop.live` hardcodes `AgentToolRegistry(context:)` with the UserDefaults display-unit/bar-weight providers.
+The golden figures are pinned in LBS and those providers drive EVERY weight conversion (not just `get_settings`), so
+inheriting the Mac's defaults would shift figures silently. The harness therefore builds `AgentLoop` directly with
+`FixedDisplayUnitProvider("lbs")` + `FixedBarWeightProvider(20.41)`, and replicates everything else `live` wires:
+`StoreConversationHistory`, `StoreAgentMemory`, a granted `InMemoryAgentConsentStore`, `UnlimitedAgentSpendGate`.
+
+## Fixture isolation
+
+Copies `store-v12.sqlite` to a temp URL and opens the `ModelContext` there — it never opens the committed fixture
+(a WAL-mode open respawns `-wal`/`-shm`, the store-v12-build trap). Teardown removes the temp dir; the committed
+`Fixtures/` keeps a single `store-v12.sqlite` (verified). Golden turns land in the temp store and are deleted, and
+the harness runs off-device, so the real device usage meter is never touched.
+
+## Multi-turn (the 3 follow-ups) — side table + delete-at-case-end
+
+Setup chains live in an in-code SIDE TABLE (golden-set.json stays id/question/knownGood/source): `ambiguity-ask-day`,
+`followup-resolves-day` (two setups), `rep-range-grounded-followup`. Each setup runs through the SAME temp context
+first, so its persisted `AgentTurn` auto-surfaces as history for the graded turn; only the graded turn is recorded.
+**Delete-at-case-end:** every `AgentTurn` a case creates (setups + graded) is deleted only AFTER the graded turn has
+run — deleting a setup early would erase the history the follow-up needs (the fix vs `GoldenRunner`'s
+delete-immediately, which is correct for its single-turn on-device use but wrong for a follow-up).
+
+## Output — raw only
+
+`durationMs` is the one new field (stamped from `AgentTurn`; `GoldenRunRecord` still decodes — the store round-trip
+test passes). One JSON file per run, `<model>-<effort>-<runId>.json`, under `GOLDEN_OUT` (default the operator's
+`~/fitlog-golden-runs`, OUTSIDE the repo). Knobs: `GOLDEN_MODEL`/`GOLDEN_EFFORT` (via `AgentConfiguration`, so
+11c-report can sweep models), `GOLDEN_RUNS` (repetitions/case, default 1 — every result recorded, 11c-report computes
+frequency). **Mechanical failure** (crash / empty answer / tool error / timeout) is DERIVED (`status != "completed"`
+OR empty answer) and printed per case — deliberately NOT a stored field, to keep the app change to the single
+`durationMs`; 11c-report re-derives it from `status` + `answer`. NO cost, NO comparison here.
+
+**Alternatives rejected:** a standalone SwiftPM CLI like `agent-benchmark` (rejected — cannot import the app target,
+would force mocking the very loop/tools we must exercise for real); using `AgentLoop.live` (rejected — it hardcodes
+UserDefaults unit/bar providers; the lbs pin requires fixed providers, so build directly and replicate the rest);
+storing `mechanicalFailure` as a field (rejected — derivable from `status`+`answer`; keep the app change to
+`durationMs` alone); editing `golden-set.json` to carry setup turns (rejected — the asset schema stays
+id/question/knownGood/source per Build 11e; setups live in the harness side table); computing prices/comparison here
+(rejected — that is 11c-report, and mixing raw capture with pricing would couple two builds).
 
 ---
 

@@ -118,7 +118,8 @@ enum UITestSeed {
             func result(_ id: String, _ q: String, _ a: String) -> GoldenCaseResult {
                 GoldenCaseResult(caseId: id, question: q, answer: a, status: "completed",
                                  modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "coach-scope-6",
-                                 toolCallsJSON: "[]", inputTokens: 14200, outputTokens: 1800, reasoningTokens: 2600)
+                                 toolCallsJSON: "[]", inputTokens: 14200, outputTokens: 1800, reasoningTokens: 2600,
+                                 durationMs: 5200)
             }
             let record = GoldenRunRecord(
                 runId: UUID(), startedAt: Date().addingTimeInterval(-1800),

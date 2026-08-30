@@ -15,6 +15,9 @@ struct GoldenCaseResult: Codable, Identifiable, Equatable {
     let inputTokens: Int
     let outputTokens: Int
     let reasoningTokens: Int
+    /// Wall-clock duration of the turn, stamped from `AgentTurn.durationMs` (Build 11c — the harness records
+    /// it per case; 11c-report reads it). Additive; older callers that omit it round-trip fine.
+    let durationMs: Int
 
     var id: String { caseId }
 }

@@ -104,7 +104,8 @@ final class GoldenSetTests: XCTestCase {
     private func result(_ id: String, _ answer: String) -> GoldenCaseResult {
         GoldenCaseResult(caseId: id, question: "q", answer: answer, status: "completed",
                          modelId: "m", reasoningEffort: "low", promptVersion: "coach-scope-6",
-                         toolCallsJSON: "[]", inputTokens: 1, outputTokens: 1, reasoningTokens: 1)
+                         toolCallsJSON: "[]", inputTokens: 1, outputTokens: 1, reasoningTokens: 1,
+                         durationMs: 1)
     }
 
     func testComparison_pairsAnswersToCases_nilWhenNotRun() {

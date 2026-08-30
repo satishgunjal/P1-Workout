@@ -82,7 +82,7 @@ final class GoldenRunner {
                         modelId: turn.modelId, reasoningEffort: turn.reasoningEffort,
                         promptVersion: turn.promptVersion, toolCallsJSON: turn.toolCallsJSON,
                         inputTokens: turn.inputTokens, outputTokens: turn.outputTokens,
-                        reasoningTokens: turn.reasoningTokens))
+                        reasoningTokens: turn.reasoningTokens, durationMs: turn.durationMs))
                     // DELETE the transient turn — keep golden answers out of Coach's thread and the store.
                     self.context.delete(turn)
                     try? self.context.save()
