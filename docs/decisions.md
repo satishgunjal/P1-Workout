@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-30 — Phase 5.2 Build 11c-report: golden-run report tool (per-model prices live in the report)](#2026-08-30--phase-52-build-11c-report-golden-run-report-tool-per-model-prices-live-in-the-report)
 - [2026-08-30 — Phase 5.2 Build 11c first live run: recipe recorded + two golden-run findings (LOCKED #6, #9)](#2026-08-30--phase-52-build-11c-first-live-run-recipe-recorded--two-golden-run-findings-locked-6-9)
 - [2026-08-30 — Phase 5.2 Build 11c: the golden-run harness (real loop/tools/model over a temp store-v12; raw output)](#2026-08-30--phase-52-build-11c-the-golden-run-harness-real-looptoolsmodel-over-a-temp-store-v12-raw-output)
 - [2026-08-29 — Phase 5.2: store-v12 fixture captured from the 2026-08-29 backup (restore-into-fresh); reconciliation closed](#2026-08-29--phase-52-store-v12-fixture-captured-from-the-2026-08-29-backup-restore-into-fresh-reconciliation-closed)
@@ -178,7 +179,61 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 161 entries -->
+<!-- index: 162 entries -->
+
+---
+
+## 2026-08-30 — Phase 5.2 Build 11c-report: golden-run report tool (per-model prices live in the report)
+**Status:** Adopted (new standalone tool `tools/agent-report/` + a `.gitignore` rule + docs — this entry and
+`docs/testing-the-agent.md`). No app code, no schema change (v12). The tool reads JSON only — no model call, no
+key, no network, no gate spend.
+
+**Decision:** 11c-report turns the raw `GoldenRunRecord` JSON the Build 11c harness writes into a readable
+Markdown report WITH cost: per case (golden-set order) the tools called, tokens (in/out/reasoning), cost,
+duration, status, and the answer placed BESIDE `knownGood`; then run totals + a flags list. **Answer quality
+stays a human read (Q10) — the report does NOT grade.**
+
+## Prices live in the REPORT, not the app (Build 6 untouched)
+
+The per-model price table lives in `tools/agent-report/main.swift` (`priceTable`, a map `modelId → rates`),
+NOT in `AgentConfiguration`. This REOPENS the Build 6 decision (which kept price out of the provider-capability
+declaration, keeping the APP single-priced) for the report's needs — it does NOT overturn it: the app still
+holds one price set; the report is where a per-model comparison needs many. Each rate is **dated + sourced** so
+a stale price is traceable, not a bare literal: `gpt-5.6-terra` = input $2.00 / output $12.00 / reasoning
+$12.00 per 1M (reasoning under the output meter); source OpenAI pricing page; verified 2026-08-30. The table is
+built for many models; only terra is populated (only terra has a run). An unknown model id FLAGS "no price for
+<id>" and is left UNCOSTED — never costed zero.
+
+## Short-context assumed; a >272K case is flagged, not mis-costed
+
+Rates are SHORT-CONTEXT. A case whose `inputTokens` exceed 272,000 triggers the long-context meter (2x input,
+1.5x output for the whole request); the report does NOT silently apply short rates to it — it FLAGS the case and
+leaves it uncosted. Both guards (unknown-model, long-context) were proven with planted inputs (a made-up model
+id and a 300,000-token case both flagged + uncosted); neither is inert.
+
+## Location, and why standalone (not a test)
+
+`tools/agent-report/` is a standalone SwiftPM CLI — the `agent-benchmark` precedent — OUTSIDE the Xcode project
+and not in the gate. It needs no app types (it decodes the JSON contract with mirror `Decodable` structs and
+reads the committed `golden-set.json` for `knownGood`), and it makes no model call, so a standalone `swift run`
+is simpler and faster than a simulator test and cannot touch the gate's spend or key. `.build/` is gitignored
+(the agent-benchmark rule); the tool sources + a committed synthetic `sample-run.json` (no real data, for
+reproducible verification) ARE tracked. Multi-run side-by-side is built as the model-swap-comparison seam
+(only terra exists today).
+
+## Measured on the 2026-08-30 terra/low run
+
+Run by the tool against the real run JSON: 18 cases rendered, tokens 216,698 / 4,275 / 1,671, **total cost
+$0.5047**, total duration 88,741 ms / median 4,790 ms, no flags — matching the ≈$0.50 sanity figure. The real
+run JSON stays in `~/fitlog-golden-runs` (outside the repo, real data); it is not committed.
+
+**Alternatives rejected:** putting prices in `AgentConfiguration` (rejected — that is the app's single-price
+Build 6 shape; the report needs many, and coupling would give money two homes); a `#if DEBUG` test that reads
+the JSON (rejected — needs the simulator + a committed real-data fixture; a standalone CLI runs faster and reads
+JSON only); bare price literals (rejected — each rate carries source + verified-date so a stale price is
+traceable); costing an unknown model or a >272K case at short rates (rejected — both FLAG and stay uncosted, so
+a wrong number is never presented as real); auto-grading answers (rejected — Q10 stays a human read; the report
+only places answer beside knownGood).
 
 ---
 

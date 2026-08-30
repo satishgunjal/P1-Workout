@@ -24,6 +24,9 @@ tools/agent-benchmark/results/*.md
 !tools/agent-benchmark/results/gpt-5.6-terra-high.md
 !tools/agent-benchmark/results/gpt-5.6-sol-high.md
 
+# agent-report (11c-report) — build artifacts only; the tool sources + sample-run.json ARE tracked.
+tools/agent-report/.build/
+
 # Schema-guard clearance token — LOCAL only, never commit (a stale shared token
 # would false-green the schema-edit interlock). See .claude/hooks/schema-guard.sh.
 .claude/.migration-cleared

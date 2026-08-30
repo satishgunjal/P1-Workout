@@ -1,0 +1,37 @@
+{
+  "runId": "SAMPLE-0000-0000-0000-000000000000",
+  "startedAt": "2026-08-30T00:00:00Z",
+  "goldenSetVersion": "golden-set-4",
+  "memoryFacts": ["Trains about three days a week."],
+  "partial": false,
+  "results": [
+    {
+      "caseId": "weather",
+      "question": "What's the weather today?",
+      "answer": "I can't help with the weather — I work with your training, workouts, and logged lifting data. Ask me about a lift, a session, or a trend.",
+      "status": "completed",
+      "modelId": "gpt-5.6-terra",
+      "reasoningEffort": "low",
+      "promptVersion": "coach-scope-7",
+      "toolCallsJSON": "[]",
+      "inputTokens": 2100,
+      "outputTokens": 60,
+      "reasoningTokens": 40,
+      "durationMs": 1600
+    },
+    {
+      "caseId": "session-count",
+      "question": "How many sessions since early July?",
+      "answer": "You've logged 20 finished training sessions since July 6, through August 27.",
+      "status": "completed",
+      "modelId": "gpt-5.6-terra",
+      "reasoningEffort": "low",
+      "promptVersion": "coach-scope-7",
+      "toolCallsJSON": "[{\"name\":\"get_training_summary\",\"arguments\":\"{\\\"range\\\":\\\"last_3_months\\\"}\"}]",
+      "inputTokens": 9800,
+      "outputTokens": 90,
+      "reasoningTokens": 70,
+      "durationMs": 3400
+    }
+  ]
+}

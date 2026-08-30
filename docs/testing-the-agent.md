@@ -269,11 +269,46 @@ First real end-to-end run of the harness:
   entries in the golden-run findings list in `docs/decisions.md` 2026-08-30 (11c first live run) — they seed
   the prompt-adherence work, and are NOT fixed here.
 
+### 11c-report — AS BUILT
+
+`tools/agent-report/` — a standalone SwiftPM CLI (the `agent-benchmark` precedent), OUTSIDE the Xcode project and
+NOT in the gate. It turns one or more raw `GoldenRunRecord` JSON files into a readable Markdown report **with
+cost**. It reads JSON only — **no model call, no key, no network, no gate spend** — so it is safe to run anywhere.
+
+- **Consumes:** a run JSON (the harness output: per case `answer`, `toolCallsJSON`, input/output/reasoning tokens,
+  `durationMs`, `status`) + the committed `golden-set.json` (for `knownGood`). **Emits:** per case (golden-set
+  order) the tools called (names + count), tokens, **cost**, duration, status, and the answer placed BESIDE
+  `knownGood`; then run totals (status counts, token totals, total cost, total + median duration) and a FLAGS
+  list. Markdown to stdout (redirect to keep it).
+- **Prices live IN the report** (`priceTable` in `main.swift`), NOT in `AgentConfiguration` — the app's
+  single-price Build 6 decision is untouched (reopened for this report's per-model table, not overturned). The
+  table is a map `modelId → rates`, built for many models, populated for **`gpt-5.6-terra`** today:
+  input **$2.00** / output **$12.00** / reasoning **$12.00** per 1M tokens (reasoning bills under the output
+  meter); **source:** OpenAI pricing page (developers.openai.com/api/docs/pricing); **verified: 2026-08-30**.
+  Each rate carries value + source + verified-date so a stale price is traceable, not silent.
+- **Short-vs-long context.** Rates are SHORT-CONTEXT. A case whose `inputTokens` exceed **272,000** is FLAGGED
+  and left UNCOSTED (the long-context meter — 2x input, 1.5x output — applies; the report does not silently
+  apply short rates). An **unknown model id** is FLAGGED ("no price for <id>") and left uncosted, never costed
+  zero. Both flags are proven by planted inputs; neither is inert.
+- **Quality stays a human read (Q10).** The report places the answer beside `knownGood` for comparison; it does
+  NOT grade.
+- **Multi-run** (the model-swap comparison seam): pass several run JSONs → per-case side-by-side. Only terra
+  exists today; the seam is built, not faked.
+- **Run it:**
+  ```
+  cd tools/agent-report
+  swift run agent-report                                   # newest in ~/fitlog-golden-runs
+  swift run agent-report ~/fitlog-golden-runs/<run>.json   # a specific run
+  swift run agent-report sample-run.json                   # the committed synthetic sample (no real data)
+  swift run agent-report run-A.json run-B.json             # side-by-side
+  ```
+  `knownGood` defaults to the committed `golden-set.json` (override `--golden <path>`).
+- **First-run figures (2026-08-30 terra/low, measured by the tool):** 18 cases rendered, tokens
+  216,698 / 4,275 / 1,671, **total cost $0.5047**, total duration 88,741 ms / median 4,790 ms, no flags.
+
 ## 7. What is NOT built yet
 
-- **A per-model price table** — the section-6 prerequisite (open); with it, **11c-report** turns these raw runs
-  into the cost + tool-selection comparison. (The off-device harness itself is now BUILT — see "The harness —
-  AS BUILT (Build 11c)" above.)
+- **Cases for custom exercises, settings, memory, and write commands** — section 2's gaps.
 - **Cases for custom exercises, settings, memory, and write commands** — section 2's gaps.
 
 ## Prior art — `tools/agent-benchmark/` (what carries over, what does not)
