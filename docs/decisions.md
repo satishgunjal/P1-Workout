@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-30 — Ontology layer — CANDIDATE for the 5.3 design session (OPEN, not adopted, not scheduled)](#2026-08-30--ontology-layer--candidate-for-the-53-design-session-open-not-adopted-not-scheduled)
+- [2026-08-30 — Phase 5.2 item 5: vocabulary primer — MEASURED don't-build](#2026-08-30--phase-52-item-5-vocabulary-primer--measured-dont-build)
 - [2026-08-30 — Phase 5.2 warm-cache warning decision: ENFORCE the 0-warning rule via a dedicated clean warning-check](#2026-08-30--phase-52-warm-cache-warning-decision-enforce-the-0-warning-rule-via-a-dedicated-clean-warning-check)
 - [2026-08-30 — Phase 5.2 harness cluster: five small independent fixes](#2026-08-30--phase-52-harness-cluster-five-small-independent-fixes)
 - [2026-08-30 — Phase 5.2 Build 11c-report: golden-run report tool (per-model prices live in the report)](#2026-08-30--phase-52-build-11c-report-golden-run-report-tool-per-model-prices-live-in-the-report)
@@ -181,7 +183,74 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 164 entries -->
+<!-- index: 166 entries -->
+
+---
+
+## 2026-08-30 — Ontology layer — CANDIDATE for the 5.3 design session (OPEN, not adopted, not scheduled)
+**Status:** CANDIDATE / OPEN. NOT a decision — logged so the 5.3 design session sees it beside the two open
+prompt-adherence findings. No code, no schema change (v12). Do not treat as adopted.
+
+**The idea.** A centralized ontology layer holding domain RELATIONSHIPS, not just word→exercise lookup (that is
+the shipped `ExerciseMatcher`'s job): e.g. Dip is-a bodyweight+added-load exercise; bodyweight exercises
+have-no tested-1RM (so no e1RM); the six core lifts' membership; a Routine is-a template that does-NOT-own
+logged sessions.
+
+**Motivation — the two open live-run findings are RELATIONSHIP failures, not vocabulary ones.** From the
+2026-08-30 golden run (see `docs/decisions.md` 2026-08-30 harness cluster / 11c first live run):
+- `ambiguity-ask-day` (LOCKED #6, HARD) — the 90-lb OHP e1RM occurs on four days; Coach silently PICKED
+  one instead of ASKING. A "several candidates → ask, don't pick" relationship.
+- `routine-volume-refusal` (LOCKED #9, SOFT) — Coach reported a "routine total," treating a routine as if it
+  owns sessions. A "routine is-a template, not a session container" relationship.
+An ontology is a CANDIDATE mechanism for reasoning over exactly these relationships. Vocabulary matching (7e)
+does not touch them — which is why the primer (item 5) is measured redundant while these still fail.
+
+**Open questions to resolve in 5.3 design BEFORE any build:**
+1. **What relationships already exist, and WHERE** — the tool layer (`AgentToolRegistry` guards e1RM by load
+   mode, refuses cross-variation aggregation), the LOCKED metric rules (`docs/metrics.md`), the system prompt
+   (`CoachSystemPrompt`, already 3,811 chars), `docs/data-model.md`. An ontology must CENTRALIZE these, not
+   duplicate them — a second source of the same relationship is drift waiting to happen.
+2. **WHO consumes it and WHEN** — read in the prompt (grows the already-flagged prompt), consulted by tools to
+   shape results, or used to VALIDATE an answer before it ships. "Store relationships" is half a design; "what
+   reads them, and at what point in the turn" is the harder half.
+3. **Cheaper-fix-first** — test whether a PROMPT change alone closes the two findings before building a new
+   layer. MEASURED against the golden set, not estimated.
+
+**Measurement path.** The 11c harness + golden set is the tool to prove whether an ontology — or just a prompt
+fix — actually moves `ambiguity-ask-day` and `routine-volume-refusal`, case-by-case, measured (both are already
+golden cases; a write-scope reset is a separate concern, see the roadmap 5.3 seed).
+
+**Status:** CANDIDATE for the 5.3 design session, paired with the two open findings. Not adopted; not scheduled
+beyond "5.3 candidate." Recorded here (Rejected/Reverted-adjacent: an idea logged before it is decided) so it is
+weighed with its open questions rather than built on impulse.
+
+---
+
+## 2026-08-30 — Phase 5.2 item 5: vocabulary primer — MEASURED don't-build
+**Status:** Adopted (documentation only; no code, no schema change, v12). Closes roadmap item 12 (#5, the
+vocabulary primer), which was always "MEASURE, don't assume" and defaulted to do-not-build.
+
+**Decision:** do NOT build the vocabulary primer. Its intended benefit — teaching the model FitLog's terms so a
+dictated/odd exercise name still resolves — is ALREADY delivered by shipped mechanism (the Build 7e phonetic
+matcher: Soundex primary + Levenshtein backstop, LOCKED #6), and the golden run shows it working. A second
+layer is not justified by the evidence.
+
+**Measured basis (2026-08-30 live golden run, gpt-5.6-terra / low, golden-set-4).** All three
+dictation/vocabulary cases resolved correctly through the existing matching:
+- `dip-1rm-substitute` — "What is my one rap Max for deep?" → resolved to DIP (and correctly gave the
+  bodyweight-added substitute, no e1RM).
+- `squat-1rm` — "What is my squad, one rap Max?" → resolved to SQUAT (high-bar e1RM 209).
+- `dip-trend` — "How has my deep changed?" → resolved to DIP (added-load progression, no e1RM).
+The primer would have targeted exactly this class of input; the shipped matcher already covers it, measured.
+
+**Caveat / reopen condition.** Measured for the CURRENT six-lift read scope only. If 5.3+ adds write operations
+or new domain terms, that new vocabulary is UNMEASURED against the current matcher — revisit the primer then,
+against the golden set (the measurement tool), not on assumption. (This is the underpowered-measurement caveat
+the 5.1 close recorded, discharged for the read scope and left open for the write scope.)
+
+**Alternatives rejected:** building the primer "to be safe" (rejected — its value was UNPROVEN and is now
+measured as redundant for the read scope; building on assumption is what the 5.1 close warned against);
+declaring it dead permanently (rejected — the reopen condition for new 5.3 vocabulary is real).
 
 ---
 

@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer).** (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is NEXT.** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -208,9 +208,13 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
   - **Final baselines: 374 unit tests, 28 UI smoke, 0 build warnings, gate green** (verify-fitlog HEALTHY + ui-reviewer CONSISTENT). Schema at **v10**. The **v8→v10 device migration is operator-confirmed on a physical iPhone** (`docs/device-signoff.md` → Phase 4). LOCKED decisions in `docs/features/load-model.md` + `docs/features/exercise-catalog.md`; full per-build detail in `docs/decisions.md`.
   - **CARRIED FORWARD to Phase 5+ (NOT blockers — kept visible in "Known bugs / to investigate"):** (a) History calendar flicker (PARKED 2026-08-10 — four theories disproven, mechanism measured as a one-row height squeeze proposed by the parent scroll layout; reopen condition + front-runner in `docs/decisions.md` 2026-08-10); (b) Release-entitlement reconcile (Release config lacks the iCloud keys Debug has — release-prep, operator Xcode-GUI task); (c) transcription streaming fix (`SFSpeechAudioBufferRecognitionRequest` during recording; on-device-only #8 stays LOCKED); (d) analytics-07/08 shared-frame; (e) minor untested [T1]/edge device-signoff items.
   - **NEW carried items (Phase 4):** (f) **exercise-library expansion** — growing the bundled catalog past six is now a **DATA task** (edit `Resources/exercise-catalog.json`, bump `catalogVersion`); NO code change and NO migration. Needed before public release. (g) **store-v8/v9 fixture re-decision** — the committed `store-v8.sqlite`/`store-v9.sqlite` fixtures contain the operator's REAL personal training data; if the repo is ever made public this is a deliberate re-decision point (scrub / synthesize / exclude).
-- "FitLog v2 — Phase 5 (Agent layer)": **← CURRENT PHASE.** Design AGREED at the 2026-08-10 design
-  gate; **sub-phase 5.1 is CORE COMPLETE (2026-08-18)**, now in 5.2 (which opens with an agent-first
-  shell design gate — see below). (`docs/features/agent-layer.md` = owner doc; seven LOCKED
+- "FitLog v2 — Phase 5 (Agent layer)": **IN PROGRESS — 5.1 done; 5.2 feature/docs COMPLETE (one Tier-2
+  outstanding); 5.3 is next (← CURRENT).** Design AGREED at the 2026-08-10 design gate; **sub-phase 5.1 CORE
+  COMPLETE (2026-08-18)** and **sub-phase 5.2 feature-and-docs COMPLETE (2026-08-30)** — Coach (read), the golden
+  set + off-device harness + cost report, memory, and the gate/harness hardening all shipped (full item list in
+  the 5.2 "Build order" below). **5.2 is NOT fully DONE: one Tier-2 device sign-off remains — Build 8a
+  input-field-clear (`docs/device-signoff.md`).** The two open prompt-adherence findings + the ontology candidate
+  are carried into the 5.3 seed. (`docs/features/agent-layer.md` = owner doc; seven LOCKED
   decisions + rejected approaches in `docs/decisions.md` 2026-08-10.) The agent is a SECOND CLIENT
   of the app (Ask = analyse data; Act = any app capability by instruction), cloud-only behind an
   `LLMProvider` protocol. Build proceeds in five sub-phases, ordered so each is independently useful
@@ -282,23 +286,33 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
       D1. **Docs** — corrected the store-schema version + stale status lines; indexed the decision log. ✅
       D2. **Docs** — moved duplicated sections to their owner docs; refreshed this build-order list. (this build) ✅
 
-      ⏭ **Remaining, in order:**
-      11e. **Golden-set extension** — grow the set toward 18 cases. ← **NEXT**
-      **Fixture reconciliation** — the cases pin the 2026-08-27 export (~20 sessions) but `store-v11.sqlite`
-         is 15 sessions through Aug 6; re-verify/re-pin every case against the fixture the harness will use
-         (`docs/testing-the-agent.md` §5) before any comparison. ← **NEXT (before 11c)**
-      11c. **Model-swap harness** — off-device, runs the golden set through the REAL Swift tool layer against
-         the committed fixture (`docs/testing-the-agent.md` §4).
-      11c-report. **Model-swap comparison report** — tools/tokens/cost/duration/failures side by side; Q10
-         answer-quality stays a human read. Prerequisite: a per-model price table (reopens, not overturns, Build 6).
-      12. **Vocabulary primer** (#5), MEASURED against the golden set — may end in “do not build it”. EXTENDS
-         the scope prompt; the comparison is “system prompt WITH vocabulary vs WITHOUT” (S10).
+      ✅ **Completed (the former "remaining" tail — all shipped 2026-08-27→30):**
+      11e. **Golden-set extension** — 18 cases, re-pinned to the 2026-08-29 device snapshot. ✅ SHIPPED (Build 11e).
+      **Fixture reconciliation** — `store-v12.sqlite` captured from the held 2026-08-29 backup via the real
+         `BackupService` restore-into-fresh, then checkpointed; cases + fixture now share ONE snapshot. ✅ SHIPPED.
+      11c. **Model-swap harness** — off-device `#if DEBUG` XCTest over the REAL tools + a temp copy of store-v12,
+         key-gated (skips without `OPENAI_API_KEY`). First live run 2026-08-30 (18/18 completed; 16 match / 2
+         LOCKED-guard findings). ✅ SHIPPED (Build 11c).
+      11c-report. **Model-swap comparison report** (`tools/agent-report`) — per-case tools/tokens/cost/duration +
+         totals; per-model price table lives in the report (Build 6 untouched); Q10 stays a human read. ✅ SHIPPED.
+      12. **Vocabulary primer** (#5) — **MEASURED don't-build.** The shipped phonetic matcher (Build 7e) already
+         resolves all three dictation cases in the 2026-08-30 run, so a primer is redundant for the read scope. ✅
+         DECIDED: do NOT build (reopen if 5.3 adds new vocabulary). See `docs/decisions.md` 2026-08-30 (item 5).
       **Harness cluster** — ✅ SHIPPED (Build 11f, 2026-08-30): `AgentMemoryProposal.firstFact` END-position;
          verify-fitlog 4a `Agent/` exclusion made explicit; VoiceNotesScreenshotTests hardening; `AnalyticsView` L2 comment.
-      **Warm-cache warning decision** — ✅ RESOLVED (2026-08-30): ENFORCE. verify-fitlog now runs a dedicated CLEAN
-         `build-for-testing` warning-check (all targets, dedicated derivedDataPath, no test run) every gate — measured
-         ~17s (~1.4% of gate) — and FAILS on any source warning; the warm "NOT MEASURED — nothing recompiled" concession
-         is retired. The 0-warning rule is enforced, not aspirational. See `docs/decisions.md` 2026-08-30.
+      **Warm-cache warning decision** — ✅ RESOLVED (Build 11g, 2026-08-30): ENFORCE. verify-fitlog now runs a dedicated
+         CLEAN `build-for-testing` warning-check (all targets, dedicated derivedDataPath, no test run) every gate —
+         measured ~17s (~1.4% of gate) — and FAILS on any source warning; the warm "NOT MEASURED — nothing recompiled"
+         concession is retired. The 0-warning rule is enforced, not aspirational. See `docs/decisions.md` 2026-08-30.
+      **Phase close** — ✅ this build (2026-08-30): item 5 recorded, ontology logged as a 5.3 CANDIDATE, roadmap
+         status set, and the 5.3 handoff seeded. **Phase 5.2 feature + docs work is COMPLETE.**
+         **DEVICE SIGN-OFF (LOCKED phase-close rule): ONE Tier-2 item is OUTSTANDING and BLOCKS a full 5.2 DONE —
+         Build 8a input-field-clear on the on-screen keyboard (`docs/device-signoff.md` → Phase 5.2 → Build 8a,
+         still `[ ]`; the simulator clears the field correctly, so only a physical device proves the reported
+         symptom). The Phase 5.2 device-signoff section is Build 8a ONLY (3 unticked [T2] checks — the field-clear,
+         the cap-blocked re-focus, and the reopen-if-not-fixed condition); other 5.2 surfaces were Tier-1
+         simulator-clearable or covered by the device-signed 5.1 surface. 8a is the sole outstanding blocker; 5.2
+         is marked fully DONE only when the operator ticks it.** (Not "no Tier-2 items this phase" — there is one.)
       **Phase close** — docs, roadmap status, 5.3 handoff note.
 
       - **S9 (ordering fact, preserved):** the scope prompt (10a–10c) shipped BEFORE the golden set (11);
@@ -354,6 +368,28 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     THIRD AND ALONE: it touches working UI code and is the only part that can damage data — its own
     sub-phase, its own device sign-off, a narrow one-concern-per-build split like Phase 4's 3a–3e.
     **No schema change** — the action log rides the existing turn log (LOCKED #7).
+    - **SEED — carry these OPEN items into the 5.3 design session (do NOT invent the build order here; the
+      design session sets it):**
+      - **(a) Two open prompt-adherence findings from the 2026-08-30 golden run** (`docs/decisions.md`
+        2026-08-30, 11c first live run): `ambiguity-ask-day` (LOCKED #6, HARD — Coach PICKED a day instead of
+        ASKING across the four 90-lb OHP days) and `routine-volume-refusal` (LOCKED #9, SOFT — reported a
+        routine "total", treating a template as a session container). Both are RELATIONSHIP failures, both are
+        golden cases, both measurable via the 11c harness.
+      - **(b) Ontology layer — CANDIDATE, not adopted** (`docs/decisions.md` 2026-08-30): a centralized
+        domain-RELATIONSHIP layer as a candidate mechanism for (a). Resolve its three open questions FIRST
+        (what relationships exist + where; who consumes it + when; try a prompt fix first, measured) before any
+        build. Cheaper-fix-first: test whether a prompt change alone closes the two findings, measured, before
+        building a new layer.
+      - **(c) Agent/ production force-unwrap coverage** (Build 11f): verify-fitlog step 4a excludes `Agent/`
+        (to tolerate the `URL(string:)!` idiom in `AgentConfiguration`), which blinds it to OTHER force-unwraps
+        in production agent code. Likely right shape: review `Agent/` with a targeted allowlist rather than a
+        blanket exclusion. Decide in 5.3.
+      - **(d) Write-cases need golden-set support**: write operations will need their OWN golden cases AND a
+        STATE RESET between runs — a write case mutates the fixture, so the harness must restore a clean
+        `store-v12` copy per case (the harness already runs on a temp copy; per-case reset is the new need).
+    - **Device sign-off (LOCKED phase-close rule):** 5.3 will produce real device surface (write confirmations,
+      undo, action-log writes) and MUST have its own Tier-2 device sign-off before 5.3 close — recorded here so
+      it is not forgotten (unlike 5.2, which had no Tier-2 items; see the 5.2 close note below).
   - **5.4 — Apple Health tools.** Read-only health tools + per-day aligned training-plus-health
     series (cross-domain questions: sleep vs. session quality). WHY FOURTH: independently useful and
     it needs the read stack from 5.1/5.2 working first. **No schema change** (health is never
