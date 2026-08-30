@@ -293,9 +293,12 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
          answer-quality stays a human read. Prerequisite: a per-model price table (reopens, not overturns, Build 6).
       12. **Vocabulary primer** (#5), MEASURED against the golden set — may end in “do not build it”. EXTENDS
          the scope prompt; the comparison is “system prompt WITH vocabulary vs WITHOUT” (S10).
-      **Harness cluster** — marker END-position enforcement in `AgentMemoryProposal.firstFact`; verify-fitlog
-         4a force-unwrap grep excluding `Agent/`; VoiceNotesScreenshotTests hardening; the `AnalyticsView` L2 comment.
-      **Warm-cache warning decision** — force a clean test-target build in the gate, or make the 0-warning rule aspirational.
+      **Harness cluster** — ✅ SHIPPED (Build 11f, 2026-08-30): `AgentMemoryProposal.firstFact` END-position;
+         verify-fitlog 4a `Agent/` exclusion made explicit; VoiceNotesScreenshotTests hardening; `AnalyticsView` L2 comment.
+      **Warm-cache warning decision** — ✅ RESOLVED (2026-08-30): ENFORCE. verify-fitlog now runs a dedicated CLEAN
+         `build-for-testing` warning-check (all targets, dedicated derivedDataPath, no test run) every gate — measured
+         ~17s (~1.4% of gate) — and FAILS on any source warning; the warm "NOT MEASURED — nothing recompiled" concession
+         is retired. The 0-warning rule is enforced, not aspirational. See `docs/decisions.md` 2026-08-30.
       **Phase close** — docs, roadmap status, 5.3 handoff note.
 
       - **S9 (ordering fact, preserved):** the scope prompt (10a–10c) shipped BEFORE the golden set (11);

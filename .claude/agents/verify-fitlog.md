@@ -38,37 +38,50 @@ a human or another agent can act on it.
 
 Run each step, capture the result, continue even if one fails (report all).
 
-### 1. Build clean
+### 1. Warning-check build (CLEAN, all targets — the ENFORCED 0-warning rule)
 
-**Run with an explicit Bash timeout of `600000` (10 min).** A cold/clean build can exceed the
-default 120000ms cap; the same auto-background→subagent-stall trap as step 5 applies. Set the
-timeout generously so the build stays foreground to completion.
+**Run with an explicit Bash timeout of `600000` (10 min).** A clean build can exceed the default
+120000ms cap; keep it foreground to completion.
+
+**WHY CLEAN, and why a DEDICATED path.** Swift emits warnings only for files it COMPILES; a warm /
+incremental build skips unchanged files, so their warnings never re-emit. Not theoretical — two real
+warnings hid in committed code from `02689a9` to Build 7e-fix 2 while every gate reported "0 warnings",
+because the gate built warm. A CLEAN `build-for-testing` recompiles EVERY file in ALL targets (FitLog +
+FitLogTests + FitLogUITests), so every warning re-surfaces. Measured ~17s (~1.4% of a full gate), so it
+runs every gate. It builds with NO test run, so it does NOT force the ~12.5-min UI RUN cold. It uses a
+DEDICATED `derivedDataPath` and deletes it after — the operator's default DerivedData is never touched,
+and its warmth can never mask this check.
 ```bash
 cd FitLog
-# TEE to a log. `tail -30` alone DISCARDS the output the warning count needs — the count was
-# unrunnable as written, so every "0 warnings" ever reported was an artifact of the tail window,
-# not a measurement (validated by planting a warning; docs/decisions.md 2026-08-20).
+DD="$TMPDIR/fitlog-gate-warncheck-dd"   # DEDICATED — never the default DerivedData
+rm -rf "$DD"                            # CLEAN: force a full recompile so ALL warnings re-emit
 xcodebuild -scheme FitLog \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
-  build 2>&1 | tee "$TMPDIR/fitlog-build.log" | tail -30
+  -derivedDataPath "$DD" \
+  build-for-testing 2>&1 | tee "$TMPDIR/fitlog-warncheck.log" | tail -30
 
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
-$G -c 'warning:' "$TMPDIR/fitlog-build.log"                     # ALL warnings
-$G 'warning:' "$TMPDIR/fitlog-build.log" \
-  | $G -vc 'No AppIntents.framework dependency found'           # SOURCE warnings
+all=$($G -c 'warning:' "$TMPDIR/fitlog-warncheck.log")                     # ALL warnings (floor 1: AppIntents)
+src=$($G 'warning:' "$TMPDIR/fitlog-warncheck.log" \
+      | $G -vc 'No AppIntents.framework dependency found')                 # SOURCE warnings
+compiled=$($G -cE 'SwiftCompile|CompileSwiftSources|swift-frontend' "$TMPDIR/fitlog-warncheck.log")
+echo "warning-check: compiled=$compiled ALL=$all SOURCE=$src"
+[ "$src" -gt 0 ] && $G -n 'warning:' "$TMPDIR/fitlog-warncheck.log" \
+  | $G -v 'No AppIntents.framework dependency found' | sort -u | head -40
+rm -rf "$DD"                            # clean up the dedicated path; leave the default untouched
 ```
-PASS = `** BUILD SUCCEEDED **` **and SOURCE warnings == 0**. Report both counts.
+PASS = `** TEST BUILD SUCCEEDED **` AND `SOURCE == 0` AND `compiled > 0`. **`compiled == 0` is a FAIL,
+not a pass** — a zero from an empty compile is the false green this step exists to kill (the `rm -rf`
+guarantees a full compile; a 0 means the clean did not take). Any `SOURCE > 0` FAILS the gate (verdict
+BROKEN): report the count and every offending `file:line` printed above. **This clean, all-target check
+IS the 0-warning rule** — it supersedes the old warm, app-only count (which could not see unchanged-file
+or test-target warnings).
 
-**⚠️ THIS COUNT COVERS THE APP TARGET ONLY.** `xcodebuild build` compiles `FitLog`, not `FitLogTests`
-or `FitLogUITests`, so a warning in a TEST file is invisible here. That is not a footnote: it hid a
-real main-actor warning in `AgentSpendTests.swift` for two builds while every gate reported 0 source
-warnings. **Step 2 now counts the test target's compile output** — the two counts together are the
-0-warning rule; neither alone is.
-
-**The AppIntents exclusion is deliberate and is the ONLY one.** `Metadata extraction skipped.
-No AppIntents.framework dependency found.` is emitted by the toolchain on every build and is not
-a source defect; it is why the ALL count has a floor of 1. Do not add exclusions to make a count
-go green — a new warning is a soft-fail worth surfacing, and silencing it here hides it forever.
+**The AppIntents exclusion is the ONLY one**, and is why ALL has a non-zero floor — `Metadata extraction
+skipped. No AppIntents.framework dependency found.` is toolchain noise emitted once PER TARGET, so ALL is
+~3 under `build-for-testing` (app + unit + UI); the authoritative SOURCE count strips it and must be 0. Do NOT add
+exclusions to make a count go green — a new warning is a real fail worth surfacing, and silencing it
+here hides it forever.
 
 ### 2. Unit tests green
 
@@ -87,29 +100,11 @@ xcodebuild -scheme FitLog \
 
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
 
-# ── TEST-TARGET WARNINGS (added 2026-08-22) ─────────────────────────────────────────────────
-# THE OTHER HALF OF THE 0-WARNING RULE. Step 1 compiles the APP target only, so until this existed
-# a warning in any test file was invisible to the gate — and one was, in `AgentSpendTests.swift`,
-# for two builds while every gate reported "0 source warnings". `xcodebuild test` compiles
-# `FitLogTests`, so its log is where those warnings appear. Same ALL/SOURCE split and the SAME
-# single AppIntents exclusion as step 1; do NOT add an exclusion to make a number go green.
-#
-# ⚠️ A CACHED BUILD COMPILES NOTHING, AND THEN ZERO IS NOT A MEASUREMENT. If the run was fully
-# incremental there is no compile output to search, so a "0" here means "nothing was compiled",
-# not "nothing is wrong" — the same class of false green as a stale result bundle reporting 0/0
-# tests. Detect it and say so instead of reporting a clean number.
-compiled=$($G -cE 'SwiftCompile|CompileSwiftSources|swift-frontend' "$TMPDIR/fitlog-unit.log")
-test_all=$($G -c 'warning:' "$TMPDIR/fitlog-unit.log")
-test_src=$($G 'warning:' "$TMPDIR/fitlog-unit.log" \
-           | $G -vc 'No AppIntents.framework dependency found')
-if [ "$compiled" -eq 0 ]; then
-  echo "⏭️ test-target warnings NOT MEASURED — nothing recompiled this run (incremental cache hit)."
-  echo "   To measure them, force a compile: touch a test file, or clean DerivedData, and re-run."
-else
-  echo "test-target warnings: ALL=$test_all SOURCE=$test_src"
-  [ "$test_src" -gt 0 ] && $G 'warning:' "$TMPDIR/fitlog-unit.log" \
-    | $G -v 'No AppIntents.framework dependency found' | sort -u | head -20
-fi
+# TEST-TARGET WARNINGS are certified by STEP 1 — the clean, all-target `build-for-testing` recompiles
+# FitLogTests + FitLogUITests from scratch every gate, so their warnings always re-emit. The warm count
+# that used to live here was RETIRED (2026-08-30): on an incremental run it printed "⏭️ NOT MEASURED —
+# nothing recompiled", i.e. the gate PASSED while admitting it had not checked — the exact hole that let
+# two warnings hide (02689a9 → 7e-fix 2). Do NOT reinstate a warm warning count here; step 1 owns it.
 
 # ── HOW MANY TESTS RAN: one script, both steps. Do NOT count result lines by hand. ──────────
 # `grep -c "' passed on '"` is NOT a stable quantity and was replaced on 2026-08-21: xcodebuild
@@ -371,21 +366,10 @@ xcodebuild -scheme FitLog \
 G=/usr/bin/grep
 
 # ── UI-TEST-TARGET WARNINGS (added 2026-08-22) ──────────────────────────────────────────────
-# The THIRD target. Step 1 covers the app, step 2 the unit tests, and this covers FitLogUITests —
-# together they are the 0-warning rule. Identical mechanism to step 2, including the cache guard:
-# a run that recompiled nothing cannot have emitted a warning, so report ⏭️ rather than a "0" that
-# only means the cache was warm.
-ui_compiled=$($G -cE 'SwiftCompile|CompileSwiftSources|swift-frontend' "$TMPDIR/fitlog-ui.log")
-ui_all=$($G -c 'warning:' "$TMPDIR/fitlog-ui.log")
-ui_src=$($G 'warning:' "$TMPDIR/fitlog-ui.log" \
-         | $G -vc 'No AppIntents.framework dependency found')
-if [ "$ui_compiled" -eq 0 ]; then
-  echo "⏭️ UI-target warnings NOT MEASURED — nothing recompiled this run (incremental cache hit)."
-else
-  echo "UI-target warnings: ALL=$ui_all SOURCE=$ui_src"
-  [ "$ui_src" -gt 0 ] && $G 'warning:' "$TMPDIR/fitlog-ui.log" \
-    | $G -v 'No AppIntents.framework dependency found' | sort -u | head -20
-fi
+# UI-TARGET WARNINGS are certified by STEP 1 (the clean, all-target `build-for-testing` recompiles
+# FitLogUITests too), so this step no longer counts them warm. The "⏭️ NOT MEASURED — nothing
+# recompiled" concession that used to sit here was RETIRED (2026-08-30) for the same reason as step 2:
+# a gate must not pass while admitting it did not check. Step 1 owns all warnings, all targets, clean.
 
 # SAME count script as step 2 — the UI count was the WORSE of the two axes. Measured across three
 # consecutive gates: 42 → 41 → 40 against 39 stable source methods, with no code change, because

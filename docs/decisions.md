@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-30 — Phase 5.2 warm-cache warning decision: ENFORCE the 0-warning rule via a dedicated clean warning-check](#2026-08-30--phase-52-warm-cache-warning-decision-enforce-the-0-warning-rule-via-a-dedicated-clean-warning-check)
 - [2026-08-30 — Phase 5.2 harness cluster: five small independent fixes](#2026-08-30--phase-52-harness-cluster-five-small-independent-fixes)
 - [2026-08-30 — Phase 5.2 Build 11c-report: golden-run report tool (per-model prices live in the report)](#2026-08-30--phase-52-build-11c-report-golden-run-report-tool-per-model-prices-live-in-the-report)
 - [2026-08-30 — Phase 5.2 Build 11c first live run: recipe recorded + two golden-run findings (LOCKED #6, #9)](#2026-08-30--phase-52-build-11c-first-live-run-recipe-recorded--two-golden-run-findings-locked-6-9)
@@ -180,7 +181,53 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 163 entries -->
+<!-- index: 164 entries -->
+
+---
+
+## 2026-08-30 — Phase 5.2 warm-cache warning decision: ENFORCE the 0-warning rule via a dedicated clean warning-check
+**Status:** Adopted (gate-tooling change — `.claude/agents/verify-fitlog.md` + roadmap status + this entry).
+No app code, no schema change (v12). Resolves the "warm-cache warning decision" carried in the 5.2 build order.
+
+**Decision:** the gate now ENFORCES 0 warnings with a **dedicated CLEAN `build-for-testing`** (all targets, a
+dedicated `derivedDataPath`, NO test run) run every gate as verify-fitlog step 1; any source warning FAILS the
+gate. The warm "⏭️ NOT MEASURED — nothing recompiled" concession (steps 2 and 5) is RETIRED. The rule is now
+true, not aspirational.
+
+## Why — the warm hole, measured
+
+A warm/incremental build recompiles only changed files, and Swift emits a warning ONLY for a file it compiles —
+so warnings in untouched files never re-emit. Two real warnings hid in committed code from `02689a9` to Build
+7e-fix 2 while every gate reported "0 warnings", because the gate built warm; the gate even ADMITTED it
+("⏭️ NOT MEASURED — nothing recompiled") yet passed. Measured cost of closing it: a CLEAN `build-for-testing`
+of all three targets re-checks EVERY file's warnings in **~17–19s** (measured 16/17/19/32s across runs;
+higher under load), which is **~1.4% of a ~15–20 min full gate** (the gate's cost is the ~12.5-min UI test RUN,
+not the build). So the honest rule is cheap: force it.
+
+## What the step does (and does not)
+
+CLEAN (`rm -rf` a dedicated `$TMPDIR/fitlog-gate-warncheck-dd` first, so a full recompile is forced) →
+`xcodebuild … -derivedDataPath <dedicated> build-for-testing` (compiles FitLog + FitLogTests + FitLogUITests,
+NO test run) → parse `warning:` (SOURCE = ALL minus the single per-target AppIntents toolchain line) → FAIL if
+SOURCE > 0, listing every `file:line`; also FAIL if `compiled == 0` (a zero from an empty compile is the false
+green this exists to kill) → delete the dedicated path. It does NOT force the UI test RUN cold (build only), and
+it NEVER touches the operator's default DerivedData (dedicated path, cleaned up). It SUPERSEDES the old warm,
+app-only warning count; steps 2/5 keep their test-RUN + test-count reporting but no longer count warnings warm.
+
+## Proven can fail (a green-only check may be inert)
+
+Planted an unused-variable warning in an otherwise-unchanged committed source file (`UnitConversion.swift`) and
+ran the new step: it FAILED — SOURCE=1, compiled=231 (full recompile), naming
+`UnitConversion.swift:36:37: warning: initialization of immutable value 'unused' was never used`. Removed the
+plant (git checkout) and re-ran: SOURCE=0, compiled=231 → PASS. Both directions observed; dedicated DD cleaned
+up; default DerivedData untouched.
+
+**Alternatives rejected:** leaving the rule aspirational with a periodic clean check (rejected — warnings hide
+between checks, which is exactly what happened for two builds); forcing the whole gate (incl. the UI test RUN)
+cold (rejected — that is the ~12.5-min cost; only the warning-check BUILD needs to be clean, ~17s); cleaning the
+operator's default DerivedData (rejected — a dedicated path avoids nuking their working cache and its warmth
+can't mask the check); a warm app-only count with the "NOT MEASURED" admission (rejected — a gate must not pass
+while admitting it did not check; that admission WAS the hole).
 
 ---
 
