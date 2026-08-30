@@ -249,6 +249,12 @@ printf 'let x = a.b!\n'      | $G -Eq "$FU" \
 # DELIBERATELY NOT MATCHED (verified by plant): `a != b` and `a!=b` (`=` follows), `!flag` and
 # `(!flag)` (nothing identifier-like precedes), and `Text("Done!")` (a `"` follows). Whole-line
 # comments are dropped, so a comment discussing a force-unwrap is not a hit.
+# SCANNED SET (2026-08-30): Views Repository Models Data Utilities. `Agent/` is DELIBERATELY EXCLUDED —
+# it is not in this list. WHY recorded: `Agent/` carries the URL-literal idiom `URL(string: "…")!`
+# (AgentConfiguration) which is an accepted force-unwrap; keep Agent out of this style grep rather than
+# whitelisting per-line. (Whether Agent production code should get its OWN force-unwrap review is an OPEN
+# question — docs/decisions.md 2026-08-30 harness cluster; it is NOT covered here today.) Proven both ways
+# on 2026-08-30: a force-unwrap planted in Agent/ is NOT flagged; one planted in Utilities/ IS flagged.
 raw=$($G -rEn --include='*.swift' "$FU" Views Repository Models Data Utilities); rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4a did not run cleanly; do NOT mark OK"

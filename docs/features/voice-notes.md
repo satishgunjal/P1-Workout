@@ -368,3 +368,8 @@ coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) 
   (`VoiceNotesScreenshotTests`, seeded with `-uitestSeedVoiceNote`: a finished session whose
   per-variation `ExerciseNote` carries `audioPath`/`durationSec` + a dummy on-disk `.m4a` so
   `NotePlaybackControl` resolves to `.playable`). Verified on the inbuilt iOS Simulator (dark).
+  - **HARDENED (2026-08-30 harness cluster):** the test scrolls the Play button FULLY into the safe content
+    area with `ScreenshotVisibility.scrollUntilFullyVisible` before the shot — which `XCTFail`s if it cannot
+    get there, so a capture is never taken on an off-frame/clipped button. This replaced a bare
+    `waitForExistence` (existence ≠ visible) that flaked ~1 in 5; MEASURED 5/5 pass over 5 iterations after
+    the fix. Use that shared helper (never a bare wait or an `isHittable` loop) for any screenshot target.

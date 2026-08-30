@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-30 — Phase 5.2 harness cluster: five small independent fixes](#2026-08-30--phase-52-harness-cluster-five-small-independent-fixes)
 - [2026-08-30 — Phase 5.2 Build 11c-report: golden-run report tool (per-model prices live in the report)](#2026-08-30--phase-52-build-11c-report-golden-run-report-tool-per-model-prices-live-in-the-report)
 - [2026-08-30 — Phase 5.2 Build 11c first live run: recipe recorded + two golden-run findings (LOCKED #6, #9)](#2026-08-30--phase-52-build-11c-first-live-run-recipe-recorded--two-golden-run-findings-locked-6-9)
 - [2026-08-30 — Phase 5.2 Build 11c: the golden-run harness (real loop/tools/model over a temp store-v12; raw output)](#2026-08-30--phase-52-build-11c-the-golden-run-harness-real-looptoolsmodel-over-a-temp-store-v12-raw-output)
@@ -179,7 +180,72 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 162 entries -->
+<!-- index: 163 entries -->
+
+---
+
+## 2026-08-30 — Phase 5.2 harness cluster: five small independent fixes
+**Status:** Adopted (each fix scoped + separately verified; no schema change, v12). Five unrelated items from
+the phase backlog, batched. Where a fix adds/repairs a CHECK, it was proven able to fail by a planted violation.
+
+**FIX 1 — `AgentMemoryProposal.firstFact` enforces the marker's END position (behavior).** The prompt tells the
+model to emit `⟦REMEMBER: … ⟧` on its own line AT THE END of its answer, but `firstFact` took the FIRST marker
+ANYWHERE — so a user NOTE quoted back mid-answer that contained the marker would fire a real card with the
+note's content (the Build 9c known limitation, R6). Fixed: `firstFact` takes the LAST complete marker AND
+requires only whitespace after its closer; a mid-text marker is ignored, and a proposal fires only when the
+model's marker genuinely ends the answer. PROVEN fails-before / passes-after: on
+`"…⟦REMEMBER: mid fact⟧ … ⟦REMEMBER: end fact⟧"` the old logic returned "mid fact", the new returns "end fact";
+a mid-text-only marker now returns nil (old returned the quoted fact). Tests:
+`AgentMemoryProposalTests.testFirstFact_endPositionMarkerWins_notMidText` + `…_midTextOnlyMarker_returnsNil`;
+`CoachProposalTests.testTwoMarkers_produceOneCard_theEndMarker` updated (the end marker wins).
+
+**FIX 2 — verify-fitlog step 4a: `Agent/` exclusion made explicit (check) — plus a recorded correction.** The
+build's premise ("the grep scans `Agent/` too") was FALSE: step 4a scans only `Views Repository Models Data
+Utilities` from `FitLog/FitLog`, so `Agent/` was ALREADY excluded by omission (0 hits). Rather than a no-op
+flag, the exclusion is now DOCUMENTED in the subagent def (scanned set named; `Agent/` deliberately out because
+it carries the accepted `URL(string:)!` idiom in `AgentConfiguration`). PROVEN both directions on 2026-08-30: a
+force-unwrap planted in `Agent/` is NOT flagged (exclusion holds); one planted in `Utilities/` IS flagged (the
+grep is still live, not silenced); both plants removed. **OPEN, flagged not resolved:** `Agent/` is production
+code and CLAUDE.md forbids force-unwraps in production, so whether `Agent/` should get its OWN force-unwrap
+review (the opposite of excluding it) is a real question for the design session — not decided here.
+
+**FIX 3 — VoiceNotesScreenshotTests hardened, then MEASURED (flaky).** The bare
+`waitForExistence` for the Play button returned before the button was in frame (existence ≠ visible), so the
+shot flaked ~1 in 5. Replaced with `ScreenshotVisibility.scrollUntilFullyVisible`, which scrolls the button
+fully into the safe content area and **`XCTFail`s if it cannot get there** (a helper that silently does nothing
+and reports success is the same defect as an always-passing check — confirmed the helper already has that
+fail-if-not-arrived behavior). NOT fix-and-hope: MEASURED **5/5 pass over 5 iterations** (`-test-iterations 5`),
+~11–12 s each, no helper failure. Tier-1 visual: the committed shot was opened and checked (play button + 0:12,
+uncut, dark) — the live-capture regen is the post-gate Tier-1 step.
+
+**FIX 4 — AnalyticsView.navigationTitle comment (doc).** Added a one-line comment at
+`.navigationTitle("Analytics")` pointing at LOCKED L2 (the view/file/title keep the "Analytics" name; only the
+tab LABEL shows "Stats"). Four gates had flagged the Analytics/Stats split; the comment stops the next one.
+Comment only, no behavior.
+
+**FIX 5 — golden-runs output path: baked-in username removed (behavior).** The harness output default was the
+hardcoded `"/Users/me/fitlog-golden-runs"` (in `GoldenHarnessTests.swift`, not `GoldenRun.swift` —
+`GoldenRunStore` already used a username-free `Application Support/GoldenRuns`; the build's file attribution was
+off). Replaced with `(env["SIMULATOR_HOST_HOME"] ?? NSHomeDirectory()) + "/fitlog-golden-runs"`, `GOLDEN_OUT`
+override unchanged. **Deviation from the literal instruction, with reason:** plain `NSHomeDirectory()` inside a
+SIMULATOR test resolves to the app CONTAINER, not the Mac home, so it would move the output off the operator's
+documented path; `SIMULATOR_HOST_HOME` (the sim-injected host home) preserves the exact resolved path the build
+requires. PROVEN (three branches): `GOLDEN_OUT` set → the override; unset + `SIMULATOR_HOST_HOME=/Users/…` (the
+sim case) → `/Users/…/fitlog-golden-runs`; unset + no sim var (plain macOS) → `NSHomeDirectory()/fitlog-golden-runs`.
+The sim-var resolution is confirmed by the operator's next keyed run (the `[[11c]] wrote … to <path>` line).
+
+**Owner docs updated:** `coach.md` + `agent-layer.md` (firstFact END-position, limitation RESOLVED);
+`voice-notes.md` (screenshot test uses the fail-if-not-visible helper, measured 5/5); `testing-the-agent.md`
+(golden-runs default path wording — no longer "hardcoded"); the verify-fitlog change is in the subagent def;
+Fix 4 is self-documenting.
+
+**Alternatives rejected:** falling back to a non-end marker when the end marker is malformed (rejected — on a
+complete settled answer a truncated end marker is malformed → no card; a non-end marker is not the offer);
+adding a functional `--exclude-dir=Agent` to 4a (rejected — Agent is not in the scan path, so it is a no-op;
+document the intentional omission instead) OR silently flipping to INCLUDE Agent (rejected — that is the
+opposite of the build's instruction and a real policy call for the design session); re-running the once-flaky
+VoiceNotes test a single time and calling it fixed (rejected — measured 5×); plain `NSHomeDirectory()` for
+Fix 5 (rejected — resolves to the sim container, breaks the operator's path).
 
 ---
 

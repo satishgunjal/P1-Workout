@@ -161,7 +161,13 @@ final class GoldenHarnessTests: XCTestCase {
         }
 
         // OUTPUT — one JSON file per model run (raw only): <model>-<effort>-<runId>.json.
-        let outDir = URL(fileURLWithPath: env["GOLDEN_OUT"] ?? "/Users/me/fitlog-golden-runs")
+        // Default output dir: <host home>/fitlog-golden-runs — no baked-in username. Inside a simulator
+        // test process `NSHomeDirectory()` is the app CONTAINER, not the Mac home, so the sim-injected
+        // `SIMULATOR_HOST_HOME` (the host user's home) is used, with `NSHomeDirectory()` as the plain-macOS
+        // fallback. Resolves to the same path the operator has always used (~/fitlog-golden-runs on the Mac);
+        // `GOLDEN_OUT` still overrides. The "[[11c]] wrote … to <path>" line below prints the resolved path.
+        let hostHome = env["SIMULATOR_HOST_HOME"] ?? NSHomeDirectory()
+        let outDir = URL(fileURLWithPath: env["GOLDEN_OUT"] ?? (hostHome + "/fitlog-golden-runs"))
         try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
         let outURL = outDir.appendingPathComponent("\(modelId)-\(effort)-\(record.runId.uuidString).json")
         let encoder = JSONEncoder()

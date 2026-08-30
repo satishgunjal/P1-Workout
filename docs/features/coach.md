@@ -202,13 +202,15 @@ renders a "Remember this?" card under the settled answer.
   not S3's silent WRONG CLAIM. See `docs/decisions.md` 2026-08-24 (Build 9b) and `docs/features/agent-layer.md`.
 - The prompt gained a WHEN-to-offer paragraph; `promptVersion` → `coach-scope-5` (Build 9b; now
   `coach-scope-6` after the Build 9c rewrite).
-- **KNOWN LIMITATION (found Build 9c, not yet fixed):** `AgentMemoryProposal.firstFact` scans for the FIRST
-  `⟦REMEMBER:` marker ANYWHERE in the answer — it does NOT enforce the END position the prompt asks for. So a
-  user NOTE that literally contains `⟦REMEMBER: …⟧`, quoted back by the model, would parse into a real
-  proposal card with the note's content. `strip` keeps the marker text off-screen, but the card still fires.
-  Low-likelihood, but real once a restored backup can carry someone else's notes (R6). A fix (require the END
-  position in the parser, or reject a marker inside a `⟦USER_NOTE⟧` span) is its own build. See
-  `docs/decisions.md` 2026-08-24 (Build 9c).
+- **✅ RESOLVED (2026-08-30 harness cluster) — `firstFact` now enforces the END position.** It was found at
+  Build 9c that `AgentMemoryProposal.firstFact` took the FIRST `⟦REMEMBER:` marker ANYWHERE, so a user NOTE
+  quoted back by the model that literally contained `⟦REMEMBER: …⟧` would fire a real card with the note's
+  content (R6). Fixed: `firstFact` now takes the LAST complete marker AND requires only whitespace after its
+  closer — i.e. the END-position marker the prompt actually asks for. A mid-text marker (with prose after it)
+  is ignored; a proposal only fires when the model's marker genuinely ends the answer. Proven by
+  `AgentMemoryProposalTests.testFirstFact_endPositionMarkerWins_notMidText` (fails on the old first-anywhere
+  logic, passes on the new) and `…_midTextOnlyMarker_returnsNil`. See `docs/decisions.md` 2026-08-30
+  (harness cluster) and 2026-08-24 (Build 9c, the original finding).
 
 ### The spend cap in Coach — AS BUILT (Phase 5.2 Build 4)
 

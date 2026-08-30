@@ -29,10 +29,20 @@ final class AgentMemoryProposalTests: XCTestCase {
         XCTAssertNil(AgentMemoryProposal.firstFact(in: "An ordinary answer with no marker at all."))
     }
 
-    func testFirstFact_twoMarkers_returnsTheFirst() {
-        let text = "x ⟦REMEMBER: First fact⟧ y ⟦REMEMBER: Second fact⟧"
-        XCTAssertEqual(AgentMemoryProposal.firstFact(in: text), "First fact",
-                       "one proposal per answer — the first marker wins")
+    // The offer is the END-position marker (the prompt emits it on its own line at the END). A marker a
+    // NOTE quoted back mid-answer would contain must NOT win. FAILS-BEFORE (old firstFact took the FIRST
+    // marker anywhere → "mid fact"); PASSES-AFTER (end-position → "end fact").
+    func testFirstFact_endPositionMarkerWins_notMidText() {
+        let text = "Here is the answer ⟦REMEMBER: mid fact⟧ and more prose ⟦REMEMBER: end fact⟧"
+        XCTAssertEqual(AgentMemoryProposal.firstFact(in: text), "end fact",
+                       "the END marker is the model's offer; a mid-text marker is ignored")
+    }
+
+    // A single marker that is NOT at the end (a quoted note marker with prose after it) is not an offer.
+    func testFirstFact_midTextOnlyMarker_returnsNil() {
+        let text = "You wrote ⟦REMEMBER: quoted from a note⟧ earlier — here is my actual answer."
+        XCTAssertNil(AgentMemoryProposal.firstFact(in: text),
+                     "a marker with non-whitespace after its closer is mid-text, not the end offer")
     }
 
     // MARK: - strip

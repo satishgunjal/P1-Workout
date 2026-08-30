@@ -30,12 +30,19 @@ enum AgentMemoryProposal {
     private static let closer = "⟧"
     private static let openBracket = "⟦"
 
-    /// The single proposed fact in `text`, or nil. **ONE per answer** — the FIRST complete marker only
-    /// (S: more than one card under an answer is noise). A marker with no closer (truncated) or an empty
-    /// fact yields nil, so a malformed marker never becomes a card.
+    /// The single proposed fact in `text`, or nil. **ONE per answer, and it must be the END-position
+    /// marker.** The prompt tells the model to emit the offer on its own line AT THE END of its answer
+    /// (`CoachSystemPrompt`), so a valid proposal is the LAST complete `⟦REMEMBER: … ⟧` with nothing but
+    /// whitespace after its closer. Enforcing the end position is what ignores a `⟦REMEMBER:` that a user
+    /// NOTE, quoted back mid-answer, would contain — a mid-text marker is not the model's offer (the Build
+    /// 9c known limitation, R6). A marker with no closer (truncated), an empty fact, or a last marker not
+    /// at the end all yield nil, so a malformed or mid-text-only marker never becomes a card.
     static func firstFact(in text: String) -> String? {
-        guard let open = text.range(of: opener) else { return nil }
+        // The LAST opener — the model's offer is the FINAL marker, never a quoted mid-text one.
+        guard let open = text.range(of: opener, options: .backwards) else { return nil }
         guard let close = text.range(of: closer, range: open.upperBound..<text.endIndex) else { return nil }
+        // END position: only whitespace may follow the closer, else this last marker is not the offer.
+        guard text[close.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let fact = text[open.upperBound..<close.lowerBound]
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return fact.isEmpty ? nil : fact

@@ -719,8 +719,10 @@ tools, the loop's plumbing, the spend meter, or the consent gate.
   settle. A marker-free answer passes through byte-identical — the regression guarantee.
 - **Detection (the card) runs ONLY on settle, from the COMPLETE answer** — so a truncated marker never
   produces a card. WHEN to offer (settle, complete) is deliberately a stricter question than WHAT to show
-  (always, marker-free). **One proposal per answer** (`firstFact` = the first complete marker); malformed or
-  truncated markers degrade to nothing (no card, no crash, no marker text).
+  (always, marker-free). **One proposal per answer** (`firstFact` = the END-position marker: the LAST complete
+  marker with only whitespace after its closer — a mid-text marker a quoted note contains is ignored, fixed in
+  the 2026-08-30 harness cluster; see `docs/features/coach.md`); malformed or truncated markers degrade to
+  nothing (no card, no crash, no marker text).
 - **The card** (`CoachView.proposalCard`) shows the fact BEFORE confirming (it is going into every
   subsequent prompt), with **Remember** and **No thanks**. Remember writes via `WorkoutRepository.addMemory`
   with provenance `confirmedProposal` and only then dismisses (a brief "Saved to Coach Memory" replaces it);

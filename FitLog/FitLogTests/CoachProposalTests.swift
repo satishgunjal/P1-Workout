@@ -93,10 +93,11 @@ final class CoachProposalTests: XCTestCase {
         XCTAssertEqual(m.thread[0].answer, "Body text")
     }
 
-    func testTwoMarkers_produceOneCard() throws {
+    func testTwoMarkers_produceOneCard_theEndMarker() throws {
         let ctx = try makeContext()
-        let m = completedModel(ctx, answer: "a ⟦REMEMBER: First⟧ b ⟦REMEMBER: Second⟧ c")
-        XCTAssertEqual(m.thread[0].proposedMemory, "First", "one proposal per answer")
+        // Two markers, the offer at the END (its own emission); the first is mid-text and ignored.
+        let m = completedModel(ctx, answer: "a ⟦REMEMBER: First⟧ b ⟦REMEMBER: Second⟧")
+        XCTAssertEqual(m.thread[0].proposedMemory, "Second", "one proposal per answer — the end marker wins")
         XCTAssertFalse(m.thread[0].answer.contains("REMEMBER"), "both markers are stripped")
     }
 

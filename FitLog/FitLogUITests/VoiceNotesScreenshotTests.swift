@@ -34,7 +34,12 @@ final class VoiceNotesScreenshotTests: XCTestCase {
         row.tap()
 
         // The playback control renders a Play button (accessibilityLabel "Play voice note").
+        // Robust: scroll it FULLY into the safe content area before the shot. `scrollUntilFullyVisible`
+        // (ScreenshotVisibility) XCTFails if it cannot get there — so a capture is never taken on an
+        // off-frame/clipped button. Replaces a bare `waitForExistence` that returned before the button was
+        // in frame and flaked ~1 in 5 (existence ≠ visible).
         XCTAssertTrue(app.buttons["Play voice note"].waitForExistence(timeout: 4))
+        scrollUntilFullyVisible(app.buttons["Play voice note"], in: app)
         shot("voice-notes-01-playback-control-dark")
     }
 

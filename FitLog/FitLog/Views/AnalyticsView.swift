@@ -73,6 +73,8 @@ struct AnalyticsView: View {
                 rirSection
                 noteSection
             }
+            // LOCKED L2 (docs/features/coach.md): this view keeps the "Analytics" name (view/file/title);
+            // only the TAB LABEL is displayed as "Stats". Do not rename this title to "Stats".
             .navigationTitle("Analytics")
         }
     }

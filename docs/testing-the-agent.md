@@ -245,14 +245,14 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   ```
 
   (Override the output dir with `SIMCTL_CHILD_GOLDEN_OUT=…` — a plain `GOLDEN_OUT=…` won't reach the sim, so
-  it silently falls back to the hardcoded default. Same for `SIMCTL_CHILD_GOLDEN_MODEL` / `…_EFFORT` /
+  it silently falls back to the default `<host home>/fitlog-golden-runs`. Same for `SIMCTL_CHILD_GOLDEN_MODEL` / `…_EFFORT` /
   `…_GOLDEN_RUNS`.)
 - **Run from the INNER `FitLog/` dir** — the `.xcodeproj` lives there, not the repo root (a repo-root run
   fails with "does not contain an Xcode project"). Use an installed simulator (`iPhone 17` here; `iPhone 16
   Pro Max` is not installed on this Mac).
 - **Success signs:** NO "skipped" line; the run takes ~1 min+; a `[[11c]] wrote N results to
   …/fitlog-golden-runs/<model>-<effort>-<runId>.json` line appears; and the JSON exists at that **Mac** path
-  (the hardcoded default `~/fitlog-golden-runs`-equivalent, outside the repo — the sim writes host absolute
+  (the default `<host home>/fitlog-golden-runs` via `SIMULATOR_HOST_HOME`, outside the repo — the sim writes host absolute
   paths).
 - **Skip is the LOCKED #5 guard, not an error.** No key ⇒ skipped ⇒ the gate makes zero live calls. Only an
   explicit keyed run (the operator's step) spends.
