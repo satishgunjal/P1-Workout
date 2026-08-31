@@ -244,17 +244,26 @@ printf 'let x = a.b!\n'      | $G -Eq "$FU" \
 # DELIBERATELY NOT MATCHED (verified by plant): `a != b` and `a!=b` (`=` follows), `!flag` and
 # `(!flag)` (nothing identifier-like precedes), and `Text("Done!")` (a `"` follows). Whole-line
 # comments are dropped, so a comment discussing a force-unwrap is not a hit.
-# SCANNED SET (2026-08-30): Views Repository Models Data Utilities. `Agent/` is DELIBERATELY EXCLUDED —
-# it is not in this list. WHY recorded: `Agent/` carries the URL-literal idiom `URL(string: "…")!`
-# (AgentConfiguration) which is an accepted force-unwrap; keep Agent out of this style grep rather than
-# whitelisting per-line. (Whether Agent production code should get its OWN force-unwrap review is an OPEN
-# question — docs/decisions.md 2026-08-30 harness cluster; it is NOT covered here today.) Proven both ways
-# on 2026-08-30: a force-unwrap planted in Agent/ is NOT flagged; one planted in Utilities/ IS flagged.
-raw=$($G -rEn --include='*.swift' "$FU" Views Repository Models Data Utilities); rc=$?
+# SCANNED SET (2026-08-31, Job 2): Views Repository Models Data Utilities Agent. `Agent/` is NOW scanned
+# (it was excluded by OMISSION through 2026-08-30 — never in the list). WHY it can be scanned now: Agent
+# carries exactly ONE accepted force-unwrap — the URL-literal idiom `URL(string: "…")!` in
+# AgentConfiguration — exempted NARROWLY by the line-shape filter below (the AgentConfiguration.swift file
+# AND the string-LITERAL URL shape only; a `URL(string: <variable>)!` would NOT be exempted, and no other
+# folder's lines are touched by that filter). Every OTHER Agent/ force-unwrap is now flagged like any other
+# folder. There is no per-line marker mechanism, so the exemption lives HERE, not as a comment in the source.
+# KNOWN GAP (deferred to Job 3): the FU ERE does NOT catch `try!`/`as!` mid-line — empty in Agent/ today.
+# See docs/decisions.md 2026-08-31 (Agent/ FU coverage). Proven both ways on 2026-08-31: a non-URL
+# force-unwrap planted in Agent/ IS flagged; the exemption catches only the one AgentConfiguration literal
+# line (removed after proving; not committed).
+raw=$($G -rEn --include='*.swift' "$FU" Views Repository Models Data Utilities Agent); rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4a did not run cleanly; do NOT mark OK"
 else
-  hits=$(printf '%s\n' "$raw" | $G -vE '^[^:]*:[0-9]+:[[:space:]]*//')
+  # Drop whole-line comments, THEN the one accepted SAFE-URL idiom (AgentConfiguration.swift + string-literal
+  # URL shape only — never a variable-argument URL, never another file).
+  hits=$(printf '%s\n' "$raw" \
+    | $G -vE '^[^:]*:[0-9]+:[[:space:]]*//' \
+    | $G -vE 'AgentConfiguration\.swift:[0-9]+:.*URL\(string: *"[^"]*"\)!')
   if [ -n "$hits" ]; then
     echo "⚠️ STEP 4a — force-unwrap hits (review each against CLAUDE.md):"
     printf '%s\n' "$hits"

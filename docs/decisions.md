@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-31 — FU Agent/ exemption has a filename coupling (noted)](#2026-08-31--fu-agent-exemption-has-a-filename-coupling-noted)
+- [2026-08-31 — Agent/ now in the FU scan list (Job 2)](#2026-08-31--agent-now-in-the-fu-scan-list-job-2)
 - [2026-08-31 — Finding #6 ambiguity-ask-day post-fix result](#2026-08-31--finding-6-ambiguity-ask-day-post-fix-result)
 - [2026-08-31 — Day-list accuracy wobble (deferred, observed during #6 post-fix)](#2026-08-31--day-list-accuracy-wobble-deferred-observed-during-6-post-fix)
 - [2026-08-31 — Coach prompt is UNGUARDED (deferred)](#2026-08-31--coach-prompt-is-unguarded-deferred)
@@ -194,6 +196,16 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-08-31 — FU Agent/ exemption has a filename coupling (noted)
+2026-08-31 — FU Agent/ exemption has a filename coupling (noted). The SAFE-URL exemption is a grep filter anchored to AgentConfiguration.swift + the URL-literal shape (no per-line source-marker mechanism exists). If that URL literal is moved to another file by a refactor, the exemption stops matching and the FU check FALSE-FAILS (loud, not silent) — re-anchor the filter to the new location. The literal-only shape is deliberate: a URL(string: variable)! is not exempted and would be flagged correctly.
+
+---
+
+## 2026-08-31 — Agent/ now in the FU scan list (Job 2)
+2026-08-31 — Agent/ now in the FU scan list (Job 2), SAFE-URL literal at AgentConfiguration.swift:60 exempted narrowly; plant-and-catch confirmed the check flags a real Agent/ force-unwrap. Deferred: the FU pattern does NOT catch try!/as! mid-line. Empty today (Agent/ has neither). Close this blind spot in Job 3 IF write-op code introduces try!/as!, validated against real usage — not pre-emptively (codebase-wide !=/!isEmpty false-match risk).
 
 ---
 
