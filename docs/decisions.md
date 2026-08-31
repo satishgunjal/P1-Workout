@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED](#2026-08-31--q6-resolved--job-3-write-classification-locked)
 - [2026-08-31 — FU Agent/ exemption has a filename coupling (noted)](#2026-08-31--fu-agent-exemption-has-a-filename-coupling-noted)
 - [2026-08-31 — Agent/ now in the FU scan list (Job 2)](#2026-08-31--agent-now-in-the-fu-scan-list-job-2)
 - [2026-08-31 — Finding #6 ambiguity-ask-day post-fix result](#2026-08-31--finding-6-ambiguity-ask-day-post-fix-result)
@@ -196,6 +197,11 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED
+2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED. Never-allowed (BLOCKED, Swift-enforced R6): disable App Lock, restore/replace backup, erase conversation history, backup-snapshot internals, raise agent spend cap. Blocked refusals REDIRECT: agent tells the user the UI steps (general destination, not pixel-path); each blocked write carries a UI-redirect line. CONFIRMABLE (all writes confirm — no SAFE class in v1): all set/session/note/bodyweight/routine/custom-exercise writes, session/variation deletes, finish/discard, memory writes (confirmation shows VERBATIM text), enable App Lock, and settings displayUnit/appearance/backupIncludeAudio/barWeightKg. App Lock splits by direction: enable=confirmable, disable=blocked. Conceptual UI-not-exposed writes are OUT (agent gets no capability the UI lacks). Full detail in agent-layer.md write-tool safety section.
 
 ---
 

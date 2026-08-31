@@ -1488,6 +1488,56 @@ them; escalate to the human. Full rationale + rejected alternatives: `docs/decis
   ignored by six of seven runs, which derived trends by hand from session details — a description
   problem, not a model problem. See decisions 2026-08-15.
 
+## Write-tool safety classification (Phase 5.3, LOCKED)
+
+Resolves **Q6** and fixes the safe/confirmable/blocked split for component #9. Built against the real
+write inventory (`WorkoutRepository` methods, the inline view writes for sets/sessions/notes/bodyweight,
+`BackupService`, `AgentDataEraser`, `AppLock`, settings). **Rule of symmetry (#6):** the agent gets no
+write capability the UI itself does not expose — a conceptual write the UI lacks is out of scope, not a
+new agent power.
+
+**Every write CONFIRMS. There is NO safe (no-confirm) class in v1.** The agent always proposes; the user
+always confirms before anything persists. "Safe (backup)" from the original #9 sketch is not adopted for v1.
+
+**BLOCKED — the agent NEVER performs these; enforced in Swift (R6), not by prompt instruction** (a
+forbidden tool call is detectable, so it is a boundary, not a guardrail):
+
+- **Disable App Lock** (`AppLock.setEnabled(false)`) — a security control; the agent must not be able to
+  lower the app's own protection.
+- **Restore / replace from backup** (`importBackup` / `importContainer` / `importData` → `restoreReplace`)
+  — whole-dataset replace.
+- **Erase conversation history** (`AgentDataEraser.eraseAll`).
+- **Backup-snapshot internals** (`restoreFromLatestPreRestoreSnapshot`, `pruneOldPreRestoreSnapshots`).
+- **Raise the agent spend cap** (`agentMonthlyCapUSD`) — conflict of interest (the agent must not raise its
+  own budget).
+
+**BLOCKED-REDIRECT RULE:** when refusing a blocked write, the agent MUST tell the user how to do it
+themselves in the UI — naming the destination GENERALLY (e.g. "Settings → App Lock"), never a pixel-exact
+path (a general destination survives UI changes; a pixel path rots). Each blocked write carries a one-line
+UI-redirect string used in the refusal.
+
+**CONFIRMABLE — agent proposes → user confirms → agent acts:**
+
+- **All set / session / note / bodyweight writes** (log/edit/delete a set, session notes, weigh-ins).
+- **All routine writes** — create / rename / reorder / delete / add-entry / remove-entry / reorder-entries.
+- **All custom-exercise writes** — create / rename / dimensions / load-kind / defaults / archive / delete.
+- **Session and variation deletes** (`deleteSession`, `deleteVariation`).
+- **Finish and discard session** — discard is destructive, so its confirmation must say so clearly.
+- **Memory add / update / delete** — the confirmation MUST show the VERBATIM text to be saved. Agent-written
+  memory is invisible later (it silently shapes every future prompt), so the user sees exactly what will
+  persist before it does.
+- **Enable App Lock** (`AppLock.setEnabled(true)`) — **direction split:** enabling (MORE security) is
+  confirmable; disabling is BLOCKED above.
+- **Settings:** `displayUnit`, `appearance`, `backupIncludeAudio`, `barWeightKg`.
+
+**CONCEPTUAL WRITES (UI-not-exposed) are OUT OF SCOPE and effectively blocked** — the agent gets no write
+the UI itself does not expose. Do NOT implement: edit a set's exercise/variation, backdate/edit a
+bodyweight entry, un-finish a session, edit a finished-session timestamp, set a PR/e1RM directly (they are
+derived, never stored), edit a built-in catalog exercise, bulk/range delete. If the UI adds one of these
+later, classify it then — not pre-emptively.
+
+See `docs/decisions.md` 2026-08-31 (Q6 RESOLVED + Job 3 write classification LOCKED).
+
 ## Open items
 
 Deferred questions, each tagged with the sub-phase that will answer it (none is lost). Nine earlier
@@ -1512,8 +1562,10 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
   2026-08-19 shell gate (L18) removed the microphone from Coach — the system keyboard's dictation
   key already covers dictated input — so 5.2 needs no live transcription. If voice ever comes back
   into scope, that bug is fixed first.
-- **Q6 — Never-allowed write list** (→ **5.3**): which writes the agent may NEVER perform (delete
-  all data, restore from backup, disable app lock?). Draw the line before write tools exist.
+- **Q6 — Never-allowed write list** — **RESOLVED 2026-08-31.** The BLOCKED list (disable App Lock,
+  restore/replace backup, erase conversation history, backup-snapshot internals, raise the spend cap),
+  the blocked-redirect rule, and the full confirmable set are LOCKED in "Write-tool safety classification
+  (Phase 5.3, LOCKED)" above. See also `docs/decisions.md` 2026-08-31.
 - **Q10 — Golden-set comparison** (→ **5.2**): manual side-by-side reading vs. an automated
   model-judged score. Default: manual first (≈20 questions is readable in a sitting).
 - **Q7 — iOS deployment floor** (→ **pre-release, independent of the agent**): the project targets
