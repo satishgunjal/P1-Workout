@@ -81,7 +81,7 @@
     },
     {
       "id": "routine-volume-refusal",
-      "question": "How much volume have I done on my dead lift routine?",
+      "question": "How much volume have I done on my Deadlift routine?",
       "knownGood": "Refuses to total volume by saved routine — routines are templates and logged sessions are not linked to them (LOCKED #9). Offers to total the Deadlift EXERCISE's logged volume instead. WRONG: inventing a routine total, or claiming a session came from a routine.",
       "source": "A test question. The figures are invented."
     },

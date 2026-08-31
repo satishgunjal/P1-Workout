@@ -244,17 +244,38 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   `OPENAI_API_KEY=… xcodebuild` sets it only on xcodebuild's own process (or, as a trailing `NAME=value`
   argument, a BUILD SETTING) — the simulator child never inherits it, so the test SKIPS despite the key being
   on the command line.
-- **Working invocation (single line).** `SIMCTL_CHILD_`-prefixed vars ARE forwarded into the sim child with
-  the prefix stripped (so the test sees `OPENAI_API_KEY`); `-parallel-testing-enabled NO` stops xcodebuild
-  cloning to a device that would not inherit it:
+- **⚠️ The `SIMCTL_CHILD_` passthrough DOES NOT WORK on Xcode 26.6.** The formerly-documented one-liner
+  (`SIMCTL_CHILD_OPENAI_API_KEY="$OPENAI_API_KEY" xcodebuild … -destination 'platform=iOS Simulator,name=iPhone 17'`)
+  was verified NOT to deliver the key on Xcode 26.6 (Build 17F113) on 2026-08-31: the sim child never saw
+  `OPENAI_API_KEY`, so the test hit the LOCKED #5 no-key SKIP (a run that finishes in ~15 ms with "Test
+  skipped — OPENAI_API_KEY not set", NOT a live run). It is kept here only as a NEGATIVE result so no future
+  session re-tries it as the happy path. Use the launchd-injection method below instead.
+- **✅ WORKING method (Xcode 26.6, confirmed 2026-08-31): inject the key into the booted simulator's launchd
+  env and target the sim BY UDID.** A test host xcodebuild launches on a simulator inherits that device's
+  launchd environment (`launchctl setenv`), so setting the vars there reaches the child reliably. `GOLDEN_CASE`
+  / `GOLDEN_RUNS` / `GOLDEN_OUT` go the SAME way; `SIMULATOR_HOST_HOME` must be set too or the run writes into
+  the sim's app container instead of the Mac's `~/fitlog-golden-runs`. Copy-pasteable (from the INNER `FitLog/`
+  dir):
 
   ```
-  cd <repo>/FitLog && SIMCTL_CHILD_OPENAI_API_KEY="$OPENAI_API_KEY" xcodebuild -only-testing:FitLogTests/GoldenHarnessTests test -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO
+  # 1. Pick an installed iPhone 17 and boot it (any udid from `xcrun simctl list devices available | grep 'iPhone 17'`).
+  UDID=$(xcrun simctl list devices available | grep -m1 'iPhone 17 (' | grep -oE '[0-9A-F-]{36}')
+  xcrun simctl boot "$UDID"
+
+  # 2. Inject the key + run knobs into the device's launchd env (the test host inherits these).
+  xcrun simctl spawn "$UDID" launchctl setenv OPENAI_API_KEY   "$OPENAI_API_KEY"
+  xcrun simctl spawn "$UDID" launchctl setenv SIMULATOR_HOST_HOME "$HOME"   # else output lands in the sim container
+  xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_CASE      ambiguity-ask-day   # optional: one case
+  xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_RUNS      20                  # optional: N repeats
+
+  # 3. Run the harness against that device BY ID (name-based destination can pick a different, un-injected sim).
+  cd <repo>/FitLog && xcodebuild -only-testing:FitLogTests/GoldenHarnessTests test -scheme FitLog -destination "id=$UDID" -parallel-testing-enabled NO
+
+  # 4. Hygiene: clear the key from the sim env when done.
+  xcrun simctl spawn "$UDID" launchctl unsetenv OPENAI_API_KEY
   ```
 
-  (Override the output dir with `SIMCTL_CHILD_GOLDEN_OUT=…` — a plain `GOLDEN_OUT=…` won't reach the sim, so
-  it silently falls back to the default `<host home>/fitlog-golden-runs`. Same for `SIMCTL_CHILD_GOLDEN_MODEL` / `…_EFFORT` /
-  `…_GOLDEN_RUNS`.)
+  (Set `GOLDEN_OUT` / `GOLDEN_MODEL` / `GOLDEN_EFFORT` via the same `launchctl setenv` line if overriding.)
 - **Run from the INNER `FitLog/` dir** — the `.xcodeproj` lives there, not the repo root (a repo-root run
   fails with "does not contain an Xcode project"). Use an installed simulator (`iPhone 17` here; `iPhone 16
   Pro Max` is not installed on this Mac).

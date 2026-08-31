@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-31 — Golden-set version bump deferred](#2026-08-31--golden-set-version-bump-deferred)
+- [2026-08-31 — Pre-fix baselines for the two 5.3 findings](#2026-08-31--pre-fix-baselines-for-the-two-53-findings)
 - [2026-08-31 — Known-stale screenshot (deferred)](#2026-08-31--known-stale-screenshot-deferred)
 - [2026-08-30 — Harness GOLDEN_CASE filter](#2026-08-30--harness-golden_case-filter)
 - [2026-08-30 — Ontology layer — CANDIDATE for the 5.3 design session (OPEN, not adopted, not scheduled)](#2026-08-30--ontology-layer--candidate-for-the-53-design-session-open-not-adopted-not-scheduled)
@@ -186,6 +188,16 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-08-31 — Golden-set version bump deferred
+2026-08-31 — Golden-set version bump deferred. Cleaning the routine-volume-refusal input ('dead lift' → 'Deadlift') changed case content without bumping the asset version (still golden-set-4); GoldenSetTests pin that string, so a bump would fail the gate. Accepted: runs before/after this change share the tag but differ in content. Provenance is recoverable from the dated baseline entries. Decide a proper version-bump rule when Job 3 adds write-op golden cases.
+
+---
+
+## 2026-08-31 — Pre-fix baselines for the two 5.3 findings
+2026-08-31 — Pre-fix baselines for the two 5.3 findings (golden-set-4, gpt-5.6-terra-low, live harness). ambiguity-ask-day (#6): 1 fail / 19 usable (1 degraded) ≈ 5% — rare intermittent; prompt already asks 18/19. routine-volume-refusal (#9): 5 fail / 14 usable ≈ 36% on the pre-clean 'dead lift' input (6/20 lost to name-resolution). Case input then cleaned to 'Deadlift' — a fresh baseline on the clean input supersedes this 36%. Grading bar (routines.md #9 + case knownGood): FAIL = credits the ROUTINE with the volume; PASS = gives the Deadlift EXERCISE total, routine not credited.
 
 ---
 
