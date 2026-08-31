@@ -1556,6 +1556,33 @@ buttons. Only confirmable writes get the `[Confirm]`/`[Cancel]` pair.
 command-layer extraction. The executor enforces "must be confirmed" from the start; the button surface lands
 when the first real write exists to confirm.
 
+### Command-layer API shape (Phase 5.3, LOCKED)
+
+The command layer is the **single shared implementation** both the SwiftUI views and the agent call
+(component #6, locked: the two clients cannot diverge). Shape:
+
+- **`WriteCommand`** — each write is a command value carrying its **confirm-class** (`confirmable` |
+  `blocked` — no `safe`/no-confirm class in v1). A `blocked` command also carries a plain-text **`uiRedirect`**
+  string (the "how to do it in the UI" line — a general destination, per the blocked-redirect rule).
+- **`WriteCommandExecutor`** — the **single enforcement chokepoint (R6)**. `blocked` → never touches data,
+  returns a refusal + its `uiRedirect`. `confirmable` → writes ONLY if confirmation was already given (the
+  executor ENFORCES that confirmation happened; it does NOT render it — see Confirmation UX). It delegates
+  the actual write to `WorkoutRepository`.
+- **The command layer WRAPS `WorkoutRepository`; it does not replace it.** `WorkoutRepository` stays the
+  SwiftData boundary (a `struct` wrapping `ModelContext`). The command layer sits just above it, adding
+  class + confirm-enforcement + redirect. Views and agent BOTH call the command layer.
+- **Single-sourced command list** — ONE place lists every write command and its class; no parallel
+  name/schema arrays. The agent's tool schema **DERIVES** from the command list, so dispatch and schema
+  cannot drift. (This also fixes the current read-side shape — a hand-kept `execute` switch plus a separate
+  `schemas` array that must be manually kept in sync.)
+
+**Extraction reality (from the write inventory):** repository-backed writes (routines, custom exercises,
+memory, session/variation deletes) already have the seam — the agent could call them today. Inline
+view-writes (set / session / note / bodyweight) are entangled in the views (`modelContext.insert`/`save`
+mixed with rest timers, notifications, and the error toast); extracting them moves the DATA-write into the
+repository/command layer while the view keeps its own concerns — this is the "changes working UI code" part
+of #6.
+
 ## Open items
 
 Deferred questions, each tagged with the sub-phase that will answer it (none is lost). Nine earlier

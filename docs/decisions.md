@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-31 — Command-layer API shape LOCKED (completes the Job 3 design)](#2026-08-31--command-layer-api-shape-locked-completes-the-job-3-design)
 - [2026-08-31 — Confirm UX LOCKED: in-chat tap buttons](#2026-08-31--confirm-ux-locked-in-chat-tap-buttons)
 - [2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED](#2026-08-31--q6-resolved--job-3-write-classification-locked)
 - [2026-08-31 — FU Agent/ exemption has a filename coupling (noted)](#2026-08-31--fu-agent-exemption-has-a-filename-coupling-noted)
@@ -198,6 +199,11 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-08-31 — Command-layer API shape LOCKED (completes the Job 3 design)
+2026-08-31 — Command-layer API shape LOCKED (completes the Job 3 design). WriteCommand carries confirm-class (confirmable|blocked) + a plain-text uiRedirect on blocked. WriteCommandExecutor is the single R6 chokepoint (blocked=never+redirect; confirmable=write-only-if-confirmed; enforces not renders) and delegates writes to WorkoutRepository. The command layer WRAPS WorkoutRepository (stays the SwiftData boundary), adding class + confirm + redirect; both views and agent call the command layer (locked #6 no-diverge). Single-sourced command list — agent tool schema derives from it, no parallel arrays (fixes the current hand-kept switch + schemas drift). Extraction: repository-backed writes first (seam exists), then inline view-writes (call-site move, changes working UI code).
 
 ---
 
