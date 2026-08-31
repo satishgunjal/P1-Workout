@@ -16,6 +16,10 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-31 — Coach prompt is UNGUARDED (deferred)](#2026-08-31--coach-prompt-is-unguarded-deferred)
+- [2026-08-31 — Two pre-existing UI drifts logged (deferred, not this build)](#2026-08-31--two-pre-existing-ui-drifts-logged-deferred-not-this-build)
+- [2026-08-31 — Finding #6 ambiguity-ask-day FIXED (prompt)](#2026-08-31--finding-6-ambiguity-ask-day-fixed-prompt)
+- [2026-08-31 — Finding #9 routine-volume-refusal CLOSED, no prompt fix](#2026-08-31--finding-9-routine-volume-refusal-closed-no-prompt-fix)
 - [2026-08-31 — Golden-set version bump deferred](#2026-08-31--golden-set-version-bump-deferred)
 - [2026-08-31 — Pre-fix baselines for the two 5.3 findings](#2026-08-31--pre-fix-baselines-for-the-two-53-findings)
 - [2026-08-31 — Known-stale screenshot (deferred)](#2026-08-31--known-stale-screenshot-deferred)
@@ -188,6 +192,26 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-08-31 — Coach prompt is UNGUARDED (deferred)
+2026-08-31 — Coach prompt is UNGUARDED (deferred). The only prompt test, testWithMemory_empty_returnsBasePromptVerbatim, is a self-comparison (withMemory([]) == text) — both sides move together, so it cannot catch a bad prompt edit (truncation, deletion, wrong merge). Prompt edits currently have no safety net. Add a real prompt guard when Job 3 builds write-op behavior tests. Surfaced during the #6 fix.
+
+---
+
+## 2026-08-31 — Two pre-existing UI drifts logged (deferred, not this build)
+2026-08-31 — Two pre-existing UI drifts logged (deferred, not this build). (1) TodayView.swift:503-513 activeExerciseNames joins uncapped, bypassing SessionFormatting.exerciseTitle cap-at-2 '· +N more' — a 3+-exercise active session renders inconsistently (background chip task_2ca46f7b). (2) HistoryView.swift:545 omits the dashed '+ RIR' placeholder the logger row shows. Both flagged by the 6651bf68 gate; unrelated to the #6 fix.
+
+---
+
+## 2026-08-31 — Finding #6 ambiguity-ask-day FIXED (prompt)
+2026-08-31 — Finding #6 ambiguity-ask-day FIXED (prompt). Baseline 1 fail / 19 usable (~5%, rare intermittent). Root cause: ask-on-ambiguity was exercise-NAME scoped only; day/date ambiguity uncovered, and the 'never retrieve' line pushed Coach to retrieve+pick. Fix: added a day/date/record ambiguity line; reconciled the retrievability line ('single clear answer' vs 'several equally-valid answers → ask'). Prompt ~3,811 → ~4,040 chars. Measurement note: at ~5% base rate a 20-run sanity check CANNOT prove the rate dropped (0/20 is ~36% likely by chance even unfixed); accepted as mechanism-hardening on a real prompt gap, not a proven rate drop.
+
+---
+
+## 2026-08-31 — Finding #9 routine-volume-refusal CLOSED, no prompt fix
+2026-08-31 — Finding #9 routine-volume-refusal CLOSED, no prompt fix. The 5.2 failure was coupled to the dirty 'dead lift' input (name-resolution noise pushed the routine-crediting drift). On the cleaned 'Deadlift' input the strict bar (FAIL = credits the routine; PASS = gives the exercise total) measured 0 fail / 20. No reproducible defect and routines.md #9 is a data invariant, not a phrasing rule — so no prompt change. Reopen only if a reproducible routine-crediting failure appears.
 
 ---
 
