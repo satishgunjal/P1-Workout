@@ -1538,6 +1538,24 @@ later, classify it then — not pre-emptively.
 
 See `docs/decisions.md` 2026-08-31 (Q6 RESOLVED + Job 3 write classification LOCKED).
 
+### Confirmation UX (LOCKED)
+
+Confirmable writes are confirmed via **TAP BUTTONS shown in the Coach chat** (`[Confirm]` / `[Cancel]`) —
+NOT a typed yes/no. The user taps; Coach then calls the command executor with the confirmed command.
+
+**The architecture is unchanged by this: each caller owns its own confirm UX.** The UI shows a dialog; Coach
+shows in-chat buttons. The `WriteCommandExecutor` does NOT render confirmation — it only ENFORCES that a
+confirmable command was confirmed before writing, and refuses blocked commands outright. Buttons are how
+Coach *asks*; the executor is the enforcement chokepoint (R6). So a confirmation surface is a caller concern,
+never a command-layer one.
+
+**Blocked-write REDIRECTS stay PLAIN TEXT** — Coach explaining the UI steps is not an action, so it gets no
+buttons. Only confirmable writes get the `[Confirm]`/`[Cancel]` pair.
+
+**Build timing:** the in-chat confirm buttons are built WITH the write tools (Job 3 step 3), NOT during
+command-layer extraction. The executor enforces "must be confirmed" from the start; the button surface lands
+when the first real write exists to confirm.
+
 ## Open items
 
 Deferred questions, each tagged with the sub-phase that will answer it (none is lost). Nine earlier
