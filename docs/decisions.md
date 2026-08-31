@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-31 — Finding #6 ambiguity-ask-day post-fix result](#2026-08-31--finding-6-ambiguity-ask-day-post-fix-result)
+- [2026-08-31 — Day-list accuracy wobble (deferred, observed during #6 post-fix)](#2026-08-31--day-list-accuracy-wobble-deferred-observed-during-6-post-fix)
 - [2026-08-31 — Coach prompt is UNGUARDED (deferred)](#2026-08-31--coach-prompt-is-unguarded-deferred)
 - [2026-08-31 — Two pre-existing UI drifts logged (deferred, not this build)](#2026-08-31--two-pre-existing-ui-drifts-logged-deferred-not-this-build)
 - [2026-08-31 — Finding #6 ambiguity-ask-day FIXED (prompt)](#2026-08-31--finding-6-ambiguity-ask-day-fixed-prompt)
@@ -192,6 +194,16 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-08-31 — Finding #6 ambiguity-ask-day post-fix result
+2026-08-31 — Finding #6 ambiguity-ask-day post-fix result. Sanity re-run on coach-scope-8 (commit 5953eed): 0 picks / 20 — all runs ask which day. Fix confirmed working; mechanism now covers day/date refs. Note: 0/20 is a sanity signal, not statistical proof the ~5% rate dropped to 0 (logged with the fix). Job 1 (both 5.3 prompt-adherence findings) is CLOSED: #6 fixed, #9 closed with no fix.
+
+---
+
+## 2026-08-31 — Day-list accuracy wobble (deferred, observed during #6 post-fix)
+2026-08-31 — Day-list accuracy wobble (deferred, observed during #6 post-fix). Across 20 runs the ASK behavior was correct every time, but the list of days matching the 90 lb OHP e1RM varied: most gave 4 days (Jul 10/20/29/31), runs 1 and 14 added Aug 18, run 11 dropped Jul 10. The model appears to derive the matching-days set itself rather than from a tool return. Possible tension with 'Swift owns displayed numbers; model reasons over returned metrics.' Not a #6 problem. Investigate whether the e1RM/day-match data is tool-returned or model-derived; scope a fix only if model-derived. Deferred — not Job 1.
 
 ---
 
