@@ -36,6 +36,27 @@ enum GoldenSetCatalog {
     static var version: String { shared.version }
     static var cases: [GoldenCase] { shared.cases }
 
+    /// Thrown when the `GOLDEN_CASE` single-case filter names an id that no case matches. A bad id must FAIL
+    /// the run loudly — never degrade to a silent empty run (which would look like a clean pass).
+    struct UnknownCaseID: Error, CustomStringConvertible {
+        let id: String
+        var description: String { "GOLDEN_CASE '\(id)' matched no golden case" }
+    }
+
+    /// Pure case selection for the harness's single-case filter (`GOLDEN_CASE`). Kept a pure function so the
+    /// three branches are unit-tested without a run:
+    /// - `caseID` nil or empty (after trimming) → ALL cases (the default path, byte-for-byte unchanged).
+    /// - `caseID` matching exactly one case → just that case (run one case in isolation, N times, for a
+    ///   frequency read on the two 5.3 prompt-adherence findings).
+    /// - `caseID` set but matching none → THROWS `UnknownCaseID`; never returns `[]`.
+    static func filteredCases(all: [GoldenCase], caseID: String?) throws -> [GoldenCase] {
+        let trimmed = (caseID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return all }
+        let matches = all.filter { $0.id == trimmed }
+        guard !matches.isEmpty else { throw UnknownCaseID(id: trimmed) }
+        return matches
+    }
+
     /// A rough PER-CASE token estimate, from observed multi-step device runs, used ONLY to preview the
     /// cost of a run before it starts (`GoldenTokenEstimate`). Not a measurement — the real per-turn
     /// tokens are recorded per case when a run actually happens.

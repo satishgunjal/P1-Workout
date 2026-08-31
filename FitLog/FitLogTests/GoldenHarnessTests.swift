@@ -63,6 +63,12 @@ final class GoldenHarnessTests: XCTestCase {
     func testRunGoldenSet_realLoop_tempStoreV12() async throws {
         let env = ProcessInfo.processInfo.environment
 
+        // Single-case filter (GOLDEN_CASE) — same env pattern as GOLDEN_RUNS (SIMCTL_CHILD_ passthrough at
+        // invocation). Validated BEFORE the key skip so a bad id fails the run even with no key, rather than
+        // reaching a real run and only then discovering the id matched nothing.
+        let selectedCases = try GoldenSetCatalog.filteredCases(all: GoldenSetCatalog.cases,
+                                                               caseID: env["GOLDEN_CASE"])
+
         // LOCKED #5 — no key ⇒ SKIP, zero API calls. This is the path the gate hits.
         guard let key = env["OPENAI_API_KEY"], !key.isEmpty else {
             throw XCTSkip("OPENAI_API_KEY not set — golden harness skipped (LOCKED #5: no live call in the gate).")
@@ -119,7 +125,7 @@ final class GoldenHarnessTests: XCTestCase {
                                      memoryFacts: memoryFacts, results: [], partial: false, stopReason: nil)
 
         for runIndex in 1...runs {
-            for c in GoldenSetCatalog.cases {
+            for c in selectedCases {
                 // Collect EVERY AgentTurn this case creates (setups + graded) and delete them only at CASE END —
                 // deleting a setup turn early would erase the history the follow-up graded turn needs.
                 var caseTurns: [AgentTurn] = []
@@ -176,8 +182,8 @@ final class GoldenHarnessTests: XCTestCase {
         try encoder.encode(record).write(to: outURL)
         print("[[11c]] wrote \(record.results.count) results to \(outURL.path)")
 
-        XCTAssertEqual(record.results.count, GoldenSetCatalog.cases.count * runs,
-                       "one graded result per case per run")
+        XCTAssertEqual(record.results.count, selectedCases.count * runs,
+                       "one graded result per selected case per run")
     }
 }
 #endif

@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-08-30 — Harness GOLDEN_CASE filter](#2026-08-30--harness-golden_case-filter)
 - [2026-08-30 — Ontology layer — CANDIDATE for the 5.3 design session (OPEN, not adopted, not scheduled)](#2026-08-30--ontology-layer--candidate-for-the-53-design-session-open-not-adopted-not-scheduled)
 - [2026-08-30 — Phase 5.2 item 5: vocabulary primer — MEASURED don't-build](#2026-08-30--phase-52-item-5-vocabulary-primer--measured-dont-build)
 - [2026-08-30 — Phase 5.2 warm-cache warning decision: ENFORCE the 0-warning rule via a dedicated clean warning-check](#2026-08-30--phase-52-warm-cache-warning-decision-enforce-the-0-warning-rule-via-a-dedicated-clean-warning-check)
@@ -184,6 +185,11 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-08-30 — Harness GOLDEN_CASE filter
+2026-08-30 — Harness GOLDEN_CASE filter. Single-case env filter on the golden set, so one case runs in isolation, N times, for frequency measurement. Bad id throws (no silent empty run). Serves the two 5.3 prompt-adherence findings (#6, #9). No schema change.
 
 ---
 

@@ -204,7 +204,15 @@ read (Q10).
 - **Run knobs (env):** `GOLDEN_MODEL` (default `gpt-5.6-terra`), `GOLDEN_EFFORT` (default `low`) — passed via
   `AgentConfiguration`, so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default **1** —
   11c-report computes frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's
-  `~/fitlog-golden-runs` host path, OUTSIDE the repo).
+  `~/fitlog-golden-runs` host path, OUTSIDE the repo); `GOLDEN_CASE` (see below).
+- **`GOLDEN_CASE` — run ONE named case in isolation.** Set it to a case id (e.g. `ambiguity-ask-day`) and the
+  harness runs ONLY that case; unset/empty runs the full set (the default, unchanged). Combine with
+  `GOLDEN_RUNS=N` for a **per-case frequency read** — the clean way to measure an intermittent
+  prompt-adherence case (the two 5.3 findings, #6/#9) without hand-filtering all 18 rows. The filter is a pure
+  function (`GoldenSetCatalog.filteredCases`) validated BEFORE the no-key skip, so **a bad id FAILS the run
+  even with no key** (throws `GOLDEN_CASE '<id>' matched no golden case`) — never a silent empty run that reads
+  as a clean pass. Pass it the same way as the other knobs: `SIMCTL_CHILD_GOLDEN_CASE=…` (a plain
+  `GOLDEN_CASE=…` won't reach the sim child).
 - **Fixture isolation:** copies `store-v12.sqlite` to a temp URL and opens the `ModelContext` THERE — it never
   opens the committed fixture (a WAL-mode open respawns `-wal`/`-shm` next to it). Teardown removes the temp dir;
   the committed `Fixtures/` keeps a single `store-v12.sqlite`.

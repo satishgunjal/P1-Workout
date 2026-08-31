@@ -94,6 +94,32 @@ final class GoldenSetTests: XCTestCase {
         XCTAssertTrue(known("squat-1rm").contains("209"), "the squat e1RM figure is pinned (verify in 11c)")
     }
 
+    // MARK: - Single-case filter (GOLDEN_CASE)
+
+    /// A real id returns exactly that one case — the isolation the frequency read needs.
+    func testFilteredCases_realID_returnsExactlyThatCase() throws {
+        let one = try GoldenSetCatalog.filteredCases(all: GoldenSetCatalog.cases, caseID: "ambiguity-ask-day")
+        XCTAssertEqual(one.map(\.id), ["ambiguity-ask-day"], "exactly the named case, nothing else")
+    }
+
+    /// A nil id (and an empty/whitespace one) returns ALL cases — the default path is unchanged.
+    func testFilteredCases_nilOrEmptyID_returnsAll() throws {
+        let all = GoldenSetCatalog.cases
+        XCTAssertEqual(try GoldenSetCatalog.filteredCases(all: all, caseID: nil).count, all.count)
+        XCTAssertEqual(try GoldenSetCatalog.filteredCases(all: all, caseID: "").count, all.count)
+        XCTAssertEqual(try GoldenSetCatalog.filteredCases(all: all, caseID: "   ").count, all.count,
+                       "a whitespace-only id trims to empty and reads as no filter")
+    }
+
+    /// A bogus id THROWS — the planted violation proving the guard fires instead of a silent empty run.
+    func testFilteredCases_bogusID_throws_neverSilentEmpty() {
+        XCTAssertThrowsError(
+            try GoldenSetCatalog.filteredCases(all: GoldenSetCatalog.cases, caseID: "no-such-case")
+        ) { error in
+            XCTAssertTrue("\(error)".contains("no-such-case"), "the message names the bad id")
+        }
+    }
+
     // MARK: - Comparison (pure)
 
     private func run(_ results: [GoldenCaseResult], memory: [String] = [], partial: Bool = false,
