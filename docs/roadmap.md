@@ -368,6 +368,33 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
     THIRD AND ALONE: it touches working UI code and is the only part that can damage data — its own
     sub-phase, its own device sign-off, a narrow one-concern-per-build split like Phase 4's 3a–3e.
     **No schema change** — the action log rides the existing turn log (LOCKED #7).
+    - **STATUS (2026-08-31, design-session wrap):**
+      - **Job 1 (prompt-adherence findings) — ✅ DONE.** `ambiguity-ask-day` (#6) FIXED — day/date ambiguity
+        line + reconciled retrievability line, `coach-scope-8`; post-fix 0 picks / 20 (5953eed). `routine-
+        volume-refusal` (#9) CLOSED no-fix — the 5.2 failure was coupled to the dirty "dead lift" input; on the
+        cleaned "Deadlift" input 0 fail / 20, and routines.md #9 is a data invariant not a phrasing rule. See
+        `docs/decisions.md` 2026-08-31 (#6 FIXED, #9 CLOSED, post-fix result, baselines).
+      - **Job 2 (Agent/ force-unwrap coverage) — ✅ DONE.** `Agent/` added to the verify-fitlog FU scan list;
+        the one SAFE-URL literal (`AgentConfiguration.swift:60`) exempted narrowly; plant-and-catch proved the
+        check flags a real Agent/ force-unwrap (04ef607). Resolves SEED item (c).
+      - **Job 3 (command layer + write tools) — DESIGN LOCKED, BUILD PENDING.** Locked this session: **Q6
+        never-allowed list** + the **safe/confirmable/blocked classification** (every write confirms — no SAFE
+        class in v1; `docs/decisions.md` + agent-layer.md "Write-tool safety classification"); the **command-
+        layer API shape** — a `WriteCommand` value + its class (safe/confirmable/blocked) dispatched through a
+        single `WriteCommandExecutor` R6 chokepoint that wraps `WorkoutRepository`, with a single-sourced command
+        list (executor enforces confirmation, does NOT render it); and the **confirm UX** — in-chat `[Confirm]`/
+        `[Cancel]` tap buttons, each caller owns its confirm surface, blocked-write refusals stay plain-text
+        redirects. **Build sequence:** (1) command-layer extraction in slices — repository-backed writes first
+        [routines / custom-exercise / memory / session+variation deletes — seam already exists], then inline
+        view-writes [set / session / note / bodyweight — needs a call-site move out of the views]; (2) per-case
+        fixture-reset infra (SEED item (d) — a write case mutates the fixture, so restore a clean `store-v12`
+        copy per case); (3) write tools + the in-chat confirm buttons (Job 3 step 3). SEED item (b) ontology
+        layer — NOT needed: the cheaper prompt fix closed #6, measured.
+      - **Harness:** `GOLDEN_CASE` single-case filter added (1cc7c0c); the Xcode-26.6 run recipe corrected in
+        `docs/testing-the-agent.md` (launchd env-inject + `destination 'id=<udid>'`; the `SIMCTL_CHILD_`
+        passthrough does NOT work on Xcode 26.6).
+      - **Carried Tier-2 blocker:** Build 8a device sign-off (3 unticked checks) remains open in
+        `docs/device-signoff.md` and MUST be ticked before Phase 5.3 close.
     - **SEED — carry these OPEN items into the 5.3 design session (do NOT invent the build order here; the
       design session sets it):**
       - **(a) Two open prompt-adherence findings from the 2026-08-30 golden run** (`docs/decisions.md`
