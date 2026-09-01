@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-01 — Command layer: write origin as enforcement scope](#2026-09-01--command-layer-write-origin-as-enforcement-scope)
+- [2026-08-31 — Command layer Slice 1 (repo-backed writes)](#2026-08-31--command-layer-slice-1-repo-backed-writes)
 - [2026-08-31 — Command-layer API shape LOCKED (completes the Job 3 design)](#2026-08-31--command-layer-api-shape-locked-completes-the-job-3-design)
 - [2026-08-31 — Confirm UX LOCKED: in-chat tap buttons](#2026-08-31--confirm-ux-locked-in-chat-tap-buttons)
 - [2026-08-31 — Q6 RESOLVED + Job 3 write classification LOCKED](#2026-08-31--q6-resolved--job-3-write-classification-locked)
@@ -199,6 +201,16 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-09-01 — Command layer: write origin as enforcement scope
+2026-09-01 — Command layer: write origin as enforcement scope. Slice 1 made WriteCommandExecutor a universal write chokepoint — all writes funnel through run(_:), regardless of source (agent proposal, user UI action, or system task such as ghost-cleanup). DECISION: when confirm-class enforcement lands (write-tools build), block and confirm gating applies to AGENT-ORIGIN writes only. User-UI and system origins pass through run(_:) unenforced. Rationale: (a) a user swipe-to-delete is already a confirmation — a second confirm gate is a regression; (b) system tasks (launch-time ghost-cleanup) have no user present — a confirmable gate would deadlock them; (c) blocked ops (disable App Lock, restore/replace backup, raise spend cap, erase history) are the user's own right in Settings — only the agent is barred, and blocked-for-agent redirects to plain-text UI steps. IMPLICATION: run(_:) must receive the command's origin (agent | user-ui | system); enforcement branches on it. Carried, not built this slice (nothing enforced yet — Slice 1 stays behavior-preserving).
+
+---
+
+## 2026-08-31 — Command layer Slice 1 (repo-backed writes)
+2026-08-31 — Command layer Slice 1 (repo-backed writes). WriteCommandExecutor extracted as the single write chokepoint wrapping WorkoutRepository; repo-backed write call sites (routines, custom exercise, memory, deletes) repointed through it. Executor delegates 1:1 to unchanged repository methods — behavior-preserving (same writes, same order, same side effects). DECISION: confirm-class enforcement (blocked-refuse+redirect, confirmable-gate) is carried on WriteCommand but NOT enforced in this slice; it lands with the write-tools build, where an agent caller can prove blocked/confirmable behavior by plant-and-catch. Rationale: a check with no failing caller is inert.
 
 ---
 

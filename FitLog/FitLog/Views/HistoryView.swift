@@ -326,7 +326,7 @@ struct SessionDetailView: View {
             if isLastVariationDelete {
                 Button("Delete Workout", role: .destructive) {
                     do {
-                        try repo.deleteSession(session)
+                        try WriteCommandExecutor(repository: repo).deleteSession(session)
                     } catch {
                         print("[FitLog] ⚠️ Session delete failed: \(error)")
                         ErrorReporter.shared.report("Couldn't delete — please try again")
@@ -339,7 +339,7 @@ struct SessionDetailView: View {
                     if let group = variationToDelete {
                         var gone = false
                         do {
-                            gone = try repo.deleteVariation(variationKey: group.variationKey, from: session)
+                            gone = try WriteCommandExecutor(repository: repo).deleteVariation(variationKey: group.variationKey, from: session)
                         } catch {
                             print("[FitLog] ⚠️ Variation delete failed: \(error)")
                             ErrorReporter.shared.report("Couldn't delete — please try again")

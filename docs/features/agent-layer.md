@@ -1623,6 +1623,15 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-08-31 — **Command layer Slice 1: `WriteCommand` + `WriteCommandExecutor` wrap `WorkoutRepository` for
+  repo-backed writes** (routines, custom exercise, memory, deletes); single-sourced command list established
+  (`Agent/WriteCommand.swift`); executor (`Agent/WriteCommandExecutor.swift`) delegates 1:1 through one
+  `run(_:)` funnel; confirm-class carried but not yet enforced (enforcement deferred to the write-tools build).
+  Every repo-backed write call site repointed through the executor; the repository is unchanged. No schema
+  change (v12). See `docs/decisions.md` 2026-08-31 (Command layer Slice 1).
+  **Slice 1 carry → Slice 2:** Slice 2 scope MUST cover direct model-property writes (e.g. `CustomExercisesView`
+  `loadType` set), not only repo-method call sites — else that write stays outside the executor chokepoint
+  after Slice 2 closes. One such write (`loadType`) was left inline in Slice 1 with a code comment.
 - 2026-08-28 — **Phase 5.2 Build 9d-fix — memory survives delete-all; spend-reset recorded as an open
   decision.** Device testing found two things. (1) Delete-all erased `AgentMemory` too, so "clear my chat
   history" silently wiped training preferences — REVERSED: delete-all now wipes the CONVERSATION (turns,

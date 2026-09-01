@@ -258,7 +258,7 @@ struct FinishWorkoutSheet: View {
         // covering a recording that was made in this sheet then discarded.
         onEnded()
         do {
-            try repo.deleteSession(session)
+            try WriteCommandExecutor(repository: repo).deleteSession(session)
         } catch {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't discard — please try again")

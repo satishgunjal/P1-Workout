@@ -609,7 +609,7 @@ struct TodayView: View {
     private func discardSession() {
         guard let session = activeSessions.first else { return }
         do {
-            try repo.deleteSession(session)
+            try WriteCommandExecutor(repository: repo).deleteSession(session)
         } catch {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't discard — please try again")

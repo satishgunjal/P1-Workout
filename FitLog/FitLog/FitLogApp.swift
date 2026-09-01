@@ -130,7 +130,7 @@ struct FitLogApp: App {
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "discarded" })
         ) else { return }
         for session in discarded {
-            try? repo.deleteSession(session)
+            try? WriteCommandExecutor(repository: repo).deleteSession(session)
         }
         UserDefaults.standard.set(true, forKey: key)
     }

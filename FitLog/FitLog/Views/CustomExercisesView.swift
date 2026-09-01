@@ -150,20 +150,20 @@ struct CustomExercisesView: View {
 
     private func delete(_ ex: CustomExercise) {
         defer { pendingDelete = nil }
-        do { try repo.deleteCustomExercise(ex) } catch {
+        do { try WriteCommandExecutor(repository: repo).deleteCustomExercise(ex) } catch {
             print("[FitLog] ⚠️ Failed to delete custom exercise. Error: \(error)")
             ErrorReporter.shared.report("Couldn't delete — please try again")
         }
     }
     private func archive(_ ex: CustomExercise) {
         defer { pendingArchive = nil }
-        do { try repo.archiveCustomExercise(ex) } catch {
+        do { try WriteCommandExecutor(repository: repo).archiveCustomExercise(ex) } catch {
             print("[FitLog] ⚠️ Failed to archive custom exercise. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
         }
     }
     private func unarchive(_ ex: CustomExercise) {
-        do { try repo.unarchiveCustomExercise(ex) } catch {
+        do { try WriteCommandExecutor(repository: repo).unarchiveCustomExercise(ex) } catch {
             print("[FitLog] ⚠️ Failed to unarchive custom exercise. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
         }
@@ -328,16 +328,17 @@ struct CustomExerciseEditView: View {
         let incKg = UnitConversion.fromDisplay(incrementDisplay, unit: displayUnit)
         do {
             if let ex = exercise {
-                try repo.renameCustomExercise(ex, to: trimmed)
+                try WriteCommandExecutor(repository: repo).renameCustomExercise(ex, to: trimmed)
                 if !frozen {
                     // load type (UI-derived) + loadKind + dimensions — all editable at zero refs.
+                    // `ex.loadType =` is a direct model write (Slice 2), flushed by the executor saves below.
                     ex.loadType = loadKindOption.loadType
-                    try repo.setCustomExerciseLoadKind(ex, to: loadKindOption.loadKind)
-                    try repo.setCustomExerciseDimensions(ex, to: dims)
+                    try WriteCommandExecutor(repository: repo).setCustomExerciseLoadKind(ex, to: loadKindOption.loadKind)
+                    try WriteCommandExecutor(repository: repo).setCustomExerciseDimensions(ex, to: dims)
                 }
-                try repo.setCustomExerciseDefaults(ex, incrementKg: incKg, restSeconds: restSeconds)
+                try WriteCommandExecutor(repository: repo).setCustomExerciseDefaults(ex, incrementKg: incKg, restSeconds: restSeconds)
             } else {
-                try repo.createCustomExercise(
+                try WriteCommandExecutor(repository: repo).createCustomExercise(
                     name: trimmed, dimensions: dims,
                     loadType: loadKindOption.loadType, loadKind: loadKindOption.loadKind,
                     defaultIncrementKg: incKg, defaultRestSeconds: restSeconds)
