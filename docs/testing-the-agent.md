@@ -236,6 +236,10 @@ read (Q10).
   (`status != "completed"` OR empty answer) and printed per case — NOT a stored field (kept the app change to the
   single `durationMs` field); 11c-report re-derives it from `status` + `answer`. NO cost, NO comparison here.
 
+### Per-case fixture-reset infra — AS BUILT (2026-09-01)
+
+Per-case fixture-reset infra: shared GoldenFixtureReset helper copies a checkpointed pristine master per case, opens a fresh ModelContainer, re-points the executor/repository, and asserts the copy matches a single-sourced frozen reference shape; run-start asserts the master too and reads AgentMemory into the run record's provenance banner. All 18 cases reset uniformly. Deterministic plant-and-catch proof in the normal suite (reset-resets, shape-mismatch caught, incomplete-copy caught). Committed fixture never mutated; shipping code unchanged.
+
 ### Running the harness (invocation) — the known-good command
 
 Getting the key into the run is the one non-obvious part; recorded so no future session re-derives it.

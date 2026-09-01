@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-01 — Golden harness per-case fixture-reset](#2026-09-01--golden-harness-per-case-fixture-reset)
 - [2026-09-01 — Command layer Slice 2 (inline view-writes + origin plumbing)](#2026-09-01--command-layer-slice-2-inline-view-writes--origin-plumbing)
 - [2026-09-01 — Command layer: write origin as enforcement scope](#2026-09-01--command-layer-write-origin-as-enforcement-scope)
 - [2026-08-31 — Command layer Slice 1 (repo-backed writes)](#2026-08-31--command-layer-slice-1-repo-backed-writes)
@@ -202,6 +203,11 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-09-01 — Golden harness per-case fixture-reset
+2026-09-01 — Golden harness per-case fixture-reset. Each golden case now starts from a pristine fixture. A checkpointed temp MASTER is made once from store-v12.sqlite (copies the .sqlite plus any -wal/-shm present, then WAL-checkpoints TRUNCATE via the SQLite C API into a single self-contained file; the committed fixture is never mutated and today ships with no sidecars). Every case copies the master to a fresh temp store, opens a fresh ModelContainer, re-points the executor/repository via the existing temp-store seam (no shipping change), and asserts the copy matches a FROZEN reference shape. Reset is UNIFORM (every case, not mutating-only) — copy cost is trivial beside API latency and uniform reset makes every case order-independent. FROZEN REFERENCE SHAPE (measured this build from the checkpointed master, single-sourced on GoldenFixtureReset.referenceShape, gate-certified by the master-matches-reference test, do not re-derive): WorkoutSession 20, WorkoutSet 180, ExerciseNote 19, BodyweightEntry 1, Routine 6, RoutineExercise 22, CustomExercise 3, AgentTurn 0, AgentMemory 1. DECISION: the reference shape is frozen at this measurement and thereafter asserted-against, never re-derived from the fixture — a swapped or corrupt fixture must fail the assertion. Reset enforcement lives in one shared helper (GoldenFixtureReset, #if DEBUG) used by both the harness and the proof — no parallel path. Proven by plant-and-catch in the normal suite (GoldenFixtureResetTests, no API): reset-resets (mutation confirmed to land, next copy pristine), shape-mismatch caught (names the offending entity), incomplete-copy caught. Provenance: the run-start probe also reads the fixture's AgentMemory into the run record's memoryFacts banner (read-only, off the pristine copy) so a model comparison can confirm the same durable memory was injected across runs. CARRY: the harness per-case wiring is structural, not exercised at the gate (LOCKED-#5 API-key skip) — a manual keyed golden-harness run should confirm per-case reset end-to-end before write-op cases land in step 3; and the real-WAL-omission path is defended by the checkpoint, not proven by a physical-sidecar test (prove it if a mid-WAL fixture ever ships).
 
 ---
 

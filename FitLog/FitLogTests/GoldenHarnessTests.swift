@@ -48,12 +48,6 @@ final class GoldenHarnessTests: XCTestCase {
         "rep-range-grounded-followup": ["What rep range suits hypertrophy?"],
     ]
 
-    private func fixtureURL() -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/store-v12.sqlite")
-    }
-
     private static func mechanicalFailure(status: String, answer: String) -> Bool {
         status != AgentTurnStatus.completed.rawValue
             || answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -75,21 +69,12 @@ final class GoldenHarnessTests: XCTestCase {
         }
 
         let fm = FileManager.default
-        let src = fixtureURL()
-        XCTAssertTrue(fm.fileExists(atPath: src.path), "store-v12 fixture missing at \(src.path)")
 
-        // FIXTURE ISOLATION — work on a TEMP COPY; never open the committed fixture (a WAL-mode open respawns
-        // sidecars next to it, the store-v12-build trap).
-        let tmpDir = fm.temporaryDirectory.appendingPathComponent("golden-11c-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: tmpDir) }
-        let tmpStore = tmpDir.appendingPathComponent("store-v12.sqlite")
-        try fm.copyItem(at: src, to: tmpStore)
-
-        let schema = Schema(fitLogModels)
-        let config = ModelConfiguration(schema: schema, url: tmpStore, cloudKitDatabase: .none)
-        let container = try ModelContainer(for: schema, configurations: [config])
-        let context = ModelContext(container)
+        // PER-CASE FIXTURE RESET (Phase 5.3): build a checkpointed pristine MASTER once, then reset every case
+        // from it — a write case must not pollute the next. The committed fixture is never mutated, and the
+        // master is never opened by SwiftData (so it never re-grows sidecars; every copy is complete).
+        let master = try GoldenFixtureReset.makeMaster()
+        defer { try? fm.removeItem(at: master.dir) }
 
         // Run parameters (overridable so 11c-report can sweep models later).
         let modelId = env["GOLDEN_MODEL"] ?? "gpt-5.6-terra"
@@ -104,7 +89,7 @@ final class GoldenHarnessTests: XCTestCase {
         // This REPLICATES AgentLoop.live's wiring (StoreConversationHistory, StoreAgentMemory, granted
         // consent, UnlimitedAgentSpendGate) and diverges ONLY to inject the fixed providers — keep it in
         // sync with AgentLoop.live if that factory's turn assembly changes.
-        func makeLoop() -> AgentLoop {
+        func makeLoop(context: ModelContext) -> AgentLoop {
             AgentLoop(
                 provider: OpenAIResponsesProvider(configuration: agentConfig, keyProvider: EnvKeyProvider()),
                 toolExecutor: AgentToolRegistry(context: context,
@@ -118,30 +103,32 @@ final class GoldenHarnessTests: XCTestCase {
                 spendGate: UnlimitedAgentSpendGate())
         }
 
-        // Memory fingerprint — captured ONCE (item 4; AgentTurn drops the injected memory).
-        let memoryFacts = StoreAgentMemory(context: context).currentMemories()
+        // RUN-START INTEGRITY (layer a): a fresh copy of the master must match the FROZEN reference shape
+        // (reset asserts it) — catches a corrupt/swapped fixture before any case runs. The injected-memory
+        // fingerprint (item 4) is read from that same probe copy; it is identical across every reset.
+        let probe = try GoldenFixtureReset.reset(from: master.url, into: master.dir)
+        let memoryFacts = StoreAgentMemory(context: probe.context).currentMemories()
         var record = GoldenRunRecord(runId: UUID(), startedAt: Date(),
                                      goldenSetVersion: GoldenSetCatalog.version,
                                      memoryFacts: memoryFacts, results: [], partial: false, stopReason: nil)
 
         for runIndex in 1...runs {
             for c in selectedCases {
-                // Collect EVERY AgentTurn this case creates (setups + graded) and delete them only at CASE END —
-                // deleting a setup turn early would erase the history the follow-up graded turn needs.
-                var caseTurns: [AgentTurn] = []
+                // PER-CASE RESET — a pristine fixture for THIS case (integrity asserted inside reset()). No
+                // delete-at-case-end is needed anymore: setup + graded turns write to THIS per-case store,
+                // which is discarded when the next case resets, so nothing leaks between cases.
+                let store = try GoldenFixtureReset.reset(from: master.url, into: master.dir)
 
-                // Setup turns first (if any), through the same context so they become history.
+                // Setup turns first (if any), through the per-case context so they become history.
                 for setupText in (Self.setupChains[c.id] ?? []) {
-                    let outcome = await makeLoop().perform(userText: setupText)
-                    if case .ran(let t) = outcome { caseTurns.append(t) }
-                    else { record.partial = true; record.stopReason = "setup blocked for \(c.id)" }
+                    let outcome = await makeLoop(context: store.context).perform(userText: setupText)
+                    if case .ran = outcome {} else { record.partial = true; record.stopReason = "setup blocked for \(c.id)" }
                 }
 
                 // The graded turn — the case's own question.
-                let outcome = await makeLoop().perform(userText: c.question)
+                let outcome = await makeLoop(context: store.context).perform(userText: c.question)
                 switch outcome {
                 case .ran(let turn):
-                    caseTurns.append(turn)
                     let mechFail = Self.mechanicalFailure(status: turn.status, answer: turn.responseText)
                     record.results.append(GoldenCaseResult(
                         caseId: c.id, question: c.question, answer: turn.responseText, status: turn.status,
@@ -159,10 +146,6 @@ final class GoldenHarnessTests: XCTestCase {
                 case .consentRequired:
                     record.partial = true; record.stopReason = "consent not granted"
                 }
-
-                // DELETE-AT-CASE-END — every turn this case created, only now that the graded turn has run.
-                for t in caseTurns { context.delete(t) }
-                try? context.save()
             }
         }
 
