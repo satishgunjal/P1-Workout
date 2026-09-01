@@ -56,7 +56,7 @@ final class AgentMemoryListModel {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         do {
-            let memory = try WriteCommandExecutor(repository: repo).addMemory(text: trimmed, provenance: .userStated)
+            let memory = try WriteCommandExecutor(context: context).addMemory(text: trimmed, provenance: .userStated, origin: .userUI)
             items.append(Item(id: memory.id, text: memory.text, createdAt: memory.createdAt))
         } catch {
             print("[FitLog] ⚠️ agent memory add failed: \(error)")
@@ -71,7 +71,7 @@ final class AgentMemoryListModel {
         guard !trimmed.isEmpty, let index = items.firstIndex(where: { $0.id == id }) else { return }
         guard let row = fetch(id) else { failedWrite("Couldn't save — please try again", id); return }
         do {
-            try WriteCommandExecutor(repository: repo).updateMemory(row, text: trimmed)   // restores the row's text on a failed save
+            try WriteCommandExecutor(context: context).updateMemory(row, text: trimmed, origin: .userUI)   // restores the row's text on a failed save
             items[index].text = trimmed
         } catch {
             print("[FitLog] ⚠️ agent memory rename failed: \(error)")
@@ -85,7 +85,7 @@ final class AgentMemoryListModel {
         guard items.contains(where: { $0.id == id }) else { return }
         guard let row = fetch(id) else { failedWrite("Couldn't delete — please try again", id); return }
         do {
-            try WriteCommandExecutor(repository: repo).deleteMemory(row)                  // re-inserts on a failed save
+            try WriteCommandExecutor(context: context).deleteMemory(row, origin: .userUI)                  // re-inserts on a failed save
             items.removeAll { $0.id == id }
         } catch {
             print("[FitLog] ⚠️ agent memory delete failed: \(error)")

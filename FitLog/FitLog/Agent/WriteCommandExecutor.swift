@@ -4,69 +4,76 @@ import SwiftData
 /// The single write chokepoint (Phase 5.3, components #6 command layer / #9 confirmation, LOCKED —
 /// see docs/features/agent-layer.md "Command-layer API shape").
 ///
-/// It **WRAPS `WorkoutRepository`** (which stays the SwiftData boundary, unchanged) and adds the command
-/// layer above it: every write flows through one `run(_:)` funnel keyed by a `WriteCommand`, so the
-/// confirm-class and (later) its enforcement live in ONE place. Both the SwiftUI views and the agent call
-/// this executor — the two clients cannot diverge (#6).
+/// It holds the SwiftData `ModelContext` and adds the command layer above it: every write flows through one
+/// `run(_:origin:_:)` funnel keyed by a `WriteCommand` and tagged with a `WriteOrigin`, so the confirm-class
+/// and (later) its enforcement live in ONE place. Both the SwiftUI views and the agent call this executor —
+/// the two clients cannot diverge (#6).
 ///
-/// **Slice 1 (repo-backed writes) — behavior-preserving extraction.** Each method delegates 1:1 to the
-/// same `WorkoutRepository` method: same args, same order, same side effects, same return, `@discardableResult`
-/// mirrored where the repository has it. The repository is untouched.
+/// **Two kinds of write live here:**
+/// - **Repo-backed (Slice 1):** routines, custom exercises, memory, session/variation deletes — these delegate
+///   1:1 to `WorkoutRepository` (which stays the SwiftData boundary, unchanged).
+/// - **Inline (Slice 2):** set / session / note / bodyweight writes that used to live inline in views — the
+///   command performs the IDENTICAL `ModelContext` operation the view did (same insert/delete/property-set +
+///   `save`, same order). View-side concerns (input reading, unit conversion, notification scheduling, the
+///   error toast, view-dictionary bookkeeping, and voice-note file I/O) stay in the view.
 ///
-/// **Confirm-class is CARRIED on `WriteCommand` but NOT enforced here.** Enforcement (blocked → refuse +
-/// `uiRedirect`; confirmable → require prior confirmation) lands with the write-tools build, where an agent
-/// caller can prove blocked/confirmable behavior by plant-and-catch. A check with no failing caller is inert,
-/// so none is added now — `run(_:)` is the seam that enforcement will fill.
+/// **`origin` is REQUIRED with NO DEFAULT** (`WriteOrigin`): every call site states who originated the write.
+/// A missing origin must fail to compile, never silently default to `.userUI` and skip a future agent-write
+/// check. **Confirm-class is CARRIED on `WriteCommand` but NOT enforced here** — enforcement (blocked → refuse
+/// + `uiRedirect`; confirmable → require prior confirmation; branch on `origin`) lands with the write-tools
+/// build, where an agent caller can prove blocked/confirmable behavior by plant-and-catch. A check with no
+/// failing caller is inert, so none is added now — `run(_:origin:_:)` is the seam that enforcement will fill.
 ///
 /// No actor isolation, mirroring `WorkoutRepository`: it performs synchronous `ModelContext` writes and is
 /// called from `@MainActor` view contexts, exactly as the repository is today.
 struct WriteCommandExecutor {
-    private let repository: WorkoutRepository
+    private let context: ModelContext
+    private var repository: WorkoutRepository { WorkoutRepository(context: context) }
 
-    init(repository: WorkoutRepository) { self.repository = repository }
-    init(context: ModelContext) { self.init(repository: WorkoutRepository(context: context)) }
+    init(context: ModelContext) { self.context = context }
 
-    /// The single funnel every write passes through, keyed by its `WriteCommand`.
+    /// The single funnel every write passes through, keyed by its `WriteCommand` and tagged with `origin`.
     ///
-    /// Slice 1: run the write. The write-tools build fills this with confirm-class enforcement — that is why
-    /// every method routes through here rather than calling the repository directly. `command` is carried
-    /// (not referenced yet) so the enforcement seam already knows which command it is gating.
-    private func run<T>(_ command: WriteCommand, _ body: () throws -> T) rethrows -> T {
+    /// Slices 1–2: run the write. The write-tools build fills this with confirm-class enforcement that
+    /// BRANCHES on `origin` — that is why every method routes through here and every caller states its origin.
+    /// `command` and `origin` are carried (not referenced yet) so the enforcement seam already knows which
+    /// command it is gating and who asked.
+    private func run<T>(_ command: WriteCommand, origin: WriteOrigin, _ body: () throws -> T) rethrows -> T {
         try body()
     }
 
     // MARK: - Routines
 
     @discardableResult
-    func createRoutine(name: String) throws -> Routine {
-        try run(.createRoutine) { try repository.createRoutine(name: name) }
+    func createRoutine(name: String, origin: WriteOrigin) throws -> Routine {
+        try run(.createRoutine, origin: origin) { try repository.createRoutine(name: name) }
     }
 
-    func renameRoutine(_ routine: Routine, to name: String) throws {
-        try run(.renameRoutine) { try repository.renameRoutine(routine, to: name) }
+    func renameRoutine(_ routine: Routine, to name: String, origin: WriteOrigin) throws {
+        try run(.renameRoutine, origin: origin) { try repository.renameRoutine(routine, to: name) }
     }
 
-    func reorderRoutines(_ ordered: [Routine]) throws {
-        try run(.reorderRoutines) { try repository.reorderRoutines(ordered) }
+    func reorderRoutines(_ ordered: [Routine], origin: WriteOrigin) throws {
+        try run(.reorderRoutines, origin: origin) { try repository.reorderRoutines(ordered) }
     }
 
-    func deleteRoutine(_ routine: Routine) throws {
-        try run(.deleteRoutine) { try repository.deleteRoutine(routine) }
+    func deleteRoutine(_ routine: Routine, origin: WriteOrigin) throws {
+        try run(.deleteRoutine, origin: origin) { try repository.deleteRoutine(routine) }
     }
 
     @discardableResult
-    func addEntry(to routine: Routine, exerciseID: String, variationKey: String) throws -> RoutineExercise {
-        try run(.addRoutineEntry) {
+    func addEntry(to routine: Routine, exerciseID: String, variationKey: String, origin: WriteOrigin) throws -> RoutineExercise {
+        try run(.addRoutineEntry, origin: origin) {
             try repository.addEntry(to: routine, exerciseID: exerciseID, variationKey: variationKey)
         }
     }
 
-    func removeEntry(_ entry: RoutineExercise) throws {
-        try run(.removeRoutineEntry) { try repository.removeEntry(entry) }
+    func removeEntry(_ entry: RoutineExercise, origin: WriteOrigin) throws {
+        try run(.removeRoutineEntry, origin: origin) { try repository.removeEntry(entry) }
     }
 
-    func reorderEntries(_ ordered: [RoutineExercise]) throws {
-        try run(.reorderRoutineEntries) { try repository.reorderEntries(ordered) }
+    func reorderEntries(_ ordered: [RoutineExercise], origin: WriteOrigin) throws {
+        try run(.reorderRoutineEntries, origin: origin) { try repository.reorderEntries(ordered) }
     }
 
     // MARK: - Custom exercises
@@ -74,68 +81,194 @@ struct WriteCommandExecutor {
     @discardableResult
     func createCustomExercise(
         name: String, dimensions: [Dimension], loadType: String, loadKind: String,
-        defaultIncrementKg: Double = 2.5, defaultRestSeconds: Int = 120
+        defaultIncrementKg: Double = 2.5, defaultRestSeconds: Int = 120, origin: WriteOrigin
     ) throws -> CustomExercise {
-        try run(.createCustomExercise) {
+        try run(.createCustomExercise, origin: origin) {
             try repository.createCustomExercise(
                 name: name, dimensions: dimensions, loadType: loadType, loadKind: loadKind,
                 defaultIncrementKg: defaultIncrementKg, defaultRestSeconds: defaultRestSeconds)
         }
     }
 
-    func renameCustomExercise(_ ex: CustomExercise, to name: String) throws {
-        try run(.renameCustomExercise) { try repository.renameCustomExercise(ex, to: name) }
+    func renameCustomExercise(_ ex: CustomExercise, to name: String, origin: WriteOrigin) throws {
+        try run(.renameCustomExercise, origin: origin) { try repository.renameCustomExercise(ex, to: name) }
     }
 
-    func setCustomExerciseDimensions(_ ex: CustomExercise, to dimensions: [Dimension]) throws {
-        try run(.setCustomExerciseDimensions) { try repository.setCustomExerciseDimensions(ex, to: dimensions) }
+    func setCustomExerciseDimensions(_ ex: CustomExercise, to dimensions: [Dimension], origin: WriteOrigin) throws {
+        try run(.setCustomExerciseDimensions, origin: origin) { try repository.setCustomExerciseDimensions(ex, to: dimensions) }
     }
 
-    func setCustomExerciseLoadKind(_ ex: CustomExercise, to loadKind: String) throws {
-        try run(.setCustomExerciseLoadKind) { try repository.setCustomExerciseLoadKind(ex, to: loadKind) }
+    func setCustomExerciseLoadKind(_ ex: CustomExercise, to loadKind: String, origin: WriteOrigin) throws {
+        try run(.setCustomExerciseLoadKind, origin: origin) { try repository.setCustomExerciseLoadKind(ex, to: loadKind) }
     }
 
-    func setCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int) throws {
-        try run(.setCustomExerciseDefaults) {
+    /// The direct `loadType` model-property write, swept into the chokepoint (Slice 2, the Slice-1 carry).
+    /// Matches the view's original behavior EXACTLY: it sets `loadType` and does NOT save — the caller's
+    /// immediately-following `setCustomExerciseLoadKind` performs the single save that persists both.
+    func setCustomExerciseLoadType(_ ex: CustomExercise, to loadType: String, origin: WriteOrigin) {
+        run(.setCustomExerciseLoadKind, origin: origin) { ex.loadType = loadType }
+    }
+
+    func setCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int, origin: WriteOrigin) throws {
+        try run(.setCustomExerciseDefaults, origin: origin) {
             try repository.setCustomExerciseDefaults(ex, incrementKg: incrementKg, restSeconds: restSeconds)
         }
     }
 
-    func archiveCustomExercise(_ ex: CustomExercise) throws {
-        try run(.archiveCustomExercise) { try repository.archiveCustomExercise(ex) }
+    func archiveCustomExercise(_ ex: CustomExercise, origin: WriteOrigin) throws {
+        try run(.archiveCustomExercise, origin: origin) { try repository.archiveCustomExercise(ex) }
     }
 
-    func unarchiveCustomExercise(_ ex: CustomExercise) throws {
-        try run(.unarchiveCustomExercise) { try repository.unarchiveCustomExercise(ex) }
+    func unarchiveCustomExercise(_ ex: CustomExercise, origin: WriteOrigin) throws {
+        try run(.unarchiveCustomExercise, origin: origin) { try repository.unarchiveCustomExercise(ex) }
     }
 
-    func deleteCustomExercise(_ ex: CustomExercise) throws {
-        try run(.deleteCustomExercise) { try repository.deleteCustomExercise(ex) }
+    func deleteCustomExercise(_ ex: CustomExercise, origin: WriteOrigin) throws {
+        try run(.deleteCustomExercise, origin: origin) { try repository.deleteCustomExercise(ex) }
     }
 
     // MARK: - Agent memory
 
     @discardableResult
-    func addMemory(text: String, provenance: AgentMemoryProvenance) throws -> AgentMemory {
-        try run(.addMemory) { try repository.addMemory(text: text, provenance: provenance) }
+    func addMemory(text: String, provenance: AgentMemoryProvenance, origin: WriteOrigin) throws -> AgentMemory {
+        try run(.addMemory, origin: origin) { try repository.addMemory(text: text, provenance: provenance) }
     }
 
-    func updateMemory(_ memory: AgentMemory, text: String) throws {
-        try run(.updateMemory) { try repository.updateMemory(memory, text: text) }
+    func updateMemory(_ memory: AgentMemory, text: String, origin: WriteOrigin) throws {
+        try run(.updateMemory, origin: origin) { try repository.updateMemory(memory, text: text) }
     }
 
-    func deleteMemory(_ memory: AgentMemory) throws {
-        try run(.deleteMemory) { try repository.deleteMemory(memory) }
+    func deleteMemory(_ memory: AgentMemory, origin: WriteOrigin) throws {
+        try run(.deleteMemory, origin: origin) { try repository.deleteMemory(memory) }
     }
 
     // MARK: - Entity deletes
 
-    func deleteSession(_ session: WorkoutSession) throws {
-        try run(.deleteSession) { try repository.deleteSession(session) }
+    func deleteSession(_ session: WorkoutSession, origin: WriteOrigin) throws {
+        try run(.deleteSession, origin: origin) { try repository.deleteSession(session) }
     }
 
     @discardableResult
-    func deleteVariation(variationKey vk: String, from session: WorkoutSession) throws -> Bool {
-        try run(.deleteVariation) { try repository.deleteVariation(variationKey: vk, from: session) }
+    func deleteVariation(variationKey vk: String, from session: WorkoutSession, origin: WriteOrigin) throws -> Bool {
+        try run(.deleteVariation, origin: origin) { try repository.deleteVariation(variationKey: vk, from: session) }
+    }
+
+    // MARK: - Sets (Slice 2 — inline view-writes)
+
+    /// Log a newly-built set. Identical to the view's original: insert, stamp the session's interaction time,
+    /// save. The view still builds the `WorkoutSet` from its inputs and runs its own rest-timer/notification.
+    func logSet(_ set: WorkoutSet, in session: WorkoutSession, origin: WriteOrigin) throws {
+        try run(.logSet, origin: origin) {
+            context.insert(set)
+            session.lastInteractionAt = Date()
+            try context.save()
+        }
+    }
+
+    /// Apply an edit to an existing set. Mirrors the view's field assignments verbatim (the values are
+    /// computed by the view from its inputs), then stamps `loggedAt`, the session interaction time, and saves.
+    func updateSet(_ set: WorkoutSet, loadMode: String, externalLoadKg: Double?, stackPosition: Int?,
+                   bandLabel: String?, reps: Int, setKind: String, rir: Int?,
+                   in session: WorkoutSession, origin: WriteOrigin) throws {
+        try run(.updateSet, origin: origin) {
+            set.loadMode = loadMode
+            set.externalLoadKg = externalLoadKg
+            set.stackPosition = stackPosition
+            set.bandLabel = bandLabel
+            set.reps = reps
+            set.setKind = setKind
+            set.rir = rir
+            set.loggedAt = Date()
+            session.lastInteractionAt = Date()
+            try context.save()
+        }
+    }
+
+    func deleteSet(_ set: WorkoutSet, origin: WriteOrigin) throws {
+        try run(.deleteSet, origin: origin) {
+            context.delete(set)
+            try context.save()
+        }
+    }
+
+    /// Toggle/clear a logged set's RIR (the post-log pill). Sets `rir` and saves.
+    func updateSetRIR(_ set: WorkoutSet, to rir: Int?, origin: WriteOrigin) throws {
+        try run(.updateSetRIR, origin: origin) {
+            set.rir = rir
+            try context.save()
+        }
+    }
+
+    // MARK: - Session lifecycle (Slice 2 — inline view-writes)
+
+    func startSession(_ session: WorkoutSession, origin: WriteOrigin) throws {
+        try run(.startSession, origin: origin) {
+            context.insert(session)
+            try context.save()
+        }
+    }
+
+    /// Finish a session (the Today "Finish" button): mark finished + stamp `finishedAt`, then save.
+    func finishSession(_ session: WorkoutSession, origin: WriteOrigin) throws {
+        try run(.finishSession, origin: origin) {
+            session.status = "finished"
+            session.finishedAt = Date()
+            try context.save()
+        }
+    }
+
+    /// Finish a session from the finish sheet, persisting the session note + session voice-note fields the
+    /// sheet already computed. Mirrors `saveWorkout`'s assignments and order exactly.
+    func finishSession(_ session: WorkoutSession, note: String?, audioPath: String?, durationSec: Double?,
+                       origin: WriteOrigin) throws {
+        try run(.finishSession, origin: origin) {
+            session.finishedAt = Date()
+            session.status = "finished"
+            session.note = note
+            session.audioPath = audioPath
+            session.durationSec = durationSec
+            try context.save()
+        }
+    }
+
+    // MARK: - Notes — written text (Slice 2 — inline view-writes)
+
+    /// Insert a newly-built text note and save. The view keeps its `noteEntities` bookkeeping.
+    func insertNote(_ note: ExerciseNote, origin: WriteOrigin) throws {
+        try run(.insertNote, origin: origin) {
+            context.insert(note)
+            try context.save()
+        }
+    }
+
+    /// Set a note's text and save (covers edit, clear-to-empty on an audio note, transcript apply, replace).
+    func updateNoteText(_ note: ExerciseNote, to text: String, origin: WriteOrigin) throws {
+        try run(.updateNoteText, origin: origin) {
+            note.text = text
+            try context.save()
+        }
+    }
+
+    func deleteNote(_ note: ExerciseNote, origin: WriteOrigin) throws {
+        try run(.deleteNote, origin: origin) {
+            context.delete(note)
+            try context.save()
+        }
+    }
+
+    // MARK: - Bodyweight (Slice 2 — inline view-writes)
+
+    func logBodyweight(_ entry: BodyweightEntry, origin: WriteOrigin) throws {
+        try run(.logBodyweight, origin: origin) {
+            context.insert(entry)
+            try context.save()
+        }
+    }
+
+    func deleteBodyweightEntries(_ entries: [BodyweightEntry], origin: WriteOrigin) throws {
+        try run(.deleteBodyweightEntries, origin: origin) {
+            for entry in entries { context.delete(entry) }
+            try context.save()
+        }
     }
 }

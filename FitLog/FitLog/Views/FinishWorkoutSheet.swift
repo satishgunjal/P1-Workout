@@ -15,7 +15,6 @@ struct FinishWorkoutSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     // Session-level voice note (schema v7). Own instances of the SHARED engine classes
     // (VoiceNoteRecorder/VoiceNotePlayer) — the sheet's audio is isolated from the logger's,
@@ -232,16 +231,13 @@ struct FinishWorkoutSheet: View {
     // MARK: - Actions
 
     private func saveWorkout() {
-        session.finishedAt = Date()
-        session.status = "finished"
         // Persist the note text AND the session voice note together (on-finish only). Audio-aware
         // mirror of the ExerciseNote rule: the audio persists even when the text is empty (a
         // voice-only session note); an empty text with no audio simply stores nil note.
-        session.note = note.isEmpty ? nil : note
-        session.audioPath = sessionAudioFilename
-        session.durationSec = sessionAudioDuration
         do {
-            try modelContext.save()
+            try WriteCommandExecutor(context: modelContext).finishSession(
+                session, note: note.isEmpty ? nil : note,
+                audioPath: sessionAudioFilename, durationSec: sessionAudioDuration, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Finish-workout save failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -258,7 +254,7 @@ struct FinishWorkoutSheet: View {
         // covering a recording that was made in this sheet then discarded.
         onEnded()
         do {
-            try WriteCommandExecutor(repository: repo).deleteSession(session)
+            try WriteCommandExecutor(context: modelContext).deleteSession(session, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't discard — please try again")

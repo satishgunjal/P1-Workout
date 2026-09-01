@@ -125,12 +125,11 @@ struct FitLogApp: App {
         let key = UserDefaultsKeys.ghostCleanupV1Done
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         let ctx = ModelContext(sharedModelContainer)
-        let repo = WorkoutRepository(context: ctx)
         guard let discarded = try? ctx.fetch(
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "discarded" })
         ) else { return }
         for session in discarded {
-            try? WriteCommandExecutor(repository: repo).deleteSession(session)
+            try? WriteCommandExecutor(context: ctx).deleteSession(session, origin: .system)
         }
         UserDefaults.standard.set(true, forKey: key)
     }

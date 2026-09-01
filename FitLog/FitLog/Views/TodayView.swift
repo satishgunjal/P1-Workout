@@ -567,9 +567,8 @@ struct TodayView: View {
             dayKey: DateFormatter.localDayKey(from: Date()),
             bodyweightKg: mostRecentBodyweightKg()
         )
-        modelContext.insert(session)
         do {
-            try modelContext.save()
+            try WriteCommandExecutor(context: modelContext).startSession(session, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Start-session save failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -594,10 +593,8 @@ struct TodayView: View {
 
     private func finishSession() {
         guard let session = activeSessions.first else { return }
-        session.status = "finished"
-        session.finishedAt = Date()
         do {
-            try modelContext.save()
+            try WriteCommandExecutor(context: modelContext).finishSession(session, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Finish-session save failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -609,7 +606,7 @@ struct TodayView: View {
     private func discardSession() {
         guard let session = activeSessions.first else { return }
         do {
-            try WriteCommandExecutor(repository: repo).deleteSession(session)
+            try WriteCommandExecutor(context: modelContext).deleteSession(session, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't discard — please try again")

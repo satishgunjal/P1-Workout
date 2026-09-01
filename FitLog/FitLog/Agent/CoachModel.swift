@@ -127,7 +127,7 @@ final class CoachModel {
         self.makeProvider = makeProvider
         self.cutoffStore = cutoffStore ?? UserDefaultsConversationCutoff()
         self.memoryWriter = memoryWriter ?? { [context] fact in
-            try WriteCommandExecutor(context: context).addMemory(text: fact, provenance: .confirmedProposal)
+            try WriteCommandExecutor(context: context).addMemory(text: fact, provenance: .confirmedProposal, origin: .userUI)
         }
         self.phase = phase
         self.reason = reason

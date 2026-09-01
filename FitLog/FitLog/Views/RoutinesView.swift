@@ -21,8 +21,6 @@ struct RoutinesView: View {
     @Query private var allEntries: [RoutineExercise]
     @Environment(\.modelContext) private var modelContext
 
-    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
-
     @State private var showCreate = false
     @State private var newName = ""
     @State private var routineToDelete: Routine?
@@ -76,7 +74,7 @@ struct RoutinesView: View {
             Button("Delete", role: .destructive) {
                 if let r = routineToDelete {
                     do {
-                        try WriteCommandExecutor(repository: repo).deleteRoutine(r)
+                        try WriteCommandExecutor(context: modelContext).deleteRoutine(r, origin: .userUI)
                     } catch {
                         print("[FitLog] ⚠️ Failed to delete routine. Error: \(error)")
                         ErrorReporter.shared.report("Couldn't delete — please try again")
@@ -110,7 +108,7 @@ struct RoutinesView: View {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         do {
-            try WriteCommandExecutor(repository: repo).createRoutine(name: name)
+            try WriteCommandExecutor(context: modelContext).createRoutine(name: name, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to create routine. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -121,7 +119,7 @@ struct RoutinesView: View {
         var ordered = routines
         ordered.move(fromOffsets: source, toOffset: destination)
         do {
-            try WriteCommandExecutor(repository: repo).reorderRoutines(ordered)
+            try WriteCommandExecutor(context: modelContext).reorderRoutines(ordered, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to reorder routines. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -135,8 +133,6 @@ struct RoutineDetailView: View {
     let routine: Routine
     @Query private var entries: [RoutineExercise]
     @Environment(\.modelContext) private var modelContext
-
-    private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     @State private var showExercisePicker = false
     @State private var pendingExercise: ExerciseDefinition?
@@ -201,7 +197,7 @@ struct RoutineDetailView: View {
             VariationPickerSheet(exercise: ex) { attributes in
                 let vk = VariationKeyGenerator.key(exerciseID: ex.id, attributes: attributes)
                 do {
-                    try WriteCommandExecutor(repository: repo).addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
+                    try WriteCommandExecutor(context: modelContext).addEntry(to: routine, exerciseID: ex.id, variationKey: vk, origin: .userUI)
                 } catch {
                     print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
                     ErrorReporter.shared.report("Couldn't save — please try again")
@@ -235,7 +231,7 @@ struct RoutineDetailView: View {
         if ex.dimensions.isEmpty {
             let vk = VariationKeyGenerator.key(exerciseID: ex.id, attributes: [:])
             do {
-                try WriteCommandExecutor(repository: repo).addEntry(to: routine, exerciseID: ex.id, variationKey: vk)
+                try WriteCommandExecutor(context: modelContext).addEntry(to: routine, exerciseID: ex.id, variationKey: vk, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Failed to add routine exercise. Error: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
@@ -249,7 +245,7 @@ struct RoutineDetailView: View {
         let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         do {
-            try WriteCommandExecutor(repository: repo).renameRoutine(routine, to: name)
+            try WriteCommandExecutor(context: modelContext).renameRoutine(routine, to: name, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to rename routine. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -262,7 +258,7 @@ struct RoutineDetailView: View {
         var failed = false
         for i in offsets {
             do {
-                try WriteCommandExecutor(repository: repo).removeEntry(entries[i])
+                try WriteCommandExecutor(context: modelContext).removeEntry(entries[i], origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Failed to remove routine entry. Error: \(error)")
                 failed = true
@@ -275,7 +271,7 @@ struct RoutineDetailView: View {
         var ordered = entries
         ordered.move(fromOffsets: source, toOffset: destination)
         do {
-            try WriteCommandExecutor(repository: repo).reorderEntries(ordered)
+            try WriteCommandExecutor(context: modelContext).reorderEntries(ordered, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Failed to reorder routine entries. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")

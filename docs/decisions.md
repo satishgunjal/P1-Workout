@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-01 — Command layer Slice 2 (inline view-writes + origin plumbing)](#2026-09-01--command-layer-slice-2-inline-view-writes--origin-plumbing)
 - [2026-09-01 — Command layer: write origin as enforcement scope](#2026-09-01--command-layer-write-origin-as-enforcement-scope)
 - [2026-08-31 — Command layer Slice 1 (repo-backed writes)](#2026-08-31--command-layer-slice-1-repo-backed-writes)
 - [2026-08-31 — Command-layer API shape LOCKED (completes the Job 3 design)](#2026-08-31--command-layer-api-shape-locked-completes-the-job-3-design)
@@ -201,6 +202,16 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-09-01 — Command layer Slice 2 (inline view-writes + origin plumbing)
+2026-09-01 — Command layer Slice 2 (inline view-writes + origin plumbing). Inline view-writes moved out of views and routed through WriteCommandExecutor: sets (log/update/delete/RIR — ActiveWorkoutView), session (start/finish — TodayView + FinishWorkoutSheet), ExerciseNote text CRUD (insert/update/delete — ActiveWorkoutView saveNote), bodyweight (log — SettingsView; delete — AnalyticsView). The loadType direct model-property write (CustomExercisesView) was swept in too. The executor performs the identical SwiftData op each view did — behavior-preserving (same writes, same order, same side effects). WorkoutRepository unchanged.
+Origin plumbed and complete: run(_:) takes an origin parameter (agent | userUI | system), REQUIRED, NO DEFAULT. Every call site tagged explicitly — Slice 1's 25 retagged plus Slice 2's sites, 39 total: 38 userUI + 1 system (FitLogApp ghost-cleanup) + 0 agent (no agent write path until the write-tools build). DECISION (now implemented): no default on origin — a missing tag must fail to compile, never silently default to userUI and skip a future agent-write check. Confirm-class enforcement still carried, not built (deferred to write-tools build).
+SCOPE CARVE-OUT (decided at build): the voice-note capture subsystem stays INLINE — audioPath/durationSec attach, voice-only container insert, transcript-apply, and the replace-confirm alert (ActiveWorkoutView / VoiceNoteStore). Reason: file-I/O-coupled to VoiceNoteStore; routing would split an atomic op and mix file I/O into the command layer, and the agent has no voice-write path to gate. "Note" in the routed scope means ExerciseNote written-text CRUD only; voice capture is a separate subsystem (voice-notes.md). Also inline by design: the rest-timer restEndsAt session-field write — TRANSIENT/recomputable, locked "stay quiet" class.
+CHOKEPOINT STATUS: every persisted entity write in the repo-backed families (routines, custom exercise, memory, deletes) and the inline families (sets, session, ExerciseNote text, bodyweight) now funnels through run(_:) with an explicit origin — EXCEPT the voice-note file-I/O subsystem and the transient rest-timer field, both carved out above. Not "complete" unqualified.
+CARRY → write-tools build: route the transcript-apply text write through the executor only if it separates cleanly from the atomic file-I/O op; decide when the agent's note-write capability is defined.
+Housekeeping: 4 dead repo accessors removed after the write moves — FitLogApp stored `let` (was the 0-warning-rule FAIL) plus 3 silent unused computed vars (RoutinesView ×2, FinishWorkoutSheet).
 
 ---
 

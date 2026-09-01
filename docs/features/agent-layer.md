@@ -1623,6 +1623,22 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-09-01 — **Command layer Slice 2: inline view-writes + origin plumbing.** Inline view-writes
+  (set: log/edit/delete/RIR; session: start/finish; note: written-text insert/update/delete/clear;
+  bodyweight: log/delete) and the direct model-property `loadType` write were moved out of the views and
+  routed through `WriteCommandExecutor` (the command performs the identical `ModelContext` op the view did;
+  views keep input/unit/notification/toast/dictionary-bookkeeping). `run(_:origin:_:)` gained an `origin`
+  parameter (`agent | userUI | system`), **required, no default**; all call sites tagged — Slice 1's 25
+  retagged (`.userUI`; ghost-cleanup `.system`) + the new Slice 2 sites (`.userUI`). Executor now holds the
+  `ModelContext` (single `init(context:)`) and derives the repository. Enforcement still deferred to the
+  write-tools build. **Scope carve-out:** the *voice-notes* subsystem — `ExerciseNote.audioPath/durationSec`
+  attach, the voice-only container insert, and transcript-apply/replace in `attachRecording` — stays inline
+  (file-I/O-coupled to `VoiceNoteStore`, and no agent path); the *rest timer* `restEndsAt` writes stay inline
+  (TRANSIENT/recomputable, LOCKED "stay quiet" CRUD class). No schema change (v12). See `docs/decisions.md`
+  2026-09-01 (Command layer Slice 2).
+  Slice 2 note-scope clarifier: routed "note" = ExerciseNote written-text CRUD only. Voice-note capture (audio
+  attach, container insert, transcript-apply, replace-confirm) stays inline — file-I/O-coupled to VoiceNoteStore,
+  no agent write path (see voice-notes.md and the 2026-09-01 Slice 2 decisions entry).
 - 2026-08-31 — **Command layer Slice 1: `WriteCommand` + `WriteCommandExecutor` wrap `WorkoutRepository` for
   repo-backed writes** (routines, custom exercise, memory, deletes); single-sourced command list established
   (`Agent/WriteCommand.swift`); executor (`Agent/WriteCommandExecutor.swift`) delegates 1:1 through one

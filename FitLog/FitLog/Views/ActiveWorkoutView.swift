@@ -1114,17 +1114,11 @@ struct ActiveWorkoutView: View {
             let mode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg)
             let fields = mode.normalizedLoadFields(
                 externalLoadKg: kg, stackPosition: inputStackPosition, bandLabel: trimmedBandLabel)
-            existing.loadMode = mode.rawValue
-            existing.externalLoadKg = fields.externalLoadKg
-            existing.stackPosition = fields.stackPosition
-            existing.bandLabel = fields.bandLabel
-            existing.reps = inputReps
-            existing.setKind = inputSetKind
-            existing.rir = inputRIR
-            existing.loggedAt = Date()
-            session.lastInteractionAt = Date()
             do {
-                try modelContext.save()
+                try WriteCommandExecutor(context: modelContext).updateSet(
+                    existing, loadMode: mode.rawValue, externalLoadKg: fields.externalLoadKg,
+                    stackPosition: fields.stackPosition, bandLabel: fields.bandLabel,
+                    reps: inputReps, setKind: inputSetKind, rir: inputRIR, in: session, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
@@ -1152,10 +1146,8 @@ struct ActiveWorkoutView: View {
                 stackPosition: fields.stackPosition,
                 bandLabel: fields.bandLabel
             )
-            modelContext.insert(set)
-            session.lastInteractionAt = Date()
             do {
-                try modelContext.save()
+                try WriteCommandExecutor(context: modelContext).logSet(set, in: session, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
@@ -1190,9 +1182,8 @@ struct ActiveWorkoutView: View {
            allSessionSets.filter({ $0.setKind == "working" }).last?.id == set.id {
             endRest()
         }
-        modelContext.delete(set)
         do {
-            try modelContext.save()
+            try WriteCommandExecutor(context: modelContext).deleteSet(set, origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Set delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't delete — please try again")
@@ -1282,24 +1273,22 @@ struct ActiveWorkoutView: View {
             // A note is empty/deletable ONLY when text is empty AND it carries no audio.
             // A voice-only note (audioPath set, text cleared) is kept.
             if let existing = noteEntities[vk] {
-                if existing.audioPath == nil {
-                    VoiceNoteStore.deleteAudio(forId: existing.id)   // funnel (no-op here; no audio)
-                    modelContext.delete(existing)
-                    noteEntities[vk] = nil
-                } else {
-                    existing.text = ""
-                }
                 do {
-                    try modelContext.save()
+                    if existing.audioPath == nil {
+                        VoiceNoteStore.deleteAudio(forId: existing.id)   // funnel (no-op here; no audio)
+                        noteEntities[vk] = nil                            // view state cleared BEFORE the save, as before
+                        try WriteCommandExecutor(context: modelContext).deleteNote(existing, origin: .userUI)
+                    } else {
+                        try WriteCommandExecutor(context: modelContext).updateNoteText(existing, to: "", origin: .userUI)
+                    }
                 } catch {
                     print("[FitLog] ⚠️ Note save failed: \(error)")
                     ErrorReporter.shared.report("Couldn't save — please try again")
                 }
             }
         } else if let existing = noteEntities[vk] {
-            existing.text = trimmed
             do {
-                try modelContext.save()
+                try WriteCommandExecutor(context: modelContext).updateNoteText(existing, to: trimmed, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Note save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
@@ -1311,10 +1300,9 @@ struct ActiveWorkoutView: View {
                 variationKey: vk,
                 text: trimmed
             )
-            modelContext.insert(note)
-            noteEntities[vk] = note
+            noteEntities[vk] = note                               // view state set BEFORE the save, as before
             do {
-                try modelContext.save()
+                try WriteCommandExecutor(context: modelContext).insertNote(note, origin: .userUI)
             } catch {
                 print("[FitLog] ⚠️ Note save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
@@ -1712,9 +1700,8 @@ private struct LoggedSetRow: View {
                 HStack(spacing: 8) {
                     ForEach(0..<5) { value in
                         Button {
-                            set.rir = (set.rir == value) ? nil : value
                             do {
-                                try modelContext.save()
+                                try WriteCommandExecutor(context: modelContext).updateSetRIR(set, to: (set.rir == value) ? nil : value, origin: .userUI)
                             } catch {
                                 print("[FitLog] ⚠️ RIR save failed: \(error)")
                                 ErrorReporter.shared.report("Couldn't save — please try again")
