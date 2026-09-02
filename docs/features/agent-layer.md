@@ -1623,6 +1623,13 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-09-02 — **Agent write tools Slice 2: five Q6 ops classified `.blocked` with real `uiRedirect` strings**
+  (App Lock disable, backup restore/replace, erase Coach data (`eraseAll`), undo-restore snapshot, raise spend
+  cap); `run()` `.agent`+`.blocked` branch now reachable — throws `WriteGateError.blocked` + names the general
+  Settings destination. `pruneOldPreRestoreSnapshots` left unmodeled (internal, no UI path). Proven by
+  plant-and-catch (each blocks + never writes; `.userUI` passes the gate to the deliberately-unbuilt body where
+  applicable; redirect strings verbatim).
+
 - 2026-09-01 — **Agent write tools Slice 1: one confirmable write (`log_set`) end to end, real `.agent` path.**
   `LogSetArgs` (durable ids/values only — no live objects, no normalized load fields, no orderIndex) + a
   re-resolution helper (`UUID(uuidString:)` + `#Predicate` fetch, mirroring the read tools; typed

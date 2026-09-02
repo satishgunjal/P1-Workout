@@ -3,9 +3,9 @@ import Foundation
 /// The confirm-class of a write command (Phase 5.3 write-tool safety classification, LOCKED —
 /// see docs/features/agent-layer.md "Write-tool safety classification").
 ///
-/// **v1 has NO `safe`/no-confirm class** — every write is `confirmable` unless `blocked`. Slices 1–2
-/// model only `confirmable`; the `blocked` Q6 ops (erase conversation history, disable App Lock, restore
-/// backup, raise spend cap) arrive with the write-tools build.
+/// **v1 has NO `safe`/no-confirm class** — every write is `confirmable` unless `blocked`. Slice 2 wires the
+/// `blocked` Q6 ops (disable App Lock, restore/replace backup, erase Coach data, undo-restore snapshot, raise
+/// spend cap); everything else is `confirmable`.
 enum WriteConfirmClass {
     /// Agent proposes → user confirms → the write happens.
     case confirmable
@@ -35,11 +35,12 @@ enum WriteOrigin {
 ///
 /// **This enum is the SOLE SOURCE of command identity + confirm-class.** Slice 1 (repo-backed writes) added
 /// the routines / custom-exercise / memory / entity-delete families; Slice 2 EXTENDS it with the inline
-/// view-write families (set / session / note / bodyweight). The agent tool schema (write-tools build) will
-/// DERIVE from it — so dispatch, classification, and schema cannot drift into parallel arrays.
+/// view-write families (set / session / note / bodyweight) AND the five Q6 `.blocked` ops. The agent tool
+/// schema DERIVES from an explicit subset (`WriteToolExecutor.tools`) — the blocked ops are deliberately NOT
+/// in it, so the model can never name them; they exist only to be refused by the gate if it ever does.
 ///
-/// Every command flows through `WriteCommandExecutor.run(_:origin:_:)`, which is where confirm-class
-/// ENFORCEMENT lands with the write-tools build. In Slices 1–2 the class is CARRIED but not enforced.
+/// Every command flows through `WriteCommandExecutor.run(_:origin:confirmed:_:)`, which ENFORCES confirm-class
+/// on the `.agent` path: `.blocked` → throw + `uiRedirect` (never writes); `.confirmable` → require a token.
 enum WriteCommand: String, CaseIterable {
     // Routines
     case createRoutine
@@ -81,11 +82,50 @@ enum WriteCommand: String, CaseIterable {
     case logBodyweight
     case deleteBodyweightEntries
 
-    /// v1: every command is `confirmable` — there are no `safe` or `blocked` commands yet. Blocked commands
-    /// are not modelled until the write-tools build.
-    var confirmClass: WriteConfirmClass { .confirmable }
+    // Blocked — the Q6 never-allowed ops (write-tools Slice 2). These carry NO executor write body: they
+    // exist only so `run(_:origin:_:)` can refuse them on the `.agent` path with a redirect. The real user
+    // path for each is the dedicated screen/service named in `uiRedirect`, never the command executor.
+    /// Lower the app's own protection (`AppLock.setEnabled(false)`) — a security control the agent must not touch.
+    case disableAppLock
+    /// Whole-dataset replace from a backup (`BackupService.restoreReplace`, local-file OR iCloud).
+    case restoreReplaceBackup
+    /// Erase all Coach data (`AgentDataEraser.eraseAll`) — the REAL erase, not the hide-only Clear-Conversation cutoff.
+    case eraseCoachData
+    /// Undo a restore / restore the last pre-restore snapshot (`BackupService.restoreFromLatestPreRestoreSnapshot`).
+    /// (`pruneOldPreRestoreSnapshots` is deliberately NOT modelled — internal-only plumbing, no user-facing control.)
+    case restorePreRestoreSnapshot
+    /// Raise the agent's OWN monthly spend cap — a conflict of interest; the user adjusts the stepper freely.
+    case raiseSpendCap
 
-    /// The plain-text "how to do it in the UI" line — used ONLY by `blocked` commands (the blocked-redirect
-    /// rule: a general destination, not a pixel path). Confirmable commands carry none.
-    var uiRedirect: String? { nil }
+    /// Every command is `confirmable` EXCEPT the five Q6 blocked ops (write-tools Slice 2). There is still no
+    /// `safe`/no-confirm class in v1.
+    var confirmClass: WriteConfirmClass {
+        switch self {
+        case .disableAppLock, .restoreReplaceBackup, .eraseCoachData,
+             .restorePreRestoreSnapshot, .raiseSpendCap:
+            return .blocked
+        default:
+            return .confirmable
+        }
+    }
+
+    /// The plain-text "how to do it in the UI" line — used ONLY by `blocked` commands (the locked
+    /// BLOCKED-REDIRECT rule: name the general destination, never a pixel-exact path). Confirmable commands
+    /// carry none. These strings are USER-FACING — a typo'd screen name misdirects the user.
+    var uiRedirect: String? {
+        switch self {
+        case .disableAppLock:
+            return "You can turn App Lock off yourself in Settings → Security → App Lock."
+        case .restoreReplaceBackup:
+            return "You can restore a backup yourself in Settings → On This Device → Restore from a File."
+        case .eraseCoachData:
+            return "You can erase all Coach data yourself in Settings → Coach Data → Delete All Coach Data."
+        case .restorePreRestoreSnapshot:
+            return "You can restore the pre-restore backup yourself in Settings → On This Device → Last pre-restore backup."
+        case .raiseSpendCap:
+            return "I can't change my own spending limit, but you can adjust it in Settings → Coach Usage → Monthly limit."
+        default:
+            return nil
+        }
+    }
 }

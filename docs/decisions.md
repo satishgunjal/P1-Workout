@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-02 — Agent write tools Slice 2 (blocked class + redirect)](#2026-09-02--agent-write-tools-slice-2-blocked-class--redirect)
 - [2026-09-02 — Agent write tools Slice 1 (one confirmable write, end to end)](#2026-09-02--agent-write-tools-slice-1-one-confirmable-write-end-to-end)
 - [2026-09-01 — Golden harness per-case fixture-reset](#2026-09-01--golden-harness-per-case-fixture-reset)
 - [2026-09-01 — Command layer Slice 2 (inline view-writes + origin plumbing)](#2026-09-01--command-layer-slice-2-inline-view-writes--origin-plumbing)
@@ -204,6 +205,11 @@ hand-edit individual lines.
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
 <!-- index: 166 entries -->
+
+---
+
+## 2026-09-02 — Agent write tools Slice 2 (blocked class + redirect)
+2026-09-02 — Agent write tools Slice 2 (blocked class + redirect). The five Q6 never-allowed ops now carry confirmClass = .blocked and a real uiRedirect on WriteCommand, making the run() .agent+.blocked branch reachable: an agent-origin blocked command throws WriteGateError.blocked and returns a plain-text redirect naming the general Settings destination (per the locked BLOCKED-REDIRECT rule — name the screen, never pixel-exact), and NEVER writes. The five + their redirects: App Lock disable → Settings → Security → App Lock; backup restore/replace → Settings → On This Device → Restore from a File; erase Coach data (AgentDataEraser.eraseAll, the real erase — NOT the hide-only Clear-Conversation cutoff) → Settings → Coach Data → Delete All Coach Data; undo-restore (restoreFromLatestPreRestoreSnapshot) → Settings → On This Device → Last pre-restore backup; raise spend cap (agent raising its OWN budget — conflict of interest; user adjusts the stepper freely) → Settings → Coach Usage → Monthly limit. DECISION: pruneOldPreRestoreSnapshots is NOT modeled as a WriteCommand — it is internal-only plumbing (called solely from inside restoreFromLatestPreRestoreSnapshot) with no user-facing control, so there is nothing to redirect to and no reason for the agent to name it; leaving it unexposed is correct over adding a no-redirect refusal for an op no caller can invoke. No new run() branch shape or error case was needed — the redirect-carrying blocked throw from Slice 1 was already correct. Proven by plant-and-catch (each op blocks for .agent and never writes; .userUI passes through where a user-write path exists; redirect strings asserted verbatim).
 
 ---
 

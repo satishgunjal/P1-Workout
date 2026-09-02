@@ -59,6 +59,21 @@ struct WriteCommandExecutor {
         }
     }
 
+    // MARK: - Blocked ops (Slice 2 — Q6 never-allowed)
+
+    /// The sole entry point for a `.blocked` Q6 op. These have NO write body: the point is that the `.agent`
+    /// path is REFUSED. `run` throws `WriteGateError.blocked` with the command's `uiRedirect` BEFORE the closure,
+    /// so an agent-origin call never writes and returns the general-Settings redirect. A non-agent origin (no
+    /// legitimate caller — the real user path is the dedicated screen/service in `uiRedirect`) passes the gate
+    /// and hits the closure, which HARD-FAILS by throwing `BlockedWriteError` — never a silent write/no-op. The
+    /// `precondition` keeps a confirmable command from being routed here by mistake.
+    func runBlocked(_ command: WriteCommand, origin: WriteOrigin) throws {
+        precondition(command.confirmClass == .blocked, "runBlocked requires a .blocked command, got \(command.rawValue)")
+        try run(command, origin: origin) {
+            throw BlockedWriteError.hasNoExecutorBody(command)
+        }
+    }
+
     // MARK: - Routines
 
     @discardableResult
