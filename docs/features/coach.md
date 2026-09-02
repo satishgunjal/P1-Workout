@@ -495,6 +495,13 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-01 — **Added `-uitestCoachWriteProposal` seam** (write-tools Slice 1). Seeds a settled `Exchange`
+  with a real `log_set` `WriteProposal` so the production `confirmCard` renders in isolation for Tier-1
+  capture (mirrors `-uitestCoachProposal`; unlike the memory card there is no text-marker path, so the
+  proposal is injected directly onto the exchange via a new `CoachModel.init(pendingWrite:)` param threaded
+  from `CoachUITestState.pendingWrite`). The summary line is built by the production `ConfirmedAgentWrite.summary`
+  (display-unit aware), so the captured text is the true output. Test-only, launch-arg-gated, no normal-launch
+  effect.
 - 2026-08-31 — **#6 ambiguity-ask-day — extended ask-on-ambiguity to day/date refs; reconciled the
   retrievability line.** Added a day/date/record ambiguity paragraph (ask, never pick) parallel to RESOLVE
   NAMES, and changed the ASK step's "never for something you could retrieve" tail to "…as a single clear

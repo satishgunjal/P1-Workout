@@ -234,7 +234,55 @@ struct CoachView: View {
             } else if exchange.memoryConfirmed {
                 savedNote
             }
+            // The write-confirmation card (write-tools Slice 1): shown only when THIS live turn prepared a
+            // confirmable write. Transient (never returns on reopen). Confirm applies the write and replaces
+            // the card with a brief "logged" line; Cancel removes it silently.
+            if let write = exchange.pendingWrite {
+                confirmCard(exchange, proposal: write)
+            } else if exchange.writeConfirmed {
+                loggedNote
+            }
         }
+    }
+
+    /// "Log this set?" — the write the model prepared, summarised by SWIFT in the user's unit (the model does
+    /// not author the confirm text), with Confirm / Cancel. Confirm re-resolves + writes DIRECTLY (no LLM
+    /// round) and only then dismisses; Cancel writes nothing. Mirrors `proposalCard` exactly.
+    private func confirmCard(_ exchange: CoachModel.Exchange, proposal: WriteProposal) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.pencil")
+                    .foregroundStyle(Color.accentColor)
+                Text("Log this set?")
+                    .font(.subheadline.weight(.semibold))
+            }
+            Text(proposal.summary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("coachWriteSummary")
+            HStack(spacing: 12) {
+                Button("Confirm") { model.confirmWrite(exchange.id) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("coachWriteConfirm")
+                Button("Cancel") { model.cancelWrite(exchange.id) }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("coachWriteCancel")
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+        // Children carry the identifiers; the card container gets none (a container id propagates to and
+        // shadows the buttons' ids — the Build 9b lesson).
+    }
+
+    /// The brief "logged" line shown in place of the confirm card after a successful write.
+    private var loggedNote: some View {
+        Label("Logged", systemImage: "checkmark.circle.fill")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("coachWriteLogged")
     }
 
     /// "Remember this?" — the fact the model offered, shown BEFORE the user confirms (it is going into

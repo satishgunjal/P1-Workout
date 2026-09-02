@@ -60,6 +60,16 @@ final class CoachModel {
         /// True only after a Remember write SUCCEEDED — shows a brief "saved" line in place of the card.
         /// Also transient (reset on reload); never persisted.
         var memoryConfirmed: Bool = false
+
+        /// A confirmable agent write this turn prepared (write-tools Slice 1), or nil. Set ONLY on the live
+        /// settle (from the turn's `WriteProposalSink`) — mirrors `proposedMemory` exactly, including the
+        /// TRANSIENCE invariant: `loadThread` never resurrects it, so a tap-away offer does not return on
+        /// reopen. Cleared on Confirm (only AFTER the write succeeds) or on Cancel.
+        var pendingWrite: WriteProposal? = nil
+
+        /// True only after a Confirm write SUCCEEDED — shows a brief "logged" line in place of the card.
+        /// Transient (reset on reload); never persisted.
+        var writeConfirmed: Bool = false
     }
 
     /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
@@ -103,6 +113,8 @@ final class CoachModel {
     /// nothing else overrides it, so the shipping write path is exactly the repository call.
     private let memoryWriter: (String) throws -> Void
     private var runTask: Task<Void, Never>?
+    /// The write-proposal sink for the in-flight turn (write-tools Slice 1); read on settle, then cleared.
+    private var pendingSink: WriteProposalSink?
 
     init(context: ModelContext,
          consent: AgentConsentStore,
@@ -120,7 +132,11 @@ final class CoachModel {
          phase: Phase = .idle,
          answer: String = "",
          reason: String? = nil,
-         question: String? = nil) {
+         question: String? = nil,
+         // An INJECTED write proposal for the `-uitestCoachWriteProposal` capture seam (write-tools Slice 1):
+         // seeds the settled exchange's `pendingWrite` so the REAL `confirmCard` renders in isolation. nil on
+         // every normal launch — no effect unless the launch arg supplies one.
+         pendingWrite: WriteProposal? = nil) {
         self.context = context
         self.consent = consent
         self.configuration = configuration
@@ -150,7 +166,8 @@ final class CoachModel {
                                    userText: question ?? "How did my last session go?",
                                    answer: AgentMemoryProposal.strip(from: injected),
                                    rating: nil,
-                                   proposedMemory: AgentMemoryProposal.firstFact(in: injected)))
+                                   proposedMemory: AgentMemoryProposal.firstFact(in: injected),
+                                   pendingWrite: pendingWrite))   // Slice 1 capture seam; nil on a normal launch
             self.answer = ""
         } else {
             self.answer = ""
@@ -294,6 +311,38 @@ final class CoachModel {
         thread[index].proposedMemory = nil
     }
 
+    /// The user tapped **Confirm** on a prepared agent write (write-tools Slice 1). Re-resolves the args,
+    /// mints the unforgeable `ConfirmedAgentWrite`, and runs the executor DIRECTLY on the `.agent` path — NO
+    /// new `perform`, NO LLM round (bail-and-restart). **The card is dismissed ONLY after the write SUCCEEDS**
+    /// — the exact rating-control / memory-proposal discipline: a failed write is USER DATA (log + toast) and
+    /// the card is LEFT up, so nothing ever reads as logged that is not on disk.
+    func confirmWrite(_ exchangeID: UUID) {
+        guard let index = thread.firstIndex(where: { $0.id == exchangeID }),
+              let proposal = thread[index].pendingWrite else { return }
+        do {
+            switch proposal.command {
+            case .logSet:
+                try ConfirmedAgentWrite.confirmLogSet(proposal.logSetArgs, context: context,
+                                                      executor: WriteCommandExecutor(context: context))
+            default:
+                return   // Slice 1: only log_set is proposable
+            }
+            thread[index].pendingWrite = nil
+            thread[index].writeConfirmed = true
+        } catch {
+            print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+            // Leave the card up: nothing is shown as logged.
+        }
+    }
+
+    /// The user tapped **Cancel**. Dismisses the card and writes NOTHING. The offer is gone and does not
+    /// return on reopen — nothing stored it (mirrors `dismissProposal`).
+    func cancelWrite(_ exchangeID: UUID) {
+        guard let index = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
+        thread[index].pendingWrite = nil
+    }
+
     // MARK: - Run
 
     private func startTurn() {
@@ -312,17 +361,23 @@ final class CoachModel {
             for await delta in deltas { self?.answer += delta }
         }
 
+        // The confirm SINK for this turn (write-tools Slice 1): the write tool stashes a proposal here; on
+        // settle we read it onto the new exchange. Stored on the model so `settle` (a separate method) sees it.
+        let sink = WriteProposalSink()
+        pendingSink = sink
+
         // Detached from any view: the task is owned by THIS model, which `AppShellModel` retains, so
         // dismissing the cover cannot cancel it (L17).
         runTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let tapped = StreamingTapProvider(self.makeProvider(), onDelta: { continuation.yield($0) })
-            // Through `live()` — the ONE composition point that attaches StoreConversationHistory.
-            // Building `AgentLoop` directly here would silently drop the conversation window.
+            // Through `live()` — the ONE composition point that attaches StoreConversationHistory. The sink
+            // makes the write tools available on the `.agent` path (composite executor); read tools untouched.
             let loop = AgentLoop.live(context: self.context,
                                       configuration: self.configuration,
                                       provider: tapped,
-                                      consent: self.consent)
+                                      consent: self.consent,
+                                      writeSink: sink)
             let outcome = await loop.perform(userText: question)
             continuation.finish()
             await consumer.value      // drain buffered deltas before settling
@@ -359,8 +414,10 @@ final class CoachModel {
                                        userText: turn.userText,
                                        answer: AgentMemoryProposal.strip(from: turn.responseText),
                                        rating: turn.rating,
-                                       proposedMemory: AgentMemoryProposal.firstFact(in: turn.responseText)))
+                                       proposedMemory: AgentMemoryProposal.firstFact(in: turn.responseText),
+                                       pendingWrite: pendingSink?.proposal))
             }
+            pendingSink = nil   // TRANSIENT: the proposal now lives on the exchange (or nowhere)
             answer = ""
             pendingUserText = nil
         case .consentRequired:
@@ -516,6 +573,11 @@ struct CoachUITestState {
     /// The question the injected state is an answer TO — needed because a settled state renders as a
     /// question-and-answer pair in the thread, not as a bare answer.
     let question: String
+    /// A write proposal to seed onto the settled exchange (write-tools Slice 1 capture seam). Non-nil ONLY for
+    /// `-uitestCoachWriteProposal`; every other state leaves it nil (the default), so the confirmCard never appears.
+    /// `var` (not `let`) so the synthesized memberwise init exposes a defaulted `pendingWrite:` parameter — a
+    /// `let` with an inline default is excluded from that init.
+    var pendingWrite: WriteProposal? = nil
 
     // MARK: - FIXTURE TEXT — READ THIS BEFORE COPYING IT
 
@@ -599,6 +661,23 @@ struct CoachUITestState {
             // injected card). The test types the question and taps send.
             return state(.idle, "", nil, .text(fixtureProposalAnswerDoNotCopy), granted: true,
                          question: "I've got a bad left shoulder that flares up on overhead press")
+        }
+        if args.contains("-uitestCoachWriteProposal") {
+            // Write-tools Slice 1: seed a SETTLED exchange with a real `log_set` WriteProposal so the
+            // production `confirmCard` renders in isolation for Tier-1 capture. Unlike the memory card there
+            // is NO text-marker path (pendingWrite comes from the sink, not the answer), so the proposal is
+            // injected directly onto the exchange. The summary is built by the SAME Swift path production
+            // uses (`ConfirmedAgentWrite.summary`, display-unit aware), so the captured line is the true
+            // output. `bench_press` + 60 kg renders as the user's display unit (e.g. "132.5 lbs × 5").
+            let logArgs = LogSetArgs(sessionID: UUID().uuidString, exerciseID: "bench_press",
+                                     variationKey: "bench_press", reps: 5, rir: nil, setKind: "working",
+                                     loadKg: 60)
+            let summary = ConfirmedAgentWrite.summary(
+                for: logArgs, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit)
+            let proposal = WriteProposal(command: .logSet, logSetArgs: logArgs, summary: summary)
+            return CoachUITestState(phase: .completed, answer: "Ready to log this set — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Log a set of bench press", pendingWrite: proposal)
         }
         return nil
     }

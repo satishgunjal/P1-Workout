@@ -215,7 +215,8 @@ read (Q10).
   `GOLDEN_CASE=…` won't reach the sim child).
 - **Fixture isolation:** copies `store-v12.sqlite` to a temp URL and opens the `ModelContext` THERE — it never
   opens the committed fixture (a WAL-mode open respawns `-wal`/`-shm` next to it). Teardown removes the temp dir;
-  the committed `Fixtures/` keeps a single `store-v12.sqlite`.
+  the committed `Fixtures/` keeps a single `store-v12.sqlite`. **(Superseded by the per-case fixture-reset — see
+  "Per-case fixture-reset infra — AS BUILT" below; the harness now resets PER CASE, not once per run.)**
 - **Non-fixture reads PINNED:** the registry is built with `FixedDisplayUnitProvider("lbs")` +
   `FixedBarWeightProvider(20.41)` — NOT the Mac's `UserDefaults` — because those drive EVERY weight conversion,
   not just `get_settings`; unpinned, every figure would shift silently. (This is why the loop is built directly
@@ -227,7 +228,9 @@ read (Q10).
   `rep-range-grounded-followup` ← "What rep range suits hypertrophy?". Each setup runs through the SAME temp
   context first, so its persisted `AgentTurn` auto-surfaces as history; only the graded turn is recorded.
   **Delete-at-case-end:** every `AgentTurn` a case creates (setups + graded) is deleted only AFTER the graded
-  turn has run — deleting a setup early would erase the history the follow-up needs.
+  turn has run — deleting a setup early would erase the history the follow-up needs. **(Superseded by the
+  per-case fixture-reset — see "Per-case fixture-reset infra — AS BUILT" below; each case now runs on a fresh
+  store, so nothing leaks between cases and no delete-at-case-end is needed.)**
 - **Memory fingerprint** is captured once (`StoreAgentMemory.currentMemories()`) into `GoldenRunRecord.memoryFacts`.
 - **Output:** one JSON file per run, `<model>-<effort>-<runId>.json`, as a `GoldenRunRecord` (runId, startedAt,
   goldenSetVersion, memoryFacts, results[], partial, stopReason). Each `GoldenCaseResult` carries the answer,

@@ -23,7 +23,8 @@ enum CoachComposition {
                               phase: script.phase,
                               answer: script.answer,
                               reason: script.reason,
-                              question: script.question)
+                              question: script.question,
+                              pendingWrite: script.pendingWrite)
         }
         return CoachModel(
             context: context,

@@ -143,12 +143,22 @@ final class AgentLoop {
                      configuration: AgentConfiguration? = nil,
                      provider: LLMProvider? = nil,
                      consent: AgentConsentStore? = nil,
-                     spendGate: AgentSpendGate? = nil) -> AgentLoop {
+                     spendGate: AgentSpendGate? = nil,
+                     writeSink: WriteProposalSink? = nil) -> AgentLoop {
         let config = configuration ?? AgentConfiguration()
+        // Read-only unless a confirm SINK is supplied (write-tools Slice 1). With a sink, the single
+        // toolExecutor becomes the composite of the untouched read registry + the write executor.
+        let toolExecutor: ToolExecutor
+        if let sink = writeSink {
+            toolExecutor = CompositeToolExecutor(read: AgentToolRegistry(context: context),
+                                                 write: WriteToolExecutor(context: context, sink: sink))
+        } else {
+            toolExecutor = AgentToolRegistry(context: context)
+        }
         return AgentLoop(
             provider: provider ?? OpenAIResponsesProvider(configuration: config,
                                                           keyProvider: KeychainKeyProvider()),
-            toolExecutor: AgentToolRegistry(context: context),
+            toolExecutor: toolExecutor,
             context: context,
             configuration: config,
             consent: consent ?? UserDefaultsAgentConsentStore(),

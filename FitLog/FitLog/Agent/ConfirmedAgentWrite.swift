@@ -1,0 +1,130 @@
+import Foundation
+import SwiftData
+
+/// The serializable arguments for a `log_set` agent write (Phase 5.3 write-tools Slice 1).
+///
+/// **IDs and VALUES only — never live model objects, never normalized load fields, never `orderIndex`.**
+/// A tool call carries JSON; the confirm-tap re-resolves these to live objects exactly as the read tools do
+/// (`UUID(uuidString:)` + a `#Predicate` fetch). `PersistentIdentifier` never crosses the tool boundary.
+/// Load NORMALIZATION (`loadMode`/`stackPosition`/`bandLabel`) and `orderIndex` are Swift's job at write-time,
+/// from `loadKg` + the exercise's `loadKind` — the model never emits them.
+struct LogSetArgs: Codable, Equatable {
+    let sessionID: String      // WorkoutSession.id as a UUID string
+    let exerciseID: String     // catalog id
+    let variationKey: String   // canonical match key
+    let reps: Int
+    let rir: Int?
+    let setKind: String        // "working" | "warmup"
+    /// The signed kg load descriptor (Slice 1: external / externalAdded lifts). nil = no external load.
+    /// Stack/band descriptors are a Slice-3 refinement.
+    let loadKg: Double?
+}
+
+/// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
+enum WriteResolveError: Error, CustomStringConvertible {
+    case sessionNotFound(String)
+    case unknownExercise(String)
+
+    var description: String {
+        switch self {
+        case .sessionNotFound(let id): return "no workout session with id '\(id)'"
+        case .unknownExercise(let id): return "unknown exercise '\(id)'"
+        }
+    }
+}
+
+/// **The unforgeable confirmation capability (Phase 5.3 write-tools Slice 1).**
+///
+/// `run(_:origin:confirmed:_:)` refuses an `.agent` + confirmable write unless it receives one of these. The
+/// initializer is `private`, so the ONLY code that can mint a token is this type's own `confirmLogSet` — which
+/// runs the real re-resolution first. No other code path — present or future, in any file — can construct one,
+/// which is what makes `run()` the true last-line gate rather than a spoofable boolean flag. The confirm-tap
+/// (`CoachModel.confirmWrite`) and the deterministic proof both go THROUGH `confirmLogSet`; neither mints
+/// directly. See `docs/decisions.md` 2026-09-01 (Agent write tools Slice 1).
+struct ConfirmedAgentWrite {
+    private init() {}
+
+    /// Re-resolve a `LogSetArgs` to live objects, mirroring the read-tool lookup (id → `#Predicate` fetch).
+    /// A `log_set` targets the ACTIVE session, so this does NOT filter on `status`.
+    static func resolve(_ args: LogSetArgs, in context: ModelContext)
+        -> Result<(session: WorkoutSession, loadKind: String), WriteResolveError> {
+        guard let uuid = UUID(uuidString: args.sessionID),
+              let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
+                predicate: #Predicate { $0.id == uuid })))?.first
+        else { return .failure(.sessionNotFound(args.sessionID)) }
+        guard let def = ExerciseCatalog.exercise(id: args.exerciseID) else {
+            return .failure(.unknownExercise(args.exerciseID))
+        }
+        return .success((session, def.loadKind))
+    }
+
+    /// The SOLE mint site. Re-resolves, normalizes the load and computes `orderIndex` at write-time (the same
+    /// `resolveLoadMode(...).normalizedLoadFields(...)` path the logger view uses), mints the token, and writes
+    /// through the executor on the `.agent` path. Throws `WriteResolveError` on a bad/stale id (no write) and
+    /// `WriteGateError` if the executor gate rejects (it will not, given a real token). Returns the created set
+    /// so a caller/test can assert its fields.
+    @discardableResult
+    static func confirmLogSet(_ args: LogSetArgs, context: ModelContext,
+                              executor: WriteCommandExecutor) throws -> WorkoutSet {
+        let resolved = try resolve(args, in: context).get()
+
+        // Load normalization — Swift-owned at write-time, identical to ActiveWorkoutView.logSet.
+        let mode = resolveLoadMode(loadKind: resolved.loadKind, externalLoadKg: args.loadKg)
+        let fields = mode.normalizedLoadFields(externalLoadKg: args.loadKg, stackPosition: nil, bandLabel: nil)
+
+        // orderIndex — next index for THIS session (mirrors the view's `nextOrderIndex`).
+        let sid = resolved.session.id
+        let existing = (try? context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid }))) ?? []
+        let nextOrder = (existing.map { $0.orderIndex }.max() ?? 0) + 1
+
+        let set = WorkoutSet(
+            sessionID: sid,
+            exerciseID: args.exerciseID,
+            variationKey: args.variationKey,
+            externalLoadKg: fields.externalLoadKg,
+            reps: args.reps,
+            rir: args.rir,
+            orderIndex: nextOrder,
+            setKind: args.setKind,
+            loadMode: mode.rawValue,
+            stackPosition: fields.stackPosition,
+            bandLabel: fields.bandLabel)
+
+        let token = ConfirmedAgentWrite()   // ← the ONLY construction site (private init reachable only here)
+        try executor.logSet(set, in: resolved.session, origin: .agent, confirmed: token)
+        return set
+    }
+
+    /// The human-readable confirm-card summary — Swift-built, in the user's display unit (displayed numbers
+    /// are Swift-owned; the model must not author the confirm text). Slice 1 covers external/added loads.
+    ///
+    /// The LOAD is rendered through the LOCKED shared formatter `SetFormatting.loadLabel(kg:isBodyweight:…)`
+    /// — keyed off `loadKind` exactly as `SetFormatting.loadLabel(for:)` is — so a bodyweight-added lift shows
+    /// "+N", an assist "−N", bodyweight "BW", and an external lift the bare magnitude, all in the display unit.
+    /// Hand-rolling this dropped the "+" for externalAdded (Slice-1 fix); this obeys the BW/+N/−N convention
+    /// like every other screen. The unit token is appended the same way `AgentToolRegistry.notationWithUnit` does.
+    static func summary(for args: LogSetArgs, displayUnit: String) -> String {
+        let name = ExerciseCatalog.exercise(id: args.exerciseID)?.name ?? args.exerciseID
+        let isBodyweight = ExerciseCatalog.exercise(id: args.exerciseID)?.loadKind == "externalAdded"
+        let label = SetFormatting.loadLabel(kg: args.loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
+        let load = (label == "BW" || label == "—") ? label : "\(label) \(displayUnit)"
+        return "Log \(name): \(load) × \(args.reps)"
+    }
+}
+
+/// The `.agent`-path gate error thrown by `WriteCommandExecutor.run` (Phase 5.3 write-tools Slice 1).
+enum WriteGateError: Error, CustomStringConvertible {
+    /// `.agent` + confirmable with NO `ConfirmedAgentWrite` — a programmer error / spoof path. Loud on purpose:
+    /// a silent no-op would hide a broken gate.
+    case confirmationRequired(WriteCommand)
+    /// `.agent` + blocked — refuse and redirect to the UI. Slice 1 stubs this branch (no blocked ops yet).
+    case blocked(uiRedirect: String)
+
+    var description: String {
+        switch self {
+        case .confirmationRequired(let c): return "agent write '\(c.rawValue)' requires confirmation (no token)"
+        case .blocked(let redirect): return "agent may not perform this write — \(redirect)"
+        }
+    }
+}

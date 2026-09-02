@@ -333,7 +333,7 @@ struct CustomExerciseEditView: View {
                     // load type (UI-derived) + loadKind + dimensions — all editable at zero refs.
                     // `loadType` sets through the chokepoint WITHOUT its own save (Slice 2); the loadKind save
                     // that follows persists both — identical to the original inline write.
-                    WriteCommandExecutor(context: modelContext).setCustomExerciseLoadType(ex, to: loadKindOption.loadType, origin: .userUI)
+                    try WriteCommandExecutor(context: modelContext).setCustomExerciseLoadType(ex, to: loadKindOption.loadType, origin: .userUI)
                     try WriteCommandExecutor(context: modelContext).setCustomExerciseLoadKind(ex, to: loadKindOption.loadKind, origin: .userUI)
                     try WriteCommandExecutor(context: modelContext).setCustomExerciseDimensions(ex, to: dims, origin: .userUI)
                 }

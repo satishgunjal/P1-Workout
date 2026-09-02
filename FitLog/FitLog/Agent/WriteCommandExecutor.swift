@@ -32,14 +32,31 @@ struct WriteCommandExecutor {
 
     init(context: ModelContext) { self.context = context }
 
-    /// The single funnel every write passes through, keyed by its `WriteCommand` and tagged with `origin`.
+    /// The single funnel every write passes through, keyed by its `WriteCommand`, tagged with `origin`, and —
+    /// for the `.agent` path — gated on confirm-class + an unforgeable `ConfirmedAgentWrite` (write-tools Slice 1).
     ///
-    /// Slices 1–2: run the write. The write-tools build fills this with confirm-class enforcement that
-    /// BRANCHES on `origin` — that is why every method routes through here and every caller states its origin.
-    /// `command` and `origin` are carried (not referenced yet) so the enforcement seam already knows which
-    /// command it is gating and who asked.
-    private func run<T>(_ command: WriteCommand, origin: WriteOrigin, _ body: () throws -> T) rethrows -> T {
-        try body()
+    /// - `.userUI` / `.system` → write, UNCHANGED (a tap/swipe is its own confirmation; a system task has no
+    ///   user). Behavior-preserving for every Slice 1–2 caller.
+    /// - `.agent` + `blocked` → REFUSE with the command's `uiRedirect` (never writes). Slice 1 stubs this — no
+    ///   command is `.blocked` yet; the real blocked ops + redirects land in write-tools Slice 2.
+    /// - `.agent` + `confirmable` + no token → THROW `confirmationRequired` (LOUD — a programmer-error / spoof
+    ///   path; a silent no-op would hide a broken gate). NEVER writes.
+    /// - `.agent` + `confirmable` + token → write. The token can only come from `ConfirmedAgentWrite.confirmLogSet`
+    ///   (private init), so this is the true last-line gate, not a spoofable flag.
+    private func run<T>(_ command: WriteCommand, origin: WriteOrigin,
+                        confirmed: ConfirmedAgentWrite? = nil, _ body: () throws -> T) throws -> T {
+        switch origin {
+        case .userUI, .system:
+            return try body()
+        case .agent:
+            switch command.confirmClass {
+            case .blocked:
+                throw WriteGateError.blocked(uiRedirect: command.uiRedirect ?? "Do this yourself in the app.")
+            case .confirmable:
+                guard confirmed != nil else { throw WriteGateError.confirmationRequired(command) }
+                return try body()
+            }
+        }
     }
 
     // MARK: - Routines
@@ -105,8 +122,8 @@ struct WriteCommandExecutor {
     /// The direct `loadType` model-property write, swept into the chokepoint (Slice 2, the Slice-1 carry).
     /// Matches the view's original behavior EXACTLY: it sets `loadType` and does NOT save — the caller's
     /// immediately-following `setCustomExerciseLoadKind` performs the single save that persists both.
-    func setCustomExerciseLoadType(_ ex: CustomExercise, to loadType: String, origin: WriteOrigin) {
-        run(.setCustomExerciseLoadKind, origin: origin) { ex.loadType = loadType }
+    func setCustomExerciseLoadType(_ ex: CustomExercise, to loadType: String, origin: WriteOrigin) throws {
+        try run(.setCustomExerciseLoadKind, origin: origin) { ex.loadType = loadType }
     }
 
     func setCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int, origin: WriteOrigin) throws {
@@ -157,8 +174,11 @@ struct WriteCommandExecutor {
 
     /// Log a newly-built set. Identical to the view's original: insert, stamp the session's interaction time,
     /// save. The view still builds the `WorkoutSet` from its inputs and runs its own rest-timer/notification.
-    func logSet(_ set: WorkoutSet, in session: WorkoutSession, origin: WriteOrigin) throws {
-        try run(.logSet, origin: origin) {
+    /// `confirmed` is honored ONLY on the `.agent` path (see `run`). `.userUI` callers omit it (default nil)
+    /// and are unaffected — the logger tap is unchanged.
+    func logSet(_ set: WorkoutSet, in session: WorkoutSession, origin: WriteOrigin,
+                confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.logSet, origin: origin, confirmed: confirmed) {
             context.insert(set)
             session.lastInteractionAt = Date()
             try context.save()

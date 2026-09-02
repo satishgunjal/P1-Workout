@@ -1623,6 +1623,26 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
 
 ## Changelog
 
+- 2026-09-01 — **Agent write tools Slice 1: one confirmable write (`log_set`) end to end, real `.agent` path.**
+  `LogSetArgs` (durable ids/values only — no live objects, no normalized load fields, no orderIndex) + a
+  re-resolution helper (`UUID(uuidString:)` + `#Predicate` fetch, mirroring the read tools; typed
+  `WriteResolveError` names the missing session/exercise, never a crash) + an **unforgeable
+  `ConfirmedAgentWrite`** token (private init; the ONLY mint site is its own `confirmLogSet`, which re-resolves
+  first). `WriteCommandExecutor.run` now BRANCHES on origin: `.userUI`/`.system` pass through UNCHANGED;
+  `.agent` + confirmable needs a token or THROWS (`WriteGateError.confirmationRequired`, loud); `.agent` +
+  blocked refuses with `uiRedirect` (stubbed — no blocked ops yet, Slice 2). One tool `log_set` in a new
+  `WriteToolExecutor` (single-sourced descriptor list off `WriteCommand`, NOT the read registry's
+  schema-array-plus-switch) behind a `CompositeToolExecutor` (untouched read `AgentToolRegistry` + write
+  executor; `schemas` merges, `execute` routes by name). **Bail-and-restart, not await-in-place:** the tool
+  records a `WriteProposal` on the turn's `WriteProposalSink` and returns "awaiting confirmation" — it does NOT
+  write; on settle `CoachModel` attaches it to the exchange as `pendingWrite` (mirroring `proposedMemory`), the
+  `confirmCard` shows `[Confirm]/[Cancel]`, and `confirmWrite` re-resolves + mints + runs the executor
+  DIRECTLY (no new LLM round, no tokens) with the same dismiss-only-on-success discipline. Load normalization,
+  `orderIndex`, and the card summary are Swift-owned at write-time. Confirm seam injected only into the write
+  executor via `AgentLoop.live(..., writeSink:)`; read tools untouched. Proven by deterministic plant-and-catch
+  (`AgentWriteSlice1Tests`, no API): keystone no-token throw + no write, confirm-path single write with correct
+  normalized load + orderIndex, stale-id and unknown-exercise fail-safe. No schema change (v12). See
+  `docs/decisions.md` 2026-09-01 (Agent write tools Slice 1).
 - 2026-09-01 — **Command layer Slice 2: inline view-writes + origin plumbing.** Inline view-writes
   (set: log/edit/delete/RIR; session: start/finish; note: written-text insert/update/delete/clear;
   bodyweight: log/delete) and the direct model-property `loadType` write were moved out of the views and
