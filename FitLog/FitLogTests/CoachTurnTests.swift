@@ -167,8 +167,11 @@ final class CoachTurnTests: XCTestCase {
         await wait { m.phase == .completed }
 
         let requests = await provider.requests
-        XCTAssertEqual(try XCTUnwrap(requests.first).messages.map(text), [CoachSystemPrompt.text, "only me"],
-                       "the system prompt (Build 10a) leads; then the current message, since there is no history yet")
+        // Component #11 (Slice 3a): the live path injects the ambient active-session block as a SECOND
+        // system message at index 1. This context has no active session, so it is the "no session" line.
+        XCTAssertEqual(try XCTUnwrap(requests.first).messages.map(text),
+                       [CoachSystemPrompt.text, "No active workout session.", "only me"],
+                       "system prompt leads (index 0); then the active-session block (index 1); then the current message")
     }
 
     // MARK: - 2b. The rendered thread (L8) — and it must agree with the history provider

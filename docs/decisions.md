@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-03 — Agent session-context (#11): ambient per-turn injection](#2026-09-03--agent-session-context-11-ambient-per-turn-injection)
 - [2026-09-02 — Agent write tools Slice 2 (blocked class + redirect)](#2026-09-02--agent-write-tools-slice-2-blocked-class--redirect)
 - [2026-09-02 — Agent write tools Slice 1 (one confirmable write, end to end)](#2026-09-02--agent-write-tools-slice-1-one-confirmable-write-end-to-end)
 - [2026-09-01 — Golden harness per-case fixture-reset](#2026-09-01--golden-harness-per-case-fixture-reset)
@@ -204,7 +205,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 166 entries -->
+<!-- index: 167 entries -->
+
+---
+
+## 2026-09-03 — Agent session-context (#11): ambient per-turn injection
+2026-09-03 — Agent session-context (#11): ambient per-turn injection.
+Decision: the agent turn carries active-session context as a separate system message at index 1 (after the static system prompt, before history), built fresh each turn from ModelContext (WorkoutSession status=="active"), never persisted to history. Content (Tier B-lite): session id, start time, per-variation set counts; or "No active workout session." when none.
+Rejected: a read tool the model calls first (round-trip; relies on the model remembering; stale-id risk). Rejected: merging context into the system prompt at index 0 (breaks the stable cached prefix; session state changes every set).
+Rationale: writes need a reliable active-session target every turn with no round-trip; index 0 stays byte-identical so its provider prefix-cache still hits.
 
 ---
 

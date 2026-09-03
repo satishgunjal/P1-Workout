@@ -109,7 +109,9 @@ Direct consequence: Analytics metric #5 keeps its manual pairing (LOCKED #3).
    agent entirely (delete all data). Reuses the Phase 3 snapshot-undo where it fits.
 10. **Agent surface** — where the user talks to the agent. UNDECIDED — see Open items Q1.
 11. **Session context** — what the agent knows right now (workout active? which exercise selected?
-    what is on screen?). Required for "log three sets of eight at sixty" to resolve.
+    what is on screen?). Required for "log three sets of eight at sixty" to resolve. **BUILT (Phase 5.3
+    Slice 3a):** ambient active-session context, injected fresh every turn — see "Session context (#11)
+    — AS BUILT" below.
 12. **Token budget manager** — caps on tool-result size, history length, and note volume per
     request, so the agent works in year one and does not silently degrade by year three. **The cap
     MUST count REASONING tokens, not just visible output** — the Q4 benchmark showed a run spend
@@ -1621,7 +1623,52 @@ silently, and an explicit user statement still writes directly. See `docs/decisi
   reinstall. Accept it for launch; adopt DeviceCheck (reinstall-resistant bits) or Sign in with
   Apple only if abuse appears. Release-readiness decision, not a Phase 5 one.
 
+## Session context (#11) — AS BUILT (Phase 5.3 Slice 3a)
+
+The agent turn carries **ambient active-session context**, so a write can target the in-progress workout
+with NO round-trip and NO new read tool. It is built fresh EVERY turn from `ModelContext` and is **never
+persisted**.
+
+- **What it is.** `ActiveSessionContext` (`Agent/ActiveSessionContext.swift`) — a pure value type: the
+  active session's `id` + `startedAt` + `entries` (per-variation set counts). A pure formatter
+  `ActiveSessionContext.block(for:)` renders the block string. **Tier B-lite content:**
+  ```
+  ACTIVE WORKOUT SESSION
+  Session id: <uuid>
+  Started: <ISO 8601>
+  Logged so far: <Variation> (<n> sets), <Variation> (<n> sets)
+  ```
+  When nothing is logged yet the tail is `nothing logged yet`; when no session is active the block is
+  exactly `No active workout session.`
+- **Variation label + order.** Grouped by the canonical `variationKey`; each entry is labelled with the
+  catalog exercise NAME (fallback: the raw exercise id), matching how `get_session_detail` labels a
+  finished session's variations. Entries are in **first-appearance order** (ascending `orderIndex` of each
+  variation's earliest set) — the same ordering `get_session_detail` uses. Set count is every set of that
+  variation this session (warm-up + working).
+- **Where it goes.** A **separate system message at INDEX 1** — after the static system prompt (index 0),
+  before history. Assembled by the pure `AgentLoop.assembleInitialMessages(systemContent:activeSessionBlock:
+  history:userText:)`. **Index 0 stays byte-identical, so the provider prefix cache is unaffected.** The
+  block enters only the LOCAL per-turn `messages` array; it is never written to the `AgentTurn` log, so the
+  next turn's conversation window never re-reads a stale block.
+- **Where it comes from.** `ActiveSessionContextProviding` (injected, mirroring the history/memory seams).
+  `AgentLoop.live` wires `StoreActiveSessionContext` (one active-session fetch + its sets, grouped/counted),
+  so the production/Coach path carries the block every turn. The base `init` default is `nil` = NOT WIRED =
+  no block, so every existing non-live call site (and every test that builds the loop directly) keeps its
+  exact message array.
+- **The provider emits it.** `OpenAIResponsesProvider.requestBody` maps every message 1:1, so two leading
+  system messages both reach the request body (proven by test; nothing dedups or drops the second).
+- **Not yet wired.** The write tools do not yet READ this session id from the block — that is Slice 3b (the
+  confirmable write-tool set). Slice 3a only makes the id/context reliably PRESENT every turn.
+
 ## Changelog
+
+- 2026-09-03 — **Agent session-context (#11): ambient active-session injection (Slice 3a).** `ActiveSessionContext`
+  value type + pure `block(for:)` formatter (Tier B-lite: session id, ISO-8601 start, per-variation set counts;
+  or `No active workout session.`); `ActiveSessionContextProviding` (injected) with a live `StoreActiveSessionContext`.
+  `AgentLoop.assembleInitialMessages` inserts the block as a SECOND system message at index 1 (index 0 byte-identical
+  → prefix cache intact); per-turn only, never persisted. `AgentLoop.live` wires it, so every production/Coach turn
+  carries it; the base `init` default stays `nil` (not wired) so existing call sites are unchanged. Proven by unit
+  tests (formatter active/none, assembly index-1 + not-wired, provider carries both system messages, non-persistence).
 
 - 2026-09-02 — **Agent write tools Slice 2: five Q6 ops classified `.blocked` with real `uiRedirect` strings**
   (App Lock disable, backup restore/replace, erase Coach data (`eraseAll`), undo-restore snapshot, raise spend

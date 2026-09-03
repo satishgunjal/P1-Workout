@@ -69,6 +69,10 @@ final class AgentLoop {
     private let consent: AgentConsentStore
     private let history: ConversationHistoryProviding
     private let memory: AgentMemoryProviding
+    /// nil = NOT WIRED → no active-session block is injected (existing non-live call sites and tests keep
+    /// their exact message array). `AgentLoop.live` wires the store-backed provider, so the PRODUCTION /
+    /// Coach path carries the block every turn (component #11, Slice 3a).
+    private let activeSession: ActiveSessionContextProviding?
     private let spendGate: AgentSpendGate
     private let maxOutputTokens: Int
     private let now: () -> Date
@@ -98,6 +102,10 @@ final class AgentLoop {
         // nil = NO memory (`EmptyAgentMemory`), so every existing call site (and the note-analysis card)
         // sends the base prompt unchanged. `AgentLoop.live` wires the real store-backed memory (#17).
         memory: AgentMemoryProviding? = nil,
+        // nil = NOT WIRED (component #11, Slice 3a): no active-session block, so every existing call site
+        // (and every test that builds the loop directly) keeps its exact message array. `AgentLoop.live`
+        // wires `StoreActiveSessionContext`, which is what makes the block reach every production turn.
+        activeSession: ActiveSessionContextProviding? = nil,
         // nil = NO cap (`UnlimitedAgentSpendGate`), which keeps every existing call site behaving
         // exactly as before. ⚠️ Same shape as the empty `history` default that silently made the
         // conversation window dead code until Build 2b — so the mitigation is the same: `AgentLoop.live`
@@ -117,6 +125,7 @@ final class AgentLoop {
         self.consent = consent ?? InMemoryAgentConsentStore()
         self.history = history ?? EmptyConversationHistory()
         self.memory = memory ?? EmptyAgentMemory()
+        self.activeSession = activeSession   // nil = not wired → no block (see the property doc)
         self.spendGate = spendGate ?? UnlimitedAgentSpendGate()
         self.maxOutputTokens = maxOutputTokens
         self.now = now
@@ -164,6 +173,8 @@ final class AgentLoop {
             consent: consent ?? UserDefaultsAgentConsentStore(),
             history: StoreConversationHistory(context: context),
             memory: StoreAgentMemory(context: context),
+            // Component #11 (Slice 3a): the live path carries the ambient active-session block every turn.
+            activeSession: StoreActiveSessionContext(context: context),
             // The REAL spend meter (#14): reads this month's turns, prices them from configuration, and
             // compares against the operator's UserDefaults cap. Injectable for the same reason
             // `provider`/`consent` are — so a test path goes THROUGH this factory rather than around it.
@@ -190,6 +201,26 @@ final class AgentLoop {
             return .capReached(message: spendGate.capMessage())
         }
         return .ran(await executeTurn(userText: userText))
+    }
+
+    /// Build the INITIAL per-turn message array (component #11, Slice 3a). **Pure and testable:** given
+    /// the system content, the optional active-session block, the already-fitted history, and the user
+    /// text, it returns `[system, (active-session block at INDEX 1 when present), ...history, user]`.
+    ///
+    /// The active-session block is a SEPARATE system message at index 1 — index 0 stays byte-identical, so
+    /// the provider prefix cache still hits. A `nil` block (the provider was not wired) inserts nothing, so
+    /// every existing non-live caller keeps its exact array; a wired provider always passes a non-nil block
+    /// (detail, or the "No active workout session." line). Only this initial array is assembled here; the
+    /// loop-iteration `function_call`/`tool_result` appends are unchanged.
+    static func assembleInitialMessages(systemContent: String, activeSessionBlock: String?,
+                                        history: [LLMMessage], userText: String) -> [LLMMessage] {
+        var messages = [LLMMessage(role: .system, content: systemContent)]
+        if let block = activeSessionBlock {
+            messages.append(LLMMessage(role: .system, content: block))   // index 1
+        }
+        messages += history
+        messages.append(LLMMessage(role: .user, content: userText))
+        return messages
     }
 
     /// The ungated turn-execution core. **`private` by design** — the ONLY caller is `perform`, so the
@@ -224,8 +255,8 @@ final class AgentLoop {
 
         // The request is assembled INSIDE the core — after the consent gate, before the first provider
         // call — so `perform(userText:)` keeps its signature and the gate stays the sole unbypassable
-        // entry. Order (fixed): SYSTEM PROMPT first, then the conversation window, then the current
-        // message.
+        // entry. Order (fixed): SYSTEM PROMPT first, then the per-turn active-session block at index 1
+        // (#11, Slice 3a), then the conversation window, then the current message.
         //
         // The SYSTEM PROMPT (Build 10a, S1–S10) is the single most stable content in the request, so it
         // goes FIRST — that is what lets provider prefix-caching discount the resends across a multi-step
@@ -240,11 +271,18 @@ final class AgentLoop {
         //
         // The conversation window (L10) is TEXT ONLY (L10b), bounded oldest-first by the character
         // backstop (L10d); the current user message follows it (Build 1 / Build D1 shapes unchanged).
-        var messages = [LLMMessage(role: .system, content: CoachSystemPrompt.withMemory(memory.currentMemories()))]
-        messages += ConversationWindow.fit(
-            history.priorExchanges(limit: configuration.historyExchangeLimit),
-            characterBudget: configuration.historyCharacterBudget)
-        messages.append(LLMMessage(role: .user, content: userText))
+        // Component #11 (Slice 3a): read the ambient active-session context and format its block. `nil`
+        // provider (not wired) → no block; a wired provider always yields a block (detail, or the
+        // "No active workout session." line). The block is per-turn only — it enters the LOCAL `messages`
+        // array here and is never written to the turn log.
+        let activeSessionBlock = activeSession.map { ActiveSessionContext.block(for: $0.current()) }
+        var messages = Self.assembleInitialMessages(
+            systemContent: CoachSystemPrompt.withMemory(memory.currentMemories()),
+            activeSessionBlock: activeSessionBlock,
+            history: ConversationWindow.fit(
+                history.priorExchanges(limit: configuration.historyExchangeLimit),
+                characterBudget: configuration.historyCharacterBudget),
+            userText: userText)
         var totals = TokenTotals()
         var text = ""
         var toolRecords: [ToolCallRecord] = []
