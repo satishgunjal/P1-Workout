@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-03 — Phase 5.3 carried items (post-Family-1)](#2026-09-03--phase-53-carried-items-post-family-1)
 - [2026-09-03 — Agent write carry widened to N proposals (multi-card)](#2026-09-03--agent-write-carry-widened-to-n-proposals-multi-card)
 - [2026-09-03 — Agent set edit/delete + unified set-card notation](#2026-09-03--agent-set-editdelete--unified-set-card-notation)
 - [2026-09-03 — Agent set-target writes: id-only args, fresh re-resolve](#2026-09-03--agent-set-target-writes-id-only-args-fresh-re-resolve)
@@ -208,7 +209,19 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 170 entries -->
+<!-- index: 171 entries -->
+
+---
+
+## 2026-09-03 — Phase 5.3 carried items (post-Family-1)
+2026-09-03 — Phase 5.3 carried items (post-Family-1).
+Open cleanups/gaps tracked for later slices, none blocking:
+- Notation dedup: SetFormatting.notationWithUnit duplicates AgentToolRegistry's private copy; have the read registry delegate to the shared one on a later read-tool touch.
+- Accessibility ids: stacked multi-card confirm buttons repeat coachWriteConfirm/Cancel/Summary; make unique (suffix proposal id) when the first multi-card interaction UI test needs it.
+- Write-tool golden COVERAGE: the harness now carries the active-session block but store-v12 is all-finished; golden cases exercising change_set_rir/edit_set/delete_set need an active-session fixture — a separate future addition.
+- ConfirmedAgentWrite.summary isBodyweight readability nit; loggedNote checkmark color (check whether 3b-1b's command-derived verb rework already absorbed it); RIR screenshot-coverage gap (logger-07/07b) — all cosmetic, fold into a later CoachView/logger touch.
+- Two pre-existing UI drifts still open: HistoryView RIR placeholder; TodayView cap-at-2 (decisions.md 2026-08-31).
+- Build 8a Tier-2 device sign-off (3 checks, docs/device-signoff.md) — HARD Phase 5.3 CLOSE blocker, not a build blocker.
 
 ---
 
