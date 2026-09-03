@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is NEXT.** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 next).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -377,7 +377,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
       - **Job 2 (Agent/ force-unwrap coverage) — ✅ DONE.** `Agent/` added to the verify-fitlog FU scan list;
         the one SAFE-URL literal (`AgentConfiguration.swift:60`) exempted narrowly; plant-and-catch proved the
         check flags a real Agent/ force-unwrap (04ef607). Resolves SEED item (c).
-      - **Job 3 (command layer + write tools) — DESIGN LOCKED, BUILD PENDING.** Locked this session: **Q6
+      - **Job 3 (command layer + write tools) — DESIGN LOCKED, BUILD IN PROGRESS (write tools Slices 1–2 done; Slice 3 next).** Locked this session: **Q6
         never-allowed list** + the **safe/confirmable/blocked classification** (every write confirms — no SAFE
         class in v1; `docs/decisions.md` + agent-layer.md "Write-tool safety classification"); the **command-
         layer API shape** — a `WriteCommand` value + its class (safe/confirmable/blocked) dispatched through a
@@ -390,6 +390,17 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         fixture-reset infra (SEED item (d) — a write case mutates the fixture, so restore a clean `store-v12`
         copy per case); (3) write tools + the in-chat confirm buttons (Job 3 step 3). SEED item (b) ontology
         layer — NOT needed: the cheaper prompt fix closed #6, measured.
+      - **Build progress (2026-09-02):** command-layer extraction ✅ DONE (Slice 1 repo-backed writes `fbf7beb`;
+        Slice 2 inline view-writes + `WriteOrigin{agent|userUI|system}` `a0841aa`); per-case fixture-reset infra
+        ✅ DONE (shared `GoldenFixtureReset`, frozen reference single-sourced, plant-and-catch proof; `2b24e6c`);
+        agent write tools **Slice 1** ✅ DONE (confirmable `log_set` end to end — unforgeable `ConfirmedAgentWrite`
+        token with a sole private mint site, bail-and-restart `[Confirm]`/`[Cancel]` confirmCard, load through
+        `SetFormatting`; `a536e97`); agent write tools **Slice 2** ✅ DONE (the five Q6 ops classified `.blocked`
+        with real `uiRedirect`; `run()` `.agent`+`.blocked` throws `WriteGateError.blocked` + names the general
+        Settings destination + never writes; blocked ops not yet exposed as tools — defense-in-depth; `2faba22`).
+        **NEXT: Slice 3** — the full confirmable write-tool set + session-context #11 wiring (design not yet
+        started). Test baseline 701 unit / 53 UI. Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device sign-off
+        (3 checks, `docs/device-signoff.md`).
       - **Harness:** `GOLDEN_CASE` single-case filter added (1cc7c0c); the Xcode-26.6 run recipe corrected in
         `docs/testing-the-agent.md` (launchd env-inject + `destination 'id=<udid>'`; the `SIMCTL_CHILD_`
         passthrough does NOT work on Xcode 26.6).
