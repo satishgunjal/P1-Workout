@@ -1662,6 +1662,26 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-03 — **Agent write tools Slice 3b-1b: set edit + delete, unified set-card notation.** Two agent write
+  tools reusing 3b-1a's `resolveSet`: `edit_set` and `delete_set` (single-sourced off `WriteCommand.updateSet` /
+  `.deleteSet`; read `AgentToolRegistry` untouched). **`edit_set`** changes any SUBSET of {load, reps, setKind}
+  on an existing set (`SetEditArgs` off `SetTargetArgs`; unsupplied fields unchanged; RIR stays `change_set_rir`'s
+  job). **SAME-MODE ONLY** — a differing `loadMode`, or a `loadKg` on a non-kg (stack/band) set, is REJECTED with
+  no write and no silent coercion (`.crossMode` outcome → a plain-language reject note; also rejected up front at
+  propose so the model hears it). **`delete_set`** removes an existing set behind the same single-tap card, whose
+  summary NAMES the full target from the fresh resolve — exercise · `load × reps` · 1-based set position — that
+  specificity being the safety while undo is deferred. Both reuse the set-gone path (`resolveSet` nil → graceful
+  no-write) and the `.agent`+confirmable-needs-a-token gate (`confirmed:` added to `updateSet`/`deleteSet` mirroring
+  `logSet`; the run() gate is unchanged). **Notation unification (Step 0):** `SetFormatting.notationWithUnit` +
+  `unitized` are the ONE set-naming path — the RIR card gained the missing unit token, log_set routes its token
+  through `unitized` (output byte-identical), and edit/delete use `notationWithUnit`, so all four set cards name a
+  set identically. `WriteProposal.Payload` gains `.editSet`/`.deleteSet`; `CoachModel.confirmWrite` switches all
+  four; the confirmed line's verb is command-derived (Logged/Updated/Deleted). SINGLE CARD ONLY (single-slot carry
+  untouched; multi-card = 3b-1c). `-uitestCoachEditProposal`/`-uitestCoachDeleteProposal` seams render the cards for
+  Tier-1 capture; cross-mode-reject + set-gone are unit-only. Proven by unit tests (edit subset/load/reps/kind;
+  cross-mode reject writes nothing; both gates throw without a token; delete removes; set-gone no-write; delete card
+  names the target; notation unified across all four cards; origin governs the gate).
+
 - 2026-09-03 — **Agent write tools Slice 3b-1a: existing-set targeting via RIR change.** First agent write that
   targets an EXISTING set. New `change_set_rir` tool (single-sourced off `WriteCommand` in `WriteToolExecutor.tools`,
   read `AgentToolRegistry` untouched). **Set-target args are the set's durable id ONLY** (`SetTargetArgs`; the RIR

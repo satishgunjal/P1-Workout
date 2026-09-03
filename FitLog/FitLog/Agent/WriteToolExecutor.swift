@@ -11,6 +11,8 @@ struct WriteProposal: Equatable {
     enum Payload: Equatable {
         case logSet(LogSetArgs)          // Slice 1 — append a new set to the active session
         case setRIR(SetRIRArgs)          // Slice 3b-1a — change an EXISTING set's RIR (id-only target)
+        case editSet(SetEditArgs)        // Slice 3b-1b — edit an EXISTING set's load/reps/setKind (same-mode)
+        case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
     }
     let command: WriteCommand
     let payload: Payload
@@ -68,7 +70,21 @@ struct WriteProposal: Equatable {
             schema: LLMToolSchema(
                 name: "change_set_rir",
                 description: "Prepare to change the reps-in-reserve (RIR) of ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the target set (its exercise, load and reps) which they must tap to apply. Pass the set's id (from a set the tools already showed you) and the new rir. Send rir as null to CLEAR the RIR. The app re-reads the set when the user confirms, so if it was deleted meanwhile nothing is written.",
-                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID)."},"rir":{"type":["integer","null"],"description":"New reps-in-reserve; null clears it."}},"required":["setId","rir"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID)."},"rir":{"type":["integer","null"],"description":"New reps-in-reserve; null clears it."}},"required":["setId","rir"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .updateSet,
+            name: "edit_set",
+            schema: LLMToolSchema(
+                name: "edit_set",
+                description: "Prepare to edit ONE existing logged set — change any of its load, reps, or set kind (working/warmup). This does NOT write — it shows the user a confirmation card naming the set and the change, which they must tap to apply. Pass the set's id and only the fields you are changing; omit the rest. Load is loadKg (kilograms, the app's internal unit) and only works on a set that already has a kilogram load — you cannot change a set's load TYPE (barbell vs machine-stack vs band) here; leave loadMode off, or pass it equal to the set's current mode. To change RIR use change_set_rir instead. The app re-reads the set on confirm; if it was deleted meanwhile nothing is written.",
+                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID)."},"loadKg":{"type":"number","description":"New load in KILOGRAMS; same load type only."},"reps":{"type":"integer"},"setKind":{"type":"string","enum":["working","warmup"]},"loadMode":{"type":"string","description":"Optional; if given it MUST equal the set's current mode. Changing mode is not supported."}},"required":["setId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .deleteSet,
+            name: "delete_set",
+            schema: LLMToolSchema(
+                name: "delete_set",
+                description: "Prepare to DELETE ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the exact set (exercise, load × reps, and its position) which they must tap to apply. Deleting cannot be undone from chat, so the card names the full target. Pass only the set's id. The app re-reads the set on confirm; if it was already deleted nothing happens.",
+                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) to delete."}},"required":["setId"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -81,6 +97,8 @@ struct WriteProposal: Equatable {
         switch name {
         case "log_set":        return logSet(args)
         case "change_set_rir": return changeSetRIR(args)
+        case "edit_set":       return editSet(args)
+        case "delete_set":     return deleteSet(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
     }
@@ -124,6 +142,50 @@ struct WriteProposal: Equatable {
             set: set, newRIR: newRIR, displayUnit: displayUnitProvider.displayUnit)
         sink.record(WriteProposal(command: .updateSetRIR, payload: .setRIR(SetRIRArgs(target: target, rir: newRIR)),
                                   summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// edit_set (Slice 3b-1b) — id-only target + a subset of {loadKg, reps, setKind, loadMode}. Re-resolves the
+    /// set NOW so the card reads the LIVE state, and rejects a cross-mode change up front (a differing loadMode,
+    /// or a kg load on a non-kg set) so the model hears "unavailable" rather than recording a doomed card.
+    private func editSet(_ args: [String: Any]) -> String {
+        guard let setID = args["setId"] as? String, !setID.isEmpty else {
+            return Self.json(["status": "error", "message": "edit_set needs setId"])
+        }
+        let editArgs = SetEditArgs(
+            target: SetTargetArgs(setID: setID),
+            loadKg: args["loadKg"] as? Double, reps: args["reps"] as? Int,
+            setKind: args["setKind"] as? String, loadMode: args["loadMode"] as? String)
+        guard let set = ConfirmedAgentWrite.resolveSet(editArgs.target, in: context) else {
+            return Self.json(["status": "unavailable", "message": "no set with id '\(setID)'"])
+        }
+        // Cross-mode reject at propose time (no card): a differing mode, or kg on a non-kg set.
+        let mode = set.resolvedLoadMode
+        if let requested = editArgs.loadMode, requested != mode.rawValue {
+            return Self.json(["status": "error", "message": "cannot change load type: this set is \(mode.rawValue)"])
+        }
+        if editArgs.loadKg != nil, !mode.isKgBearing {
+            return Self.json(["status": "error", "message": "this set (\(mode.rawValue)) has no kilogram load to change"])
+        }
+        let summary = ConfirmedAgentWrite.summaryForSetEdit(set: set, args: editArgs, displayUnit: displayUnitProvider.displayUnit)
+        sink.record(WriteProposal(command: .updateSet, payload: .editSet(editArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// delete_set (Slice 3b-1b) — id-only target. Re-resolves NOW; the card names the full target (exercise,
+    /// load × reps, position) — that specificity is the safety while undo is deferred.
+    private func deleteSet(_ args: [String: Any]) -> String {
+        guard let setID = args["setId"] as? String, !setID.isEmpty else {
+            return Self.json(["status": "error", "message": "delete_set needs setId"])
+        }
+        let target = SetTargetArgs(setID: setID)
+        guard let set = ConfirmedAgentWrite.resolveSet(target, in: context) else {
+            return Self.json(["status": "unavailable", "message": "no set with id '\(setID)'"])
+        }
+        let position = ConfirmedAgentWrite.setPosition(of: set, in: context)
+        let summary = ConfirmedAgentWrite.summaryForSetDelete(set: set, position: position,
+                                                              displayUnit: displayUnitProvider.displayUnit)
+        sink.record(WriteProposal(command: .deleteSet, payload: .deleteSet(target), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 

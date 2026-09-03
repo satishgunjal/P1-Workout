@@ -204,8 +204,9 @@ struct WriteCommandExecutor {
     /// computed by the view from its inputs), then stamps `loggedAt`, the session interaction time, and saves.
     func updateSet(_ set: WorkoutSet, loadMode: String, externalLoadKg: Double?, stackPosition: Int?,
                    bandLabel: String?, reps: Int, setKind: String, rir: Int?,
-                   in session: WorkoutSession, origin: WriteOrigin) throws {
-        try run(.updateSet, origin: origin) {
+                   in session: WorkoutSession, origin: WriteOrigin,
+                   confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.updateSet, origin: origin, confirmed: confirmed) {
             set.loadMode = loadMode
             set.externalLoadKg = externalLoadKg
             set.stackPosition = stackPosition
@@ -219,8 +220,8 @@ struct WriteCommandExecutor {
         }
     }
 
-    func deleteSet(_ set: WorkoutSet, origin: WriteOrigin) throws {
-        try run(.deleteSet, origin: origin) {
+    func deleteSet(_ set: WorkoutSet, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.deleteSet, origin: origin, confirmed: confirmed) {
             context.delete(set)
             try context.save()
         }

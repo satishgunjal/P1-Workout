@@ -240,9 +240,11 @@ struct CoachView: View {
             if let write = exchange.pendingWrite {
                 confirmCard(exchange, proposal: write)
             } else if exchange.writeConfirmed {
-                loggedNote
+                confirmedNote(exchange.writeConfirmedVerb)
             } else if exchange.writeGone {
                 setGoneNote
+            } else if let reason = exchange.writeRejected {
+                rejectNote(reason)
             }
         }
     }
@@ -252,6 +254,8 @@ struct CoachView: View {
     private func confirmTitle(_ command: WriteCommand) -> String {
         switch command {
         case .updateSetRIR: return "Update this set's RIR?"
+        case .updateSet:    return "Update this set?"
+        case .deleteSet:    return "Delete this set?"
         default:            return "Log this set?"
         }
     }
@@ -288,9 +292,10 @@ struct CoachView: View {
         // shadows the buttons' ids — the Build 9b lesson).
     }
 
-    /// The brief "logged" line shown in place of the confirm card after a successful write.
-    private var loggedNote: some View {
-        Label("Logged", systemImage: "checkmark.circle.fill")
+    /// The brief confirmed line shown in place of the confirm card after a successful write — the verb
+    /// ("Logged"/"Updated"/"Deleted") matches what happened (Slice 3b-1b).
+    private func confirmedNote(_ verb: String) -> some View {
+        Label(verb, systemImage: "checkmark.circle.fill")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("coachWriteLogged")
@@ -303,6 +308,15 @@ struct CoachView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("coachWriteGone")
+    }
+
+    /// Shown in place of the confirm card when an edit could not be applied without a mode change (Slice
+    /// 3b-1b cross-mode reject). Nothing was written; the reason is plain language from the write layer.
+    private func rejectNote(_ reason: String) -> some View {
+        Label(reason, systemImage: "exclamationmark.triangle")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("coachWriteRejected")
     }
 
     /// "Remember this?" — the fact the model offered, shown BEFORE the user confirms (it is going into

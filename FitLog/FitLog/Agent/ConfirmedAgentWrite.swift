@@ -36,6 +36,18 @@ struct SetRIRArgs: Codable, Equatable {
     let rir: Int?
 }
 
+/// An `edit_set` proposal (Slice 3b-1b): the target set + a SUBSET of field changes — `nil` = leave unchanged.
+/// SAME-MODE ONLY: `loadKg` is a new kg load for a kg-bearing set; `loadMode`, if the model supplies it, must
+/// MATCH the set's current mode (a differing mode is a cross-mode edit and is REJECTED, never coerced). RIR is
+/// not here — `change_set_rir` owns it.
+struct SetEditArgs: Codable, Equatable {
+    let target: SetTargetArgs
+    let loadKg: Double?      // new SAME-MODE kg load; nil = unchanged
+    let reps: Int?           // nil = unchanged
+    let setKind: String?     // "working" | "warmup"; nil = unchanged
+    let loadMode: String?    // must equal the set's current mode; a mismatch → cross-mode reject
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -140,7 +152,7 @@ struct ConfirmedAgentWrite {
     /// display-unit) + the RIR change. `newRIR == nil` reads as clearing.
     static func summaryForSetRIR(set: WorkoutSet, newRIR: Int?, displayUnit: String) -> String {
         let name = ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID
-        let notation = SetFormatting.notation(for: set, displayUnit: displayUnit)
+        let notation = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)   // unified: +unit token
         let change: String
         if let current = set.rir {
             change = "RIR \(current) → \(newRIR.map(String.init) ?? "cleared")"
@@ -162,8 +174,99 @@ struct ConfirmedAgentWrite {
         let name = ExerciseCatalog.exercise(id: args.exerciseID)?.name ?? args.exerciseID
         let isBodyweight = ExerciseCatalog.exercise(id: args.exerciseID)?.loadKind == "externalAdded"
         let label = SetFormatting.loadLabel(kg: args.loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
-        let load = (label == "BW" || label == "—") ? label : "\(label) \(displayUnit)"
+        let load = SetFormatting.unitized(label, displayUnit: displayUnit)   // unified token rule (Slice 3b-1b)
         return "Log \(name): \(load) × \(args.reps)"
+    }
+
+    // MARK: - Set edit (Slice 3b-1b)
+
+    /// The outcome of an edit/delete confirm: it WROTE, the set was GONE (deleted between propose and tap → no
+    /// write, graceful state), or the model asked for a CROSS-MODE change (a load/mode that does not fit the
+    /// set's existing mode → rejected, no silent coercion, no write).
+    enum SetWriteOutcome: Equatable {
+        case wrote
+        case gone
+        case crossMode(String)   // a plain-language reason for the reject state
+    }
+
+    /// SOLE mint site for a set EDIT (Slice 3b-1b). Re-resolves the target (`nil` → `.gone`). Rejects a
+    /// CROSS-MODE change with no write: an explicit `loadMode` that differs from the set's current mode, or a
+    /// `loadKg` on a non-kg-bearing (stack/band) set. Otherwise applies the SUBSET of {load, reps, setKind}
+    /// supplied (unsupplied fields unchanged; RIR is untouched — `change_set_rir` owns it), mints the token,
+    /// and writes via the EXISTING `WriteCommand.updateSet` chokepoint on the `.agent` path.
+    static func confirmSetEdit(_ args: SetEditArgs, context: ModelContext,
+                               executor: WriteCommandExecutor) throws -> SetWriteOutcome {
+        guard let set = resolveSet(args.target, in: context) else { return .gone }
+        let mode = set.resolvedLoadMode
+        if let requested = args.loadMode, requested != mode.rawValue {
+            return .crossMode("This set is \(mode.rawValue); I can't change its load type here.")
+        }
+        if args.loadKg != nil, !mode.isKgBearing {
+            return .crossMode("This set has no kilogram load; I can't set a weight on it here.")
+        }
+        // The session is stamped by updateSet (lastInteractionAt) — fetch it; its absence is set-gone-equivalent.
+        let sid = set.sessionID
+        guard let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.id == sid })))?.first else { return .gone }
+
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.updateSet(
+            set,
+            loadMode: set.loadMode ?? mode.rawValue,
+            externalLoadKg: args.loadKg ?? set.externalLoadKg,
+            stackPosition: set.stackPosition, bandLabel: set.bandLabel,
+            reps: args.reps ?? set.reps,
+            setKind: args.setKind ?? set.setKind,
+            rir: set.rir,                       // RIR is NOT edited here
+            in: session, origin: .agent, confirmed: token)
+        return .wrote
+    }
+
+    /// Confirm-card summary for an edit — FRESH re-resolved live set → hypothetical post-edit set, showing only
+    /// what changes. Load/reps changes read as "old → new" notation (with unit token); a set-kind-only change
+    /// appends "· now <kind>" (the notation is identical, so an arrow would read "X → X").
+    static func summaryForSetEdit(set: WorkoutSet, args: SetEditArgs, displayUnit: String) -> String {
+        let name = ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID
+        let old = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)
+        let preview = WorkoutSet(
+            sessionID: set.sessionID, exerciseID: set.exerciseID, variationKey: set.variationKey,
+            externalLoadKg: args.loadKg ?? set.externalLoadKg, reps: args.reps ?? set.reps,
+            orderIndex: set.orderIndex, setKind: args.setKind ?? set.setKind,
+            loadMode: set.loadMode, stackPosition: set.stackPosition, bandLabel: set.bandLabel)
+        let new = SetFormatting.notationWithUnit(for: preview, displayUnit: displayUnit)
+        var body = (old == new) ? old : "\(old) → \(new)"
+        if let kind = args.setKind, kind != set.setKind { body += " · now \(kind)" }
+        return "Edit \(name): \(body)"
+    }
+
+    // MARK: - Set delete (Slice 3b-1b)
+
+    /// SOLE mint site for a set DELETE (Slice 3b-1b). Re-resolves the target (`nil` → `.gone`); present → mint
+    /// the token and remove the set via the EXISTING `WriteCommand.deleteSet` chokepoint on the `.agent` path.
+    static func confirmSetDelete(_ args: SetTargetArgs, context: ModelContext,
+                                 executor: WriteCommandExecutor) throws -> SetWriteOutcome {
+        guard let set = resolveSet(args, in: context) else { return .gone }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.deleteSet(set, origin: .agent, confirmed: token)
+        return .wrote
+    }
+
+    /// The 1-based position of `set` among its variation's sets in the session (orderIndex-derived) — the number
+    /// the app shows on the set row, so a delete card's "set N" matches what the user sees.
+    static func setPosition(of set: WorkoutSet, in context: ModelContext) -> Int {
+        let sid = set.sessionID, vk = set.variationKey
+        let peers = (try? context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid && $0.variationKey == vk },
+            sortBy: [SortDescriptor(\.orderIndex)]))) ?? []
+        return (peers.firstIndex(where: { $0.id == set.id }).map { $0 + 1 }) ?? 1
+    }
+
+    /// Confirm-card summary for a delete — names the FULL target from the fresh resolve: exercise +
+    /// `load × reps` (unit token) + the 1-based set position. That specificity IS the safety (undo is deferred).
+    static func summaryForSetDelete(set: WorkoutSet, position: Int, displayUnit: String) -> String {
+        let name = ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID
+        let notation = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)
+        return "Delete \(name): \(notation) · set \(position)"
     }
 }
 

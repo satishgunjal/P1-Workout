@@ -42,6 +42,26 @@ enum SetFormatting {
         return UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit: displayUnit))
     }
 
+    /// Append the display-unit token to a load LABEL, except for tokenless labels ("BW" and "—" carry no
+    /// unit). The ONE place the unit token is attached to a magnitude — so every set-naming surface (agent
+    /// confirm cards, tool results) reads identically (Slice 3b-1b unification).
+    static func unitized(_ loadLabel: String, displayUnit: String) -> String {
+        (loadLabel == "BW" || loadLabel == "—") ? loadLabel : "\(loadLabel) \(displayUnit)"
+    }
+
+    /// Full notation WITH the unit token — the canonical set-naming string for an existing set. Mode-robust:
+    /// stack/band carry NO weight, so they render via `notation` unchanged (no token); kg-bearing modes render
+    /// "label unit × reps" (e.g. "132.5 lbs × 5", "+25 kg × 5", "BW × 8"). Every agent set-confirm card uses
+    /// this so log/RIR/edit/delete name a set the same way (Slice 3b-1b).
+    static func notationWithUnit(for set: WorkoutSet, displayUnit: String) -> String {
+        switch set.resolvedLoadMode {
+        case .stack, .band:
+            return notation(for: set, displayUnit: displayUnit)   // no weight → no token
+        case .external, .bodyweight, .added, .assisted:
+            return "\(unitized(loadLabel(for: set, displayUnit: displayUnit), displayUnit: displayUnit)) × \(set.reps)"
+        }
+    }
+
     /// Plain-language note for a session whose volume total OMITS stack/band sets (Build 3d — the
     /// `sessionVolume.excludedNonKgSetCount` finally surfaces so a mixed total is never silently
     /// incomplete). nil when nothing was excluded. Shown wherever a session volume total appears.

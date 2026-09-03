@@ -67,14 +67,22 @@ final class CoachModel {
         /// reopen. Cleared on Confirm (only AFTER the write succeeds) or on Cancel.
         var pendingWrite: WriteProposal? = nil
 
-        /// True only after a Confirm write SUCCEEDED — shows a brief "logged" line in place of the card.
+        /// True only after a Confirm write SUCCEEDED — shows a brief confirmed line in place of the card.
         /// Transient (reset on reload); never persisted.
         var writeConfirmed: Bool = false
 
+        /// The past-tense verb for the confirmed line — "Logged" (append), "Updated" (edit/RIR), "Deleted"
+        /// (delete). Set at confirm from the write's command so the note matches what happened (Slice 3b-1b).
+        var writeConfirmedVerb: String = "Logged"
+
         /// True when a Confirm found the target set GONE (deleted between propose and tap) — shows a graceful
         /// "this set no longer exists" line in place of the card, having written NOTHING (Slice 3b-1a). Only an
-        /// existing-set write (change_set_rir) can reach it; an append (log_set) never does. Transient.
+        /// existing-set write (RIR/edit/delete) can reach it; an append (log_set) never does. Transient.
         var writeGone: Bool = false
+
+        /// A plain-language reject reason when a Confirm could not be applied without a mode change (Slice
+        /// 3b-1b cross-mode edit) — shown in place of the card, having written NOTHING. Transient; nil = no reject.
+        var writeRejected: String? = nil
     }
 
     /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
@@ -337,8 +345,22 @@ final class CoachModel {
                     thread[index].writeGone = true
                     return
                 }
+            case .editSet(let args):
+                // Slice 3b-1b: .gone → set-gone state; .crossMode → a clear reject state; both write NOTHING.
+                switch try ConfirmedAgentWrite.confirmSetEdit(args, context: context, executor: executor) {
+                case .gone:            thread[index].pendingWrite = nil; thread[index].writeGone = true; return
+                case .crossMode(let m): thread[index].pendingWrite = nil; thread[index].writeRejected = m; return
+                case .wrote:            break
+                }
+            case .deleteSet(let args):
+                if try ConfirmedAgentWrite.confirmSetDelete(args, context: context, executor: executor) == .gone {
+                    thread[index].pendingWrite = nil
+                    thread[index].writeGone = true
+                    return
+                }
             }
             thread[index].pendingWrite = nil
+            thread[index].writeConfirmedVerb = Self.confirmedVerb(for: proposal.command)
             thread[index].writeConfirmed = true
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
@@ -352,6 +374,15 @@ final class CoachModel {
     func cancelWrite(_ exchangeID: UUID) {
         guard let index = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
         thread[index].pendingWrite = nil
+    }
+
+    /// The past-tense confirmed-line verb for a write command (Slice 3b-1b).
+    static func confirmedVerb(for command: WriteCommand) -> String {
+        switch command {
+        case .deleteSet:               return "Deleted"
+        case .updateSet, .updateSetRIR: return "Updated"
+        default:                       return "Logged"
+        }
     }
 
     // MARK: - Run
@@ -701,6 +732,27 @@ struct CoachUITestState {
             return CoachUITestState(phase: .completed, answer: "Update this set's RIR — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Change the RIR on my last bench set", pendingWrite: proposal)
+        }
+        if args.contains("-uitestCoachEditProposal") {
+            // Write-tools Slice 3b-1b: seed an edit_set proposal so the production confirmCard renders the
+            // "old → new" target line for Tier-1 capture. The summary is a representative Swift-built line.
+            let editArgs = SetEditArgs(target: SetTargetArgs(setID: UUID().uuidString),
+                                       loadKg: 62.5, reps: nil, setKind: nil, loadMode: nil)
+            let proposal = WriteProposal(command: .updateSet, payload: .editSet(editArgs),
+                                         summary: "Edit Bench Press: 132.5 lbs × 5 → 137.5 lbs × 5")
+            return CoachUITestState(phase: .completed, answer: "Update this set — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Change my last bench set to 137.5", pendingWrite: proposal)
+        }
+        if args.contains("-uitestCoachDeleteProposal") {
+            // Write-tools Slice 3b-1b: seed a delete_set proposal so the confirmCard renders the FULL named
+            // target (exercise · load × reps · position) for Tier-1 capture — the naming is the safety.
+            let target = SetTargetArgs(setID: UUID().uuidString)
+            let proposal = WriteProposal(command: .deleteSet, payload: .deleteSet(target),
+                                         summary: "Delete Bench Press: 132.5 lbs × 5 · set 2")
+            return CoachUITestState(phase: .completed, answer: "Delete this set — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Delete my second bench set", pendingWrite: proposal)
         }
         return nil
     }

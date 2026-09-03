@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-03 — Agent set edit/delete + unified set-card notation](#2026-09-03--agent-set-editdelete--unified-set-card-notation)
 - [2026-09-03 — Agent set-target writes: id-only args, fresh re-resolve](#2026-09-03--agent-set-target-writes-id-only-args-fresh-re-resolve)
 - [2026-09-03 — Agent session-context (#11): ambient per-turn injection](#2026-09-03--agent-session-context-11-ambient-per-turn-injection)
 - [2026-09-02 — Agent write tools Slice 2 (blocked class + redirect)](#2026-09-02--agent-write-tools-slice-2-blocked-class--redirect)
@@ -206,7 +207,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 168 entries -->
+<!-- index: 169 entries -->
+
+---
+
+## 2026-09-03 — Agent set edit/delete + unified set-card notation
+2026-09-03 — Agent set edit/delete + unified set-card notation.
+Decision: edit_set changes any subset of {load, reps, setKind} on an existing set, SAME-MODE only (cross-mode barbell/stack/band conversion rejected cleanly, no silent coercion); RIR stays its own tool (change_set_rir). delete_set removes an existing set behind the same single-tap confirm card, which names the full target (variation + load x reps + position) from the fresh resolve — that specificity is the safety while undo is deferred. Both reuse 3b-1a's resolveSet (set-gone = graceful no-write). All set-naming confirm cards standardized on SetFormatting.notation + unit token (mode-robust), replacing the kg-only loadLabel path where used and adding the missing unit token to the RIR card.
+Rejected: separate per-field edit tools (one edit_set taking a subset is fewer tools, matches how users edit); cross-mode edit in this slice (rare from chat, complex; deferred until a real turn needs it).
+Rationale: reuse the proven set-targeting foundation; one notation convention so every set card names a set identically.
 
 ---
 
