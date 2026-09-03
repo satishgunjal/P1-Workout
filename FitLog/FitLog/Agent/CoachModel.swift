@@ -70,6 +70,11 @@ final class CoachModel {
         /// True only after a Confirm write SUCCEEDED — shows a brief "logged" line in place of the card.
         /// Transient (reset on reload); never persisted.
         var writeConfirmed: Bool = false
+
+        /// True when a Confirm found the target set GONE (deleted between propose and tap) — shows a graceful
+        /// "this set no longer exists" line in place of the card, having written NOTHING (Slice 3b-1a). Only an
+        /// existing-set write (change_set_rir) can reach it; an append (log_set) never does. Transient.
+        var writeGone: Bool = false
     }
 
     /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
@@ -320,12 +325,18 @@ final class CoachModel {
         guard let index = thread.firstIndex(where: { $0.id == exchangeID }),
               let proposal = thread[index].pendingWrite else { return }
         do {
-            switch proposal.command {
-            case .logSet:
-                try ConfirmedAgentWrite.confirmLogSet(proposal.logSetArgs, context: context,
-                                                      executor: WriteCommandExecutor(context: context))
-            default:
-                return   // Slice 1: only log_set is proposable
+            let executor = WriteCommandExecutor(context: context)
+            switch proposal.payload {
+            case .logSet(let args):
+                try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
+            case .setRIR(let args):
+                // Existing-set write (Slice 3b-1a): a nil result = the set was deleted between propose and
+                // tap → show the graceful set-gone state, having written NOTHING. Not an error, not a toast.
+                if try ConfirmedAgentWrite.confirmSetRIR(args, context: context, executor: executor) == nil {
+                    thread[index].pendingWrite = nil
+                    thread[index].writeGone = true
+                    return
+                }
             }
             thread[index].pendingWrite = nil
             thread[index].writeConfirmed = true
@@ -674,10 +685,22 @@ struct CoachUITestState {
                                      loadKg: 60)
             let summary = ConfirmedAgentWrite.summary(
                 for: logArgs, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit)
-            let proposal = WriteProposal(command: .logSet, logSetArgs: logArgs, summary: summary)
+            let proposal = WriteProposal(command: .logSet, payload: .logSet(logArgs), summary: summary)
             return CoachUITestState(phase: .completed, answer: "Ready to log this set — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Log a set of bench press", pendingWrite: proposal)
+        }
+        if args.contains("-uitestCoachRIRProposal") {
+            // Write-tools Slice 3b-1a: seed a SETTLED exchange with a real change_set_rir proposal so the
+            // production `confirmCard` renders the EXISTING-SET target line in isolation for Tier-1 capture.
+            // The summary is a representative Swift-built line (the card only renders `proposal.summary`); no
+            // live store is needed for the capture. The `setID` is a placeholder — Confirm is not tapped here.
+            let rirArgs = SetRIRArgs(target: SetTargetArgs(setID: UUID().uuidString), rir: 1)
+            let proposal = WriteProposal(command: .updateSetRIR, payload: .setRIR(rirArgs),
+                                         summary: "Bench Press: 132.5 lbs × 5 · RIR 2 → 1")
+            return CoachUITestState(phase: .completed, answer: "Update this set's RIR — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Change the RIR on my last bench set", pendingWrite: proposal)
         }
         return nil
     }

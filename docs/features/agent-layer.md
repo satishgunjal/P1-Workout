@@ -1662,6 +1662,25 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-03 — **Agent write tools Slice 3b-1a: existing-set targeting via RIR change.** First agent write that
+  targets an EXISTING set. New `change_set_rir` tool (single-sourced off `WriteCommand` in `WriteToolExecutor.tools`,
+  read `AgentToolRegistry` untouched). **Set-target args are the set's durable id ONLY** (`SetTargetArgs`; the RIR
+  tool wraps it as `SetRIRArgs { target, rir }`) — no expected-state snapshot. The **reusable existing-set
+  re-resolver** `ConfirmedAgentWrite.resolveSet(_:in:)` is a pure id fetch (UUID + `#Predicate`, NO status filter)
+  returning an OPTIONAL: `nil` = set-gone → the card shows a graceful "That set no longer exists — nothing was
+  changed." state (`Exchange.writeGone` / `CoachView.setGoneNote`) and writes NOTHING (no mint). The confirm-card
+  summary is Swift-built from the FRESH re-resolved live set (`summaryForSetRIR`: exercise · `load × reps` via
+  `SetFormatting.notation` · "RIR n → m"/"Set RIR to m"/"Clear RIR"), never a snapshot. Flow mirrors Slice 1: model
+  proposes → card → `[Confirm]` → re-resolve → mint the unforgeable `ConfirmedAgentWrite` (sole mint site
+  `confirmSetRIR`) → `run()` via the EXISTING `WriteCommand.updateSetRIR` chokepoint (given a `confirmed:` token,
+  added to `updateSetRIR` mirroring `logSet`); `.agent`+confirmable without a token THROWS, `.userUI`/`.system`
+  unchanged. `WriteProposal` now carries a `Payload` enum (`.logSet`/`.setRIR`) instead of a single `logSetArgs`
+  field — extends the idiom, `CoachModel.confirmWrite` switches it exhaustively. SINGLE CARD ONLY (the single-slot
+  `WriteProposalSink`/`Exchange.pendingWrite` are untouched; multi-card is 3b-1c). `-uitestCoachRIRProposal` seam
+  renders the card for Tier-1 capture. Proven by unit tests (confirm writes new RIR; keystone no-token throw;
+  set-gone no-write; clear-to-nil; summary reads live set not args; origin governs the gate). Set edit/delete
+  (3b-1b) reuse `resolveSet`.
+
 - 2026-09-03 — **Agent session-context (#11): ambient active-session injection (Slice 3a).** `ActiveSessionContext`
   value type + pure `block(for:)` formatter (Tier B-lite: session id, ISO-8601 start, per-variation set counts;
   or `No active workout session.`); `ActiveSessionContextProviding` (injected) with a live `StoreActiveSessionContext`.

@@ -20,6 +20,22 @@ struct LogSetArgs: Codable, Equatable {
     let loadKg: Double?
 }
 
+/// Durable args that TARGET AN EXISTING set (Phase 5.3 write-tools Slice 3b-1a). **The set's id ONLY — no
+/// expected-state snapshot.** The confirm card is built from a FRESH re-resolve of the live set, never from a
+/// snapshot the model sent (a snapshot lies if the set changed between propose and tap; a fresh resolve tells
+/// the truth). Reused by set edit/delete (3b-1b) via the shared `ConfirmedAgentWrite.resolveSet`. See
+/// docs/decisions.md 2026-09-03.
+struct SetTargetArgs: Codable, Equatable {
+    let setID: String   // WorkoutSet.id as a UUID string
+}
+
+/// A `change_set_rir` proposal: the target set + its NEW RIR (`nil` = clear the RIR, distinct from "no
+/// change"). Id-only target — the card's exercise/load/reps come from the re-resolved live set.
+struct SetRIRArgs: Codable, Equatable {
+    let target: SetTargetArgs
+    let rir: Int?
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -94,6 +110,44 @@ struct ConfirmedAgentWrite {
         let token = ConfirmedAgentWrite()   // ← the ONLY construction site (private init reachable only here)
         try executor.logSet(set, in: resolved.session, origin: .agent, confirmed: token)
         return set
+    }
+
+    /// **The reusable EXISTING-SET resolver (Slice 3b-1a).** A pure id fetch (UUID + `#Predicate`), NO status
+    /// filter — an edit/delete/RIR change may target a set in the active OR a finished session. Returns `nil`
+    /// when the set no longer exists (deleted between propose and tap) — the graceful set-gone path: no mint,
+    /// no write. Set edit and delete (3b-1b) fetch the target the SAME way.
+    static func resolveSet(_ target: SetTargetArgs, in context: ModelContext) -> WorkoutSet? {
+        guard let uuid = UUID(uuidString: target.setID) else { return nil }
+        return (try? context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == uuid })))?.first
+    }
+
+    /// SOLE mint site for a set-RIR change (Slice 3b-1a). Re-resolves the target: `nil` → set-gone, returns
+    /// `nil` and writes NOTHING (no mint). Present → mint the unforgeable token and write via the EXISTING
+    /// `WriteCommand.updateSetRIR` chokepoint on the `.agent` path. Returns the updated set (or `nil` if gone)
+    /// so a caller/test can assert. `newRIR == nil` clears the RIR — a valid write, not a no-op.
+    @discardableResult
+    static func confirmSetRIR(_ args: SetRIRArgs, context: ModelContext,
+                              executor: WriteCommandExecutor) throws -> WorkoutSet? {
+        guard let set = resolveSet(args.target, in: context) else { return nil }   // set-gone: no mint, no write
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.updateSetRIR(set, to: args.rir, origin: .agent, confirmed: token)
+        return set
+    }
+
+    /// Confirm-card summary for a set-RIR change — Swift-built from the FRESH re-resolved LIVE set (never a
+    /// stale snapshot; the id-only args carry no load/reps). Names the target so the user sees what they change
+    /// before tapping: exercise + `load × reps` (via the LOCKED `SetFormatting.notation`, all six load modes,
+    /// display-unit) + the RIR change. `newRIR == nil` reads as clearing.
+    static func summaryForSetRIR(set: WorkoutSet, newRIR: Int?, displayUnit: String) -> String {
+        let name = ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID
+        let notation = SetFormatting.notation(for: set, displayUnit: displayUnit)
+        let change: String
+        if let current = set.rir {
+            change = "RIR \(current) → \(newRIR.map(String.init) ?? "cleared")"
+        } else {
+            change = newRIR == nil ? "Clear RIR" : "Set RIR to \(newRIR.map(String.init) ?? "")"
+        }
+        return "\(name): \(notation) · \(change)"
     }
 
     /// The human-readable confirm-card summary — Swift-built, in the user's display unit (displayed numbers

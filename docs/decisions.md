@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-03 — Agent set-target writes: id-only args, fresh re-resolve](#2026-09-03--agent-set-target-writes-id-only-args-fresh-re-resolve)
 - [2026-09-03 — Agent session-context (#11): ambient per-turn injection](#2026-09-03--agent-session-context-11-ambient-per-turn-injection)
 - [2026-09-02 — Agent write tools Slice 2 (blocked class + redirect)](#2026-09-02--agent-write-tools-slice-2-blocked-class--redirect)
 - [2026-09-02 — Agent write tools Slice 1 (one confirmable write, end to end)](#2026-09-02--agent-write-tools-slice-1-one-confirmable-write-end-to-end)
@@ -205,7 +206,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 167 entries -->
+<!-- index: 168 entries -->
+
+---
+
+## 2026-09-03 — Agent set-target writes: id-only args, fresh re-resolve
+2026-09-03 — Agent set-target writes: id-only args, fresh re-resolve.
+Decision: agent tools that target an EXISTING set carry the set's durable id ONLY (no expected-state snapshot). On confirm, re-resolve the id to the live WorkoutSet and build the card from that fresh state. If the id does not resolve (set deleted between propose and tap), write nothing and show a graceful set-gone state. First proof: change_set_rir (3b-1a). The set-id re-resolver is reused by set edit/delete (3b-1b).
+Rejected: carrying an expected-state snapshot in the args (a snapshot lies if the set changed between propose and tap; a fresh resolve tells the truth).
+Rationale: minimal durable args + fresh resolve = the card always shows current truth; set-gone is handled cleanly instead of writing stale data.
 
 ---
 

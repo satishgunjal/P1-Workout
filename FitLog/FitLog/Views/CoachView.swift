@@ -241,19 +241,30 @@ struct CoachView: View {
                 confirmCard(exchange, proposal: write)
             } else if exchange.writeConfirmed {
                 loggedNote
+            } else if exchange.writeGone {
+                setGoneNote
             }
         }
     }
 
-    /// "Log this set?" — the write the model prepared, summarised by SWIFT in the user's unit (the model does
-    /// not author the confirm text), with Confirm / Cancel. Confirm re-resolves + writes DIRECTLY (no LLM
-    /// round) and only then dismisses; Cancel writes nothing. Mirrors `proposalCard` exactly.
+    /// The card title, keyed off the write kind — a log is an append ("Log this set?"), an existing-set RIR
+    /// change reads as an update ("Update this set's RIR?").
+    private func confirmTitle(_ command: WriteCommand) -> String {
+        switch command {
+        case .updateSetRIR: return "Update this set's RIR?"
+        default:            return "Log this set?"
+        }
+    }
+
+    /// "Log this set?" / "Update this set's RIR?" — the write the model prepared, summarised by SWIFT in the
+    /// user's unit (the model does not author the confirm text), with Confirm / Cancel. Confirm re-resolves +
+    /// writes DIRECTLY (no LLM round) and only then dismisses; Cancel writes nothing. Mirrors `proposalCard`.
     private func confirmCard(_ exchange: CoachModel.Exchange, proposal: WriteProposal) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "square.and.pencil")
                     .foregroundStyle(Color.accentColor)
-                Text("Log this set?")
+                Text(confirmTitle(proposal.command))
                     .font(.subheadline.weight(.semibold))
             }
             Text(proposal.summary)
@@ -283,6 +294,15 @@ struct CoachView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("coachWriteLogged")
+    }
+
+    /// Shown in place of the confirm card when the target set was deleted between propose and tap (Slice
+    /// 3b-1a). Nothing was written — a graceful dead-end, not an error toast.
+    private var setGoneNote: some View {
+        Label("That set no longer exists — nothing was changed.", systemImage: "questionmark.circle")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("coachWriteGone")
     }
 
     /// "Remember this?" — the fact the model offered, shown BEFORE the user confirms (it is going into

@@ -226,9 +226,12 @@ struct WriteCommandExecutor {
         }
     }
 
-    /// Toggle/clear a logged set's RIR (the post-log pill). Sets `rir` and saves.
-    func updateSetRIR(_ set: WorkoutSet, to rir: Int?, origin: WriteOrigin) throws {
-        try run(.updateSetRIR, origin: origin) {
+    /// Toggle/clear a logged set's RIR (the post-log pill). Sets `rir` and saves. `confirmed` is honored ONLY
+    /// on the `.agent` path (see `run`); `.userUI` callers omit it (default nil) and are unchanged. The
+    /// change_set_rir agent tool (Slice 3b-1a) passes a token minted in `ConfirmedAgentWrite.confirmSetRIR`.
+    func updateSetRIR(_ set: WorkoutSet, to rir: Int?, origin: WriteOrigin,
+                      confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.updateSetRIR, origin: origin, confirmed: confirmed) {
             set.rir = rir
             try context.save()
         }
