@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-03 — Agent write carry widened to N proposals (multi-card)](#2026-09-03--agent-write-carry-widened-to-n-proposals-multi-card)
 - [2026-09-03 — Agent set edit/delete + unified set-card notation](#2026-09-03--agent-set-editdelete--unified-set-card-notation)
 - [2026-09-03 — Agent set-target writes: id-only args, fresh re-resolve](#2026-09-03--agent-set-target-writes-id-only-args-fresh-re-resolve)
 - [2026-09-03 — Agent session-context (#11): ambient per-turn injection](#2026-09-03--agent-session-context-11-ambient-per-turn-injection)
@@ -207,7 +208,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 169 entries -->
+<!-- index: 170 entries -->
+
+---
+
+## 2026-09-03 — Agent write carry widened to N proposals (multi-card)
+2026-09-03 — Agent write carry widened to N proposals (multi-card).
+Decision: one tool call turn may carry SEVERAL write proposals, each rendered as its own card and confirmed/cancelled INDEPENDENTLY (one tap = one write; no batch-confirm). Per-card identity is a STABLE UUID on each WriteProposal, not an array index (a resolved card compacting the array must not shift a sibling's identity). Each proposal owns its lifecycle state (pending/confirmed/gone/rejected); the scalar per-exchange write-state fields are removed. The sink appends instead of last-write-wins. The single-proposal path is behaviorally identical (parity-tested). Carry-only: no multi-proposal-producing tool is built in this slice; N-proposal turns come from the model calling a tool more than once, or later from a convenience tool riding this carry.
+Rejected: index-based card identity (fragile under array compaction when one card resolves while siblings wait). Rejected: batch-confirm (per-write confirm is LOCKED).
+Rationale: writes must confirm one at a time with stable identity; widening the carry unblocks natural multi-set turns without weakening the one-tap-one-write guarantee.
 
 ---
 

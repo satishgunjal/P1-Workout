@@ -1662,6 +1662,25 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-03 — **Agent write tools Slice 3b-1c: multi-card carry (N proposals per turn).** A REFACTOR of the
+  single-proposal carry to N — one tool-call turn may now carry SEVERAL write proposals, each its own card,
+  each confirmed/cancelled INDEPENDENTLY (one tap = one write; no batch-confirm). **Per-card identity is a
+  stable `WriteProposal.id` (UUID minted at record), NOT an array index** — a resolved card compacting the
+  array must not shift a sibling's identity, so `confirmWrite`/`cancelWrite` key on `(exchangeID, proposalID)`.
+  **Lifecycle state moved ONTO the proposal** (`WriteProposal.State`: `.pending` / `.confirmed(verb)` / `.gone`
+  / `.rejected(message)`); the scalar `Exchange` fields (`pendingWrite` / `writeConfirmed` / `writeConfirmedVerb`
+  / `writeGone` / `writeRejected`) are REMOVED, replaced by `Exchange.proposals: [WriteProposal]`. `WriteProposalSink`
+  now holds a `[WriteProposal]` and `record()` APPENDS (no more last-write-wins). Settle reads the whole sink array
+  onto the exchange (same `!responseText.isEmpty` guard — a no-text turn still drops them). `CoachView` `ForEach`es
+  the proposals, one card per proposal rendering its own state, Confirm/Cancel keyed by `(exchange.id, proposal.id)`;
+  cancel removes just that proposal (siblings untouched). Re-resolve is already per-proposal safe (no shared
+  mint-site state) and is unchanged. **CARRY-ONLY:** no multi-proposal-producing tool is built — the four existing
+  tools still record exactly one proposal each; N-proposal turns come from the model calling a tool more than once
+  (or later a convenience tool riding this carry). The single-proposal path is behaviorally identical (parity-tested).
+  `-uitestCoachMultiProposal` seam seeds two proposals on one exchange for the two-card Tier-1 capture. Proven by
+  unit tests (sink appends; parity one-proposal confirm + no-text-drop; independent confirm/cancel; mixed outcomes;
+  id-not-index under compaction; the run() gate still throws per proposal).
+
 - 2026-09-03 — **Agent write tools Slice 3b-1b: set edit + delete, unified set-card notation.** Two agent write
   tools reusing 3b-1a's `resolveSet`: `edit_set` and `delete_set` (single-sourced off `WriteCommand.updateSet` /
   `.deleteSet`; read `AgentToolRegistry` untouched). **`edit_set`** changes any SUBSET of {load, reps, setKind}

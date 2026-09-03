@@ -234,17 +234,17 @@ struct CoachView: View {
             } else if exchange.memoryConfirmed {
                 savedNote
             }
-            // The write-confirmation card (write-tools Slice 1): shown only when THIS live turn prepared a
-            // confirmable write. Transient (never returns on reopen). Confirm applies the write and replaces
-            // the card with a brief "logged" line; Cancel removes it silently.
-            if let write = exchange.pendingWrite {
-                confirmCard(exchange, proposal: write)
-            } else if exchange.writeConfirmed {
-                confirmedNote(exchange.writeConfirmedVerb)
-            } else if exchange.writeGone {
-                setGoneNote
-            } else if let reason = exchange.writeRejected {
-                rejectNote(reason)
+            // The write-confirmation cards (write-tools Slice 1; N-per-turn since 3b-1c): shown only when THIS
+            // live turn prepared confirmable writes. Transient (never return on reopen). ONE card per proposal,
+            // each rendering its OWN state and its own Confirm/Cancel keyed by (exchange.id, proposal.id) — so
+            // one card resolving never disturbs a sibling.
+            ForEach(exchange.proposals) { proposal in
+                switch proposal.state {
+                case .pending:              confirmCard(exchange, proposal: proposal)
+                case .confirmed(let verb):  confirmedNote(verb)
+                case .gone:                 setGoneNote
+                case .rejected(let reason): rejectNote(reason)
+                }
             }
         }
     }
@@ -277,10 +277,10 @@ struct CoachView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("coachWriteSummary")
             HStack(spacing: 12) {
-                Button("Confirm") { model.confirmWrite(exchange.id) }
+                Button("Confirm") { model.confirmWrite(exchange.id, proposal.id) }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("coachWriteConfirm")
-                Button("Cancel") { model.cancelWrite(exchange.id) }
+                Button("Cancel") { model.cancelWrite(exchange.id, proposal.id) }
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("coachWriteCancel")
             }

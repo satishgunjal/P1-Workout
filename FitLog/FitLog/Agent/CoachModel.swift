@@ -61,28 +61,13 @@ final class CoachModel {
         /// Also transient (reset on reload); never persisted.
         var memoryConfirmed: Bool = false
 
-        /// A confirmable agent write this turn prepared (write-tools Slice 1), or nil. Set ONLY on the live
-        /// settle (from the turn's `WriteProposalSink`) — mirrors `proposedMemory` exactly, including the
-        /// TRANSIENCE invariant: `loadThread` never resurrects it, so a tap-away offer does not return on
-        /// reopen. Cleared on Confirm (only AFTER the write succeeds) or on Cancel.
-        var pendingWrite: WriteProposal? = nil
-
-        /// True only after a Confirm write SUCCEEDED — shows a brief confirmed line in place of the card.
-        /// Transient (reset on reload); never persisted.
-        var writeConfirmed: Bool = false
-
-        /// The past-tense verb for the confirmed line — "Logged" (append), "Updated" (edit/RIR), "Deleted"
-        /// (delete). Set at confirm from the write's command so the note matches what happened (Slice 3b-1b).
-        var writeConfirmedVerb: String = "Logged"
-
-        /// True when a Confirm found the target set GONE (deleted between propose and tap) — shows a graceful
-        /// "this set no longer exists" line in place of the card, having written NOTHING (Slice 3b-1a). Only an
-        /// existing-set write (RIR/edit/delete) can reach it; an append (log_set) never does. Transient.
-        var writeGone: Bool = false
-
-        /// A plain-language reject reason when a Confirm could not be applied without a mode change (Slice
-        /// 3b-1b cross-mode edit) — shown in place of the card, having written NOTHING. Transient; nil = no reject.
-        var writeRejected: String? = nil
+        /// The confirmable agent writes this turn prepared (write-tools Slice 1; N-per-turn since 3b-1c), in
+        /// the order the model proposed them. Appended ONLY on the live settle (from the turn's
+        /// `WriteProposalSink`) — the TRANSIENCE invariant holds: `loadThread` never resurrects them, so a
+        /// tap-away offer does not return on reopen. Each proposal owns its own lifecycle `state`
+        /// (pending/confirmed/gone/rejected) — the former scalar exchange fields (writeConfirmed / verb /
+        /// gone / rejected) moved ONTO the proposal so one card resolving never disturbs its siblings.
+        var proposals: [WriteProposal] = []
     }
 
     /// The rendered conversation, OLDEST FIRST. Loaded from `AgentTurn` and appended to as turns
@@ -146,10 +131,10 @@ final class CoachModel {
          answer: String = "",
          reason: String? = nil,
          question: String? = nil,
-         // An INJECTED write proposal for the `-uitestCoachWriteProposal` capture seam (write-tools Slice 1):
-         // seeds the settled exchange's `pendingWrite` so the REAL `confirmCard` renders in isolation. nil on
-         // every normal launch — no effect unless the launch arg supplies one.
-         pendingWrite: WriteProposal? = nil) {
+         // INJECTED write proposals for the `-uitestCoach…Proposal` capture seams (write-tools Slice 1;
+         // N-per-turn since 3b-1c): seeds the settled exchange's `proposals` so the REAL cards render in
+         // isolation. Empty on every normal launch — no effect unless a launch arg supplies some.
+         pendingWrites: [WriteProposal] = []) {
         self.context = context
         self.consent = consent
         self.configuration = configuration
@@ -180,7 +165,7 @@ final class CoachModel {
                                    answer: AgentMemoryProposal.strip(from: injected),
                                    rating: nil,
                                    proposedMemory: AgentMemoryProposal.firstFact(in: injected),
-                                   pendingWrite: pendingWrite))   // Slice 1 capture seam; nil on a normal launch
+                                   proposals: pendingWrites))   // capture seam; empty on a normal launch
             self.answer = ""
         } else {
             self.answer = ""
@@ -329,9 +314,13 @@ final class CoachModel {
     /// new `perform`, NO LLM round (bail-and-restart). **The card is dismissed ONLY after the write SUCCEEDS**
     /// — the exact rating-control / memory-proposal discipline: a failed write is USER DATA (log + toast) and
     /// the card is LEFT up, so nothing ever reads as logged that is not on disk.
-    func confirmWrite(_ exchangeID: UUID) {
-        guard let index = thread.firstIndex(where: { $0.id == exchangeID }),
-              let proposal = thread[index].pendingWrite else { return }
+    /// Confirm ONE proposal, keyed by `(exchangeID, proposalID)` (Slice 3b-1c — never an index, so a sibling
+    /// resolving cannot mis-target this one). Mutates ONLY that proposal's `state`; siblings are untouched.
+    func confirmWrite(_ exchangeID: UUID, _ proposalID: UUID) {
+        guard let ei = thread.firstIndex(where: { $0.id == exchangeID }),
+              let pi = thread[ei].proposals.firstIndex(where: { $0.id == proposalID }),
+              thread[ei].proposals[pi].state == .pending else { return }
+        let proposal = thread[ei].proposals[pi]
         do {
             let executor = WriteCommandExecutor(context: context)
             switch proposal.payload {
@@ -339,41 +328,36 @@ final class CoachModel {
                 try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
             case .setRIR(let args):
                 // Existing-set write (Slice 3b-1a): a nil result = the set was deleted between propose and
-                // tap → show the graceful set-gone state, having written NOTHING. Not an error, not a toast.
+                // tap → this proposal goes to `.gone`, having written NOTHING. Not an error, not a toast.
                 if try ConfirmedAgentWrite.confirmSetRIR(args, context: context, executor: executor) == nil {
-                    thread[index].pendingWrite = nil
-                    thread[index].writeGone = true
-                    return
+                    thread[ei].proposals[pi].state = .gone; return
                 }
             case .editSet(let args):
-                // Slice 3b-1b: .gone → set-gone state; .crossMode → a clear reject state; both write NOTHING.
+                // Slice 3b-1b: .gone → set-gone; .crossMode → a clear reject; both write NOTHING.
                 switch try ConfirmedAgentWrite.confirmSetEdit(args, context: context, executor: executor) {
-                case .gone:            thread[index].pendingWrite = nil; thread[index].writeGone = true; return
-                case .crossMode(let m): thread[index].pendingWrite = nil; thread[index].writeRejected = m; return
+                case .gone:             thread[ei].proposals[pi].state = .gone; return
+                case .crossMode(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .wrote:            break
                 }
             case .deleteSet(let args):
                 if try ConfirmedAgentWrite.confirmSetDelete(args, context: context, executor: executor) == .gone {
-                    thread[index].pendingWrite = nil
-                    thread[index].writeGone = true
-                    return
+                    thread[ei].proposals[pi].state = .gone; return
                 }
             }
-            thread[index].pendingWrite = nil
-            thread[index].writeConfirmedVerb = Self.confirmedVerb(for: proposal.command)
-            thread[index].writeConfirmed = true
+            thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
-            // Leave the card up: nothing is shown as logged.
+            // Leave the proposal PENDING: nothing is shown as done, and the card stays tappable.
         }
     }
 
-    /// The user tapped **Cancel**. Dismisses the card and writes NOTHING. The offer is gone and does not
-    /// return on reopen — nothing stored it (mirrors `dismissProposal`).
-    func cancelWrite(_ exchangeID: UUID) {
-        guard let index = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
-        thread[index].pendingWrite = nil
+    /// The user tapped **Cancel** on ONE proposal. Removes just that proposal (its card disappears with no
+    /// trace, as before); siblings are untouched. Nothing is written; nothing is stored, so it does not return
+    /// on reopen (mirrors `dismissProposal`).
+    func cancelWrite(_ exchangeID: UUID, _ proposalID: UUID) {
+        guard let ei = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
+        thread[ei].proposals.removeAll { $0.id == proposalID }
     }
 
     /// The past-tense confirmed-line verb for a write command (Slice 3b-1b).
@@ -457,7 +441,7 @@ final class CoachModel {
                                        answer: AgentMemoryProposal.strip(from: turn.responseText),
                                        rating: turn.rating,
                                        proposedMemory: AgentMemoryProposal.firstFact(in: turn.responseText),
-                                       pendingWrite: pendingSink?.proposal))
+                                       proposals: pendingSink?.proposals ?? []))
             }
             pendingSink = nil   // TRANSIENT: the proposal now lives on the exchange (or nowhere)
             answer = ""
@@ -615,11 +599,11 @@ struct CoachUITestState {
     /// The question the injected state is an answer TO — needed because a settled state renders as a
     /// question-and-answer pair in the thread, not as a bare answer.
     let question: String
-    /// A write proposal to seed onto the settled exchange (write-tools Slice 1 capture seam). Non-nil ONLY for
-    /// `-uitestCoachWriteProposal`; every other state leaves it nil (the default), so the confirmCard never appears.
-    /// `var` (not `let`) so the synthesized memberwise init exposes a defaulted `pendingWrite:` parameter — a
-    /// `let` with an inline default is excluded from that init.
-    var pendingWrite: WriteProposal? = nil
+    /// Write proposals to seed onto the settled exchange (capture seams; N-per-turn since 3b-1c). Non-empty
+    /// ONLY for the `-uitestCoach…Proposal` seams; every other state leaves it empty (the default), so no card
+    /// appears. `var` (not `let`) so the synthesized memberwise init exposes a defaulted `pendingWrites:`
+    /// parameter — a `let` with an inline default is excluded from that init.
+    var pendingWrites: [WriteProposal] = []
 
     // MARK: - FIXTURE TEXT — READ THIS BEFORE COPYING IT
 
@@ -707,7 +691,7 @@ struct CoachUITestState {
         if args.contains("-uitestCoachWriteProposal") {
             // Write-tools Slice 1: seed a SETTLED exchange with a real `log_set` WriteProposal so the
             // production `confirmCard` renders in isolation for Tier-1 capture. Unlike the memory card there
-            // is NO text-marker path (pendingWrite comes from the sink, not the answer), so the proposal is
+            // is NO text-marker path (proposals come from the sink, not the answer), so the proposal is
             // injected directly onto the exchange. The summary is built by the SAME Swift path production
             // uses (`ConfirmedAgentWrite.summary`, display-unit aware), so the captured line is the true
             // output. `bench_press` + 60 kg renders as the user's display unit (e.g. "132.5 lbs × 5").
@@ -719,7 +703,7 @@ struct CoachUITestState {
             let proposal = WriteProposal(command: .logSet, payload: .logSet(logArgs), summary: summary)
             return CoachUITestState(phase: .completed, answer: "Ready to log this set — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
-                                    question: "Log a set of bench press", pendingWrite: proposal)
+                                    question: "Log a set of bench press", pendingWrites: [proposal])
         }
         if args.contains("-uitestCoachRIRProposal") {
             // Write-tools Slice 3b-1a: seed a SETTLED exchange with a real change_set_rir proposal so the
@@ -731,7 +715,7 @@ struct CoachUITestState {
                                          summary: "Bench Press: 132.5 lbs × 5 · RIR 2 → 1")
             return CoachUITestState(phase: .completed, answer: "Update this set's RIR — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
-                                    question: "Change the RIR on my last bench set", pendingWrite: proposal)
+                                    question: "Change the RIR on my last bench set", pendingWrites: [proposal])
         }
         if args.contains("-uitestCoachEditProposal") {
             // Write-tools Slice 3b-1b: seed an edit_set proposal so the production confirmCard renders the
@@ -742,7 +726,7 @@ struct CoachUITestState {
                                          summary: "Edit Bench Press: 132.5 lbs × 5 → 137.5 lbs × 5")
             return CoachUITestState(phase: .completed, answer: "Update this set — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
-                                    question: "Change my last bench set to 137.5", pendingWrite: proposal)
+                                    question: "Change my last bench set to 137.5", pendingWrites: [proposal])
         }
         if args.contains("-uitestCoachDeleteProposal") {
             // Write-tools Slice 3b-1b: seed a delete_set proposal so the confirmCard renders the FULL named
@@ -752,7 +736,23 @@ struct CoachUITestState {
                                          summary: "Delete Bench Press: 132.5 lbs × 5 · set 2")
             return CoachUITestState(phase: .completed, answer: "Delete this set — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
-                                    question: "Delete my second bench set", pendingWrite: proposal)
+                                    question: "Delete my second bench set", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachMultiProposal") {
+            // Write-tools Slice 3b-1c: seed TWO proposals on ONE exchange so the cards render STACKED and
+            // resolve INDEPENDENTLY — the whole point of the multi-card carry. The Tier-1 capture confirms the
+            // first and shows one resolved note beside the second's still-pending Confirm/Cancel.
+            let edit = WriteProposal(command: .updateSet,
+                                     payload: .editSet(SetEditArgs(target: SetTargetArgs(setID: UUID().uuidString),
+                                                                   loadKg: 62.5, reps: nil, setKind: nil, loadMode: nil)),
+                                     summary: "Edit Bench Press: 132.5 lbs × 5 → 137.5 lbs × 5")
+            let del = WriteProposal(command: .deleteSet,
+                                    payload: .deleteSet(SetTargetArgs(setID: UUID().uuidString)),
+                                    summary: "Delete Bench Press: 115 lbs × 8 · set 3")
+            return CoachUITestState(phase: .completed, answer: "Two changes — confirm each below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Bump my first bench set and delete the third",
+                                    pendingWrites: [edit, del])
         }
         return nil
     }

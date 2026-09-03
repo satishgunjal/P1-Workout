@@ -1,10 +1,12 @@
 import Foundation
 import SwiftData
 
-/// A prepared, not-yet-executed agent write awaiting the user's tap (Phase 5.3 write-tools Slice 1).
-/// Rides on `CoachModel.Exchange.pendingWrite` exactly as `proposedMemory` rides on it — set on settle,
-/// cleared on Confirm (only after the write succeeds) or Cancel; TRANSIENT (never resurrected on reload).
-struct WriteProposal: Equatable {
+/// A prepared, not-yet-executed agent write awaiting the user's tap (Phase 5.3 write-tools Slice 1;
+/// N-per-turn since Slice 3b-1c). Rides in `CoachModel.Exchange.proposals` — appended on settle, TRANSIENT
+/// (never resurrected on reload). Each proposal carries a STABLE `id` and its OWN lifecycle `state`, so one
+/// card resolving (which may compact the array) never shifts a sibling's identity — Confirm/Cancel key on
+/// `(exchangeID, proposalID)`, never an index.
+struct WriteProposal: Equatable, Identifiable {
     /// The durable args the confirm-tap re-resolves, one case per write tool. Extending the idiom (Slice 1's
     /// single `LogSetArgs` field) rather than adding a parallel optional — `command` and `payload` stay in
     /// lockstep, and `CoachModel.confirmWrite` switches this exhaustively.
@@ -14,17 +16,30 @@ struct WriteProposal: Equatable {
         case editSet(SetEditArgs)        // Slice 3b-1b — edit an EXISTING set's load/reps/setKind (same-mode)
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
     }
+    /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
+    enum State: Equatable {
+        case pending                 // awaiting the user's Confirm/Cancel — the tappable card
+        case confirmed(verb: String) // written; the brief "Logged"/"Updated"/"Deleted" note
+        case gone                    // the target set was deleted between propose and tap — nothing written
+        case rejected(String)        // could not apply without a mode change (cross-mode) — nothing written
+    }
+    let id: UUID                     // stable per-card identity (minted at record); NOT the array index
     let command: WriteCommand
     let payload: Payload
-    let summary: String            // Swift-built, display-unit — the card's human-readable line
+    let summary: String              // Swift-built, display-unit — the card's human-readable line
+    var state: State
+
+    init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending) {
+        self.id = id; self.command = command; self.payload = payload; self.summary = summary; self.state = state
+    }
 }
 
-/// The confirm SEAM: the write tool stashes its proposal here DURING the turn; `CoachModel` reads it on settle
-/// and attaches it to the new exchange (mirroring how `proposedMemory` is parsed from the answer on settle).
-/// One sink per turn; last write wins (Slice 1 proposes at most one).
+/// The confirm SEAM: each write tool APPENDS its proposal here DURING the turn (order = the order the model
+/// proposed); `CoachModel` reads the WHOLE array on settle and attaches it to the new exchange. One sink per
+/// turn. **Appends, not last-write-wins** (Slice 3b-1c) — a turn may propose several writes.
 @MainActor final class WriteProposalSink {
-    private(set) var proposal: WriteProposal?
-    func record(_ proposal: WriteProposal) { self.proposal = proposal }
+    private(set) var proposals: [WriteProposal] = []
+    func record(_ proposal: WriteProposal) { proposals.append(proposal) }
 }
 
 /// The agent's WRITE tools (Phase 5.3 write-tools Slice 1) — SEPARATE from the read `AgentToolRegistry`, which
