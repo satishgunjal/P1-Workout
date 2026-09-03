@@ -87,8 +87,10 @@ final class GoldenHarnessTests: XCTestCase {
 
         // Build the loop DIRECTLY so the registry gets FIXED lbs/bar providers (see the type doc).
         // This REPLICATES AgentLoop.live's wiring (StoreConversationHistory, StoreAgentMemory, granted
-        // consent, UnlimitedAgentSpendGate) and diverges ONLY to inject the fixed providers — keep it in
-        // sync with AgentLoop.live if that factory's turn assembly changes.
+        // consent, UnlimitedAgentSpendGate, and — Slice 3b-0 — StoreActiveSessionContext so every turn
+        // carries the index-1 active-session block) and diverges ONLY to inject the fixed providers — keep
+        // it in sync with AgentLoop.live if that factory's turn assembly changes. store-v12 is all-finished,
+        // so the block is the constant "No active workout session." line on every case.
         func makeLoop(context: ModelContext) -> AgentLoop {
             AgentLoop(
                 provider: OpenAIResponsesProvider(configuration: agentConfig, keyProvider: EnvKeyProvider()),
@@ -100,6 +102,7 @@ final class GoldenHarnessTests: XCTestCase {
                 consent: consent,
                 history: StoreConversationHistory(context: context),
                 memory: StoreAgentMemory(context: context),
+                activeSession: StoreActiveSessionContext(context: context),   // Slice 3b-0: match .live's index-1 block
                 spendGate: UnlimitedAgentSpendGate())
         }
 
@@ -167,6 +170,66 @@ final class GoldenHarnessTests: XCTestCase {
 
         XCTAssertEqual(record.results.count, selectedCases.count * runs,
                        "one graded result per selected case per run")
+    }
+
+    /// FREE static check (Slice 3b-0) — NO API key, NO paid call: proves the harness loop now injects the
+    /// active-session block at index 1, matching `.live`, and that store-v12 (all-finished) makes it the
+    /// constant "No active workout session." line. It captures the ACTUAL assembled request through a local
+    /// recording provider, wired exactly as `makeLoop` above. Runs in the normal gate (unlike
+    /// `testRunGoldenSet_realLoop_tempStoreV12`, which `XCTSkip`s without a key) — this is the static proof we
+    /// could not do before, when the harness bypassed injection.
+    @MainActor
+    func testActiveSessionBlock_injectedInHarness_asNoActiveSessionLine() async throws {
+        let fm = FileManager.default
+        let master = try GoldenFixtureReset.makeMaster()
+        defer { try? fm.removeItem(at: master.dir) }
+        let store = try GoldenFixtureReset.reset(from: master.url, into: master.dir)
+
+        // store-v12 is all-finished → no active session → the block is the constant line.
+        XCTAssertNil(StoreActiveSessionContext(context: store.context).current(),
+                     "store-v12 carries no active session")
+
+        let consent = InMemoryAgentConsentStore()
+        consent.setDecision(granted: true, scope: .workout, version: AgentConsentScope.workout.currentVersion)
+        let provider = RecordingTextProvider()
+        let loop = AgentLoop(
+            provider: provider,
+            toolExecutor: AgentToolRegistry(context: store.context,
+                                            displayUnitProvider: FixedDisplayUnitProvider("lbs"),
+                                            barWeightProvider: FixedBarWeightProvider(20.41)),
+            context: store.context,
+            configuration: AgentConfiguration(),
+            consent: consent,
+            history: StoreConversationHistory(context: store.context),
+            memory: StoreAgentMemory(context: store.context),
+            activeSession: StoreActiveSessionContext(context: store.context),
+            spendGate: UnlimitedAgentSpendGate())
+
+        _ = await loop.perform(userText: "hi")
+
+        let requests = await provider.requests
+        let messages = try XCTUnwrap(requests.first).messages
+        // index 0 = system prompt (unchanged); index 1 = the injected active-session block.
+        guard case .text(.system, let block) = messages[1].kind else {
+            return XCTFail("messages[1] is not a system message: \(messages[1].kind)")
+        }
+        XCTAssertEqual(block, "No active workout session.",
+                       "the harness turn carries the constant active-session block at index 1")
+    }
+
+    /// Records each request, then streams a one-token answer so the loop completes in one round — no tools, no
+    /// network, no key. The request is inspected on the @MainActor test body (never inside the actor).
+    private actor RecordingTextProvider: LLMProvider {
+        private(set) var requests: [LLMRequest] = []
+        func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            requests.append(request)
+            return AsyncThrowingStream<LLMEvent, Error> { c in
+                c.yield(.textDelta("ok"))
+                c.yield(.usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0))
+                c.yield(.completed)
+                c.finish()
+            }
+        }
     }
 }
 #endif

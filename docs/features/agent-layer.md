@@ -1662,6 +1662,21 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-03 — **Slice 3b-0: golden harness aligned to the production message shape.** `GoldenHarnessTests`
+  built the loop DIRECTLY and passed the `nil` active-session default, so its turns carried NO index-1 block
+  while production (`.live`) carries it every turn — the two golden paths diverged. Fixed: `makeLoop` now wires
+  `StoreActiveSessionContext(context:)` alongside the other `.live` seams, so every harness turn carries the
+  index-1 active-session block, matching production. store-v12 is all-finished (no active session), so that
+  block is the CONSTANT line `No active workout session.` on every case. A FREE static check
+  (`testActiveSessionBlock_injectedInHarness_asNoActiveSessionLine`, no API key) captures the actual assembled
+  request through a local recording provider and asserts `messages[1]` is that line — the static proof that was
+  impossible before, when the harness bypassed injection. **One keyed paid run (18 cases, golden-set-4) after
+  the fix: all 18 completed, no failures/skips; the constant block appears in NONE of the graded answers (it is
+  input-only), so it shifts NO golden expectation** — the knownGoods grade answers, not the message array.
+  Run-to-run tool/answer variance vs prior full runs is ordinary model nondeterminism, not block-caused. No
+  golden expectation was re-baselined (nothing to re-baseline for the block); write-tool golden COVERAGE
+  (change_set_rir/edit_set/delete_set cases) remains a separate future addition.
+
 - 2026-09-03 — **Agent write tools Slice 3b-1c: multi-card carry (N proposals per turn).** A REFACTOR of the
   single-proposal carry to N — one tool-call turn may now carry SEVERAL write proposals, each its own card,
   each confirmed/cancelled INDEPENDENTLY (one tap = one write; no batch-confirm). **Per-card identity is a
