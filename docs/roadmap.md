@@ -409,8 +409,11 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         + concurrency fix; `34423eb`); **3b-0** golden harness aligned to production message shape ✅ DONE (harness
         now injects the active-session block like `.live`; free static check; one keyed paid run confirmed the block
         shifts NO graded golden field, so no re-baseline; `2eb7906`). **Family 1 (RIR/edit/delete, single- + multi-
-        card) is COMPLETE.** REMAINING in Slice 3 (not started): **Family 2** session lifecycle (start, finish);
-        **Family 3** notes + bodyweight; **Family 4** routines + custom-exercise. Anchor: main @ `2eb7906`, 736 unit
+        card) is COMPLETE.** **Family 2 (session lifecycle) IN PROGRESS: Build 2a `start_session` ✅ DONE** (confirmable
+        no-args tool starts today; shared `SessionFactory` builds the session for BOTH the UI start and the agent;
+        one-active-max guard in the tool at propose+confirm; already-active → resolved-no-write `.rejected` card;
+        block-flip proven by plant-and-catch). REMAINING in Slice 3 (not started): **Family 2 Build 2b** `finish_session`;
+        **Family 3** notes + bodyweight; **Family 4** routines + custom-exercise. Anchor: main @ `2eb7906`, 740 unit
         / 53 UI. Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).
       - **Harness:** `GOLDEN_CASE` single-case filter added (1cc7c0c); the Xcode-26.6 run recipe corrected in
         `docs/testing-the-agent.md` (launchd env-inject + `destination 'id=<udid>'`; the `SIMCTL_CHILD_`

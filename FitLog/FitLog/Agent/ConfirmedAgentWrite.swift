@@ -268,6 +268,42 @@ struct ConfirmedAgentWrite {
         let notation = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)
         return "Delete \(name): \(notation) · set \(position)"
     }
+
+    // MARK: - Session lifecycle: start (Family 2, Build 2a)
+
+    /// The current active session, if any — the SAME predicate the 3a active-session block and TodayView's
+    /// @Query use (`status == "active"`). The one-active-max guard for start_session re-checks THIS at both
+    /// propose and confirm (mirrors the Family 1 re-resolve idiom; the guard is NOT in the executor yet).
+    static func activeSession(in context: ModelContext) -> WorkoutSession? {
+        (try? context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.status == "active" })))?.first
+    }
+
+    /// The no-write card text when a session is already active — names the existing session by its start time.
+    static func alreadyActiveMessage(_ session: WorkoutSession) -> String {
+        "A workout is already active (started \(session.startedAt.ISO8601Format()))."
+    }
+
+    /// The outcome of a start_session confirm: it STARTED a new session, or one was ALREADY active (no write,
+    /// a plain-language reason for the resolved-no-write card).
+    enum StartOutcome: Equatable {
+        case started
+        case alreadyActive(String)
+    }
+
+    /// SOLE mint site for start_session (Build 2a). Re-checks the one-active-max guard: if a session is already
+    /// active → `.alreadyActive` (no mint, no write). Else builds a fresh session via the SHARED `SessionFactory`
+    /// (identical to the UI start), mints the unforgeable token, and inserts it via `WriteCommand.startSession`
+    /// on the `.agent` path. status defaults `"active"`, so the NEXT turn's 3a block re-derives to show it — no
+    /// extra wiring.
+    @discardableResult
+    static func confirmStartSession(context: ModelContext, executor: WriteCommandExecutor) throws -> StartOutcome {
+        if let active = activeSession(in: context) { return .alreadyActive(alreadyActiveMessage(active)) }
+        let session = SessionFactory.newSession(in: context)
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.startSession(session, origin: .agent, confirmed: token)
+        return .started
+    }
 }
 
 /// The `.agent`-path gate error thrown by `WriteCommandExecutor.run` (Phase 5.3 write-tools Slice 1).

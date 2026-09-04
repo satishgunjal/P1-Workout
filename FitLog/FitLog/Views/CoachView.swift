@@ -256,6 +256,7 @@ struct CoachView: View {
         case .updateSetRIR: return "Update this set's RIR?"
         case .updateSet:    return "Update this set?"
         case .deleteSet:    return "Delete this set?"
+        case .startSession: return "Start a workout?"
         default:            return "Log this set?"
         }
     }

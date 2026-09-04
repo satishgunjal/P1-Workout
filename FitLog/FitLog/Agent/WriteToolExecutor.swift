@@ -15,6 +15,7 @@ struct WriteProposal: Equatable, Identifiable {
         case setRIR(SetRIRArgs)          // Slice 3b-1a — change an EXISTING set's RIR (id-only target)
         case editSet(SetEditArgs)        // Slice 3b-1b — edit an EXISTING set's load/reps/setKind (same-mode)
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
+        case startSession                // Family 2, Build 2a — start today's workout (no args)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -99,7 +100,14 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "delete_set",
                 description: "Prepare to DELETE ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the exact set (exercise, load × reps, and its position) which they must tap to apply. Deleting cannot be undone from chat, so the card names the full target. Pass only the set's id. The app re-reads the set on confirm; if it was already deleted nothing happens.",
-                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) to delete."}},"required":["setId"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) to delete."}},"required":["setId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .startSession,
+            name: "start_session",
+            schema: LLMToolSchema(
+                name: "start_session",
+                description: "Prepare to START a new workout session for today. This does NOT write — it shows the user a confirmation card they must tap to apply. Takes NO arguments; the app stamps today's date and snapshots the user's bodyweight. There can be only ONE active session at a time: if one is already active this reports that instead of offering to start another. After the user confirms, later tools (e.g. log_set) can target the now-active session.",
+                parametersJSON: #"{"type":"object","properties":{},"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -114,8 +122,25 @@ struct WriteProposal: Equatable, Identifiable {
         case "change_set_rir": return changeSetRIR(args)
         case "edit_set":       return editSet(args)
         case "delete_set":     return deleteSet(args)
+        case "start_session":  return startSession()
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
+    }
+
+    /// start_session (Family 2, Build 2a) — no args. Re-checks the one-active-max guard NOW: if a session is
+    /// already active it records a RESOLVED no-write proposal (`.rejected`, "A workout is already active …"),
+    /// so the user sees a card rather than a silent nothing. Else it records a pending confirm card naming
+    /// today. The guard is re-checked AGAIN on confirm (a session may appear between propose and tap).
+    private func startSession() -> String {
+        if let active = ConfirmedAgentWrite.activeSession(in: context) {
+            let msg = ConfirmedAgentWrite.alreadyActiveMessage(active)
+            sink.record(WriteProposal(command: .startSession, payload: .startSession, summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "already_active", "message": msg])
+        }
+        let dayKey = DateFormatter.localDayKey(from: Date())
+        let summary = "Start workout for today (\(dayKey))"
+        sink.record(WriteProposal(command: .startSession, payload: .startSession, summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
     /// log_set (Slice 1) — validate ids, build the append args, record a proposal (no write).

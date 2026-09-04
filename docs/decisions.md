@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2a: start_session](#2026-09-04--phase-53-slice-3-family-2-build-2a-start_session)
+- [2026-09-04 — REVISION to Family 2 design #8 (resolved-no-write state)](#2026-09-04--revision-to-family-2-design-8-resolved-no-write-state)
 - [2026-09-03 — Phase 5.3 carried items (post-Family-1)](#2026-09-03--phase-53-carried-items-post-family-1)
 - [2026-09-03 — Agent write carry widened to N proposals (multi-card)](#2026-09-03--agent-write-carry-widened-to-n-proposals-multi-card)
 - [2026-09-03 — Agent set edit/delete + unified set-card notation](#2026-09-03--agent-set-editdelete--unified-set-card-notation)
@@ -209,7 +211,35 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 171 entries -->
+<!-- index: 173 entries -->
+
+---
+
+## 2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2a: start_session
+Added start_session as a confirmable agent write tool (no args, starts today).
+Extracted the WorkoutSession construction (dayKey + bodyweight snapshot,
+status defaults "active") out of TodayView into a shared SessionFactory that
+both the UI start path and the agent tool call — one builder, no duplication.
+The one-active-max guard (status=="active" check, the same predicate as the
+3a index-1 block) is enforced IN THE TOOL at both propose and confirm, mirror-
+ing Family 1's re-resolve idiom; the executor/WriteCommand layer still has no
+guard (deferred hardening). Confirmed start routes through the unforgeable
+token and run(.startSession, origin: .agent); the run() last-line gate is
+unchanged. Block agreement needs no extra wiring: start inserts a
+status=="active" session and the 3a block re-derives from the same predicate,
+so the next turn's block reports the new session — proven by a plant-and-catch
+block-flip test (planted a no-op start, observed RED, restored to green).
+
+---
+
+## 2026-09-04 — REVISION to Family 2 design #8 (resolved-no-write state)
+Design #8 assumed all Family 2 blocked preconditions reuse 3b-1c's .gone
+state. Revised: .gone carries fixed set-specific text ("That set no longer
+exists") and cannot name a session or its start time. Session no-writes
+therefore use the message-carrying .rejected state instead (renders via
+CoachView.rejectNote). Applied in 2a for the "A workout is already active"
+no-write card; carries forward to 2b's finish no-writes (session-gone,
+already-finished), which also name a session.
 
 ---
 

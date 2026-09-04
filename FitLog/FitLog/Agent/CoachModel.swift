@@ -343,6 +343,12 @@ final class CoachModel {
                 if try ConfirmedAgentWrite.confirmSetDelete(args, context: context, executor: executor) == .gone {
                     thread[ei].proposals[pi].state = .gone; return
                 }
+            case .startSession:
+                // Family 2 (2a): re-check the one-active-max guard on confirm. If one appeared between propose
+                // and tap → .rejected ("A workout is already active"), NO write.
+                if case .alreadyActive(let m) = try ConfirmedAgentWrite.confirmStartSession(context: context, executor: executor) {
+                    thread[ei].proposals[pi].state = .rejected(m); return
+                }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -365,6 +371,7 @@ final class CoachModel {
         switch command {
         case .deleteSet:               return "Deleted"
         case .updateSet, .updateSetRIR: return "Updated"
+        case .startSession:            return "Started"
         default:                       return "Logged"
         }
     }
@@ -737,6 +744,22 @@ struct CoachUITestState {
             return CoachUITestState(phase: .completed, answer: "Delete this set — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Delete my second bench set", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachStartProposal") {
+            // Family 2, Build 2a: seed a start_session confirm card for Tier-1 capture (the normal, no-active case).
+            let proposal = WriteProposal(command: .startSession, payload: .startSession,
+                                         summary: "Start workout for today (2026-09-03)")
+            return CoachUITestState(phase: .completed, answer: "Start a workout — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Start my workout", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachAlreadyActive") {
+            // Family 2, Build 2a: seed the RESOLVED no-write "already active" card (state .rejected, no buttons).
+            let msg = "A workout is already active (started 2026-09-03T18:12:00Z)."
+            let proposal = WriteProposal(command: .startSession, payload: .startSession, summary: msg, state: .rejected(msg))
+            return CoachUITestState(phase: .completed, answer: "You already have a workout going.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Start my workout", pendingWrites: [proposal])
         }
         if args.contains("-uitestCoachMultiProposal") {
             // Write-tools Slice 3b-1c: seed TWO proposals on ONE exchange so the cards render STACKED and

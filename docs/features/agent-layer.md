@@ -1662,6 +1662,27 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-03 — **Family 2 Build 2a: `start_session` confirmable agent tool + shared session factory.** New
+  `SessionFactory.newSession(in:)` (`Utilities/`) is the ONE place a fresh active `WorkoutSession` is built
+  (today's `dayKey` + most-recent-bodyweight snapshot; `status` defaults `"active"`) — BOTH the Today UI start
+  (`TodayView.startSession` now calls it) and the agent use it, so they cannot diverge; it does not insert
+  (the caller routes through `WriteCommandExecutor.startSession(_:origin:)`). New **`start_session`** tool
+  (no args) on `WriteToolExecutor`: at PROPOSE it re-checks the one-active-max guard (`status == "active"`, the
+  3a block's predicate) — if a session is already active it records a RESOLVED no-write proposal
+  (`WriteProposal.State.rejected` → "A workout is already active …", the 3b-1c resolved-no-write card, no
+  buttons); otherwise it records a pending confirm card "Start workout for today (<dayKey>)". At CONFIRM,
+  `ConfirmedAgentWrite.confirmStartSession` (sole mint) re-checks the guard AGAIN (a session may appear between
+  propose and tap → `.alreadyActive`, no write); else it builds via `SessionFactory`, mints the unforgeable
+  token, and runs `.startSession` on the `.agent` path (`startSession` gained the `confirmed:` param mirroring
+  the Family 1 ops). The run() token gate is unchanged — `.agent`+confirmable without the token THROWS. Because
+  status defaults `"active"`, the NEXT turn's 3a block re-derives to show the new session with NO extra wiring.
+  The one-active-max guard lives in the TOOL (propose + confirm), NOT the executor (executor-level guard is
+  deferred hardening). `WriteProposal.Payload` gains `.startSession` (no args); confirm verb "Started"; card
+  title "Start a workout?". Proven by unit tests (start-half block flip with plant-and-catch; already-active →
+  no write; token gate throws; shared-factory construction). SCOPE FENCE: `finish_session`, note/audio/duration,
+  the golden active-session fixture, the executor-level guard, and routine-seeded start are all OUT (later
+  slices).
+
 - 2026-09-03 — **Slice 3b-0: golden harness aligned to the production message shape.** `GoldenHarnessTests`
   built the loop DIRECTLY and passed the `nil` active-session default, so its turns carried NO index-1 block
   while production (`.live`) carries it every turn — the two golden paths diverged. Fixed: `makeLoop` now wires

@@ -240,8 +240,9 @@ struct WriteCommandExecutor {
 
     // MARK: - Session lifecycle (Slice 2 — inline view-writes)
 
-    func startSession(_ session: WorkoutSession, origin: WriteOrigin) throws {
-        try run(.startSession, origin: origin) {
+    func startSession(_ session: WorkoutSession, origin: WriteOrigin,
+                      confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.startSession, origin: origin, confirmed: confirmed) {
             context.insert(session)
             try context.save()
         }

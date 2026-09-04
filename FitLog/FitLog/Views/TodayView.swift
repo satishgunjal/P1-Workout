@@ -563,10 +563,8 @@ struct TodayView: View {
     private func startSession(routineQueue: [RoutineQueueEntry] = []) {
         guard activeSessions.isEmpty else { return }
         pendingRoutineQueue = routineQueue   // transient start-order intent; [] for a normal start
-        let session = WorkoutSession(
-            dayKey: DateFormatter.localDayKey(from: Date()),
-            bodyweightKg: mostRecentBodyweightKg()
-        )
+        // Shared factory (Family 2, Build 2a) — the SAME construction the agent's start_session tool uses.
+        let session = SessionFactory.newSession(in: modelContext)
         do {
             try WriteCommandExecutor(context: modelContext).startSession(session, origin: .userUI)
         } catch {
@@ -580,16 +578,7 @@ struct TodayView: View {
         showActiveWorkout = true
     }
 
-    /// Snapshot weight for a new session's lift math: the most recent logged
-    /// `BodyweightEntry` by `loggedAt`. nil if none exists (same empty-field
-    /// behavior as before). Replaces the retired `defaultBodyweightKg` key.
-    private func mostRecentBodyweightKg() -> Double? {
-        var descriptor = FetchDescriptor<BodyweightEntry>(
-            sortBy: [SortDescriptor(\.loggedAt, order: .reverse)]
-        )
-        descriptor.fetchLimit = 1
-        return (try? modelContext.fetch(descriptor))?.first?.weightKg
-    }
+    // (bodyweight snapshot moved to SessionFactory.mostRecentBodyweightKg — shared by UI + agent, Build 2a)
 
     private func finishSession() {
         guard let session = activeSessions.first else { return }
