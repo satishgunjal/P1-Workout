@@ -349,6 +349,13 @@ final class CoachModel {
                 if case .alreadyActive(let m) = try ConfirmedAgentWrite.confirmStartSession(context: context, executor: executor) {
                     thread[ei].proposals[pi].state = .rejected(m); return
                 }
+            case .finishSession(let target):
+                // Family 2 (2b): re-resolve + re-check on confirm. gone / already-finished → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmFinishSession(target, context: context, executor: executor) {
+                case .gone(let m):            thread[ei].proposals[pi].state = .rejected(m); return
+                case .alreadyFinished(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .finished:               break
+                }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -372,6 +379,7 @@ final class CoachModel {
         case .deleteSet:               return "Deleted"
         case .updateSet, .updateSetRIR: return "Updated"
         case .startSession:            return "Started"
+        case .finishSession:           return "Finished"
         default:                       return "Logged"
         }
     }
@@ -760,6 +768,33 @@ struct CoachUITestState {
             return CoachUITestState(phase: .completed, answer: "You already have a workout going.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Start my workout", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachFinishProposal") {
+            // Family 2, Build 2b: seed a finish_session confirm card (dayKey + set count) for Tier-1 capture.
+            let target = SessionTargetArgs(sessionID: UUID().uuidString)
+            let proposal = WriteProposal(command: .finishSession, payload: .finishSession(target),
+                                         summary: "Finish workout for 2026-09-04 · 6 sets logged")
+            return CoachUITestState(phase: .completed, answer: "Finish this workout — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Finish my workout", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachFinishGone") {
+            // Family 2, Build 2b: the RESOLVED no-write "no longer available" card (state .rejected).
+            let target = SessionTargetArgs(sessionID: UUID().uuidString)
+            let msg = ConfirmedAgentWrite.sessionGoneMessage
+            let proposal = WriteProposal(command: .finishSession, payload: .finishSession(target), summary: msg, state: .rejected(msg))
+            return CoachUITestState(phase: .completed, answer: "That workout is gone.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Finish my workout", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachFinishAlreadyDone") {
+            // Family 2, Build 2b: the RESOLVED no-write "already finished" card (state .rejected).
+            let target = SessionTargetArgs(sessionID: UUID().uuidString)
+            let msg = ConfirmedAgentWrite.alreadyFinishedMessage
+            let proposal = WriteProposal(command: .finishSession, payload: .finishSession(target), summary: msg, state: .rejected(msg))
+            return CoachUITestState(phase: .completed, answer: "That workout is already finished.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Finish my workout", pendingWrites: [proposal])
         }
         if args.contains("-uitestCoachMultiProposal") {
             // Write-tools Slice 3b-1c: seed TWO proposals on ONE exchange so the cards render STACKED and

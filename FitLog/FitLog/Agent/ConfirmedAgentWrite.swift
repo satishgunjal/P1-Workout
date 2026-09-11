@@ -36,6 +36,13 @@ struct SetRIRArgs: Codable, Equatable {
     let rir: Int?
 }
 
+/// Durable args that TARGET AN EXISTING session by its id (Phase 5.3 Family 2, Build 2b). Id ONLY — the
+/// finish card is built from a FRESH re-resolve (dayKey + live set count), and both propose and confirm
+/// re-resolve, so a session deleted or finished between the two is caught. Parallels `SetTargetArgs`.
+struct SessionTargetArgs: Codable, Equatable {
+    let sessionID: String   // WorkoutSession.id as a UUID string
+}
+
 /// An `edit_set` proposal (Slice 3b-1b): the target set + a SUBSET of field changes — `nil` = leave unchanged.
 /// SAME-MODE ONLY: `loadKg` is a new kg load for a kg-bearing set; `loadMode`, if the model supplies it, must
 /// MATCH the set's current mode (a differing mode is a cross-mode edit and is REJECTED, never coerced). RIR is
@@ -303,6 +310,51 @@ struct ConfirmedAgentWrite {
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.startSession(session, origin: .agent, confirmed: token)
         return .started
+    }
+
+    // MARK: - Session lifecycle: finish (Family 2, Build 2b)
+
+    /// Re-resolve a session id to the LIVE `WorkoutSession` — a pure id fetch (no status filter), `nil` when
+    /// gone. Parallels `resolveSet`; used by finish_session at both propose and confirm.
+    static func resolveSession(_ target: SessionTargetArgs, in context: ModelContext) -> WorkoutSession? {
+        guard let uuid = UUID(uuidString: target.sessionID) else { return nil }
+        return (try? context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == uuid })))?.first
+    }
+
+    /// No-write card text: the target session no longer exists (deleted between propose and tap).
+    static let sessionGoneMessage = "That workout is no longer available."
+    /// No-write card text: the target session is not active (already finished).
+    static let alreadyFinishedMessage = "That workout is already finished."
+
+    /// The finish confirm-card summary — names the target: dayKey + the ALL-sets count (matching
+    /// `get_session_detail` / the 3a block), so a ZERO-set finish is visible before the tap.
+    static func summaryForFinish(session: WorkoutSession, in context: ModelContext) -> String {
+        let sid = session.id
+        let count = (try? context.fetchCount(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid }))) ?? 0
+        return "Finish workout for \(session.dayKey) · \(count) set\(count == 1 ? "" : "s") logged"
+    }
+
+    /// The outcome of a finish_session confirm: FINISHED it; the session was GONE; or it was ALREADY finished
+    /// (not active). The last two carry the plain-language reason for the resolved-no-write `.rejected` card.
+    enum FinishOutcome: Equatable {
+        case finished
+        case gone(String)
+        case alreadyFinished(String)
+    }
+
+    /// SOLE mint site for finish_session (Build 2b). Re-resolves the target: `nil` → `.gone`; resolved but not
+    /// active → `.alreadyFinished`; both write NOTHING. Else mints the unforgeable token and runs the PLAIN
+    /// `WriteCommand.finishSession` (status → "finished", stamps `finishedAt`) on the `.agent` path. Because the
+    /// 3a block keys on `status == "active"`, the NEXT turn's block clears with no extra wiring.
+    @discardableResult
+    static func confirmFinishSession(_ target: SessionTargetArgs, context: ModelContext,
+                                     executor: WriteCommandExecutor) throws -> FinishOutcome {
+        guard let session = resolveSession(target, in: context) else { return .gone(sessionGoneMessage) }
+        guard session.status == "active" else { return .alreadyFinished(alreadyFinishedMessage) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.finishSession(session, origin: .agent, confirmed: token)
+        return .finished
     }
 }
 

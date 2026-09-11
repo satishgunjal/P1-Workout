@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Family 1 (set writes) done; Families 2–4 next).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Families 3–4 next).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -409,12 +409,17 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         + concurrency fix; `34423eb`); **3b-0** golden harness aligned to production message shape ✅ DONE (harness
         now injects the active-session block like `.live`; free static check; one keyed paid run confirmed the block
         shifts NO graded golden field, so no re-baseline; `2eb7906`). **Family 1 (RIR/edit/delete, single- + multi-
-        card) is COMPLETE.** **Family 2 (session lifecycle) IN PROGRESS: Build 2a `start_session` ✅ DONE** (confirmable
+        card) is COMPLETE.** **Family 2 (session lifecycle) COMPLETE:** Build 2a `start_session` ✅ DONE (confirmable
         no-args tool starts today; shared `SessionFactory` builds the session for BOTH the UI start and the agent;
         one-active-max guard in the tool at propose+confirm; already-active → resolved-no-write `.rejected` card;
-        block-flip proven by plant-and-catch). REMAINING in Slice 3 (not started): **Family 2 Build 2b** `finish_session`;
-        **Family 3** notes + bodyweight; **Family 4** routines + custom-exercise. Anchor: main @ `2eb7906`, 740 unit
-        / 53 UI. Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).
+        block-flip proven by plant-and-catch; `e5cbd99`); Build 2b `finish_session` ✅ DONE (id-only + fresh
+        `resolveSession`; gone / already-finished → `.rejected` no-write cards; confirm card names dayKey + ALL-sets
+        count; PLAIN executor overload via the token; full none→start→active→finish→none round-trip test,
+        plant-and-catch on BOTH halves; code-built active-session golden fixture, input-only, v12 untouched). REMAINING
+        in Slice 3 (not started): **Family 3** notes + bodyweight; **Family 4** routines + custom-exercise. Anchor:
+        main @ `e5cbd99`+2b, 747 unit / 53 UI. Pending cosmetic follow-up (own commit): rename the code-built fixture's
+        temp filename off `store-v13-active` (no schema bump). Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device
+        sign-off (3 checks, `docs/device-signoff.md`).
       - **Harness:** `GOLDEN_CASE` single-case filter added (1cc7c0c); the Xcode-26.6 run recipe corrected in
         `docs/testing-the-agent.md` (launchd env-inject + `destination 'id=<udid>'`; the `SIMCTL_CHILD_`
         passthrough does NOT work on Xcode 26.6).

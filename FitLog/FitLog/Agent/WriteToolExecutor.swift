@@ -16,6 +16,7 @@ struct WriteProposal: Equatable, Identifiable {
         case editSet(SetEditArgs)        // Slice 3b-1b — edit an EXISTING set's load/reps/setKind (same-mode)
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
         case startSession                // Family 2, Build 2a — start today's workout (no args)
+        case finishSession(SessionTargetArgs)  // Family 2, Build 2b — finish an EXISTING session (id-only)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -107,7 +108,14 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "start_session",
                 description: "Prepare to START a new workout session for today. This does NOT write — it shows the user a confirmation card they must tap to apply. Takes NO arguments; the app stamps today's date and snapshots the user's bodyweight. There can be only ONE active session at a time: if one is already active this reports that instead of offering to start another. After the user confirms, later tools (e.g. log_set) can target the now-active session.",
-                parametersJSON: #"{"type":"object","properties":{},"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{},"additionalProperties":false}"#)),
+        Descriptor(
+            command: .finishSession,
+            name: "finish_session",
+            schema: LLMToolSchema(
+                name: "finish_session",
+                description: "Prepare to FINISH (end) a workout session. This does NOT write — it shows the user a confirmation card naming the session (its date and how many sets are logged) which they must tap to apply. Pass the session's id (the active session's id, e.g. from the active-session context). The app re-reads the session on confirm: if it was deleted or is already finished meanwhile, nothing is written.",
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The WorkoutSession id (UUID) to finish."}},"required":["sessionId"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -123,8 +131,32 @@ struct WriteProposal: Equatable, Identifiable {
         case "edit_set":       return editSet(args)
         case "delete_set":     return deleteSet(args)
         case "start_session":  return startSession()
+        case "finish_session": return finishSession(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
+    }
+
+    /// finish_session (Family 2, Build 2b) — id-only target. Re-resolves NOW: gone → resolved `.rejected`
+    /// ("no longer available"); resolved-but-not-active → `.rejected` ("already finished"); active → a pending
+    /// confirm card naming the session (dayKey + set count). Re-checked again on confirm.
+    private func finishSession(_ args: [String: Any]) -> String {
+        guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty else {
+            return Self.json(["status": "error", "message": "finish_session needs sessionId"])
+        }
+        let target = SessionTargetArgs(sessionID: sessionID)
+        guard let session = ConfirmedAgentWrite.resolveSession(target, in: context) else {
+            let msg = ConfirmedAgentWrite.sessionGoneMessage
+            sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        guard session.status == "active" else {
+            let msg = ConfirmedAgentWrite.alreadyFinishedMessage
+            sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "already_finished", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context)
+        sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
     /// start_session (Family 2, Build 2a) — no args. Re-checks the one-active-max guard NOW: if a session is

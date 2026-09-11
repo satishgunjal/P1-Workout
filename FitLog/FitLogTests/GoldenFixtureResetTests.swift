@@ -69,6 +69,27 @@ final class GoldenFixtureResetTests: XCTestCase {
 
     /// The master itself measures to the frozen reference shape (run-start integrity, layer a — via a fresh
     /// copy, so the master is never opened by SwiftData).
+    /// Family 2 Build 2b — the INPUT-ONLY active-session fixture: exactly ONE active session + two sets, and
+    /// the 3a block renders NON-EMPTY over it (unlike the all-finished v12 constant line). Built from scratch,
+    /// so it cannot touch v12 (v12's own shape is guarded by `testMaster_matchesReferenceShape`).
+    @MainActor
+    func testActiveMaster_oneActiveSessionWithSets_blockNonEmpty() throws {
+        let master = try GoldenFixtureReset.makeActiveMaster()
+        defer { try? FileManager.default.removeItem(at: master.dir) }
+
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, url: master.url, cloudKitDatabase: .none)
+        let context = ModelContext(try ModelContainer(for: schema, configurations: [config]))
+
+        XCTAssertEqual(try GoldenFixtureReset.measureShape(context: context), GoldenFixtureReset.activeReferenceShape,
+                       "v13 active fixture: 1 active session + 2 sets, nothing else")
+        let active = StoreActiveSessionContext(context: context).current()
+        XCTAssertNotNil(active, "the 3a active-session block is NON-EMPTY for the v13 fixture")
+        XCTAssertEqual(active?.entries.count, 1, "two sets of one variation → one entry")
+        XCTAssertEqual(active?.entries.first?.setCount, 2)
+        XCTAssertNotEqual(ActiveSessionContext.block(for: active), "No active workout session.")
+    }
+
     func testMaster_matchesReferenceShape() throws {
         let master = try GoldenFixtureReset.makeMaster()
         defer { try? FileManager.default.removeItem(at: master.dir) }

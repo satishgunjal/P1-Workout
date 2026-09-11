@@ -167,5 +167,49 @@ enum GoldenFixtureReset {
             throw ResetError.shapeMismatch(expected: referenceShape, actual: actual)
         }
     }
+
+    // MARK: - Active-session fixture (Family 2, Build 2b) — INPUT-ONLY infra
+
+    /// The committed `store-v12` is ALL-FINISHED — its 3a active-session block is the constant "No active
+    /// workout session." line (the 3b-0 alignment relies on that). Write-tool goldens that need a NON-empty
+    /// active block (finish_session, logging into the active session) need a DIFFERENT store. This builds one
+    /// programmatically — ONE active session + two logged sets — in a fresh temp store, checkpointed like the
+    /// v12 master. It is CODE-BUILT (not a committed binary): a faithful captured binary needs the device
+    /// backup-restore recipe, and generating one requires running the build. It does NOT read or touch
+    /// `store-v12`, so the v12 constant-block alignment is unaffected. No graded golden uses it yet — infra
+    /// for a later grading step. See `docs/testing-the-agent.md` (active-session fixture).
+    static let activeReferenceShape: [String: Int] = [
+        "WorkoutSession": 1,   // one ACTIVE session
+        "WorkoutSet": 2,       // two logged sets
+        "ExerciseNote": 0, "BodyweightEntry": 0, "Routine": 0, "RoutineExercise": 0,
+        "CustomExercise": 0, "AgentTurn": 0, "AgentMemory": 0,
+    ]
+
+    /// Build the active-session master (temp dir + a self-contained, checkpointed store file). Caller removes
+    /// `dir` when done. Mirrors `makeMaster`'s return shape so future goldens reset from it identically.
+    static func makeActiveMaster() throws -> Master {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("golden-active-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("store-v13-active.sqlite")
+        try buildActiveStore(at: url)   // container is scoped inside → released before the checkpoint
+        try checkpoint(url)             // consolidate WAL into the single file (self-contained copies)
+        return Master(dir: dir, url: url)
+    }
+
+    /// Populate a fresh store at `url` with ONE active session + two working sets, then release the container.
+    private static func buildActiveStore(at url: URL) throws {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let context = ModelContext(container)
+        let session = WorkoutSession(dayKey: "2026-09-04")   // status defaults "active"
+        context.insert(session)
+        context.insert(WorkoutSet(sessionID: session.id, exerciseID: "bench_press", variationKey: "bench_press",
+                                  externalLoadKg: 60, reps: 5, orderIndex: 1, setKind: "working", loadMode: "external"))
+        context.insert(WorkoutSet(sessionID: session.id, exerciseID: "bench_press", variationKey: "bench_press",
+                                  externalLoadKg: 62.5, reps: 5, orderIndex: 2, setKind: "working", loadMode: "external"))
+        try context.save()
+    }
 }
 #endif

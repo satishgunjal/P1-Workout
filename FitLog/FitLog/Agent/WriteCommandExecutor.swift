@@ -248,9 +248,12 @@ struct WriteCommandExecutor {
         }
     }
 
-    /// Finish a session (the Today "Finish" button): mark finished + stamp `finishedAt`, then save.
-    func finishSession(_ session: WorkoutSession, origin: WriteOrigin) throws {
-        try run(.finishSession, origin: origin) {
+    /// Finish a session (the Today "Finish" button): mark finished + stamp `finishedAt`, then save. `confirmed`
+    /// is honored ONLY on the `.agent` path (finish_session, Build 2b); `.userUI` callers omit it and are
+    /// unchanged. The note/audio sheet overload below is NOT the agent path (Family 3).
+    func finishSession(_ session: WorkoutSession, origin: WriteOrigin,
+                       confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.finishSession, origin: origin, confirmed: confirmed) {
             session.status = "finished"
             session.finishedAt = Date()
             try context.save()

@@ -1662,6 +1662,26 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-04 — **Family 2 Build 2b: `finish_session` confirmable agent tool + full round-trip + active fixture.**
+  New **`finish_session`** tool (one arg, the session id). New reusable `ConfirmedAgentWrite.resolveSession`
+  (id → live `WorkoutSession`, nil = gone) parallels `resolveSet`. PROPOSE re-resolves: gone → message-carrying
+  `.rejected` card "That workout is no longer available."; resolved-but-not-active → `.rejected` "That workout is
+  already finished."; active → a pending confirm card ("Finish this workout?") naming the target as `dayKey · N
+  sets logged` (ALL sets, matching `get_session_detail` — a zero-set finish shows "0 sets"). CONFIRM re-resolves
+  AGAIN (gone / already-finished → the same two `.rejected` cards); else `confirmFinishSession` (sole mint) mints
+  the token and runs the PLAIN `WriteCommand.finishSession` (status → "finished", stamps `finishedAt`) on the
+  `.agent` path (`finishSession` gained the `confirmed:` param; the note/audio sheet overload is untouched —
+  Family 3). run() token gate unchanged. Because the 3a block keys on `status == "active"`, finish clears it next
+  turn with no extra wiring — proven by the FULL round-trip block test (none → start → block shows active → finish
+  → block back to "No active workout session."), plant-and-catch on BOTH halves (no-op start → the show-active
+  assertion goes RED; no-op finish → the block-clears assertion goes RED). `Payload.finishSession`; verb "Finished";
+  title "Finish this workout?". **Golden active-session fixture (input-only):** `GoldenFixtureReset.makeActiveMaster`
+  builds a store with ONE active session + two sets (CODE-BUILT, not a committed binary — a captured binary needs
+  the device backup-restore recipe and generating one requires running the build), so future write-tool goldens
+  can exercise the NON-empty 3a block. It is built from scratch and never touches `store-v12`, so the 3b-0
+  constant-block alignment is unaffected; NO graded golden expectation uses it yet. SCOPE FENCE: note/audio/duration
+  finish (Family 3), discard/delete, executor-level guard, and routine/custom-exercise (Family 4) are all OUT.
+
 - 2026-09-03 — **Family 2 Build 2a: `start_session` confirmable agent tool + shared session factory.** New
   `SessionFactory.newSession(in:)` (`Utilities/`) is the ONE place a fresh active `WorkoutSession` is built
   (today's `dayKey` + most-recent-bodyweight snapshot; `status` defaults `"active"`) — BOTH the Today UI start

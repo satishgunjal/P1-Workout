@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2b: finish_session](#2026-09-04--phase-53-slice-3-family-2-build-2b-finish_session)
+- [2026-09-04 — Golden active-session fixture: CODE-BUILT, not a captured binary](#2026-09-04--golden-active-session-fixture-code-built-not-a-captured-binary)
 - [2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2a: start_session](#2026-09-04--phase-53-slice-3-family-2-build-2a-start_session)
 - [2026-09-04 — REVISION to Family 2 design #8 (resolved-no-write state)](#2026-09-04--revision-to-family-2-design-8-resolved-no-write-state)
 - [2026-09-03 — Phase 5.3 carried items (post-Family-1)](#2026-09-03--phase-53-carried-items-post-family-1)
@@ -211,7 +213,40 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 173 entries -->
+<!-- index: 175 entries -->
+
+---
+
+## 2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2b: finish_session
+Added finish_session as a confirmable agent write tool. One arg: the session
+id (id-only, from the 3a block) + fresh re-resolve via a new resolveSession
+helper (parallel to 3b-1a's resolveSet). Two no-write cases, both the
+message-carrying .rejected state (per the #8 revision — they name a session):
+"That workout is no longer available" (gone) and "That workout is already
+finished" (status != active). Re-checked at propose AND confirm, mirroring 2a.
+The confirm card names the target (dayKey + ALL-sets count) so a zero-set
+finish is visible before the tap. Confirmed finish routes through the
+unforgeable token and run(.finishSession, origin: .agent) via the PLAIN
+executor overload only; the note/audio sheet overload (Family 3) is untouched,
+as is the UI .userUI path. Sole mint in ConfirmedAgentWrite.confirmFinishSession.
+Proven by a full round-trip block test (none -> start -> active -> finish ->
+none) with plant-and-catch on BOTH halves: no-op start observed RED
+(XCTAssertNotNil), no-op finish observed RED (XCTAssertNil), both restored.
+
+## 2026-09-04 — Golden active-session fixture: CODE-BUILT, not a captured binary
+The write-tool golden gap (store-v12 is all-finished, so its 3a block is the
+constant "No active workout session." line) is filled by a CODE-BUILT active
+fixture: GoldenFixtureReset.makeActiveMaster synthesizes a temp store from
+scratch (1 active session + 2 sets) each run. Decision: keep it code-built;
+do NOT pursue a captured store-v13.sqlite binary. Rationale: a code-built
+store cannot drift from a frozen on-disk shape, needs no backup-restore
+recipe, and guarantees store-v12 is untouched by construction (the builder
+never opens v12). A captured binary's only unique value — proving the real
+migration/restore path over an active session — is a device-tier concern, not
+what these goldens test (they exercise the block + write tools over an active
+session). The fixture is INPUT-ONLY: no new graded golden expectations added
+in 2b; grading write-tool goldens is a later step. v12 golden fields
+unchanged (confirmed at gate).
 
 ---
 
