@@ -417,9 +417,9 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         count; PLAIN executor overload via the token; full none→start→active→finish→none round-trip test,
         plant-and-catch on BOTH halves; code-built active-session golden fixture, input-only, v12 untouched). REMAINING
         in Slice 3 (not started): **Family 3** notes + bodyweight; **Family 4** routines + custom-exercise. Anchor:
-        main @ `e5cbd99`+2b, 747 unit / 53 UI. Pending cosmetic follow-up (own commit): rename the code-built fixture's
-        temp filename off `store-v13-active` (no schema bump). Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device
-        sign-off (3 checks, `docs/device-signoff.md`).
+        main @ `e5cbd99`+2b, 747 unit / 53 UI. (The code-built active-session fixture's temp filename was renamed to
+        `active-session-master.sqlite` — the misleading "v13" is gone; done 2026-09-11.) Still open for Phase 5.3
+        CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).
       - **Harness:** `GOLDEN_CASE` single-case filter added (1cc7c0c); the Xcode-26.6 run recipe corrected in
         `docs/testing-the-agent.md` (launchd env-inject + `destination 'id=<udid>'`; the `SIMCTL_CHILD_`
         passthrough does NOT work on Xcode 26.6).

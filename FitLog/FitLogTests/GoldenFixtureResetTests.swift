@@ -82,9 +82,9 @@ final class GoldenFixtureResetTests: XCTestCase {
         let context = ModelContext(try ModelContainer(for: schema, configurations: [config]))
 
         XCTAssertEqual(try GoldenFixtureReset.measureShape(context: context), GoldenFixtureReset.activeReferenceShape,
-                       "v13 active fixture: 1 active session + 2 sets, nothing else")
+                       "active-session fixture: 1 active session + 2 sets, nothing else")
         let active = StoreActiveSessionContext(context: context).current()
-        XCTAssertNotNil(active, "the 3a active-session block is NON-EMPTY for the v13 fixture")
+        XCTAssertNotNil(active, "the 3a active-session block is NON-EMPTY for the active-session fixture")
         XCTAssertEqual(active?.entries.count, 1, "two sets of one variation → one entry")
         XCTAssertEqual(active?.entries.first?.setCount, 2)
         XCTAssertNotEqual(ActiveSessionContext.block(for: active), "No active workout session.")

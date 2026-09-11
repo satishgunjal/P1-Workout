@@ -191,7 +191,7 @@ enum GoldenFixtureReset {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("golden-active-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("store-v13-active.sqlite")
+        let url = dir.appendingPathComponent("active-session-master.sqlite")   // code-built temp; NOT a schema version
         try buildActiveStore(at: url)   // container is scoped inside → released before the checkpoint
         try checkpoint(url)             // consolidate WAL into the single file (self-contained copies)
         return Master(dir: dir, url: url)

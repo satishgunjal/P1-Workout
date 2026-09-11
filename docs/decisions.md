@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-11 — Fixture temp filename renamed off misleading "v13"](#2026-09-11--fixture-temp-filename-renamed-off-misleading-v13)
 - [2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2b: finish_session](#2026-09-04--phase-53-slice-3-family-2-build-2b-finish_session)
 - [2026-09-04 — Golden active-session fixture: CODE-BUILT, not a captured binary](#2026-09-04--golden-active-session-fixture-code-built-not-a-captured-binary)
 - [2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2a: start_session](#2026-09-04--phase-53-slice-3-family-2-build-2a-start_session)
@@ -213,7 +214,17 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 175 entries -->
+<!-- index: 176 entries -->
+
+---
+
+## 2026-09-11 — Fixture temp filename renamed off misleading "v13"
+GoldenFixtureReset.makeActiveMaster's code-built temp store was named
+"store-v13-active.sqlite", implying a schema v13 that does not exist (schema
+is still v12; the real v13 is future 5.5 rollups, unrelated). Renamed the temp
+file to "active-session-master.sqlite" — no "vN", no schema-version collision.
+Two test-file assertion messages reworded to match. Cosmetic only: no behavior
+change, no schema change, store-v12 untouched, test count unchanged (747).
 
 ---
 
