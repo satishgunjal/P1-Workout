@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3a-1: note-clear rule moved to executor](#2026-09-12--phase-53-slice-3-family-3-build-3a-1-note-clear-rule-moved-to-executor)
+- [2026-09-12 — Failure-path micro-delta from the 3a-1 refactor](#2026-09-12--failure-path-micro-delta-from-the-3a-1-refactor)
 - [2026-09-11 — Fixture temp filename renamed off misleading "v13"](#2026-09-11--fixture-temp-filename-renamed-off-misleading-v13)
 - [2026-09-04 — Phase 5.3 Slice 3, Family 2 Build 2b: finish_session](#2026-09-04--phase-53-slice-3-family-2-build-2b-finish_session)
 - [2026-09-04 — Golden active-session fixture: CODE-BUILT, not a captured binary](#2026-09-04--golden-active-session-fixture-code-built-not-a-captured-binary)
@@ -214,7 +216,35 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 176 entries -->
+<!-- index: 178 entries -->
+
+---
+
+## 2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3a-1: note-clear rule moved to executor
+The LOCKED audio-aware note-clear rule (a note is deleted/cleared ONLY when
+text is empty AND audioPath == nil; a voice-only note — audio, empty text — is
+KEPT) lived only in the view (ActiveWorkoutView.saveNote). The executor's raw
+updateNoteText/deleteNote performed exactly the op passed and did not enforce
+it. Family 3's agent note-write passes through the executor, not saveNote, so
+the invariant had to move to where both writers pass. Added
+WriteCommandExecutor.applyNoteText(_ note:, to trimmed:, origin:) as the
+decision layer: non-empty -> updateNoteText; empty + no audio -> deleteNote;
+empty + audio -> updateNoteText("") (voice-only kept). It chooses between the
+existing WriteCommand cases — NO new case added. It does NOT touch VoiceNoteStore
+/ audio file I/O (the inline carve-out is intact). saveNote's empty-existing
+branch now delegates to applyNoteText; the insert branch and audio handlers are
+unchanged. Pure refactor: success-path end state byte-identical. Proven by
+NoteClearRuleTests (3 branches) with a LIVE plant-and-catch on the voice-only
+branch — planted deleteNote in place of updateNoteText(""), observed RED at
+NoteClearRuleTests.swift:81 (XCTAssertFalse(deleted)), restored green.
+
+## 2026-09-12 — Failure-path micro-delta from the 3a-1 refactor
+The refactor changed one error-path behavior: saveNote used to clear
+noteEntities[vk] BEFORE the throwing deleteNote save (optimistic clear); it now
+clears only after a successful applyNoteText. On a rare save failure the note
+now stays on screen instead of vanishing then reappearing on reload. Success
+path unchanged; only the disk-failure path differs, and it is arguably more
+correct. Recorded for the record, not user-visible under normal use.
 
 ---
 

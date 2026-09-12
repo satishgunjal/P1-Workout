@@ -299,6 +299,31 @@ struct WriteCommandExecutor {
         }
     }
 
+    /// Apply new (already-trimmed) text to an EXISTING note, enforcing the LOCKED audio-aware clear rule in
+    /// ONE place so BOTH writers inherit it — the logger view today (`ActiveWorkoutView.saveNote`) and the
+    /// agent's Family-3 note-write tool later. The rule (docs/features/voice-notes.md, decision #5, LOCKED):
+    /// a note is deleted/cleared ONLY when its text is empty AND it carries no audio; a voice-only note
+    /// (audio present, text cleared) is KEPT with empty text. This is the DECISION layer — it chooses
+    /// `.updateNoteText` vs `.deleteNote` and adds NO new `WriteCommand` case.
+    ///
+    /// It NEVER touches audio files (`VoiceNoteStore`) — audio file I/O stays with the caller (the carve-out).
+    /// Returns `true` IFF the note ROW was deleted, so the caller can do its own view-state / audio-funnel
+    /// bookkeeping around the write.
+    @discardableResult
+    func applyNoteText(_ note: ExerciseNote, to trimmed: String, origin: WriteOrigin) throws -> Bool {
+        if !trimmed.isEmpty {
+            try updateNoteText(note, to: trimmed, origin: origin)
+            return false
+        }
+        if note.audioPath == nil {
+            try deleteNote(note, origin: origin)
+            return true
+        }
+        // Voice-only note: audio present, text cleared → KEEP the row with empty text.
+        try updateNoteText(note, to: "", origin: origin)
+        return false
+    }
+
     // MARK: - Bodyweight (Slice 2 — inline view-writes)
 
     func logBodyweight(_ entry: BodyweightEntry, origin: WriteOrigin) throws {

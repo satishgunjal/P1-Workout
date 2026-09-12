@@ -1270,16 +1270,17 @@ struct ActiveWorkoutView: View {
     private func saveNote(for vk: String) {
         let trimmed = (noteTexts[vk] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            // A note is empty/deletable ONLY when text is empty AND it carries no audio.
-            // A voice-only note (audioPath set, text cleared) is kept.
+            // The LOCKED audio-aware clear rule (text empty AND audioPath == nil → delete; a voice-only
+            // note is KEPT) now lives in the executor (WriteCommandExecutor.applyNoteText), so both this
+            // view and the agent's Family-3 note write inherit it. The view keeps only its own concerns:
+            // the audio funnel (a no-op when the row was deleted, since deletion implies no audio) and the
+            // noteEntities bookkeeping, done on a successful delete.
             if let existing = noteEntities[vk] {
                 do {
-                    if existing.audioPath == nil {
-                        VoiceNoteStore.deleteAudio(forId: existing.id)   // funnel (no-op here; no audio)
-                        noteEntities[vk] = nil                            // view state cleared BEFORE the save, as before
-                        try WriteCommandExecutor(context: modelContext).deleteNote(existing, origin: .userUI)
-                    } else {
-                        try WriteCommandExecutor(context: modelContext).updateNoteText(existing, to: "", origin: .userUI)
+                    let deleted = try WriteCommandExecutor(context: modelContext).applyNoteText(existing, to: "", origin: .userUI)
+                    if deleted {
+                        VoiceNoteStore.deleteAudio(forId: existing.id)   // funnel (no-op; deletion implies no audio)
+                        noteEntities[vk] = nil
                     }
                 } catch {
                     print("[FitLog] ⚠️ Note save failed: \(error)")

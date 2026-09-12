@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Families 3–4 next).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) IN PROGRESS — Build 3a-1 note-clear rule moved to executor done, 3a-2 write_exercise_note next; Family 4 after).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -415,11 +415,17 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         block-flip proven by plant-and-catch; `e5cbd99`); Build 2b `finish_session` ✅ DONE (id-only + fresh
         `resolveSession`; gone / already-finished → `.rejected` no-write cards; confirm card names dayKey + ALL-sets
         count; PLAIN executor overload via the token; full none→start→active→finish→none round-trip test,
-        plant-and-catch on BOTH halves; code-built active-session golden fixture, input-only, v12 untouched). REMAINING
-        in Slice 3 (not started): **Family 3** notes + bodyweight; **Family 4** routines + custom-exercise. Anchor:
-        main @ `e5cbd99`+2b, 747 unit / 53 UI. (The code-built active-session fixture's temp filename was renamed to
-        `active-session-master.sqlite` — the misleading "v13" is gone; done 2026-09-11.) Still open for Phase 5.3
-        CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).
+        plant-and-catch on BOTH halves; code-built active-session golden fixture, input-only, v12 untouched).
+        **Family 3 (notes + bodyweight) IN PROGRESS:** Build 3a-1 `note-clear rule moved to executor` ✅ DONE
+        (the LOCKED audio-aware clear rule — delete only when text empty AND audioPath == nil; voice-only note KEPT
+        — moved from the view into `WriteCommandExecutor.applyNoteText` so both the logger view and Family 3's agent
+        note-write inherit it; pure refactor, no new WriteCommand case, audio file-I/O carve-out intact; live
+        plant-and-catch on the voice-only branch). NEXT OPEN: **3a-2** `write_exercise_note` (the agent note-write
+        tool). REMAINING after: **Family 3** session-note + bodyweight tools; **Family 4** routines + custom-exercise.
+        Anchor: main @ `e5cbd99`+F3/3a-1, 750 unit / 53 UI. (The code-built active-session fixture's temp filename was
+        renamed to `active-session-master.sqlite` — the misleading "v13" is gone; done 2026-09-11.) **ON-DEVICE TEST
+        of Families 1–3 write tools scheduled BEFORE Family 4 begins (operator-requested 2026-09-12).** Still open for
+        Phase 5.3 CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).
       - **Harness:** `GOLDEN_CASE` single-case filter added (1cc7c0c); the Xcode-26.6 run recipe corrected in
         `docs/testing-the-agent.md` (launchd env-inject + `destination 'id=<udid>'`; the `SIMCTL_CHILD_`
         passthrough does NOT work on Xcode 26.6).
