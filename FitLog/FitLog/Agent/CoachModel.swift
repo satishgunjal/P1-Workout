@@ -363,6 +363,9 @@ final class CoachModel {
                 case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .wrote:           break
                 }
+            case .logBodyweight(let args):
+                // Family 3 (3b): a weigh-in always inserts (validated at propose) — no re-resolve target.
+                try ConfirmedAgentWrite.confirmLogBodyweight(args, context: context, executor: executor)
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -852,6 +855,25 @@ struct CoachUITestState {
             return CoachUITestState(phase: .completed, answer: "There is nothing to clear.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Clear my squat note", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachBodyweightProposal") {
+            // Family 3, Build 3b: seed a log_bodyweight confirm card (weight in the display unit + "now").
+            let kg = UnitConversion.fromDisplay(185, unit: "lbs")   // representative lb input → kg
+            let logArgs = LogBodyweightArgs(weightKg: kg)
+            let proposal = WriteProposal(command: .logBodyweight, payload: .logBodyweight(logArgs),
+                                         summary: ConfirmedAgentWrite.summaryForBodyweight(weightKg: kg, displayUnit: "lbs"))
+            return CoachUITestState(phase: .completed, answer: "Log this weigh-in — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Log my weight, 185", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachBodyweightInvalid") {
+            // Family 3, Build 3b: the RESOLVED no-write out-of-range card (state .rejected, no buttons).
+            let msg = ConfirmedAgentWrite.bodyweightOutOfRangeMessage
+            let proposal = WriteProposal(command: .logBodyweight, payload: .logBodyweight(LogBodyweightArgs(weightKg: 4000)),
+                                         summary: msg, state: .rejected(msg))
+            return CoachUITestState(phase: .completed, answer: "That weight doesn't look right.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Log my weight, 8000", pendingWrites: [proposal])
         }
         return nil
     }

@@ -260,6 +260,7 @@ struct CoachView: View {
         case .finishSession: return "Finish this workout?"
         case .insertNote, .updateNoteText: return "Save this note?"
         case .deleteNote:   return "Clear this note?"
+        case .logBodyweight: return "Log this weigh-in?"
         default:            return "Log this set?"
         }
     }

@@ -333,8 +333,10 @@ struct WriteCommandExecutor {
 
     // MARK: - Bodyweight (Slice 2 — inline view-writes)
 
-    func logBodyweight(_ entry: BodyweightEntry, origin: WriteOrigin) throws {
-        try run(.logBodyweight, origin: origin) {
+    /// Append a weigh-in. `confirmed` is honored ONLY on the `.agent` path (log_bodyweight, Build 3b);
+    /// `.userUI` callers (SettingsView) omit it (default nil) and are unchanged.
+    func logBodyweight(_ entry: BodyweightEntry, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.logBodyweight, origin: origin, confirmed: confirmed) {
             context.insert(entry)
             try context.save()
         }

@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) IN PROGRESS — Builds 3a-1 (note-clear rule to executor) + 3a-2 (write_exercise_note) done, 3b log_bodyweight next; Family 4 after).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE (3a-1 note-clear rule to executor, 3a-2 write_exercise_note, 3b log_bodyweight); NEXT = operator on-device test of Families 1–3 write tools, THEN Family 4 (routines + custom-exercise) starting with the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -424,17 +424,23 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         tool; targets an ExerciseNote by the (session, exercise, variation) TRIPLE + fresh re-resolve; upsert via
         `applyNoteText` so a clear inherits the audio-aware rule; ACTIVE-session-only writable target; confirm card
         shows verbatim text; sole mint `ConfirmedAgentWrite.confirmWriteExerciseNote`; note executor methods gained a
-        threaded `confirmed:` token; live plant-and-catch on the voice-only clear via the agent path). NEXT OPEN:
-        **3b** `log_bodyweight` — the last Family 3 build. REMAINING after: **Family 4** routines + custom-exercise.
-        Anchor: main @ `6e4058c`+F3/3a-2, 758 unit / 53 UI. (The code-built active-session fixture's temp filename was
-        renamed to `active-session-master.sqlite` — the misleading "v13" is gone; done 2026-09-11.) **ON-DEVICE TEST
-        of Families 1–3 write tools scheduled BEFORE Family 4 begins (operator-requested 2026-09-12).**
+        threaded `confirmed:` token; live plant-and-catch on the voice-only clear via the agent path). Build 3b
+        `log_bodyweight` ✅ DONE (confirmable agent tool; value-only arg, logs at NOW — no backdating, symmetry #6;
+        stores kg via `UnitConversion.fromDisplay`; agent-only sanity ceiling `0 < kg ≤ 500`; only `.rejected`
+        path is invalid input; sole mint `ConfirmedAgentWrite.confirmLogBodyweight`; live plant-and-catch on the
+        KG-store invariant). **FAMILY 3 (notes + bodyweight) COMPLETE.** REMAINING: **Family 4** routines +
+        custom-exercise. Anchor: main @ `c610b9f`+F3/3b, 762 unit / 53 UI. (The code-built active-session fixture's
+        temp filename was renamed to `active-session-master.sqlite` — the misleading "v13" is gone; done 2026-09-11.)
+        **NEXT (operator-requested): ON-DEVICE TEST of Families 1–3 write tools BEFORE Family 4 begins.**
+        **DECIDED — Family 4's FIRST build:** rehome `RoutineFormatting.entryLabel` to a neutral type (e.g.
+        `VariationFormatting`) BEFORE any routine write touches `RoutineFormatting`. It is a pure `(exerciseID,
+        variationKey) -> label` formatter with NO routine-data coupling; 3 callers (the `write_exercise_note` card,
+        `list_routines`, and routine entry use). Pure refactor — its own build-gate-commit.
+        **DEFERRED out of Family 3 (revisit later):** `delete_bodyweight_entry` (needs a bodyweight READ tool first —
+        no id/read path today) and the session-note TEXT write (bundled in the Finish sheet, not a standalone write).
         **Carry (read-tool touch, not blocking):** surface `variationKey` on `AgentExerciseNote` to make existing-note
         targeting first-class; today the model gets the triple's variationKey from `get_session_detail`.
-        **Carry (investigate before 3b):** the note confirm-card exercise label uses `RoutineFormatting.entryLabel` (a
-        routine-named helper) for an EXERCISE-note card — verify whether this is a reviewer mis-name or a real
-        cross-family coupling; resolve before Family 4 (routines) touches that formatter. One-line investigation
-        queued before 3b. Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).
+        Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).
       - **Harness:** `GOLDEN_CASE` single-case filter added (1cc7c0c); the Xcode-26.6 run recipe corrected in
         `docs/testing-the-agent.md` (launchd env-inject + `destination 'id=<udid>'`; the `SIMCTL_CHILD_`
         passthrough does NOT work on Xcode 26.6).

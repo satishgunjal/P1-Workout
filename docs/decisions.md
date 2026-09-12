@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3b: log_bodyweight](#2026-09-12--phase-53-slice-3-family-3-build-3b-log_bodyweight)
+- [2026-09-12 — log_bodyweight uses an agent-only sanity ceiling (deliberate)](#2026-09-12--log_bodyweight-uses-an-agent-only-sanity-ceiling-deliberate)
 - [2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3a-2: write_exercise_note](#2026-09-12--phase-53-slice-3-family-3-build-3a-2-write_exercise_note)
 - [2026-09-12 — write_exercise_note is ACTIVE-SESSION-ONLY (symmetry rule #6)](#2026-09-12--write_exercise_note-is-active-session-only-symmetry-rule-6)
 - [2026-09-12 — Note confirm card: display command vs real op (intentional)](#2026-09-12--note-confirm-card-display-command-vs-real-op-intentional)
@@ -219,7 +221,37 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 181 entries -->
+<!-- index: 183 entries -->
+
+---
+
+## 2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3b: log_bodyweight
+Added log_bodyweight as a confirmable agent write tool. ARG: the weight value
+only. loggedAt is ALWAYS now — never an argument (no backdating; symmetry rule
+#6, the UI only logs at now). No note arg: SettingsView.logWeight() creates a
+BodyweightEntry with no note, so the tool exposes none either. Unit: the tool
+STORES kg (LOCKED, like externalLoadKg); a display-unit (lb) input converts via
+the EXISTING UnitConversion.fromDisplay path — the same call the UI uses — read
+through the injected DisplayUnitProviding seam. The confirm card shows the
+weight in the user's display unit via UnitConversion.formatWeight and states it
+will be added as a new weigh-in at now. Confirmed write routes
+run(.logBodyweight, origin: .agent) through the unforgeable token; sole mint in
+ConfirmedAgentWrite.confirmLogBodyweight. A log-at-now write always inserts, so
+there is no gone/re-resolve case — the only .rejected path is invalid input.
+Proven by AgentLogBodyweightTests (valid kg insert-at-now, lb->kg conversion,
+invalid->rejected+no-insert, token gate) with a LIVE plant-and-catch on the
+KG-store invariant: planted "store the raw display number" in place of
+fromDisplay, observed RED at AgentLogBodyweightTests.swift:68 (185 != ~83.9),
+restored green. (The first plant attempt failed to COMPILE — a wrong init
+label — which is not a valid RED; it was re-run validly after the fix.)
+
+## 2026-09-12 — log_bodyweight uses an agent-only sanity ceiling (deliberate)
+The tool rejects a weigh-in unless 0 < kg <= 500 (~1100 lb). The UI guards only
+> 0. This is a DELIBERATE agent-only guard against a hallucinated / mis-heard
+value — the agent is intentionally MORE restrictive than the UI here, which is
+protective (rejecting an absurd value), not a withheld capability. Do NOT
+"fix" this asymmetry by loosening the ceiling to match the UI; the stricter
+bound is the point. Documented in ConfirmedAgentWrite.
 
 ---
 

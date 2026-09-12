@@ -1662,6 +1662,34 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-12 — **Family 3 Build 3b: `log_bodyweight` confirmable agent tool.** Value-only arg; `loggedAt` is
+  ALWAYS now (never an argument — no backdating, symmetry rule #6; the UI only logs at now). NO note arg (the
+  UI's `SettingsView.logWeight()` writes a `BodyweightEntry` with no note). STORES kg (LOCKED, like every
+  weight); a display-unit (lb) input converts via the EXISTING `UnitConversion.fromDisplay` through the injected
+  `DisplayUnitProviding` seam — the same conversion the UI uses. The confirm card shows the weight in the
+  display unit via `UnitConversion.formatWeight` (what the Settings weigh-in list shows) and states it is added
+  at now. A log-at-now write always INSERTS, so there is no gone/re-resolve case — the ONLY `.rejected` path is
+  an out-of-range value: an **agent-only sanity ceiling** rejects unless `0 < kg ≤ 500` (~1100 lb; the UI guards
+  only `> 0` — the agent is deliberately stricter, protective not withheld). Sole mint
+  `ConfirmedAgentWrite.confirmLogBodyweight`; run() token gate unchanged. Proven by `AgentLogBodyweightTests`
+  (valid kg insert-at-now, lb→kg conversion, invalid→rejected+no-insert, token gate) with a live plant-and-catch
+  on the KG-store invariant. **Family 3 (notes + bodyweight) COMPLETE.** See `docs/decisions.md` 2026-09-12.
+- 2026-09-12 — **Family 3 Build 3a-2: `write_exercise_note` confirmable agent tool.** (Recorded here now — 3a-2
+  shipped without updating this doc at its own commit.) Writes/clears an `ExerciseNote`'s TEXT, targeting it by
+  the **(sessionId, exerciseId, variationKey) triple** + fresh re-resolve at propose AND confirm — NOT id-only,
+  because there is no note-id read path (`AgentExerciseNote` surfaces the exercise, not an id; the model gets the
+  canonical variationKey from `get_session_detail`). Upsert: no existing note + non-empty → `insertNote`; existing
+  → `applyNoteText` (the 3a-1 audio-aware decision: non-empty updates, empty deletes a text-only note but KEEPS a
+  voice-only one with empty text); no existing note + empty → no-op `.rejected` ("There is no note to clear").
+  **ACTIVE-session-only** writable target (symmetry #6 — the logger is the only note-write surface; History detail
+  is read-only); a finished/gone session → `.rejected` "That workout is no longer available.". The confirm card
+  shows the VERBATIM text (LOCKED write-safety rule). The proposal's `command` is a DISPLAY bucket
+  (insertNote/updateNoteText = "Save", deleteNote = "Clear") while the REAL op is chosen fresh on confirm by
+  `applyNoteText` — a clear-with-audio shows "Clear this note?" yet KEEPS the row, and the summary says the
+  recording is kept, so the card never misleads. Note executor methods (insertNote/updateNoteText/deleteNote/
+  applyNoteText) gained a threaded `confirmed:` token for the `.agent` path (`.userUI` unchanged). Sole mint
+  `ConfirmedAgentWrite.confirmWriteExerciseNote`. Proven by `AgentWriteExerciseNoteTests` (incl. a live
+  plant-and-catch on the voice-only clear via the agent path). See `docs/decisions.md` 2026-09-12.
 - 2026-09-04 — **Family 2 Build 2b: `finish_session` confirmable agent tool + full round-trip + active fixture.**
   New **`finish_session`** tool (one arg, the session id). New reusable `ConfirmedAgentWrite.resolveSession`
   (id → live `WorkoutSession`, nil = gone) parallels `resolveSet`. PROPOSE re-resolves: gone → message-carrying

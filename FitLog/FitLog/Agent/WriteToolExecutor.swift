@@ -18,6 +18,7 @@ struct WriteProposal: Equatable, Identifiable {
         case startSession                // Family 2, Build 2a — start today's workout (no args)
         case finishSession(SessionTargetArgs)  // Family 2, Build 2b — finish an EXISTING session (id-only)
         case writeExerciseNote(NoteWriteArgs)  // Family 3, Build 3a-2 — write/clear a note's text (triple target)
+        case logBodyweight(LogBodyweightArgs)  // Family 3, Build 3b — append a weigh-in at now (kg, no backdate)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -123,7 +124,14 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "write_exercise_note",
                 description: "Prepare to write, replace, or CLEAR the TEXT note on ONE exercise in the user's ACTIVE workout. This does NOT write — it shows the user a confirmation card with the exact text (or the clear), which they must tap to apply. Only the ACTIVE workout's notes can be written (past workouts are read-only). Target the note by the (sessionId, exerciseId, variationKey) triple: pass the active session's id (from the active-session context), the exercise id and its canonical variationKey — resolve a spoken exercise name with resolve_exercise, and get the canonical variationKey from get_session_detail. Pass the new note text; pass an EMPTY string to CLEAR the note. If the note also has a voice recording, clearing removes only the TEXT and KEEPS the recording. The app re-reads the note on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The ACTIVE WorkoutSession id (UUID)."},"exerciseId":{"type":"string"},"variationKey":{"type":"string","description":"The canonical variation key for the note (e.g. from get_session_detail)."},"text":{"type":"string","description":"The note text to save; an empty string CLEARS the note."}},"required":["sessionId","exerciseId","variationKey","text"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The ACTIVE WorkoutSession id (UUID)."},"exerciseId":{"type":"string"},"variationKey":{"type":"string","description":"The canonical variation key for the note (e.g. from get_session_detail)."},"text":{"type":"string","description":"The note text to save; an empty string CLEARS the note."}},"required":["sessionId","exerciseId","variationKey","text"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .logBodyweight,
+            name: "log_bodyweight",
+            schema: LLMToolSchema(
+                name: "log_bodyweight",
+                description: "Prepare to log the user's CURRENT body weight as a new weigh-in, dated NOW. This does NOT write — it shows the user a confirmation card they must tap to apply. Pass `weight` as the number in the USER'S OWN unit (their display unit — kg or lb per Settings; call get_settings if unsure which). The app stamps the time as now — you CANNOT backdate, and you cannot edit or delete a past weigh-in here. There is no note.",
+                parametersJSON: #"{"type":"object","properties":{"weight":{"type":"number","description":"Body weight in the user's display unit (kg or lb per Settings)."}},"required":["weight"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -141,6 +149,7 @@ struct WriteProposal: Equatable, Identifiable {
         case "start_session":  return startSession()
         case "finish_session": return finishSession(args)
         case "write_exercise_note": return writeExerciseNote(args)
+        case "log_bodyweight": return logBodyweight(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
     }
@@ -220,6 +229,33 @@ struct WriteProposal: Equatable, Identifiable {
         let summary = ConfirmedAgentWrite.summaryForNoteWrite(exerciseID: exerciseID, variationKey: variationKey,
                                                               trimmed: trimmed, existing: existing)
         sink.record(WriteProposal(command: command, payload: .writeExerciseNote(noteArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// log_bodyweight (Family 3, Build 3b) — append a weigh-in at now. `weight` arrives in the user's DISPLAY
+    /// unit (mirroring the Settings weigh-in field); the tool converts to kg via the EXISTING
+    /// `UnitConversion.fromDisplay` and stores kg (LOCKED, like every weight). There is no re-resolve target —
+    /// a weigh-in always inserts — so the ONLY resolved `.rejected` path is an out-of-range value. `loggedAt`
+    /// is stamped at confirm (always now); it is never an argument (no backdating, symmetry rule #6).
+    private func logBodyweight(_ args: [String: Any]) -> String {
+        let raw: Double?
+        if let d = args["weight"] as? Double { raw = d }
+        else if let i = args["weight"] as? Int { raw = Double(i) }
+        else { raw = nil }
+        guard let value = raw else {
+            return Self.json(["status": "error", "message": "log_bodyweight needs a numeric weight"])
+        }
+        let unit = displayUnitProvider.displayUnit
+        let kg = UnitConversion.fromDisplay(value, unit: unit)
+        guard ConfirmedAgentWrite.isSaneBodyweightKg(kg) else {
+            let msg = ConfirmedAgentWrite.bodyweightOutOfRangeMessage
+            sink.record(WriteProposal(command: .logBodyweight, payload: .logBodyweight(LogBodyweightArgs(weightKg: kg)),
+                                      summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let logArgs = LogBodyweightArgs(weightKg: kg)
+        let summary = ConfirmedAgentWrite.summaryForBodyweight(weightKg: kg, displayUnit: unit)
+        sink.record(WriteProposal(command: .logBodyweight, payload: .logBodyweight(logArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 

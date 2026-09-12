@@ -67,6 +67,14 @@ struct NoteWriteArgs: Codable, Equatable {
     let text: String           // already trimmed; "" = clear
 }
 
+/// Durable args for a `log_bodyweight` agent write (Family 3, Build 3b). Append-only weigh-in: `loggedAt` is
+/// ALWAYS now (never an arg — no backdating, symmetry rule #6) and there is NO note (the UI's log path writes
+/// none). `weightKg` is resolved at PROPOSE time from the user's display-unit input via
+/// `UnitConversion.fromDisplay`, so the confirm just inserts — matching `LogSetArgs` carrying kg.
+struct LogBodyweightArgs: Codable, Equatable {
+    let weightKg: Double
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -448,6 +456,35 @@ struct ConfirmedAgentWrite {
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.insertNote(note, origin: .agent, confirmed: token)
         return .wrote
+    }
+
+    // MARK: - Bodyweight weigh-in (Family 3, Build 3b)
+
+    /// A weigh-in must be a realistic body weight. The UI only guards `> 0`, but the agent could pass a
+    /// hallucinated value, so the tool refuses anything outside `0 < kg ≤ 500` (≈ 1100 lb — beyond any human).
+    static let bodyweightMaxKg = 500.0
+    static func isSaneBodyweightKg(_ kg: Double) -> Bool { kg > 0 && kg <= bodyweightMaxKg }
+    /// No-write card text for an out-of-range value (the ONLY reject path — a log-at-now insert has no
+    /// re-resolve target, so there is no gone/already case).
+    static let bodyweightOutOfRangeMessage = "That weight doesn't look right — I can only log a realistic body weight."
+
+    /// Confirm-card summary — shows the weight in the user's DISPLAY unit (what they'll see in the app, via the
+    /// same `UnitConversion.formatWeight` the Settings weigh-in list uses) and that it is added at now.
+    static func summaryForBodyweight(weightKg: Double, displayUnit: String) -> String {
+        "Add weigh-in: \(UnitConversion.formatWeight(weightKg, unit: displayUnit)) · now"
+    }
+
+    /// SOLE mint site for log_bodyweight (Build 3b). No re-resolve target — a weigh-in always INSERTS a new
+    /// entry at now (validation happened at propose; the args already carry a sane kg). Mints the unforgeable
+    /// token and inserts via the EXISTING `WriteCommand.logBodyweight` chokepoint on the `.agent` path. Returns
+    /// the created entry so a caller/test can assert.
+    @discardableResult
+    static func confirmLogBodyweight(_ args: LogBodyweightArgs, context: ModelContext,
+                                     executor: WriteCommandExecutor) throws -> BodyweightEntry {
+        let entry = BodyweightEntry(weightKg: args.weightKg, loggedAt: Date())
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.logBodyweight(entry, origin: .agent, confirmed: token)
+        return entry
     }
 }
 
