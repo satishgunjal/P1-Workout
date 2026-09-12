@@ -55,6 +55,18 @@ struct SetEditArgs: Codable, Equatable {
     let loadMode: String?    // must equal the set's current mode; a mismatch → cross-mode reject
 }
 
+/// Durable args for a `write_exercise_note` agent write (Phase 5.3 Family 3, Build 3a-2). Targets a note by
+/// the (session, exercise, variation) TRIPLE — there is no note-id read path (`AgentExerciseNote` surfaces
+/// the exercise, not an id), so the note is re-resolved from the triple at both propose and confirm. `text`
+/// is ALREADY TRIMMED (whitespace/newlines) the same way `ActiveWorkoutView.saveNote` trims, so agent and UI
+/// branch identically; an EMPTY `text` is a CLEAR (delete if no audio, keep the voice-only note otherwise).
+struct NoteWriteArgs: Codable, Equatable {
+    let sessionID: String      // WorkoutSession.id as a UUID string — the ACTIVE session (notes are edited live)
+    let exerciseID: String     // catalog id
+    let variationKey: String   // canonical variation key
+    let text: String           // already trimmed; "" = clear
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -355,6 +367,87 @@ struct ConfirmedAgentWrite {
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.finishSession(session, origin: .agent, confirmed: token)
         return .finished
+    }
+
+    // MARK: - Exercise note text (Family 3, Build 3a-2)
+
+    /// No-write card text: the target workout is not a WRITABLE note target — it does not exist, or it is not
+    /// the ACTIVE session. Notes are only editable during the active workout (the logger is the sole note-write
+    /// surface; History detail is listen/read-only), so per the write-safety symmetry rule (the agent gets no
+    /// capability the UI lacks) a non-active session is not writable. Both cases share this message per spec.
+    static let noteSessionUnavailableMessage = "That workout is no longer available."
+    /// No-write card text: an empty (clear) write with no existing note for the triple — nothing to clear.
+    static let noNoteToClearMessage = "There is no note to clear."
+
+    /// Re-resolve the note-write target session: it must EXIST and be ACTIVE (the only writable note target).
+    /// `nil` → not a writable target (gone or finished). Parallels `resolveSession`, plus the status gate.
+    static func resolveWritableNoteSession(_ sessionID: String, in context: ModelContext) -> WorkoutSession? {
+        guard let uuid = UUID(uuidString: sessionID),
+              let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
+                predicate: #Predicate { $0.id == uuid })))?.first,
+              session.status == "active"
+        else { return nil }
+        return session
+    }
+
+    /// Re-resolve the existing note for a (session, exercise, variation) triple — `nil` when none exists yet
+    /// (an INSERT for non-empty text; a no-op reject for empty text). Fresh at both propose and confirm.
+    static func resolveNote(sessionID: UUID, exerciseID: String, variationKey: String,
+                            in context: ModelContext) -> ExerciseNote? {
+        (try? context.fetch(FetchDescriptor<ExerciseNote>(predicate: #Predicate {
+            $0.sessionID == sessionID && $0.exerciseID == exerciseID && $0.variationKey == variationKey
+        })))?.first
+    }
+
+    /// Confirm-card summary — shows the VERBATIM text to be saved (LOCKED, the memory-write rule), or the
+    /// clear semantics. Names the exercise + variation via the shared `RoutineFormatting.entryLabel` (dip →
+    /// "Dip"). Called at propose from the freshly-resolved `existing` note (its audio decides the clear wording).
+    static func summaryForNoteWrite(exerciseID: String, variationKey: String, trimmed: String,
+                                    existing: ExerciseNote?) -> String {
+        let label = RoutineFormatting.entryLabel(exerciseID: exerciseID, variationKey: variationKey)
+        if !trimmed.isEmpty {
+            return "\(label): “\(trimmed)”"
+        }
+        // Empty text = clear. (An empty write with no existing note is rejected before reaching this.)
+        if existing?.audioPath != nil {
+            return "\(label): clear the note text · the voice recording will be kept"
+        }
+        return "\(label): remove this note"
+    }
+
+    /// The outcome of a write_exercise_note confirm: it WROTE (insert / update / clear), or it was REJECTED with
+    /// a message (session not a writable target, or an empty write with no note to clear) — the message-carrying
+    /// `.rejected` card, NO write.
+    enum NoteWriteOutcome: Equatable {
+        case wrote
+        case rejected(String)
+    }
+
+    /// SOLE mint site for write_exercise_note (Build 3a-2). Re-resolves the triple FRESH: session must be the
+    /// active writable target (else `.rejected`); then upsert — an existing note routes through the executor's
+    /// `applyNoteText` (the 3a-1 audio-aware decision: non-empty updates; empty deletes a text-only note but
+    /// KEEPS a voice-only one with empty text); no existing note + non-empty text inserts a new one; no existing
+    /// note + empty text is a no-op `.rejected`. Mints ONE unforgeable token per write and routes it through the
+    /// executor's `.agent` gate. NEVER touches `VoiceNoteStore` (the audio carve-out is intact).
+    static func confirmWriteExerciseNote(_ args: NoteWriteArgs, context: ModelContext,
+                                         executor: WriteCommandExecutor) throws -> NoteWriteOutcome {
+        guard let session = resolveWritableNoteSession(args.sessionID, in: context) else {
+            return .rejected(noteSessionUnavailableMessage)
+        }
+        let existing = resolveNote(sessionID: session.id, exerciseID: args.exerciseID,
+                                   variationKey: args.variationKey, in: context)
+        if let existing {
+            let token = ConfirmedAgentWrite()   // ← private init reachable only here
+            try executor.applyNoteText(existing, to: args.text, origin: .agent, confirmed: token)
+            return .wrote
+        }
+        // No existing note.
+        if args.text.isEmpty { return .rejected(noNoteToClearMessage) }
+        let note = ExerciseNote(sessionID: session.id, exerciseID: args.exerciseID,
+                                variationKey: args.variationKey, text: args.text)
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.insertNote(note, origin: .agent, confirmed: token)
+        return .wrote
     }
 }
 

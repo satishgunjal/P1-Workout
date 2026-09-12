@@ -16,6 +16,9 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3a-2: write_exercise_note](#2026-09-12--phase-53-slice-3-family-3-build-3a-2-write_exercise_note)
+- [2026-09-12 — write_exercise_note is ACTIVE-SESSION-ONLY (symmetry rule #6)](#2026-09-12--write_exercise_note-is-active-session-only-symmetry-rule-6)
+- [2026-09-12 — Note confirm card: display command vs real op (intentional)](#2026-09-12--note-confirm-card-display-command-vs-real-op-intentional)
 - [2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3a-1: note-clear rule moved to executor](#2026-09-12--phase-53-slice-3-family-3-build-3a-1-note-clear-rule-moved-to-executor)
 - [2026-09-12 — Failure-path micro-delta from the 3a-1 refactor](#2026-09-12--failure-path-micro-delta-from-the-3a-1-refactor)
 - [2026-09-11 — Fixture temp filename renamed off misleading "v13"](#2026-09-11--fixture-temp-filename-renamed-off-misleading-v13)
@@ -216,7 +219,46 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 178 entries -->
+<!-- index: 181 entries -->
+
+---
+
+## 2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3a-2: write_exercise_note
+Added write_exercise_note as a confirmable agent write tool. Targets an
+ExerciseNote by the (sessionId, exerciseId, variationKey) triple — NOT id-only;
+there is no note-id read path, so targeting keys off the triple + fresh
+re-resolve at propose AND confirm. Upsert: no existing note + non-empty ->
+insertNote; existing -> applyNoteText (the 3a-1 audio-aware decision layer:
+non-empty updates, empty deletes if no audio, empty KEEPS a voice-only note
+with empty text); no existing note + empty text -> no-op .rejected ("There is
+no note to clear"). The confirm card shows the VERBATIM text to be saved
+(LOCKED write-safety rule). Confirmed write routes run(<resolved case>,
+origin: .agent) through the unforgeable token; sole mint in
+ConfirmedAgentWrite.confirmWriteExerciseNote. Note commands (insertNote/
+updateNoteText/deleteNote/applyNoteText) gained a threaded confirmed: token so
+they have an .agent path; .userUI callers unchanged (default nil). Proven by
+AgentWriteExerciseNoteTests (insert, update, clear-no-audio, clear-with-audio-
+KEPT-via-agent, no-note-to-clear, session-gone, finished-not-writable, token
+gate) with a LIVE plant-and-catch on the voice-only clear THROUGH THE AGENT
+PATH — planted deleteNote, observed RED at AgentWriteExerciseNoteTests.swift:102,
+restored green.
+
+## 2026-09-12 — write_exercise_note is ACTIVE-SESSION-ONLY (symmetry rule #6)
+The tool writes a note only for an ACTIVE session. A finished-but-resolvable
+session is rejected with "That workout is no longer available." Rationale:
+the UI only exposes note editing during the active workout (History detail is
+read-only), and the agent gets no write the UI does not expose. Pinned by
+testFinishedSession_notWritable_rejected. (If History note-editing is ever
+exposed in the UI, this boundary re-opens.)
+
+## 2026-09-12 — Note confirm card: display command vs real op (intentional)
+A note write's Proposal.command is a DISPLAY bucket (insertNote/updateNoteText
+= "Save", deleteNote = "Clear"); the REAL op is chosen fresh at confirm by
+applyNoteText. A clear-with-audio therefore carries the .deleteNote display
+bucket (title "Clear this note?", verb "Cleared") yet KEEPS the row — the card
+summary states the voice recording is kept, so the card never misleads. This
+display/op split is intentional, not a bug; the honest summary is what makes
+it safe.
 
 ---
 

@@ -276,51 +276,58 @@ struct WriteCommandExecutor {
 
     // MARK: - Notes — written text (Slice 2 — inline view-writes)
 
-    /// Insert a newly-built text note and save. The view keeps its `noteEntities` bookkeeping.
-    func insertNote(_ note: ExerciseNote, origin: WriteOrigin) throws {
-        try run(.insertNote, origin: origin) {
+    /// Insert a newly-built text note and save. The view keeps its `noteEntities` bookkeeping. `confirmed` is
+    /// honored ONLY on the `.agent` path (write_exercise_note, Build 3a-2 — a NEW note); `.userUI` callers omit
+    /// it (default nil) and are unchanged.
+    func insertNote(_ note: ExerciseNote, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.insertNote, origin: origin, confirmed: confirmed) {
             context.insert(note)
             try context.save()
         }
     }
 
     /// Set a note's text and save (covers edit, clear-to-empty on an audio note, transcript apply, replace).
-    func updateNoteText(_ note: ExerciseNote, to text: String, origin: WriteOrigin) throws {
-        try run(.updateNoteText, origin: origin) {
+    /// `confirmed` is honored ONLY on the `.agent` path (via `applyNoteText`); `.userUI` callers omit it.
+    func updateNoteText(_ note: ExerciseNote, to text: String, origin: WriteOrigin,
+                        confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.updateNoteText, origin: origin, confirmed: confirmed) {
             note.text = text
             try context.save()
         }
     }
 
-    func deleteNote(_ note: ExerciseNote, origin: WriteOrigin) throws {
-        try run(.deleteNote, origin: origin) {
+    func deleteNote(_ note: ExerciseNote, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.deleteNote, origin: origin, confirmed: confirmed) {
             context.delete(note)
             try context.save()
         }
     }
 
     /// Apply new (already-trimmed) text to an EXISTING note, enforcing the LOCKED audio-aware clear rule in
-    /// ONE place so BOTH writers inherit it — the logger view today (`ActiveWorkoutView.saveNote`) and the
-    /// agent's Family-3 note-write tool later. The rule (docs/features/voice-notes.md, decision #5, LOCKED):
-    /// a note is deleted/cleared ONLY when its text is empty AND it carries no audio; a voice-only note
-    /// (audio present, text cleared) is KEPT with empty text. This is the DECISION layer — it chooses
-    /// `.updateNoteText` vs `.deleteNote` and adds NO new `WriteCommand` case.
+    /// ONE place so BOTH writers inherit it — the logger view (`ActiveWorkoutView.saveNote`, `.userUI`) and the
+    /// agent's Family-3 note-write tool (write_exercise_note, `.agent`, Build 3a-2). The rule
+    /// (docs/features/voice-notes.md, decision #5, LOCKED): a note is deleted/cleared ONLY when its text is
+    /// empty AND it carries no audio; a voice-only note (audio present, text cleared) is KEPT with empty text.
+    /// This is the DECISION layer — it chooses `.updateNoteText` vs `.deleteNote` and adds NO new `WriteCommand`
+    /// case.
     ///
     /// It NEVER touches audio files (`VoiceNoteStore`) — audio file I/O stays with the caller (the carve-out).
-    /// Returns `true` IFF the note ROW was deleted, so the caller can do its own view-state / audio-funnel
-    /// bookkeeping around the write.
+    /// `confirmed` is threaded to whichever inner write it chooses, so an `.agent` clear passes the token to the
+    /// executor's last-line gate; `.userUI` callers omit it. Returns `true` IFF the note ROW was deleted, so the
+    /// caller can do its own view-state / audio-funnel bookkeeping around the write.
     @discardableResult
-    func applyNoteText(_ note: ExerciseNote, to trimmed: String, origin: WriteOrigin) throws -> Bool {
+    func applyNoteText(_ note: ExerciseNote, to trimmed: String, origin: WriteOrigin,
+                       confirmed: ConfirmedAgentWrite? = nil) throws -> Bool {
         if !trimmed.isEmpty {
-            try updateNoteText(note, to: trimmed, origin: origin)
+            try updateNoteText(note, to: trimmed, origin: origin, confirmed: confirmed)
             return false
         }
         if note.audioPath == nil {
-            try deleteNote(note, origin: origin)
+            try deleteNote(note, origin: origin, confirmed: confirmed)
             return true
         }
         // Voice-only note: audio present, text cleared → KEEP the row with empty text.
-        try updateNoteText(note, to: "", origin: origin)
+        try updateNoteText(note, to: "", origin: origin, confirmed: confirmed)
         return false
     }
 

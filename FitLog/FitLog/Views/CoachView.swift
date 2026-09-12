@@ -258,6 +258,8 @@ struct CoachView: View {
         case .deleteSet:    return "Delete this set?"
         case .startSession: return "Start a workout?"
         case .finishSession: return "Finish this workout?"
+        case .insertNote, .updateNoteText: return "Save this note?"
+        case .deleteNote:   return "Clear this note?"
         default:            return "Log this set?"
         }
     }

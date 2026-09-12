@@ -17,6 +17,7 @@ struct WriteProposal: Equatable, Identifiable {
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
         case startSession                // Family 2, Build 2a — start today's workout (no args)
         case finishSession(SessionTargetArgs)  // Family 2, Build 2b — finish an EXISTING session (id-only)
+        case writeExerciseNote(NoteWriteArgs)  // Family 3, Build 3a-2 — write/clear a note's text (triple target)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -115,7 +116,14 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "finish_session",
                 description: "Prepare to FINISH (end) a workout session. This does NOT write — it shows the user a confirmation card naming the session (its date and how many sets are logged) which they must tap to apply. Pass the session's id (the active session's id, e.g. from the active-session context). The app re-reads the session on confirm: if it was deleted or is already finished meanwhile, nothing is written.",
-                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The WorkoutSession id (UUID) to finish."}},"required":["sessionId"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The WorkoutSession id (UUID) to finish."}},"required":["sessionId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .updateNoteText,
+            name: "write_exercise_note",
+            schema: LLMToolSchema(
+                name: "write_exercise_note",
+                description: "Prepare to write, replace, or CLEAR the TEXT note on ONE exercise in the user's ACTIVE workout. This does NOT write — it shows the user a confirmation card with the exact text (or the clear), which they must tap to apply. Only the ACTIVE workout's notes can be written (past workouts are read-only). Target the note by the (sessionId, exerciseId, variationKey) triple: pass the active session's id (from the active-session context), the exercise id and its canonical variationKey — resolve a spoken exercise name with resolve_exercise, and get the canonical variationKey from get_session_detail. Pass the new note text; pass an EMPTY string to CLEAR the note. If the note also has a voice recording, clearing removes only the TEXT and KEEPS the recording. The app re-reads the note on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The ACTIVE WorkoutSession id (UUID)."},"exerciseId":{"type":"string"},"variationKey":{"type":"string","description":"The canonical variation key for the note (e.g. from get_session_detail)."},"text":{"type":"string","description":"The note text to save; an empty string CLEARS the note."}},"required":["sessionId","exerciseId","variationKey","text"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -132,6 +140,7 @@ struct WriteProposal: Equatable, Identifiable {
         case "delete_set":     return deleteSet(args)
         case "start_session":  return startSession()
         case "finish_session": return finishSession(args)
+        case "write_exercise_note": return writeExerciseNote(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
     }
@@ -172,6 +181,45 @@ struct WriteProposal: Equatable, Identifiable {
         let dayKey = DateFormatter.localDayKey(from: Date())
         let summary = "Start workout for today (\(dayKey))"
         sink.record(WriteProposal(command: .startSession, payload: .startSession, summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// write_exercise_note (Family 3, Build 3a-2) — target a note by the (session, exercise, variation) triple.
+    /// Re-resolves NOW: session not an active writable target → resolved `.rejected` ("no longer available");
+    /// empty text with no existing note → resolved `.rejected` ("no note to clear"); otherwise a pending confirm
+    /// card whose summary shows the VERBATIM text (save) or the clear semantics. The proposal's `command` is a
+    /// DISPLAY bucket for the card title/verb — `.deleteNote` for a clear, `.insertNote`/`.updateNoteText` for a
+    /// save — while the actual executor op is chosen fresh on confirm by `confirmWriteExerciseNote` (which routes
+    /// through the audio-aware `applyNoteText`). Re-checked again on confirm.
+    private func writeExerciseNote(_ args: [String: Any]) -> String {
+        guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty,
+              let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty,
+              let variationKey = args["variationKey"] as? String, !variationKey.isEmpty,
+              let rawText = args["text"] as? String
+        else { return Self.json(["status": "error", "message": "write_exercise_note needs sessionId, exerciseId, variationKey, text"]) }
+
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let noteArgs = NoteWriteArgs(sessionID: sessionID, exerciseID: exerciseID,
+                                     variationKey: variationKey, text: trimmed)
+
+        guard let session = ConfirmedAgentWrite.resolveWritableNoteSession(sessionID, in: context) else {
+            let msg = ConfirmedAgentWrite.noteSessionUnavailableMessage
+            sink.record(WriteProposal(command: .updateNoteText, payload: .writeExerciseNote(noteArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let existing = ConfirmedAgentWrite.resolveNote(sessionID: session.id, exerciseID: exerciseID,
+                                                       variationKey: variationKey, in: context)
+        if existing == nil && trimmed.isEmpty {
+            let msg = ConfirmedAgentWrite.noNoteToClearMessage
+            sink.record(WriteProposal(command: .deleteNote, payload: .writeExerciseNote(noteArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "empty", "message": msg])
+        }
+        // Display bucket for the card: a clear reads as .deleteNote (title "Clear this note?"); a save reads as
+        // .insertNote (new) or .updateNoteText (existing). The real op is decided fresh on confirm.
+        let command: WriteCommand = trimmed.isEmpty ? .deleteNote : (existing == nil ? .insertNote : .updateNoteText)
+        let summary = ConfirmedAgentWrite.summaryForNoteWrite(exerciseID: exerciseID, variationKey: variationKey,
+                                                              trimmed: trimmed, existing: existing)
+        sink.record(WriteProposal(command: command, payload: .writeExerciseNote(noteArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 

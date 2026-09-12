@@ -356,6 +356,13 @@ final class CoachModel {
                 case .alreadyFinished(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .finished:               break
                 }
+            case .writeExerciseNote(let args):
+                // Family 3 (3a-2): re-resolve the triple on confirm. Not-a-writable-target / no-note-to-clear →
+                // .rejected (message-carrying), NO write. A clear routes through the audio-aware applyNoteText.
+                switch try ConfirmedAgentWrite.confirmWriteExerciseNote(args, context: context, executor: executor) {
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .wrote:           break
+                }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -380,6 +387,8 @@ final class CoachModel {
         case .updateSet, .updateSetRIR: return "Updated"
         case .startSession:            return "Started"
         case .finishSession:           return "Finished"
+        case .insertNote, .updateNoteText: return "Saved"
+        case .deleteNote:              return "Cleared"
         default:                       return "Logged"
         }
     }
@@ -811,6 +820,38 @@ struct CoachUITestState {
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Bump my first bench set and delete the third",
                                     pendingWrites: [edit, del])
+        }
+        if args.contains("-uitestCoachNoteProposal") {
+            // Family 3, Build 3a-2: seed a write_exercise_note (save) confirm card showing the VERBATIM text.
+            let noteArgs = NoteWriteArgs(sessionID: UUID().uuidString, exerciseID: "bench_press",
+                                         variationKey: "bench_press|angle=flat|equipment=barbell",
+                                         text: "Felt strong — easy triples, elbows tucked")
+            let proposal = WriteProposal(command: .updateNoteText, payload: .writeExerciseNote(noteArgs),
+                                         summary: "Bench Press · Flat · Barbell: “Felt strong — easy triples, elbows tucked”")
+            return CoachUITestState(phase: .completed, answer: "Save this note — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Add a note to my bench press", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachNoteClearAudio") {
+            // Family 3, Build 3a-2: seed a CLEAR on a note WITH audio — the card states the text is cleared and
+            // the voice recording is KEPT, so the user is not misled into thinking the recording is deleted.
+            let noteArgs = NoteWriteArgs(sessionID: UUID().uuidString, exerciseID: "bench_press",
+                                         variationKey: "bench_press|angle=flat|equipment=barbell", text: "")
+            let proposal = WriteProposal(command: .deleteNote, payload: .writeExerciseNote(noteArgs),
+                                         summary: "Bench Press · Flat · Barbell: clear the note text · the voice recording will be kept")
+            return CoachUITestState(phase: .completed, answer: "Clear this note — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Clear the text on my bench note", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachNoteNothingToClear") {
+            // Family 3, Build 3a-2: the RESOLVED no-write "no note to clear" card (state .rejected, no buttons).
+            let noteArgs = NoteWriteArgs(sessionID: UUID().uuidString, exerciseID: "squat",
+                                         variationKey: "squat|bar=high|stance=medium", text: "")
+            let msg = ConfirmedAgentWrite.noNoteToClearMessage
+            let proposal = WriteProposal(command: .deleteNote, payload: .writeExerciseNote(noteArgs), summary: msg, state: .rejected(msg))
+            return CoachUITestState(phase: .completed, answer: "There is nothing to clear.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Clear my squat note", pendingWrites: [proposal])
         }
         return nil
     }
