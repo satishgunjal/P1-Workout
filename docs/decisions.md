@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-13 — Bodyweight: soft caution replaces the hard sanity ceiling (SUPERSEDES the 2026-09-12 ceiling)](#2026-09-13--bodyweight-soft-caution-replaces-the-hard-sanity-ceiling-supersedes-the-2026-09-12-ceiling)
 - [2026-09-13 — Set-id blocker fixed: active-session block now carries per-set ids](#2026-09-13--set-id-blocker-fixed-active-session-block-now-carries-per-set-ids)
 - [2026-09-13 — On-device test of Families 1-3 write tools (results)](#2026-09-13--on-device-test-of-families-1-3-write-tools-results)
 - [2026-09-13 — Two note-flow design items raised (not yet built)](#2026-09-13--two-note-flow-design-items-raised-not-yet-built)
@@ -224,7 +225,30 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 186 entries -->
+<!-- index: 187 entries -->
+
+---
+
+## 2026-09-13 — Bodyweight: soft caution replaces the hard sanity ceiling (SUPERSEDES the 2026-09-12 ceiling)
+The 2026-09-12 agent-only ceiling (reject unless 0 < kg <= 500) is SUPERSEDED.
+On-device it was both too loose (900 lb ~408 kg logged silently) and the wrong
+shape (a magnitude reject). New behavior (operator decision): magnitude is
+NEVER rejected. The ONLY hard reject is a non-weight — kg <= 0 or non-finite
+(isLoggableBodyweightKg). For an unusually low (< 20 kg) or high (> 120 kg)
+value, the SAME confirm card gains ONE caution line ("This looks unusually
+low — are you sure?" / "...high..."); the user confirms once and it logs
+normally. Inside [20,120] kg the card is unchanged. The caution is a second
+line in the same WriteProposal.summary (a line break, NOT a second
+confirmation, NOT a second tap); thresholds are evaluated in kg, the card shows
+the user's display unit. This intentionally lets the agent log an out-of-range
+REAL bodyweight (unlike a hallucinated set load) — the caution informs, it does
+not gate. Removed: bodyweightMaxKg / isSaneBodyweightKg / bodyweightOutOfRange
+message. Added: bodyweightCautionLowKg=20, bodyweightCautionHighKg=120,
+bodyweightCaution(forKg:). Proven by AgentLogBodyweightTests (in-range = no
+caution; low + high = caution and STILL LOGS incl. the 900-lb case; invalid
+<=0 = rejected; display unit respected) with a LIVE plant-and-catch on the
+high-caution presence (dropped the caution -> RED at
+AgentLogBodyweightTests.swift:115 -> restored).
 
 ---
 

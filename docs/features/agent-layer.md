@@ -1630,21 +1630,32 @@ with NO round-trip and NO new read tool. It is built fresh EVERY turn from `Mode
 persisted**.
 
 - **What it is.** `ActiveSessionContext` (`Agent/ActiveSessionContext.swift`) — a pure value type: the
-  active session's `id` + `startedAt` + `entries` (per-variation set counts). A pure formatter
-  `ActiveSessionContext.block(for:)` renders the block string. **Tier B-lite content:**
+  active session's `id` + `startedAt` + `entries`. **Each entry carries the catalog NAME, the canonical
+  `variationKey`, and that variation's SETS IN orderIndex ORDER — each set as a `SetRef {id, label}`**
+  (`WorkoutSet.id` + a display-unit load×reps hint); the set count is derived from the list. A pure
+  formatter `ActiveSessionContext.block(for:)` renders the block string. **Content (set-id fix, 2026-09-13):**
   ```
   ACTIVE WORKOUT SESSION
   Session id: <uuid>
   Started: <ISO 8601>
-  Logged so far: <Variation> (<n> sets), <Variation> (<n> sets)
+  Logged so far:
+    <Variation> [<variationKey>]: <n> sets
+      1) <load × reps>  id: <uuid>
+      2) <load × reps>  id: <uuid>
   ```
   When nothing is logged yet the tail is `nothing logged yet`; when no session is active the block is
   exactly `No active workout session.`
+- **Why per-set ids.** On-device the id-only set tools (change_set_rir/edit_set/delete_set) no-opped on a
+  LIVE session because the block carried only COUNTS and no read tool surfaces active-session set ids. The
+  ordered ids (with a load×reps hint) let the model resolve "last"/"2nd"/"my 100 kg set" to a REAL id and
+  pass it to the UNCHANGED id-only tools. See `docs/decisions.md` 2026-09-13 (set-id blocker fixed).
 - **Variation label + order.** Grouped by the canonical `variationKey`; each entry is labelled with the
   catalog exercise NAME (fallback: the raw exercise id), matching how `get_session_detail` labels a
   finished session's variations. Entries are in **first-appearance order** (ascending `orderIndex` of each
-  variation's earliest set) — the same ordering `get_session_detail` uses. Set count is every set of that
-  variation this session (warm-up + working).
+  variation's earliest set) — the same ordering `get_session_detail` uses; the per-variation set list is in
+  ascending `orderIndex` (so the LAST `SetRef` is the last logged set). Set count is every set of that
+  variation this session (warm-up + working). The load×reps hint is rendered in the user's display unit via
+  `SetFormatting.notationWithUnit` (the injectable `DisplayUnitProviding` seam).
 - **Where it goes.** A **separate system message at INDEX 1** — after the static system prompt (index 0),
   before history. Assembled by the pure `AgentLoop.assembleInitialMessages(systemContent:activeSessionBlock:
   history:userText:)`. **Index 0 stays byte-identical, so the provider prefix cache is unaffected.** The
@@ -1657,11 +1668,21 @@ persisted**.
   exact message array.
 - **The provider emits it.** `OpenAIResponsesProvider.requestBody` maps every message 1:1, so two leading
   system messages both reach the request body (proven by test; nothing dedups or drops the second).
-- **Not yet wired.** The write tools do not yet READ this session id from the block — that is Slice 3b (the
-  confirmable write-tool set). Slice 3a only makes the id/context reliably PRESENT every turn.
+- **Wired (Slice 3b + the 2026-09-13 set-id fix).** The confirmable write tools target the active session by
+  its block `id`, and set writes target a block SetRef `id`. The block is the sole in-turn source of those ids
+  (no read tool surfaces active-session set ids).
 
 ## Changelog
 
+- 2026-09-13 — **Bodyweight soft caution SUPERSEDES the hard ceiling; active-session block carries per-set ids.**
+  (a) **log_bodyweight caution:** the 2026-09-12 agent-only ceiling (`0 < kg ≤ 500`) is removed — magnitude is
+  NEVER rejected. The ONLY hard reject is a non-weight (`≤ 0` / non-finite, `isLoggableBodyweightKg`). An
+  unusually low (`< 20 kg`) or high (`> 120 kg`) value adds ONE caution line to the SAME confirm card ("This
+  looks unusually low/high — are you sure?") and still logs on one tap; thresholds are kg, the card shows the
+  display unit. On-device the ceiling was both too loose (900 lb logged) and the wrong shape. (b) **block
+  set-ids:** the #11 active-session block now lists, per variation, the `variationKey` + ordered set ids
+  (each with a load×reps hint), unblocking the id-only set tools on a live session (see the #11 section above).
+  See `docs/decisions.md` 2026-09-13.
 - 2026-09-12 — **Family 3 Build 3b: `log_bodyweight` confirmable agent tool.** Value-only arg; `loggedAt` is
   ALWAYS now (never an argument — no backdating, symmetry rule #6; the UI only logs at now). NO note arg (the
   UI's `SettingsView.logWeight()` writes a `BodyweightEntry` with no note). STORES kg (LOCKED, like every
@@ -1670,7 +1691,8 @@ persisted**.
   display unit via `UnitConversion.formatWeight` (what the Settings weigh-in list shows) and states it is added
   at now. A log-at-now write always INSERTS, so there is no gone/re-resolve case — the ONLY `.rejected` path is
   an out-of-range value: an **agent-only sanity ceiling** rejects unless `0 < kg ≤ 500` (~1100 lb; the UI guards
-  only `> 0` — the agent is deliberately stricter, protective not withheld). Sole mint
+  only `> 0`). **[SUPERSEDED 2026-09-13 — the ceiling is removed; magnitude now cautions, never rejects. See the
+  2026-09-13 entry above.]** Sole mint
   `ConfirmedAgentWrite.confirmLogBodyweight`; run() token gate unchanged. Proven by `AgentLogBodyweightTests`
   (valid kg insert-at-now, lb→kg conversion, invalid→rejected+no-insert, token gate) with a live plant-and-catch
   on the KG-store invariant. **Family 3 (notes + bodyweight) COMPLETE.** See `docs/decisions.md` 2026-09-12.

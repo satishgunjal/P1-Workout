@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the on-device set-id blocker for Family 1 live-session set writes is FIXED (2026-09-13); on-device test of Families 2/3 PASSED, Family-1 re-test PENDING; NEXT queue = bodyweight-caution build → on-device re-test → finish+session-note design item → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the Family-1 live-session set-id blocker is FIXED and the bodyweight soft caution shipped (both 2026-09-13); on-device test of Families 2/3 PASSED, Family-1 re-test PENDING; NEXT queue = on-device re-test (Family 1 set writes + bodyweight caution) → finish+session-note design item → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -434,18 +434,20 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         block now carries each variation's `variationKey` + ORDERED set ids (with a load×reps hint) so the model
         targets the UNCHANGED id-only set tools; store-backed integration test + ordered-id plant-and-catch. **This
         closes the LAST carried Family-1 item (active-session set ids) — that loop is shut.** See `docs/decisions.md`
-        2026-09-13. Anchor: main @ `a6551c7`+set-id-fix, 764 unit / 53 UI.
+        2026-09-13. **BODYWEIGHT SOFT CAUTION ✅ DONE (2026-09-13):** log_bodyweight's hard ceiling is REMOVED
+        (magnitude never rejects; only ≤0/non-finite rejects); an unusually low (<20 kg) / high (>120 kg) value adds
+        one caution line to the same confirm card and still logs — the on-device 900 lb case now logs with a warning.
+        See `docs/decisions.md` 2026-09-13 (caution supersedes ceiling). Anchor: main @ `e90145d`+caution, 768 unit / 53 UI.
         **ON-DEVICE TEST (2026-09-13) — results:** Families 2 (start/finish/cancel-then-finish), 3-notes (write +
         audio-aware clear, recording survived), and 3-bodyweight (log) PASS on iPhone 16 Pro Max. Family 1 set writes
-        were BLOCKED (set-id gap), now fixed above — **a Family-1 RE-TEST on device is PENDING.**
+        were BLOCKED (set-id gap), now fixed — **a Family-1 RE-TEST on device is PENDING.**
         **QUEUE (in order):**
-        1. **Bodyweight caution build — NEXT.** Replace log_bodyweight's hard ceiling with a SOFT warning (on-device,
-           900 lb / ~408 kg logged under the too-loose `0 < kg ≤ 500`).
-        2. **On-device RE-TEST** of Family 1 set writes + the bodyweight caution.
-        3. **Finish + session-note flow** — design item, needs its own investigation (a session note is written only
+        1. **On-device RE-TEST — NEXT.** Family 1 set writes (now that the block carries set ids) + the bodyweight
+           caution (unusually low/high logs with a warning; invalid still rejects).
+        2. **Finish + session-note flow** — design item, needs its own investigation (a session note is written only
            at finish, bundled with audio+duration; no post-finish session-note write exists — see `docs/decisions.md`
            2026-09-13). Two candidate shapes; do not expand scope until investigated.
-        4. **Family 4 — routines + custom-exercise.** FIRST build = rehome `RoutineFormatting.entryLabel` to a neutral
+        3. **Family 4 — routines + custom-exercise.** FIRST build = rehome `RoutineFormatting.entryLabel` to a neutral
            type (e.g. `VariationFormatting`) BEFORE any routine write touches `RoutineFormatting` — pure `(exerciseID,
            variationKey) -> label` formatter, NO routine-data coupling, 3 callers; pure refactor, own build-gate-commit.
         **DEFERRED (revisit later):** `delete_bodyweight_entry` (needs a bodyweight READ tool first — no id/read path

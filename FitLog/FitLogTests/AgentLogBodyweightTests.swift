@@ -72,20 +72,75 @@ final class AgentLogBodyweightTests: XCTestCase {
         XCTAssertEqual(entry.weightKg, expectedKg, accuracy: 0.001)
     }
 
-    // MARK: - Invalid value → rejected, no insert
+    // MARK: - Soft caution (2026-09-13): magnitude is not gated; the card cautions but still logs
+
+    /// In-range (84 kg ∈ [20, 120]): the card carries NO caution line, and it logs normally.
+    func testInRange_noCaution_logs() async throws {
+        let ctx = try freshStore()
+        let exec = WriteCommandExecutor(context: ctx)
+
+        let proposal = try await propose(weight: 84, unit: "kg", in: ctx)
+        XCTAssertEqual(proposal?.state, .pending, "in-range is a normal confirm card, not rejected")
+        let summary = try XCTUnwrap(proposal?.summary)
+        XCTAssertFalse(summary.contains("unusually"), "no caution line inside [20, 120] kg")
+
+        guard case .logBodyweight(let args)? = proposal?.payload else { return XCTFail("no proposal") }
+        _ = try ConfirmedAgentWrite.confirmLogBodyweight(args, context: ctx, executor: exec)
+        XCTAssertEqual(allEntries(in: ctx).count, 1)
+    }
+
+    /// Unusually LOW (15 kg < 20): the card shows the LOW caution and STILL logs on confirm.
+    func testLow_showsCaution_stillLogs() async throws {
+        let ctx = try freshStore()
+        let exec = WriteCommandExecutor(context: ctx)
+
+        let proposal = try await propose(weight: 15, unit: "kg", in: ctx)
+        XCTAssertEqual(proposal?.state, .pending, "a low value is confirmable, not rejected")
+        XCTAssertTrue(try XCTUnwrap(proposal?.summary).contains("unusually low"), "LOW caution present")
+
+        guard case .logBodyweight(let args)? = proposal?.payload else { return XCTFail("no proposal") }
+        let entry = try ConfirmedAgentWrite.confirmLogBodyweight(args, context: ctx, executor: exec)
+        XCTAssertEqual(entry.weightKg, 15, accuracy: 0.0001, "the low value logs unchanged")
+        XCTAssertEqual(allEntries(in: ctx).count, 1)
+    }
+
+    /// Unusually HIGH — the on-device 900 lb (~408 kg) case: it MUST now LOG WITH A WARNING, not reject.
+    /// PLANT-AND-CATCH target: the caution-present assertion. Drop/invert the caution and this goes RED.
+    func testHigh_showsCaution_stillLogs_theOnDeviceCase() async throws {
+        let ctx = try freshStore()
+        let exec = WriteCommandExecutor(context: ctx)
+
+        let proposal = try await propose(weight: 900, unit: "lbs", in: ctx)   // ≈ 408 kg
+        XCTAssertEqual(proposal?.state, .pending, "the 900 lb case logs with a warning — it is NOT rejected")
+        XCTAssertTrue(try XCTUnwrap(proposal?.summary).contains("unusually high"),
+                      "HIGH caution present — this is the exact on-device miss that must not silently vanish")
+
+        guard case .logBodyweight(let args)? = proposal?.payload else { return XCTFail("no proposal") }
+        _ = try ConfirmedAgentWrite.confirmLogBodyweight(args, context: ctx, executor: exec)
+        XCTAssertEqual(allEntries(in: ctx).count, 1, "it logs on confirm — caution is informational, not a gate")
+    }
+
+    /// The caution + value render in the user's display unit (an lb input shows the lb number, still cautioned).
+    func testHighCaution_respectsDisplayUnit() async throws {
+        let ctx = try freshStore()
+        let proposal = try await propose(weight: 900, unit: "lbs", in: ctx)
+        let summary = try XCTUnwrap(proposal?.summary)
+        XCTAssertTrue(summary.contains("900 lbs"), "the value renders in the user's display unit")
+        XCTAssertTrue(summary.contains("unusually high"), "with the caution")
+    }
+
+    // MARK: - Invalid value (≤ 0 / non-finite) → the ONLY hard reject, no insert
 
     func testInvalidValue_rejected_noInsert() async throws {
         let ctx = try freshStore()
 
-        // Non-positive.
         let zero = try await propose(weight: 0, unit: "kg", in: ctx)
         if case .rejected(let m)? = zero?.state {
-            XCTAssertEqual(m, ConfirmedAgentWrite.bodyweightOutOfRangeMessage)
-        } else { XCTFail("zero weight should be rejected") }
+            XCTAssertEqual(m, ConfirmedAgentWrite.bodyweightInvalidMessage)
+        } else { XCTFail("zero weight should be rejected — it is not a weight") }
 
-        // Absurd (8000 lb → ~3629 kg, over the 500 kg ceiling).
-        let absurd = try await propose(weight: 8000, unit: "lbs", in: ctx)
-        if case .rejected? = absurd?.state {} else { XCTFail("absurd weight should be rejected") }
+        let negative = try await propose(weight: -5, unit: "kg", in: ctx)
+        if case .rejected? = negative?.state {} else { XCTFail("negative weight should be rejected") }
 
         XCTAssertTrue(allEntries(in: ctx).isEmpty, "a rejected proposal inserts nothing")
     }

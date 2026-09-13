@@ -857,7 +857,8 @@ struct CoachUITestState {
                                     question: "Clear my squat note", pendingWrites: [proposal])
         }
         if args.contains("-uitestCoachBodyweightProposal") {
-            // Family 3, Build 3b: seed a log_bodyweight confirm card (weight in the display unit + "now").
+            // Family 3, Build 3b: an IN-RANGE log_bodyweight confirm card (weight in the display unit + "now",
+            // NO caution — 185 lb ≈ 83.9 kg is inside [20, 120]).
             let kg = UnitConversion.fromDisplay(185, unit: "lbs")   // representative lb input → kg
             let logArgs = LogBodyweightArgs(weightKg: kg)
             let proposal = WriteProposal(command: .logBodyweight, payload: .logBodyweight(logArgs),
@@ -866,14 +867,17 @@ struct CoachUITestState {
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Log my weight, 185", pendingWrites: [proposal])
         }
-        if args.contains("-uitestCoachBodyweightInvalid") {
-            // Family 3, Build 3b: the RESOLVED no-write out-of-range card (state .rejected, no buttons).
-            let msg = ConfirmedAgentWrite.bodyweightOutOfRangeMessage
-            let proposal = WriteProposal(command: .logBodyweight, payload: .logBodyweight(LogBodyweightArgs(weightKg: 4000)),
-                                         summary: msg, state: .rejected(msg))
-            return CoachUITestState(phase: .completed, answer: "That weight doesn't look right.",
+        if args.contains("-uitestCoachBodyweightHighCaution") {
+            // Bodyweight soft caution (2026-09-13): a HIGH-caution confirm card — the on-device 900 lb case now
+            // LOGS WITH A WARNING (state .pending, still confirmable), it is NOT rejected. The summary carries
+            // the caution line as a second line via summaryForBodyweight.
+            let kg = UnitConversion.fromDisplay(900, unit: "lbs")   // ≈ 408 kg → HIGH caution
+            let logArgs = LogBodyweightArgs(weightKg: kg)
+            let proposal = WriteProposal(command: .logBodyweight, payload: .logBodyweight(logArgs),
+                                         summary: ConfirmedAgentWrite.summaryForBodyweight(weightKg: kg, displayUnit: "lbs"))
+            return CoachUITestState(phase: .completed, answer: "Log this weigh-in — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
-                                    question: "Log my weight, 8000", pendingWrites: [proposal])
+                                    question: "Log my weight, 900", pendingWrites: [proposal])
         }
         return nil
     }

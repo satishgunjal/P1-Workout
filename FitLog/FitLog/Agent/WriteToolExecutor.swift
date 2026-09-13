@@ -235,8 +235,9 @@ struct WriteProposal: Equatable, Identifiable {
     /// log_bodyweight (Family 3, Build 3b) — append a weigh-in at now. `weight` arrives in the user's DISPLAY
     /// unit (mirroring the Settings weigh-in field); the tool converts to kg via the EXISTING
     /// `UnitConversion.fromDisplay` and stores kg (LOCKED, like every weight). There is no re-resolve target —
-    /// a weigh-in always inserts — so the ONLY resolved `.rejected` path is an out-of-range value. `loggedAt`
-    /// is stamped at confirm (always now); it is never an argument (no backdating, symmetry rule #6).
+    /// a weigh-in always inserts — so the ONLY `.rejected` path is an INVALID value (`≤ 0` / non-finite, i.e.
+    /// not a weight at all); MAGNITUDE is not gated (an unusually low/high value logs, with a caution on the
+    /// card — see `summaryForBodyweight`). `loggedAt` is stamped at confirm (always now); never an argument.
     private func logBodyweight(_ args: [String: Any]) -> String {
         let raw: Double?
         if let d = args["weight"] as? Double { raw = d }
@@ -247,8 +248,8 @@ struct WriteProposal: Equatable, Identifiable {
         }
         let unit = displayUnitProvider.displayUnit
         let kg = UnitConversion.fromDisplay(value, unit: unit)
-        guard ConfirmedAgentWrite.isSaneBodyweightKg(kg) else {
-            let msg = ConfirmedAgentWrite.bodyweightOutOfRangeMessage
+        guard ConfirmedAgentWrite.isLoggableBodyweightKg(kg) else {
+            let msg = ConfirmedAgentWrite.bodyweightInvalidMessage
             sink.record(WriteProposal(command: .logBodyweight, payload: .logBodyweight(LogBodyweightArgs(weightKg: kg)),
                                       summary: msg, state: .rejected(msg)))
             return Self.json(["status": "unavailable", "message": msg])
