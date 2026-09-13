@@ -16,6 +16,9 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-13 — Set-id blocker fixed: active-session block now carries per-set ids](#2026-09-13--set-id-blocker-fixed-active-session-block-now-carries-per-set-ids)
+- [2026-09-13 — On-device test of Families 1-3 write tools (results)](#2026-09-13--on-device-test-of-families-1-3-write-tools-results)
+- [2026-09-13 — Two note-flow design items raised (not yet built)](#2026-09-13--two-note-flow-design-items-raised-not-yet-built)
 - [2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3b: log_bodyweight](#2026-09-12--phase-53-slice-3-family-3-build-3b-log_bodyweight)
 - [2026-09-12 — log_bodyweight uses an agent-only sanity ceiling (deliberate)](#2026-09-12--log_bodyweight-uses-an-agent-only-sanity-ceiling-deliberate)
 - [2026-09-12 — Phase 5.3 Slice 3, Family 3 Build 3a-2: write_exercise_note](#2026-09-12--phase-53-slice-3-family-3-build-3a-2-write_exercise_note)
@@ -221,7 +224,58 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 183 entries -->
+<!-- index: 186 entries -->
+
+---
+
+## 2026-09-13 — Set-id blocker fixed: active-session block now carries per-set ids
+On-device testing found every Family-1 set write (change_set_rir / edit_set /
+delete_set) no-opped on a LIVE session with "can't access an active-session set
+ID". Root cause: the 3a index-1 block carried the session id + per-variation
+set COUNTS but NO set ids, and no read tool surfaces active-session set ids
+(get_session_detail is finished-only and emits notation strings, not ids). The
+set tools are id-only (resolveSet is UUID-only) and a set has NO natural key
+(sets repeat by design), so id is the correct targeting path. Fix (option i of
+the investigation): ActiveSessionContext.Entry now carries the variationKey +
+an ORDERED list of that variation's set ids (WorkoutSet.id in orderIndex
+order), each with a load×reps hint; the block formatter lists them per
+variation so the model resolves "last"/"2nd"/"my 100 kg set" to a real id and
+passes it to the UNCHANGED id-only tools. Chosen over position-based resolve
+(rejected: position can shift between propose and confirm, breaking the
+re-resolve safety property) and over a new read tool (rejected: adds a
+round-trip + golden churn and still needs ids surfaced). No prefix-cache cost:
+the block is index 1 (index 0 stays byte-identical) and already changes every
+turn. Set tools / resolveSet UNCHANGED. Proven by a store-backed integration
+test (an id taken FROM the block resolves and writes — the exact on-device
+failure, now passing) + an ordered-id builder test with a LIVE plant-and-catch
+(emitted ids reversed -> RED at ActiveSessionContextTests.swift:214 ->
+restored). This closes the LAST carried Family-1 item (active-session set ids).
+
+## 2026-09-13 — On-device test of Families 1-3 write tools (results)
+Hand-tested on the physical iPhone 16 Pro Max (iOS 26.6, dark). PASS: start,
+finish, cancel-then-finish (Family 2); write note, audio-aware note clear —
+the voice recording correctly survived a text clear (Family 3 notes);
+log_bodyweight (Family 3). FAIL, now fixed above: all Family-1 set writes
+(no active-session set id). FINDINGS carried to follow-up builds: (1) the
+agent-only bodyweight ceiling (0 < kg <= 500) is too loose — 900 lb (~408 kg)
+logged; redesigned as a soft caution (next build). (2) delete_bodyweight_entry
+is not built (deferred, needs a read tool) — the operator removes a bad
+weigh-in via the UI swipe-delete. NOTE: voice-to-text artifacts ("log"->"lock",
+kg->"£") were handled correctly by the agent and are not app defects.
+
+## 2026-09-13 — Two note-flow design items raised (not yet built)
+From on-device use, the operator raised two note flows. (a) SET + NOTE: no work
+needed — a note attaches to the (session, exercise, variation), NOT to a set,
+and write_exercise_note already works; the agent writes an exercise note on
+request. (b) FINISH + SESSION NOTE: the operator wants the agent to offer "add
+a note?" around finishing. This is NOT buildable as-is: a session note is
+written ONLY at finish (bundled with audio+duration), and there is no
+post-finish session-note write in the UI or executor — so "finish then add a
+note" would violate symmetry rule #6. Two possible shapes, each needing its own
+investigation before design: (i) a new post-finish session-note write
+capability, or (ii) collect the note BEFORE finishing and use the bundled
+finish overload conversationally. DEFERRED — revisit after the bodyweight
+caution build; do not expand current scope.
 
 ---
 

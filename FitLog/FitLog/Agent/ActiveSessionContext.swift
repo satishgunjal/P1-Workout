@@ -11,12 +11,27 @@ import SwiftData
 /// byte-identical, so the provider prefix cache still hits. See docs/features/agent-layer.md (#11) and
 /// docs/decisions.md 2026-09-03.
 struct ActiveSessionContext: Equatable {
-    /// One logged variation this session, and how many sets it carries.
+    /// ONE logged set: its durable id (the set-write tools' ONLY target) + a load×reps HINT so the model can
+    /// match "my 100 kg set" to the right id. The id is the target; the label is only a hint.
+    struct SetRef: Equatable {
+        let id: UUID
+        /// Pre-rendered notation in the user's display unit (`SetFormatting.notationWithUnit`, e.g.
+        /// "132.5 lbs × 8", "BW × 8"). Baked in at BUILD time so the pure formatter stays unit-agnostic.
+        let label: String
+    }
+
+    /// One logged variation this session: its display name, its canonical `variationKey` (the model needs it
+    /// for set writes / resolve symmetry), and its sets IN orderIndex ORDER (so "last" = the last SetRef).
     struct Entry: Equatable {
         /// Display label — the catalog exercise NAME (falls back to the raw exercise id), matching how
         /// `get_session_detail` labels a finished session's variations.
         let variation: String
-        let setCount: Int
+        /// The canonical variation key (e.g. `bench_press|angle=flat|equipment=barbell`; dip → bare `dip`).
+        let variationKey: String
+        /// This variation's sets in ascending `orderIndex` — the app's display order.
+        let sets: [SetRef]
+        /// Derived — the number of logged sets (ALL sets, matching `get_session_detail`'s convention).
+        var setCount: Int { sets.count }
     }
 
     let sessionID: UUID
@@ -28,23 +43,27 @@ struct ActiveSessionContext: Equatable {
 
     /// The pure formatter → the injected block string. `nil` (no active session) → the EXACT single line
     /// "No active workout session."; otherwise the multi-line ACTIVE WORKOUT SESSION block. This is the
-    /// ONLY place the block text is authored.
+    /// ONLY place the block text is authored. Each variation lists its sets IN ORDER, each set's id present
+    /// with a load×reps hint, so the model can target change_set_rir/edit_set/delete_set by a real id.
     static func block(for context: ActiveSessionContext?) -> String {
         guard let ctx = context else { return "No active workout session." }
-        let logged: String
-        if ctx.entries.isEmpty {
-            logged = "nothing logged yet"
-        } else {
-            logged = ctx.entries.map { "\($0.variation) (\($0.setCount) sets)" }.joined(separator: ", ")
-        }
         // ISO-8601 in UTC (`Date.ISO8601Format()` is a value FormatStyle — no shared mutable formatter,
         // no locale drift): a stable, machine-parseable instant, e.g. "2026-09-03T14:22:01Z".
-        return """
+        let header = """
         ACTIVE WORKOUT SESSION
         Session id: \(ctx.sessionID.uuidString)
         Started: \(ctx.startedAt.ISO8601Format())
-        Logged so far: \(logged)
         """
+        guard !ctx.entries.isEmpty else { return header + "\nLogged so far: nothing logged yet" }
+        var lines = [header, "Logged so far:"]
+        for entry in ctx.entries {
+            let n = entry.sets.count
+            lines.append("  \(entry.variation) [\(entry.variationKey)]: \(n) set\(n == 1 ? "" : "s")")
+            for (i, s) in entry.sets.enumerated() {
+                lines.append("    \(i + 1)) \(s.label)  id: \(s.id.uuidString)")
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -61,7 +80,13 @@ protocol ActiveSessionContextProviding {
 @MainActor
 struct StoreActiveSessionContext: ActiveSessionContextProviding {
     let context: ModelContext
-    init(context: ModelContext) { self.context = context }
+    /// The display unit for the per-set load×reps hint — read through the same injectable seam the tool layer
+    /// uses (Build I), never `UserDefaults` directly. Default = the shipping provider; tests inject a fixed one.
+    let displayUnitProvider: DisplayUnitProviding
+    init(context: ModelContext, displayUnitProvider: DisplayUnitProviding = UserDefaultsDisplayUnitProvider()) {
+        self.context = context
+        self.displayUnitProvider = displayUnitProvider
+    }
 
     func current() -> ActiveSessionContext? {
         guard let session = try? context.fetch(FetchDescriptor<WorkoutSession>(
@@ -70,22 +95,28 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
         let sets = (try? context.fetch(FetchDescriptor<WorkoutSet>(
             predicate: #Predicate { $0.sessionID == sid },
             sortBy: [SortDescriptor(\.orderIndex)]))) ?? []
+        let unit = displayUnitProvider.displayUnit
 
-        // Group by canonical variationKey in first-appearance order; label with the catalog exercise name.
+        // Group by canonical variationKey in first-appearance order; the fetch is orderIndex-ascending, so the
+        // per-key set lists are already in display order.
         var order: [String] = []
-        var counts: [String: Int] = [:]
+        var setsByKey: [String: [WorkoutSet]] = [:]
         var exerciseForKey: [String: String] = [:]
         for set in sets {
-            if counts[set.variationKey] == nil {
+            if setsByKey[set.variationKey] == nil {
                 order.append(set.variationKey)
                 exerciseForKey[set.variationKey] = set.exerciseID
             }
-            counts[set.variationKey, default: 0] += 1
+            setsByKey[set.variationKey, default: []].append(set)
         }
         let entries = order.map { key -> ActiveSessionContext.Entry in
             let exerciseID = exerciseForKey[key] ?? key
             let name = ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID
-            return ActiveSessionContext.Entry(variation: name, setCount: counts[key] ?? 0)
+            let refs = (setsByKey[key] ?? []).map { set in
+                ActiveSessionContext.SetRef(
+                    id: set.id, label: SetFormatting.notationWithUnit(for: set, displayUnit: unit))
+            }
+            return ActiveSessionContext.Entry(variation: name, variationKey: key, sets: refs)
         }
         return ActiveSessionContext(sessionID: session.id, startedAt: session.startedAt, entries: entries)
     }

@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE (3a-1 note-clear rule to executor, 3a-2 write_exercise_note, 3b log_bodyweight); NEXT = operator on-device test of Families 1–3 write tools, THEN Family 4 (routines + custom-exercise) starting with the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the on-device set-id blocker for Family 1 live-session set writes is FIXED (2026-09-13); on-device test of Families 2/3 PASSED, Family-1 re-test PENDING; NEXT queue = bodyweight-caution build → on-device re-test → finish+session-note design item → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -428,16 +428,29 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         `log_bodyweight` ✅ DONE (confirmable agent tool; value-only arg, logs at NOW — no backdating, symmetry #6;
         stores kg via `UnitConversion.fromDisplay`; agent-only sanity ceiling `0 < kg ≤ 500`; only `.rejected`
         path is invalid input; sole mint `ConfirmedAgentWrite.confirmLogBodyweight`; live plant-and-catch on the
-        KG-store invariant). **FAMILY 3 (notes + bodyweight) COMPLETE.** REMAINING: **Family 4** routines +
-        custom-exercise. Anchor: main @ `c610b9f`+F3/3b, 762 unit / 53 UI. (The code-built active-session fixture's
-        temp filename was renamed to `active-session-master.sqlite` — the misleading "v13" is gone; done 2026-09-11.)
-        **NEXT (operator-requested): ON-DEVICE TEST of Families 1–3 write tools BEFORE Family 4 begins.**
-        **DECIDED — Family 4's FIRST build:** rehome `RoutineFormatting.entryLabel` to a neutral type (e.g.
-        `VariationFormatting`) BEFORE any routine write touches `RoutineFormatting`. It is a pure `(exerciseID,
-        variationKey) -> label` formatter with NO routine-data coupling; 3 callers (the `write_exercise_note` card,
-        `list_routines`, and routine entry use). Pure refactor — its own build-gate-commit.
-        **DEFERRED out of Family 3 (revisit later):** `delete_bodyweight_entry` (needs a bodyweight READ tool first —
-        no id/read path today) and the session-note TEXT write (bundled in the Finish sheet, not a standalone write).
+        KG-store invariant). **FAMILY 3 (notes + bodyweight) COMPLETE.**
+        **SET-ID BLOCKER FIX ✅ DONE (2026-09-13):** on-device testing found every Family-1 set write no-opped on a
+        LIVE session ("can't access an active-session set ID") — the 3a block carried set COUNTS but no set ids. The
+        block now carries each variation's `variationKey` + ORDERED set ids (with a load×reps hint) so the model
+        targets the UNCHANGED id-only set tools; store-backed integration test + ordered-id plant-and-catch. **This
+        closes the LAST carried Family-1 item (active-session set ids) — that loop is shut.** See `docs/decisions.md`
+        2026-09-13. Anchor: main @ `a6551c7`+set-id-fix, 764 unit / 53 UI.
+        **ON-DEVICE TEST (2026-09-13) — results:** Families 2 (start/finish/cancel-then-finish), 3-notes (write +
+        audio-aware clear, recording survived), and 3-bodyweight (log) PASS on iPhone 16 Pro Max. Family 1 set writes
+        were BLOCKED (set-id gap), now fixed above — **a Family-1 RE-TEST on device is PENDING.**
+        **QUEUE (in order):**
+        1. **Bodyweight caution build — NEXT.** Replace log_bodyweight's hard ceiling with a SOFT warning (on-device,
+           900 lb / ~408 kg logged under the too-loose `0 < kg ≤ 500`).
+        2. **On-device RE-TEST** of Family 1 set writes + the bodyweight caution.
+        3. **Finish + session-note flow** — design item, needs its own investigation (a session note is written only
+           at finish, bundled with audio+duration; no post-finish session-note write exists — see `docs/decisions.md`
+           2026-09-13). Two candidate shapes; do not expand scope until investigated.
+        4. **Family 4 — routines + custom-exercise.** FIRST build = rehome `RoutineFormatting.entryLabel` to a neutral
+           type (e.g. `VariationFormatting`) BEFORE any routine write touches `RoutineFormatting` — pure `(exerciseID,
+           variationKey) -> label` formatter, NO routine-data coupling, 3 callers; pure refactor, own build-gate-commit.
+        **DEFERRED (revisit later):** `delete_bodyweight_entry` (needs a bodyweight READ tool first — no id/read path
+        today; operator deletes a bad weigh-in via the UI swipe today) and the session-note TEXT write (bundled in the
+        Finish sheet, not a standalone write).
         **Carry (read-tool touch, not blocking):** surface `variationKey` on `AgentExerciseNote` to make existing-note
         targeting first-class; today the model gets the triple's variationKey from `get_session_detail`.
         Still open for Phase 5.3 CLOSE: Build 8a Tier-2 device sign-off (3 checks, `docs/device-signoff.md`).

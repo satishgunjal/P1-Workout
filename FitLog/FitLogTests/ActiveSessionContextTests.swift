@@ -20,18 +20,30 @@ final class ActiveSessionContextTests: XCTestCase {
 
     // MARK: - 1 & 2. The pure formatter
 
-    /// Active: exact multi-line block, right counts, first-appearance order preserved.
+    /// Active: exact multi-line block — per-variation, each set's id present IN ORDER with a load×reps hint,
+    /// the canonical variationKey shown, and singular/plural "set(s)" correct.
     func testFormatter_activeSession_exactBlock() {
+        let a = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+        let b = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+        let c = UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")!
         let ctx = ActiveSessionContext(
             sessionID: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
             startedAt: Date(timeIntervalSince1970: 0),
-            entries: [.init(variation: "Bench Press", setCount: 3),
-                      .init(variation: "Squat", setCount: 2)])
+            entries: [
+                .init(variation: "Bench Press", variationKey: "bench_press|angle=flat|equipment=barbell",
+                      sets: [.init(id: a, label: "60 kg × 5"), .init(id: b, label: "62.5 kg × 5")]),
+                .init(variation: "Squat", variationKey: "squat|bar=high|stance=medium",
+                      sets: [.init(id: c, label: "100 kg × 5")])])
         let expected = """
         ACTIVE WORKOUT SESSION
         Session id: 11111111-1111-1111-1111-111111111111
         Started: 1970-01-01T00:00:00Z
-        Logged so far: Bench Press (3 sets), Squat (2 sets)
+        Logged so far:
+          Bench Press [bench_press|angle=flat|equipment=barbell]: 2 sets
+            1) 60 kg × 5  id: AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA
+            2) 62.5 kg × 5  id: BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB
+          Squat [squat|bar=high|stance=medium]: 1 set
+            1) 100 kg × 5  id: CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC
         """
         XCTAssertEqual(ActiveSessionContext.block(for: ctx), expected)
     }
@@ -59,7 +71,8 @@ final class ActiveSessionContextTests: XCTestCase {
         let session = ActiveSessionContext(
             sessionID: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!,
             startedAt: Date(timeIntervalSince1970: 0),
-            entries: [.init(variation: "Deadlift", setCount: 1)])
+            entries: [.init(variation: "Deadlift", variationKey: "deadlift|bar=conventional",
+                             sets: [.init(id: UUID(), label: "100 kg × 5")])])
         let block = ActiveSessionContext.block(for: session)
         let history = [LLMMessage(role: .user, content: "prev q"),
                        LLMMessage(role: .assistant, content: "prev a")]
@@ -131,7 +144,8 @@ final class ActiveSessionContextTests: XCTestCase {
         let active = FakeActiveSession(ActiveSessionContext(
             sessionID: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!,
             startedAt: Date(timeIntervalSince1970: 0),
-            entries: [.init(variation: "Bench Press", setCount: 1)]))
+            entries: [.init(variation: "Bench Press", variationKey: "bench_press|angle=flat|equipment=barbell",
+                             sets: [.init(id: UUID(), label: "60 kg × 5")])]))
 
         let loop = AgentLoop(
             provider: provider, toolExecutor: NoTools(), context: ctx,
@@ -160,6 +174,66 @@ final class ActiveSessionContextTests: XCTestCase {
         let historyTexts = StoreConversationHistory(context: ctx).priorExchanges(limit: 10).map(text)
         XCTAssertFalse(historyTexts.contains { $0.contains("ACTIVE WORKOUT SESSION") },
                        "the block is per-turn only — it never enters the history the model reads next")
+    }
+
+    // MARK: - Store-backed builder: per-set ids in order (the set-id fix)
+
+    private func freshStore() throws -> ModelContext {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func seedActiveBench(in ctx: ModelContext) throws -> (WorkoutSession, WorkoutSet, WorkoutSet) {
+        let session = WorkoutSession(dayKey: "2026-09-13")   // status defaults "active"
+        ctx.insert(session)
+        let vk = "bench_press|angle=flat|equipment=barbell"
+        let s1 = WorkoutSet(sessionID: session.id, exerciseID: "bench_press", variationKey: vk,
+                            externalLoadKg: 60, reps: 5, orderIndex: 1, loadMode: "external")
+        let s2 = WorkoutSet(sessionID: session.id, exerciseID: "bench_press", variationKey: vk,
+                            externalLoadKg: 62.5, reps: 5, orderIndex: 2, loadMode: "external")
+        ctx.insert(s1); ctx.insert(s2); try ctx.save()
+        return (session, s1, s2)
+    }
+
+    /// The builder surfaces each variation's set ids IN orderIndex ORDER, with the canonical variationKey and
+    /// the all-sets count and a load×reps hint. This is the id source the set-write tools were missing.
+    ///
+    /// PLANT-AND-CATCH target: the ordered-id assertion. Under a builder regression that emits the ids reversed
+    /// (or drops them), `entry.sets.map(\.id)` no longer equals `[s1, s2]` and this fails — "last" correctness
+    /// depends on the order being real.
+    func testBuilder_surfacesOrderedSetIdsAndVariationKey() throws {
+        let ctx = try freshStore()
+        let (_, s1, s2) = try seedActiveBench(in: ctx)
+
+        let active = StoreActiveSessionContext(context: ctx, displayUnitProvider: FixedDisplayUnitProvider("kg")).current()
+        let entry = try XCTUnwrap(active?.entries.first)
+
+        XCTAssertEqual(entry.variationKey, "bench_press|angle=flat|equipment=barbell")
+        XCTAssertEqual(entry.setCount, 2, "all-sets count equals the number of sets")
+        XCTAssertEqual(entry.sets.map(\.id), [s1.id, s2.id],
+                       "set ids in orderIndex order — 'last' = the last id, '2nd' = the 2nd")
+        XCTAssertEqual(entry.sets.map(\.label), ["60 kg × 5", "62.5 kg × 5"], "load×reps hint per set")
+    }
+
+    /// The end-to-end path that no-oped on device: the model reads a set id FROM the block and a set write
+    /// (change_set_rir) targeting that id resolves the live set and writes.
+    func testIntegration_setIdFromBlock_resolvesAndWrites() throws {
+        let ctx = try freshStore()
+        let (_, _, s2) = try seedActiveBench(in: ctx)
+
+        // The model picks the LAST set's id from the block.
+        let active = StoreActiveSessionContext(context: ctx).current()
+        let lastId = try XCTUnwrap(active?.entries.first?.sets.last?.id)
+        XCTAssertEqual(lastId, s2.id, "the last block id is the last logged set")
+
+        // Target it with the UNCHANGED id-only change_set_rir path.
+        let exec = WriteCommandExecutor(context: ctx)
+        let updated = try ConfirmedAgentWrite.confirmSetRIR(
+            SetRIRArgs(target: SetTargetArgs(setID: lastId.uuidString), rir: 2), context: ctx, executor: exec)
+
+        XCTAssertEqual(updated?.id, s2.id, "the block's id resolved to the live set")
+        XCTAssertEqual(s2.rir, 2, "the set write landed — the on-device no-op is unblocked")
     }
 
     // MARK: - Fakes
