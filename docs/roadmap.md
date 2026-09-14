@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the Family-1 set-id blocker + bodyweight soft caution shipped (2026-09-13), and two on-device bug fixes shipped (2026-09-14: logger resume-seed from the store; bodyweight-added same-family edit); on-device test of Families 2/3 PASSED, a Family-1 + bug-fix re-test PENDING; NEXT queue = discard/delete-session + empty-finish design → "dead lift" resolver papercut → finish+session-note design → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the Family-1 set-id blocker + bodyweight soft caution shipped (2026-09-13), and two on-device bug fixes shipped (2026-09-14: logger resume-seed from the store; bodyweight-added same-family edit) — both RE-TESTED PASS on device; Bug C (an agent-just-logged set not targetable) is OPEN with a temporary PROBE-C DEBUG diagnostic committed (capture pending); NEXT queue = Bug C (capture PROBE-C → localize → fix → remove probe) → discard/delete-session + empty-finish → "dead lift" resolver papercut → finish+session-note design → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -447,19 +447,28 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         weight — `edit_set` now derives the mode from the set's load FAMILY + new signed kg (mirrors the UI), so a
         bodyweight-added added-weight change is same-family, never a cross-mode reject; the description names Dip/Pull-up
         added weight as an editable kg load. Both proven with live plant-and-catch. See `docs/decisions.md` 2026-09-14
-        (Bug A / Bug B). Anchor: main @ `b4f2bbe`+bugfixes, 776 unit / 53 UI. **A Family-1 (set writes) + these two
-        fixes ON-DEVICE RE-TEST is PENDING (operator).**
+        (Bug A / Bug B). Anchor: main @ `b4f2bbe`+bugfixes, 776 unit / 53 UI.
+        **ON-DEVICE RE-TEST (2026-09-14) — results:** **Bug A (logger sync) PASS**, **Bug B (Dip added-load edit) PASS**.
+        **Bug C — OPEN:** a set the AGENT logged moments earlier is still not targetable ("can't retrieve sets … to
+        identify its set ID"), while UI-logged/older sets are. Static analysis found no block/context/field cause
+        (agent write + block share the container mainContext; all fields set; tools resolve by supplied id). A
+        **TEMPORARY PROBE-C DEBUG diagnostic is COMMITTED** (BLOCK@turn / STORE@turn / RESOLVE, all `#if DEBUG`) —
+        **capture on device PENDING**; see `docs/decisions.md` 2026-09-14 (PROBE-C).
         **QUEUE (in order):**
-        1. **Discard / delete-session capability + empty-workout-finish rule — DESIGN NEXT.** UI + agent: finishing an
-           EMPTY workout shows "workout is empty" with a discard option; the agent gets a discard-session tool.
-        2. **"dead lift" name-resolver papercut** — `resolve_exercise` is too strict on a space/spelling ("dead lift"
+        1. **Bug C — capture PROBE-C on device, localize, FIX, then REMOVE the probe** (the probe build is throwaway).
+        2. **Discard / delete-session capability + empty-workout-finish rule.** UI + agent: finishing an EMPTY workout
+           shows "workout is empty" with a discard option; the agent gets a discard-session tool.
+        3. **"dead lift" name-resolver papercut** — `resolve_exercise` is too strict on a space/spelling ("dead lift"
            → deadlift); small fix.
-        3. **Finish + session-note flow** — design item, needs its own investigation (a session note is written only
+        4. **Finish + session-note flow** — design item, needs its own investigation (a session note is written only
            at finish, bundled with audio+duration; no post-finish session-note write exists — see `docs/decisions.md`
            2026-09-13). Two candidate shapes; do not expand scope until investigated.
-        4. **Family 4 — routines + custom-exercise.** FIRST build = rehome `RoutineFormatting.entryLabel` to a neutral
+        5. **Family 4 — routines + custom-exercise.** FIRST build = rehome `RoutineFormatting.entryLabel` to a neutral
            type (e.g. `VariationFormatting`) BEFORE any routine write touches `RoutineFormatting` — pure `(exerciseID,
            variationKey) -> label` formatter, NO routine-data coupling, 3 callers; pure refactor, own build-gate-commit.
+        - **Small carried-drift cleanup (fold in when convenient):** regenerate the stale `load-model-04d` screenshot
+          (still shows the pre-5.2 four-slot bar) and route `TodayView.activeExerciseNames` through
+          `SessionFormatting.exerciseTitle` (cap-at-2), so the gate stops re-flagging both.
         **DEFERRED (revisit later):** `delete_bodyweight_entry` (needs a bodyweight READ tool first — no id/read path
         today; operator deletes a bad weigh-in via the UI swipe today) and the session-note TEXT write (bundled in the
         Finish sheet, not a standalone write).

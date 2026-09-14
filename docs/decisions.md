@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-14 — TEMPORARY PROBE-C diagnostic (Bug C: agent-logged set not targetable)](#2026-09-14--temporary-probe-c-diagnostic-bug-c-agent-logged-set-not-targetable)
 - [2026-09-14 — Bug fix: logger opened on the wrong exercise after an agent write](#2026-09-14--bug-fix-logger-opened-on-the-wrong-exercise-after-an-agent-write)
 - [2026-09-14 — Bug fix: agent wrongly rejected editing a bodyweight-added set's added weight](#2026-09-14--bug-fix-agent-wrongly-rejected-editing-a-bodyweight-added-sets-added-weight)
 - [2026-09-13 — Bodyweight: soft caution replaces the hard sanity ceiling (SUPERSEDES the 2026-09-12 ceiling)](#2026-09-13--bodyweight-soft-caution-replaces-the-hard-sanity-ceiling-supersedes-the-2026-09-12-ceiling)
@@ -227,7 +228,26 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 189 entries -->
+<!-- index: 190 entries -->
+
+---
+
+## 2026-09-14 — TEMPORARY PROBE-C diagnostic (Bug C: agent-logged set not targetable)
+On-device, set writes still fail with a model-authored "can't retrieve sets
+from the active workout to identify its set ID" — but ONLY on a set the AGENT
+logged moments earlier in the same session (UI-logged and older sets ARE
+targetable). The set-id investigation found NOTHING in static code that would
+exclude an agent-logged set: the agent write and the 3a block share the
+container mainContext, the agent write sets every field the block reads, and
+the tools resolve by a supplied id (no separate active-session fetch). Static
+analysis cannot tell whether the id IS in the block (model not using it) or is
+absent at runtime, so a THROWAWAY DEBUG-gated probe was added to capture, on
+the failing turn: PROBE-C BLOCK@turn (the exact block text the model receives +
+the context ObjectIdentifier), PROBE-C STORE@turn (an independent same-context
+fetch of the session's sets = ground truth), and PROBE-C RESOLVE (the setID the
+model supplied to resolveSet + hit/nil). Release build is byte-identical (all
+probes #if DEBUG). This probe WILL BE REMOVED once Bug C is localized; the real
+fix follows in a separate build. Test count unchanged (776).
 
 ---
 

@@ -118,6 +118,23 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
             }
             return ActiveSessionContext.Entry(variation: name, variationKey: key, sets: refs)
         }
-        return ActiveSessionContext(sessionID: session.id, startedAt: session.startedAt, entries: entries)
+        let result = ActiveSessionContext(sessionID: session.id, startedAt: session.startedAt, entries: entries)
+
+        #if DEBUG
+        // PROBE-C (Bug C diagnostic — TEMPORARY, remove after reading). Logs the exact block the model
+        // receives + an INDEPENDENT ground-truth fetch on the SAME context, so we can compare "what the
+        // block rendered" against "what's actually in the store", and confirm both use the mainContext.
+        let probeCtx = ObjectIdentifier(context)
+        print("[FitLog] PROBE-C BLOCK@turn ctx=\(probeCtx) session=\(sid.uuidString)\n\(ActiveSessionContext.block(for: result))")
+        let truth = (try? context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid },
+            sortBy: [SortDescriptor(\.orderIndex)]))) ?? []
+        print("[FitLog] PROBE-C STORE@turn ctx=\(probeCtx) count=\(truth.count)")
+        for s in truth {
+            print("[FitLog] PROBE-C STORE@turn   id=\(s.id.uuidString) ex=\(s.exerciseID) vk=\(s.variationKey) oi=\(s.orderIndex) \(SetFormatting.notationWithUnit(for: s, displayUnit: unit))")
+        }
+        #endif
+
+        return result
     }
 }
