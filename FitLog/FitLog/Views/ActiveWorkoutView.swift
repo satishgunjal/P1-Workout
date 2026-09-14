@@ -2,6 +2,20 @@ import SwiftUI
 import SwiftData
 import UIKit
 
+/// Which exercise the logger seeds on when it opens/resumes. The STORE is the source of truth on open: an
+/// active session with logged sets (from the logger OR the agent) seeds on its MOST-RECENT set's exercise, so
+/// a set the agent logged to another exercise is visible on Resume. A session with no sets falls back to the
+/// last-selected / default. One-shot per presentation (`alreadySeeded`), so a mid-session tap is never
+/// overridden on a later re-appear. Pure + testable — the view holds the lifecycle, this holds the decision.
+enum LoggerResumeSeed {
+    static func exerciseIDToSeed(alreadySeeded: Bool, mostRecentSetExerciseID: String?,
+                                 lastExerciseID: String) -> String? {
+        guard !alreadySeeded else { return nil }   // already seeded this presentation → do not re-seed
+        if let recent = mostRecentSetExerciseID, !recent.isEmpty { return recent }
+        return lastExerciseID.isEmpty ? ExerciseCatalog.defaultExerciseID : lastExerciseID
+    }
+}
+
 struct ActiveWorkoutView: View {
     let session: WorkoutSession
     /// TRANSIENT start-order intent (Build 2). Empty for a normal start. Seeds the FIRST exercise
@@ -58,6 +72,9 @@ struct ActiveWorkoutView: View {
     /// entry is index 0. `didSeedFromRoutine` guards the one-shot initial seed within an instance.
     @State private var queueIndex: Int = 0
     @State private var didSeedFromRoutine = false
+    /// One-shot guard for the resume/open exercise seed — so the store-derived seed runs ONCE per
+    /// presentation and a mid-session tap to another exercise is never overridden on a later re-appear.
+    @State private var didSeedInitialExercise = false
 
     // Voice notes (schema v6). Capture: one recording at a time. Playback: one shared player.
     @State private var recorder = VoiceNoteRecorder()
@@ -215,12 +232,21 @@ struct ActiveWorkoutView: View {
                 // the existing selectExercise choke point (audio-stop hook etc. fire unchanged).
                 if !routineQueue.isEmpty, allSessionSets.isEmpty, !didSeedFromRoutine {
                     didSeedFromRoutine = true
+                    didSeedInitialExercise = true
                     queueIndex = 0
                     selectQueueEntry(routineQueue[0], clearRest: false)
                     return
                 }
-                let id = lastExerciseID.isEmpty ? ExerciseCatalog.defaultExerciseID : lastExerciseID
-                if let exercise = ExerciseCatalog.exercise(id: id) {
+                // Resume/open seed (one-shot per presentation): prefer the session's MOST-RECENT logged set's
+                // exercise (the store is the source of truth on open — so a set logged via the agent shows),
+                // falling back to lastExerciseID / default for a session with no sets yet. A later re-appear
+                // does NOT re-seed, so a mid-session tap to another exercise is preserved.
+                guard let seedID = LoggerResumeSeed.exerciseIDToSeed(
+                    alreadySeeded: didSeedInitialExercise,
+                    mostRecentSetExerciseID: allSessionSets.last?.exerciseID,
+                    lastExerciseID: lastExerciseID) else { return }
+                didSeedInitialExercise = true
+                if let exercise = ExerciseCatalog.exercise(id: seedID) {
                     selectExercise(exercise, clearRest: false)
                 } else if let first = ExerciseCatalog.all.min(by: { $0.sortOrder < $1.sortOrder }) {
                     selectExercise(first, clearRest: false)

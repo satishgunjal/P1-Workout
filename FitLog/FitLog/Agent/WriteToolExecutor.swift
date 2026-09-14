@@ -95,7 +95,7 @@ struct WriteProposal: Equatable, Identifiable {
             name: "edit_set",
             schema: LLMToolSchema(
                 name: "edit_set",
-                description: "Prepare to edit ONE existing logged set — change any of its load, reps, or set kind (working/warmup). This does NOT write — it shows the user a confirmation card naming the set and the change, which they must tap to apply. Pass the set's id and only the fields you are changing; omit the rest. Load is loadKg (kilograms, the app's internal unit) and only works on a set that already has a kilogram load — you cannot change a set's load TYPE (barbell vs machine-stack vs band) here; leave loadMode off, or pass it equal to the set's current mode. To change RIR use change_set_rir instead. The app re-reads the set on confirm; if it was deleted meanwhile nothing is written.",
+                description: "Prepare to edit ONE existing logged set — change any of its load, reps, or set kind (working/warmup). This does NOT write — it shows the user a confirmation card naming the set and the change, which they must tap to apply. Pass the set's id and ONLY the fields you are changing; omit the rest. Load is loadKg (kilograms, the app's internal unit). It works on any set that carries a kilogram load: a barbell/external lift AND a BODYWEIGHT-ADDED lift (Dip, Pull-up) — a bodyweight-added set's ADDED weight IS a kilogram load you edit the same way. To change a Dip/Pull-up added weight, pass the new loadKg ONLY and do NOT pass a load type/mode. You CANNOT change a set's load TYPE here (barbell ↔ machine-stack ↔ band); leave loadMode off, or pass it equal to the set's current mode. Machine-stack and band sets have no kilogram load, so loadKg does not apply to them. To change RIR use change_set_rir instead. The app re-reads the set on confirm; if it was deleted meanwhile nothing is written.",
                 parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID)."},"loadKg":{"type":"number","description":"New load in KILOGRAMS; same load type only."},"reps":{"type":"integer"},"setKind":{"type":"string","enum":["working","warmup"]},"loadMode":{"type":"string","description":"Optional; if given it MUST equal the set's current mode. Changing mode is not supported."}},"required":["setId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .deleteSet,
@@ -316,13 +316,16 @@ struct WriteProposal: Equatable, Identifiable {
         guard let set = ConfirmedAgentWrite.resolveSet(editArgs.target, in: context) else {
             return Self.json(["status": "unavailable", "message": "no set with id '\(setID)'"])
         }
-        // Cross-mode reject at propose time (no card): a differing mode, or kg on a non-kg set.
-        let mode = set.resolvedLoadMode
-        if let requested = editArgs.loadMode, requested != mode.rawValue {
-            return Self.json(["status": "error", "message": "cannot change load type: this set is \(mode.rawValue)"])
+        // Cross-TYPE reject at propose time (mirrors confirmSetEdit): an EXPLICIT loadMode from a DIFFERENT
+        // load family (barbell↔stack↔band), or a kg on a stack/band set. A bodyweight-added set's added-weight
+        // edit (loadKg only) is SAME-family and is NOT rejected — the mode is derived from the set's family.
+        let family = set.resolvedLoadMode.loadKindFamily
+        if let requested = editArgs.loadMode, let reqMode = LoadMode(rawValue: requested),
+           reqMode.loadKindFamily != family {
+            return Self.json(["status": "error", "message": "cannot change load type: this set is \(set.resolvedLoadMode.rawValue)"])
         }
-        if editArgs.loadKg != nil, !mode.isKgBearing {
-            return Self.json(["status": "error", "message": "this set (\(mode.rawValue)) has no kilogram load to change"])
+        if let editKg = editArgs.loadKg, !resolveLoadMode(loadKind: family, externalLoadKg: editKg).isKgBearing {
+            return Self.json(["status": "error", "message": "this set (\(set.resolvedLoadMode.rawValue)) has no kilogram load to change"])
         }
         let summary = ConfirmedAgentWrite.summaryForSetEdit(set: set, args: editArgs, displayUnit: displayUnitProvider.displayUnit)
         sink.record(WriteProposal(command: .updateSet, payload: .editSet(editArgs), summary: summary))

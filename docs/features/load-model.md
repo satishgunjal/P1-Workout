@@ -68,6 +68,19 @@ Build 3e). The rule that prevents recurrence:
 `external`/`bodyweight`/`added`/`assisted` are **kg-bearing** (`LoadMode.isKgBearing == true`).
 `stack`/`band` are not.
 
+### Load FAMILY — `LoadMode.loadKindFamily` (added 2026-09-14)
+
+A mode's **family** is the catalog `loadKind` it belongs to: `added`/`assisted`/`bodyweight` are ALL the ONE
+**`externalAdded`** family (a bodyweight-plus lift's set is the same load TYPE whether the added weight is +N,
+−N, or BW — one continuous signed scale, not a user-chosen type), `external` → `external`, `stack` → `stack`,
+`band` → `band`. **Rule (LOCKED):** a `loadKg`-only edit STAYS WITHIN the set's family — the signed kg alone
+picks the specific mode via `resolveLoadMode` (so +25 → 0 → −10 moves `.added`↔`.bodyweight`↔`.assisted`
+without being a "load type" change). The ONLY genuine cross-TYPE change is a move BETWEEN families
+(`external` ↔ `externalAdded` ↔ `stack` ↔ `band`). This is what the UI edit path does (re-derive the mode
+from the exercise `loadKind` + the new signed kg) and, as of 2026-09-14, what the agent `edit_set` tool does
+too — a Dip/Pull-up added-weight edit is same-family, never a cross-mode reject. See docs/features/agent-layer.md
+(`edit_set`) and docs/decisions.md 2026-09-14.
+
 ### `resolveLoadMode` — ONE function, THREE call sites
 
 ```

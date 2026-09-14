@@ -102,6 +102,65 @@ final class AgentSetEditDeleteTests: XCTestCase {
         XCTAssertNil(stackSet.externalLoadKg, "the stack set gained no kg load")
     }
 
+    // MARK: - 4b. Bodyweight-added (Dip/Pull-up) added-weight edit is SAME-mode, never cross-mode (Bug B fix)
+
+    private func insertBodyweightAdded(_ context: ModelContext, _ session: WorkoutSession,
+                                       exerciseID: String, addedKg: Double, order: Int = 1) throws -> WorkoutSet {
+        let set = WorkoutSet(sessionID: session.id, exerciseID: exerciseID, variationKey: exerciseID,
+                             externalLoadKg: addedKg, reps: 5, rir: 2, orderIndex: order,
+                             setKind: "working", loadMode: "added")
+        context.insert(set); try context.save()
+        return set
+    }
+
+    /// The on-device failure: a Dip's ADDED weight (+25 lb ≈ 11.34 kg → +100 lb ≈ 45.36 kg) edited with loadKg
+    /// ONLY (no loadMode) SUCCEEDS as a same-mode edit; the set stays bodyweight-added.
+    /// PLANT-AND-CATCH target: under a regression that infers a non-added mode, this becomes .crossMode → RED.
+    func testDipAddedLoad_editLoadKgOnly_succeeds_staysAdded() throws {
+        let (context, session) = try freshStore()
+        let dip = try insertBodyweightAdded(context, session, exerciseID: "dip", addedKg: 11.34)
+        let executor = WriteCommandExecutor(context: context)
+
+        let outcome = try ConfirmedAgentWrite.confirmSetEdit(
+            SetEditArgs(target: target(dip), loadKg: 45.36, reps: nil, setKind: nil, loadMode: nil),
+            context: context, executor: executor)
+
+        XCTAssertEqual(outcome, .wrote, "a bodyweight-added set's added weight is a same-mode kg edit, not cross-mode")
+        XCTAssertEqual(try XCTUnwrap(dip.externalLoadKg), 45.36, accuracy: 0.0001, "the added weight updated")
+        XCTAssertEqual(dip.resolvedLoadMode, .added, "the set stays bodyweight-added (mode not switched)")
+    }
+
+    /// The other bodyweight-added lift (Pull-up) behaves identically.
+    func testPullupAddedLoad_editLoadKgOnly_succeeds() throws {
+        let (context, session) = try freshStore()
+        let pullup = try insertBodyweightAdded(context, session, exerciseID: "pull_up", addedKg: 11.34)
+        let executor = WriteCommandExecutor(context: context)
+
+        let outcome = try ConfirmedAgentWrite.confirmSetEdit(
+            SetEditArgs(target: target(pullup), loadKg: 22.68, reps: nil, setKind: nil, loadMode: nil),
+            context: context, executor: executor)
+
+        XCTAssertEqual(outcome, .wrote)
+        XCTAssertEqual(try XCTUnwrap(pullup.externalLoadKg), 22.68, accuracy: 0.0001)
+        XCTAssertEqual(pullup.resolvedLoadMode, .added)
+    }
+
+    /// The fix did NOT over-open: an EXPLICIT loadMode from a DIFFERENT load family on a bodyweight-added set
+    /// (e.g. "external" on a Dip) is a genuine cross-TYPE change and STILL rejects. (The kg-onto-stack and
+    /// explicit-stack-on-barbell rejects are pinned in testEdit_crossMode_rejected_writesNothing.)
+    func testDip_explicitCrossFamilyLoadMode_stillRejects() throws {
+        let (context, session) = try freshStore()
+        let dip = try insertBodyweightAdded(context, session, exerciseID: "dip", addedKg: 11.34)
+        let executor = WriteCommandExecutor(context: context)
+
+        let outcome = try ConfirmedAgentWrite.confirmSetEdit(
+            SetEditArgs(target: target(dip), loadKg: 45.36, reps: nil, setKind: nil, loadMode: "external"),
+            context: context, executor: executor)
+
+        guard case .crossMode = outcome else { return XCTFail("expected .crossMode for an explicit cross-family loadMode, got \(outcome)") }
+        XCTAssertEqual(try XCTUnwrap(dip.externalLoadKg), 11.34, accuracy: 0.0001, "nothing written on a genuine cross-mode reject")
+    }
+
     // MARK: - 5 & 7. KEYSTONE gates — .agent + confirmable WITHOUT a token THROWS
 
     func testKeystone_agentEditWithoutToken_throws_writesNothing() throws {

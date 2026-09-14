@@ -1791,9 +1791,16 @@ persisted**.
   tools reusing 3b-1a's `resolveSet`: `edit_set` and `delete_set` (single-sourced off `WriteCommand.updateSet` /
   `.deleteSet`; read `AgentToolRegistry` untouched). **`edit_set`** changes any SUBSET of {load, reps, setKind}
   on an existing set (`SetEditArgs` off `SetTargetArgs`; unsupplied fields unchanged; RIR stays `change_set_rir`'s
-  job). **SAME-MODE ONLY** — a differing `loadMode`, or a `loadKg` on a non-kg (stack/band) set, is REJECTED with
-  no write and no silent coercion (`.crossMode` outcome → a plain-language reject note; also rejected up front at
-  propose so the model hears it). **`delete_set`** removes an existing set behind the same single-tap card, whose
+  job). **SAME-FAMILY ONLY (revised 2026-09-14).** A `loadKg` edit DERIVES the mode from the set's load FAMILY +
+  the new signed kg (via `resolveLoadMode`, mirroring the UI edit path) — so a bodyweight-added set's added
+  weight (Dip/Pull-up) is an in-family kg change (the signed kg may move `.added`↔`.bodyweight`↔`.assisted`),
+  NOT a cross-mode reject. What is still REJECTED (`.crossMode`, no write, no coercion, also up front at propose):
+  an EXPLICIT `loadMode` whose FAMILY differs from the set's (external ↔ bodyweight-added ↔ stack ↔ band), or a
+  `loadKg` on a no-kg family (stack/band). Family = `LoadMode.loadKindFamily` off `set.resolvedLoadMode`
+  (`added`/`assisted`/`bodyweight` → one `externalAdded` family). The tool DESCRIPTION names bodyweight-added
+  (Dip, Pull-up) added weight as an editable `loadKg` ("pass the new weight only, no load type") — the earlier
+  wording named only barbell/stack/band, which made the model refuse or send a wrong `loadMode` (the on-device
+  bug; see `docs/decisions.md` 2026-09-14). **`delete_set`** removes an existing set behind the same single-tap card, whose
   summary NAMES the full target from the fresh resolve — exercise · `load × reps` · 1-based set position — that
   specificity being the safety while undo is deferred. Both reuse the set-gone path (`resolveSet` nil → graceful
   no-write) and the `.agent`+confirmable-needs-a-token gate (`confirmed:` added to `updateSet`/`deleteSet` mirroring

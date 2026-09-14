@@ -34,6 +34,19 @@ enum LoadMode: String, CaseIterable {
         }
     }
 
+    /// The catalog `loadKind` FAMILY this mode belongs to — `bodyweight`/`added`/`assisted` are all the ONE
+    /// `externalAdded` family (a bodyweight-added lift's set is the same load TYPE whether the added weight is
+    /// +N, −N, or BW). Used to tell a genuine cross-TYPE edit (barbell↔stack↔band) from an in-family kg change
+    /// (a Dip/Pull-up's added weight), so `edit_set` never mistakes an added-load edit for a mode switch.
+    var loadKindFamily: String {
+        switch self {
+        case .external:                      return "external"
+        case .added, .assisted, .bodyweight: return "externalAdded"
+        case .stack:                         return "stack"
+        case .band:                          return "band"
+        }
+    }
+
     /// Enforce the per-mode load-field invariant (Build 3b) — the WRITE-PATH normalizer. Given a
     /// mode + candidate values, returns field-consistent values so a persisted `WorkoutSet` can NEVER
     /// carry inconsistent load fields:

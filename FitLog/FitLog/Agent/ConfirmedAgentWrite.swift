@@ -224,13 +224,35 @@ struct ConfirmedAgentWrite {
     static func confirmSetEdit(_ args: SetEditArgs, context: ModelContext,
                                executor: WriteCommandExecutor) throws -> SetWriteOutcome {
         guard let set = resolveSet(args.target, in: context) else { return .gone }
-        let mode = set.resolvedLoadMode
-        if let requested = args.loadMode, requested != mode.rawValue {
-            return .crossMode("This set is \(mode.rawValue); I can't change its load type here.")
+        // The set's own load FAMILY is the ground truth (in production its stored mode == the exercise's
+        // loadKind; `resolvedLoadMode` honors the stored mode). A kg edit stays in this family.
+        let family = set.resolvedLoadMode.loadKindFamily
+
+        // Genuine cross-TYPE reject: an EXPLICIT loadMode from a DIFFERENT family (barbell↔stack↔band). An
+        // added/assisted/BW value on a bodyweight-added set is the SAME family — never a cross-mode reject.
+        if let requested = args.loadMode, let reqMode = LoadMode(rawValue: requested),
+           reqMode.loadKindFamily != family {
+            return .crossMode("This set is \(set.resolvedLoadMode.rawValue); I can't change its load type here.")
         }
-        if args.loadKg != nil, !mode.isKgBearing {
-            return .crossMode("This set has no kilogram load; I can't set a weight on it here.")
+
+        // Resolve the load fields. A kg edit DERIVES the mode from the family + the new signed kg (exactly as
+        // the UI edit path does), so a Dip/Pull-up added-weight change is same-family and never rejected; a kg
+        // on a stack/band set has no kilogram slot → reject.
+        let writeMode: String, writeKg: Double?, writeStack: Int?, writeBand: String?
+        if let editKg = args.loadKg {
+            let derived = resolveLoadMode(loadKind: family, externalLoadKg: editKg)
+            guard derived.isKgBearing else {
+                return .crossMode("This set has no kilogram load; I can't set a weight on it here.")
+            }
+            let fields = derived.normalizedLoadFields(
+                externalLoadKg: editKg, stackPosition: set.stackPosition, bandLabel: set.bandLabel)
+            writeMode = derived.rawValue
+            writeKg = fields.externalLoadKg; writeStack = fields.stackPosition; writeBand = fields.bandLabel
+        } else {
+            writeMode = set.loadMode ?? set.resolvedLoadMode.rawValue
+            writeKg = set.externalLoadKg; writeStack = set.stackPosition; writeBand = set.bandLabel
         }
+
         // The session is stamped by updateSet (lastInteractionAt) — fetch it; its absence is set-gone-equivalent.
         let sid = set.sessionID
         guard let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
@@ -239,9 +261,9 @@ struct ConfirmedAgentWrite {
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.updateSet(
             set,
-            loadMode: set.loadMode ?? mode.rawValue,
-            externalLoadKg: args.loadKg ?? set.externalLoadKg,
-            stackPosition: set.stackPosition, bandLabel: set.bandLabel,
+            loadMode: writeMode,
+            externalLoadKg: writeKg,
+            stackPosition: writeStack, bandLabel: writeBand,
             reps: args.reps ?? set.reps,
             setKind: args.setKind ?? set.setKind,
             rir: set.rir,                       // RIR is NOT edited here

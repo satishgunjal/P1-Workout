@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-14 — Bug fix: logger opened on the wrong exercise after an agent write](#2026-09-14--bug-fix-logger-opened-on-the-wrong-exercise-after-an-agent-write)
+- [2026-09-14 — Bug fix: agent wrongly rejected editing a bodyweight-added set's added weight](#2026-09-14--bug-fix-agent-wrongly-rejected-editing-a-bodyweight-added-sets-added-weight)
 - [2026-09-13 — Bodyweight: soft caution replaces the hard sanity ceiling (SUPERSEDES the 2026-09-12 ceiling)](#2026-09-13--bodyweight-soft-caution-replaces-the-hard-sanity-ceiling-supersedes-the-2026-09-12-ceiling)
 - [2026-09-13 — Set-id blocker fixed: active-session block now carries per-set ids](#2026-09-13--set-id-blocker-fixed-active-session-block-now-carries-per-set-ids)
 - [2026-09-13 — On-device test of Families 1-3 write tools (results)](#2026-09-13--on-device-test-of-families-1-3-write-tools-results)
@@ -225,7 +227,56 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 187 entries -->
+<!-- index: 189 entries -->
+
+---
+
+## 2026-09-14 — Bug fix: logger opened on the wrong exercise after an agent write
+On-device, a set logged via the Coach did not appear when the logger was
+resumed — the logger opens on selectedExerciseID, seeded on .onAppear from the
+stale @AppStorage lastExerciseID, which an agent write never advances. The sets
+were in the store (the logger reads them via a live @Query); only the
+current-exercise SELECTION was wrong, so the agent-logged set was filtered out
+of view. Fix (option i — logger derives current exercise from the store on
+resume): the fresh resume seed now prefers the session's most-recent logged
+set's exerciseID (allSessionSets.last, @Query sorted by orderIndex) when the
+session has >= 1 set; a 0-set session falls back to lastExerciseID / default
+unchanged. A one-shot didSeedInitialExercise guard prevents re-seeding on a
+later re-appear, preserving a deliberate mid-session exercise switch. The seed
+logic is extracted to a pure LoggerResumeSeed.exerciseIDToSeed and unit-tested
+(>=1-set uses most-recent; 0-set falls back; already-seeded returns nil) with a
+LIVE plant-and-catch (seed forced back to lastExerciseID -> RED at
+LoggerResumeSeedTests.swift:20 -> restored). This makes ANY writer (UI, agent,
+future) reflected on resume, since the store is the source. Deriving from the
+store rather than having the agent write the UI's @AppStorage key was chosen to
+avoid coupling the agent layer to a UI preference.
+
+## 2026-09-14 — Bug fix: agent wrongly rejected editing a bodyweight-added set's added weight
+On-device, editing a Dip's added weight (+25 lb -> +100 lb) via the agent was
+rejected as a "load type change", though the UI allows it (same-mode: a Dip
+stays bodyweight-added; only the added kg changes). Diagnosis: the CODE was
+correct — a loadKg-only edit_set passes the guards and writes — but the model
+supplied a wrong loadMode / refused, because edit_set's description never named
+bodyweight-added as an editable kg load (only barbell/stack/band). The UI never
+asks for a load "type"; it RE-DERIVES the mode from the exercise + new signed
+kg. Fix (both parts): (code) added LoadMode.loadKindFamily grouping
+added/assisted/bodyweight under "externalAdded"; edit_set (propose in
+WriteToolExecutor + confirm in ConfirmedAgentWrite) now DERIVES the mode from
+the set's family + the new signed kg for a loadKg edit, mirroring the UI, so a
+loadKg-only edit on a kg-bearing set is never a cross-mode reject. Within the
+bodyweight-added family the signed kg may move .added<->.bodyweight<->.assisted
+(e.g. +25 -> 0 -> -10) — this is DELIBERATE and symmetric with the UI, where
+the signed kg alone determines the mode (it is one continuous scale, not a
+user-chosen type). (description) edit_set now names bodyweight-added (Dip,
+Pull-up) added weight as an editable loadKg and tells the model to pass the new
+weight only, no load type. What STILL rejects as cross-mode: an explicit
+loadMode whose FAMILY differs from the set's (external<->bodyweight-added<->
+stack<->band), and a loadKg on a no-kg family (stack/band) — both pinned by
+existing tests. Family is derived from set.resolvedLoadMode (robust; agrees
+with the catalog loadKind in production). Proven by Dip + Pull-up success tests
++ an explicit cross-family reject pin, with a LIVE plant-and-catch (forced a
+non-added inferred mode -> RED at AgentSetEditDeleteTests.swift:128 ->
+restored).
 
 ---
 
