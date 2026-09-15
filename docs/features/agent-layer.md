@@ -1671,6 +1671,18 @@ persisted**.
 - **Wired (Slice 3b + the 2026-09-13 set-id fix).** The confirmable write tools target the active session by
   its block `id`, and set writes target a block SetRef `id`. The block is the sole in-turn source of those ids
   (no read tool surfaces active-session set ids).
+- **Told to the model (Bug C fix, 2026-09-15).** Surfacing the ids was not enough — the model would not USE
+  them. On-device it never called a set tool ("can't retrieve the set") because the set tools never named the
+  block as the id source (change_set_rir even mis-pointed to "a set the tools already showed you" — a read
+  tool, none of which serves active-set ids), and the system prompt said "every figure comes from a tool
+  result, not memory" (the block is a system message). Three coordinated TEXT edits (no value/render change):
+  (1) `change_set_rir`/`edit_set`/`delete_set` descriptions + `setId` params now name the ACTIVE WORKOUT
+  SESSION context as the id source — mirroring `write_exercise_note`/`finish_session`, which already do and
+  work — and the misleading "tools already showed you" is removed; (2) the block header carries one
+  self-describing line naming `change_set_rir / edit_set / delete_set` as the id consumer; (3) a narrow system
+  prompt clause admits the active-session block as a valid source for THIS workout's ids/state (NOT a blanket
+  "trust memory"), `promptVersion` `coach-scope-8` → `coach-scope-9`. Efficacy is model behavior, verified
+  ON-DEVICE (a PROBE-C TOOL-ENTRY + RESOLVE line), not by a unit test. See `docs/decisions.md` 2026-09-15.
 
 ## Changelog
 

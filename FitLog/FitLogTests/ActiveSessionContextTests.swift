@@ -39,6 +39,7 @@ final class ActiveSessionContextTests: XCTestCase {
         Session id: 11111111-1111-1111-1111-111111111111
         Started: 1970-01-01T00:00:00Z
         Logged so far:
+        To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set.
           Bench Press [bench_press|angle=flat|equipment=barbell]: 2 sets
             1) 60 kg × 5  id: AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA
             2) 62.5 kg × 5  id: BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB
@@ -46,6 +47,22 @@ final class ActiveSessionContextTests: XCTestCase {
             1) 100 kg × 5  id: CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC
         """
         XCTAssertEqual(ActiveSessionContext.block(for: ctx), expected)
+    }
+
+    /// The block is SELF-DESCRIBING: it NAMES the set-write tools as the consumer of the per-set ids, so the
+    /// model connects the "id:" lines to setId (Bug C fix). PLANT-AND-CATCH target — remove the guidance line
+    /// from `block(for:)` and this fails.
+    func testFormatter_namesSetToolsAsIdConsumer() {
+        let ctx = ActiveSessionContext(
+            sessionID: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
+            startedAt: Date(timeIntervalSince1970: 0),
+            entries: [.init(variation: "Bench Press", variationKey: "bench_press|angle=flat|equipment=barbell",
+                             sets: [.init(id: UUID(), label: "60 kg × 5")])])
+        let block = ActiveSessionContext.block(for: ctx)
+        XCTAssertTrue(block.contains("change_set_rir / edit_set / delete_set"),
+                      "the block must name the set-write tools as the consumer of its per-set ids")
+        XCTAssertTrue(block.contains("pass its `id:` as the setId"),
+                      "the block must tell the model the per-set id is the setId argument")
     }
 
     /// Active but nothing logged yet → the "nothing logged yet" tail (deterministic empty case).

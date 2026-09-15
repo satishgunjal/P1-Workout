@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-15 — Bug C fixed: the model was never told the active-session block IS the set-id source](#2026-09-15--bug-c-fixed-the-model-was-never-told-the-active-session-block-is-the-set-id-source)
 - [2026-09-15 — PROBE-C v2: log the block BODY + tool entry (Bug C localization)](#2026-09-15--probe-c-v2-log-the-block-body--tool-entry-bug-c-localization)
 - [2026-09-14 — TEMPORARY PROBE-C diagnostic (Bug C: agent-logged set not targetable)](#2026-09-14--temporary-probe-c-diagnostic-bug-c-agent-logged-set-not-targetable)
 - [2026-09-14 — Bug fix: logger opened on the wrong exercise after an agent write](#2026-09-14--bug-fix-logger-opened-on-the-wrong-exercise-after-an-agent-write)
@@ -229,7 +230,36 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 191 entries -->
+<!-- index: 192 entries -->
+
+---
+
+## 2026-09-15 — Bug C fixed: the model was never told the active-session block IS the set-id source
+PROBE-C localized Bug C to MODEL BEHAVIOR, not code. The 3a block renders
+correctly WITH each set's id (confirmed on-device: "1) 135 lbs × 8  id:
+890F…"), but the model never called a set-write tool (no TOOL-ENTRY / RESOLVE)
+and reported "can't retrieve the set." Root cause (prompt investigation): the
+three set tools never named the active-session context as the id source —
+change_set_rir even mis-pointed to "a set the tools already showed you" (a read
+tool; none serves active-set ids, get_session_detail is finished-only) — while
+the system prompt said "every figure comes from a tool result, not memory" (the
+block is a system message, not a tool result), and the block's id lines had no
+label. By contrast write_exercise_note / finish_session DO name "the active-
+session context" and work. Fix (three coordinated text edits, no code/behavior
+change to the block value or render): (1) change_set_rir / edit_set / delete_set
+descriptions + setId params now name the ACTIVE WORKOUT SESSION context as the
+id source (mirroring the note tool); removed change_set_rir's misleading "from a
+set the tools already showed you". (2) the block header gains one self-
+describing line naming change_set_rir / edit_set / delete_set as the id
+consumer. (3) a narrow system-prompt clause: the active-session block is a
+valid source for THIS workout's ids/state (not a blanket "trust memory");
+promptVersion coach-scope-8 -> coach-scope-9. NOT UNIT-TESTABLE: the tests
+assert the STRINGS the model receives are correct (exact-block test updated +
+testFormatter_namesSetToolsAsIdConsumer added, with a live plant-and-catch on
+the block label -> RED at ActiveSessionContextTests.swift:62 -> restored), but
+whether the model now CALLS the tool is verified ON-DEVICE via PROBE-C (a
+TOOL-ENTRY + RESOLVE line appearing). PROBE-C is intentionally KEPT for that
+verification and will be REMOVED in the next commit once confirmed.
 
 ---
 
