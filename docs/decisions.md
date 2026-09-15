@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-15 — PROBE-C removed; Bug C + Bug D closed and verified on-device](#2026-09-15--probe-c-removed-bug-c--bug-d-closed-and-verified-on-device)
 - [2026-09-15 — Bug D fixed: agent note saved under a mismatched variationKey (invisible note)](#2026-09-15--bug-d-fixed-agent-note-saved-under-a-mismatched-variationkey-invisible-note)
 - [2026-09-15 — DESIGN ITEM: don't trust model-supplied keys — resolve and snap them (option 3)](#2026-09-15--design-item-dont-trust-model-supplied-keys--resolve-and-snap-them-option-3)
 - [2026-09-15 — Bug C fixed: the model was never told the active-session block IS the set-id source](#2026-09-15--bug-c-fixed-the-model-was-never-told-the-active-session-block-is-the-set-id-source)
@@ -232,7 +233,26 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 194 entries -->
+<!-- index: 195 entries -->
+
+---
+
+## 2026-09-15 — PROBE-C removed; Bug C + Bug D closed and verified on-device
+Both agent-write fixes are verified on the physical device and the throwaway
+PROBE-C diagnostic is removed (65 deletions across AgentLoop.swift,
+ActiveSessionContext.swift, WriteToolExecutor.swift, ConfirmedAgentWrite.swift,
+ActiveWorkoutView.swift; grep 0 in source/tests). Bug C (agent couldn't target
+an active-session set): verified — PROBE-C TOOL-ENTRY name=change_set_rir with
+the block's setId + RESOLVE hit, confirm card, RIR changed. Bug D (agent note
+saved under a mismatched variationKey, invisible): verified — PROBE-C
+NOTE-WRITE vk == NOTE-READ currentVk (both "deadlift|bar_type=standard"),
+storedVks contained the key, note visible in the logger. The FIXES stay: the
+set tools + note tool name the active-session block as the setId /
+variationKey source, the block header carries its two self-describing lines,
+and the system prompt is coach-scope-9. Logging removal only — no behavior
+change, test count unchanged (778). The active-session block is now the single
+named source the model uses to target both an existing set (by id) and an
+exercise note (by bracketed variationKey).
 
 ---
 

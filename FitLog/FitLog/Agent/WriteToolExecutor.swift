@@ -287,9 +287,6 @@ struct WriteProposal: Equatable, Identifiable {
     /// set NOW so the card's summary reads the LIVE exercise/load/reps (never a snapshot); a set that is
     /// already gone at propose time returns `unavailable` rather than recording a doomed card.
     private func changeSetRIR(_ args: [String: Any]) -> String {
-        #if DEBUG
-        print("[FitLog] PROBE-C TOOL-ENTRY name=change_set_rir setID=\((args["setId"] as? String) ?? "none")")
-        #endif
         guard let setID = args["setId"] as? String, !setID.isEmpty else {
             return Self.json(["status": "error", "message": "change_set_rir needs setId"])
         }
@@ -309,9 +306,6 @@ struct WriteProposal: Equatable, Identifiable {
     /// set NOW so the card reads the LIVE state, and rejects a cross-mode change up front (a differing loadMode,
     /// or a kg load on a non-kg set) so the model hears "unavailable" rather than recording a doomed card.
     private func editSet(_ args: [String: Any]) -> String {
-        #if DEBUG
-        print("[FitLog] PROBE-C TOOL-ENTRY name=edit_set setID=\((args["setId"] as? String) ?? "none")")
-        #endif
         guard let setID = args["setId"] as? String, !setID.isEmpty else {
             return Self.json(["status": "error", "message": "edit_set needs setId"])
         }
@@ -341,9 +335,6 @@ struct WriteProposal: Equatable, Identifiable {
     /// delete_set (Slice 3b-1b) — id-only target. Re-resolves NOW; the card names the full target (exercise,
     /// load × reps, position) — that specificity is the safety while undo is deferred.
     private func deleteSet(_ args: [String: Any]) -> String {
-        #if DEBUG
-        print("[FitLog] PROBE-C TOOL-ENTRY name=delete_set setID=\((args["setId"] as? String) ?? "none")")
-        #endif
         guard let setID = args["setId"] as? String, !setID.isEmpty else {
             return Self.json(["status": "error", "message": "delete_set needs setId"])
         }

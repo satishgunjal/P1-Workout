@@ -156,20 +156,8 @@ struct ConfirmedAgentWrite {
     /// when the set no longer exists (deleted between propose and tap) — the graceful set-gone path: no mint,
     /// no write. Set edit and delete (3b-1b) fetch the target the SAME way.
     static func resolveSet(_ target: SetTargetArgs, in context: ModelContext) -> WorkoutSet? {
-        guard let uuid = UUID(uuidString: target.setID) else {
-            #if DEBUG
-            print("[FitLog] PROBE-C RESOLVE setID='\(target.setID)' → invalid-uuid")
-            #endif
-            return nil
-        }
-        let found = (try? context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == uuid })))?.first
-        #if DEBUG
-        // PROBE-C (Bug C diagnostic — TEMPORARY, remove after reading): what id the MODEL supplied to a set
-        // write, on which context, and whether it resolved. No RESOLVE line at all = the model never attempted
-        // a targeted set write.
-        print("[FitLog] PROBE-C RESOLVE setID=\(target.setID) ctx=\(ObjectIdentifier(context)) → \(found == nil ? "nil-gone" : "hit")")
-        #endif
-        return found
+        guard let uuid = UUID(uuidString: target.setID) else { return nil }
+        return (try? context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == uuid })))?.first
     }
 
     /// SOLE mint site for a set-RIR change (Slice 3b-1a). Re-resolves the target: `nil` → set-gone, returns
@@ -476,11 +464,6 @@ struct ConfirmedAgentWrite {
         guard let session = resolveWritableNoteSession(args.sessionID, in: context) else {
             return .rejected(noteSessionUnavailableMessage)
         }
-        #if DEBUG
-        // PROBE-C (Bug D diagnostic — TEMPORARY, remove after reading with Bug C's probes): the exact triple the
-        // note is stored under. Compare its `vk` to PROBE-C NOTE-READ's `currentVk` — a mismatch = invisible note.
-        print("[FitLog] PROBE-C NOTE-WRITE session=\(session.id.uuidString) ex=\(args.exerciseID) vk=\(args.variationKey) textLen=\(args.text.count)")
-        #endif
         let existing = resolveNote(sessionID: session.id, exerciseID: args.exerciseID,
                                    variationKey: args.variationKey, in: context)
         if let existing {
