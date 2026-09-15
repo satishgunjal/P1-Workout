@@ -124,8 +124,12 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
         // PROBE-C (Bug C diagnostic — TEMPORARY, remove after reading). Logs the exact block the model
         // receives + an INDEPENDENT ground-truth fetch on the SAME context, so we can compare "what the
         // block rendered" against "what's actually in the store", and confirm both use the mainContext.
+        // Value-side counter — the AUTHORITATIVE rendered block body is logged at the assembly point in
+        // AgentLoop (PROBE-C BLOCK@turn / BLOCK-BODY). This line shows current()'s own context id + how many
+        // sets the VALUE captured, a cross-check against STORE@turn's independent fetch.
         let probeCtx = ObjectIdentifier(context)
-        print("[FitLog] PROBE-C BLOCK@turn ctx=\(probeCtx) session=\(sid.uuidString)\n\(ActiveSessionContext.block(for: result))")
+        let probeSetCount = result.entries.reduce(0) { $0 + $1.sets.count }
+        print("[FitLog] PROBE-C BLOCK@current ctx=\(probeCtx) session=\(sid.uuidString) entries=\(result.entries.count) sets=\(probeSetCount)")
         let truth = (try? context.fetch(FetchDescriptor<WorkoutSet>(
             predicate: #Predicate { $0.sessionID == sid },
             sortBy: [SortDescriptor(\.orderIndex)]))) ?? []

@@ -276,6 +276,16 @@ final class AgentLoop {
         // "No active workout session." line). The block is per-turn only — it enters the LOCAL `messages`
         // array here and is never written to the turn log.
         let activeSessionBlock = activeSession.map { ActiveSessionContext.block(for: $0.current()) }
+        #if DEBUG
+        // PROBE-C v2 (Bug C diagnostic — TEMPORARY, remove after reading). This is the AUTHORITATIVE block
+        // string: `activeSessionBlock` is exactly what `assembleInitialMessages` injects as the index-1 system
+        // message (see line ~218), so it is the text the MODEL receives — not a re-derivation. Delimited so
+        // multi-line block text is unambiguous even under a "PROBE-C" console filter.
+        print("[FitLog] PROBE-C BLOCK@turn ctx=\(ObjectIdentifier(context))")
+        print("[FitLog] PROBE-C BLOCK-BODY>>>")
+        print(activeSessionBlock ?? "(nil — active-session provider not wired)")
+        print("[FitLog] <<<PROBE-C BLOCK-BODY")
+        #endif
         var messages = Self.assembleInitialMessages(
             systemContent: CoachSystemPrompt.withMemory(memory.currentMemories()),
             activeSessionBlock: activeSessionBlock,

@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-15 — PROBE-C v2: log the block BODY + tool entry (Bug C localization)](#2026-09-15--probe-c-v2-log-the-block-body--tool-entry-bug-c-localization)
 - [2026-09-14 — TEMPORARY PROBE-C diagnostic (Bug C: agent-logged set not targetable)](#2026-09-14--temporary-probe-c-diagnostic-bug-c-agent-logged-set-not-targetable)
 - [2026-09-14 — Bug fix: logger opened on the wrong exercise after an agent write](#2026-09-14--bug-fix-logger-opened-on-the-wrong-exercise-after-an-agent-write)
 - [2026-09-14 — Bug fix: agent wrongly rejected editing a bodyweight-added set's added weight](#2026-09-14--bug-fix-agent-wrongly-rejected-editing-a-bodyweight-added-sets-added-weight)
@@ -228,7 +229,23 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 190 entries -->
+<!-- index: 191 entries -->
+
+---
+
+## 2026-09-15 — PROBE-C v2: log the block BODY + tool entry (Bug C localization)
+The first PROBE-C capture logged BLOCK@turn's header (ctx + session) but not
+the rendered block TEXT, and showed the set present in the store (STORE@turn
+count=1) with NO RESOLVE line — one fact short of localizing Bug C. v2 adds,
+all #if DEBUG: the FULL rendered block string logged at the ASSEMBLY point
+(AgentLoop where activeSessionBlock is injected as the index-1 system
+message — the real string the model receives, delimited BLOCK-BODY>>> … <<<),
+a BLOCK@current value-counter cross-check in StoreActiveSessionContext, and a
+TOOL-ENTRY probe at each set-write tool's propose entry (name + the setID the
+model passed, or "none") to distinguish "model never called the tool" from
+"called with no/blank id" from "resolve failed". Release byte-identical. Still
+throwaway — all PROBE-C logging will be REMOVED in the Bug C fix commit. Test
+count unchanged (776).
 
 ---
 
