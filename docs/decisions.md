@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-15 — Bug D fixed: agent note saved under a mismatched variationKey (invisible note)](#2026-09-15--bug-d-fixed-agent-note-saved-under-a-mismatched-variationkey-invisible-note)
+- [2026-09-15 — DESIGN ITEM: don't trust model-supplied keys — resolve and snap them (option 3)](#2026-09-15--design-item-dont-trust-model-supplied-keys--resolve-and-snap-them-option-3)
 - [2026-09-15 — Bug C fixed: the model was never told the active-session block IS the set-id source](#2026-09-15--bug-c-fixed-the-model-was-never-told-the-active-session-block-is-the-set-id-source)
 - [2026-09-15 — PROBE-C v2: log the block BODY + tool entry (Bug C localization)](#2026-09-15--probe-c-v2-log-the-block-body--tool-entry-bug-c-localization)
 - [2026-09-14 — TEMPORARY PROBE-C diagnostic (Bug C: agent-logged set not targetable)](#2026-09-14--temporary-probe-c-diagnostic-bug-c-agent-logged-set-not-targetable)
@@ -230,7 +232,48 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 192 entries -->
+<!-- index: 194 entries -->
+
+---
+
+## 2026-09-15 — Bug D fixed: agent note saved under a mismatched variationKey (invisible note)
+A note added via the Coach reported "Saved" but was invisible in the logger and
+stayed missing after reopening. Diagnosis (static, decisive): the note IS
+persisted ("Saved" only shows on a successful insert+save; a save-throw shows a
+toast instead), but under a WRONG variationKey. write_exercise_note takes a
+model-SUPPLIED variationKey and its description told the model to get it "from
+get_session_detail" — which is FINISHED-ONLY and returns nothing for an ACTIVE
+session — so the model improvised a mismatched key (e.g. bare "deadlift"). The
+logger only displays a note whose variationKey == VariationKeyGenerator.key(
+selectedExerciseID, selectedAttributes) (e.g. "deadlift|bar_type=standard"), so
+the note never showed. The active-session block ALREADY prints the canonical vk
+in brackets ("Deadlift [deadlift|bar_type=standard]") but the note tool never
+named it. This is the Bug C gap one field over: the set id got the block named
+as its source (Bug C); the note's variationKey did not. Fix (mirror Bug C, 1+2,
+no code/behavior change to the write): (1) write_exercise_note's description +
+variationKey param now source the vk from the bracketed [variationKey] shown in
+the active-session block ("pass EXACTLY as shown"); removed the finished-only
+"from get_session_detail" guidance. (2) the block header gains a second self-
+describing line naming write_exercise_note as the bracketed-[variationKey]
+consumer (the Bug C set-id line stays). NOT UNIT-TESTABLE (whether the model
+supplies the block's vk is model behavior): the exact-block test was updated +
+testFormatter_namesNoteToolAsVariationKeyConsumer added, with a live plant-and-
+catch (removed the vk-guidance line -> RED at ActiveSessionContextTests.swift:79
+-> restored). Verified ON-DEVICE via extended PROBE-C (NOTE-WRITE vk ==
+NOTE-READ currentVk) — PENDING at commit time.
+
+## 2026-09-15 — DESIGN ITEM: don't trust model-supplied keys — resolve and snap them (option 3)
+Bug C (set id) and Bug D (variationKey) are the same class: a model-SUPPLIED
+key, targeted at a fragile/wrong source, producing an invisible or failed
+write. Both were fixed by naming the active-session block as the source — but
+the write still stores/uses the model's string VERBATIM with no server-side
+validation. DESIGN ITEM (not yet built): consider hardening the triple/key-
+targeted agent writes (write_exercise_note's variationKey; any future key-
+targeted tool) to RESOLVE-AND-SNAP a near-miss key against the active session —
+e.g. if the model supplies a bare "deadlift" but the active session has exactly
+one deadlift variation, snap to its canonical variationKey rather than writing
+an unmatchable key. This attacks the root class (fragile model keys) rather
+than each instance. Revisit as its own design before it causes a Bug E.
 
 ---
 

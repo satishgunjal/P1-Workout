@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the Family-1 set-id blocker + bodyweight soft caution shipped (2026-09-13), and two on-device bug fixes shipped (2026-09-14: logger resume-seed from the store; bodyweight-added same-family edit) — both RE-TESTED PASS on device; Bug C (an agent-just-logged set not targetable) fix is AUTHORED + GATED (2026-09-15: the set tools + block header + system prompt now name the active-session block as the set-id source, coach-scope-9) — model behavior, ON-DEVICE VERIFY PENDING; PROBE-C is kept for that and removed next commit; NEXT queue = Bug C on-device verify → remove PROBE-C → discard/delete-session + empty-finish → "dead lift" resolver papercut → finish+session-note design → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the Family-1 set-id blocker + bodyweight soft caution shipped (2026-09-13), and two on-device bug fixes shipped (2026-09-14: logger resume-seed from the store; bodyweight-added same-family edit) — both RE-TESTED PASS on device; Bug C (an agent-just-logged set not targetable) and Bug D (an agent-written note saved under a mismatched variationKey, so invisible in the logger) fixes are AUTHORED + GATED (2026-09-15: the set tools + block header + system prompt now name the active-session block as the set-id source, coach-scope-9; write_exercise_note's variationKey now sourced from the block's bracketed [variationKey], not the finished-only get_session_detail) — both model behavior, ON-DEVICE VERIFY PENDING; PROBE-C is kept for BOTH and removed in ONE next commit; NEXT queue = Bug C+D on-device verify → remove PROBE-C → resolve-and-snap model keys (design item) → discard/delete-session + empty-finish → "dead lift" resolver papercut → finish+session-note design → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -457,12 +457,26 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         SESSION context as the id source (like write_exercise_note/finish_session); the block header self-describes
         (names change_set_rir/edit_set/delete_set as the id consumer); a narrow prompt clause admits the block as a
         valid current-workout id/state source (`coach-scope-8` → `coach-scope-9`). Efficacy is model behavior —
-        verified ON-DEVICE via PROBE-C (a TOOL-ENTRY + RESOLVE line), NOT unit-testable. **PROBE-C is KEPT for that
-        verification; removed in the NEXT commit once confirmed.** Anchor: main @ `40cd381`+bugC, 777 unit / 53 UI.
+        verified ON-DEVICE via PROBE-C (a TOOL-ENTRY + RESOLVE line), NOT unit-testable.
         See `docs/decisions.md` 2026-09-15 (Bug C fixed).
+        **Bug D — FIX AUTHORED + GATED (2026-09-15), ON-DEVICE VERIFY PENDING.** Same shape as Bug C, for the note
+        write: an agent-written note WAS persisted ("Saved" only on success) but under a WRONG `variationKey`, so the
+        logger (which shows only the note whose vk equals the on-screen variation's `VariationKeyGenerator.key(...)`)
+        never displayed it. Cause: `write_exercise_note`'s description/param pointed the model at `get_session_detail`
+        for the canonical key, but that read is FINISHED-only (empty for the in-progress session) → mismatched key.
+        FIX (text-only, no value/render change): the `variationKey` param now names the ACTIVE WORKOUT SESSION block's
+        bracketed `[variationKey]` as the source ("pass it EXACTLY as shown"), dropping the `get_session_detail`
+        pointer; the block header gains a second self-describing line naming `write_exercise_note` as the
+        `[variationKey]` consumer. Verified ON-DEVICE via PROBE-C (NOTE-WRITE vk == NOTE-READ currentVk), NOT
+        unit-testable. Anchor: main @ `b1ad747`+bugD, 778 unit / 53 UI. **PROBE-C is KEPT for the C+D on-device
+        verify; removed in ONE throwaway commit once BOTH are confirmed.** See `docs/decisions.md` 2026-09-15 (Bug D fixed).
         **QUEUE (in order):**
-        1. **Bug C — on-device verify** (look for a PROBE-C TOOL-ENTRY name=change_set_rir + RESOLVE hit) → then **REMOVE
-           all PROBE-C logging** (next commit, throwaway).
+        1. **Bug C + Bug D — on-device verify BOTH** (Bug C: a PROBE-C TOOL-ENTRY name=change_set_rir + RESOLVE hit;
+           Bug D: PROBE-C NOTE-WRITE vk == NOTE-READ currentVk) → then **REMOVE all PROBE-C logging** (ONE next commit,
+           throwaway).
+        1b. **Resolve-and-snap model-supplied keys (design item).** Don't trust a model-supplied variationKey/setId —
+           resolve it against the live session and snap to the canonical value (option 3). See `docs/decisions.md`
+           2026-09-15 (resolve-and-snap design item).
         2. **Discard / delete-session capability + empty-workout-finish rule.** UI + agent: finishing an EMPTY workout
            shows "workout is empty" with a discard option; the agent gets a discard-session tool.
         3. **"dead lift" name-resolver papercut** — `resolve_exercise` is too strict on a space/spelling ("dead lift"

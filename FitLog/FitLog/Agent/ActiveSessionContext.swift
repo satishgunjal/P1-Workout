@@ -56,7 +56,8 @@ struct ActiveSessionContext: Equatable {
         """
         guard !ctx.entries.isEmpty else { return header + "\nLogged so far: nothing logged yet" }
         var lines = [header, "Logged so far:",
-                     "To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set."]
+                     "To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set.",
+                     "To write a note on an exercise below, pass its bracketed [variationKey] as the variationKey for write_exercise_note."]
         for entry in ctx.entries {
             let n = entry.sets.count
             lines.append("  \(entry.variation) [\(entry.variationKey)]: \(n) set\(n == 1 ? "" : "s")")

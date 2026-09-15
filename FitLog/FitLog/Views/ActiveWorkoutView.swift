@@ -1281,6 +1281,11 @@ struct ActiveWorkoutView: View {
             predicate: #Predicate { $0.sessionID == sid && $0.exerciseID == eid }
         )
         let fetched = (try? modelContext.fetch(descriptor)) ?? []
+        #if DEBUG
+        // PROBE-C (Bug D diagnostic — TEMPORARY): the vk the UI reads for the current variation vs the stored
+        // notes' vks. If NOTE-WRITE's vk isn't in storedVks == currentVk, the note persisted but is invisible.
+        print("[FitLog] PROBE-C NOTE-READ ex=\(eid) currentVk=\(currentVariationKey) storedVks=\(fetched.map { $0.variationKey })")
+        #endif
         var texts: [String: String] = [:]
         var entities: [String: ExerciseNote] = [:]
         for note in fetched {

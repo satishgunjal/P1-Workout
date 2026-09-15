@@ -476,6 +476,11 @@ struct ConfirmedAgentWrite {
         guard let session = resolveWritableNoteSession(args.sessionID, in: context) else {
             return .rejected(noteSessionUnavailableMessage)
         }
+        #if DEBUG
+        // PROBE-C (Bug D diagnostic — TEMPORARY, remove after reading with Bug C's probes): the exact triple the
+        // note is stored under. Compare its `vk` to PROBE-C NOTE-READ's `currentVk` — a mismatch = invisible note.
+        print("[FitLog] PROBE-C NOTE-WRITE session=\(session.id.uuidString) ex=\(args.exerciseID) vk=\(args.variationKey) textLen=\(args.text.count)")
+        #endif
         let existing = resolveNote(sessionID: session.id, exerciseID: args.exerciseID,
                                    variationKey: args.variationKey, in: context)
         if let existing {

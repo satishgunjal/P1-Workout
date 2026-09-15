@@ -40,6 +40,7 @@ final class ActiveSessionContextTests: XCTestCase {
         Started: 1970-01-01T00:00:00Z
         Logged so far:
         To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set.
+        To write a note on an exercise below, pass its bracketed [variationKey] as the variationKey for write_exercise_note.
           Bench Press [bench_press|angle=flat|equipment=barbell]: 2 sets
             1) 60 kg × 5  id: AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA
             2) 62.5 kg × 5  id: BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB
@@ -63,6 +64,22 @@ final class ActiveSessionContextTests: XCTestCase {
                       "the block must name the set-write tools as the consumer of its per-set ids")
         XCTAssertTrue(block.contains("pass its `id:` as the setId"),
                       "the block must tell the model the per-set id is the setId argument")
+    }
+
+    /// The block also NAMES write_exercise_note as the consumer of the bracketed [variationKey] (Bug D fix), so
+    /// the model passes the exact key the note is stored/read under. PLANT-AND-CATCH target — remove the
+    /// variationKey-guidance line from `block(for:)` and this fails.
+    func testFormatter_namesNoteToolAsVariationKeyConsumer() {
+        let ctx = ActiveSessionContext(
+            sessionID: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
+            startedAt: Date(timeIntervalSince1970: 0),
+            entries: [.init(variation: "Deadlift", variationKey: "deadlift|bar_type=standard",
+                             sets: [.init(id: UUID(), label: "100 kg × 5")])])
+        let block = ActiveSessionContext.block(for: ctx)
+        XCTAssertTrue(block.contains("write_exercise_note"),
+                      "the block must name write_exercise_note as the consumer of the bracketed [variationKey]")
+        XCTAssertTrue(block.contains("bracketed [variationKey] as the variationKey"),
+                      "the block must tell the model the bracketed key is the variationKey argument")
     }
 
     /// Active but nothing logged yet → the "nothing logged yet" tail (deterministic empty case).

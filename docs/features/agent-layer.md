@@ -1683,6 +1683,16 @@ persisted**.
   prompt clause admits the active-session block as a valid source for THIS workout's ids/state (NOT a blanket
   "trust memory"), `promptVersion` `coach-scope-8` → `coach-scope-9`. Efficacy is model behavior, verified
   ON-DEVICE (a PROBE-C TOOL-ENTRY + RESOLVE line), not by a unit test. See `docs/decisions.md` 2026-09-15.
+- **`write_exercise_note` variationKey now sourced from the block (Bug D fix, 2026-09-15).** Same shape as Bug C
+  for notes: the note WAS persisted (only "Saved" on success) but under a WRONG `variationKey`, so the logger —
+  which shows only the note whose vk equals `VariationKeyGenerator.key(...)` for the on-screen variation — never
+  displayed it. `write_exercise_note`'s description + `variationKey` param pointed the model at `get_session_detail`
+  for the canonical key, but that read is FINISHED-only (empty for the in-progress session), so the model supplied a
+  mismatched key. Fix (text-only, no value/render change): (1) the `variationKey` param now names the ACTIVE
+  WORKOUT SESSION block's bracketed `[variationKey]` as the source — "pass it EXACTLY as shown" — and drops the
+  `get_session_detail` pointer; (2) the block header carries a second self-describing line naming
+  `write_exercise_note` as the `[variationKey]` consumer (alongside Bug C's set-tool line). Verified ON-DEVICE
+  (PROBE-C NOTE-WRITE vk == NOTE-READ currentVk), not by a unit test. See `docs/decisions.md` 2026-09-15.
 
 ## Changelog
 
