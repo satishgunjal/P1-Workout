@@ -876,6 +876,17 @@ struct WorkoutRepository {
 
     /// Deletes all sets, all notes, and the session itself. No cascade — explicit cleanup.
     /// Each note's voice audio (if any) is removed through the shared delete funnel.
+    /// Number of sets (ALL kinds — working + warmup) logged in a session. The count `summaryForFinish` shows and
+    /// the finish/discard surfaces gate on. `0` = an EMPTY workout.
+    func loggedSetCount(forSessionID sid: UUID) -> Int {
+        (try? context.fetchCount(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.sessionID == sid }))) ?? 0
+    }
+
+    /// The SHARED empty-workout signal for the SOFT empty-finish rule — true when a session has ZERO logged sets.
+    /// One helper for all three finish surfaces (agent `finish_session`, Today "Finish", the finish sheet "Save")
+    /// so the empty check never diverges. See docs/decisions.md 2026-09-16 (empty-finish rule).
+    func isSessionEmpty(_ session: WorkoutSession) -> Bool { loggedSetCount(forSessionID: session.id) == 0 }
+
     func deleteSession(_ session: WorkoutSession) throws {
         let sid = session.id
         try context.fetch(FetchDescriptor<WorkoutSet>(

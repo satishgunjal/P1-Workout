@@ -371,11 +371,14 @@ struct ConfirmedAgentWrite {
     /// The finish confirm-card summary — names the target: dayKey + the ALL-sets count (matching
     /// `get_session_detail` / the 3a block), so a ZERO-set finish is visible before the tap.
     static func summaryForFinish(session: WorkoutSession, in context: ModelContext) -> String {
-        let sid = session.id
-        let count = (try? context.fetchCount(FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == sid }))) ?? 0
+        let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
         return "Finish workout for \(session.dayKey) · \(count) set\(count == 1 ? "" : "s") logged"
     }
+
+    /// The agent's empty-finish OFFER message (SOFT rule): an empty finish is still ALLOWED, but the model must
+    /// present the CHOICE — the two independent cards (finish-anyway + discard) accompany this line.
+    static let emptyFinishMessage =
+        "This workout is empty — nothing was logged. Finish it anyway, or discard it?"
 
     /// The outcome of a finish_session confirm: FINISHED it; the session was GONE; or it was ALREADY finished
     /// (not active). The last two carry the plain-language reason for the resolved-no-write `.rejected` card.
@@ -405,9 +408,7 @@ struct ConfirmedAgentWrite {
     /// be permanently deleted, and states the irreversibility (matching the UI discard's gravity). The count is
     /// computed exactly as `summaryForFinish` does. The card TITLE ("Discard this workout?") is added by the view.
     static func summaryForDiscard(session: WorkoutSession, in context: ModelContext) -> String {
-        let sid = session.id
-        let count = (try? context.fetchCount(FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == sid }))) ?? 0
+        let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
         return "\(session.dayKey) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
     }
 

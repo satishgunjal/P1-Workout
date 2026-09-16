@@ -181,6 +181,16 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "already_finished", "message": msg])
         }
+        // SOFT empty-finish rule: a ZERO-set finish is still ALLOWED, but do not finish silently — emit the
+        // TWO-card OFFER (finish-anyway + discard, both independent) and let the user choose. A non-empty finish
+        // is unchanged (a single finish card). Each card re-checks on its own confirm.
+        if WorkoutRepository(context: context).isSessionEmpty(session) {
+            let finishSummary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context)
+            sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: finishSummary))
+            let discardSummary = ConfirmedAgentWrite.summaryForDiscard(session: session, in: context)
+            sink.record(WriteProposal(command: .deleteSession, payload: .discardSession(target), summary: discardSummary))
+            return Self.json(["status": "empty_choice", "message": ConfirmedAgentWrite.emptyFinishMessage])
+        }
         let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context)
         sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])

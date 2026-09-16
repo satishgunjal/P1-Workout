@@ -29,6 +29,7 @@ struct TodayView: View {
     @State private var pendingRoutineQueue: [RoutineQueueEntry] = []
     @State private var showSettings = false
     @State private var showDiscardAlert = false
+    @State private var showEmptyFinishDialog = false
     @State private var showHealthPrimer = false
     @State private var showReadinessDetail = false
     @State private var elapsedSeconds: Int = 0
@@ -93,6 +94,15 @@ struct TodayView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This will permanently delete this workout session and cannot be undone.")
+            }
+            // SOFT empty-finish rule: an empty "Finish" tap offers the CHOICE (finish anyway / discard), never
+            // finishing silently. A non-empty finish skips this and finishes as before.
+            .confirmationDialog("This workout is empty", isPresented: $showEmptyFinishDialog, titleVisibility: .visible) {
+                Button("Finish anyway") { finishSession() }
+                Button("Discard", role: .destructive) { discardSession() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Nothing was logged. Finish it anyway, or discard it?")
             }
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
             .navigationDestination(isPresented: $showReadinessDetail) {
@@ -225,7 +235,7 @@ struct TodayView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
                     .accessibilityLabel("Resume Workout")
-                Button("Finish") { finishSession() }
+                Button("Finish") { finishTapped() }
                     .buttonStyle(.bordered)
                     .controlSize(.regular)
                     .accessibilityLabel("Finish Workout")
@@ -579,6 +589,17 @@ struct TodayView: View {
     }
 
     // (bodyweight snapshot moved to SessionFactory.mostRecentBodyweightKg — shared by UI + agent, Build 2a)
+
+    /// SOFT empty-finish gate for the one-tap Finish: an EMPTY session opens the choice dialog instead of
+    /// finishing silently; a non-empty session finishes as before. The empty check is the SHARED repository helper.
+    private func finishTapped() {
+        guard let session = activeSessions.first else { return }
+        if WorkoutRepository(context: modelContext).isSessionEmpty(session) {
+            showEmptyFinishDialog = true
+        } else {
+            finishSession()
+        }
+    }
 
     private func finishSession() {
         guard let session = activeSessions.first else { return }

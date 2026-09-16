@@ -66,6 +66,16 @@ whose content is `if let session = activeSessions.first { ActiveWorkoutView(...)
   `activeSessions.first == nil`. See docs/decisions.md 2026-07-27.
 - Covered by `FitLogUITests/DiscardWorkoutUITests` (empty-discard, with-set-discard,
   finish — each asserts a clean return to Today).
+- **Empty-workout-finish rule (SOFT, 2026-09-16).** An EMPTY (zero-set) finish never completes
+  silently. BOTH UI finish entries gate on the shared `WorkoutRepository.isSessionEmpty(_:)`:
+  `TodayView`'s one-tap **Finish** (`finishTapped()`) and `FinishWorkoutSheet`'s **Save**
+  (`saveTapped()`). On an empty session each opens a `confirmationDialog` **"This workout is
+  empty"** — *Nothing was logged. Finish it anyway, or discard it?* — with **Finish anyway**
+  (the existing `finishSession()`/`saveWorkout()`), **Discard** (the existing `discardSession()`/
+  `discardWorkout()`), and **Cancel**. A non-empty finish is unchanged. The rule only interposes
+  the choice — no new write. Empty-workout discard skips the second "cannot be undone" confirm
+  (nothing to lose); non-empty discard keeps its destructive confirm. The agent's `finish_session`
+  mirrors this with a two-card offer. See docs/decisions.md 2026-09-16 + docs/features/agent-layer.md.
 
 ## Error surfacing (CRUD-UX gate, Build 2)
 - **USER-DATA saves toast on failure; the rest-timer stays quiet.** Set log/edit/delete, note

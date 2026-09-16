@@ -1710,6 +1710,13 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-16 — **Empty-workout-finish rule (SOFT) on `finish_session`.** A zero-set finish no longer completes
+  silently: `finish_session` on an EMPTY active session emits the TWO-card OFFER (multi-card carry — a
+  "finish anyway" `.finishSession` card + a "discard" `.deleteSession`/`.discardSession` card, each confirming
+  independently) and returns the message "This workout is empty — nothing was logged. Finish it anyway, or
+  discard it?". A NON-empty finish is unchanged (a single finish card). The empty check is the shared
+  `WorkoutRepository.isSessionEmpty(_:)` (counts ALL sets — working + warmup) that the two UI finish paths also
+  gate on; no new write (reuses the existing finish + discard confirms). See `docs/decisions.md` 2026-09-16.
 - 2026-09-16 — **`discard_session` confirmable agent tool (un-defers agent discard).** The UI could discard a
   session (hard delete, no undo) but the agent could not. New **`discard_session`** tool (one arg, the session
   id) — **ACTIVE-session-only**, id-only `SessionTargetArgs` + `resolveSession` re-resolve at propose AND confirm

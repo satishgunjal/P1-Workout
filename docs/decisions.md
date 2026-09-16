@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-16 — Empty-workout-finish rule (SOFT): offer finish-anyway or discard, on agent + both UI finish paths](#2026-09-16--empty-workout-finish-rule-soft-offer-finish-anyway-or-discard-on-agent--both-ui-finish-paths)
+- [2026-09-16 — Empty-workout discard skips the second "cannot be undone" confirm (deliberate)](#2026-09-16--empty-workout-discard-skips-the-second-cannot-be-undone-confirm-deliberate)
 - [2026-09-16 — discard_session: agent can now discard the active workout (hard delete)](#2026-09-16--discard_session-agent-can-now-discard-the-active-workout-hard-delete)
 - [2026-09-16 — DESIGN ITEM: destructive-red visual for the discard confirm card](#2026-09-16--design-item-destructive-red-visual-for-the-discard-confirm-card)
 - [2026-09-16 — variationKey resolve-and-snap for notes (root-class fix for the Bug-D key class)](#2026-09-16--variationkey-resolve-and-snap-for-notes-root-class-fix-for-the-bug-d-key-class)
@@ -237,7 +239,45 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 199 entries -->
+<!-- index: 201 entries -->
+
+---
+
+## 2026-09-16 — Empty-workout-finish rule (SOFT): offer finish-anyway or discard, on agent + both UI finish paths
+An empty (zero-set) session could be finished silently on every finish path.
+New rule (SOFT — finishing is still allowed, the user must just choose): a
+zero-set finish never completes silently; it surfaces "This workout is empty"
+and offers BOTH "finish anyway" and "discard". Applied SYMMETRICALLY at all
+three finish surfaces (there is no single friendly chokepoint — the executor
+can only throw). Agent: finish_session on a zero-set active session emits the
+two-card offer (multi-card carry — a "finish anyway" card + a "discard" card,
+each confirming independently) with the message "This workout is empty —
+nothing was logged. Finish it anyway, or discard it?"; a non-empty finish is
+unchanged (single finish card). UI: TodayView "Finish" and FinishWorkoutSheet
+"Save" now gate on empty — an empty finish opens a confirmationDialog "This
+workout is empty" with Finish anyway / Discard / Cancel, reusing the existing
+finish + discard actions; a non-empty finish is unchanged. The rule INTERPOSES
+a choice; it adds NO new write (reuses .finishSession/.discardSession + the UI
+finishSession()/saveWorkout()/discardSession()/discardWorkout()). Single-sourced
+count: new WorkoutRepository.isSessionEmpty(_:) / loggedSetCount(forSessionID:),
+called by the agent propose AND both UI gates; summaryForFinish/summaryForDiscard
+refactored to it (behavior-preserving, existing tests pass). "Empty" counts ALL
+sets (working + warmup) — a warmup-only workout is not empty. Proven by
+AgentEmptyFinishTests (+5/6): empty emits the two-card offer not a silent
+finish; non-empty emits the single card; the helper is true at 0, false at >=1;
+each offered card's write is correct — with a LIVE plant-and-catch (empty-check
+forced non-empty -> RED at testEmptyFinish_emitsTwoCardOffer_notSilentFinish ->
+restored).
+
+## 2026-09-16 — Empty-workout discard skips the second "cannot be undone" confirm (deliberate)
+When discard is chosen from the empty-finish dialog/offer, it discards directly
+with NO second destructive confirm. Rationale: a zero-set session has nothing
+to lose (no sets, no exercise notes — those need a logged exercise; no session
+note yet — that is written at finish), so a second "cannot be undone" prompt
+would be friction protecting nothing, and the user already opened the dialog by
+tapping Finish/Save. The NON-empty discard paths keep their destructive confirms
+unchanged. Noted so the skipped confirm is understood as deliberate (empty =
+nothing to lose), not a missing safeguard.
 
 ---
 

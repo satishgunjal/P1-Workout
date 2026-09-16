@@ -12,6 +12,7 @@ struct FinishWorkoutSheet: View {
     @State private var note: String = ""
     @FocusState private var noteFocused: Bool
     @State private var showDiscardConfirm = false
+    @State private var showEmptyFinishConfirm = false
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -75,7 +76,7 @@ struct FinishWorkoutSheet: View {
 
                     // Actions
                     VStack(spacing: 12) {
-                        Button(action: saveWorkout) {
+                        Button(action: saveTapped) {
                             Text("Save Workout")
                                 .frame(maxWidth: .infinity)
                         }
@@ -115,6 +116,19 @@ struct FinishWorkoutSheet: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Your sets won't appear in history or progress.")
+            }
+            // SOFT empty-finish rule: an empty "Save" offers the CHOICE (finish anyway / discard) rather than
+            // finishing an empty workout silently. A non-empty Save skips this and saves as before.
+            .confirmationDialog(
+                "This workout is empty",
+                isPresented: $showEmptyFinishConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Finish anyway") { saveWorkout() }
+                Button("Discard", role: .destructive) { discardWorkout() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Nothing was logged. Finish it anyway, or discard it?")
             }
             .alert("Replace note text?", isPresented: $showReplaceConfirm, presenting: pendingTranscript) { t in
                 Button("Replace", role: .destructive) { note = t; pendingTranscript = nil }
@@ -229,6 +243,17 @@ struct FinishWorkoutSheet: View {
     }
 
     // MARK: - Actions
+
+    /// SOFT empty-finish gate for "Save": an EMPTY session opens the choice dialog instead of saving silently;
+    /// a non-empty session saves as before. Uses the SHARED repository helper so the check never diverges from
+    /// the Today and agent surfaces.
+    private func saveTapped() {
+        if WorkoutRepository(context: modelContext).isSessionEmpty(session) {
+            showEmptyFinishConfirm = true
+        } else {
+            saveWorkout()
+        }
+    }
 
     private func saveWorkout() {
         // Persist the note text AND the session voice note together (on-finish only). Audio-aware
