@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-16 — variationKey resolve-and-snap for notes (root-class fix for the Bug-D key class)](#2026-09-16--variationkey-resolve-and-snap-for-notes-root-class-fix-for-the-bug-d-key-class)
+- [2026-09-16 — A note now requires a logged set for that exercise (deliberate narrowing)](#2026-09-16--a-note-now-requires-a-logged-set-for-that-exercise-deliberate-narrowing)
 - [2026-09-15 — PROBE-C removed; Bug C + Bug D closed and verified on-device](#2026-09-15--probe-c-removed-bug-c--bug-d-closed-and-verified-on-device)
 - [2026-09-15 — Bug D fixed: agent note saved under a mismatched variationKey (invisible note)](#2026-09-15--bug-d-fixed-agent-note-saved-under-a-mismatched-variationkey-invisible-note)
 - [2026-09-15 — DESIGN ITEM: don't trust model-supplied keys — resolve and snap them (option 3)](#2026-09-15--design-item-dont-trust-model-supplied-keys--resolve-and-snap-them-option-3)
@@ -233,7 +235,49 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 195 entries -->
+<!-- index: 197 entries -->
+
+---
+
+## 2026-09-16 — variationKey resolve-and-snap for notes (root-class fix for the Bug-D key class)
+Bug C and Bug D were one class: a model-supplied key causing a failed or
+invisible write. The Bug-D fix named the active-session block as the vk source
+(model now usually copies it right), but the note write still stored the
+model's variationKey VERBATIM — a near-miss (bare "deadlift" vs
+"deadlift|bar_type=standard") missed resolveNote's exact match and INSERTED a
+new note under the raw key (invisible). This build canonicalizes the
+variationKey server-side in write_exercise_note (propose AND
+confirmWriteExerciseNote) BEFORE resolve/insert, against the session's DISTINCT
+logged variations for (sessionID, exerciseID). Contract:
+- the model's key is an EXACT canonical match (1 OR many variations logged) ->
+  write under it (happy path, no regression);
+- a near-miss key + EXACTLY ONE logged variation -> SNAP to that canonical key
+  for the lookup, the INSERT, and the summary label;
+- a near-miss key + TWO OR MORE logged variations -> .rejected card naming the
+  logged variations ("which one?") — never guess;
+- the exercise has ZERO logged sets this session -> .rejected ("log a set
+  first").
+The snapped key MUST flow into the INSERT, not only the lookup — widening only
+resolveNote would still insert under the raw key (the half-fix trap). Proven by
+AgentWriteExerciseNoteTests (+6): snap-inserts-under-canonical, exact-key-
+unchanged, exact-key-among-many-writes, ambiguous-rejects-no-insert, zero-
+rejects, update-existing-still-works — with a LIVE plant-and-catch (insert
+forced to the raw key while lookup stayed snapped -> RED at
+testSnap_bareKey_insertsUnderCanonicalKey -> restored). UNLIKE the Bug C/D
+prompt fixes, this is fully UNIT-TESTABLE (the snap is code) — no on-device
+verification needed. SET writes were NOT touched: the investigation confirmed
+verify is already satisfied for sets (resolved-set-drives-the-card + confirm-
+time re-resolve; a UUID has nothing to snap to and no model-description to
+cross-check).
+
+## 2026-09-16 — A note now requires a logged set for that exercise (deliberate narrowing)
+A consequence of the snap contract: the ZERO case rejects, so an agent note can
+only be written for an exercise that has at least one logged set in the current
+session. This is deliberate (a note attaches to a logged variation; there is no
+variation to key against otherwise) and matches how notes work in the app. Noted
+explicitly so it is not mistaken for a regression: "add a note to <exercise>"
+before any <exercise> set is logged now returns "log a set first" rather than
+creating an unkeyed note.
 
 ---
 

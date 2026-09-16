@@ -1693,6 +1693,20 @@ persisted**.
   `get_session_detail` pointer; (2) the block header carries a second self-describing line naming
   `write_exercise_note` as the `[variationKey]` consumer (alongside Bug C's set-tool line). Verified ON-DEVICE
   (PROBE-C NOTE-WRITE vk == NOTE-READ currentVk), not by a unit test. See `docs/decisions.md` 2026-09-15.
+- **Server-side variationKey resolve-and-snap (root-class fix, 2026-09-16).** The Bug-D prompt fix made the model
+  usually copy the key right, but `write_exercise_note` still stored the model's `variationKey` VERBATIM — a
+  near-miss would still insert an invisible note. `write_exercise_note` now CANONICALIZES the supplied key
+  server-side (in the propose path AND `confirmWriteExerciseNote`, re-checked at confirm) against the session's
+  DISTINCT logged variations for `(sessionID, exerciseID)` (`ConfirmedAgentWrite.canonicalNoteVariationKey` over
+  `loggedVariationKeys`, i.e. `WorkoutSet` ground truth): an EXACT match writes as-is (no regression, even among
+  many variations); a near-miss with EXACTLY ONE logged variation SNAPS to that canonical key — and the snapped
+  key threads into the resolveNote LOOKUP, the ExerciseNote INSERT, and the confirm-card summary (widening only
+  the lookup would still insert under the raw key — the half-fix trap); a near-miss with ≥2 logged variations
+  `.rejected`s naming them ("which one?"), never guessing; ZERO logged sets for the exercise `.rejected`s ("log a
+  set first") — so a note now requires a logged set for that exercise (deliberate). Fully UNIT-TESTABLE (the snap
+  is code; +6 `AgentWriteExerciseNoteTests` with a live plant-and-catch). SET writes are UNCHANGED — a set id has
+  nothing to snap to and the set card already shows the resolved-by-id set (verify already satisfied). See
+  `docs/decisions.md` 2026-09-16.
 
 ## Changelog
 

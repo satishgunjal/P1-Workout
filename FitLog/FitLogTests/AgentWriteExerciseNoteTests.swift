@@ -20,9 +20,30 @@ final class AgentWriteExerciseNoteTests: XCTestCase {
     private let exID = "bench_press"
     private let vk = "bench_press|angle=flat|equipment=barbell"
 
+    /// Log one working set so the (session, exercise) has a ground-truth variation for the resolve-and-snap to
+    /// key against. Under the 2026-09-16 snap contract a note write needs at least one logged variation.
+    @discardableResult
+    private func logSet(_ session: WorkoutSession, exerciseID: String, variationKey: String,
+                        orderIndex: Int = 0, in ctx: ModelContext) throws -> WorkoutSet {
+        let set = WorkoutSet(sessionID: session.id, exerciseID: exerciseID, variationKey: variationKey,
+                             externalLoadKg: 60, reps: 5, orderIndex: orderIndex)
+        ctx.insert(set); try ctx.save()
+        return set
+    }
+
+    /// An active session with the default (exID, vk) variation ALREADY logged — the realistic note-write target.
     @discardableResult
     private func activeSession(in ctx: ModelContext) throws -> WorkoutSession {
         let s = WorkoutSession(dayKey: "2026-09-12")   // status defaults "active"
+        ctx.insert(s); try ctx.save()
+        try logSet(s, exerciseID: exID, variationKey: vk, in: ctx)
+        return s
+    }
+
+    /// An active session with NO set logged — for the snap's zero-variation reject.
+    @discardableResult
+    private func emptyActiveSession(in ctx: ModelContext) throws -> WorkoutSession {
+        let s = WorkoutSession(dayKey: "2026-09-12")
         ctx.insert(s); try ctx.save()
         return s
     }
@@ -142,6 +163,118 @@ final class AgentWriteExerciseNoteTests: XCTestCase {
 
         XCTAssertEqual(outcome, .rejected(ConfirmedAgentWrite.noteSessionUnavailableMessage),
                        "a finished workout's notes are read-only — the agent must not edit them")
+    }
+
+    // MARK: - Resolve-and-snap: a near-miss variationKey snaps to the sole logged variation (Bug-D root class)
+
+    /// The Bug-D repro, now snapped: the model passes the BARE key "bench_press"; the session has exactly one
+    /// logged bench_press variation (the canonical `vk`). The note must be stored under the CANONICAL key — the
+    /// key the logger reads — not the raw bare key (which would be invisible).
+    func testSnap_bareKey_insertsUnderCanonicalKey() throws {
+        let ctx = try freshStore()
+        let s = try activeSession(in: ctx)   // logs one set under the canonical vk
+        let exec = WriteCommandExecutor(context: ctx)
+        let bareArgs = NoteWriteArgs(sessionID: s.id.uuidString, exerciseID: exID,
+                                     variationKey: exID, text: "felt strong")   // bare "bench_press"
+
+        let outcome = try ConfirmedAgentWrite.confirmWriteExerciseNote(bareArgs, context: ctx, executor: exec)
+
+        XCTAssertEqual(outcome, .wrote)
+        // The note the logger would read (keyed by the canonical currentVariationKey) exists…
+        let canonical = try XCTUnwrap(liveNote(s, in: ctx), "note must be stored under the CANONICAL key")
+        XCTAssertEqual(canonical.text, "felt strong")
+        // …and its stored key is the canonical one, NOT the bare near-miss (the half-fix trap the plant catches).
+        XCTAssertEqual(canonical.variationKey, vk)
+        XCTAssertNotEqual(canonical.variationKey, exID, "must not persist the raw bare key")
+        // Exactly one note row exists (no phantom bare-key row).
+        let all = try ctx.fetch(FetchDescriptor<ExerciseNote>())
+        XCTAssertEqual(all.count, 1)
+        XCTAssertEqual(all.first?.variationKey, vk)
+    }
+
+    /// Exact-key path unchanged: the model passes the correct canonical key → identical to today, one note.
+    func testSnap_exactKey_unchanged() throws {
+        let ctx = try freshStore()
+        let s = try activeSession(in: ctx)
+        let exec = WriteCommandExecutor(context: ctx)
+
+        let outcome = try ConfirmedAgentWrite.confirmWriteExerciseNote(args(s, "canonical write"), context: ctx, executor: exec)
+
+        XCTAssertEqual(outcome, .wrote)
+        XCTAssertEqual(try XCTUnwrap(liveNote(s, in: ctx)).text, "canonical write")
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<ExerciseNote>()).count, 1)
+    }
+
+    /// Ambiguous: TWO logged variations of the exercise + a bare near-miss key → REJECT, name both, NO insert.
+    func testSnap_ambiguous_rejectsAndNamesVariations_noInsert() throws {
+        let ctx = try freshStore()
+        let s = try emptyActiveSession(in: ctx)
+        let vkFlat = "bench_press|angle=flat|equipment=barbell"
+        let vkIncline = "bench_press|angle=incline|equipment=barbell"
+        try logSet(s, exerciseID: exID, variationKey: vkFlat, orderIndex: 0, in: ctx)
+        try logSet(s, exerciseID: exID, variationKey: vkIncline, orderIndex: 1, in: ctx)
+        let exec = WriteCommandExecutor(context: ctx)
+        let bareArgs = NoteWriteArgs(sessionID: s.id.uuidString, exerciseID: exID,
+                                     variationKey: exID, text: "which one?")
+
+        let outcome = try ConfirmedAgentWrite.confirmWriteExerciseNote(bareArgs, context: ctx, executor: exec)
+
+        let expected = ConfirmedAgentWrite.noteAmbiguousVariationMessage(exerciseID: exID, loggedKeys: [vkFlat, vkIncline])
+        XCTAssertEqual(outcome, .rejected(expected))
+        // The message names both variations (human-readable).
+        XCTAssertTrue(expected.contains(RoutineFormatting.entryLabel(exerciseID: exID, variationKey: vkFlat)))
+        XCTAssertTrue(expected.contains(RoutineFormatting.entryLabel(exerciseID: exID, variationKey: vkIncline)))
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<ExerciseNote>()).count, 0, "ambiguity must not insert a note")
+    }
+
+    /// A model that passes the EXACT canonical key still writes even with 2+ variations (unambiguous target).
+    func testSnap_exactKeyAmongMany_writes() throws {
+        let ctx = try freshStore()
+        let s = try emptyActiveSession(in: ctx)
+        let vkFlat = "bench_press|angle=flat|equipment=barbell"
+        let vkIncline = "bench_press|angle=incline|equipment=barbell"
+        try logSet(s, exerciseID: exID, variationKey: vkFlat, orderIndex: 0, in: ctx)
+        try logSet(s, exerciseID: exID, variationKey: vkIncline, orderIndex: 1, in: ctx)
+        let exec = WriteCommandExecutor(context: ctx)
+        let exactArgs = NoteWriteArgs(sessionID: s.id.uuidString, exerciseID: exID,
+                                      variationKey: vkIncline, text: "incline note")
+
+        let outcome = try ConfirmedAgentWrite.confirmWriteExerciseNote(exactArgs, context: ctx, executor: exec)
+
+        XCTAssertEqual(outcome, .wrote)
+        let stored = try XCTUnwrap(ConfirmedAgentWrite.resolveNote(sessionID: s.id, exerciseID: exID,
+                                                                   variationKey: vkIncline, in: ctx))
+        XCTAssertEqual(stored.text, "incline note")
+    }
+
+    /// Zero logged variations for the exercise → REJECT ("log a set first"), NO insert.
+    func testSnap_noLoggedVariation_rejects_noInsert() throws {
+        let ctx = try freshStore()
+        let s = try emptyActiveSession(in: ctx)   // no set logged
+        let exec = WriteCommandExecutor(context: ctx)
+        let a = NoteWriteArgs(sessionID: s.id.uuidString, exerciseID: exID, variationKey: vk, text: "note")
+
+        let outcome = try ConfirmedAgentWrite.confirmWriteExerciseNote(a, context: ctx, executor: exec)
+
+        XCTAssertEqual(outcome, .rejected(ConfirmedAgentWrite.noteNoVariationMessage(exerciseID: exID)))
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<ExerciseNote>()).count, 0)
+    }
+
+    /// Update/clear on an existing note still works when the snap resolves unambiguously — the snapped key finds
+    /// the existing note and routes through the audio-aware clear.
+    func testSnap_bareKey_updatesExistingNote() throws {
+        let ctx = try freshStore()
+        let s = try activeSession(in: ctx)
+        _ = try note(session: s, text: "old", in: ctx)   // existing note under canonical vk
+        let exec = WriteCommandExecutor(context: ctx)
+        let bareArgs = NoteWriteArgs(sessionID: s.id.uuidString, exerciseID: exID,
+                                     variationKey: exID, text: "updated")   // bare key
+
+        let outcome = try ConfirmedAgentWrite.confirmWriteExerciseNote(bareArgs, context: ctx, executor: exec)
+
+        XCTAssertEqual(outcome, .wrote)
+        XCTAssertEqual(try XCTUnwrap(liveNote(s, in: ctx)).text, "updated")
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<ExerciseNote>()).count, 1, "no phantom bare-key note")
     }
 
     // MARK: - Token gate: .agent + confirmable without a token THROWS

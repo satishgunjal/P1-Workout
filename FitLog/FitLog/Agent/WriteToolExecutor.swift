@@ -216,19 +216,39 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .updateNoteText, payload: .writeExerciseNote(noteArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "unavailable", "message": msg])
         }
+        // Resolve-and-snap the model-supplied variationKey against the session's logged variations BEFORE the
+        // card is built, so the card names the CANONICAL variation the note will land under (never a phantom
+        // near-miss key). Ambiguity/none reject here with an actionable card; the same check re-runs at confirm.
+        let snappedKey: String
+        switch ConfirmedAgentWrite.canonicalNoteVariationKey(supplied: variationKey, sessionID: session.id,
+                                                             exerciseID: exerciseID, in: context) {
+        case .resolved(let key):
+            snappedKey = key
+        case .ambiguous(let keys):
+            let msg = ConfirmedAgentWrite.noteAmbiguousVariationMessage(exerciseID: exerciseID, loggedKeys: keys)
+            sink.record(WriteProposal(command: .updateNoteText, payload: .writeExerciseNote(noteArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "ambiguous", "message": msg])
+        case .noneLogged:
+            let msg = ConfirmedAgentWrite.noteNoVariationMessage(exerciseID: exerciseID)
+            sink.record(WriteProposal(command: .updateNoteText, payload: .writeExerciseNote(noteArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        // The proposal carries the SNAPPED key so propose and confirm agree on the target.
+        let snappedArgs = NoteWriteArgs(sessionID: sessionID, exerciseID: exerciseID,
+                                        variationKey: snappedKey, text: trimmed)
         let existing = ConfirmedAgentWrite.resolveNote(sessionID: session.id, exerciseID: exerciseID,
-                                                       variationKey: variationKey, in: context)
+                                                       variationKey: snappedKey, in: context)
         if existing == nil && trimmed.isEmpty {
             let msg = ConfirmedAgentWrite.noNoteToClearMessage
-            sink.record(WriteProposal(command: .deleteNote, payload: .writeExerciseNote(noteArgs), summary: msg, state: .rejected(msg)))
+            sink.record(WriteProposal(command: .deleteNote, payload: .writeExerciseNote(snappedArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "empty", "message": msg])
         }
         // Display bucket for the card: a clear reads as .deleteNote (title "Clear this note?"); a save reads as
         // .insertNote (new) or .updateNoteText (existing). The real op is decided fresh on confirm.
         let command: WriteCommand = trimmed.isEmpty ? .deleteNote : (existing == nil ? .insertNote : .updateNoteText)
-        let summary = ConfirmedAgentWrite.summaryForNoteWrite(exerciseID: exerciseID, variationKey: variationKey,
+        let summary = ConfirmedAgentWrite.summaryForNoteWrite(exerciseID: exerciseID, variationKey: snappedKey,
                                                               trimmed: trimmed, existing: existing)
-        sink.record(WriteProposal(command: command, payload: .writeExerciseNote(noteArgs), summary: summary))
+        sink.record(WriteProposal(command: command, payload: .writeExerciseNote(snappedArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 

@@ -429,6 +429,61 @@ struct ConfirmedAgentWrite {
         })))?.first
     }
 
+    // MARK: - variationKey resolve-and-snap (Bug-D root-class fix, 2026-09-16)
+
+    /// The outcome of canonicalizing a model-supplied note `variationKey` against the session's LOGGED
+    /// variations. The note write stores the model's string verbatim, so a NEAR-MISS (bare `deadlift` vs the
+    /// canonical `deadlift|bar_type=standard`) would insert an invisible note under the wrong key (Bug D). We
+    /// snap it to the sole logged variation when unambiguous, accept an exact match, and refuse to GUESS
+    /// otherwise. See docs/decisions.md 2026-09-16.
+    enum NoteVariationResolution: Equatable {
+        case resolved(String)      // the canonical key to use (an exact match, or a snapped sole logged variation)
+        case ambiguous([String])   // >1 logged variation for the exercise and the supplied key isn't one of them
+        case noneLogged            // 0 logged variations for the exercise this session — nothing to key against
+    }
+
+    /// The DISTINCT logged `variationKey`s for (session, exercise), in first-appearance (orderIndex) order —
+    /// the same grouping `StoreActiveSessionContext` uses. `WorkoutSet` is the ground truth for "what's logged";
+    /// the `exerciseID` predicate already restricts to this exercise, so every key's exercise-part matches.
+    static func loggedVariationKeys(sessionID: UUID, exerciseID: String, in context: ModelContext) -> [String] {
+        let sets = (try? context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sessionID && $0.exerciseID == exerciseID },
+            sortBy: [SortDescriptor(\.orderIndex)]))) ?? []
+        var seen = Set<String>(); var order: [String] = []
+        for s in sets where seen.insert(s.variationKey).inserted { order.append(s.variationKey) }
+        return order
+    }
+
+    /// Canonicalize a model-supplied note `variationKey`: accept it when it exactly matches a logged variation
+    /// (already canonical — the common post-Bug-D case, so no regression); SNAP a near-miss to the sole logged
+    /// variation; otherwise report ambiguity (>1) or none (0). NEVER guesses among ≥2 variations.
+    static func canonicalNoteVariationKey(supplied: String, sessionID: UUID, exerciseID: String,
+                                          in context: ModelContext) -> NoteVariationResolution {
+        let logged = loggedVariationKeys(sessionID: sessionID, exerciseID: exerciseID, in: context)
+        if logged.contains(supplied) { return .resolved(supplied) }   // exact / already canonical
+        switch logged.count {
+        case 0:  return .noneLogged
+        case 1:  return .resolved(logged[0])                          // snap the near-miss to the sole variation
+        default: return .ambiguous(logged)
+        }
+    }
+
+    /// Reject card text when ≥2 variations of the exercise are logged and the supplied key isn't one of them —
+    /// asks WHICH, naming the logged variations (human-readable, via the shared `RoutineFormatting.entryLabel`).
+    static func noteAmbiguousVariationMessage(exerciseID: String, loggedKeys: [String]) -> String {
+        let name = ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID
+        let list = loggedKeys
+            .map { RoutineFormatting.entryLabel(exerciseID: exerciseID, variationKey: $0) }
+            .joined(separator: ", ")
+        return "You have more than one \(name) variation logged in this workout — which one? \(list)"
+    }
+
+    /// Reject card text when the exercise has NO logged set this session — there is no variation to key against.
+    static func noteNoVariationMessage(exerciseID: String) -> String {
+        let name = ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID
+        return "No \(name) is logged in this workout yet — log a set first, then I can add the note."
+    }
+
     /// Confirm-card summary — shows the VERBATIM text to be saved (LOCKED, the memory-write rule), or the
     /// clear semantics. Names the exercise + variation via the shared `RoutineFormatting.entryLabel` (dip →
     /// "Dip"). Called at propose from the freshly-resolved `existing` note (its audio decides the clear wording).
@@ -464,8 +519,19 @@ struct ConfirmedAgentWrite {
         guard let session = resolveWritableNoteSession(args.sessionID, in: context) else {
             return .rejected(noteSessionUnavailableMessage)
         }
+        // Canonicalize the model-supplied variationKey FRESH (re-checked at confirm, per the snap contract):
+        // snap a near-miss to the sole logged variation, reject on ambiguity/none. The SNAPPED key flows into
+        // BOTH the resolveNote lookup AND the ExerciseNote insert below — widening only the lookup would still
+        // store a new note under the raw key (the half-fix trap). See docs/decisions.md 2026-09-16.
+        let variationKey: String
+        switch canonicalNoteVariationKey(supplied: args.variationKey, sessionID: session.id,
+                                         exerciseID: args.exerciseID, in: context) {
+        case .resolved(let key):    variationKey = key
+        case .ambiguous(let keys):  return .rejected(noteAmbiguousVariationMessage(exerciseID: args.exerciseID, loggedKeys: keys))
+        case .noneLogged:           return .rejected(noteNoVariationMessage(exerciseID: args.exerciseID))
+        }
         let existing = resolveNote(sessionID: session.id, exerciseID: args.exerciseID,
-                                   variationKey: args.variationKey, in: context)
+                                   variationKey: variationKey, in: context)
         if let existing {
             let token = ConfirmedAgentWrite()   // ← private init reachable only here
             try executor.applyNoteText(existing, to: args.text, origin: .agent, confirmed: token)
@@ -474,7 +540,7 @@ struct ConfirmedAgentWrite {
         // No existing note.
         if args.text.isEmpty { return .rejected(noNoteToClearMessage) }
         let note = ExerciseNote(sessionID: session.id, exerciseID: args.exerciseID,
-                                variationKey: args.variationKey, text: args.text)
+                                variationKey: variationKey, text: args.text)
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.insertNote(note, origin: .agent, confirmed: token)
         return .wrote
