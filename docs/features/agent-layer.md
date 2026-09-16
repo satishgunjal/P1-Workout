@@ -1710,6 +1710,13 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-16 — **Agent session-card dates render via `SessionFormatting.dateLabel` (raw-ISO copy fix).** The three
+  session cards that show a date — `summaryForFinish`, `summaryForDiscard` (ConfirmedAgentWrite), and
+  `start_session`'s summary (WriteToolExecutor) — now format the date with `SessionFormatting.dateLabel(session.startedAt)`
+  ("Mon · Sep 14"), the SAME formatter + source Date the app's own session cards use (Today "Last workout", History
+  rows), instead of interpolating the raw ISO `dayKey` ("2026-09-16"). Displayed-copy fix only (LOCKED "agent RESULT
+  strings are displayed copy"); unit-tested (formatted present, ISO absent) with a live plant-and-catch. See
+  `docs/decisions.md` 2026-09-16.
 - 2026-09-16 — **Empty-workout-finish rule (SOFT) on `finish_session`.** A zero-set finish no longer completes
   silently: `finish_session` on an EMPTY active session emits the TWO-card OFFER (multi-card carry — a
   "finish anyway" `.finishSession` card + a "discard" `.deleteSession`/`.discardSession` card, each confirming

@@ -102,7 +102,9 @@ final class AgentDiscardSessionTests: XCTestCase {
 
         XCTAssertTrue(summary.contains("2 sets"), "summary names the set count being deleted: \(summary)")
         XCTAssertTrue(summary.contains("cannot be undone"), "summary states irreversibility: \(summary)")
-        XCTAssertTrue(summary.contains(s.dayKey), "summary names the target day: \(summary)")
+        XCTAssertTrue(summary.contains(SessionFormatting.dateLabel(s.startedAt)),
+                      "summary names the target day in the app format (e.g. Mon · Sep 14): \(summary)")
+        XCTAssertFalse(summary.contains(s.dayKey), "does NOT show the raw ISO dayKey: \(summary)")
     }
 
     // MARK: - Token gate: .agent delete without a token THROWS

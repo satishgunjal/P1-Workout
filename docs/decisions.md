@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-16 — Fixed: agent session cards now show the app date format (not raw ISO)](#2026-09-16--fixed-agent-session-cards-now-show-the-app-date-format-not-raw-iso)
 - [2026-09-16 — Tier-1 sim sign-off: discard + empty-finish surfaces (dark)](#2026-09-16--tier-1-sim-sign-off-discard--empty-finish-surfaces-dark)
 - [2026-09-16 — BUG (found by Tier-1 capture): agent session cards show raw ISO dayKey instead of the app date format](#2026-09-16--bug-found-by-tier-1-capture-agent-session-cards-show-raw-iso-daykey-instead-of-the-app-date-format)
 - [2026-09-16 — Empty-workout-finish rule (SOFT): offer finish-anyway or discard, on agent + both UI finish paths](#2026-09-16--empty-workout-finish-rule-soft-offer-finish-anyway-or-discard-on-agent--both-ui-finish-paths)
@@ -241,7 +242,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 203 entries -->
+<!-- index: 204 entries -->
+
+---
+
+## 2026-09-16 — Fixed: agent session cards now show the app date format (not raw ISO)
+The raw-ISO-dayKey copy bug (found by Tier-1 capture) is fixed. The three agent
+session cards that showed a date — summaryForFinish (ConfirmedAgentWrite),
+summaryForDiscard (ConfirmedAgentWrite), and start_session's summary
+(WriteToolExecutor) — now render via SessionFormatting.dateLabel ("EEE · MMM d"
+-> "Mon · Sep 14"), the SAME function the app's own session cards use (Today
+"Last workout", History rows). Keyed on session.startedAt (the app-canonical
+display source, byte-identical to SessionRow / TodayView) rather than the raw
+dayKey string — in production they are the same calendar day, and using
+startedAt guarantees identical copy to the rest of the app. Only the DATE
+portion changed; set counts, titles, and irreversibility wording are untouched.
+Unit-testable (the summary is a string): finish/discard/start summary tests now
+assert the formatted date is present AND the raw ISO is absent, with a LIVE
+plant-and-catch (summary reverted to the raw dayKey -> RED at
+testFinishSummary_showsFormattedDateAndSetCount -> restored). The two
+coach-proposal Tier-1 screenshots (still showing "2026-09-16") are re-captured
+as a follow-up to show the fixed date.
 
 ---
 

@@ -224,8 +224,9 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .startSession, payload: .startSession, summary: msg, state: .rejected(msg)))
             return Self.json(["status": "already_active", "message": msg])
         }
-        let dayKey = DateFormatter.localDayKey(from: Date())
-        let summary = "Start workout for today (\(dayKey))"
+        // The app's weekday-prefixed date label (byte-identical to the Today/History session cards), NOT the raw
+        // ISO dayKey — the confirm summary is displayed copy (LOCKED "agent RESULT strings are displayed copy").
+        let summary = "Start workout for today (\(SessionFormatting.dateLabel(Date())))"
         sink.record(WriteProposal(command: .startSession, payload: .startSession, summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }

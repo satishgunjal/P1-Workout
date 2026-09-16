@@ -103,11 +103,14 @@ final class AgentFinishSessionTests: XCTestCase {
         XCTAssertEqual(session.status, "active", "a gated agent finish wrote nothing")
     }
 
-    // MARK: - Finish card names the target (dayKey + ALL-sets count, zero-set visible)
+    // MARK: - Finish card names the target (app-formatted date + ALL-sets count, zero-set visible)
 
-    func testFinishSummary_showsDayKeyAndSetCount() throws {
+    func testFinishSummary_showsFormattedDateAndSetCount() throws {
         let ctx = try freshStore()
-        let session = WorkoutSession(dayKey: "2026-09-04")
+        // Explicit startedAt so the expected weekday-prefixed label is deterministic (the card renders the
+        // session DATE via SessionFormatting.dateLabel(startedAt), exactly like the Today/History cards).
+        let started = Date(timeIntervalSince1970: 1_757_600_000)
+        let session = WorkoutSession(startedAt: started, dayKey: "2026-09-04")
         ctx.insert(session)
         ctx.insert(WorkoutSet(sessionID: session.id, exerciseID: "bench_press", variationKey: "bench_press",
                               externalLoadKg: 60, reps: 5, orderIndex: 1, setKind: "working", loadMode: "external"))
@@ -116,7 +119,9 @@ final class AgentFinishSessionTests: XCTestCase {
         try ctx.save()
 
         let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: ctx)
-        XCTAssertTrue(summary.contains("2026-09-04"), "names the day: \(summary)")
+        XCTAssertTrue(summary.contains(SessionFormatting.dateLabel(started)),
+                      "shows the app-formatted date (e.g. Mon · Sep 14): \(summary)")
+        XCTAssertFalse(summary.contains("2026-09-04"), "does NOT show the raw ISO dayKey: \(summary)")
         XCTAssertTrue(summary.contains("2 sets"), "counts ALL sets (working + warmup): \(summary)")
 
         // Zero-set finish is visible.

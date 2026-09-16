@@ -71,6 +71,23 @@ final class AgentStartSessionTests: XCTestCase {
                        "a gated agent start inserted nothing")
     }
 
+    // MARK: - 5. Start card summary shows the APP-FORMATTED date, not the raw ISO dayKey
+
+    func testStartSummary_showsFormattedDate_notRawISO() async throws {
+        let ctx = try freshStore()
+        let sink = WriteProposalSink()
+        let exec = WriteToolExecutor(context: ctx, sink: sink,
+                                     displayUnitProvider: FixedDisplayUnitProvider("kg"))
+
+        _ = try await exec.execute(name: "start_session", argumentsJSON: "{}")
+
+        let summary = try XCTUnwrap(sink.proposals.first).summary
+        XCTAssertTrue(summary.contains(SessionFormatting.dateLabel(Date())),
+                      "start card shows the app-formatted date (e.g. Mon · Sep 14): \(summary)")
+        XCTAssertFalse(summary.contains(DateFormatter.localDayKey(from: Date())),
+                       "does NOT show the raw ISO dayKey: \(summary)")
+    }
+
     // MARK: - 1. Shared factory — UI and agent build the session identically
 
     func testFactory_buildsActiveSession_withBodyweightSnapshotAndDayKey() throws {

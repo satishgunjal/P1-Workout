@@ -368,11 +368,12 @@ struct ConfirmedAgentWrite {
     /// No-write card text: the target session is not active (already finished).
     static let alreadyFinishedMessage = "That workout is already finished."
 
-    /// The finish confirm-card summary — names the target: dayKey + the ALL-sets count (matching
+    /// The finish confirm-card summary — names the target: the session date (the app's weekday-prefixed label,
+    /// byte-identical to the Today/History session cards — NOT the raw ISO dayKey) + the ALL-sets count (matching
     /// `get_session_detail` / the 3a block), so a ZERO-set finish is visible before the tap.
     static func summaryForFinish(session: WorkoutSession, in context: ModelContext) -> String {
         let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
-        return "Finish workout for \(session.dayKey) · \(count) set\(count == 1 ? "" : "s") logged"
+        return "Finish workout for \(SessionFormatting.dateLabel(session.startedAt)) · \(count) set\(count == 1 ? "" : "s") logged"
     }
 
     /// The agent's empty-finish OFFER message (SOFT rule): an empty finish is still ALLOWED, but the model must
@@ -404,12 +405,13 @@ struct ConfirmedAgentWrite {
 
     // MARK: - Session lifecycle: discard (Family 2 — hard delete of the ACTIVE session)
 
-    /// The DESTRUCTIVE discard confirm-card summary — names the target (dayKey) + the ALL-sets count that will
-    /// be permanently deleted, and states the irreversibility (matching the UI discard's gravity). The count is
-    /// computed exactly as `summaryForFinish` does. The card TITLE ("Discard this workout?") is added by the view.
+    /// The DESTRUCTIVE discard confirm-card summary — names the target (the app's weekday-prefixed session date,
+    /// NOT the raw ISO dayKey) + the ALL-sets count that will be permanently deleted, and states the
+    /// irreversibility (matching the UI discard's gravity). The count is computed exactly as `summaryForFinish`
+    /// does. The card TITLE ("Discard this workout?") is added by the view.
     static func summaryForDiscard(session: WorkoutSession, in context: ModelContext) -> String {
         let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
-        return "\(session.dayKey) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
+        return "\(SessionFormatting.dateLabel(session.startedAt)) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
     }
 
     /// The outcome of a discard_session confirm: DISCARDED it (hard delete), or the target is no longer a

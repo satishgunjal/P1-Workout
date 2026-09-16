@@ -776,7 +776,7 @@ struct CoachUITestState {
         if args.contains("-uitestCoachStartProposal") {
             // Family 2, Build 2a: seed a start_session confirm card for Tier-1 capture (the normal, no-active case).
             let proposal = WriteProposal(command: .startSession, payload: .startSession,
-                                         summary: "Start workout for today (2026-09-03)")
+                                         summary: "Start workout for today (Wed · Sep 3)")
             return CoachUITestState(phase: .completed, answer: "Start a workout — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Start my workout", pendingWrites: [proposal])
@@ -793,7 +793,7 @@ struct CoachUITestState {
             // Family 2, Build 2b: seed a finish_session confirm card (dayKey + set count) for Tier-1 capture.
             let target = SessionTargetArgs(sessionID: UUID().uuidString)
             let proposal = WriteProposal(command: .finishSession, payload: .finishSession(target),
-                                         summary: "Finish workout for 2026-09-04 · 6 sets logged")
+                                         summary: "Finish workout for Fri · Sep 4 · 6 sets logged")
             return CoachUITestState(phase: .completed, answer: "Finish this workout — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Finish my workout", pendingWrites: [proposal])
@@ -881,7 +881,7 @@ struct CoachUITestState {
             // isolation for Tier-1 capture. Representative Swift-shaped summary (the card renders only .summary).
             let target = SessionTargetArgs(sessionID: UUID().uuidString)
             let proposal = WriteProposal(command: .deleteSession, payload: .discardSession(target),
-                                         summary: "2026-09-16 — 5 sets will be permanently deleted. This cannot be undone.")
+                                         summary: "Wed · Sep 16 — 5 sets will be permanently deleted. This cannot be undone.")
             return CoachUITestState(phase: .completed, answer: "Discard this workout — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Discard my workout", pendingWrites: [proposal])
@@ -901,9 +901,9 @@ struct CoachUITestState {
             // on ONE exchange so they render STACKED and resolve independently (the multi-card carry).
             let target = SessionTargetArgs(sessionID: UUID().uuidString)
             let finish = WriteProposal(command: .finishSession, payload: .finishSession(target),
-                                       summary: "Finish workout for 2026-09-16 · 0 sets logged")
+                                       summary: "Finish workout for Wed · Sep 16 · 0 sets logged")
             let discard = WriteProposal(command: .deleteSession, payload: .discardSession(target),
-                                        summary: "2026-09-16 — 0 sets will be permanently deleted. This cannot be undone.")
+                                        summary: "Wed · Sep 16 — 0 sets will be permanently deleted. This cannot be undone.")
             return CoachUITestState(phase: .completed, answer: ConfirmedAgentWrite.emptyFinishMessage,
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Finish my workout", pendingWrites: [finish, discard])
