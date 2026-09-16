@@ -37,7 +37,7 @@ struct SetRIRArgs: Codable, Equatable {
 }
 
 /// Durable args that TARGET AN EXISTING session by its id (Phase 5.3 Family 2, Build 2b). Id ONLY — the
-/// finish card is built from a FRESH re-resolve (dayKey + live set count), and both propose and confirm
+/// finish card is built from a FRESH re-resolve (session date + live set count), and both propose and confirm
 /// re-resolve, so a session deleted or finished between the two is caught. Parallels `SetTargetArgs`.
 struct SessionTargetArgs: Codable, Equatable {
     let sessionID: String   // WorkoutSession.id as a UUID string

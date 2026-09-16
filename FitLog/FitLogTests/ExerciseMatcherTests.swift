@@ -102,6 +102,50 @@ final class ExerciseMatcherTests: XCTestCase {
         assertConfident("leg press", "custom_legpress", via: .exact)
     }
 
+    // MARK: - Joined-exact layer: spaced/cased variants of a single-token name (the "dead lift" fix)
+
+    func testJoinedExact_spacedVariantsOfDeadlift_resolveConfident() {
+        // THE on-device failure: "Deadlift" is one token, so a spaced/cased input never reached it. The
+        // joined-exact layer (space-stripped compare) now resolves the whole spacing class.
+        assertConfident("dead lift", "deadlift", via: .exact)
+        assertConfident("DeadLift", "deadlift", via: .exact)
+        assertConfident("dead-lift", "deadlift", via: .exact)
+        assertConfident("DEAD LIFT", "deadlift", via: .exact)
+        // The inverse also holds: a spaceless input for a two-word name resolves (bench press ↔ benchpress).
+        assertConfident("benchpress", "bench_press", via: .exact)
+    }
+
+    func testJoinedExact_doesNotRegressExistingContract() {
+        // Multi-word correct name still resolves (Layer 0 exact, before the joined layer).
+        assertConfident("bench press", "bench_press", via: .exact)
+        // A single-token typo still resolves via the fuzzy layers, UNCHANGED (Soundex D341 == deadlift).
+        switch ExerciseMatcher.match("dedlift", in: candidates) {
+        case .confident(let c, _): XCTAssertEqual(c.id, "deadlift", "typo still resolves to deadlift")
+        default: XCTFail("'dedlift' should resolve confident to deadlift")
+        }
+        // Shared token stays AMBIGUOUS — the joined layer does not collapse "press" to one exercise. All three
+        // "…Press" candidates (incl. the custom Leg Press) share the Soundex "press" token, so the model asks.
+        guard case .ambiguous(let cands) = ExerciseMatcher.match("press", in: candidates) else {
+            return XCTFail("'press' must stay ambiguous, got \(ExerciseMatcher.match("press", in: candidates))")
+        }
+        XCTAssertEqual(Set(cands.map(\.id)), ["bench_press", "overhead_press", "custom_legpress"])
+        // A genuine non-exercise still misses.
+        XCTAssertEqual(ExerciseMatcher.match("banana", in: candidates), .miss)
+    }
+
+    func testJoinedExact_collisionIsAmbiguous_notAWrongPick() {
+        // Two candidates sharing a JOINED form ("deadlift") + an input that Layer-0-matches NEITHER (odd
+        // internal spacing) → the joined layer must return AMBIGUOUS, never a wrong confident pick.
+        let colliding: [C] = [
+            C(id: "bundled_deadlift", name: "Deadlift", isArchived: false),      // joined "deadlift"
+            C(id: "custom_dead_lift", name: "Dead Lift", isArchived: false),     // joined "deadlift"
+        ]
+        guard case .ambiguous(let cands) = ExerciseMatcher.match("de adlift", in: colliding) else {
+            return XCTFail("a joined collision must be ambiguous, got \(ExerciseMatcher.match("de adlift", in: colliding))")
+        }
+        XCTAssertEqual(Set(cands.map(\.id)), ["bundled_deadlift", "custom_dead_lift"])
+    }
+
     // MARK: - Boundaries validated against the measured numbers
 
     func testBoundaries_matchTheInvestigation() {

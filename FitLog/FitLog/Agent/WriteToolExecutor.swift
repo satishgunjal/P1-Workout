@@ -165,7 +165,7 @@ struct WriteProposal: Equatable, Identifiable {
 
     /// finish_session (Family 2, Build 2b) — id-only target. Re-resolves NOW: gone → resolved `.rejected`
     /// ("no longer available"); resolved-but-not-active → `.rejected` ("already finished"); active → a pending
-    /// confirm card naming the session (dayKey + set count). Re-checked again on confirm.
+    /// confirm card naming the session (date + set count). Re-checked again on confirm.
     private func finishSession(_ args: [String: Any]) -> String {
         guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty else {
             return Self.json(["status": "error", "message": "finish_session needs sessionId"])
@@ -198,7 +198,7 @@ struct WriteProposal: Equatable, Identifiable {
 
     /// discard_session (Family 2 — hard delete) — id-only target, ACTIVE-only. Re-resolves NOW: gone OR not
     /// active → resolved `.rejected` ("no longer available"); active → a DESTRUCTIVE confirm card naming the
-    /// session (dayKey + set count) and its irreversibility. Re-checked again on confirm.
+    /// session (date + set count) and its irreversibility. Re-checked again on confirm.
     private func discardSession(_ args: [String: Any]) -> String {
         guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty else {
             return Self.json(["status": "error", "message": "discard_session needs sessionId"])

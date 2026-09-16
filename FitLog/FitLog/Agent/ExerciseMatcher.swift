@@ -85,6 +85,18 @@ nonisolated enum ExerciseMatcher {
         if exact.count == 1 { return .confident(exact[0], via: .exact) }
         if exact.count > 1 { return .ambiguous(exact) }
 
+        // LAYER 0b — JOINED-exact match (space-insensitive). normalize() is SPACE-PRESERVING, so a
+        // single-token catalog name ("Deadlift") is unreachable by a spaced input ("dead lift") at any layer.
+        // Comparing the space-STRIPPED joined forms catches that spacing class ("dead lift" / "DeadLift" /
+        // "dead-lift" → deadlift) as a high-confidence gate BEFORE the fuzzy Soundex/Levenshtein layers. The
+        // six joined names are distinct, so over-match risk is low; a tie (a custom joining to the same string)
+        // is AMBIGUOUS, never a wrong confident pick. Runs after Layer 0 (so a correct multi-word name still
+        // resolves via exact), so a name that already matched there never reaches here.
+        let inputJoined = joined(input)
+        let joinedMatches = candidates.filter { joined($0.name) == inputJoined }
+        if joinedMatches.count == 1 { return .confident(joinedMatches[0], via: .exact) }
+        if joinedMatches.count > 1 { return .ambiguous(joinedMatches) }
+
         let inputTokens = input.split(separator: " ").map(String.init)
         let inputCodes = Set(inputTokens.map(soundex).filter { !$0.isEmpty })
 
@@ -138,6 +150,13 @@ nonisolated enum ExerciseMatcher {
     static func normalize(_ s: String) -> String {
         String(s.lowercased().map { ($0.isLetter || $0.isNumber) ? $0 : " " })
             .split(separator: " ").joined(separator: " ")
+    }
+
+    /// The space-STRIPPED normalized form — a single lowercase alphanumeric string. "dead lift", "DeadLift",
+    /// and "dead-lift" all → "deadlift". Used by the joined-exact layer so a spaced input can reach a
+    /// single-token catalog name.
+    static func joined(_ s: String) -> String {
+        normalize(s).split(separator: " ").joined()
     }
 
     // MARK: - Soundex (classic algorithm; ~one screen, zero deps)

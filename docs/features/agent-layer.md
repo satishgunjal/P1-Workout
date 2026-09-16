@@ -541,6 +541,15 @@ answer (Soundex maps deep→dip uniquely); the defect was the ABSENCE of a match
   beyond the two measured algorithms because a correct multi-word name ("pull up", "bench press") must
   resolve to ITSELF, and pure token-Soundex ties "pull up" between Pull-up and the custom "Pull-up Assist
   Band"; it is a strict superset of "unique match", not a new heuristic.
+  - **Joined-exact layer ("Layer 0b", 2026-09-16 — the "dead lift" fix).** `normalize` is SPACE-PRESERVING, so
+    a single-token catalog name ("Deadlift") was unreachable by a spaced input ("dead lift") at any layer
+    (per-token exact/Soundex/Levenshtein all miss). A second exact gate compares the **space-STRIPPED joined**
+    forms (`joined(x)` = `normalize(x)` with spaces removed → one lowercase alphanumeric string), running AFTER
+    the normalized-name gate and BEFORE Soundex/Levenshtein: one joined match → confident, more than one →
+    ambiguous (same contract). It resolves "dead lift"/"DeadLift"/"dead-lift" → Deadlift and "benchpress" →
+    Bench Press. A STRICT SUPERSET gate — the six joined names are distinct and it requires full-string
+    equality, so it cannot loosen a fuzzy threshold or resolve a non-exercise; no threshold/`normalize`/token
+    layer changed. See `docs/decisions.md` 2026-09-16 (dead-lift resolver fix).
   - **SWIFT decides the outcome, never the model** (#6's whole point): **confident** (unique Soundex
     match, or Levenshtein sim ≥ 0.60 with a ≥ 0.20 gap) → one exercise; **ambiguous** (shared top Soundex
     code, or sims within 0.10) → the candidates, for the model to ASK; **miss** (no Soundex match AND best

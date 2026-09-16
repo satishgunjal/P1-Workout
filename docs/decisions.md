@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-16 — dead-lift resolver fix: joined-exact match layer for spaced/cased names](#2026-09-16--dead-lift-resolver-fix-joined-exact-match-layer-for-spacedcased-names)
+- [2026-09-16 — DESIGN ITEM: exercise aliases / nicknames (deferred)](#2026-09-16--design-item-exercise-aliases--nicknames-deferred)
 - [2026-09-16 — Fixed: agent session cards now show the app date format (not raw ISO)](#2026-09-16--fixed-agent-session-cards-now-show-the-app-date-format-not-raw-iso)
 - [2026-09-16 — Tier-1 sim sign-off: discard + empty-finish surfaces (dark)](#2026-09-16--tier-1-sim-sign-off-discard--empty-finish-surfaces-dark)
 - [2026-09-16 — BUG (found by Tier-1 capture): agent session cards show raw ISO dayKey instead of the app date format](#2026-09-16--bug-found-by-tier-1-capture-agent-session-cards-show-raw-iso-daykey-instead-of-the-app-date-format)
@@ -242,7 +244,46 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 204 entries -->
+<!-- index: 206 entries -->
+
+---
+
+## 2026-09-16 — dead-lift resolver fix: joined-exact match layer for spaced/cased names
+On-device, resolve_exercise could not resolve "dead lift" (with a space) — the
+user had to say "Deadlift". Root cause: ExerciseMatcher scores PER-TOKEN and is
+SPACE-PRESERVING, so "dead lift" ([dead, lift]) never compares against the
+JOINED single-token "deadlift" — it misses at exact (2 tokens != 1), Soundex
+(no shared code), and Levenshtein (4-char tokens vs 8-char name cap at 0.50 
+0.55 miss ceiling). Fix: added an exact-match layer ("Layer 0b") over the
+SPACE-STRIPPED joined form — joined(x) = normalize(x) with spaces/separators
+removed to a single lowercase alphanumeric string — placed AFTER Layer 0
+(exact-normalized full-string, so "bench press" -> "Bench Press" still resolves
+there) and BEFORE Soundex/Levenshtein. Exactly one joined match -> confident;
+more than one -> ambiguous (same contract as today; model asks, never picks —
+LOCKED #6). Catches "dead lift" / "DeadLift" / "dead-lift" / "DEAD LIFT" ->
+Deadlift, and "benchpress" -> Bench Press. LOW over-match risk: the six joined
+names (benchpress/squat/deadlift/overheadpress/pullup/dip) are DISTINCT, it
+requires FULL joined-string equality, and it is a STRICT SUPERSET gate — it only
+adds a match path, it cannot loosen any fuzzy threshold or resolve a non-
+exercise. NO Levenshtein/Soundex threshold, normalize(), or token layer was
+touched (thresholds are the highest over-match risk — "rap"/"rape" sit just
+under the ceiling — and were deliberately left alone). Unit-testable: +3 tests
+(spaced variants -> Deadlift; regressions bench-press/press-ambiguous/miss/typo
+all pass) with a LIVE plant-and-catch (joined layer defeated to compare the
+non-joined form -> "dead lift" back to MISS -> restored). Also tidied 3 stale
+"dayKey" comments (ConfirmedAgentWrite:40, WriteToolExecutor:167,200 ->
+"session date"/"date"; the 3 correct date-fix comments left untouched).
+
+## 2026-09-16 — DESIGN ITEM: exercise aliases / nicknames (deferred)
+The joined-exact fix handles the spacing/casing class ("dead lift"), but NOT
+nicknames ("bench" -> Bench Press, "ohp" -> Overhead Press, "pullups" is
+already fine). There is NO alias/synonym field on ExerciseDefinition or
+CustomExercise today (name-only). DESIGN ITEM (deferred, not built): a curated
+alias/keyword list per exercise for voice ergonomics — its own small feature
+(a Codable-defaulted aliases field on the catalog JSON + carry/match in the
+matcher; catalog is Codable, not SwiftData, so no migration). Revisit when
+voice-input ergonomics are prioritized; the reported bug ("dead lift") is fixed
+without it.
 
 ---
 
