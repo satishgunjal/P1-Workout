@@ -17,6 +17,7 @@ struct WriteProposal: Equatable, Identifiable {
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
         case startSession                // Family 2, Build 2a — start today's workout (no args)
         case finishSession(SessionTargetArgs)  // Family 2, Build 2b — finish an EXISTING session (id-only)
+        case discardSession(SessionTargetArgs) // Family 2 (discard) — HARD-delete the ACTIVE session (id-only)
         case writeExerciseNote(NoteWriteArgs)  // Family 3, Build 3a-2 — write/clear a note's text (triple target)
         case logBodyweight(LogBodyweightArgs)  // Family 3, Build 3b — append a weigh-in at now (kg, no backdate)
     }
@@ -119,6 +120,13 @@ struct WriteProposal: Equatable, Identifiable {
                 description: "Prepare to FINISH (end) a workout session. This does NOT write — it shows the user a confirmation card naming the session (its date and how many sets are logged) which they must tap to apply. Pass the session's id (the active session's id, e.g. from the active-session context). The app re-reads the session on confirm: if it was deleted or is already finished meanwhile, nothing is written.",
                 parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The WorkoutSession id (UUID) to finish."}},"required":["sessionId"],"additionalProperties":false}"#)),
         Descriptor(
+            command: .deleteSession,
+            name: "discard_session",
+            schema: LLMToolSchema(
+                name: "discard_session",
+                description: "Prepare to DISCARD (permanently delete) the user's ACTIVE workout session — its sets, notes, and voice recordings are erased and CANNOT be recovered. This does NOT delete immediately — it shows the user a confirmation card naming the session (its date and how many sets will be deleted) which they must tap to apply. Use this ONLY to THROW AWAY the ACTIVE workout; to KEEP a workout, use finish_session instead. Finished/past workouts cannot be discarded from chat. Pass the active session's id (e.g. from the active-session context). The app re-reads the session on confirm: if it was already deleted or finished, nothing happens.",
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The ACTIVE WorkoutSession id (UUID) to discard."}},"required":["sessionId"],"additionalProperties":false}"#)),
+        Descriptor(
             command: .updateNoteText,
             name: "write_exercise_note",
             schema: LLMToolSchema(
@@ -148,6 +156,7 @@ struct WriteProposal: Equatable, Identifiable {
         case "delete_set":     return deleteSet(args)
         case "start_session":  return startSession()
         case "finish_session": return finishSession(args)
+        case "discard_session": return discardSession(args)
         case "write_exercise_note": return writeExerciseNote(args)
         case "log_bodyweight": return logBodyweight(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
@@ -174,6 +183,24 @@ struct WriteProposal: Equatable, Identifiable {
         }
         let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context)
         sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// discard_session (Family 2 — hard delete) — id-only target, ACTIVE-only. Re-resolves NOW: gone OR not
+    /// active → resolved `.rejected` ("no longer available"); active → a DESTRUCTIVE confirm card naming the
+    /// session (dayKey + set count) and its irreversibility. Re-checked again on confirm.
+    private func discardSession(_ args: [String: Any]) -> String {
+        guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty else {
+            return Self.json(["status": "error", "message": "discard_session needs sessionId"])
+        }
+        let target = SessionTargetArgs(sessionID: sessionID)
+        guard let session = ConfirmedAgentWrite.resolveSession(target, in: context), session.status == "active" else {
+            let msg = ConfirmedAgentWrite.sessionGoneMessage
+            sink.record(WriteProposal(command: .deleteSession, payload: .discardSession(target), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForDiscard(session: session, in: context)
+        sink.record(WriteProposal(command: .deleteSession, payload: .discardSession(target), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 

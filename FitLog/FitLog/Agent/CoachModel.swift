@@ -356,6 +356,13 @@ final class CoachModel {
                 case .alreadyFinished(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .finished:               break
                 }
+            case .discardSession(let target):
+                // Family 2 (discard = HARD delete): re-resolve + re-check ACTIVE on confirm. gone / finished →
+                // .rejected, NO delete.
+                switch try ConfirmedAgentWrite.confirmDiscardSession(target, context: context, executor: executor) {
+                case .unavailable(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .discarded:          break
+                }
             case .writeExerciseNote(let args):
                 // Family 3 (3a-2): re-resolve the triple on confirm. Not-a-writable-target / no-note-to-clear →
                 // .rejected (message-carrying), NO write. A clear routes through the audio-aware applyNoteText.
@@ -390,6 +397,7 @@ final class CoachModel {
         case .updateSet, .updateSetRIR: return "Updated"
         case .startSession:            return "Started"
         case .finishSession:           return "Finished"
+        case .deleteSession:           return "Discarded"
         case .insertNote, .updateNoteText: return "Saved"
         case .deleteNote:              return "Cleared"
         default:                       return "Logged"

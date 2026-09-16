@@ -1710,6 +1710,19 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-16 — **`discard_session` confirmable agent tool (un-defers agent discard).** The UI could discard a
+  session (hard delete, no undo) but the agent could not. New **`discard_session`** tool (one arg, the session
+  id) — **ACTIVE-session-only**, id-only `SessionTargetArgs` + `resolveSession` re-resolve at propose AND confirm
+  (the `finish_session` idiom; the 3a block carries the session id). Reuses the existing `.deleteSession`
+  `WriteCommand` (`.confirmable`) via a defaulted `confirmed:` token now threaded onto
+  `WriteCommandExecutor.deleteSession` for the `.agent` path (`.userUI` UI-discard callers unchanged); sole mint
+  `ConfirmedAgentWrite.confirmDiscardSession` runs the same cascade (`repository.deleteSession` — sets + notes +
+  audio, then the row) the UI uses. A finished/gone session → `.rejected` (rows survive); the UI's history-delete
+  of FINISHED sessions is NOT exposed to the agent. Discard is a HARD, IRREVERSIBLE delete, so the confirm card
+  (title "Discard this workout?") names the set count and states it cannot be undone
+  (`summaryForDiscard`: "<dayKey> — <N> set(s) will be permanently deleted. This cannot be undone."). Proven by
+  `AgentDiscardSessionTests` (+5, live plant-and-catch). A destructive-red visual for the card is a deferred
+  design item. See `docs/decisions.md` 2026-09-16.
 - 2026-09-13 — **Bodyweight soft caution SUPERSEDES the hard ceiling; active-session block carries per-set ids.**
   (a) **log_bodyweight caution:** the 2026-09-12 agent-only ceiling (`0 < kg ≤ 500`) is removed — magnitude is
   NEVER rejected. The ONLY hard reject is a non-weight (`≤ 0` / non-finite, `isLoggableBodyweightKg`). An

@@ -399,6 +399,40 @@ struct ConfirmedAgentWrite {
         return .finished
     }
 
+    // MARK: - Session lifecycle: discard (Family 2 — hard delete of the ACTIVE session)
+
+    /// The DESTRUCTIVE discard confirm-card summary — names the target (dayKey) + the ALL-sets count that will
+    /// be permanently deleted, and states the irreversibility (matching the UI discard's gravity). The count is
+    /// computed exactly as `summaryForFinish` does. The card TITLE ("Discard this workout?") is added by the view.
+    static func summaryForDiscard(session: WorkoutSession, in context: ModelContext) -> String {
+        let sid = session.id
+        let count = (try? context.fetchCount(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == sid }))) ?? 0
+        return "\(session.dayKey) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
+    }
+
+    /// The outcome of a discard_session confirm: DISCARDED it (hard delete), or the target is no longer a
+    /// discardable ACTIVE session (gone or already finished) — the message-carrying resolved-no-write card.
+    enum DiscardOutcome: Equatable {
+        case discarded
+        case unavailable(String)
+    }
+
+    /// SOLE mint site for discard_session (Family 2). Re-resolves the target and requires it to still be ACTIVE
+    /// (gone OR finished → `.unavailable`, writes NOTHING). Else mints the unforgeable token and HARD-deletes via
+    /// `WriteCommand.deleteSession` on the `.agent` path (the same cascade the UI discard uses). Active-only by
+    /// design — the UI's history-delete of finished sessions is NOT exposed to the agent.
+    @discardableResult
+    static func confirmDiscardSession(_ target: SessionTargetArgs, context: ModelContext,
+                                      executor: WriteCommandExecutor) throws -> DiscardOutcome {
+        guard let session = resolveSession(target, in: context), session.status == "active" else {
+            return .unavailable(sessionGoneMessage)
+        }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.deleteSession(session, origin: .agent, confirmed: token)
+        return .discarded
+    }
+
     // MARK: - Exercise note text (Family 3, Build 3a-2)
 
     /// No-write card text: the target workout is not a WRITABLE note target — it does not exist, or it is not

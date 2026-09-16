@@ -176,8 +176,11 @@ struct WriteCommandExecutor {
 
     // MARK: - Entity deletes
 
-    func deleteSession(_ session: WorkoutSession, origin: WriteOrigin) throws {
-        try run(.deleteSession, origin: origin) { try repository.deleteSession(session) }
+    /// Discard (HARD delete) a session and its cascade. `confirmed` is honored ONLY on the `.agent` path
+    /// (discard_session, Family 2); `.userUI` callers (the UI discard) omit it (default nil) and are unchanged.
+    func deleteSession(_ session: WorkoutSession, origin: WriteOrigin,
+                       confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.deleteSession, origin: origin, confirmed: confirmed) { try repository.deleteSession(session) }
     }
 
     @discardableResult

@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-16 — discard_session: agent can now discard the active workout (hard delete)](#2026-09-16--discard_session-agent-can-now-discard-the-active-workout-hard-delete)
+- [2026-09-16 — DESIGN ITEM: destructive-red visual for the discard confirm card](#2026-09-16--design-item-destructive-red-visual-for-the-discard-confirm-card)
 - [2026-09-16 — variationKey resolve-and-snap for notes (root-class fix for the Bug-D key class)](#2026-09-16--variationkey-resolve-and-snap-for-notes-root-class-fix-for-the-bug-d-key-class)
 - [2026-09-16 — A note now requires a logged set for that exercise (deliberate narrowing)](#2026-09-16--a-note-now-requires-a-logged-set-for-that-exercise-deliberate-narrowing)
 - [2026-09-15 — PROBE-C removed; Bug C + Bug D closed and verified on-device](#2026-09-15--probe-c-removed-bug-c--bug-d-closed-and-verified-on-device)
@@ -235,7 +237,41 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 197 entries -->
+<!-- index: 199 entries -->
+
+---
+
+## 2026-09-16 — discard_session: agent can now discard the active workout (hard delete)
+The UI could discard a session (hard delete, no undo) but the agent could not —
+deleteSession had no confirmed: param, no mint, no payload, no tool. Added
+discard_session as a confirmable agent tool: id-only SessionTargetArgs +
+resolveSession re-resolve at propose AND confirm (reusing finish_session's
+idiom; the 3a block carries the session id). Plumbed a defaulted confirmed:
+token onto WriteCommandExecutor.deleteSession for the .agent path (.userUI
+callers unchanged); reused the existing .deleteSession WriteCommand (.confirmable);
+sole mint ConfirmedAgentWrite.confirmDiscardSession routes run(.deleteSession,
+origin: .agent, confirmed:) through the unforgeable token. TARGETS THE ACTIVE
+SESSION ONLY (decided — symmetry with finish/start; the UI's history-delete of
+FINISHED sessions is NOT exposed to the agent; a finished/gone session ->
+.rejected, rows survive, pinned by test). repository.deleteSession is unchanged
+(it already cascades sets + notes + audio, then deletes the row). Discard is a
+HARD, IRREVERSIBLE delete — the confirm card is the only safety, so it MUST name
+the set count being deleted and state it cannot be undone: "<dayKey> — <N>
+set(s) will be permanently deleted. This cannot be undone." Proven by
+AgentDiscardSessionTests (+5): active discard removes the session + its
+sets/notes; finished/gone -> rejected no-delete; card names count +
+irreversibility; token gate throws — with a LIVE plant-and-catch (discard
+no-op'd -> the "session gone after discard" test RED at
+testDiscard_activeSession_deletesSessionAndChildren -> restored).
+
+## 2026-09-16 — DESIGN ITEM: destructive-red visual for the discard confirm card
+The discard card currently uses the shared Coach card styling (accent, not a
+destructive-red treatment) — the irreversibility WORDING carries the gravity,
+and UI styling was out of scope for the capability build. DESIGN ITEM (deferred,
+visual/Tier-1 pass): consider a destructive-red treatment for the discard card
+so the agent's single most dangerous action LOOKS dangerous, matching the UI's
+destructive-alert role for discard. Not a blocker; a considered deferral, not an
+oversight.
 
 ---
 
