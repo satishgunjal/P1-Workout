@@ -875,6 +875,39 @@ struct CoachUITestState {
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Log my weight, 185", pendingWrites: [proposal])
         }
+        if args.contains("-uitestCoachDiscardProposal") {
+            // Family 2 (discard, 2026-09-16): seed a discard_session DESTRUCTIVE confirm card so the production
+            // confirmCard renders the "Discard this workout?" title + the set-count / irreversibility summary in
+            // isolation for Tier-1 capture. Representative Swift-shaped summary (the card renders only .summary).
+            let target = SessionTargetArgs(sessionID: UUID().uuidString)
+            let proposal = WriteProposal(command: .deleteSession, payload: .discardSession(target),
+                                         summary: "2026-09-16 — 5 sets will be permanently deleted. This cannot be undone.")
+            return CoachUITestState(phase: .completed, answer: "Discard this workout — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Discard my workout", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachDiscardGone") {
+            // Family 2 (discard): the RESOLVED no-write "no longer available" card (state .rejected, no buttons).
+            let target = SessionTargetArgs(sessionID: UUID().uuidString)
+            let msg = ConfirmedAgentWrite.sessionGoneMessage
+            let proposal = WriteProposal(command: .deleteSession, payload: .discardSession(target), summary: msg, state: .rejected(msg))
+            return CoachUITestState(phase: .completed, answer: "That workout is gone.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Discard my workout", pendingWrites: [proposal])
+        }
+        if args.contains("-uitestCoachEmptyFinishOffer") {
+            // Empty-finish rule (2026-09-16): a zero-set finish emits the TWO-card OFFER — a "finish anyway"
+            // finish card + a "discard" card — under the "This workout is empty…" message. Seed both proposals
+            // on ONE exchange so they render STACKED and resolve independently (the multi-card carry).
+            let target = SessionTargetArgs(sessionID: UUID().uuidString)
+            let finish = WriteProposal(command: .finishSession, payload: .finishSession(target),
+                                       summary: "Finish workout for 2026-09-16 · 0 sets logged")
+            let discard = WriteProposal(command: .deleteSession, payload: .discardSession(target),
+                                        summary: "2026-09-16 — 0 sets will be permanently deleted. This cannot be undone.")
+            return CoachUITestState(phase: .completed, answer: ConfirmedAgentWrite.emptyFinishMessage,
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Finish my workout", pendingWrites: [finish, discard])
+        }
         if args.contains("-uitestCoachBodyweightHighCaution") {
             // Bodyweight soft caution (2026-09-13): a HIGH-caution confirm card — the on-device 900 lb case now
             // LOGS WITH A WARNING (state .pending, still confirmable), it is NOT rejected. The summary carries

@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-16 — Tier-1 sim sign-off: discard + empty-finish surfaces (dark)](#2026-09-16--tier-1-sim-sign-off-discard--empty-finish-surfaces-dark)
+- [2026-09-16 — BUG (found by Tier-1 capture): agent session cards show raw ISO dayKey instead of the app date format](#2026-09-16--bug-found-by-tier-1-capture-agent-session-cards-show-raw-iso-daykey-instead-of-the-app-date-format)
 - [2026-09-16 — Empty-workout-finish rule (SOFT): offer finish-anyway or discard, on agent + both UI finish paths](#2026-09-16--empty-workout-finish-rule-soft-offer-finish-anyway-or-discard-on-agent--both-ui-finish-paths)
 - [2026-09-16 — Empty-workout discard skips the second "cannot be undone" confirm (deliberate)](#2026-09-16--empty-workout-discard-skips-the-second-cannot-be-undone-confirm-deliberate)
 - [2026-09-16 — discard_session: agent can now discard the active workout (hard delete)](#2026-09-16--discard_session-agent-can-now-discard-the-active-workout-hard-delete)
@@ -239,7 +241,37 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 201 entries -->
+<!-- index: 203 entries -->
+
+---
+
+## 2026-09-16 — Tier-1 sim sign-off: discard + empty-finish surfaces (dark)
+Captured the pending dark-mode Tier-1 screenshots for the discard card and the
+empty-finish surfaces: discard_session confirm card (names set count +
+"cannot be undone"), discard "no longer available" reject, the empty-finish
+agent two-card offer (finish-anyway + discard under "This workout is empty…"),
+and the two UI empty-finish dialogs (TodayView one-tap Finish; FinishWorkoutSheet
+Save — both showing a native red .destructive Discard). Added three launch-arg
+Coach seams (-uitestCoachDiscardProposal / -uitestCoachDiscardGone /
+-uitestCoachEmptyFinishOffer), a test-only empty-home seed (seedActiveHome
+gained a defaulted empty: Bool — the one-tap Finish lives on the STALE card, so
+a stale+empty session was needed), and a screenshot UI-test class
+(EmptyFinishDiscardScreenshotTests, +5 UI tests → UI 58). All launch-arg-gated,
+inert without the args, NO production behavior change. ui-reviewer CONSISTENT
+except two already-tracked items (next two entries).
+
+## 2026-09-16 — BUG (found by Tier-1 capture): agent session cards show raw ISO dayKey instead of the app date format
+The Tier-1 discard screenshot exposed that the agent finish/discard confirm-card
+summaries interpolate the RAW ISO dayKey ("2026-09-16") instead of the app's
+weekday-prefixed convention ("Mon · Sep 14"), at ConfirmedAgentWrite
+summaryForFinish (:375) + summaryForDiscard (:412) (and likely start_session's
+"Start workout for today (dayKey)"). Falls under the LOCKED "agent RESULT
+strings are displayed copy" rule — a real copy bug shipping since Family 2,
+invisible to unit tests (which assert count + phrasing, not date format). NOT
+fixed in the capture step (production copy change, out of scope for a
+capture-only sign-off). QUEUED as the NEXT build: route the session-card date
+summaries through SessionFormatting.dateLabel; check ALL session cards (finish,
+discard, start). Ahead of the dead-lift papercut.
 
 ---
 

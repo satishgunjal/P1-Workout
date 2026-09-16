@@ -268,6 +268,12 @@ enum UITestSeed {
             seedActiveHome(into: container, stale: true)
             return
         }
+        if ProcessInfo.processInfo.arguments.contains("-uitestSeedStaleEmptyHome") {
+            // Stale + ZERO sets: the only Today path to the one-tap "Finish" empty-finish dialog (the normal
+            // active card has no Finish button; the one-tap Finish lives on the STALE card).
+            seedActiveHome(into: container, stale: true, empty: true)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitestSeedRoutines") {
             seedRoutines(into: container)
             return
@@ -657,7 +663,7 @@ enum UITestSeed {
 
     // MARK: - Home active/stale seeds (`-uitestSeedActiveHome` / `-uitestSeedStaleHome`)
 
-    private static func seedActiveHome(into container: ModelContainer, stale: Bool) {
+    private static func seedActiveHome(into container: ModelContainer, stale: Bool, empty: Bool = false) {
         let context = ModelContext(container)
         for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
         for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
@@ -706,14 +712,17 @@ enum UITestSeed {
             bodyweightKg: 80
         )
         context.insert(activeSession)
-        // Two working sets already logged so the banner shows set count.
-        for (i, entry) in [(60.0, 8), (65.0, 6)].enumerated() {
-            context.insert(WorkoutSet(
-                sessionID: activeSession.id, exerciseID: "bench_press",
-                variationKey: flatBarbell, attributes: attrs,
-                externalLoadKg: entry.0, reps: entry.1, rir: nil,
-                orderIndex: i + 1, setKind: "working", loggedAt: sessionStart.addingTimeInterval(Double(i) * 300)
-            ))
+        // Two working sets already logged so the banner shows set count — UNLESS `empty` (the stale-EMPTY
+        // capture for the empty-finish dialog, which needs a zero-set active session on the stale card).
+        if !empty {
+            for (i, entry) in [(60.0, 8), (65.0, 6)].enumerated() {
+                context.insert(WorkoutSet(
+                    sessionID: activeSession.id, exerciseID: "bench_press",
+                    variationKey: flatBarbell, attributes: attrs,
+                    externalLoadKg: entry.0, reps: entry.1, rir: nil,
+                    orderIndex: i + 1, setKind: "working", loggedAt: sessionStart.addingTimeInterval(Double(i) * 300)
+                ))
+            }
         }
         try? context.save()
     }

@@ -5,7 +5,7 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the Family-1 set-id blocker + bodyweight soft caution shipped (2026-09-13), and two on-device bug fixes shipped (2026-09-14: logger resume-seed from the store; bodyweight-added same-family edit) — both RE-TESTED PASS on device; Bug C (an agent-just-logged set not targetable) and Bug D (an agent-written note saved under a mismatched variationKey, so invisible in the logger) are both CLOSED and VERIFIED ON-DEVICE (2026-09-15: the set tools + block header + system prompt now name the active-session block as the set-id source, coach-scope-9; write_exercise_note's variationKey now sourced from the block's bracketed [variationKey], not the finished-only get_session_detail), and the throwaway PROBE-C diagnostic is REMOVED — all agent write-path bugs surfaced by on-device testing (A, B, C, D) are fixed and verified; the Bug-C/D root class (a model-supplied key → failed/invisible write) is now CLOSED by server-side variationKey resolve-and-snap for notes (2026-09-16, notes-only — the set-id verify half was already satisfied); the agent DISCARD capability shipped (2026-09-16: `discard_session`, confirmable ACTIVE-only hard delete with an irreversible card), and the SOFT empty-workout-finish rule shipped (2026-09-16: a zero-set finish offers finish-anyway or discard on the agent + both UI finish paths, shared isSessionEmpty) — the discard + empty-finish item is CLOSED (Tier-1 sim sign-off pending) (794/53); NEXT queue = "dead lift" resolver papercut → finish+session-note design → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phase 5.3 (Command layer + write tools) is IN PROGRESS (write tools Slices 1–2 done; Slice 3 Families 1–2 (set writes + session lifecycle) done; Family 3 (notes + bodyweight) COMPLETE; the Family-1 set-id blocker + bodyweight soft caution shipped (2026-09-13), and two on-device bug fixes shipped (2026-09-14: logger resume-seed from the store; bodyweight-added same-family edit) — both RE-TESTED PASS on device; Bug C (an agent-just-logged set not targetable) and Bug D (an agent-written note saved under a mismatched variationKey, so invisible in the logger) are both CLOSED and VERIFIED ON-DEVICE (2026-09-15: the set tools + block header + system prompt now name the active-session block as the set-id source, coach-scope-9; write_exercise_note's variationKey now sourced from the block's bracketed [variationKey], not the finished-only get_session_detail), and the throwaway PROBE-C diagnostic is REMOVED — all agent write-path bugs surfaced by on-device testing (A, B, C, D) are fixed and verified; the Bug-C/D root class (a model-supplied key → failed/invisible write) is now CLOSED by server-side variationKey resolve-and-snap for notes (2026-09-16, notes-only — the set-id verify half was already satisfied); the agent DISCARD capability shipped (2026-09-16: `discard_session`, confirmable ACTIVE-only hard delete with an irreversible card), and the SOFT empty-workout-finish rule shipped (2026-09-16: a zero-set finish offers finish-anyway or discard on the agent + both UI finish paths, shared isSessionEmpty), and its Tier-1 dark sim sign-off is DONE (5 captures) — the discard + empty-finish item is now FULLY CLOSED (794/58); NEXT queue = agent session-card dates raw-ISO→app-format (a copy bug the Tier-1 capture surfaced) → "dead lift" resolver papercut → finish+session-note design → Family 4 (routines + custom-exercise), first build the RoutineFormatting.entryLabel rehome).** Sub-phase 5.1 (Foundations + note analysis) is done; **5.2 (Conversational read + learning loop) is feature-and-docs COMPLETE (2026-08-30) but NOT fully DONE — ONE Tier-2 device sign-off is outstanding: Build 8a (input-field-clear on the on-screen keyboard, `docs/device-signoff.md`), which only a physical device can prove.** 5.3 design may proceed in parallel, but 5.2 is not ticked fully DONE until the operator verifies 8a. The 5.3 design session opens against the seed under the Phase-5 entry below (the two open prompt-adherence findings, the ontology candidate, the Agent/ force-unwrap-coverage question, and write-cases needing fixture reset). (Phase 4 Schema expansions closed 2026-08-10 — see the phase sequence below; its CLOSE SUMMARY + carried-forward items are indexed under the Phase 4 entry + "Known bugs / to investigate". Phase 3 Security & Backup closed 2026-08-08; Phase 2's own carried-forward items remain indexed in their section further down.)
 
 ## Scope
 
@@ -498,20 +498,32 @@ phase sequence. CLAUDE.md's CURRENT PHASE line points here.
         empty" confirmationDialog) AND the agent `finish_session` (empty → a two-card offer via multi-card carry;
         non-empty unchanged). Shared `WorkoutRepository.isSessionEmpty(_:)` (counts ALL sets); no new write (reuses
         the existing finish + discard). Empty discard skips the second "cannot be undone" confirm (nothing to lose).
-        +5/6 `AgentEmptyFinishTests`, live plant-and-catch. Anchor: main @ `0b0f86e`, 794 unit / 53 UI. **The
-        discard capability + empty-finish item is now CLOSED (both builds done).** See `docs/decisions.md`
-        2026-09-16. **TIER-1 SIM SIGN-OFF PENDING** (post-gate operator step, DARK, not yet done): 3 captures —
-        TodayView empty "Finish" dialog, FinishWorkoutSheet empty "Save" dialog, the agent two-card offer in Coach.
-        **DESIGN ITEM (deferred):** a destructive-RED visual for the discard confirm card (today it uses the shared
-        accent styling; the irreversibility wording carries the gravity) — so the agent's most dangerous action LOOKS
-        dangerous. Visual/Tier-1 pass, not a blocker. See `docs/decisions.md` 2026-09-16.
+        +5/6 `AgentEmptyFinishTests`, live plant-and-catch. Anchor: main @ `1c2edcf`, 794 unit / 58 UI. **The
+        discard capability + empty-finish item is now FULLY CLOSED (both builds + Tier-1 sign-off).** See
+        `docs/decisions.md` 2026-09-16.
+        **TIER-1 SIM SIGN-OFF ✅ DONE (2026-09-16).** 5 dark captures via a screenshot UI-test class
+        (`EmptyFinishDiscardScreenshotTests`, +5 → UI 58) + 3 launch-arg Coach seams + a test-only stale-empty home
+        seed (all inert without the args): discard confirm card, discard "no longer available" reject, the agent
+        two-card offer, and the two UI empty-finish dialogs (TodayView Finish + FinishWorkoutSheet Save, both native
+        red `.destructive` Discard). ui-reviewer CONSISTENT bar two already-tracked items (the date bug below + the
+        deferred red-card visual). See `docs/decisions.md` 2026-09-16 (Tier-1 sign-off).
+        **DESIGN ITEM (deferred):** a destructive-RED visual for the discard confirm card (CoachView `:261`; today it
+        uses the shared accent styling — the irreversibility wording carries the gravity) — so the agent's most
+        dangerous action LOOKS dangerous. Visual pass, not a blocker. (The two native UI dialogs already show a red
+        Discard.) See `docs/decisions.md` 2026-09-16.
         **QUEUE (in order):**
-        1. **"dead lift" name-resolver papercut** — `resolve_exercise` is too strict on a space/spelling ("dead lift"
+        1. **Agent session-card dates: raw ISO → app format (BUG, found by Tier-1 capture).** `summaryForFinish`
+           (`:375`) + `summaryForDiscard` (`:412`) + likely `start_session` ("Start workout for today (dayKey)")
+           interpolate the raw ISO `dayKey` ("2026-09-16") into displayed card copy instead of the weekday-prefixed
+           `SessionFormatting.dateLabel` ("Mon · Sep 14") — a LOCKED "agent RESULT strings are displayed copy" breach
+           shipping since Family 2, invisible to unit tests. Route ALL session cards (finish, discard, start) through
+           the app date formatter. See `docs/decisions.md` 2026-09-16 (raw-ISO-date bug).
+        2. **"dead lift" name-resolver papercut** — `resolve_exercise` is too strict on a space/spelling ("dead lift"
            → deadlift); small fix.
-        2. **Finish + session-note flow** — design item, needs its own investigation (a session note is written only
+        3. **Finish + session-note flow** — design item, needs its own investigation (a session note is written only
            at finish, bundled with audio+duration; no post-finish session-note write exists — see `docs/decisions.md`
            2026-09-13). Two candidate shapes; do not expand scope until investigated.
-        3. **Family 4 — routines + custom-exercise.** FIRST build = rehome `RoutineFormatting.entryLabel` to a neutral
+        4. **Family 4 — routines + custom-exercise.** FIRST build = rehome `RoutineFormatting.entryLabel` to a neutral
            type (e.g. `VariationFormatting`) BEFORE any routine write touches `RoutineFormatting` — pure `(exerciseID,
            variationKey) -> label` formatter, NO routine-data coupling, 3 callers; pure refactor, own build-gate-commit.
         - **Small carried-drift cleanup (fold in soon — now RECURRING at the gate):** regenerate the stale
