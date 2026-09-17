@@ -13,7 +13,7 @@ final class CoachTurnTests: XCTestCase {
     // MARK: - Stubs
 
     /// Records every request it is sent, so the history threading can be inspected.
-    private actor RecordingProvider: LLMProvider {
+    @MainActor private final class RecordingProvider: LLMProvider {
         private let text: String
         private let stall: Bool
         private(set) var requests: [LLMRequest] = []
@@ -138,7 +138,7 @@ final class CoachTurnTests: XCTestCase {
         await wait { m.phase == .completed }
         XCTAssertEqual(m.phase, .completed)
 
-        let requests = await provider.requests
+        let requests = provider.requests
         XCTAssertEqual(requests.count, 2, "two turns, two provider rounds")
 
         let second = requests[1].messages
@@ -166,7 +166,7 @@ final class CoachTurnTests: XCTestCase {
         m.sendTapped()
         await wait { m.phase == .completed }
 
-        let requests = await provider.requests
+        let requests = provider.requests
         // Component #11 (Slice 3a): the live path injects the ambient active-session block as a SECOND
         // system message at index 1. This context has no active session, so it is the "no session" line.
         XCTAssertEqual(try XCTUnwrap(requests.first).messages.map(text),
@@ -289,7 +289,7 @@ final class CoachTurnTests: XCTestCase {
         m.sendTapped()
 
         XCTAssertEqual(m.phase, .consentPrompt, "the first send ASKS rather than running")
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 0, "no provider call while the prompt is up")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0)
     }
@@ -306,7 +306,7 @@ final class CoachTurnTests: XCTestCase {
 
         XCTAssertEqual(m.phase, .consentDeclined)
         XCTAssertFalse(store.isGranted(.workout), "the decline is recorded, not just displayed")
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 0, "declining must make ZERO provider calls")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0, "and write NO AgentTurn")
     }

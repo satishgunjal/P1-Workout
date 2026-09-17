@@ -19,7 +19,7 @@ final class AgentSpendTests: XCTestCase {
     /// Records whether it was reached, so "the cap blocked the turn" is a hard ZERO-CALL assertion
     /// rather than an inference from a missing turn. An actor → Sendable, matching the stub the consent
     /// gate's tests use; this build follows that precedent deliberately.
-    private actor CountingProvider: LLMProvider {
+    @MainActor private final class CountingProvider: LLMProvider {
         private(set) var sendCount = 0
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             sendCount += 1
@@ -179,7 +179,7 @@ final class AgentSpendTests: XCTestCase {
             return XCTFail("expected .capReached, got \(outcome)")
         }
         XCTAssertFalse(message.isEmpty, "the block carries a plain reason for the user")
-        let calls = await provider.sendCount
+        let calls = provider.sendCount
         XCTAssertEqual(calls, 0, "the provider was NEVER reached")
         let turns = try ctx.fetch(FetchDescriptor<AgentTurn>())
         XCTAssertEqual(turns.count, 1, "no NEW AgentTurn was written — only the seeded one remains")
@@ -199,7 +199,7 @@ final class AgentSpendTests: XCTestCase {
         guard case .ran(let turn) = outcome else {
             return XCTFail("expected .ran, got \(outcome)")
         }
-        let calls = await provider.sendCount
+        let calls = provider.sendCount
         XCTAssertEqual(calls, 1)
         XCTAssertEqual(turn.responseText, "An answer.")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 2, "the new turn was written")
@@ -220,7 +220,7 @@ final class AgentSpendTests: XCTestCase {
         guard case .consentRequired = outcome else {
             return XCTFail("expected .consentRequired to win over the cap, got \(outcome)")
         }
-        let calls = await provider.sendCount
+        let calls = provider.sendCount
         XCTAssertEqual(calls, 0)
     }
 
@@ -248,7 +248,7 @@ final class AgentSpendTests: XCTestCase {
         guard case .capReached = outcome else {
             return XCTFail("live() dropped the spend gate — got \(outcome)")
         }
-        let calls = await provider.sendCount
+        let calls = provider.sendCount
         XCTAssertEqual(calls, 0)
     }
 

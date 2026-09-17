@@ -12,7 +12,7 @@ final class AgentLoopTests: XCTestCase {
     /// Replays a scripted step per `send` call. An actor so it satisfies the async `LLMProvider`
     /// requirement cleanly and is Sendable. When the script is exhausted it repeats the last step
     /// (so "always returns a tool call" needs only one step).
-    private actor ScriptedProvider: LLMProvider {
+    @MainActor private final class ScriptedProvider: LLMProvider {
         enum Step {
             case events([LLMEvent])                       // a clean stream
             case sendError(LLMError)                      // throw from send() (pre-flight fault)
@@ -73,11 +73,13 @@ final class AgentLoopTests: XCTestCase {
 
     private func makeLoop(_ steps: [ScriptedProvider.Step],
                           context: ModelContext,
-                          executor: ToolExecutor = StubToolExecutor(),
+                          executor: ToolExecutor? = nil,
                           consent: AgentConsentStore? = nil) -> (AgentLoop, ScriptedProvider) {
+        // Construct the default stub INSIDE this @MainActor helper (not as a default argument): under Xcode 27
+        // a default arg evaluates in a nonisolated context, which warns on the stub's MainActor init.
         let provider = ScriptedProvider(steps)
         let loop = AgentLoop(
-            provider: provider, toolExecutor: executor, context: context,
+            provider: provider, toolExecutor: executor ?? StubToolExecutor(), context: context,
             tools: [LLMToolSchema(name: "t", description: "d", parametersJSON: "{}")],
             configuration: AgentConfiguration(),
             consent: consent ?? grantedConsent(),
@@ -126,7 +128,7 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(turn.inputTokens, 10)
         XCTAssertEqual(turn.outputTokens, 5)
         XCTAssertEqual(turn.reasoningTokens, 0)
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 1)
         // Persisted.
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 1)
@@ -148,7 +150,7 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(turn.inputTokens, 18)
         XCTAssertEqual(turn.outputTokens, 9)
         XCTAssertTrue(turn.toolCallsJSON.contains("get_training_summary"))
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 2, "one tool round trip = two sends")
     }
 
@@ -182,7 +184,7 @@ final class AgentLoopTests: XCTestCase {
         let turn = try await runGated(loop, "loop forever")
 
         XCTAssertEqual(turn.statusKind, .degraded, "hitting the 6-iteration cap is degraded")
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, AgentLoop.maxIterations, "exactly 6 provider rounds, then stop")
     }
 
@@ -202,7 +204,7 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(turn.inputTokens, 60_000)
         XCTAssertEqual(turn.outputTokens, 40_000)
         XCTAssertEqual(turn.reasoningTokens, 10_000)
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 1, "loop stops immediately on exceeding budget")
     }
 
@@ -236,7 +238,7 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(turn.responseText, "ok")
         XCTAssertEqual(turn.inputTokens, 15, "the retried attempt's tokens (5) still count toward the budget")
         XCTAssertEqual(turn.outputTokens, 5)
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 2, "one transient retry = two sends")
     }
 
@@ -253,7 +255,7 @@ final class AgentLoopTests: XCTestCase {
 
         XCTAssertEqual(turn.statusKind, .failed)
         XCTAssertEqual(turn.errorMessage, "bad request")
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 1, "permanent errors are never retried")
     }
 
@@ -293,7 +295,7 @@ final class AgentLoopTests: XCTestCase {
         guard case .consentRequired = outcome else {
             return XCTFail("expected .consentRequired, got \(outcome)")
         }
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 0, "the provider is never called when consent is absent")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0,
                        "a consent-blocked turn writes NO AgentTurn")
@@ -342,7 +344,7 @@ final class AgentLoopTests: XCTestCase {
 
         _ = try await runGated(loop, "summary?")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
 
         let body = OpenAIResponsesProvider.requestBody(for: requests[1])
@@ -374,7 +376,7 @@ final class AgentLoopTests: XCTestCase {
 
         _ = try await runGated(loop, "two things")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2)
         let input = try XCTUnwrap(OpenAIResponsesProvider.requestBody(for: requests[1])["input"] as? [[String: String]])
 
@@ -398,7 +400,7 @@ final class AgentLoopTests: XCTestCase {
 
         _ = try await runGated(loop, "hello")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 1)
         XCTAssertEqual(OpenAIResponsesProvider.requestBody(for: requests[0])["store"] as? Bool, false)
     }

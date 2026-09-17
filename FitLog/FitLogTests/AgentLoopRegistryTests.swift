@@ -10,7 +10,7 @@ final class AgentLoopRegistryTests: XCTestCase {
 
     /// Replays scripted event sequences and captures every request (to inspect the sent tools + the
     /// threaded tool results). An actor → Sendable, satisfies the async `LLMProvider` requirement.
-    private actor ScriptedProvider: LLMProvider {
+    @MainActor private final class ScriptedProvider: LLMProvider {
         private let steps: [[LLMEvent]]
         private var index = 0
         private(set) var requests: [LLMRequest] = []
@@ -85,7 +85,7 @@ final class AgentLoopRegistryTests: XCTestCase {
 
         _ = try await runGated(loop, "hi")
 
-        let requests = await provider.requests
+        let requests = provider.requests
         let sentNames = requests.first?.tools.map { $0.name } ?? []
         XCTAssertEqual(sentNames, AgentToolRegistry.schemas.map { $0.name }, "loop sends exactly the registry's schemas, in order")
         // The full set the loop must offer. Build 7b added list_routines + list_exercise_library, Build 7c
@@ -113,7 +113,7 @@ final class AgentLoopRegistryTests: XCTestCase {
         let turn = try await runGated(loop, "how's training?")
 
         XCTAssertEqual(turn.statusKind, .completed)
-        let requests = await provider.requests
+        let requests = provider.requests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
         // The SECOND request carries the real registry's result as a function_call_output for c1.
         let result = try XCTUnwrap(toolResults(requests[1]).first)
@@ -136,7 +136,7 @@ final class AgentLoopRegistryTests: XCTestCase {
         let turn = try await runGated(loop, "call a bogus tool")
 
         XCTAssertEqual(turn.statusKind, .completed, "the turn completes; an unknown tool does not crash it")
-        let requests = await provider.requests
+        let requests = provider.requests
         let result = try XCTUnwrap(toolResults(requests[1]).first)
         XCTAssertTrue(result.output.contains("\"status\":\"error\""), "unknown tool yields an error result")
     }

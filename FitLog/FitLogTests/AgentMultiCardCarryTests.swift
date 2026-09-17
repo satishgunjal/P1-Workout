@@ -110,7 +110,7 @@ final class AgentMultiCardCarryTests: XCTestCase {
         XCTAssertEqual(m.thread.count, 0, "a no-text turn joins no exchange — the recorded proposal is dropped")
         // And it was genuinely recorded during the turn (the tool fired), not skipped. Inspect the stored
         // requests HERE, on the main actor — a tool RESULT item means the loop executed our log_set call.
-        let requests = await provider.requests
+        let requests = provider.requests
         let sawToolExecuted = requests.contains { req in
             req.messages.contains { if case .toolResult = $0.kind { return true }; return false }
         }
@@ -214,7 +214,7 @@ final class AgentMultiCardCarryTests: XCTestCase {
 
     // MARK: - Provider that fires a write tool then answers with empty text
 
-    private actor ToolThenEmptyProvider: LLMProvider {
+    @MainActor private final class ToolThenEmptyProvider: LLMProvider {
         private var sends = 0
         /// STORE the requests (like `CoachTurnTests.RecordingProvider`); the test inspects `.messages`/`.kind`
         /// on the MAIN ACTOR afterwards, so the actor's `send` never crosses main-actor isolation.

@@ -13,7 +13,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
     /// Replays one scripted event sequence per `send`; repeats the last when exhausted. An actor so it
     /// satisfies the async `LLMProvider` requirement cleanly and is Sendable.
-    private actor ScriptedProvider: LLMProvider {
+    @MainActor private final class ScriptedProvider: LLMProvider {
         private let scripts: [[LLMEvent]]
         private var index = 0
         private(set) var receivedRequests: [LLMRequest] = []
@@ -155,7 +155,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         _ = await loop.perform(userText: "new question")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
         XCTAssertEqual(messages.map(kind),
                        ["text:system", "text:user", "text:assistant", "text:user", "text:assistant", "text:user"],
@@ -244,7 +244,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         _ = await loop.perform(userText: "big one")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2)
         let outputs = requests[1].messages.compactMap { message -> String? in
             if case .toolResult(_, let output) = message.kind { return output }
@@ -308,7 +308,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         _ = await loop.perform(userText: "now")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
         XCTAssertEqual(messages.count, 6,
                        "system prompt (Build 10a) + 2 surviving exchanges (4 messages) + the current user message")
@@ -335,7 +335,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         _ = await loop.perform(userText: "and now?")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
         XCTAssertEqual(requests[1].messages.map(kind),
                        ["text:system", "text:user", "text:assistant", "text:user", "functionCall", "toolResult"],
@@ -364,7 +364,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         _ = await loop.perform(userText: "only me")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
         XCTAssertEqual(messages.map(text), [CoachSystemPrompt.text, "only me"],
                        "the system prompt (Build 10a) leads; without an injected history the current user message follows it alone")
@@ -387,7 +387,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         _ = await loop.perform(userText: "q")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
         for (n, request) in requests.enumerated() {
             let systemCount = request.messages.filter {
@@ -455,7 +455,7 @@ final class AgentLoopBoundsTests: XCTestCase {
         _ = await loop.perform(userText: "first")
         _ = await loop.perform(userText: "second")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "two turns, two requests")
         for (n, request) in requests.enumerated() {
             let system = text(request.messages.first!)
@@ -481,7 +481,7 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         _ = await loop.perform(userText: "q")
 
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertEqual(text(try XCTUnwrap(requests.first).messages.first!), CoachSystemPrompt.text,
                        "no memory → the base prompt, unchanged")
     }
@@ -501,7 +501,7 @@ final class AgentLoopBoundsTests: XCTestCase {
         let outcome = await loop.perform(userText: "q")
 
         if case .consentRequired = outcome {} else { XCTFail("expected .consentRequired, got \(outcome)") }
-        let requests = await provider.receivedRequests
+        let requests = provider.receivedRequests
         XCTAssertTrue(requests.isEmpty, "no provider call at all → the memory was never sent")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0, "no turn written either")
     }

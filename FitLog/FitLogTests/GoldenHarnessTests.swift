@@ -207,7 +207,7 @@ final class GoldenHarnessTests: XCTestCase {
 
         _ = await loop.perform(userText: "hi")
 
-        let requests = await provider.requests
+        let requests = provider.requests
         let messages = try XCTUnwrap(requests.first).messages
         // index 0 = system prompt (unchanged); index 1 = the injected active-session block.
         guard case .text(.system, let block) = messages[1].kind else {
@@ -219,7 +219,7 @@ final class GoldenHarnessTests: XCTestCase {
 
     /// Records each request, then streams a one-token answer so the loop completes in one round — no tools, no
     /// network, no key. The request is inspected on the @MainActor test body (never inside the actor).
-    private actor RecordingTextProvider: LLMProvider {
+    @MainActor private final class RecordingTextProvider: LLMProvider {
         private(set) var requests: [LLMRequest] = []
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             requests.append(request)

@@ -190,7 +190,7 @@ final class ActiveSessionContextTests: XCTestCase {
         _ = await loop.perform(userText: "log a set")
 
         // Sent: the block is index 1 of the request.
-        let requests = await provider.requests
+        let requests = provider.requests
         let sent = try XCTUnwrap(requests.first).messages
         XCTAssertTrue(text(sent[1]).hasPrefix("ACTIVE WORKOUT SESSION"),
                       "the active-session block is sent at index 1")
@@ -283,7 +283,7 @@ final class ActiveSessionContextTests: XCTestCase {
     }
 
     /// Records each request and streams a fixed text answer, so the loop completes in one round.
-    private actor RecordingProvider: LLMProvider {
+    @MainActor private final class RecordingProvider: LLMProvider {
         private let answer: String
         private(set) var requests: [LLMRequest] = []
         init(text: String) { self.answer = text }

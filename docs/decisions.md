@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-17 — Xcode 27 test-target compile fix: LLMProvider mocks -> @MainActor final class](#2026-09-17--xcode-27-test-target-compile-fix-llmprovider-mocks---mainactor-final-class)
+- [2026-09-17 — Follow-up: gate script AppIntents matcher is case-sensitive (Xcode 27)](#2026-09-17--follow-up-gate-script-appintents-matcher-is-case-sensitive-xcode-27)
 - [2026-09-16 — finish_session gains an optional session note (shape b: before-finish, text-only)](#2026-09-16--finish_session-gains-an-optional-session-note-shape-b-before-finish-text-only)
 - [2026-09-16 — Empty-finish + note edge, and note lives on shared SessionTargetArgs (finish-only)](#2026-09-16--empty-finish--note-edge-and-note-lives-on-shared-sessiontargetargs-finish-only)
 - [2026-09-16 — dead-lift resolver fix: joined-exact match layer for spaced/cased names](#2026-09-16--dead-lift-resolver-fix-joined-exact-match-layer-for-spacedcased-names)
@@ -246,7 +248,40 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 208 entries -->
+<!-- index: 210 entries -->
+
+---
+
+## 2026-09-17 — Xcode 27 test-target compile fix: LLMProvider mocks -> @MainActor final class
+A major Xcode bump (26.x -> 27.0) tightened Swift's concurrency enforcement: an
+`actor` may no longer conform to the (implicitly MainActor-isolated) LLMProvider
+protocol. LLMProvider has no explicit annotation — its MainActor isolation is
+inferred from the app target's SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor; Xcode 26
+was lax, Xcode 27 enforces. This broke the TEST target (34 errors, one root: 10
+mock `actor`s conforming to LLMProvider). The 3 PRODUCTION conformers are
+@MainActor structs and compile clean, so the fix makes the mocks conform the
+SAME way: converted all 10 mock actors (ScriptedProvider, CountingProvider,
+RecordingProvider, ToolThenEmptyProvider, RecordingTextProvider) from `actor` to
+`@MainActor final class`, and stripped 39 now-unnecessary `await`s on their
+synchronous state reads (send() calls stay async-awaited). Also fixed one
+adjacent Xcode-27 warning: AgentLoopTests.makeLoop's `executor: ToolExecutor =
+StubToolExecutor()` default arg (a MainActor init in a nonisolated default-arg
+context) -> `= nil`, constructing the stub inside the @MainActor helper body.
+REJECTED the alternative (marking LLMProvider nonisolated) because it would
+weaken the PRODUCTION isolation contract to accommodate test mocks. TEST-TARGET
+ONLY — production (LLMProvider, OpenAIResponsesProvider, StreamingTapProvider,
+ScriptedAgentProvider) untouched. Test target now compiles + runs under Xcode 27
+(802 unit / 58 UI, 0 failures, real SOURCE=0). Test count unchanged by this fix
+(the 807->802 seen at the combined gate was the separately-stashed variation-sync
+tests, not a removal).
+
+## 2026-09-17 — Follow-up: gate script AppIntents matcher is case-sensitive (Xcode 27)
+Xcode 27 lowercased the linker note ("...no AppIntents.framework dependency
+found"); verify-fitlog's AppIntents-exclusion matcher is case-sensitive and
+misses it, producing a FALSE SOURCE=3 (real SOURCE=0). Cosmetic — needs a
+one-line gate-script fix (`-i` / `[Nn]o`) so a genuine future warning at that
+position is not masked. Logged as a small separate change (the gate's own
+script, not app code).
 
 ---
 

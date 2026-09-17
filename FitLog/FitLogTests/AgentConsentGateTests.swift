@@ -10,7 +10,7 @@ final class AgentConsentGateTests: XCTestCase {
 
     /// A provider that records how many times it was asked to send. If consent blocks the turn, this
     /// must stay at zero. An actor → Sendable, satisfies the async `LLMProvider` requirement.
-    private actor CountingProvider: LLMProvider {
+    @MainActor private final class CountingProvider: LLMProvider {
         private(set) var sendCount = 0
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             sendCount += 1
@@ -65,7 +65,7 @@ final class AgentConsentGateTests: XCTestCase {
             return XCTFail("expected .consentRequired, got \(outcome)")
         }
         XCTAssertEqual(scope, "workout")
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 0, "no provider call when consent is absent")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0,
                        "a consent-blocked turn writes NO AgentTurn")
@@ -85,7 +85,7 @@ final class AgentConsentGateTests: XCTestCase {
             return XCTFail("expected .ran, got \(outcome)")
         }
         XCTAssertEqual(turn.statusKind, .completed)
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 1, "the turn runs normally with consent")
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 1, "one AgentTurn as before")
     }
@@ -103,7 +103,7 @@ final class AgentConsentGateTests: XCTestCase {
         guard case .consentRequired = outcome else {
             return XCTFail("expected .consentRequired for a declined scope, got \(outcome)")
         }
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 0)
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 0)
     }
@@ -123,7 +123,7 @@ final class AgentConsentGateTests: XCTestCase {
         guard case .consentRequired = outcome else {
             return XCTFail("expected .consentRequired for an out-of-date grant, got \(outcome)")
         }
-        let count = await provider.sendCount
+        let count = provider.sendCount
         XCTAssertEqual(count, 0)
     }
 

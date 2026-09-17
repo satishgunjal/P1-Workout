@@ -19,7 +19,7 @@ final class AgentCapabilityTests: XCTestCase {
     // MARK: - Stubs
 
     /// Records whether it was reached, so "the turn never started" is a hard zero-call assertion.
-    private actor CountingProvider: LLMProvider {
+    @MainActor private final class CountingProvider: LLMProvider {
         private(set) var sendCount = 0
         private let caps: LLMProviderCapabilities
         private let usage: (input: Int, output: Int, reasoning: Int)
@@ -90,7 +90,7 @@ final class AgentCapabilityTests: XCTestCase {
         guard case .ran(let turn) = outcome else {
             return XCTFail("expected a recorded turn, got \(outcome)")
         }
-        let calls = await provider.sendCount
+        let calls = provider.sendCount
         XCTAssertEqual(calls, 0, "a non-streaming provider is never called — no tokens are spent")
         XCTAssertEqual(turn.statusKind, .failed)
         XCTAssertEqual(turn.responseText, "", "there is no answer to show")
@@ -122,7 +122,7 @@ final class AgentCapabilityTests: XCTestCase {
         let outcome = await loop(ctx, provider).perform(userText: "How did my last session go?")
 
         guard case .ran(let turn) = outcome else { return XCTFail("expected .ran, got \(outcome)") }
-        let calls = await provider.sendCount
+        let calls = provider.sendCount
         XCTAssertEqual(calls, 1)
         XCTAssertEqual(turn.statusKind, .completed)
         XCTAssertEqual(turn.responseText, "An answer.")
