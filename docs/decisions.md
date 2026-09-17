@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-16 — finish_session gains an optional session note (shape b: before-finish, text-only)](#2026-09-16--finish_session-gains-an-optional-session-note-shape-b-before-finish-text-only)
+- [2026-09-16 — Empty-finish + note edge, and note lives on shared SessionTargetArgs (finish-only)](#2026-09-16--empty-finish--note-edge-and-note-lives-on-shared-sessiontargetargs-finish-only)
 - [2026-09-16 — dead-lift resolver fix: joined-exact match layer for spaced/cased names](#2026-09-16--dead-lift-resolver-fix-joined-exact-match-layer-for-spacedcased-names)
 - [2026-09-16 — DESIGN ITEM: exercise aliases / nicknames (deferred)](#2026-09-16--design-item-exercise-aliases--nicknames-deferred)
 - [2026-09-16 — Fixed: agent session cards now show the app date format (not raw ISO)](#2026-09-16--fixed-agent-session-cards-now-show-the-app-date-format-not-raw-iso)
@@ -244,7 +246,47 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 206 entries -->
+<!-- index: 208 entries -->
+
+---
+
+## 2026-09-16 — finish_session gains an optional session note (shape b: before-finish, text-only)
+The agent's finish_session was plain-finish only; it could not set the session
+note. Chose shape (b) BEFORE-FINISH over (a) post-finish: the finished-session
+note is READ-ONLY everywhere in the UI (HistoryView renders it, no edit path),
+so a post-finish note write would be a net-new capability with NO UI precedent
+(symmetry-rule concern) plus new clear/audio semantics from scratch. Shape (b)
+reuses the EXISTING bundled finish overload (finishSession(note:audioPath:
+durationSec:origin:)) which already writes the note and already has a UI
+precedent (the Finish sheet). Implementation: added a defaulted confirmed:
+token to the bundled overload (mirror the plain overload; the .userUI sheet
+caller is unchanged); finish_session gained an OPTIONAL note param —
+absent/empty -> plain finish EXACTLY as today; present -> the confirmed write
+routes the BUNDLED overload with note: <trimmed text>, audioPath: nil,
+durationSec: nil (TEXT-ONLY, agent voice carve-out; a first-time finish has no
+session audio to clobber). NO new WriteCommand, NO new tool, NO new payload
+case — reused .finishSession + the finish_session tool. The confirm card shows
+the note VERBATIM ("… — with note: "<text>"") per the LOCKED displayed-copy +
+verbatim rules. Sole mint in confirmFinishSession (branches bundled-vs-plain).
+Proven by AgentFinishSessionTests/AgentEmptyFinishTests (+4): finish-with-note
+sets session.note to the verbatim text (audioPath nil); no-note finish leaves
+note nil (unchanged); card shows the verbatim note; token gate throws — with a
+LIVE plant-and-catch (note-carrying finish forced to the plain overload -> note
+nil -> RED at testFinishWithNote_setsVerbatimNote_textOnly -> restored).
+
+## 2026-09-16 — Empty-finish + note edge, and note lives on shared SessionTargetArgs (finish-only)
+Two design notes on the finish-note build. (1) EMPTY + NOTE: if a note is
+supplied for a ZERO-set session, the empty-finish two-card offer STILL fires;
+the note rides the "FINISH ANYWAY" card (finishes WITH the note via the bundled
+overload), and the DISCARD card ignores it (a discarded session has no note).
+Pinned by testEmptyOffer_withNote_finishAnywayCarriesNote_discardIgnores. (2)
+SHARED ARGS: the note field was added to the SHARED SessionTargetArgs as
+`var note: String? = nil` (default) so all existing call sites compile
+unchanged — but it is MEANINGFUL ONLY for finish_session. discard_session never
+sets it and resolveSession ignores it. This is deliberate (minimal path, not a
+new args type); a discard args carrying an unused note field is NOT a bug. (3)
+NO PROACTIVE OFFER: the agent adds a note only when the user asks — no built-in
+"want to add a note?" prompt (avoids naggy offers; the user can always ask).
 
 ---
 

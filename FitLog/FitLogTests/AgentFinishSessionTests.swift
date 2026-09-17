@@ -59,6 +59,53 @@ final class AgentFinishSessionTests: XCTestCase {
         XCTAssertNotNil(session.finishedAt, "finish stamps an end time")
     }
 
+    // MARK: - Finish WITH a session note (shape (b) — text-only via the bundled overload)
+
+    func testFinishWithNote_setsVerbatimNote_textOnly() throws {
+        let ctx = try freshStore()
+        let session = WorkoutSession(dayKey: "2026-09-04")   // active
+        ctx.insert(session)
+        ctx.insert(WorkoutSet(sessionID: session.id, exerciseID: "bench_press", variationKey: "bench_press",
+                              externalLoadKg: 60, reps: 5, orderIndex: 0))   // non-empty
+        try ctx.save()
+        let executor = WriteCommandExecutor(context: ctx)
+        let target = SessionTargetArgs(sessionID: session.id.uuidString, note: "  Felt strong today  ")
+
+        XCTAssertEqual(try ConfirmedAgentWrite.confirmFinishSession(target, context: ctx, executor: executor), .finished)
+
+        XCTAssertEqual(session.status, "finished")
+        // PLANT-AND-CATCH RED line: routing the note-carrying finish through the PLAIN overload leaves note nil.
+        XCTAssertEqual(session.note, "Felt strong today", "the trimmed verbatim note is saved")
+        XCTAssertNil(session.audioPath, "text-only — no audio attached")
+        XCTAssertNil(session.durationSec, "text-only — no duration")
+    }
+
+    func testFinishWithoutNote_plainFinish_noteStaysNil() throws {
+        let ctx = try freshStore()
+        let session = WorkoutSession(dayKey: "2026-09-04")
+        ctx.insert(session); try ctx.save()
+        let executor = WriteCommandExecutor(context: ctx)
+
+        // No note (and a whitespace-only note is treated as no note).
+        XCTAssertEqual(try ConfirmedAgentWrite.confirmFinishSession(target(session), context: ctx, executor: executor), .finished)
+        XCTAssertNil(session.note, "a plain finish leaves the session note nil")
+
+        let s2 = WorkoutSession(dayKey: "2026-09-05"); ctx.insert(s2); try ctx.save()
+        _ = try ConfirmedAgentWrite.confirmFinishSession(
+            SessionTargetArgs(sessionID: s2.id.uuidString, note: "   "), context: ctx, executor: executor)
+        XCTAssertNil(s2.note, "a whitespace-only note is a plain finish")
+    }
+
+    func testFinishSummary_withNote_showsVerbatim() throws {
+        let ctx = try freshStore()
+        let session = WorkoutSession(dayKey: "2026-09-04"); ctx.insert(session); try ctx.save()
+        let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: ctx, note: "Felt strong today")
+        XCTAssertTrue(summary.contains("Felt strong today"), "card shows the verbatim note: \(summary)")
+        XCTAssertTrue(summary.contains("with note"), "card labels the note: \(summary)")
+        // No note → no note clause.
+        XCTAssertFalse(ConfirmedAgentWrite.summaryForFinish(session: session, in: ctx).contains("with note"))
+    }
+
     // MARK: - Finish: no-write states (gone / already finished)
 
     func testFinish_gone_noWrite() throws {

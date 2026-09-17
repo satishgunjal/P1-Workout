@@ -41,6 +41,11 @@ struct SetRIRArgs: Codable, Equatable {
 /// re-resolve, so a session deleted or finished between the two is caught. Parallels `SetTargetArgs`.
 struct SessionTargetArgs: Codable, Equatable {
     let sessionID: String   // WorkoutSession.id as a UUID string
+    /// FINISH-ONLY: the optional session-note TEXT to write when finishing (shape (b), 2026-09-16). `nil`/empty
+    /// → a plain finish (status + finishedAt only); non-empty → the bundled finish overload writes it TEXT-ONLY
+    /// (audioPath/durationSec stay nil — the voice carve-out). Ignored by discard_session (never set there). A
+    /// `var` with a default so `SessionTargetArgs(sessionID:)` still compiles at every existing call site.
+    var note: String? = nil
 }
 
 /// An `edit_set` proposal (Slice 3b-1b): the target set + a SUBSET of field changes — `nil` = leave unchanged.
@@ -371,9 +376,14 @@ struct ConfirmedAgentWrite {
     /// The finish confirm-card summary — names the target: the session date (the app's weekday-prefixed label,
     /// byte-identical to the Today/History session cards — NOT the raw ISO dayKey) + the ALL-sets count (matching
     /// `get_session_detail` / the 3a block), so a ZERO-set finish is visible before the tap.
-    static func summaryForFinish(session: WorkoutSession, in context: ModelContext) -> String {
+    static func summaryForFinish(session: WorkoutSession, in context: ModelContext, note: String? = nil) -> String {
         let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
-        return "Finish workout for \(SessionFormatting.dateLabel(session.startedAt)) · \(count) set\(count == 1 ? "" : "s") logged"
+        let base = "Finish workout for \(SessionFormatting.dateLabel(session.startedAt)) · \(count) set\(count == 1 ? "" : "s") logged"
+        // When a session note is supplied, the card shows it VERBATIM (LOCKED "agent RESULT strings are displayed
+        // copy" + the write_exercise_note verbatim-text rule), so the user reads exactly what will be saved.
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let text = trimmed, !text.isEmpty { return "\(base) — with note: “\(text)”" }
+        return base
     }
 
     /// The agent's empty-finish OFFER message (SOFT rule): an empty finish is still ALLOWED, but the model must
@@ -399,7 +409,15 @@ struct ConfirmedAgentWrite {
         guard let session = resolveSession(target, in: context) else { return .gone(sessionGoneMessage) }
         guard session.status == "active" else { return .alreadyFinished(alreadyFinishedMessage) }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
-        try executor.finishSession(session, origin: .agent, confirmed: token)
+        // Shape (b): a non-empty note routes through the BUNDLED overload TEXT-ONLY (audioPath/durationSec nil —
+        // at finish there is no session audio to preserve). No note → the PLAIN finish, EXACTLY as before.
+        let noteText = target.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let text = noteText, !text.isEmpty {
+            try executor.finishSession(session, note: text, audioPath: nil, durationSec: nil,
+                                       origin: .agent, confirmed: token)
+        } else {
+            try executor.finishSession(session, origin: .agent, confirmed: token)
+        }
         return .finished
     }
 

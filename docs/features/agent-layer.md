@@ -1719,6 +1719,15 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-16 — **`finish_session` gains an OPTIONAL session note (shape b — before-finish, text-only).** The
+  finish tool now takes an optional `note` param: omit/empty → a plain finish exactly as before; present → the
+  confirmed write routes the EXISTING bundled overload `finishSession(note:audioPath:durationSec:origin:confirmed:)`
+  with `note: <trimmed>, audioPath: nil, durationSec: nil` — TEXT-ONLY (the voice carve-out; a first-time finish
+  has no session audio to clobber). The confirm card shows the note VERBATIM (`… — with note: "<text>"`,
+  `summaryForFinish(…note:)`). NO new WriteCommand / tool / payload case — reused `.finishSession`; the note rides
+  the SHARED `SessionTargetArgs.note` (finish-only; discard never sets it). Empty session + note → the two-card
+  offer where the FINISH-ANYWAY card carries the note and DISCARD ignores it. The agent adds a note only when the
+  user asks (no proactive "add a note?" offer). See `docs/decisions.md` 2026-09-16.
 - 2026-09-16 — **Agent session-card dates render via `SessionFormatting.dateLabel` (raw-ISO copy fix).** The three
   session cards that show a date — `summaryForFinish`, `summaryForDiscard` (ConfirmedAgentWrite), and
   `start_session`'s summary (WriteToolExecutor) — now format the date with `SessionFormatting.dateLabel(session.startedAt)`

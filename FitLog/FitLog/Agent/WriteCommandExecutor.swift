@@ -264,10 +264,12 @@ struct WriteCommandExecutor {
     }
 
     /// Finish a session from the finish sheet, persisting the session note + session voice-note fields the
-    /// sheet already computed. Mirrors `saveWorkout`'s assignments and order exactly.
+    /// sheet already computed. Mirrors `saveWorkout`'s assignments and order exactly. `confirmed` is honored ONLY
+    /// on the `.agent` path (finish_session-with-note, shape (b)); the `.userUI` sheet caller omits it (default
+    /// nil) and is unchanged.
     func finishSession(_ session: WorkoutSession, note: String?, audioPath: String?, durationSec: Double?,
-                       origin: WriteOrigin) throws {
-        try run(.finishSession, origin: origin) {
+                       origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.finishSession, origin: origin, confirmed: confirmed) {
             session.finishedAt = Date()
             session.status = "finished"
             session.note = note

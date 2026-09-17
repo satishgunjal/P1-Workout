@@ -111,4 +111,30 @@ final class AgentEmptyFinishTests: XCTestCase {
         XCTAssertEqual(outcome, .discarded)
         XCTAssertTrue(try ctx.fetch(FetchDescriptor<WorkoutSession>()).isEmpty, "discard removes the empty session")
     }
+
+    // MARK: - Empty + a supplied note → the note rides finish-anyway; discard ignores it
+
+    func testEmptyOffer_withNote_finishAnywayCarriesNote_discardIgnores() async throws {
+        let ctx = try freshStore()
+        let s = try activeSession(in: ctx)   // ZERO sets
+        let sink = WriteProposalSink()
+        let exec = WriteToolExecutor(context: ctx, sink: sink,
+                                     displayUnitProvider: FixedDisplayUnitProvider("kg"))
+        _ = try await exec.execute(name: "finish_session",
+                                   argumentsJSON: #"{"sessionId":"\#(s.id.uuidString)","note":"leg day done"}"#)
+
+        XCTAssertEqual(sink.proposals.count, 2, "still the two-card offer")
+        guard case let .finishSession(finishTarget) = sink.proposals[0].payload else { return XCTFail("no finish payload") }
+        guard case let .discardSession(discardTarget) = sink.proposals[1].payload else { return XCTFail("no discard payload") }
+        XCTAssertEqual(finishTarget.note, "leg day done", "the finish-anyway card carries the note")
+        XCTAssertNil(discardTarget.note, "the discard card carries NO note")
+        XCTAssertTrue(sink.proposals[0].summary.contains("leg day done"), "the offer's finish card shows the verbatim note")
+
+        // Confirming finish-anyway finishes WITH the note.
+        let outcome = try ConfirmedAgentWrite.confirmFinishSession(finishTarget, context: ctx,
+                                                                   executor: WriteCommandExecutor(context: ctx))
+        XCTAssertEqual(outcome, .finished)
+        XCTAssertEqual(s.status, "finished")
+        XCTAssertEqual(s.note, "leg day done", "finish-anyway saved the note")
+    }
 }

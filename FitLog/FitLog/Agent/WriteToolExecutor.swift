@@ -117,8 +117,8 @@ struct WriteProposal: Equatable, Identifiable {
             name: "finish_session",
             schema: LLMToolSchema(
                 name: "finish_session",
-                description: "Prepare to FINISH (end) a workout session. This does NOT write — it shows the user a confirmation card naming the session (its date and how many sets are logged) which they must tap to apply. Pass the session's id (the active session's id, e.g. from the active-session context). The app re-reads the session on confirm: if it was deleted or is already finished meanwhile, nothing is written.",
-                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The WorkoutSession id (UUID) to finish."}},"required":["sessionId"],"additionalProperties":false}"#)),
+                description: "Prepare to FINISH (end) a workout session, OPTIONALLY with a session note. This does NOT write — it shows the user a confirmation card naming the session (its date and how many sets are logged), plus the verbatim note if you pass one, which they must tap to apply. Pass the session's id (the active session's id, e.g. from the active-session context). Pass `note` ONLY when the user asked to add a note to this workout (a whole-workout remark like \"felt strong today\"); it is TEXT only — you cannot attach a voice recording. Omit `note` for a plain finish. The app re-reads the session on confirm: if it was deleted or is already finished meanwhile, nothing is written.",
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The WorkoutSession id (UUID) to finish."},"note":{"type":"string","description":"Optional whole-session note TEXT to save when finishing. Omit for a plain finish."}},"required":["sessionId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .deleteSession,
             name: "discard_session",
@@ -170,7 +170,12 @@ struct WriteProposal: Equatable, Identifiable {
         guard let sessionID = args["sessionId"] as? String, !sessionID.isEmpty else {
             return Self.json(["status": "error", "message": "finish_session needs sessionId"])
         }
-        let target = SessionTargetArgs(sessionID: sessionID)
+        // OPTIONAL session note (shape (b)): trimmed like write_exercise_note; nil/empty → a plain finish. The
+        // finish target carries it so propose + confirm agree; the discard offer never carries a note.
+        let rawNote = args["note"] as? String
+        let noteText = rawNote?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note: String? = (noteText?.isEmpty == false) ? noteText : nil
+        let target = SessionTargetArgs(sessionID: sessionID, note: note)
         guard let session = ConfirmedAgentWrite.resolveSession(target, in: context) else {
             let msg = ConfirmedAgentWrite.sessionGoneMessage
             sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: msg, state: .rejected(msg)))
@@ -182,16 +187,18 @@ struct WriteProposal: Equatable, Identifiable {
             return Self.json(["status": "already_finished", "message": msg])
         }
         // SOFT empty-finish rule: a ZERO-set finish is still ALLOWED, but do not finish silently — emit the
-        // TWO-card OFFER (finish-anyway + discard, both independent) and let the user choose. A non-empty finish
-        // is unchanged (a single finish card). Each card re-checks on its own confirm.
+        // TWO-card OFFER (finish-anyway + discard, both independent) and let the user choose. The finish-anyway
+        // card carries the note (finishes WITH it); the discard card ignores it (a discarded session has no note).
+        // A non-empty finish is unchanged (a single finish card). Each card re-checks on its own confirm.
         if WorkoutRepository(context: context).isSessionEmpty(session) {
-            let finishSummary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context)
+            let finishSummary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context, note: note)
             sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: finishSummary))
+            let discardTarget = SessionTargetArgs(sessionID: sessionID)   // discard never carries a note
             let discardSummary = ConfirmedAgentWrite.summaryForDiscard(session: session, in: context)
-            sink.record(WriteProposal(command: .deleteSession, payload: .discardSession(target), summary: discardSummary))
+            sink.record(WriteProposal(command: .deleteSession, payload: .discardSession(discardTarget), summary: discardSummary))
             return Self.json(["status": "empty_choice", "message": ConfirmedAgentWrite.emptyFinishMessage])
         }
-        let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context)
+        let summary = ConfirmedAgentWrite.summaryForFinish(session: session, in: context, note: note)
         sink.record(WriteProposal(command: .finishSession, payload: .finishSession(target), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
