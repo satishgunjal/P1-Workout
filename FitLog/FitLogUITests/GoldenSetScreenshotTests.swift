@@ -15,25 +15,24 @@ final class GoldenSetScreenshotTests: XCTestCase {
     @MainActor func testComparisonView() throws {
         app.launchArguments = ["-uitestGoldenSet", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
         // "Run the golden set" is the LAST debug card, so it cannot be scrolled FULLY into the safe area
         // (nothing below it to scroll past) — but it is hittable. Bring it on-screen and tap; it needn't
         // be fully visible to navigate.
         let row = elementContaining("Run the golden set")
-        XCTAssertTrue(row.waitForExistence(timeout: 4), "the golden-set Settings row")
-        var n = 0
-        while !row.isHittable && n < 10 { app.swipeUp(); n += 1 }
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the golden-set Settings row")
+        scrollUntilHittable(row, in: app)   // shared hardened tap-scroll (2026-09-18)
         row.tap()
-        XCTAssertTrue(app.navigationBars["Golden Set"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.navigationBars["Golden Set"].waitForExistence(timeout: UITestWait.nav))
 
         // The seeded run's answers render beside their known-good targets. Reveal the first case's PAIR
         // (the run-controls + provenance headers sit above it), then capture.
-        XCTAssertTrue(elementContaining("Known-good").waitForExistence(timeout: 3),
+        XCTAssertTrue(elementContaining("Known-good").waitForExistence(timeout: UITestWait.element),
                       "each case shows its known-good target")
         if !elementContaining("New answer").isHittable { app.swipeUp() }
-        XCTAssertTrue(elementContaining("New answer").waitForExistence(timeout: 3),
+        XCTAssertTrue(elementContaining("New answer").waitForExistence(timeout: UITestWait.element),
                       "and the new answer from the seeded run")
         shot("golden-set-01-comparison-dark")
     }
@@ -42,8 +41,8 @@ final class GoldenSetScreenshotTests: XCTestCase {
 
     @MainActor private func openSettings() {
         let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
+        if gear.waitForExistence(timeout: UITestWait.element) { gear.tap() }
+        _ = app.staticTexts["Settings"].waitForExistence(timeout: UITestWait.nav)
     }
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {
         app.descendants(matching: .any)

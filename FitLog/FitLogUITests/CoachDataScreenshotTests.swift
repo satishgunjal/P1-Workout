@@ -26,7 +26,7 @@ final class CoachDataScreenshotTests: XCTestCase {
         // oscillated to a 12-swipe failure (2026-09-18 gate flake). Hittability is what the tap needs and
         // is immune to the transient-frame bug. Load-tolerant swipe cap.
         let deleteButton = app.buttons["deleteAllCoachDataButton"]
-        scrollUntilHittable(deleteButton)
+        scrollUntilHittable(deleteButton, in: app)
         XCTAssertTrue(deleteButton.isHittable, "the delete-all control must be reachable")
         shot("coach-data-01-card-dark")
 
@@ -38,7 +38,7 @@ final class CoachDataScreenshotTests: XCTestCase {
 
         // Dismiss WITHOUT deleting — the shot is the confirm, and a real wipe would touch UserDefaults.
         let cancel = app.buttons["Cancel"]
-        if cancel.waitForExistence(timeout: 5) { cancel.tap() }
+        if cancel.waitForExistence(timeout: UITestWait.element) { cancel.tap() }
     }
 
     // MARK: - Helpers (mirror AgentMemoryScreenshotTests)
@@ -49,19 +49,8 @@ final class CoachDataScreenshotTests: XCTestCase {
         _ = app.staticTexts["Settings"].waitForExistence(timeout: 8)
     }
 
-    /// Scroll the current scroll view until `element` is HITTABLE (tappable), tolerant of the slower
-    /// Xcode-27 runner under full-suite load. Deliberately hittable-based (not the shared
-    /// `scrollUntilFullyVisible` safe-area containment) so a transient bogus safe-area rect can't
-    /// oscillate the scroll — see the testDeleteAllCard note. Only swipes UP (the target is below);
-    /// the card is the last item in Settings so there is nothing to overshoot past.
-    @MainActor private func scrollUntilHittable(_ element: XCUIElement, maxSwipes: Int = 20) {
-        let sv = app.scrollViews.firstMatch.exists ? app.scrollViews.firstMatch : app
-        var tries = 0
-        while !element.isHittable && tries < maxSwipes {
-            sv.swipeUp()
-            tries += 1
-        }
-    }
+    // scrollUntilHittable was promoted to the shared ScreenshotVisibility.swift (2026-09-18) so every
+    // suite shares one hardened tap-scroll path; this file now calls that shared version.
 
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {
         app.descendants(matching: .any)

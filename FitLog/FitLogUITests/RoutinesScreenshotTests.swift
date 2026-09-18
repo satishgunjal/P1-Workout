@@ -33,10 +33,10 @@ final class RoutinesScreenshotTests: XCTestCase {
     /// The Today FAB is a menu when a startable routine exists ("Empty Workout" + per-routine items).
     @MainActor func testStartFromRoutineMenu() throws {
         let fab = app.buttons["Start Workout"]
-        XCTAssertTrue(fab.waitForExistence(timeout: 4))
+        XCTAssertTrue(fab.waitForExistence(timeout: UITestWait.element))
         fab.tap()
         // The menu content ("Empty Workout" / the routine names) appears as an overlay.
-        _ = elementContaining("Empty Workout").waitForExistence(timeout: 3)
+        _ = elementContaining("Empty Workout").waitForExistence(timeout: UITestWait.element)
         shot("routines-03-start-menu")
     }
 
@@ -49,11 +49,7 @@ final class RoutinesScreenshotTests: XCTestCase {
         if gear.waitForExistence(timeout: 8) { gear.tap() }
         _ = app.staticTexts["Settings"].waitForExistence(timeout: 8)
         let manage = elementContaining("Manage Routines")
-        var tries = 0
-        while !manage.isHittable && tries < 12 {   // load-tolerant cap (was 6) for the slower Xcode-27 runner
-            app.swipeUp()
-            tries += 1
-        }
+        scrollUntilHittable(manage, in: app)   // shared hardened tap-scroll (2026-09-18)
         manage.tap()
     }
 

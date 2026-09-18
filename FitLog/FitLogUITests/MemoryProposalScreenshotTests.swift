@@ -26,9 +26,9 @@ final class MemoryProposalScreenshotTests: XCTestCase {
     @MainActor func testProposalCardUnderAnswer() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestCoachProposal"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav),
                       "the Coach cover is presented")
 
         // A real send. The scripted provider ignores the text and returns the marker-bearing answer.
@@ -36,7 +36,7 @@ final class MemoryProposalScreenshotTests: XCTestCase {
         // pattern).
         let field = app.textFields["coachInputField"].exists
             ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the input field is reachable")
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the input field is reachable")
         field.tap()
         field.typeText("I've got a bad left shoulder that flares up on overhead press")
 
@@ -53,7 +53,7 @@ final class MemoryProposalScreenshotTests: XCTestCase {
         waitForExpectations(timeout: 20)
 
         // The card is under the settled answer.
-        XCTAssertTrue(app.buttons["coachProposalRemember"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["coachProposalRemember"].waitForExistence(timeout: UITestWait.element),
                       "the proposal card appears under the settled answer")
         XCTAssertTrue(app.buttons["coachProposalDismiss"].exists, "both actions are present")
         XCTAssertTrue(staticText(containing: "avoid overhead pressing", in: app).exists,

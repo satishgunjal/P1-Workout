@@ -1,5 +1,17 @@
 import XCTest
 
+/// Load-tolerant UI-test timeouts (Coach-suite hardening, 2026-09-18). Xcode 27's UI-test runner is
+/// measurably slower under full-suite load, so the old scattered 2/3/4/5s `waitForExistence` literals
+/// timed out on elements that WERE coming — flaky, not app regressions. Standardize on two generous
+/// values so a wait never loses a race under load (raising a wait only costs time when the element is
+/// genuinely absent, which the assertion is meant to catch anyway).
+enum UITestWait {
+    /// Launch, cover presentation, tab switches, navigation-bar appearance — the slowest transitions.
+    static let nav: TimeInterval = 10
+    /// An element's existence after navigation has settled (rows, static texts, fields, buttons).
+    static let element: TimeInterval = 8
+}
+
 /// Shared visibility helpers for the screenshot suites (Phase 5.2, 2026-08-20).
 ///
 /// **WHY THIS EXISTS — the wrong predicate.** Every screenshot suite had its own `scrollTo` /
@@ -22,9 +34,26 @@ extension XCTestCase {
     /// The window minus the nav bar (top) and tab bar (bottom) — the region a screenshot can
     /// actually show content in. Bars are subtracted only when they sit against the corresponding
     /// edge, so an inline toolbar in the middle of a sheet is not mistaken for a chrome bar.
+    /// A window frame we can trust: non-empty, PORTRAIT (the app is portrait-only, so width ≤ height),
+    /// and STABLE across two consecutive reads. Under Xcode 27's slower runner the window frame can be
+    /// read MID-TRANSITION as a transient/rotated rect — observed as a degenerate safe area whose width
+    /// equalled the window HEIGHT (≈874) — which made `scrollUntilFullyVisible` fail spuriously after 12
+    /// swipes. Each `.frame` read forces a fresh accessibility snapshot, so this loop is self-pacing (no
+    /// fixed sleep); it returns the first settled portrait frame, or the last read if none settled.
+    @MainActor
+    func stableWindowFrame(in app: XCUIApplication, tries: Int = 12) -> CGRect {
+        var last = app.windows.firstMatch.frame
+        for _ in 0..<tries {
+            let f = app.windows.firstMatch.frame
+            if f == last, f.width > 0, f.height > 0, f.width <= f.height { return f }   // settled + portrait
+            last = f
+        }
+        return last
+    }
+
     @MainActor
     func safeContentArea(in app: XCUIApplication) -> CGRect {
-        var area = app.windows.firstMatch.frame
+        var area = stableWindowFrame(in: app)
         for bar in [app.navigationBars.firstMatch, app.tabBars.firstMatch] where bar.exists && bar.frame.height > 0 {
             let f = bar.frame
             if abs(f.minY - area.minY) < 2 {                       // chrome pinned to the top
@@ -62,12 +91,30 @@ extension XCTestCase {
         app.scrollViews.firstMatch.exists ? app.scrollViews.firstMatch : app.descendants(matching: .any).firstMatch
     }
 
+    /// Scroll until `element` is HITTABLE (tappable). The right target for a TAP — hittability is all a
+    /// tap needs, and it never reads the safe area, so it is immune to the transient-window-frame bug that
+    /// `scrollUntilFullyVisible` guards against. Do NOT use this for a SCREENSHOT target: a clipped-but-
+    /// hittable element yields a bad capture — use `scrollUntilFullyVisible` there. Swipes up only (targets
+    /// live below the fold); load-tolerant cap. Promoted from CoachDataScreenshotTests (2026-09-18) so all
+    /// suites share one hardened tap-scroll path.
+    @MainActor
+    @discardableResult
+    func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication, maxSwipes: Int = 20) -> Bool {
+        let sv = scroller(in: app)
+        var tries = 0
+        while !element.isHittable && tries < maxSwipes {
+            sv.swipeUp()
+            tries += 1
+        }
+        return element.isHittable
+    }
+
     /// Scroll until `element` is FULLY visible in the safe content area.
     /// **FAILS the test** if it cannot get there — never returns quietly.
     @MainActor
     @discardableResult
     func scrollUntilFullyVisible(_ element: XCUIElement, in app: XCUIApplication,
-                                 maxSwipes: Int = 12,
+                                 maxSwipes: Int = 20,
                                  file: StaticString = #filePath, line: UInt = #line) -> Bool {
         let sv = scroller(in: app)
         for _ in 0...maxSwipes {

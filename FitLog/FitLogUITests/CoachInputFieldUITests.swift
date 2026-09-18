@@ -28,14 +28,14 @@ final class CoachInputFieldUITests: XCTestCase {
     @MainActor func testSend_emptiesTheRenderedField() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestCoachEmpty"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5), "Coach cover presented")
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav), "Coach cover presented")
 
         // axis:.vertical may back the field with a text view; accept either.
         let field = app.textFields["coachInputField"].exists
             ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the input field is reachable")
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the input field is reachable")
 
         let question = "How did my last session go?"
         field.tap()

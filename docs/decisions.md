@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-18 — One-pass hardening of the Coach/screenshot UI-test suite (Xcode-27 load flakiness, root fix)](#2026-09-18--one-pass-hardening-of-the-coachscreenshot-ui-test-suite-xcode-27-load-flakiness-root-fix)
 - [2026-09-18 — Fixed: -uitestClean now purges Routine + RoutineExercise (gate reliability)](#2026-09-18--fixed--uitestclean-now-purges-routine--routineexercise-gate-reliability)
 - [2026-09-18 — Coach screenshot suite has suite-wide Xcode-27 load flakiness (root fix queued)](#2026-09-18--coach-screenshot-suite-has-suite-wide-xcode-27-load-flakiness-root-fix-queued)
 - [2026-09-18 — finish-with-note Tier-1 capture (the owed screenshot)](#2026-09-18--finish-with-note-tier-1-capture-the-owed-screenshot)
@@ -254,9 +255,35 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 237 entries -->
+<!-- index: 238 entries -->
 
 ---
+
+## 2026-09-18 — One-pass hardening of the Coach/screenshot UI-test suite (Xcode-27 load flakiness, root fix)
+The Xcode-27 slower UI-test runner made ~35 screenshot tests across 9 files
+flaky under full-suite load (patch-per-failure had surfaced 5 and wasn't
+converging; ~30 were latent). Root-fixed in ONE pass via the shared
+ScreenshotVisibility.swift helper, TEST-TARGET ONLY (screens work; mechanics
+only): (1) hardened scrollUntilFullyVisible with a stableWindowFrame(in:) guard
+— it re-reads the window frame until it settles to a non-empty PORTRAIT
+(width<=height) value before computing safeContentArea, so a mid-transition
+BOGUS rect (width==window height) is "not settled yet", not "impossible"; +
+maxSwipes 12->20. Full-visibility requirement UNCHANGED (screenshots still
+require it). (2) promoted scrollUntilHittable to the shared helper for TAP
+targets (from a local copy in CoachDataScreenshotTests); the 3 tap-scroll sites
+(CoachData delete, Routines "Manage Routines", GoldenSet run row) use it. (3)
+added shared load-tolerant timeout constants (UITestWait.nav=10, .element=8)
+replacing 82 scattered 2/3/4/5s waitForExistence literals across the 9 files.
+KEY DISTINCTION preserved (no blanket swap): TAP targets -> scrollUntilHittable;
+SCREENSHOT targets -> hardened scrollUntilFullyVisible (a clipped-but-hittable
+element would yield a bad capture). One site left AS-IS: GoldenSetScreenshotTests
+:34 (a single-shot hittable nudge on a screenshot target) — kept to avoid
+re-framing the committed golden-set-01 shot; did not flake in 3 runs; convert
+to scrollUntilFullyVisible only if it ever flakes (known-latent). Verified by 3
+consecutive FULL-suite runs, NO erase between (a flake can't be plant-and-caught;
+the b2b full run is the real condition) — all 3 green, 0 failures, the 3
+previously-flaky Coach tests green in all 3. This clears the last gate-
+reliability blocker: the gate is now reliably green under load.
 
 ## 2026-09-18 — Fixed: -uitestClean now purges Routine + RoutineExercise (gate reliability)
 -uitestClean did not delete Routine/RoutineExercise, so a routines-polluted

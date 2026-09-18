@@ -16,15 +16,15 @@ final class AgentMemoryScreenshotTests: XCTestCase {
     @MainActor func testMemoryListWithEntries() throws {
         app.launchArguments = ["-uitestSeedAgentMemory", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
         scrollUntilFullyVisible(elementContaining("What Coach Remembers"), in: app)
         shot("coach-memory-01-settings-card-dark")
 
         elementContaining("What Coach Remembers").tap()
-        XCTAssertTrue(app.navigationBars["Coach Memory"].waitForExistence(timeout: 4))
-        XCTAssertTrue(elementContaining("avoid overhead press").waitForExistence(timeout: 3),
+        XCTAssertTrue(app.navigationBars["Coach Memory"].waitForExistence(timeout: UITestWait.nav))
+        XCTAssertTrue(elementContaining("avoid overhead press").waitForExistence(timeout: UITestWait.element),
                       "the seeded facts must render in the list")
         shot("coach-memory-02-list-dark")
     }
@@ -33,18 +33,18 @@ final class AgentMemoryScreenshotTests: XCTestCase {
     @MainActor func testEmptyStateAndAdd() throws {
         app.launchArguments = ["-uitestClean", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
         scrollUntilFullyVisible(elementContaining("What Coach Remembers"), in: app)
         elementContaining("What Coach Remembers").tap()
-        XCTAssertTrue(app.navigationBars["Coach Memory"].waitForExistence(timeout: 4))
-        XCTAssertTrue(elementContaining("No Memory Yet").waitForExistence(timeout: 3),
+        XCTAssertTrue(app.navigationBars["Coach Memory"].waitForExistence(timeout: UITestWait.nav))
+        XCTAssertTrue(elementContaining("No Memory Yet").waitForExistence(timeout: UITestWait.element),
                       "empty state must show for a user with no stored facts")
         shot("coach-memory-03-empty-dark")
 
         app.buttons["Add Memory"].firstMatch.tap()
-        XCTAssertTrue(app.textFields["agentMemoryField"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.textFields["agentMemoryField"].waitForExistence(timeout: UITestWait.element))
         shot("coach-memory-04-add-dark")
     }
 
@@ -52,13 +52,13 @@ final class AgentMemoryScreenshotTests: XCTestCase {
     @MainActor func testClearConversationRow() throws {
         app.launchArguments = ["-uitestClean", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
         scrollUntilFullyVisible(elementContaining("Clear Conversation"), in: app)
         // The honest "hides, not deletes" caption lives ON THE CARD (Settings), before any dialog — so
         // assert the card's own wording here, not the dialog message (which only appears after a tap).
-        XCTAssertTrue(elementContaining("Hides your Coach conversation").waitForExistence(timeout: 3),
+        XCTAssertTrue(elementContaining("Hides your Coach conversation").waitForExistence(timeout: UITestWait.element),
                       "the honest 'hides, not deletes' caption must be present on the card")
         shot("coach-memory-05-clear-conversation-row-dark")
 
@@ -75,8 +75,8 @@ final class AgentMemoryScreenshotTests: XCTestCase {
 
     @MainActor private func openSettings() {
         let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
+        if gear.waitForExistence(timeout: UITestWait.element) { gear.tap() }
+        _ = app.staticTexts["Settings"].waitForExistence(timeout: UITestWait.nav)
     }
 
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {

@@ -24,16 +24,16 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
     @MainActor private func openCoach(_ stateArg: String) {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", stateArg]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5), "the Coach cover is presented")
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav), "the Coach cover is presented")
     }
 
     /// The DESTRUCTIVE discard confirm card: title "Discard this workout?" + set count + "cannot be undone".
     @MainActor func testDiscardCard() throws {
         openCoach("-uitestCoachDiscardProposal")
         let confirm = app.buttons["coachWriteConfirm"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the discard confirm card renders")
+        XCTAssertTrue(confirm.waitForExistence(timeout: UITestWait.element), "the discard confirm card renders")
         XCTAssertTrue(staticText(containing: "cannot be undone", in: app).exists, "the card states irreversibility")
         XCTAssertTrue(staticText(containing: "Discard this workout?", in: app).exists, "destructive title present")
         scrollUntilFullyVisible(confirm, in: app)
@@ -43,8 +43,8 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
     /// The resolved no-write "no longer available" discard card (rejected, no buttons).
     @MainActor func testDiscardUnavailable() throws {
         openCoach("-uitestCoachDiscardGone")
-        XCTAssertTrue(app.staticTexts["coachWriteRejected"].waitForExistence(timeout: 5)
-                      || staticText(containing: "no longer available", in: app).waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["coachWriteRejected"].waitForExistence(timeout: UITestWait.element)
+                      || staticText(containing: "no longer available", in: app).waitForExistence(timeout: UITestWait.element),
                       "the rejected discard card renders")
         shot("coach-proposal-03-discard-unavailable-dark")
     }
@@ -52,7 +52,7 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
     /// The empty-finish TWO-card offer: a finish-anyway card + a discard card under the "empty" message.
     @MainActor func testEmptyFinishOffer() throws {
         openCoach("-uitestCoachEmptyFinishOffer")
-        XCTAssertTrue(staticText(containing: "This workout is empty", in: app).waitForExistence(timeout: 5),
+        XCTAssertTrue(staticText(containing: "This workout is empty", in: app).waitForExistence(timeout: UITestWait.element),
                       "the empty-finish message is shown")
         XCTAssertEqual(app.buttons.matching(identifier: "coachWriteConfirm").count, 2,
                        "both offer cards render (finish-anyway + discard)")
@@ -67,7 +67,7 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
     @MainActor func testFinishWithNoteCard() throws {
         openCoach("-uitestCoachFinishNoteProposal")
         let confirm = app.buttons["coachWriteConfirm"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the finish-with-note confirm card renders")
+        XCTAssertTrue(confirm.waitForExistence(timeout: UITestWait.element), "the finish-with-note confirm card renders")
         XCTAssertTrue(staticText(containing: "Finish workout for", in: app).exists, "the finish line is present")
         XCTAssertTrue(staticText(containing: "Fri · Sep 4", in: app).exists, "the app-formatted date is shown (not raw ISO)")
         XCTAssertTrue(staticText(containing: "6 sets logged", in: app).exists, "the set count is shown")
@@ -81,14 +81,14 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
     @MainActor private func launchCleanDark() {
         app.launchArguments = ["-uitestDark", "-uitestClean"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
     }
 
     @MainActor private func startEmptyWorkout() {
         let start = app.buttons["Start Workout"]
-        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.waitForExistence(timeout: UITestWait.element))
         start.tap()
-        XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: 5), "the logger presents")
+        XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: UITestWait.element), "the logger presents")
     }
 
     /// TodayView one-tap "Finish" on a zero-set session → the "This workout is empty" dialog. The one-tap
@@ -96,12 +96,12 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
     @MainActor func testTodayEmptyFinishDialog() throws {
         app.launchArguments = ["-uitestDark", "-uitestSeedStaleEmptyHome"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         let cardFinish = app.buttons["Finish Workout"]   // the stale card's Finish (accessibilityLabel)
-        XCTAssertTrue(cardFinish.waitForExistence(timeout: 5), "the stale-session card's Finish is present")
+        XCTAssertTrue(cardFinish.waitForExistence(timeout: UITestWait.element), "the stale-session card's Finish is present")
         cardFinish.tap()
-        XCTAssertTrue(app.staticTexts["This workout is empty"].waitForExistence(timeout: 5)
-                      || app.buttons["Finish anyway"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["This workout is empty"].waitForExistence(timeout: UITestWait.element)
+                      || app.buttons["Finish anyway"].waitForExistence(timeout: UITestWait.element),
                       "the empty-finish dialog is presented")
         shot("home-05-empty-finish-dialog-dark")
     }
@@ -112,10 +112,10 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
         startEmptyWorkout()
         app.buttons["Finish"].tap()                       // opens the finish sheet
         let save = app.buttons["Save Workout"]
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertTrue(save.waitForExistence(timeout: UITestWait.element))
         save.tap()
-        XCTAssertTrue(app.staticTexts["This workout is empty"].waitForExistence(timeout: 5)
-                      || app.buttons["Finish anyway"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["This workout is empty"].waitForExistence(timeout: UITestWait.element)
+                      || app.buttons["Finish anyway"].waitForExistence(timeout: UITestWait.element),
                       "the empty-save dialog is presented")
         shot("logger-10-empty-save-dialog-dark")
     }

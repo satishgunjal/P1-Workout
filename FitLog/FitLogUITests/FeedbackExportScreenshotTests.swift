@@ -19,12 +19,12 @@ final class FeedbackExportScreenshotTests: XCTestCase {
     @MainActor func testFeedbackExportCard() throws {
         app.launchArguments = ["-uitestSeedAgentSpend", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
         scrollUntilFullyVisible(elementContaining("Coach Feedback"), in: app)
 
-        XCTAssertTrue(app.staticTexts["feedbackExportStats"].waitForExistence(timeout: 3),
+        XCTAssertTrue(app.staticTexts["feedbackExportStats"].waitForExistence(timeout: UITestWait.element),
                       "the card must show the turn/unrated/zero-tool-call summary")
         XCTAssertTrue(app.buttons["feedbackExportButton"].exists,
                       "the export control must be present")
@@ -35,8 +35,8 @@ final class FeedbackExportScreenshotTests: XCTestCase {
 
     @MainActor private func openSettings() {
         let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
+        if gear.waitForExistence(timeout: UITestWait.element) { gear.tap() }
+        _ = app.staticTexts["Settings"].waitForExistence(timeout: UITestWait.nav)
     }
 
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {

@@ -37,16 +37,16 @@ final class CoachScreenshotTests: XCTestCase {
     @MainActor private func openCoach(_ stateArg: String) {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", stateArg]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav),
                       "the Coach cover is presented")
     }
 
     // 1) Empty state — the four starter groups, with ACT dimmed and tagged LATER.
     @MainActor func testEmptyState() throws {
         openCoach("-uitestCoachEmpty")
-        XCTAssertTrue(app.staticTexts["ASK"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["ASK"].waitForExistence(timeout: UITestWait.element))
         XCTAssertTrue(app.staticTexts["ACT"].exists, "ACT is shown, not hidden")
         XCTAssertTrue(app.staticTexts["LATER"].exists, "ACT carries the LATER marker")
         XCTAssertFalse(app.buttons["coachSendButton"].isEnabled, "empty field → send disabled")
@@ -56,8 +56,8 @@ final class CoachScreenshotTests: XCTestCase {
     // 2) Running — the single control shows STOP; there is no separate Cancel.
     @MainActor func testRunning() throws {
         openCoach("-uitestCoachRunning")
-        XCTAssertTrue(app.otherElements["coachRunningIndicator"].waitForExistence(timeout: 5)
-                      || app.staticTexts["Thinking…"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.otherElements["coachRunningIndicator"].waitForExistence(timeout: UITestWait.element)
+                      || app.staticTexts["Thinking…"].waitForExistence(timeout: UITestWait.element),
                       "running state visible")
         XCTAssertEqual(app.buttons["coachSendButton"].label, "Stop",
                        "one control: it becomes Stop while a turn runs")
@@ -83,7 +83,7 @@ final class CoachScreenshotTests: XCTestCase {
         app.buttons["coachStarter-ask-last-session"].tap()
         app.buttons["coachSendButton"].tap()
         let heading = staticText(containing: "Send workout data to AI?", in: app)
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "the inline consent prompt appears")
+        XCTAssertTrue(heading.waitForExistence(timeout: UITestWait.element), "the inline consent prompt appears")
         scrollUntilFullyVisible(heading, in: app)
         XCTAssertTrue(app.buttons["coachConsentAllowButton"].exists)
         XCTAssertTrue(app.buttons["coachConsentDeclineButton"].exists)
@@ -94,7 +94,7 @@ final class CoachScreenshotTests: XCTestCase {
     @MainActor func testConsentDeclined() throws {
         openCoach("-uitestCoachConsentDeclined")
         let line = staticText(containing: "Coach needs to send your workout data", in: app)
-        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        XCTAssertTrue(line.waitForExistence(timeout: UITestWait.element))
         scrollUntilFullyVisible(line, in: app)
         shot("coach-05-consent-declined-dark")
     }
@@ -131,12 +131,12 @@ final class CoachScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestDark", "-uitestCoachCompleted",
                                "-uitestClearAgentTurns", "-uitestSeedCoachThread"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav))
         // The newest exchange must be the one in view when the thread opens.
         let newest = staticText(containing: "Which exercises have stalled", in: app)
-        XCTAssertTrue(newest.waitForExistence(timeout: 5), "seeded thread rendered")
+        XCTAssertTrue(newest.waitForExistence(timeout: UITestWait.element), "seeded thread rendered")
         scrollUntilFullyVisible(newest, in: app)
         shot("coach-09-thread-dark")
     }
@@ -148,11 +148,11 @@ final class CoachScreenshotTests: XCTestCase {
     @MainActor func testTableRendersInThread() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedCoachTable"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav))
         let cell = staticText(containing: "Bench Press", in: app)
-        XCTAssertTrue(cell.waitForExistence(timeout: 5), "the table's cells rendered")
+        XCTAssertTrue(cell.waitForExistence(timeout: UITestWait.element), "the table's cells rendered")
         scrollUntilFullyVisible(cell, in: app)
         // The delimiter row is consumed, and the header renders as cells — not a literal pipe line.
         XCTAssertFalse(app.staticTexts.matching(
@@ -169,11 +169,11 @@ final class CoachScreenshotTests: XCTestCase {
     @MainActor func testWideTableWraps() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedCoachWideTable"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav))
         let cell = staticText(containing: "Overhead Press", in: app)
-        XCTAssertTrue(cell.waitForExistence(timeout: 5), "the wide table's cells rendered")
+        XCTAssertTrue(cell.waitForExistence(timeout: UITestWait.element), "the wide table's cells rendered")
         scrollUntilFullyVisible(cell, in: app)
         shot("coach-13-wide-table-dark")
     }
@@ -199,7 +199,7 @@ final class CoachScreenshotTests: XCTestCase {
 
         // The oldest exchange must be in frame too, or the capture cannot show all three states.
         let oldest = staticText(containing: "best volume this month", in: app)
-        XCTAssertTrue(oldest.waitForExistence(timeout: 5))
+        XCTAssertTrue(oldest.waitForExistence(timeout: UITestWait.element))
         XCTAssertTrue(isFullyVisible(oldest, in: app),
                       "the rated exchange at the top of the thread is in frame — a screenshot that "
                       + "cannot show it is not evidence of three states")
@@ -225,12 +225,12 @@ final class CoachScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestDark", "-uitestCoachRunning",
                                "-uitestClearAgentTurns", "-uitestSeedCoachThread"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav))
 
-        XCTAssertTrue(app.otherElements["coachRunningIndicator"].waitForExistence(timeout: 5)
-                      || app.staticTexts["Thinking…"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.otherElements["coachRunningIndicator"].waitForExistence(timeout: UITestWait.element)
+                      || app.staticTexts["Thinking…"].waitForExistence(timeout: UITestWait.element),
                       "a turn is in flight")
         XCTAssertEqual(app.buttons["coachSendButton"].label, "Stop", "still running")
         XCTAssertEqual(app.buttons.matching(identifier: "coachRateUp").count, 3,
@@ -247,9 +247,9 @@ final class CoachScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestDark", "-uitestCoachEmpty",
                                "-uitestClearAgentTurns", "-uitestSeedAgentSpendOverCap"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav))
 
         // Three seeded exchanges are on screen, so the ratings controls are the count to watch: if a
         // turn had run, there would be four.
@@ -258,7 +258,7 @@ final class CoachScreenshotTests: XCTestCase {
 
         let field = app.textFields["coachInputField"].exists
             ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the input field is reachable")
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the input field is reachable")
         field.tap()
         field.typeText("What should I do next?")
         app.buttons["coachSendButton"].tap()
@@ -276,16 +276,16 @@ final class CoachScreenshotTests: XCTestCase {
     @MainActor func testCoachSlotPresentsCover_andDoesNotSwitchTabs() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestCoachEmpty"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         app.tabBars.buttons["History"].tap()
         XCTAssertTrue(app.tabBars.buttons["History"].isSelected, "on History before opening Coach")
 
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav))
         app.buttons["coachCloseButton"].tap()
 
-        XCTAssertTrue(app.tabBars.buttons["History"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["History"].waitForExistence(timeout: UITestWait.nav))
         XCTAssertTrue(app.tabBars.buttons["History"].isSelected,
                       "closing Coach returns to the tab the user came from — the selection never moved")
         XCTAssertFalse(app.tabBars.buttons["Coach"].isSelected, "the Coach slot is never a selected tab")
@@ -304,12 +304,12 @@ final class CoachScreenshotTests: XCTestCase {
         if field.exists {
             field.tap()
             field.press(forDuration: 1.0)
-            if app.menuItems["Select All"].waitForExistence(timeout: 2) { app.menuItems["Select All"].tap() }
+            if app.menuItems["Select All"].waitForExistence(timeout: UITestWait.element) { app.menuItems["Select All"].tap() }
             field.typeText(XCUIKeyboardKey.delete.rawValue)
         }
 
         app.buttons["coachStarter-act-delete-set"].tap()
-        XCTAssertTrue(app.staticTexts["Not yet"].waitForExistence(timeout: 3),
+        XCTAssertTrue(app.staticTexts["Not yet"].waitForExistence(timeout: UITestWait.element),
                       "the inert ACT starter explains instead of sending")
     }
 
@@ -317,11 +317,11 @@ final class CoachScreenshotTests: XCTestCase {
     @MainActor func testStatsSlotOpensAnalytics() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         XCTAssertTrue(app.tabBars.buttons["Stats"].exists, "the fourth slot is displayed as Stats")
         XCTAssertFalse(app.tabBars.buttons["Analytics"].exists, "the old label is gone from the tab bar")
         app.tabBars.buttons["Stats"].tap()
-        XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Analytics"].waitForExistence(timeout: UITestWait.element),
                       "the SCREEN keeps its Analytics title — the rename is the tab label only")
     }
 
@@ -338,12 +338,12 @@ final class CoachScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestDark", "-uitestCoachEmpty",
                                "-uitestClearAgentTurns", "-uitestSeedCoachThread"] + extra
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
         app.tabBars.buttons["Coach"].tap()
-        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav),
                       "the Coach cover is presented")
         let newest = staticText(containing: "Overhead Press", in: app)
-        XCTAssertTrue(newest.waitForExistence(timeout: 5), "the seeded thread rendered")
+        XCTAssertTrue(newest.waitForExistence(timeout: UITestWait.element), "the seeded thread rendered")
     }
 
     // The local `isHittable`-based `scrollTo` was REMOVED here (Build 2c). That predicate is true for a
