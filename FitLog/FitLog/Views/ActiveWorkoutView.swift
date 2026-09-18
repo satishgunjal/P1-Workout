@@ -14,6 +14,18 @@ enum LoggerResumeSeed {
         if let recent = mostRecentSetExerciseID, !recent.isEmpty { return recent }
         return lastExerciseID.isEmpty ? ExerciseCatalog.defaultExerciseID : lastExerciseID
     }
+
+    /// The current-VARIATION attributes to seed for the just-seeded exercise (Issue 3): the seeded exercise's
+    /// MOST-RECENT logged set, mapped `variationKey` → display attributes via `RoutineFormatting.attributes`
+    /// (the catalog-driven inverse of `VariationKeyGenerator`). Derived from the variationKey — NOT the set's
+    /// `attributes` dict — so it is robust for OLD agent sets that stored empty attributes. `nil` = keep the
+    /// exercise defaults (no logged set for that exercise, or a zero-dimension exercise like dip). `sessionSets`
+    /// is orderIndex-ascending, so `.last(where:)` is the most recent.
+    static func variationAttributesToSeed(seedExerciseID: String, sessionSets: [WorkoutSet]) -> [String: String]? {
+        guard let recent = sessionSets.last(where: { $0.exerciseID == seedExerciseID }) else { return nil }
+        let attrs = RoutineFormatting.attributes(exerciseID: seedExerciseID, variationKey: recent.variationKey)
+        return attrs.isEmpty ? nil : attrs
+    }
 }
 
 struct ActiveWorkoutView: View {
@@ -248,6 +260,15 @@ struct ActiveWorkoutView: View {
                 didSeedInitialExercise = true
                 if let exercise = ExerciseCatalog.exercise(id: seedID) {
                     selectExercise(exercise, clearRest: false)
+                    // Issue 3: also seed the current VARIATION from the seeded exercise's MOST-RECENT logged set,
+                    // so an agent-logged variation shows in the selector (selectExercise reset attributes to the
+                    // exercise defaults). Derived from the set's variationKey (robust for OLD agent sets whose
+                    // attributes are empty); nil = keep the defaults. One-shot with the exercise seed — a later
+                    // mid-session variation switch is preserved (not re-seeded).
+                    if let attrs = LoggerResumeSeed.variationAttributesToSeed(
+                        seedExerciseID: seedID, sessionSets: allSessionSets) {
+                        selectedAttributes = attrs
+                    }
                 } else if let first = ExerciseCatalog.all.min(by: { $0.sortOrder < $1.sortOrder }) {
                     selectExercise(first, clearRest: false)
                 }

@@ -75,6 +75,31 @@ final class AgentWriteSlice1Tests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<WorkoutSet>()), 2)
     }
 
+    // MARK: - Issue 2: an agent-logged set carries populated attributes (from its variationKey)
+
+    /// The on-device bug: the agent set stored an EMPTY attributes dict, so the per-variation card subtitle
+    /// (which reads set.attributes) rendered BLANK. Now confirmLogSet derives attributes from the variationKey,
+    /// so an agent set matches a UI set and the subtitle renders "Wide · Overhand".
+    func testConfirmPath_populatesAttributesFromVariationKey_soSubtitleRenders() throws {
+        let (context, session) = try freshStore()
+        let executor = WriteCommandExecutor(context: context)
+        let vk = "pull_up|grip_direction=overhand|grip_width=wide"
+        let a = LogSetArgs(sessionID: session.id.uuidString, exerciseID: "pull_up", variationKey: vk,
+                           reps: 8, rir: nil, setKind: "working", loadKg: 0)
+
+        try ConfirmedAgentWrite.confirmLogSet(a, context: context, executor: executor)
+
+        let set = try XCTUnwrap(try context.fetch(FetchDescriptor<WorkoutSet>()).first)
+        XCTAssertEqual(set.variationKey, vk)
+        // PLANT-AND-CATCH RED line: with attributes left [:], this equality (and the subtitle below) fails.
+        XCTAssertFalse(set.attributes.isEmpty, "an agent set now carries its resolved attributes")
+        XCTAssertEqual(set.attributes,
+                       RoutineFormatting.attributes(exerciseID: "pull_up", variationKey: vk),
+                       "attributes are the catalog-driven inverse of the variationKey")
+        XCTAssertEqual(SetFormatting.variationSubtitle(for: set), "Wide · Overhand",
+                       "the per-variation card subtitle now renders the variation (not blank)")
+    }
+
     // MARK: - STALE ID fails safe
 
     /// Re-resolution with a sessionID that does not exist → typed failure NAMING the missing session, NO write,

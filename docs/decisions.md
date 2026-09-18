@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-17 — Variation sync (Issues 2+3): agent sets carry attributes + logger seeds the variation](#2026-09-17--variation-sync-issues-23-agent-sets-carry-attributes--logger-seeds-the-variation)
+- [2026-09-17 — Issue 1 (ask variation dimensions up front) carried to next phase](#2026-09-17--issue-1-ask-variation-dimensions-up-front-carried-to-next-phase)
 - [2026-09-17 — Xcode 27 test-target compile fix: LLMProvider mocks -> @MainActor final class](#2026-09-17--xcode-27-test-target-compile-fix-llmprovider-mocks---mainactor-final-class)
 - [2026-09-17 — Follow-up: gate script AppIntents matcher is case-sensitive (Xcode 27)](#2026-09-17--follow-up-gate-script-appintents-matcher-is-case-sensitive-xcode-27)
 - [2026-09-16 — finish_session gains an optional session note (shape b: before-finish, text-only)](#2026-09-16--finish_session-gains-an-optional-session-note-shape-b-before-finish-text-only)
@@ -248,7 +250,45 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 210 entries -->
+<!-- index: 212 entries -->
+
+---
+
+## 2026-09-17 — Variation sync (Issues 2+3): agent sets carry attributes + logger seeds the variation
+On-device, logging through the Coach then opening the logger showed two
+variation-sync gaps (the exercise sync was already fixed in Bug A; these are the
+VARIATION level). ISSUE 2 (data): confirmLogSet built the WorkoutSet with the
+correct variationKey but left attributes = [:] (never passed attributes:), so
+SetFormatting.variationSubtitle (which reads set.attributes) rendered BLANK for
+agent-logged sets — a UI-logged set carries attributes: selectedAttributes.
+Fix: confirmLogSet now derives attributes from the variationKey via
+RoutineFormatting.attributes(exerciseID:variationKey:) (the catalog-driven
+inverse the routine path already uses) and passes it on the WorkoutSet init, so
+an agent set matches a UI set and the subtitle renders. ISSUE 3 (view): the Bug A
+resume seed derived the current EXERCISE from the most-recent set but NOT the
+VARIATION — selectExercise reset selectedAttributes to the exercise defaults, so
+the selector showed "Standard · Neutral" regardless of the agent-logged
+variation. Fix: LoggerResumeSeed.variationAttributesToSeed derives the current
+variation from the most-recent set's variationKey (via RoutineFormatting.attributes),
+and the onAppear seed applies it after selectExercise (one-shot, same guard as
+Bug A's exercise seed — a mid-session variation switch is not overridden).
+BOTH derive from the variationKey, NOT set.attributes — so an OLD agent set
+(logged before Issue 2, with empty attributes) still seeds the right variation:
+this is what makes NO BACKFILL safe (decided — old sets keep empty attributes;
+they carry the correct variationKey, and metrics/PRs key off variationKey).
+Proven by AgentWriteSlice1Tests + LoggerResumeSeedTests (+5) with LIVE
+plant-and-catch on BOTH roots (observed only after the Xcode-27 test target was
+fixed): Issue 2 — attributes forced to [:] -> subtitle-renders test RED; Issue 3
+— seed forced to read set.attributes -> old-empty-attributes-set test RED (wrong
+variation); both restored, 19/19 green.
+
+## 2026-09-17 — Issue 1 (ask variation dimensions up front) carried to next phase
+From the same on-device session: when the user says "log a pull-up" without grip
+width/direction, the Coach only disambiguates the exercise NAME, not the required
+variation DIMENSIONS (for pull-up/dip, grip width + direction are required UI
+selections). Improvement: the agent should ASK those specific dimension questions
+up front. This is a prompt/behavior refinement, NOT a defect (the data logs
+correctly once resolved). CARRIED to the next phase — not built here.
 
 ---
 

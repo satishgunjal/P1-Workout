@@ -66,4 +66,57 @@ final class LoggerResumeSeedTests: XCTestCase {
 
         XCTAssertEqual(seed, "dip", "the store's most-recent set (the agent-logged Dip) drives the resume seed")
     }
+
+    // MARK: - Issue 3: the resume seed also derives the current VARIATION from the most-recent set
+
+    private let wideOverhandKey = "pull_up|grip_direction=overhand|grip_width=wide"
+
+    /// Given the seeded exercise's most-recent set is a Wide·Overhand pull-up, the variation seed returns those
+    /// attributes (so the selector shows "Wide · Overhand"), NOT the exercise defaults.
+    func testVariationSeed_mostRecentSet_drivesTheVariation() {
+        let sets = [
+            WorkoutSet(sessionID: UUID(), exerciseID: "pull_up", variationKey: wideOverhandKey,
+                       attributes: ["grip_width": "Wide", "grip_direction": "Overhand"],
+                       reps: 8, orderIndex: 1, loadMode: "added"),
+        ]
+        let attrs = LoggerResumeSeed.variationAttributesToSeed(seedExerciseID: "pull_up", sessionSets: sets)
+        XCTAssertEqual(attrs, ["grip_width": "Wide", "grip_direction": "Overhand"],
+                       "the seed derives the most-recent set's variation")
+        XCTAssertEqual(VariationKeyGenerator.key(exerciseID: "pull_up", attributes: attrs ?? [:]), wideOverhandKey,
+                       "the seeded attributes round-trip to the set's variationKey")
+    }
+
+    /// THE OLD-SET CASE: a most-recent set with EMPTY attributes but the correct variationKey still seeds the
+    /// right variation — proving the seed derives from the variationKey, not the (empty) attributes dict.
+    func testVariationSeed_oldAgentSet_emptyAttributes_stillSeedsFromVariationKey() {
+        let old = [
+            WorkoutSet(sessionID: UUID(), exerciseID: "pull_up", variationKey: wideOverhandKey,
+                       attributes: [:],   // an OLD agent set: empty attributes, correct variationKey
+                       reps: 8, orderIndex: 1, loadMode: "added"),
+        ]
+        let attrs = LoggerResumeSeed.variationAttributesToSeed(seedExerciseID: "pull_up", sessionSets: old)
+        XCTAssertEqual(attrs, ["grip_width": "Wide", "grip_direction": "Overhand"],
+                       "derives from variationKey even when the set's attributes are empty (no backfill needed)")
+    }
+
+    /// No logged set for the seeded exercise → nil (keep selectExercise's exercise defaults; unchanged).
+    func testVariationSeed_noSetForExercise_returnsNil() {
+        let sets = [
+            WorkoutSet(sessionID: UUID(), exerciseID: "bench_press", variationKey: "bench_press",
+                       reps: 5, orderIndex: 1, loadMode: "external"),
+        ]
+        XCTAssertNil(LoggerResumeSeed.variationAttributesToSeed(seedExerciseID: "pull_up", sessionSets: sets))
+    }
+
+    /// Uses the seeded exercise's MOST-RECENT set (highest orderIndex), not an earlier variation of it.
+    func testVariationSeed_picksMostRecentVariationOfTheExercise() {
+        let sets = [
+            WorkoutSet(sessionID: UUID(), exerciseID: "pull_up", variationKey: "pull_up|grip_direction=neutral|grip_width=standard",
+                       reps: 8, orderIndex: 1, loadMode: "added"),
+            WorkoutSet(sessionID: UUID(), exerciseID: "pull_up", variationKey: wideOverhandKey,
+                       reps: 8, orderIndex: 2, loadMode: "added"),   // latest
+        ]
+        let attrs = LoggerResumeSeed.variationAttributesToSeed(seedExerciseID: "pull_up", sessionSets: sets)
+        XCTAssertEqual(attrs, ["grip_width": "Wide", "grip_direction": "Overhand"])
+    }
 }

@@ -1719,6 +1719,13 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-17 — **Agent-logged sets now carry `attributes` (variation-sync Issue 2).** `confirmLogSet` builds the
+  `WorkoutSet` with `attributes` derived from the `variationKey` via `RoutineFormatting.attributes(exerciseID:variationKey:)`
+  (the catalog-driven inverse the routine path uses), instead of leaving `attributes = [:]`. This makes an
+  agent-logged set match a UI-logged set, so the per-variation card subtitle (`SetFormatting.variationSubtitle`,
+  which reads `set.attributes`) renders "Wide · Overhand" instead of blank. Derived from the variationKey (the
+  source of truth), so no client-supplied attributes are trusted. Paired with a logger resume-seed change (see
+  docs/features/logger.md) that seeds the current variation from the most-recent set. See `docs/decisions.md` 2026-09-17.
 - 2026-09-16 — **`finish_session` gains an OPTIONAL session note (shape b — before-finish, text-only).** The
   finish tool now takes an optional `note` param: omit/empty → a plain finish exactly as before; present → the
   confirmed write routes the EXISTING bundled overload `finishSession(note:audioPath:durationSec:origin:confirmed:)`

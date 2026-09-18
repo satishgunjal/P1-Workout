@@ -138,10 +138,16 @@ struct ConfirmedAgentWrite {
             predicate: #Predicate { $0.sessionID == sid }))) ?? []
         let nextOrder = (existing.map { $0.orderIndex }.max() ?? 0) + 1
 
+        // Populate `attributes` from the variationKey (the catalog-driven inverse the routine path uses) so an
+        // agent-logged set matches a UI-logged set — the per-variation card subtitle reads `set.attributes`, which
+        // was BLANK when the agent left it `[:]`. variationKey is the source of truth the agent always writes.
+        let attributes = RoutineFormatting.attributes(exerciseID: args.exerciseID, variationKey: args.variationKey)
+
         let set = WorkoutSet(
             sessionID: sid,
             exerciseID: args.exerciseID,
             variationKey: args.variationKey,
+            attributes: attributes,
             externalLoadKg: fields.externalLoadKg,
             reps: args.reps,
             rir: args.rir,
