@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-18 — Phase 5.3 Tier-2 device sign-off COMPLETE](#2026-09-18--phase-53-tier-2-device-sign-off-complete)
 - [2026-09-18 — Phase 5.3 device-signoff section authored (7 ticked by reference, 4 + Build 8a open)](#2026-09-18--phase-53-device-signoff-section-authored-7-ticked-by-reference-4--build-8a-open)
 - [2026-09-18 — One-pass hardening of the Coach/screenshot UI-test suite (Xcode-27 load flakiness, root fix)](#2026-09-18--one-pass-hardening-of-the-coachscreenshot-ui-test-suite-xcode-27-load-flakiness-root-fix)
 - [2026-09-18 — Fixed: -uitestClean now purges Routine + RoutineExercise (gate reliability)](#2026-09-18--fixed--uitestclean-now-purges-routine--routineexercise-gate-reliability)
@@ -256,9 +257,23 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 239 entries -->
+<!-- index: 240 entries -->
 
 ---
+
+## 2026-09-18 — Phase 5.3 Tier-2 device sign-off COMPLETE
+All outstanding Phase-5.3 device checks verified on a physical iPhone 16 Pro Max
+(iOS 26.6) and ticked in device-signoff.md: delete_set (deleted the exact
+confirmed set; Coach correctly disambiguated "last set" before the destructive
+delete rather than guessing); finish_session WITH a session note (shape b — note
+saved + visible in History); discard_session (destructive hard delete verified
+on a throwaway session); variation-sync UI Issues 2+3 (BOTH the variation
+selector AND the logged-set subtitle reflected the agent-logged pull-up variation
+on resume — the subtitle/attributes strand that had only sim proof is now
+device-confirmed); and the carried Phase-5.2 Build 8a trio (on-screen-keyboard
+clear-on-send + cap-blocked restore held on device; the reopen-if-failed branch
+did not trigger). With the 7 by-reference ticks, the Phase 5.3 device-signoff
+section is now FULLY TICKED — the HARD Tier-2 close blocker is CLEARED.
 
 ## 2026-09-18 — Phase 5.3 device-signoff section authored (7 ticked by reference, 4 + Build 8a open)
 device-signoff.md had NO Phase 5.3 section (it predated the Slice-3 write

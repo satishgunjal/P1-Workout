@@ -534,14 +534,17 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 
 ### Build 8a — input field resigned on send (2026-08-23) — the fix is UNVERIFIED until this is ticked
 
-- [ ] **[T2]** On a physical device, open Coach, type a question with the ON-SCREEN keyboard, tap send → the
+- [x] **[T2]** On a physical device, open Coach, type a question with the ON-SCREEN keyboard, tap send → the
       field is EMPTY and the keyboard is dismissed (this is the reported symptom; the simulator clears
-      correctly and cannot reproduce it, so this device check is the only verification of the fix).
-- [ ] **[T2]** A cap-blocked send still RESTORES the question to the field (set an already-exceeded monthly
+      correctly and cannot reproduce it, so this device check is the only verification of the fix). **PASSED** — field cleared + keyboard dismissed on device.
+  signed off: 2026-09-18 / physical iPhone 16 Pro Max (iOS 26.6)
+- [x] **[T2]** A cap-blocked send still RESTORES the question to the field (set an already-exceeded monthly
       cap in Settings, send) → the typed question reappears in the field and the field is focused for edit-
-      and-retry.
-- [ ] **[T2]** If the field still keeps its text after send on device: the fix did not work and the Build 7c
-      investigation REOPENS (the keyboard-editing-session mechanism was inferred, not measured).
+      and-retry. **PASSED** — typed question restored + field focused for edit-and-retry.
+  signed off: 2026-09-18 / physical iPhone 16 Pro Max (iOS 26.6)
+- [x] **[T2]** If the field still keeps its text after send on device: the fix did not work and the Build 7c
+      investigation REOPENS (the keyboard-editing-session mechanism was inferred, not measured). **N/A — the fix HELD** on device; the field cleared on send, so this reopen branch did NOT trigger.
+  signed off: 2026-09-18 / physical iPhone 16 Pro Max (iOS 26.6)
 
 ---
 
@@ -568,8 +571,8 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: 2026-09-15 / physical device (by reference: decisions.md 2026-09-15 "PROBE-C removed; Bug C + Bug D closed and verified on-device" — TOOL-ENTRY change_set_rir → confirm card → RIR changed)
 - [x] **[T2]** Agent `edit_set` on device, incl. the bodyweight-added same-family kg edit (Dip +25 → +100): the edit writes and is accepted (not a false cross-mode reject). — the loadKg-only edit deriving the mode on a real logged set + the set-id targeting are device-verified.
   signed off: 2026-09-14 (edit accepted, Bug B, RE-TESTED PASS on device) + 2026-09-15 (set-id targeting, Bug C) / physical device (by reference: decisions.md 2026-09-14 "agent wrongly rejected editing a bodyweight-added set's added weight" + 2026-09-15 Bug C)
-- [ ] **[T2]** Agent `delete_set` on device: a targeted active-session set is deleted via the confirm card and stays gone after an app restart. — the Bug-C set-id fix unblocks all Family-1 targeting, but a `delete_set` write was NOT independently exercised on-device in the record; confirm the delete lands + persists.
-  signed off: _______ / _______
+- [x] **[T2]** Agent `delete_set` on device: a targeted active-session set is deleted via the confirm card and stays gone after an app restart. — the Bug-C set-id fix unblocks all Family-1 targeting, but a `delete_set` write was NOT independently exercised on-device in the record; confirm the delete lands + persists. **PASSED** — deleted the exact confirmed set ("set 3"); the Coach correctly ASKED to disambiguate "last set" before the destructive delete rather than guessing (expected safety behaviour).
+  signed off: 2026-09-18 / physical iPhone 16 Pro Max (iOS 26.6)
 
 ### Family 2 — session lifecycle (start / finish / finish-with-note / discard)
 
@@ -577,10 +580,10 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
   signed off: 2026-09-13 / physical iPhone 16 Pro Max (by reference: decisions.md 2026-09-13 "On-device test of Families 1-3 write tools" — start PASS)
 - [x] **[T2]** Agent `finish_session` on device (incl. cancel-then-finish): finishes the active session via the confirm card. — a session-finish write + the resolved-no-write branch on real hardware.
   signed off: 2026-09-13 / physical iPhone 16 Pro Max (by reference: decisions.md 2026-09-13 Families 1-3 on-device — finish + cancel-then-finish PASS)
-- [ ] **[T2]** Agent `finish_session` WITH a session note (shape b) on device: finishing with a note writes the note TEXT (audio/duration nil) and it persists + reads back. — shipped 2026-09-16 AFTER the on-device Families test; only Tier-1 captured, never exercised on a device.
-  signed off: _______ / _______
-- [ ] **[T2]** Agent `discard_session` on device (DESTRUCTIVE): the confirm card conveys irreversibility and confirming HARD-DELETES the active session (its sets + the session are gone, not recoverable). — an irreversible real-data delete on hardware; shipped 2026-09-16, never exercised on a device. The highest-stakes write — do a device pass on a throwaway session.
-  signed off: _______ / _______
+- [x] **[T2]** Agent `finish_session` WITH a session note (shape b) on device: finishing with a note writes the note TEXT (audio/duration nil) and it persists + reads back. — shipped 2026-09-16 AFTER the on-device Families test; only Tier-1 captured, never exercised on a device. **PASSED** — note saved and visible in History.
+  signed off: 2026-09-18 / physical iPhone 16 Pro Max (iOS 26.6)
+- [x] **[T2]** Agent `discard_session` on device (DESTRUCTIVE): the confirm card conveys irreversibility and confirming HARD-DELETES the active session (its sets + the session are gone, not recoverable). — an irreversible real-data delete on hardware; shipped 2026-09-16, never exercised on a device. The highest-stakes write — do a device pass on a throwaway session. **PASSED** — verified on a throwaway session; fully deleted.
+  signed off: 2026-09-18 / physical iPhone 16 Pro Max (iOS 26.6)
 
 ### Family 3 — notes + bodyweight
 
@@ -591,8 +594,8 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 
 ### Agent-write → logger UI sync (variation-sync, Issues 2+3)
 
-- [ ] **[T2]** After an agent `log_set`, resuming the logger seeds the SELECTED VARIATION from the set's variationKey AND the per-variation SUBTITLE renders (not blank) on a real device. — the exercise-selector strand is device-proven (Bug A above), but the variation-attributes/subtitle strand (Issues 2+3) was verified only by SIMULATOR plant-and-catch (2026-09-17), never on a device.
-  signed off: _______ / _______
+- [x] **[T2]** After an agent `log_set`, resuming the logger seeds the SELECTED VARIATION from the set's variationKey AND the per-variation SUBTITLE renders (not blank) on a real device. — the exercise-selector strand is device-proven (Bug A above), but the variation-attributes/subtitle strand (Issues 2+3) was verified only by SIMULATOR plant-and-catch (2026-09-17), never on a device. **PASSED** — BOTH the variation selector AND the logged-set subtitle reflected the agent-logged pull-up variation on resume (the subtitle/attributes strand is now device-confirmed).
+  signed off: 2026-09-18 / physical iPhone 16 Pro Max (iOS 26.6)
 
 ### Carried from Phase 5.2 — Build 8a (HARD Phase 5.3 CLOSE blocker)
 
