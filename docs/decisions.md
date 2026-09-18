@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-18 — Phase 5.3 device-signoff section authored (7 ticked by reference, 4 + Build 8a open)](#2026-09-18--phase-53-device-signoff-section-authored-7-ticked-by-reference-4--build-8a-open)
 - [2026-09-18 — One-pass hardening of the Coach/screenshot UI-test suite (Xcode-27 load flakiness, root fix)](#2026-09-18--one-pass-hardening-of-the-coachscreenshot-ui-test-suite-xcode-27-load-flakiness-root-fix)
 - [2026-09-18 — Fixed: -uitestClean now purges Routine + RoutineExercise (gate reliability)](#2026-09-18--fixed--uitestclean-now-purges-routine--routineexercise-gate-reliability)
 - [2026-09-18 — Coach screenshot suite has suite-wide Xcode-27 load flakiness (root fix queued)](#2026-09-18--coach-screenshot-suite-has-suite-wide-xcode-27-load-flakiness-root-fix-queued)
@@ -255,9 +256,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 238 entries -->
+<!-- index: 239 entries -->
 
 ---
+
+## 2026-09-18 — Phase 5.3 device-signoff section authored (7 ticked by reference, 4 + Build 8a open)
+device-signoff.md had NO Phase 5.3 section (it predated the Slice-3 write
+tools, ending at Phase 5.2). Authored a "## Phase 5.3 (Command layer + write
+tools)" section in the file's LOCKED format (items pulled from the record,
+never invented): 11 [T2] items across Family 1 (4), Family 2 (4), Family 3 (2),
+variation-sync UI (1), plus a "Carried from Phase 5.2 — Build 8a" pointer. TICKED
+BY REFERENCE (7) to existing on-device records in decisions.md: log_set +
+logger-resume selector (Bug A, 2026-09-14), change_set_rir (Bug C, 2026-09-15),
+edit_set (Bug B 2026-09-14 + Bug C 2026-09-15), start_session / finish_session /
+write_exercise_note / log_bodyweight (Families 1-3 on-device 2026-09-13, iPhone
+16 Pro Max iOS 26.6). LEFT UNTICKED — genuine remaining hands-on device work
+(4): (1) delete_set (targeting unblocked by Bug C but no delete write exercised
+on-device); (2) finish_session WITH a session note (shape b, shipped 2026-09-16
+after the on-device Families test; Tier-1 only); (3) discard_session (destructive
+irreversible hard delete, shipped 2026-09-16, never on device — do a throwaway-
+session pass); (4) variation-sync UI Issues 2+3 — the exercise-SELECTOR strand
+is device-proven (Bug A) but the SUBTITLE/attributes strand was verified only by
+SIMULATOR plant-and-catch (2026-09-17), NOT on device, so it stays unticked
+until the operator confirms on hardware. PLUS the carried Phase-5.2 Build 8a trio
+(on-screen-keyboard clear-on-send; cap-blocked restore; reopen-if-failed branch)
+— still device-only/unverified, a HARD 5.3-close blocker. Dropped a haptic-on-
+confirm candidate: no haptics exist in the Coach/agent confirm path (no hardware
+dimension). Confirm-card copy/rendering + the empty-finish offer + bodyweight
+soft-caution are Tier-1 (sim), excluded from Tier-2.
 
 ## 2026-09-18 — One-pass hardening of the Coach/screenshot UI-test suite (Xcode-27 load flakiness, root fix)
 The Xcode-27 slower UI-test runner made ~35 screenshot tests across 9 files

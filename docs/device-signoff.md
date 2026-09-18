@@ -542,3 +542,62 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
       and-retry.
 - [ ] **[T2]** If the field still keeps its text after send on device: the fix did not work and the Build 7c
       investigation REOPENS (the keyboard-editing-session mechanism was inferred, not measured).
+
+---
+
+## Phase 5.3 (Command layer + write tools)
+
+> Slice 3 shipped the agent WRITE tools + confirm cards — Family 1 (set writes: log / RIR / edit /
+> delete), Family 2 (session lifecycle: start / finish / finish-with-note / discard), Family 3 (notes +
+> bodyweight) — plus the destructive discard, the empty-finish rule, and the variation-sync logger fixes.
+> The `/gate` proves build + unit + UI-smoke, and the inbuilt simulator clears every confirm-card
+> FLOW/rendering (Tier-1). What a DEVICE adds is that a confirmed write actually PERSISTS on real hardware
+> and the destructive/irreversible paths behave against real data. Many items below are **ticked BY
+> REFERENCE** to the on-device testing already logged in `docs/decisions.md` this slice (hand-tested on a
+> physical **iPhone 16 Pro Max, iOS 26.6, dark**); items with no such record are the operator's remaining
+> hands-on device work. **No haptic item:** the confirm cards trigger NO haptics (verified: no
+> `sensoryFeedback`/`UIImpactFeedback`/`UINotificationFeedback` in the Coach/agent path), so there is no
+> real-hardware haptic dimension to sign off. Confirm-card COPY/rendering and the empty-finish two-card
+> offer are sim-provable (Tier-1, already captured) and are deliberately NOT relisted here as Tier-2.
+
+### Family 1 — set writes (log / RIR / edit / delete)
+
+- [x] **[T2]** Agent `log_set` on device: a set logged via the Coach PERSISTS in the store and — after the resume-seed fix — appears in the logger on the correct exercise. — a confirmed write reaching the real on-disk store + the resume selection is device-observed behaviour the gate can't prove.
+  signed off: 2026-09-14 / physical device (by reference: decisions.md 2026-09-14 "Bug fix: logger opened on the wrong exercise after an agent write" — set was in the store on-device; selector fix RE-TESTED PASS on device)
+- [x] **[T2]** Agent `change_set_rir` on device: targets an active-session set by its block id and the RIR changes via the confirm card. — targeting a live-session set id + the write landing is device-verified (this was the Bug-C failure at first, then fixed and re-verified).
+  signed off: 2026-09-15 / physical device (by reference: decisions.md 2026-09-15 "PROBE-C removed; Bug C + Bug D closed and verified on-device" — TOOL-ENTRY change_set_rir → confirm card → RIR changed)
+- [x] **[T2]** Agent `edit_set` on device, incl. the bodyweight-added same-family kg edit (Dip +25 → +100): the edit writes and is accepted (not a false cross-mode reject). — the loadKg-only edit deriving the mode on a real logged set + the set-id targeting are device-verified.
+  signed off: 2026-09-14 (edit accepted, Bug B, RE-TESTED PASS on device) + 2026-09-15 (set-id targeting, Bug C) / physical device (by reference: decisions.md 2026-09-14 "agent wrongly rejected editing a bodyweight-added set's added weight" + 2026-09-15 Bug C)
+- [ ] **[T2]** Agent `delete_set` on device: a targeted active-session set is deleted via the confirm card and stays gone after an app restart. — the Bug-C set-id fix unblocks all Family-1 targeting, but a `delete_set` write was NOT independently exercised on-device in the record; confirm the delete lands + persists.
+  signed off: _______ / _______
+
+### Family 2 — session lifecycle (start / finish / finish-with-note / discard)
+
+- [x] **[T2]** Agent `start_session` on device: starts a workout via the confirm card. — a session-create write on real hardware.
+  signed off: 2026-09-13 / physical iPhone 16 Pro Max (by reference: decisions.md 2026-09-13 "On-device test of Families 1-3 write tools" — start PASS)
+- [x] **[T2]** Agent `finish_session` on device (incl. cancel-then-finish): finishes the active session via the confirm card. — a session-finish write + the resolved-no-write branch on real hardware.
+  signed off: 2026-09-13 / physical iPhone 16 Pro Max (by reference: decisions.md 2026-09-13 Families 1-3 on-device — finish + cancel-then-finish PASS)
+- [ ] **[T2]** Agent `finish_session` WITH a session note (shape b) on device: finishing with a note writes the note TEXT (audio/duration nil) and it persists + reads back. — shipped 2026-09-16 AFTER the on-device Families test; only Tier-1 captured, never exercised on a device.
+  signed off: _______ / _______
+- [ ] **[T2]** Agent `discard_session` on device (DESTRUCTIVE): the confirm card conveys irreversibility and confirming HARD-DELETES the active session (its sets + the session are gone, not recoverable). — an irreversible real-data delete on hardware; shipped 2026-09-16, never exercised on a device. The highest-stakes write — do a device pass on a throwaway session.
+  signed off: _______ / _______
+
+### Family 3 — notes + bodyweight
+
+- [x] **[T2]** Agent `write_exercise_note` on device: the note is VISIBLE in the logger under the correct variation (Bug D), and an audio-aware CLEAR wipes the text while KEEPING the voice recording. — the note variationKey targeting + the audio-survives-clear behaviour are device-verified.
+  signed off: 2026-09-13 (write + audio-aware clear) + 2026-09-15 (visible under correct vk, Bug D) / physical iPhone 16 Pro Max (by reference: decisions.md 2026-09-13 Families 1-3 + 2026-09-15 Bug D)
+- [x] **[T2]** Agent `log_bodyweight` on device: a weigh-in logs via the confirm card. — a bodyweight write on real hardware.
+  signed off: 2026-09-13 / physical iPhone 16 Pro Max (by reference: decisions.md 2026-09-13 Families 1-3 on-device — log_bodyweight PASS)
+
+### Agent-write → logger UI sync (variation-sync, Issues 2+3)
+
+- [ ] **[T2]** After an agent `log_set`, resuming the logger seeds the SELECTED VARIATION from the set's variationKey AND the per-variation SUBTITLE renders (not blank) on a real device. — the exercise-selector strand is device-proven (Bug A above), but the variation-attributes/subtitle strand (Issues 2+3) was verified only by SIMULATOR plant-and-catch (2026-09-17), never on a device.
+  signed off: _______ / _______
+
+### Carried from Phase 5.2 — Build 8a (HARD Phase 5.3 CLOSE blocker)
+
+> The three unticked **[T2]** checks under Phase 5.2 → "Build 8a — input field resigned on send" (on-screen-
+> keyboard clear-on-send; cap-blocked restore; the reopen-if-failed branch) are recorded as a HARD Phase 5.3
+> CLOSE blocker (decisions.md — "Build 8a Tier-2 device sign-off (3 checks, docs/device-signoff.md) — HARD
+> Phase 5.3 CLOSE blocker"). They are NOT re-authored here — they remain under the Phase 5.2 section above and
+> MUST be ticked before 5.3 closes. Still device-only, still unverified.
