@@ -235,6 +235,13 @@ enum UITestSeed {
             for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
             for entry in (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? [] { context.delete(entry) }
             for ex in (try? context.fetch(FetchDescriptor<CustomExercise>())) ?? [] { context.delete(ex) }
+            // Routines: RoutineExercise is linked to Routine by routineID (ID-based, NO SwiftData cascade), so
+            // BOTH must be deleted explicitly — RoutineExercise rows before the Routine rows, mirroring
+            // WorkoutRepository.deleteRoutine. Omitting this left routines behind, so a back-to-back UI-smoke run
+            // (no sim erase) saw "Start Workout" render as the routine MENU instead of a direct start, failing
+            // DiscardWorkoutUITests deterministically (2026-09-18).
+            for re in (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? [] { context.delete(re) }
+            for routine in (try? context.fetch(FetchDescriptor<Routine>())) ?? [] { context.delete(routine) }
             try? context.save()
             // Reset UserDefaults keys written by seeds/navigation so tests start from the
             // same defaults regardless of what a prior test seeded or navigated to.

@@ -53,6 +53,30 @@ final class DiscardWorkoutUITests: XCTestCase {
         assertBackOnToday()
     }
 
+    /// Regression: `-uitestClean` must purge Routine/RoutineExercise so a routines-polluted store does NOT
+    /// turn "Start Workout" into the routine MENU (which broke this suite on a second back-to-back gate run,
+    /// 2026-09-18). Plants the pollution itself — seed routines in one launch, then `-uitestClean` in the next —
+    /// and asserts a DIRECT start (the logger's Finish) with NO routine menu. This is the exact scenario that
+    /// failed before the purge; with the purge it must be green even without a sim erase.
+    @MainActor
+    func testCleanPurgesRoutines_startIsDirectNotMenu() throws {
+        // 1. Pollute the store with routines (separate launch → persists on-disk, the bleed mechanism).
+        let seed = XCUIApplication()
+        seed.launchArguments = ["-uitestSeedRoutines"]
+        seed.launch()
+        seed.terminate()
+        // 2. Clean — must now purge the routines too.
+        launchClean()
+        // 3. Start Workout goes straight to the logger, not the routine menu.
+        let start = app.buttons["Start Workout"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        start.tap()
+        XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: 10),
+                      "Start Workout must start directly into the logger — a routine menu here means -uitestClean left routines behind.")
+        XCTAssertFalse(app.buttons["Empty Workout"].exists,
+                       "No routine menu should appear — routines must have been purged by -uitestClean.")
+    }
+
     // MARK: - Helpers
 
     @MainActor private func launchClean() {

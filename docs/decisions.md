@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-18 — Fixed: -uitestClean now purges Routine + RoutineExercise (gate reliability)](#2026-09-18--fixed--uitestclean-now-purges-routine--routineexercise-gate-reliability)
+- [2026-09-18 — Coach screenshot suite has suite-wide Xcode-27 load flakiness (root fix queued)](#2026-09-18--coach-screenshot-suite-has-suite-wide-xcode-27-load-flakiness-root-fix-queued)
 - [2026-09-18 — finish-with-note Tier-1 capture (the owed screenshot)](#2026-09-18--finish-with-note-tier-1-capture-the-owed-screenshot)
 - [2026-09-18 — de-flake 2 UI-smoke tests (Xcode-27 runner load), + a deterministic -uitestClean state-bleed found](#2026-09-18--de-flake-2-ui-smoke-tests-xcode-27-runner-load--a-deterministic--uitestclean-state-bleed-found)
 - [2026-09-17 — Variation sync (Issues 2+3): agent sets carry attributes + logger seeds the variation](#2026-09-17--variation-sync-issues-23-agent-sets-carry-attributes--logger-seeds-the-variation)
@@ -252,9 +254,40 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 214 entries -->
+<!-- index: 237 entries -->
 
 ---
+
+## 2026-09-18 — Fixed: -uitestClean now purges Routine + RoutineExercise (gate reliability)
+-uitestClean did not delete Routine/RoutineExercise, so a routines-polluted
+store made DiscardWorkoutUITests fail DETERMINISTICALLY (Start Workout rendered
+a menu, not a direct start) — the gate could red on a second back-to-back full
+run without a sim erase. Fix (test-infra, in UITestSeed.seedIfRequested's
+-uitestClean handler): explicitly delete all RoutineExercise rows then all
+Routine rows before save (ID-based, no cascade — mirrors
+WorkoutRepository.deleteRoutine), so -uitestClean leaves a truly empty store.
+-uitestClean now purges 7 of 9 @Model entities (ExerciseNote, WorkoutSet,
+WorkoutSession, BodyweightEntry, CustomExercise, RoutineExercise, Routine).
+FLAGGED (not fixed, follow-up): AgentTurn + AgentMemory are still not purged by
+-uitestClean (there is a separate -uitestClearAgentTurns arg) — same class of
+potential bleed. Proven by DiscardWorkoutUITests
+.testCleanPurgesRoutines_startIsDirectNotMenu with a LIVE plant-and-catch (purge
+commented out -> direct-start test RED -> restored) and by DiscardWorkoutUITests
+green on BOTH back-to-back non-erased full runs (the exact gate condition).
+
+## 2026-09-18 — Coach screenshot suite has suite-wide Xcode-27 load flakiness (root fix queued)
+The de-flake of 2 UI-smoke tests + the -uitestClean runs surfaced that the
+flakiness is a PATTERN, not isolated: under Xcode 27's slower runner at full-
+suite load, MORE Coach screenshot tests intermittently fail (observed:
+CoachDataScreenshotTests.testDeleteAllCard_andConfirm confirm-dialog wait;
+CoachScreenshotTests.testStarters_liveFillsField_actDoesNot tap;
+CoachScreenshotTests.testThreadWithSeveralExchanges fixed-swipe/bogus-safe-area
+scroll) — all flaky (clean on a second run), none deterministic, none app
+regressions. Patch-per-failure is not converging. DECISION: a ONE-PASS
+hardening of the whole Coach screenshot suite (migrate every fixed-swipe scroll
+to the hittable-based helper; raise tight waitForExistence timeouts) is queued
+as the NEXT build, to make the gate reliably green for the phase close (a gate
+that randomly reds cannot gate a phase close).
 
 ## 2026-09-18 — finish-with-note Tier-1 capture (the owed screenshot)
 Added the finish-with-note confirm-card Tier-1 capture: a launch-arg seam
