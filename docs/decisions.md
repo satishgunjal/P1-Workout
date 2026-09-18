@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-18 — finish-with-note Tier-1 capture (the owed screenshot)](#2026-09-18--finish-with-note-tier-1-capture-the-owed-screenshot)
+- [2026-09-18 — de-flake 2 UI-smoke tests (Xcode-27 runner load), + a deterministic -uitestClean state-bleed found](#2026-09-18--de-flake-2-ui-smoke-tests-xcode-27-runner-load--a-deterministic--uitestclean-state-bleed-found)
 - [2026-09-17 — Variation sync (Issues 2+3): agent sets carry attributes + logger seeds the variation](#2026-09-17--variation-sync-issues-23-agent-sets-carry-attributes--logger-seeds-the-variation)
 - [2026-09-17 — Issue 1 (ask variation dimensions up front) carried to next phase](#2026-09-17--issue-1-ask-variation-dimensions-up-front-carried-to-next-phase)
 - [2026-09-17 — Xcode 27 test-target compile fix: LLMProvider mocks -> @MainActor final class](#2026-09-17--xcode-27-test-target-compile-fix-llmprovider-mocks---mainactor-final-class)
@@ -250,9 +252,42 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 212 entries -->
+<!-- index: 214 entries -->
 
 ---
+
+## 2026-09-18 — finish-with-note Tier-1 capture (the owed screenshot)
+Added the finish-with-note confirm-card Tier-1 capture: a launch-arg seam
+-uitestCoachFinishNoteProposal (test-only, inert without the arg) that renders
+the production confirmCard for a finish_session WITH a note, plus a dark
+screenshot (coach-proposal-05-finish-with-note-dark.png) verified to show the
+app-formatted date ("Fri · Sep 4", not ISO), the set count ("6 sets logged"),
+and the verbatim note ("Felt strong, good session"). This clears the one Tier-1
+screenshot owed for the finish-note capability (committed 64be654). The seam's
+summary is byte-identical to ConfirmedAgentWrite.summaryForFinish(note:).
+
+## 2026-09-18 — de-flake 2 UI-smoke tests (Xcode-27 runner load), + a deterministic -uitestClean state-bleed found
+The finish-note capture's first gate came back BROKEN on 2 UI-smoke tests in
+UNRELATED suites; investigation proved BOTH FLAKY (0/3 fail isolated; both
+passed at the prior Xcode-27 gate; screens work; test source stale), triggered
+by Xcode 27's slower runner widening the flake window under full-59-suite load —
+NOT app regressions. Fixes (test-target only): CoachDataScreenshotTests
+.testDeleteAllCard_andConfirm — replaced the fixed-12-swipe scrollUntilFullyVisible
+(+ a safe-area rect that returned a bogus mid-transition value under load) with
+a hittable-based scrollUntilHittable(maxSwipes:20) on the delete-all button (the
+tap needs hittability, immune to the transient-frame bug) + raised confirm/
+launch/settings waits; RoutinesScreenshotTests.testRoutinesListAndDetail —
+raised the too-tight waitForExistence timeouts (nav-bar 4s->10s, rows/gear/
+settings 3-4s->8-12s) that timed out under load. No fixed sleeps, no app
+change, no shared-helper change (avoids rippling other suites). Verified by 3
+consecutive FULL-suite runs (the condition that triggered them; a flake cannot
+be plant-and-caught) — both green x3, whole suite green x3.
+SEPARATE DETERMINISTIC BUG FOUND (not fixed here, queued next): -uitestClean
+does NOT purge Routine/RoutineExercise from the store (UITestSeed.swift ~231-246),
+so a routines-polluted store makes DiscardWorkoutUITests fail DETERMINISTICALLY
+(Start Workout renders a menu, not a direct start) — meaning the gate can go red
+on a second back-to-back full run without a sim erase. This is a real gate-
+reliability bug (app/test-infra code), queued as the NEXT build.
 
 ## 2026-09-17 — Variation sync (Issues 2+3): agent sets carry attributes + logger seeds the variation
 On-device, logging through the Coach then opening the logger showed two

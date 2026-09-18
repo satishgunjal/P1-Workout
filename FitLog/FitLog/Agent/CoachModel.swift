@@ -798,6 +798,19 @@ struct CoachUITestState {
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Finish my workout", pendingWrites: [proposal])
         }
+        if args.contains("-uitestCoachFinishNoteProposal") {
+            // Phase 5.3 Slice 3 (finish-with-note, 2026-09-18): seed a finish_session confirm card that CARRIES a
+            // session note, so the production confirmCard renders the finish-with-note summary — app-formatted date +
+            // set count + the VERBATIM note in curly quotes — in isolation for Tier-1 capture. Representative
+            // Swift-shaped summary byte-identical to `summaryForFinish(note:)` line 391 (the card renders only
+            // `.summary`); a non-empty set count keeps this the NORMAL finish form, NOT the empty-offer.
+            let target = SessionTargetArgs(sessionID: UUID().uuidString, note: "Felt strong, good session")
+            let proposal = WriteProposal(command: .finishSession, payload: .finishSession(target),
+                                         summary: "Finish workout for Fri · Sep 4 · 6 sets logged — with note: “Felt strong, good session”")
+            return CoachUITestState(phase: .completed, answer: "Finish this workout — confirm below.",
+                                    reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
+                                    question: "Finish my workout with a note", pendingWrites: [proposal])
+        }
         if args.contains("-uitestCoachFinishGone") {
             // Family 2, Build 2b: the RESOLVED no-write "no longer available" card (state .rejected).
             let target = SessionTargetArgs(sessionID: UUID().uuidString)

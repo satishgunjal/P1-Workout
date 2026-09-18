@@ -11,19 +11,22 @@ final class RoutinesScreenshotTests: XCTestCase {
         continueAfterFailure = true
         app.launchArguments = ["-uitestSeedRoutines", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 10))
     }
 
     /// Settings → Routines list, then a routine's detail (shows distinct variation labels + bare dip).
+    /// Waits are load-tolerant (10s nav-bar / 8s row): the Xcode-27 runner is ~2x slower under the full
+    /// suite, so the former 4s waits timed out mid-navigation and cascaded to row-not-found / tap failures
+    /// (2026-09-18 gate flake). The elements are present; only the waits were too tight.
     @MainActor func testRoutinesListAndDetail() throws {
         openRoutines()
-        XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: 10))
         shot("routines-01-list")
 
         let pull = elementContaining("Pull Day")
-        XCTAssertTrue(pull.waitForExistence(timeout: 4), "Pull Day routine row not found")
+        XCTAssertTrue(pull.waitForExistence(timeout: 8), "Pull Day routine row not found")
         pull.tap()
-        XCTAssertTrue(app.navigationBars["Pull Day"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.navigationBars["Pull Day"].waitForExistence(timeout: 10))
         shot("routines-02-detail")
     }
 
@@ -43,11 +46,11 @@ final class RoutinesScreenshotTests: XCTestCase {
     /// → tap it to push RoutinesView.
     @MainActor private func openRoutines() {
         let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
+        if gear.waitForExistence(timeout: 8) { gear.tap() }
+        _ = app.staticTexts["Settings"].waitForExistence(timeout: 8)
         let manage = elementContaining("Manage Routines")
         var tries = 0
-        while !manage.isHittable && tries < 6 {
+        while !manage.isHittable && tries < 12 {   // load-tolerant cap (was 6) for the slower Xcode-27 runner
             app.swipeUp()
             tries += 1
         }

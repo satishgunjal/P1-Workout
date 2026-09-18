@@ -61,6 +61,21 @@ final class EmptyFinishDiscardScreenshotTests: XCTestCase {
         shot("coach-proposal-04-empty-finish-offer-dark")
     }
 
+    /// The finish-WITH-NOTE confirm card: title/finish line + app-formatted date + set count + the VERBATIM
+    /// note text (Phase 5.3 Slice 3, finish-note Tier-1 capture). Non-empty set count → the NORMAL finish
+    /// form, NOT the empty-offer.
+    @MainActor func testFinishWithNoteCard() throws {
+        openCoach("-uitestCoachFinishNoteProposal")
+        let confirm = app.buttons["coachWriteConfirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the finish-with-note confirm card renders")
+        XCTAssertTrue(staticText(containing: "Finish workout for", in: app).exists, "the finish line is present")
+        XCTAssertTrue(staticText(containing: "Fri · Sep 4", in: app).exists, "the app-formatted date is shown (not raw ISO)")
+        XCTAssertTrue(staticText(containing: "6 sets logged", in: app).exists, "the set count is shown")
+        XCTAssertTrue(staticText(containing: "Felt strong, good session", in: app).exists, "the verbatim note text is shown")
+        scrollUntilFullyVisible(confirm, in: app)
+        shot("coach-proposal-05-finish-with-note-dark")
+    }
+
     // MARK: - UI dialogs (live: clean launch → empty session → Finish/Save)
 
     @MainActor private func launchCleanDark() {
