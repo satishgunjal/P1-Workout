@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-19 — Xcode-27 gate reliability: diagnostics-never (root fix) + guard-gap + skip-list + clean-purge + matcher](#2026-09-19--xcode-27-gate-reliability-diagnostics-never-root-fix--guard-gap--skip-list--clean-purge--matcher)
 - [2026-09-18 — Phase 5.3 Tier-2 device sign-off COMPLETE](#2026-09-18--phase-53-tier-2-device-sign-off-complete)
 - [2026-09-18 — Phase 5.3 device-signoff section authored (7 ticked by reference, 4 + Build 8a open)](#2026-09-18--phase-53-device-signoff-section-authored-7-ticked-by-reference-4--build-8a-open)
 - [2026-09-18 — One-pass hardening of the Coach/screenshot UI-test suite (Xcode-27 load flakiness, root fix)](#2026-09-18--one-pass-hardening-of-the-coachscreenshot-ui-test-suite-xcode-27-load-flakiness-root-fix)
@@ -257,9 +258,40 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 240 entries -->
+<!-- index: 241 entries -->
 
 ---
+
+## 2026-09-19 — Xcode-27 gate reliability: diagnostics-never (root fix) + guard-gap + skip-list + clean-purge + matcher
+Resolved the Xcode-27 UI-smoke gate flakiness at its ROOT, keeping 2-worker
+parallel testing. WEB SEARCH found the real cause (not "parallel testing is
+broken"): Xcode 27 runs simctl diagnose (timeout 600s) after ANY test failure
+by default; on a 2-worker gate a single flake stalls its worker ~600s and
+starves the sibling, which returns FROZEN geometry (bogus (0,0,874,338)
+safe-area rect) and manufactures a cascade of further failures. Fixes bundled:
+(1) ROOT — added `-collect-test-diagnostics never` (verified spelling against
+local `xcodebuild -help`: `on-failure|never`) to the gate UI-smoke invocation;
+parallel (-parallel-testing-worker-count 2) KEPT. A failing test now fails fast
+(~35s) instead of a ~600s stall, so a flake can't cascade. (2) GUARD-GAP —
+ScreenshotVisibility.safeContentArea/isFullyVisible now reject a degenerate/
+non-portrait safe-area rect via isPlausibleArea (width>0 && height>0 &&
+width<height); isFullyVisible returns false on a degenerate area so the scroll
+re-reads instead of swiping frozen geometry (covers scrollUntilFullyVisible,
+scrollSectionToTop, and direct isFullyVisible assertions centrally; the earlier
+stableWindowFrame guard only covered the early-return path). (3) SKIP-LIST —
+testAllExerciseStates (regen-excluded, light-mode) added to the gate skip-list
+alongside testRecaptureLogger (stays runnable for manual/regen). (4) -uitestClean
+now also purges AgentTurn + AgentMemory (all 9 @Model entities = a true full
+reset; proven by testCleanPurgesAgentData with a live plant-and-catch). (5)
+AppIntents-exclusion matcher made case-insensitive (Xcode 27 lowercased the
+linker note; the case-sensitive grep produced a false SOURCE=3 — now SOURCE=0
+reported directly, verified against a synthetic log that a genuine warning is
+still counted). VERIFIED under the GATE'S EXACT config (2-worker + diagnostics-
+never): 3x consecutive full UI-smoke, zero failures, ZERO 600s stalls; then the
+gate itself HEALTHY/CONSISTENT (807/60, SOURCE=0). LESSON: the earlier "3x
+green" hardening was verified at 5 workers while the gate runs 2 — proving a
+flake fix under the wrong worker count proves nothing; the deterministic signal
+(no 600s stall) is the real proof, not green runs.
 
 ## 2026-09-18 — Phase 5.3 Tier-2 device sign-off COMPLETE
 All outstanding Phase-5.3 device checks verified on a physical iPhone 16 Pro Max

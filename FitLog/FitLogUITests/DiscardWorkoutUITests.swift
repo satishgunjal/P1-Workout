@@ -77,6 +77,40 @@ final class DiscardWorkoutUITests: XCTestCase {
                        "No routine menu should appear — routines must have been purged by -uitestClean.")
     }
 
+    /// Regression (gate hygiene, 2026-09-18): `-uitestClean` must ALSO purge AgentTurn + AgentMemory so agent
+    /// data does not bleed between back-to-back runs (same class as the routines bleed). Plants both — a seeded
+    /// Coach thread + a stored memory in one launch — then cleans, and asserts the Coach thread has NO seeded
+    /// turn AND the Coach Memory list shows its empty state. `-uitestCoachEmpty` grants + renders the thread from
+    /// whatever AgentTurn rows exist (no synthetic exchange of its own), so a bled turn WOULD show.
+    @MainActor
+    func testCleanPurgesAgentData_threadAndMemoryEmpty() throws {
+        // 1. Pollute the store with AgentTurn rows + an AgentMemory row (separate launch persists on-disk).
+        let seed = XCUIApplication()
+        seed.launchArguments = ["-uitestSeedCoachThread", "-uitestSeedAgentMemory"]
+        seed.launch()
+        seed.terminate()
+        // 2. Clean — must now purge AgentTurn + AgentMemory too.
+        app.launchArguments = ["-uitestClean", "-uitestCoachEmpty", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
+        // 3. The Coach thread has NO seeded turn (AgentTurn purged) — "flat for five weeks" is seeded-answer text.
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["coachCloseButton"].waitForExistence(timeout: UITestWait.nav), "the Coach cover is presented")
+        XCTAssertFalse(staticText(containing: "flat for five weeks", in: app).exists,
+                       "a seeded AgentTurn survived -uitestClean — the thread must be empty after a full clean.")
+        app.buttons["coachCloseButton"].tap()
+        // 4. Coach Memory shows its empty state (AgentMemory purged).
+        let gear = app.buttons["Settings"]
+        if gear.waitForExistence(timeout: UITestWait.element) { gear.tap() }
+        _ = app.staticTexts["Settings"].waitForExistence(timeout: UITestWait.nav)
+        let memory = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "What Coach Remembers")).firstMatch
+        scrollUntilFullyVisible(memory, in: app)
+        memory.tap()
+        XCTAssertTrue(staticText(containing: "No Memory Yet", in: app).waitForExistence(timeout: UITestWait.element),
+                      "a seeded AgentMemory survived -uitestClean — the memory list must be empty after a full clean.")
+    }
+
     // MARK: - Helpers
 
     @MainActor private func launchClean() {

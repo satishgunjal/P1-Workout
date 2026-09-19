@@ -63,11 +63,11 @@ xcodebuild -scheme FitLog \
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
 all=$($G -c 'warning:' "$TMPDIR/fitlog-warncheck.log")                     # ALL warnings (floor 1: AppIntents)
 src=$($G 'warning:' "$TMPDIR/fitlog-warncheck.log" \
-      | $G -vc 'No AppIntents.framework dependency found')                 # SOURCE warnings
+      | $G -ivc 'no AppIntents.framework dependency found')                # SOURCE warnings (-i: Xcode 27 lowercased "no")
 compiled=$($G -cE 'SwiftCompile|CompileSwiftSources|swift-frontend' "$TMPDIR/fitlog-warncheck.log")
 echo "warning-check: compiled=$compiled ALL=$all SOURCE=$src"
 [ "$src" -gt 0 ] && $G -n 'warning:' "$TMPDIR/fitlog-warncheck.log" \
-  | $G -v 'No AppIntents.framework dependency found' | sort -u | head -40
+  | $G -iv 'no AppIntents.framework dependency found' | sort -u | head -40
 rm -rf "$DD"                            # clean up the dedicated path; leave the default untouched
 ```
 PASS = `** TEST BUILD SUCCEEDED **` AND `SOURCE == 0` AND `compiled > 0`. **`compiled == 0` is a FAIL,
@@ -79,7 +79,12 @@ or test-target warnings).
 
 **The AppIntents exclusion is the ONLY one**, and is why ALL has a non-zero floor — `Metadata extraction
 skipped. No AppIntents.framework dependency found.` is toolchain noise emitted once PER TARGET, so ALL is
-~3 under `build-for-testing` (app + unit + UI); the authoritative SOURCE count strips it and must be 0. Do NOT add
+~3 under `build-for-testing` (app + unit + UI); the authoritative SOURCE count strips it and must be 0.
+**The exclusion is CASE-INSENSITIVE (`grep -i`)** — Xcode 27 emits the line lowercased mid-sentence
+(`…skipped, no AppIntents.framework dependency found`), which the old case-sensitive `No` matcher missed,
+falsely reporting SOURCE=3 (real 0) and forcing a manual re-check every gate. `-i` matches both cases, so
+SOURCE is now reported directly. It still catches a REAL warning: a genuine source warning never contains
+"AppIntents.framework dependency found", so it is never excluded regardless of case. Do NOT add
 exclusions to make a count go green — a new warning is a real fail worth surfacing, and silencing it
 here hides it forever.
 
@@ -355,15 +360,28 @@ cd FitLog
 # FAILURES for a suite that never ran. Found by plant on 2026-08-20; this rm is load-bearing.
 rm -rf "$TMPDIR/fitlog-verify.xcresult"
 # Excludes testRecaptureLogger (a screenshot-REGENERATION utility, ~165 attachments,
-# not a pass/fail assertion — it must never red the health verdict). Parallelism is
-# capped at 2 runners: 4-way cloning caused a flaky runner-launch failure
-# (FBSOpenApplicationServiceErrorDomain / RequestDenied) that is environmental, not
-# an app bug.
+# not a pass/fail assertion — it must never red the health verdict) AND testAllExerciseStates
+# (regen-EXCLUDED per scripts/regen-screenshots.sh — its logger-08/09 shots are not regenerated and
+# it captures in LIGHT mode, conflicting with the committed dark shots; it is not part of the
+# committed screenshot set, so it must not gate the health verdict). Parallelism is capped at 2
+# runners: 4-way cloning caused a flaky runner-launch failure (FBSOpenApplicationServiceErrorDomain /
+# RequestDenied) that is environmental, not an app bug.
+#
+# `-collect-test-diagnostics never` (added 2026-09-18, THE Xcode-27 cascade fix): Xcode 27 runs a
+# post-failure simulator diagnostics collection (a sysdiagnose, ~600s timeout) after ANY test failure.
+# On the 2-worker gate that stalls the failing worker for up to 600s; the sibling worker starves and
+# returns FROZEN geometry (the bogus (0,0,874,338) safe-area rect), manufacturing ADDITIONAL failures —
+# one flake cascades gate-wide. The gate log confirmed it: "Failure collecting diagnostics from
+# simulator: Timed out after 600.0 seconds." `never` disables that collection, so a failure no longer
+# stalls/starves the workers (parallel stays). Flag spelling verified against `xcodebuild -help` on
+# Xcode 27.0 (27A266a): `-collect-test-diagnostics on-failure|never`.
 xcodebuild -scheme FitLog \
   -destination 'platform=iOS Simulator,name=iPhone 17' \
   -only-testing:FitLogUITests \
   -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
+  -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates \
   -parallel-testing-worker-count 2 \
+  -collect-test-diagnostics never \
   test \
   -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" 2>&1 | tee "$TMPDIR/fitlog-ui.log" | tail -40
 

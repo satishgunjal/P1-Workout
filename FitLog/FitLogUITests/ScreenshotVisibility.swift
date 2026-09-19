@@ -51,6 +51,17 @@ extension XCTestCase {
         return last
     }
 
+    /// A safe-area rect we can trust: non-empty and PORTRAIT (width < height, the app is portrait-only).
+    /// The bogus mid-transition frame observed under a STARVED parallel worker was (0,0,874,338) — width
+    /// (874, == the window height) GREATER than height (338), i.e. non-portrait. `stableWindowFrame` guards
+    /// the window frame only on its early-return; on FALLBACK it returns the degenerate `last`, so the bad
+    /// rect still reaches `safeContentArea`/`isFullyVisible`. This is the central sanity gate that rejects it
+    /// (2026-09-18): a degenerate area is treated as "not settled / not fully visible" so a scroll loop
+    /// re-reads instead of swiping against frozen geometry. (Part 1 — `-collect-test-diagnostics never` —
+    /// removes the STALL that produces a permanently-frozen worker; this closes the TRANSIENT bad-read path.)
+    @MainActor
+    func isPlausibleArea(_ area: CGRect) -> Bool { area.width > 0 && area.height > 0 && area.width < area.height }
+
     @MainActor
     func safeContentArea(in app: XCUIApplication) -> CGRect {
         var area = stableWindowFrame(in: app)
@@ -81,6 +92,7 @@ extension XCTestCase {
         let f = element.frame
         guard f.width > 0, f.height > 0 else { return false }
         let area = safeContentArea(in: app)
+        guard isPlausibleArea(area) else { return false }   // degenerate/non-portrait rect = not settled, not visible
         if f.height >= area.height { return f.minY <= area.minY && f.maxY >= area.maxY }
         return area.contains(f)
     }

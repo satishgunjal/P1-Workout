@@ -242,6 +242,12 @@ enum UITestSeed {
             // DiscardWorkoutUITests deterministically (2026-09-18).
             for re in (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? [] { context.delete(re) }
             for routine in (try? context.fetch(FetchDescriptor<Routine>())) ?? [] { context.delete(routine) }
+            // Agent data: both STANDALONE @Model, no relationships, so a straight fetch-all + delete (no cascade).
+            // -uitestClean now purges these too — a TRUE full reset (all 9 @Model entities) — so agent turns/memory
+            // can't bleed between back-to-back runs. The dedicated -uitestClearAgentTurns arg (top of this method)
+            // stays for tests that clear turns WITHOUT a full clean (e.g. seed-thread composition).
+            for turn in (try? context.fetch(FetchDescriptor<AgentTurn>())) ?? [] { context.delete(turn) }
+            for memory in (try? context.fetch(FetchDescriptor<AgentMemory>())) ?? [] { context.delete(memory) }
             try? context.save()
             // Reset UserDefaults keys written by seeds/navigation so tests start from the
             // same defaults regardless of what a prior test seeded or navigated to.
