@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-19 — PHASE 5.3 (Command layer + write tools) CLOSED](#2026-09-19--phase-53-command-layer--write-tools-closed)
 - [2026-09-19 — Xcode-27 gate reliability: diagnostics-never (root fix) + guard-gap + skip-list + clean-purge + matcher](#2026-09-19--xcode-27-gate-reliability-diagnostics-never-root-fix--guard-gap--skip-list--clean-purge--matcher)
 - [2026-09-18 — Phase 5.3 Tier-2 device sign-off COMPLETE](#2026-09-18--phase-53-tier-2-device-sign-off-complete)
 - [2026-09-18 — Phase 5.3 device-signoff section authored (7 ticked by reference, 4 + Build 8a open)](#2026-09-18--phase-53-device-signoff-section-authored-7-ticked-by-reference-4--build-8a-open)
@@ -258,9 +259,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 241 entries -->
+<!-- index: 242 entries -->
 
 ---
+
+## 2026-09-19 — PHASE 5.3 (Command layer + write tools) CLOSED
+Phase 5.3 is complete. Shipped the agent write-tool command layer: Families 1-3
+(set writes; session lifecycle — start/finish/finish-with-note/discard, soft
+empty-finish; exercise notes + bodyweight), single-sourced off WriteCommand
+through the WriteCommandExecutor R6 chokepoint, each write confirmable via the
+unforgeable token. Root-class hardening: variationKey resolve-and-snap. All
+device-surfaced bugs fixed AND verified on a physical iPhone 16 Pro Max (iOS
+26.6): set-id targeting, bodyweight soft-caution, logger resume sync, Dip
+added-load edit, Bug C (set-id in the active-session block), Bug D (note
+variationKey source), variation-sync Issues 2+3, agent-card date format,
+dead-lift resolver. Mid-phase Xcode 26->27 migration handled end to end (git
+license, simulator/CoreSimulator, the actor-isolation compiler break, and
+UI-test gate reliability — root-caused via web search to the 600s post-failure
+diagnostics default, fixed with -collect-test-diagnostics never while KEEPING
+2-worker parallel). Tier-2 device sign-off COMPLETE (device-signoff.md 5.3
+section fully ticked). Close baseline: 807 unit / 60 UI, gate reliably green.
+Carry-forward (next phase): Family 4 (routines + custom-exercise; first build =
+entryLabel rehome) + the design/cleanup/watch-list items enumerated in
+roadmap.md. Next phase = a fresh design + Claude Code session pair.
 
 ## 2026-09-19 — Xcode-27 gate reliability: diagnostics-never (root fix) + guard-gap + skip-list + clean-purge + matcher
 Resolved the Xcode-27 UI-smoke gate flakiness at its ROOT, keeping 2-worker
