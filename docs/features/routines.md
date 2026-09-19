@@ -21,7 +21,7 @@ routine exists ("Empty Workout" + one entry per routine); with no startable rout
 plain "+" start button (non-routine users see no change). Choosing a routine starts a workout seeded
 with that routine's exercises in order. Inside the logger, a subtle **"Next in routine: <exercise · variation>"**
 cue lets you jump to the next queued exercise — it shows the resolved variation (via the canonical
-`RoutineFormatting.entryLabel`, e.g. "Pull-up · Wide · Overhand"; dip → bare "Dip") so entries that
+`VariationFormatting.entryLabel`, e.g. "Pull-up · Wide · Overhand"; dip → bare "Dip") so entries that
 share an exercise but differ by variation are distinguishable. The queue seeds ORDER only — you can
 still pick any exercise, add exercises not in the routine, and skip queued ones freely.
 
@@ -32,7 +32,7 @@ still pick any exercise, add exercises not in the routine, and skip queued ones 
   `variationKey`. Associated to its routine by `routineID` (ID-based, like `WorkoutSet.sessionID`).
 - `Data/FitLogSchema.swift` — both added to `fitLogModels`; v8 stamp.
 - `Repository/WorkoutRepository.swift` — the routine methods (see below).
-- `Utilities/RoutineFormatting.swift` — display helpers (recovers labels from a stored
+- `Utilities/VariationFormatting.swift` — display helpers (recovers labels from a stored
   `variationKey`, mirroring the app's `Flat · Barbell` subtitle convention).
 - `Views/RoutinesView.swift` — `RoutinesView` (list), `RoutineDetailView` (entries),
   `VariationPickerSheet` (per-dimension picker reusing the catalog + `VariationKeyGenerator`), and
@@ -44,7 +44,7 @@ still pick any exercise, add exercises not in the routine, and skip queued ones 
   (gated on `allSessionSets.isEmpty`), `selectQueueEntry` (seeds via the `selectExercise` choke point),
   and the "Next in routine" cue. NO change to the dismissal/audio-teardown machinery.
 - `FitLogTests/RoutineMigrationTests.swift` + `Fixtures/store-v7.sqlite` — v8 migration-sim.
-- `FitLogTests/RoutineRepositoryTests.swift`, `RoutineFormattingTests.swift` — unit tests.
+- `FitLogTests/RoutineRepositoryTests.swift`, `VariationFormattingTests.swift` — unit tests.
 - `.claude/hooks/schema-guard-clear.sh` — now runs v5+v6+v7+**v8** migration tests.
 
 ## Repository methods (`WorkoutRepository`)
@@ -86,7 +86,7 @@ Routine-level: `allRoutines()` (ordered by `sortOrder`), `createRoutine(name:)` 
 10. **Guide, not lock (LOCKED).** The queue seeds ORDER and never restricts: the exercise/variation
     picker still jumps anywhere, off-routine exercises can be added, and queued ones can be skipped.
     The "Next in routine" cue is a single manual affordance — **NO progression, NO auto-advance on set
-    count, NO targets.** The cue's label reuses the canonical `RoutineFormatting.entryLabel`
+    count, NO targets.** The cue's label reuses the canonical `VariationFormatting.entryLabel`
     (exercise name + resolved variation, middle-dot separated; dip → bare name) — same formatter path
     the logger/recap/History use, so it never hand-rolls a variation string.
 11. **Warm-ups = order the entry; NO warm-up/working flag on routine entries (LOCKED).** A
@@ -118,7 +118,7 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
   `reorderRoutines`/`reorderEntries` (which reassign `sortOrder`/`orderIndex` by position); the
   `@Query` re-fetches after save.
 - **`addEntry` uses max(`orderIndex`)+1**, so it never collides after a middle removal (gaps are fine).
-- **Variation display:** `RoutineExercise` stores only `variationKey`; `RoutineFormatting` parses it
+- **Variation display:** `RoutineExercise` stores only `variationKey`; `VariationFormatting` parses it
   back to display-cased attributes via the catalog (inverse of `VariationKeyGenerator`) for the
   `Flat · Barbell` subtitle. A zero-dimension exercise → empty subtitle.
 - **Fixture capture (v8):** `store-v7.sqlite` was captured while the schema was still v7 (before the
@@ -147,7 +147,7 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
 ## Agent access (Phase 5.2 Build 7b)
 
 The agent can now READ routines via the `list_routines` tool (`AgentToolRegistry`) — each routine with
-its ordered entries and canonical `RoutineFormatting.entryLabel` labels. It is READ-ONLY and honours the
+its ordered entries and canonical `VariationFormatting.entryLabel` labels. It is READ-ONLY and honours the
 locks here: **LOCKED #6** (a routine is a template → the tool returns no volume, counts, PRs, or any
 performance figure) and **LOCKED #9** (the start-queue is transient → nothing records which routine a past
 session came from, so the tool exposes no session→routine link and the agent must not infer one). Owner

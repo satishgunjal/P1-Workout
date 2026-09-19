@@ -70,7 +70,7 @@ final class AgentLibraryToolsTests: XCTestCase {
         XCTAssertEqual(first?["entryCount"] as? Int, 2)
 
         let entries = first?["entries"] as? [[String: Any]]
-        // orderIndex order, and the labels are the canonical RoutineFormatting.entryLabel strings.
+        // orderIndex order, and the labels are the canonical VariationFormatting.entryLabel strings.
         XCTAssertEqual(entries?.map { $0["label"] as? String },
                        ["Bench Press · Flat · Barbell", "Dip"])
         XCTAssertEqual(entries?.map { $0["exerciseId"] as? String }, ["bench_press", "dip"])

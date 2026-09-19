@@ -3,7 +3,7 @@ import Foundation
 /// Display helpers for routine entries (schema v8, Phase 2b). A `RoutineExercise` stores only
 /// its resolved `variationKey`; these recover the display labels from the catalog so routines
 /// read identically to the logger/History (same `Flat · Barbell` middle-dot convention).
-enum RoutineFormatting {
+enum VariationFormatting {
 
     static func exerciseName(_ exerciseID: String) -> String {
         ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID

@@ -16,14 +16,14 @@ enum LoggerResumeSeed {
     }
 
     /// The current-VARIATION attributes to seed for the just-seeded exercise (Issue 3): the seeded exercise's
-    /// MOST-RECENT logged set, mapped `variationKey` → display attributes via `RoutineFormatting.attributes`
+    /// MOST-RECENT logged set, mapped `variationKey` → display attributes via `VariationFormatting.attributes`
     /// (the catalog-driven inverse of `VariationKeyGenerator`). Derived from the variationKey — NOT the set's
     /// `attributes` dict — so it is robust for OLD agent sets that stored empty attributes. `nil` = keep the
     /// exercise defaults (no logged set for that exercise, or a zero-dimension exercise like dip). `sessionSets`
     /// is orderIndex-ascending, so `.last(where:)` is the most recent.
     static func variationAttributesToSeed(seedExerciseID: String, sessionSets: [WorkoutSet]) -> [String: String]? {
         guard let recent = sessionSets.last(where: { $0.exerciseID == seedExerciseID }) else { return nil }
-        let attrs = RoutineFormatting.attributes(exerciseID: seedExerciseID, variationKey: recent.variationKey)
+        let attrs = VariationFormatting.attributes(exerciseID: seedExerciseID, variationKey: recent.variationKey)
         return attrs.isEmpty ? nil : attrs
     }
 }
@@ -1064,7 +1064,7 @@ struct ActiveWorkoutView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.turn.down.right")
                         .font(.caption)
-                    Text("Next in routine: \(RoutineFormatting.entryLabel(exerciseID: next.exerciseID, variationKey: next.variationKey))")
+                    Text("Next in routine: \(VariationFormatting.entryLabel(exerciseID: next.exerciseID, variationKey: next.variationKey))")
                         .font(.subheadline)
                     Spacer()
                 }
@@ -1081,7 +1081,7 @@ struct ActiveWorkoutView: View {
     private func selectQueueEntry(_ entry: RoutineQueueEntry, clearRest: Bool) {
         guard let exercise = ExerciseCatalog.exercise(id: entry.exerciseID) else { return }
         selectExercise(exercise, clearRest: clearRest)
-        let attrs = RoutineFormatting.attributes(
+        let attrs = VariationFormatting.attributes(
             exerciseID: entry.exerciseID, variationKey: entry.variationKey)
         if !attrs.isEmpty { selectedAttributes = attrs }
     }

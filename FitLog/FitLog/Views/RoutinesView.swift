@@ -213,10 +213,10 @@ struct RoutineDetailView: View {
 
     private func entryRow(_ entry: RoutineExercise) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(RoutineFormatting.exerciseName(entry.exerciseID))
+            Text(VariationFormatting.exerciseName(entry.exerciseID))
                 .font(.body)
                 .foregroundStyle(.primary)
-            let subtitle = RoutineFormatting.entrySubtitle(
+            let subtitle = VariationFormatting.entrySubtitle(
                 exerciseID: entry.exerciseID, variationKey: entry.variationKey)
             if !subtitle.isEmpty {
                 Text(subtitle)

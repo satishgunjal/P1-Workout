@@ -222,8 +222,8 @@ final class AgentWriteExerciseNoteTests: XCTestCase {
         let expected = ConfirmedAgentWrite.noteAmbiguousVariationMessage(exerciseID: exID, loggedKeys: [vkFlat, vkIncline])
         XCTAssertEqual(outcome, .rejected(expected))
         // The message names both variations (human-readable).
-        XCTAssertTrue(expected.contains(RoutineFormatting.entryLabel(exerciseID: exID, variationKey: vkFlat)))
-        XCTAssertTrue(expected.contains(RoutineFormatting.entryLabel(exerciseID: exID, variationKey: vkIncline)))
+        XCTAssertTrue(expected.contains(VariationFormatting.entryLabel(exerciseID: exID, variationKey: vkFlat)))
+        XCTAssertTrue(expected.contains(VariationFormatting.entryLabel(exerciseID: exID, variationKey: vkIncline)))
         XCTAssertEqual(try ctx.fetch(FetchDescriptor<ExerciseNote>()).count, 0, "ambiguity must not insert a note")
     }
 

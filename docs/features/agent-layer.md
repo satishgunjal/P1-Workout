@@ -388,7 +388,7 @@ byte-unchanged). The loop now offers seven schemas instead of five.
 - **`list_routines`** — every saved routine with its ordered entries. Result: `{routineCount, routines:
   [{id, name, entryCount, entries: [{exerciseId, variationKey, label}]}]}`. Routines use the repository's
   stable orderings (`sortOrder`, then entry `orderIndex`); each `label` is the canonical
-  `RoutineFormatting.entryLabel` (name + resolved variation, middle-dot; dip → bare "Dip") — never a
+  `VariationFormatting.entryLabel` (name + resolved variation, middle-dot; dip → bare "Dip") — never a
   hand-rolled variation string. Zero routines → `empty` (the normal new-user state), never an error.
   **TWO THINGS THIS TOOL DELIBERATELY DOES NOT SAY, both in its description so the model cannot invent
   them:**

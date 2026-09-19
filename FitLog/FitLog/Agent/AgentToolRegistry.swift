@@ -330,7 +330,7 @@ struct AgentToolRegistry: ToolExecutor {
     /// holds no sets — so this returns NO performance figure of any kind (LOCKED #6), and there is no
     /// session→routine link in the data to return (LOCKED #9); both are stated in the description so the
     /// model cannot imply either. Routines and entries use the repository's stable orderings (`sortOrder`,
-    /// then `orderIndex`); entry labels come from the canonical `RoutineFormatting.entryLabel`, never a
+    /// then `orderIndex`); entry labels come from the canonical `VariationFormatting.entryLabel`, never a
     /// hand-rolled variation string. Zero routines is the normal new-user state → `empty`, not an error.
     private func listRoutines() throws -> String {
         let routines = try repo.allRoutines()   // sortOrder, then createdAt — stable (routines.md)
@@ -341,7 +341,7 @@ struct AgentToolRegistry: ToolExecutor {
                 AgentRoutineEntry(
                     exerciseId: entry.exerciseID,
                     variationKey: entry.variationKey,
-                    label: RoutineFormatting.entryLabel(exerciseID: entry.exerciseID,
+                    label: VariationFormatting.entryLabel(exerciseID: entry.exerciseID,
                                                         variationKey: entry.variationKey))
             }
             return AgentRoutine(id: routine.id, name: routine.name, entries: entries)

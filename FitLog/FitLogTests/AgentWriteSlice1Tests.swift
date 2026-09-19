@@ -94,7 +94,7 @@ final class AgentWriteSlice1Tests: XCTestCase {
         // PLANT-AND-CATCH RED line: with attributes left [:], this equality (and the subtitle below) fails.
         XCTAssertFalse(set.attributes.isEmpty, "an agent set now carries its resolved attributes")
         XCTAssertEqual(set.attributes,
-                       RoutineFormatting.attributes(exerciseID: "pull_up", variationKey: vk),
+                       VariationFormatting.attributes(exerciseID: "pull_up", variationKey: vk),
                        "attributes are the catalog-driven inverse of the variationKey")
         XCTAssertEqual(SetFormatting.variationSubtitle(for: set), "Wide · Overhand",
                        "the per-variation card subtitle now renders the variation (not blank)")

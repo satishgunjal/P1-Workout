@@ -141,7 +141,7 @@ struct ConfirmedAgentWrite {
         // Populate `attributes` from the variationKey (the catalog-driven inverse the routine path uses) so an
         // agent-logged set matches a UI-logged set — the per-variation card subtitle reads `set.attributes`, which
         // was BLANK when the agent left it `[:]`. variationKey is the source of truth the agent always writes.
-        let attributes = RoutineFormatting.attributes(exerciseID: args.exerciseID, variationKey: args.variationKey)
+        let attributes = VariationFormatting.attributes(exerciseID: args.exerciseID, variationKey: args.variationKey)
 
         let set = WorkoutSet(
             sessionID: sid,
@@ -530,11 +530,11 @@ struct ConfirmedAgentWrite {
     }
 
     /// Reject card text when ≥2 variations of the exercise are logged and the supplied key isn't one of them —
-    /// asks WHICH, naming the logged variations (human-readable, via the shared `RoutineFormatting.entryLabel`).
+    /// asks WHICH, naming the logged variations (human-readable, via the shared `VariationFormatting.entryLabel`).
     static func noteAmbiguousVariationMessage(exerciseID: String, loggedKeys: [String]) -> String {
         let name = ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID
         let list = loggedKeys
-            .map { RoutineFormatting.entryLabel(exerciseID: exerciseID, variationKey: $0) }
+            .map { VariationFormatting.entryLabel(exerciseID: exerciseID, variationKey: $0) }
             .joined(separator: ", ")
         return "You have more than one \(name) variation logged in this workout — which one? \(list)"
     }
@@ -546,11 +546,11 @@ struct ConfirmedAgentWrite {
     }
 
     /// Confirm-card summary — shows the VERBATIM text to be saved (LOCKED, the memory-write rule), or the
-    /// clear semantics. Names the exercise + variation via the shared `RoutineFormatting.entryLabel` (dip →
+    /// clear semantics. Names the exercise + variation via the shared `VariationFormatting.entryLabel` (dip →
     /// "Dip"). Called at propose from the freshly-resolved `existing` note (its audio decides the clear wording).
     static func summaryForNoteWrite(exerciseID: String, variationKey: String, trimmed: String,
                                     existing: ExerciseNote?) -> String {
-        let label = RoutineFormatting.entryLabel(exerciseID: exerciseID, variationKey: variationKey)
+        let label = VariationFormatting.entryLabel(exerciseID: exerciseID, variationKey: variationKey)
         if !trimmed.isEmpty {
             return "\(label): “\(trimmed)”"
         }

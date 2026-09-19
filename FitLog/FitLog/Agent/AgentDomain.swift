@@ -348,7 +348,7 @@ struct AgentRoutine {
     }
 }
 
-/// One planned exercise + variation in a routine. `label` is the CANONICAL `RoutineFormatting.entryLabel`
+/// One planned exercise + variation in a routine. `label` is the CANONICAL `VariationFormatting.entryLabel`
 /// string (exercise name + resolved variation, middle-dot separated; a zero-dimension exercise like dip →
 /// bare name) — the same formatter the logger, recap, and History use, so a tool never hand-rolls a
 /// variation string. `exerciseId` + `variationKey` let the model bridge to the metric tools over the

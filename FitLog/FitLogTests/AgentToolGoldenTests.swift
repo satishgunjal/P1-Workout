@@ -179,7 +179,7 @@ final class AgentToolGoldenTests: XCTestCase {
 
     /// `list_routines` — one routine with two entries (bench flat barbell, then dip) plus an empty
     /// routine. Fixed routine ids so the output is byte-stable. Labels are the canonical
-    /// `RoutineFormatting.entryLabel` strings; the tool carries NO weight, so it is unit-invariant.
+    /// `VariationFormatting.entryLabel` strings; the tool carries NO weight, so it is unit-invariant.
     func testGolden_listRoutines() async throws {
         let ctx = try makeContext()
         let pushID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
