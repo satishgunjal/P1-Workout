@@ -20,6 +20,10 @@ struct WriteProposal: Equatable, Identifiable {
         case discardSession(SessionTargetArgs) // Family 2 (discard) — HARD-delete the ACTIVE session (id-only)
         case writeExerciseNote(NoteWriteArgs)  // Family 3, Build 3a-2 — write/clear a note's text (triple target)
         case logBodyweight(LogBodyweightArgs)  // Family 3, Build 3b — append a weigh-in at now (kg, no backdate)
+        case createRoutine(CreateRoutineArgs)      // Family 4, B1 — create an empty routine
+        case renameRoutine(RenameRoutineArgs)      // Family 4, B1 — rename a routine (id-only target)
+        case deleteRoutine(RoutineTargetArgs)      // Family 4, B1 — delete a routine + its entries (id-only)
+        case reorderRoutines(ReorderRoutinesArgs)  // Family 4, B1 — reorder ALL routines (exact-permutation)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -139,7 +143,35 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "log_bodyweight",
                 description: "Prepare to log the user's CURRENT body weight as a new weigh-in, dated NOW. This does NOT write — it shows the user a confirmation card they must tap to apply. Pass `weight` as the number in the USER'S OWN unit (their display unit — kg or lb per Settings; call get_settings if unsure which). The app stamps the time as now — you CANNOT backdate, and you cannot edit or delete a past weigh-in here. There is no note.",
-                parametersJSON: #"{"type":"object","properties":{"weight":{"type":"number","description":"Body weight in the user's display unit (kg or lb per Settings)."}},"required":["weight"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"weight":{"type":"number","description":"Body weight in the user's display unit (kg or lb per Settings)."}},"required":["weight"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .createRoutine,
+            name: "create_routine",
+            schema: LLMToolSchema(
+                name: "create_routine",
+                description: "Prepare to CREATE a new, empty workout routine (a reusable template). This does NOT write — it shows the user a confirmation card naming the routine, which they must tap to apply. Pass the routine name. The routine starts with no exercises; entries are added separately. A routine is a TEMPLATE only — it holds no logged sets and no performance data.",
+                parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The new routine's name."}},"required":["name"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .renameRoutine,
+            name: "rename_routine",
+            schema: LLMToolSchema(
+                name: "rename_routine",
+                description: "Prepare to RENAME an existing workout routine. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the routine's id (from list_routines) and the new name. The app re-reads the routine on confirm; if it was deleted meanwhile nothing is written.",
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"newName":{"type":"string","description":"The new routine name."}},"required":["routineId","newName"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .deleteRoutine,
+            name: "delete_routine",
+            schema: LLMToolSchema(
+                name: "delete_routine",
+                description: "Prepare to DELETE an existing workout routine and all of its entries. This does NOT delete immediately — it shows the user a confirmation card naming the routine and how many entries will be removed, which they must tap to apply. Deleting a routine CANNOT be undone from chat. It removes only the TEMPLATE — it never touches logged workouts or history. Pass the routine's id (from list_routines). The app re-reads the routine on confirm; if it was already deleted nothing happens.",
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID) to delete, from list_routines."}},"required":["routineId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .reorderRoutines,
+            name: "reorder_routines",
+            schema: LLMToolSchema(
+                name: "reorder_routines",
+                description: "Prepare to REORDER the user's saved routines. This does NOT write — it shows the user a confirmation card listing the new order, which they must tap to apply. Pass orderedRoutineIds: the FULL list of every routine id (from list_routines) in the desired order. It MUST list each existing routine EXACTLY ONCE — no missing, extra, unknown, or duplicate ids — otherwise it is rejected and nothing changes. The app re-checks on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"orderedRoutineIds":{"type":"array","items":{"type":"string"},"description":"Every routine id (UUID) in the desired order — an exact permutation of the current routines."}},"required":["orderedRoutineIds"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -159,6 +191,10 @@ struct WriteProposal: Equatable, Identifiable {
         case "discard_session": return discardSession(args)
         case "write_exercise_note": return writeExerciseNote(args)
         case "log_bodyweight": return logBodyweight(args)
+        case "create_routine":  return createRoutine(args)
+        case "rename_routine":  return renameRoutine(args)
+        case "delete_routine":  return deleteRoutine(args)
+        case "reorder_routines": return reorderRoutines(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
     }
@@ -323,6 +359,85 @@ struct WriteProposal: Equatable, Identifiable {
         let summary = ConfirmedAgentWrite.summaryForBodyweight(weightKg: kg, displayUnit: unit)
         sink.record(WriteProposal(command: .logBodyweight, payload: .logBodyweight(logArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    // MARK: - Routines (Family 4, B1)
+
+    /// create_routine (B1) — no target to resolve. Validate the (trimmed) name; empty → a resolved `.rejected`
+    /// card. Else a pending confirm card naming the routine. Re-checked on confirm.
+    private func createRoutine(_ args: [String: Any]) -> String {
+        guard let rawName = args["name"] as? String else {
+            return Self.json(["status": "error", "message": "create_routine needs name"])
+        }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let createArgs = CreateRoutineArgs(name: name)
+        guard !name.isEmpty else {
+            let msg = ConfirmedAgentWrite.routineEmptyNameMessage
+            sink.record(WriteProposal(command: .createRoutine, payload: .createRoutine(createArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForCreateRoutine(name: name)
+        sink.record(WriteProposal(command: .createRoutine, payload: .createRoutine(createArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// rename_routine (B1) — re-resolve the id NOW (gone → `.rejected`), validate the new name (empty →
+    /// `.rejected`); else a pending card naming old → new. Re-resolved + re-checked on confirm.
+    private func renameRoutine(_ args: [String: Any]) -> String {
+        guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
+              let rawName = args["newName"] as? String
+        else { return Self.json(["status": "error", "message": "rename_routine needs routineId and newName"]) }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let renameArgs = RenameRoutineArgs(routineID: routineID, newName: name)
+        guard let routine = ConfirmedAgentWrite.resolveRoutine(RoutineTargetArgs(routineID: routineID), in: context) else {
+            let msg = ConfirmedAgentWrite.routineGoneMessage
+            sink.record(WriteProposal(command: .renameRoutine, payload: .renameRoutine(renameArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        guard !name.isEmpty else {
+            let msg = ConfirmedAgentWrite.routineEmptyNameMessage
+            sink.record(WriteProposal(command: .renameRoutine, payload: .renameRoutine(renameArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForRenameRoutine(oldName: routine.name, newName: name)
+        sink.record(WriteProposal(command: .renameRoutine, payload: .renameRoutine(renameArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// delete_routine (B1) — DESTRUCTIVE. Re-resolve NOW (gone → `.rejected`); the card names the routine + its
+    /// entry count and states irreversibility. Re-resolved + re-checked on confirm.
+    private func deleteRoutine(_ args: [String: Any]) -> String {
+        guard let routineID = args["routineId"] as? String, !routineID.isEmpty else {
+            return Self.json(["status": "error", "message": "delete_routine needs routineId"])
+        }
+        let target = RoutineTargetArgs(routineID: routineID)
+        guard let routine = ConfirmedAgentWrite.resolveRoutine(target, in: context) else {
+            let msg = ConfirmedAgentWrite.routineGoneMessage
+            sink.record(WriteProposal(command: .deleteRoutine, payload: .deleteRoutine(target), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForDeleteRoutine(routine, in: context)
+        sink.record(WriteProposal(command: .deleteRoutine, payload: .deleteRoutine(target), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// reorder_routines (B1) — the permutation guard (`ConfirmedAgentWrite.resolveReorder`) is enforced here up
+    /// front so the model hears a reject NOW, and is re-run at confirm. A non-permutation (missing / extra /
+    /// unknown / duplicate id) → a resolved `.rejected` card, NO write. Else the card lists the new order by name.
+    private func reorderRoutines(_ args: [String: Any]) -> String {
+        guard let ids = args["orderedRoutineIds"] as? [String], !ids.isEmpty else {
+            return Self.json(["status": "error", "message": "reorder_routines needs orderedRoutineIds"])
+        }
+        let reorderArgs = ReorderRoutinesArgs(orderedRoutineIDs: ids)
+        switch ConfirmedAgentWrite.resolveReorder(reorderArgs, in: context) {
+        case .rejected(let msg):
+            sink.record(WriteProposal(command: .reorderRoutines, payload: .reorderRoutines(reorderArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        case .ordered(let routines):
+            let summary = ConfirmedAgentWrite.summaryForReorderRoutines(routines)
+            sink.record(WriteProposal(command: .reorderRoutines, payload: .reorderRoutines(reorderArgs), summary: summary))
+            return Self.json(["status": "awaiting_confirmation", "summary": summary])
+        }
     }
 
     /// log_set (Slice 1) — validate ids, build the append args, record a proposal (no write).

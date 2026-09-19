@@ -80,6 +80,23 @@ struct LogBodyweightArgs: Codable, Equatable {
     let weightKg: Double
 }
 
+/// Durable args for the routine-level agent writes (Family 4, B1). IDs + values only, never live objects —
+/// the confirm-tap re-resolves an id to a live `Routine` exactly as the session/set tools do. None of these
+/// touches an exercise or a variation (that is a later slice).
+struct CreateRoutineArgs: Codable, Equatable {
+    let name: String            // the new routine's name (trimmed at propose)
+}
+struct RoutineTargetArgs: Codable, Equatable {
+    let routineID: String       // Routine.id as a UUID string — re-resolved fresh
+}
+struct RenameRoutineArgs: Codable, Equatable {
+    let routineID: String
+    let newName: String
+}
+struct ReorderRoutinesArgs: Codable, Equatable {
+    let orderedRoutineIDs: [String]   // MUST be an EXACT permutation of the current routine id set
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -650,6 +667,134 @@ struct ConfirmedAgentWrite {
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.logBodyweight(entry, origin: .agent, confirmed: token)
         return entry
+    }
+
+    // MARK: - Routines (Family 4, B1)
+
+    /// Re-resolve a routine by id (UUID parse → `#Predicate` fetch → first). `nil` = the routine no longer
+    /// exists (deleted between propose and tap) — the graceful gone path: no mint, no write. Mirrors
+    /// `resolveSession`/`resolveSet`.
+    static func resolveRoutine(_ target: RoutineTargetArgs, in context: ModelContext) -> Routine? {
+        guard let uuid = UUID(uuidString: target.routineID) else { return nil }
+        return (try? context.fetch(FetchDescriptor<Routine>(predicate: #Predicate { $0.id == uuid })))?.first
+    }
+
+    /// The B1 routine-write outcome. `.done` wrote; `.gone` = the target routine vanished (no write); `.rejected`
+    /// carries the plain reason for a resolved-no-write card (empty name, non-permutation reorder). NO
+    /// freeze/references cases — custom-exercise freezes are a later slice; routines have none.
+    enum RoutineWriteOutcome: Equatable {
+        case done
+        case gone(String)
+        case rejected(String)
+    }
+
+    /// No-write card text: the target routine no longer exists.
+    static let routineGoneMessage = "That routine is no longer available."
+    /// No-write card text: a routine name was empty after trimming.
+    static let routineEmptyNameMessage = "A routine needs a name."
+    /// No-write card text: a reorder input was not an exact permutation of the current routines.
+    static let reorderNonPermutationMessage =
+        "I can only reorder the routines you already have — the new order must list each routine exactly once."
+
+    // Summaries (display copy — the model does not author the card text) --------
+
+    static func summaryForCreateRoutine(name: String) -> String {
+        "Create routine “\(name)”"
+    }
+    static func summaryForRenameRoutine(oldName: String, newName: String) -> String {
+        "Rename “\(oldName)” → “\(newName)”"
+    }
+    /// DESTRUCTIVE — names the routine + the entry count that will be removed, and states irreversibility
+    /// (matching discard_session's gravity-in-wording treatment). LOCKED #3: the repo loop-deletes the entries
+    /// then the routine and touches NO workout history; the count is informational.
+    static func summaryForDeleteRoutine(_ routine: Routine, in context: ModelContext) -> String {
+        let count = (try? WorkoutRepository(context: context).entries(for: routine).count) ?? 0
+        return "Delete routine “\(routine.name)” and its \(count) entr\(count == 1 ? "y" : "ies"). This cannot be undone."
+    }
+    static func summaryForReorderRoutines(_ ordered: [Routine]) -> String {
+        let lines = ordered.enumerated().map { "\($0.offset + 1). \($0.element.name)" }
+        return "New order: " + lines.joined(separator: "  ")
+    }
+
+    /// The reorder PERMUTATION check, single-sourced so propose (builds the card / early reject) and confirm
+    /// (the enforcing guard) cannot diverge. `.ordered` = an EXACT permutation → the routines in the requested
+    /// order; `.rejected` = a duplicate id, a missing id, OR an extra/unknown id → the plain reason. It NEVER
+    /// returns a partial order — a dropped id would silently orphan/misorder the routines.
+    enum ReorderResolution {
+        case ordered([Routine])
+        case rejected(String)
+    }
+    static func resolveReorder(_ args: ReorderRoutinesArgs, in context: ModelContext) -> ReorderResolution {
+        let current = (try? WorkoutRepository(context: context).allRoutines()) ?? []
+        // uuidString is unique per row, so the closure never needs to merge — but use the merging initializer
+        // (keep-first) so a hypothetical collision can never trap.
+        let byID = Dictionary(current.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+        let requested = args.orderedRoutineIDs
+        // (a) no duplicate ids in the request.
+        guard Set(requested).count == requested.count else { return .rejected(reorderNonPermutationMessage) }
+        // (b) exact same members — one comparison rejects BOTH a missing id and an extra/unknown id.
+        guard Set(requested) == Set(byID.keys) else { return .rejected(reorderNonPermutationMessage) }
+        var ordered: [Routine] = []
+        ordered.reserveCapacity(requested.count)
+        for id in requested {
+            guard let routine = byID[id] else { return .rejected(reorderNonPermutationMessage) } // unreachable given (b)
+            ordered.append(routine)
+        }
+        return .ordered(ordered)
+    }
+
+    /// SOLE mint site — create_routine. Validates the (trimmed) name, mints the token, delegates on the `.agent`
+    /// path. No target to re-resolve (a create has none).
+    @discardableResult
+    static func confirmCreateRoutine(_ args: CreateRoutineArgs, context: ModelContext,
+                                     executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        let name = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return .rejected(routineEmptyNameMessage) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.createRoutine(name: name, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// SOLE mint site — rename_routine. Re-resolves the target (gone → no write), validates the new name, mints,
+    /// delegates.
+    @discardableResult
+    static func confirmRenameRoutine(_ args: RenameRoutineArgs, context: ModelContext,
+                                     executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let routine = resolveRoutine(RoutineTargetArgs(routineID: args.routineID), in: context) else {
+            return .gone(routineGoneMessage)
+        }
+        let name = args.newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return .rejected(routineEmptyNameMessage) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.renameRoutine(routine, to: name, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// SOLE mint site — delete_routine. Re-resolves (gone → no write), mints, delegates. LOCKED #3: the repo
+    /// loop-deletes the entries then the routine and touches NO workout history — no cleanup here.
+    @discardableResult
+    static func confirmDeleteRoutine(_ args: RoutineTargetArgs, context: ModelContext,
+                                     executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let routine = resolveRoutine(args, in: context) else { return .gone(routineGoneMessage) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.deleteRoutine(routine, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// SOLE mint site — reorder_routines. The permutation guard (`resolveReorder`) is THE point: a
+    /// non-permutation → `.rejected`, NO write. On an exact permutation it builds the ordered `[Routine]`, mints,
+    /// delegates.
+    @discardableResult
+    static func confirmReorderRoutines(_ args: ReorderRoutinesArgs, context: ModelContext,
+                                       executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        switch resolveReorder(args, in: context) {
+        case .rejected(let message):
+            return .rejected(message)
+        case .ordered(let ordered):
+            let token = ConfirmedAgentWrite()   // ← private init reachable only here
+            try executor.reorderRoutines(ordered, origin: .agent, confirmed: token)
+            return .done
+        }
     }
 }
 

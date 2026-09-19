@@ -262,6 +262,10 @@ struct CoachView: View {
         case .insertNote, .updateNoteText: return "Save this note?"
         case .deleteNote:   return "Clear this note?"
         case .logBodyweight: return "Log this weigh-in?"
+        case .createRoutine: return "Create this routine?"
+        case .renameRoutine: return "Rename this routine?"
+        case .deleteRoutine: return "Delete this routine?"
+        case .reorderRoutines: return "Reorder routines?"
         default:            return "Log this set?"
         }
     }

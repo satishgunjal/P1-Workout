@@ -144,14 +144,24 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
   the mechanism + alert-vs-toast split are documented in `docs/features/settings-export.md`
   ("Error surfacing"). No repository signature change — the repo methods already throw.
 
-## Agent access (Phase 5.2 Build 7b)
+## Agent access (read: Phase 5.2 Build 7b · write: Phase 5.4 Family 4 B1)
 
-The agent can now READ routines via the `list_routines` tool (`AgentToolRegistry`) — each routine with
-its ordered entries and canonical `VariationFormatting.entryLabel` labels. It is READ-ONLY and honours the
-locks here: **LOCKED #6** (a routine is a template → the tool returns no volume, counts, PRs, or any
-performance figure) and **LOCKED #9** (the start-queue is transient → nothing records which routine a past
-session came from, so the tool exposes no session→routine link and the agent must not infer one). Owner
-doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
+The agent can READ routines via the `list_routines` tool (`AgentToolRegistry`) — each routine with
+its ordered entries and canonical `VariationFormatting.entryLabel` labels. `list_routines` itself is
+read-only and honours the locks here: **LOCKED #6** (a routine is a template → the tool returns no volume,
+counts, PRs, or any performance figure) and **LOCKED #9** (the start-queue is transient → nothing records
+which routine a past session came from, so the tool exposes no session→routine link and the agent must not
+infer one). Owner doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
+
+**Routine WRITES arrived in Phase 5.4 Family 4 B1** — `create_routine`, `rename_routine`, `delete_routine`,
+and `reorder_routines`, each a confirmable agent write (the agent proposes; the user taps Confirm before
+anything persists). They honour the same routine locks: **LOCKED #3** (delete loop-deletes the routine's
+entries then the routine, touching NO workout history) and **LOCKED #6** (a routine is a template — writes
+never create logged sets or any performance data). `reorder_routines` takes the full new order and requires
+an EXACT permutation of the current routine ids (missing / extra / duplicate → rejected, never a partial
+order). These four tools touch NO exercise or variation — routine-ENTRY writes (which carry exercise +
+variation) are a later slice. Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification"
++ the 2026-09-19 changelog entry).
 
 ## Changelog
 - 2026-08-22 — Agent read access added: `list_routines` tool (read-only), honouring LOCKED #6/#9. No

@@ -76,21 +76,23 @@ struct WriteCommandExecutor {
 
     // MARK: - Routines
 
+    /// `confirmed` is honored ONLY on the `.agent` path (Family 4 B1 routine writes); `.userUI` callers
+    /// (`RoutinesView`) omit it (default nil) and are UNCHANGED — a tap/swipe is its own confirmation.
     @discardableResult
-    func createRoutine(name: String, origin: WriteOrigin) throws -> Routine {
-        try run(.createRoutine, origin: origin) { try repository.createRoutine(name: name) }
+    func createRoutine(name: String, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws -> Routine {
+        try run(.createRoutine, origin: origin, confirmed: confirmed) { try repository.createRoutine(name: name) }
     }
 
-    func renameRoutine(_ routine: Routine, to name: String, origin: WriteOrigin) throws {
-        try run(.renameRoutine, origin: origin) { try repository.renameRoutine(routine, to: name) }
+    func renameRoutine(_ routine: Routine, to name: String, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.renameRoutine, origin: origin, confirmed: confirmed) { try repository.renameRoutine(routine, to: name) }
     }
 
-    func reorderRoutines(_ ordered: [Routine], origin: WriteOrigin) throws {
-        try run(.reorderRoutines, origin: origin) { try repository.reorderRoutines(ordered) }
+    func reorderRoutines(_ ordered: [Routine], origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.reorderRoutines, origin: origin, confirmed: confirmed) { try repository.reorderRoutines(ordered) }
     }
 
-    func deleteRoutine(_ routine: Routine, origin: WriteOrigin) throws {
-        try run(.deleteRoutine, origin: origin) { try repository.deleteRoutine(routine) }
+    func deleteRoutine(_ routine: Routine, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.deleteRoutine, origin: origin, confirmed: confirmed) { try repository.deleteRoutine(routine) }
     }
 
     @discardableResult

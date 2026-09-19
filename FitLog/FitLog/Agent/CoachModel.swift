@@ -373,6 +373,34 @@ final class CoachModel {
             case .logBodyweight(let args):
                 // Family 3 (3b): a weigh-in always inserts (validated at propose) — no re-resolve target.
                 try ConfirmedAgentWrite.confirmLogBodyweight(args, context: context, executor: executor)
+            case .createRoutine(let args):
+                // Family 4 B1: no target to re-resolve; empty name → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmCreateRoutine(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .renameRoutine(let args):
+                // Family 4 B1: re-resolve on confirm. gone / empty-name → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmRenameRoutine(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .deleteRoutine(let args):
+                // Family 4 B1 (DESTRUCTIVE): re-resolve on confirm. gone → .rejected, NO delete.
+                switch try ConfirmedAgentWrite.confirmDeleteRoutine(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .reorderRoutines(let args):
+                // Family 4 B1: re-run the permutation guard on confirm. non-permutation → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmReorderRoutines(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -400,6 +428,10 @@ final class CoachModel {
         case .deleteSession:           return "Discarded"
         case .insertNote, .updateNoteText: return "Saved"
         case .deleteNote:              return "Cleared"
+        case .createRoutine:           return "Created"
+        case .renameRoutine:           return "Renamed"
+        case .deleteRoutine:           return "Deleted"
+        case .reorderRoutines:         return "Reordered"
         default:                       return "Logged"
         }
     }

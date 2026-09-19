@@ -1719,6 +1719,7 @@ persisted**.
 
 ## Changelog
 
+- 2026-09-19 — Family 4 B1: four routine-level agent WRITE tools shipped (create_routine, rename_routine, delete_routine, reorder_routines). Repo-backed confirmable writes following the finish_session / discard_session idiom: ids-only Args, resolve-fresh at propose AND confirm (nil = gone, no write), sole-mint ConfirmedAgentWrite token, run() gate enforced. reorder_routines requires an EXACT permutation of the current routine ids (missing / extra / duplicate → reject, never a partial order). delete_routine's card states the entry count + "cannot be undone" (shared confirmCard, no literal red — same treatment as discard_session; the red visual stays the tracked deferred item for both). The routine WriteCommand cases + repo delegation pre-existed; B1 added the .agent path (confirmed: param, Args, resolve, mint, Descriptor, proposal payload, confirmWrite case, card title). No schema change. +11 unit tests (AgentRoutineWritesB1Tests), all four checks plant-and-catch-verified with observed runtime REDs. Gate PASS 818/60.
 - 2026-09-17 — **Agent-logged sets now carry `attributes` (variation-sync Issue 2).** `confirmLogSet` builds the
   `WorkoutSet` with `attributes` derived from the `variationKey` via `RoutineFormatting.attributes(exerciseID:variationKey:)`
   (the catalog-driven inverse the routine path uses), instead of leaving `attributes = [:]`. This makes an
