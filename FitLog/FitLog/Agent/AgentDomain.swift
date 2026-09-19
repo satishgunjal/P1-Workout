@@ -354,12 +354,13 @@ struct AgentRoutine {
 /// variation string. `exerciseId` + `variationKey` let the model bridge to the metric tools over the
 /// user's LOGGED history (never the routine's — a routine has none).
 struct AgentRoutineEntry {
+    let id: String            // RoutineExercise.id (UUID string) — the durable target for remove_entry / reorder_entries (Family 4 B2)
     let exerciseId: String
     let variationKey: String
     let label: String
 
     var jsonObject: [String: Any] {
-        ["exerciseId": exerciseId, "variationKey": variationKey, "label": label]
+        ["id": id, "exerciseId": exerciseId, "variationKey": variationKey, "label": label]
     }
 }
 

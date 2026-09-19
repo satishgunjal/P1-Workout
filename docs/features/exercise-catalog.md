@@ -91,6 +91,13 @@ dip           : []                                  // no dimensions → no chip
 - **`variationKey` shape must not change.** Every logged set matches on `variationKey`; a key-shape
   change would orphan all history. The generator is unchanged; the lossless-move + variationKey tests
   pin it (incl. the bare `dip` case).
+- **`VariationKeyGenerator` TRUSTS its caller — it validates nothing and default-fills nothing.** Callers
+  that build a key from raw attributes MUST validate the supplied values against the catalog dimensions AND
+  default-fill every unspecified dimension first, or the key gets a shape no logged set matches. Two safe
+  callers exist: the UI (`VariationPickerSheet` — seeds every dimension at its `defaultValue` + constrains
+  values via Pickers) and the AGENT (`Agent/RoutineEntryKeyBuilder`, Phase 5.4 B2 — re-validates each value
+  against `dim.options` normalized, rejects unknown dimension keys, and default-fills before calling the
+  generator). Any new caller that constructs a key from a partial/unvalidated dict must do the same.
 
 ## Adding an exercise to the library
 

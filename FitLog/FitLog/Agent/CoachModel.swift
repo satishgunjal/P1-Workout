@@ -401,6 +401,27 @@ final class CoachModel {
                 case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .done:            break
                 }
+            case .addEntry(let args):
+                // Family 4 B2: re-resolve routine + rebuild/validate the key on confirm. gone / invalid → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmAddEntry(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .removeEntry(let args):
+                // Family 4 B2: re-resolve entry + cross-routine guard on confirm. gone / mismatch → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmRemoveEntry(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .reorderEntries(let args):
+                // Family 4 B2: re-run the per-routine permutation guard on confirm. non-permutation → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmReorderEntries(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -432,6 +453,9 @@ final class CoachModel {
         case .renameRoutine:           return "Renamed"
         case .deleteRoutine:           return "Deleted"
         case .reorderRoutines:         return "Reordered"
+        case .addRoutineEntry:         return "Added"
+        case .removeRoutineEntry:      return "Removed"
+        case .reorderRoutineEntries:   return "Reordered"
         default:                       return "Logged"
         }
     }

@@ -339,6 +339,7 @@ struct AgentToolRegistry: ToolExecutor {
         let values: [AgentRoutine] = try routines.map { routine in
             let entries = try repo.entries(for: routine).map { entry in   // orderIndex — stable
                 AgentRoutineEntry(
+                    id: entry.id.uuidString,
                     exerciseId: entry.exerciseID,
                     variationKey: entry.variationKey,
                     label: VariationFormatting.entryLabel(exerciseID: entry.exerciseID,

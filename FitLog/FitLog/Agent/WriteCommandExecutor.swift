@@ -95,19 +95,22 @@ struct WriteCommandExecutor {
         try run(.deleteRoutine, origin: origin, confirmed: confirmed) { try repository.deleteRoutine(routine) }
     }
 
+    /// `confirmed` is honored ONLY on the `.agent` path (Family 4 B2 entry writes); `.userUI` callers
+    /// (`RoutinesView`) omit it (default nil) and are UNCHANGED.
     @discardableResult
-    func addEntry(to routine: Routine, exerciseID: String, variationKey: String, origin: WriteOrigin) throws -> RoutineExercise {
-        try run(.addRoutineEntry, origin: origin) {
+    func addEntry(to routine: Routine, exerciseID: String, variationKey: String, origin: WriteOrigin,
+                  confirmed: ConfirmedAgentWrite? = nil) throws -> RoutineExercise {
+        try run(.addRoutineEntry, origin: origin, confirmed: confirmed) {
             try repository.addEntry(to: routine, exerciseID: exerciseID, variationKey: variationKey)
         }
     }
 
-    func removeEntry(_ entry: RoutineExercise, origin: WriteOrigin) throws {
-        try run(.removeRoutineEntry, origin: origin) { try repository.removeEntry(entry) }
+    func removeEntry(_ entry: RoutineExercise, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.removeRoutineEntry, origin: origin, confirmed: confirmed) { try repository.removeEntry(entry) }
     }
 
-    func reorderEntries(_ ordered: [RoutineExercise], origin: WriteOrigin) throws {
-        try run(.reorderRoutineEntries, origin: origin) { try repository.reorderEntries(ordered) }
+    func reorderEntries(_ ordered: [RoutineExercise], origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.reorderRoutineEntries, origin: origin, confirmed: confirmed) { try repository.reorderEntries(ordered) }
     }
 
     // MARK: - Custom exercises

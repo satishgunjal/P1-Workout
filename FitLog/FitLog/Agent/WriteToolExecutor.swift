@@ -24,6 +24,9 @@ struct WriteProposal: Equatable, Identifiable {
         case renameRoutine(RenameRoutineArgs)      // Family 4, B1 — rename a routine (id-only target)
         case deleteRoutine(RoutineTargetArgs)      // Family 4, B1 — delete a routine + its entries (id-only)
         case reorderRoutines(ReorderRoutinesArgs)  // Family 4, B1 — reorder ALL routines (exact-permutation)
+        case addEntry(AddEntryArgs)                // Family 4, B2 — add an exercise+variation entry to a routine
+        case removeEntry(RemoveEntryArgs)          // Family 4, B2 — remove one entry (id, cross-routine-scoped)
+        case reorderEntries(ReorderEntriesArgs)    // Family 4, B2 — reorder ONE routine's entries (exact-permutation)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -171,7 +174,28 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "reorder_routines",
                 description: "Prepare to REORDER the user's saved routines. This does NOT write — it shows the user a confirmation card listing the new order, which they must tap to apply. Pass orderedRoutineIds: the FULL list of every routine id (from list_routines) in the desired order. It MUST list each existing routine EXACTLY ONCE — no missing, extra, unknown, or duplicate ids — otherwise it is rejected and nothing changes. The app re-checks on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"orderedRoutineIds":{"type":"array","items":{"type":"string"},"description":"Every routine id (UUID) in the desired order — an exact permutation of the current routines."}},"required":["orderedRoutineIds"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"orderedRoutineIds":{"type":"array","items":{"type":"string"},"description":"Every routine id (UUID) in the desired order — an exact permutation of the current routines."}},"required":["orderedRoutineIds"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .addRoutineEntry,
+            name: "add_entry",
+            schema: LLMToolSchema(
+                name: "add_entry",
+                description: "Prepare to ADD an exercise to a routine. This does NOT write — it shows the user a confirmation card naming the entry, which they must tap to apply. Pass the routine's id (from list_routines), the exercise id (resolve a spoken name with resolve_exercise FIRST — never guess an id), and `attributes`: the chosen option value for each variation dimension, e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}. Omit a dimension to use its default; pass {} (or omit attributes) for an exercise with no variations (e.g. Dip). Duplicate entries (same exercise+variation) are allowed. The app validates your option values against the exercise's real options and builds the canonical variation on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"exerciseId":{"type":"string","description":"The RESOLVED exercise id (use resolve_exercise first)."},"attributes":{"type":"object","additionalProperties":{"type":"string"},"description":"Chosen option value per variation dimension (e.g. {\"angle\":\"Incline\"}); omit a dimension for its default; {} for no-variation exercises."}},"required":["routineId","exerciseId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .removeRoutineEntry,
+            name: "remove_entry",
+            schema: LLMToolSchema(
+                name: "remove_entry",
+                description: "Prepare to REMOVE one exercise entry from a routine. This does NOT write — it shows the user a confirmation card naming the entry, which they must tap to apply. Pass BOTH the routine's id and the entry's id (both from list_routines — each entry carries its own id). Removing an entry cannot be undone from chat. The app re-reads the entry on confirm and verifies it belongs to that routine; if it was already removed nothing happens.",
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID) the entry belongs to."},"entryId":{"type":"string","description":"The entry's id (UUID), from that routine's entries in list_routines."}},"required":["routineId","entryId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .reorderRoutineEntries,
+            name: "reorder_entries",
+            schema: LLMToolSchema(
+                name: "reorder_entries",
+                description: "Prepare to REORDER the exercises within ONE routine. This does NOT write — it shows the user a confirmation card listing the new order, which they must tap to apply. Pass the routine's id and orderedEntryIds: the FULL list of THAT routine's entry ids (from list_routines) in the desired order. It MUST list each of the routine's entries EXACTLY ONCE — no missing, extra, duplicate, or foreign (from another routine) ids — otherwise it is rejected and nothing changes. The app re-checks on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID)."},"orderedEntryIds":{"type":"array","items":{"type":"string"},"description":"Every entry id (UUID) of THIS routine in the desired order — an exact permutation of its current entries."}},"required":["routineId","orderedEntryIds"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -195,6 +219,9 @@ struct WriteProposal: Equatable, Identifiable {
         case "rename_routine":  return renameRoutine(args)
         case "delete_routine":  return deleteRoutine(args)
         case "reorder_routines": return reorderRoutines(args)
+        case "add_entry":       return addEntry(args)
+        case "remove_entry":    return removeEntry(args)
+        case "reorder_entries": return reorderEntries(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
     }
@@ -436,6 +463,72 @@ struct WriteProposal: Equatable, Identifiable {
         case .ordered(let routines):
             let summary = ConfirmedAgentWrite.summaryForReorderRoutines(routines)
             sink.record(WriteProposal(command: .reorderRoutines, payload: .reorderRoutines(reorderArgs), summary: summary))
+            return Self.json(["status": "awaiting_confirmation", "summary": summary])
+        }
+    }
+
+    // MARK: - Routine entries (Family 4, B2)
+
+    /// add_entry (B2) — re-resolve the parent routine (gone → `.rejected`), run the attributes→key pipeline
+    /// (`RoutineEntryKeyBuilder`: unknown exercise / unknown dimension / illegal value → `.rejected`; the model
+    /// never authors the key), else a pending confirm card naming the entry. Re-checked on confirm.
+    private func addEntry(_ args: [String: Any]) -> String {
+        guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
+              let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty
+        else { return Self.json(["status": "error", "message": "add_entry needs routineId and exerciseId"]) }
+        let attributes = (args["attributes"] as? [String: String]) ?? [:]
+        let addArgs = AddEntryArgs(routineID: routineID, exerciseID: exerciseID, attributes: attributes)
+        guard let routine = ConfirmedAgentWrite.resolveRoutine(RoutineTargetArgs(routineID: routineID), in: context) else {
+            let msg = ConfirmedAgentWrite.routineGoneMessage
+            sink.record(WriteProposal(command: .addRoutineEntry, payload: .addEntry(addArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        switch RoutineEntryKeyBuilder.build(exerciseID: exerciseID, attributes: attributes) {
+        case .rejected(let msg):
+            sink.record(WriteProposal(command: .addRoutineEntry, payload: .addEntry(addArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        case .built(let variationKey):
+            let summary = ConfirmedAgentWrite.summaryForAddEntry(routine: routine, exerciseID: exerciseID, variationKey: variationKey)
+            sink.record(WriteProposal(command: .addRoutineEntry, payload: .addEntry(addArgs), summary: summary))
+            return Self.json(["status": "awaiting_confirmation", "summary": summary])
+        }
+    }
+
+    /// remove_entry (B2) — re-resolve the entry AND enforce the cross-routine scoping guard (the entry must
+    /// belong to the named routine). Gone / mismatch → `.rejected` card, no write. Re-checked on confirm.
+    private func removeEntry(_ args: [String: Any]) -> String {
+        guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
+              let entryID = args["entryId"] as? String, !entryID.isEmpty
+        else { return Self.json(["status": "error", "message": "remove_entry needs routineId and entryId"]) }
+        let rmArgs = RemoveEntryArgs(routineID: routineID, entryID: entryID)
+        guard let entry = ConfirmedAgentWrite.resolveRoutineEntry(entryID, in: context),
+              let routineUUID = UUID(uuidString: routineID), entry.routineID == routineUUID,
+              let routine = ConfirmedAgentWrite.resolveRoutine(RoutineTargetArgs(routineID: routineID), in: context)
+        else {
+            let msg = ConfirmedAgentWrite.routineEntryGoneMessage
+            sink.record(WriteProposal(command: .removeRoutineEntry, payload: .removeEntry(rmArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForRemoveEntry(routine: routine, entry: entry)
+        sink.record(WriteProposal(command: .removeRoutineEntry, payload: .removeEntry(rmArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// reorder_entries (B2) — the per-routine permutation guard (`ConfirmedAgentWrite.resolveReorderEntries`)
+    /// is enforced up front so the model hears a reject NOW, and re-run on confirm. Gone routine / missing /
+    /// extra / duplicate / foreign id → `.rejected` card, no write. Else the card lists the new order by label.
+    private func reorderEntries(_ args: [String: Any]) -> String {
+        guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
+              let ids = args["orderedEntryIds"] as? [String], !ids.isEmpty
+        else { return Self.json(["status": "error", "message": "reorder_entries needs routineId and orderedEntryIds"]) }
+        let reArgs = ReorderEntriesArgs(routineID: routineID, orderedEntryIDs: ids)
+        switch ConfirmedAgentWrite.resolveReorderEntries(reArgs, in: context) {
+        case .rejected(let msg):
+            sink.record(WriteProposal(command: .reorderRoutineEntries, payload: .reorderEntries(reArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        case .ordered(let entries):
+            let summary = ConfirmedAgentWrite.summaryForReorderEntries(entries)
+            sink.record(WriteProposal(command: .reorderRoutineEntries, payload: .reorderEntries(reArgs), summary: summary))
             return Self.json(["status": "awaiting_confirmation", "summary": summary])
         }
     }

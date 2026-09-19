@@ -184,14 +184,16 @@ final class AgentToolGoldenTests: XCTestCase {
         let ctx = try makeContext()
         let pushID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
         let blankID = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+        let benchEntryID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+        let dipEntryID = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
         ctx.insert(Routine(id: pushID, name: "Push Day", sortOrder: 0))
-        ctx.insert(RoutineExercise(routineID: pushID, orderIndex: 0, exerciseID: "bench_press",
+        ctx.insert(RoutineExercise(id: benchEntryID, routineID: pushID, orderIndex: 0, exerciseID: "bench_press",
                                    variationKey: "bench_press|angle=flat|equipment=barbell"))
-        ctx.insert(RoutineExercise(routineID: pushID, orderIndex: 1, exerciseID: "dip", variationKey: "dip"))
+        ctx.insert(RoutineExercise(id: dipEntryID, routineID: pushID, orderIndex: 1, exerciseID: "dip", variationKey: "dip"))
         ctx.insert(Routine(id: blankID, name: "Blank", sortOrder: 1))
         try ctx.save()
 
-        let expected = #"{"routineCount":2,"routines":[{"entries":[{"exerciseId":"bench_press","label":"Bench Press · Flat · Barbell","variationKey":"bench_press|angle=flat|equipment=barbell"},{"exerciseId":"dip","label":"Dip","variationKey":"dip"}],"entryCount":2,"id":"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA","name":"Push Day"},{"entries":[],"entryCount":0,"id":"BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB","name":"Blank"}],"status":"data"}"#
+        let expected = #"{"routineCount":2,"routines":[{"entries":[{"exerciseId":"bench_press","id":"11111111-1111-1111-1111-111111111111","label":"Bench Press · Flat · Barbell","variationKey":"bench_press|angle=flat|equipment=barbell"},{"exerciseId":"dip","id":"22222222-2222-2222-2222-222222222222","label":"Dip","variationKey":"dip"}],"entryCount":2,"id":"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA","name":"Push Day"},{"entries":[],"entryCount":0,"id":"BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB","name":"Blank"}],"status":"data"}"#
         for unit in ["kg", "lbs"] {
             try await expect(ctx, unit, "list_routines", "{}", expected)
         }

@@ -97,6 +97,23 @@ struct ReorderRoutinesArgs: Codable, Equatable {
     let orderedRoutineIDs: [String]   // MUST be an EXACT permutation of the current routine id set
 }
 
+/// Durable args for the routine-ENTRY agent writes (Family 4, B2). IDs + option VALUES only — the model
+/// supplies a RESOLVED exerciseID (via resolve_exercise) + chosen option values; Swift builds the
+/// canonical variationKey (`RoutineEntryKeyBuilder`). The model never authors a key.
+struct AddEntryArgs: Codable, Equatable {
+    let routineID: String       // parent Routine.id
+    let exerciseID: String      // RESOLVED catalog/custom id (never a raw spoken name)
+    let attributes: [String: String]   // chosen option value per dimension; missing dims default-filled by the builder
+}
+struct RemoveEntryArgs: Codable, Equatable {
+    let routineID: String       // the routine the entry must belong to (cross-routine scoping guard)
+    let entryID: String         // RoutineExercise.id
+}
+struct ReorderEntriesArgs: Codable, Equatable {
+    let routineID: String
+    let orderedEntryIDs: [String]   // MUST be an EXACT permutation of THIS routine's entry id set
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -793,6 +810,113 @@ struct ConfirmedAgentWrite {
         case .ordered(let ordered):
             let token = ConfirmedAgentWrite()   // ← private init reachable only here
             try executor.reorderRoutines(ordered, origin: .agent, confirmed: token)
+            return .done
+        }
+    }
+
+    // MARK: - Routine entries (Family 4, B2)
+
+    /// Re-resolve a routine entry by id (mirrors `resolveRoutine`). `nil` = the entry no longer exists.
+    static func resolveRoutineEntry(_ entryID: String, in context: ModelContext) -> RoutineExercise? {
+        guard let uuid = UUID(uuidString: entryID) else { return nil }
+        return (try? context.fetch(FetchDescriptor<RoutineExercise>(predicate: #Predicate { $0.id == uuid })))?.first
+    }
+
+    /// No-write card text: the target entry no longer exists, or it does not belong to the named routine.
+    static let routineEntryGoneMessage = "That routine entry is no longer available."
+    /// No-write card text: a reorder-entries input was not an exact permutation of the routine's own entries.
+    static let reorderEntriesNonPermutationMessage =
+        "I can only reorder this routine's own entries — the new order must list each of its entries exactly once."
+
+    // Summaries (display copy) ------------------------------------------------
+
+    static func summaryForAddEntry(routine: Routine, exerciseID: String, variationKey: String) -> String {
+        "Add to “\(routine.name)”: \(VariationFormatting.entryLabel(exerciseID: exerciseID, variationKey: variationKey))"
+    }
+    /// Grave wording (no literal red — the B1/discard convention); remove is a delete, so name the target.
+    static func summaryForRemoveEntry(routine: Routine, entry: RoutineExercise) -> String {
+        "Remove \(VariationFormatting.entryLabel(exerciseID: entry.exerciseID, variationKey: entry.variationKey)) from “\(routine.name)”"
+    }
+    static func summaryForReorderEntries(_ ordered: [RoutineExercise]) -> String {
+        let lines = ordered.enumerated().map {
+            "\($0.offset + 1). \(VariationFormatting.entryLabel(exerciseID: $0.element.exerciseID, variationKey: $0.element.variationKey))"
+        }
+        return "New order: " + lines.joined(separator: "  ")
+    }
+
+    /// The reorder-ENTRIES permutation check, scoped to ONE routine and single-sourced so propose + confirm
+    /// cannot diverge. `.ordered` = an EXACT permutation of THIS routine's entry ids; `.rejected` = a gone
+    /// routine, a duplicate, a missing, or a FOREIGN (cross-routine / unknown) id → never a partial order.
+    enum ReorderEntriesResolution {
+        case ordered([RoutineExercise])
+        case rejected(String)
+    }
+    static func resolveReorderEntries(_ args: ReorderEntriesArgs, in context: ModelContext) -> ReorderEntriesResolution {
+        guard let routine = resolveRoutine(RoutineTargetArgs(routineID: args.routineID), in: context) else {
+            return .rejected(routineGoneMessage)
+        }
+        let current = (try? WorkoutRepository(context: context).entries(for: routine)) ?? []
+        let byID = Dictionary(current.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+        let requested = args.orderedEntryIDs
+        guard Set(requested).count == requested.count else { return .rejected(reorderEntriesNonPermutationMessage) }
+        // Exact same-members vs THIS routine's entry ids — rejects missing, extra/unknown, AND foreign ids.
+        guard Set(requested) == Set(byID.keys) else { return .rejected(reorderEntriesNonPermutationMessage) }
+        var ordered: [RoutineExercise] = []
+        ordered.reserveCapacity(requested.count)
+        for id in requested {
+            guard let entry = byID[id] else { return .rejected(reorderEntriesNonPermutationMessage) } // unreachable given the set check
+            ordered.append(entry)
+        }
+        return .ordered(ordered)
+    }
+
+    /// SOLE mint site — add_entry. Re-resolves the parent routine (gone → no write), builds + validates the
+    /// canonical variationKey via `RoutineEntryKeyBuilder` (invalid option / unknown dimension → `.rejected`,
+    /// no write), mints, delegates. Duplicates are allowed (LOCKED routines #4) — nothing here rejects one.
+    @discardableResult
+    static func confirmAddEntry(_ args: AddEntryArgs, context: ModelContext,
+                                executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let routine = resolveRoutine(RoutineTargetArgs(routineID: args.routineID), in: context) else {
+            return .gone(routineGoneMessage)
+        }
+        switch RoutineEntryKeyBuilder.build(exerciseID: args.exerciseID, attributes: args.attributes) {
+        case .rejected(let message):
+            return .rejected(message)
+        case .built(let variationKey):
+            let token = ConfirmedAgentWrite()   // ← private init reachable only here
+            try executor.addEntry(to: routine, exerciseID: args.exerciseID, variationKey: variationKey,
+                                  origin: .agent, confirmed: token)
+            return .done
+        }
+    }
+
+    /// SOLE mint site — remove_entry. Re-resolves the entry (gone → no write) AND enforces the cross-routine
+    /// scoping guard: the entry must belong to the NAMED routine (a mismatch → gone, no write — the agent
+    /// must not remove an entry from a routine it didn't name). Mints, delegates.
+    @discardableResult
+    static func confirmRemoveEntry(_ args: RemoveEntryArgs, context: ModelContext,
+                                   executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let entry = resolveRoutineEntry(args.entryID, in: context),
+              let routineUUID = UUID(uuidString: args.routineID), entry.routineID == routineUUID else {
+            return .gone(routineEntryGoneMessage)
+        }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.removeEntry(entry, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// SOLE mint site — reorder_entries. The per-routine permutation guard (`resolveReorderEntries`) is THE
+    /// point: a non-permutation (gone routine / missing / extra / foreign / duplicate id) → `.rejected`, NO
+    /// write. On an exact permutation it builds the ordered `[RoutineExercise]`, mints, delegates.
+    @discardableResult
+    static func confirmReorderEntries(_ args: ReorderEntriesArgs, context: ModelContext,
+                                      executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        switch resolveReorderEntries(args, in: context) {
+        case .rejected(let message):
+            return .rejected(message)
+        case .ordered(let ordered):
+            let token = ConfirmedAgentWrite()   // ← private init reachable only here
+            try executor.reorderEntries(ordered, origin: .agent, confirmed: token)
             return .done
         }
     }
