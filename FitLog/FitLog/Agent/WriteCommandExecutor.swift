@@ -135,19 +135,24 @@ struct WriteCommandExecutor {
         try run(.renameCustomExercise, origin: origin, confirmed: confirmed) { try repository.renameCustomExercise(ex, to: name) }
     }
 
-    func setCustomExerciseDimensions(_ ex: CustomExercise, to dimensions: [Dimension], origin: WriteOrigin) throws {
-        try run(.setCustomExerciseDimensions, origin: origin) { try repository.setCustomExerciseDimensions(ex, to: dimensions) }
+    /// `confirmed` is honored ONLY on the `.agent` path (Family 4 B4 FROZEN edits — freeze-checked at
+    /// propose+confirm before we get here); `.userUI` callers (`CustomExerciseEditView`) omit it and are UNCHANGED.
+    func setCustomExerciseDimensions(_ ex: CustomExercise, to dimensions: [Dimension], origin: WriteOrigin,
+                                     confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.setCustomExerciseDimensions, origin: origin, confirmed: confirmed) { try repository.setCustomExerciseDimensions(ex, to: dimensions) }
     }
 
-    func setCustomExerciseLoadKind(_ ex: CustomExercise, to loadKind: String, origin: WriteOrigin) throws {
-        try run(.setCustomExerciseLoadKind, origin: origin) { try repository.setCustomExerciseLoadKind(ex, to: loadKind) }
+    func setCustomExerciseLoadKind(_ ex: CustomExercise, to loadKind: String, origin: WriteOrigin,
+                                   confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.setCustomExerciseLoadKind, origin: origin, confirmed: confirmed) { try repository.setCustomExerciseLoadKind(ex, to: loadKind) }
     }
 
     /// The direct `loadType` model-property write, swept into the chokepoint (Slice 2, the Slice-1 carry).
     /// Matches the view's original behavior EXACTLY: it sets `loadType` and does NOT save — the caller's
     /// immediately-following `setCustomExerciseLoadKind` performs the single save that persists both.
-    func setCustomExerciseLoadType(_ ex: CustomExercise, to loadType: String, origin: WriteOrigin) throws {
-        try run(.setCustomExerciseLoadKind, origin: origin) { ex.loadType = loadType }
+    func setCustomExerciseLoadType(_ ex: CustomExercise, to loadType: String, origin: WriteOrigin,
+                                   confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.setCustomExerciseLoadKind, origin: origin, confirmed: confirmed) { ex.loadType = loadType }
     }
 
     func setCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int, origin: WriteOrigin,
@@ -157,16 +162,19 @@ struct WriteCommandExecutor {
         }
     }
 
-    func archiveCustomExercise(_ ex: CustomExercise, origin: WriteOrigin) throws {
-        try run(.archiveCustomExercise, origin: origin) { try repository.archiveCustomExercise(ex) }
+    func archiveCustomExercise(_ ex: CustomExercise, origin: WriteOrigin,
+                               confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.archiveCustomExercise, origin: origin, confirmed: confirmed) { try repository.archiveCustomExercise(ex) }
     }
 
-    func unarchiveCustomExercise(_ ex: CustomExercise, origin: WriteOrigin) throws {
-        try run(.unarchiveCustomExercise, origin: origin) { try repository.unarchiveCustomExercise(ex) }
+    func unarchiveCustomExercise(_ ex: CustomExercise, origin: WriteOrigin,
+                                 confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.unarchiveCustomExercise, origin: origin, confirmed: confirmed) { try repository.unarchiveCustomExercise(ex) }
     }
 
-    func deleteCustomExercise(_ ex: CustomExercise, origin: WriteOrigin) throws {
-        try run(.deleteCustomExercise, origin: origin) { try repository.deleteCustomExercise(ex) }
+    func deleteCustomExercise(_ ex: CustomExercise, origin: WriteOrigin,
+                              confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.deleteCustomExercise, origin: origin, confirmed: confirmed) { try repository.deleteCustomExercise(ex) }
     }
 
     // MARK: - Agent memory

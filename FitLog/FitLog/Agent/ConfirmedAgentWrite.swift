@@ -134,6 +134,23 @@ struct SetCustomExerciseDefaultsArgs: Codable, Equatable {
     let restSeconds: Int
 }
 
+/// Durable args for the custom-exercise FROZEN agent writes (Family 4, B4). All target a RESOLVED custom id
+/// (via resolve_exercise); a bundled id resolves to nil → gone. set-dimensions carries (label, options) rows
+/// (Swift builds the keys); set-loadKind carries the enum rawValue (Swift derives loadType). The
+/// reference-count freeze is re-read LIVE at propose AND confirm — never from a model-supplied count.
+struct SetCustomExerciseDimensionsArgs: Codable, Equatable {
+    let exerciseID: String
+    let dimensions: [CustomExerciseCreateValidator.DimRow]
+}
+struct SetCustomExerciseLoadKindArgs: Codable, Equatable {
+    let exerciseID: String
+    let loadKind: String        // enum rawValue: external | externalAdded | stack | band
+}
+/// Shared id-only target for delete / archive / unarchive (no other args).
+struct CustomExerciseTargetArgs: Codable, Equatable {
+    let exerciseID: String
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -1020,6 +1037,140 @@ struct ConfirmedAgentWrite {
         try executor.setCustomExerciseDefaults(ex, incrementKg: args.incrementKg, restSeconds: args.restSeconds,
                                                origin: .agent, confirmed: token)
         return .done
+    }
+
+    // MARK: - Custom exercises — FROZEN edits (Family 4, B4)
+
+    /// Freeze-first live reference count — the SAME `WorkoutRepository.referenceCount` the repo's freeze/delete
+    /// gate uses (counts `WorkoutSet` rows only). Read at BOTH propose and confirm; never a model-supplied number.
+    static func customExerciseReferenceCount(_ ex: CustomExercise, in context: ModelContext) throws -> Int {
+        try WorkoutRepository(context: context).referenceCount(forExerciseID: ex.id)
+    }
+
+    // No-write card text (count-carrying, so the card says WHY — not the generic "Couldn't save" toast).
+    static func dimensionsFrozenMessage(name: String, count: Int) -> String {
+        "“\(name)” is used in \(count) set\(count == 1 ? "" : "s") — its variations can't be changed."
+    }
+    static func loadKindFrozenMessage(name: String, count: Int) -> String {
+        "“\(name)” is used in \(count) set\(count == 1 ? "" : "s") — its load type can't be changed."
+    }
+    static func deleteHasReferencesMessage(name: String, count: Int) -> String {
+        "“\(name)” is used in \(count) set\(count == 1 ? "" : "s") and can't be deleted — archive it instead to keep the history."
+    }
+    static let customExerciseInvalidLoadKindMessage =
+        "That isn't a valid load type — use one of: external, externalAdded, stack, band."
+
+    // Summaries (display copy) ------------------------------------------------
+
+    static func summaryForSetCustomExerciseDimensions(_ ex: CustomExercise, dimensions: [Dimension]) -> String {
+        guard !dimensions.isEmpty else { return "Clear all variations on “\(ex.name)”" }
+        let vs = dimensions.map { "\($0.label) (\($0.options.joined(separator: "/")))" }.joined(separator: ", ")
+        return "Set “\(ex.name)” variations: \(vs)"
+    }
+    static func summaryForSetCustomExerciseLoadKind(_ ex: CustomExercise, newLoadKind: String) -> String {
+        let oldLabel = LoadKindOption(rawValue: ex.loadKind)?.label ?? ex.loadKind
+        let newLabel = LoadKindOption(rawValue: newLoadKind)?.label ?? newLoadKind
+        return "Change “\(ex.name)” load type: \(oldLabel) → \(newLabel)"
+    }
+    static func summaryForDeleteCustomExercise(_ ex: CustomExercise) -> String {
+        "This permanently deletes “\(ex.name)”. No sets use it, so no history is affected."
+    }
+    static func summaryForArchiveCustomExercise(_ ex: CustomExercise) -> String {
+        "Hides “\(ex.name)” from the picker; your history is kept."
+    }
+    static func summaryForUnarchiveCustomExercise(_ ex: CustomExercise) -> String {
+        "“\(ex.name)” will appear in the picker again."
+    }
+
+    /// SOLE mint site — set_custom_exercise_dimensions. Re-resolve (gone / bundled id → no write), re-read the
+    /// LIVE reference count (≥1 → frozen reject BEFORE the repo throw), re-validate the rows into `[Dimension]`
+    /// (label-without-options → reject), mint, delegate.
+    @discardableResult
+    static func confirmSetCustomExerciseDimensions(_ args: SetCustomExerciseDimensionsArgs, context: ModelContext,
+                                                   executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        let refs = try customExerciseReferenceCount(ex, in: context)
+        guard refs == 0 else { return .rejected(dimensionsFrozenMessage(name: ex.name, count: refs)) }
+        switch resolveCustomExerciseDimensions(args.dimensions) {
+        case .rejected(let message):
+            return .rejected(message)
+        case .valid(let dims):
+            let token = ConfirmedAgentWrite()   // ← private init reachable only here
+            try executor.setCustomExerciseDimensions(ex, to: dims, origin: .agent, confirmed: token)
+            return .done
+        }
+    }
+
+    /// SOLE mint site — set_custom_exercise_loadKind. Re-resolve (gone → no write), validate the kind (illegal →
+    /// reject), re-read the LIVE reference count (≥1 → frozen reject), then set the DERIVED `loadType` AND the
+    /// `loadKind` through the executor's pairing so exactly ONE save persists both (the loadKind call saves).
+    @discardableResult
+    static func confirmSetCustomExerciseLoadKind(_ args: SetCustomExerciseLoadKindArgs, context: ModelContext,
+                                                 executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        guard LoadKind.isValid(args.loadKind), let option = LoadKindOption(rawValue: args.loadKind) else {
+            return .rejected(customExerciseInvalidLoadKindMessage)
+        }
+        let refs = try customExerciseReferenceCount(ex, in: context)
+        guard refs == 0 else { return .rejected(loadKindFrozenMessage(name: ex.name, count: refs)) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.setCustomExerciseLoadType(ex, to: option.loadType, origin: .agent, confirmed: token) // sets, no save
+        try executor.setCustomExerciseLoadKind(ex, to: args.loadKind, origin: .agent, confirmed: token)   // sets + single save
+        return .done
+    }
+
+    /// SOLE mint site — delete_custom_exercise. Re-resolve (gone → no write), re-read the LIVE reference count
+    /// (≥1 → REFUSE + name archive, NEVER auto-archive), mint, delegate. Flat single-row delete at 0 refs.
+    @discardableResult
+    static func confirmDeleteCustomExercise(_ args: CustomExerciseTargetArgs, context: ModelContext,
+                                            executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        let refs = try customExerciseReferenceCount(ex, in: context)
+        guard refs == 0 else { return .rejected(deleteHasReferencesMessage(name: ex.name, count: refs)) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.deleteCustomExercise(ex, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// SOLE mint site — archive_custom_exercise. NOT reference-gated (always succeeds at any ref count — it only
+    /// sets `archivedAt`). Re-resolve (gone → no write), mint, delegate.
+    @discardableResult
+    static func confirmArchiveCustomExercise(_ args: CustomExerciseTargetArgs, context: ModelContext,
+                                             executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.archiveCustomExercise(ex, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// SOLE mint site — unarchive_custom_exercise. NOT reference-gated. Re-resolve (gone → no write), mint, delegate.
+    @discardableResult
+    static func confirmUnarchiveCustomExercise(_ args: CustomExerciseTargetArgs, context: ModelContext,
+                                               executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.unarchiveCustomExercise(ex, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// Resolve (label, options) rows into ordered `[Dimension]`, REUSING the UI's `CustomExerciseInput.resolveDimensions`
+    /// (same label→key slug + first-option-default + label-without-options reject the picker uses, so agent-built
+    /// dimension keys are byte-identical). Zero rows = zero dimensions (valid, mirrors dip).
+    static func resolveCustomExerciseDimensions(_ rows: [CustomExerciseCreateValidator.DimRow])
+        -> CustomExerciseDimensionsOutcome {
+        let inputRows = rows.map { (label: $0.label, optionsRaw: $0.options.joined(separator: "\n")) }
+        switch CustomExerciseInput.resolveDimensions(inputRows) {
+        case .success(let dims):
+            return .valid(dims)
+        case .failure(.labelWithoutOptions(let row)):
+            return .rejected("Variation \(row + 1) has a name but no options — give it at least one option, or remove it.")
+        }
+    }
+
+    /// Result of `resolveCustomExerciseDimensions` — built `[Dimension]` or a display reject reason.
+    enum CustomExerciseDimensionsOutcome: Equatable {
+        case valid([Dimension])
+        case rejected(String)
     }
 }
 

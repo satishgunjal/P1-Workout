@@ -225,9 +225,21 @@ for the dimensions (the SAME label→key slug the UI uses, so agent-created dime
 (external→barbell, else bodyweight) — the model never supplies `loadType` nor authors dimension keys/ids. The result
 is byte-identical to a UI-created exercise (same `dimensionsJSON` + keys). loadKind is the raw enum value; duplicate
 names are allowed (the `custom_<uuid>` id is the collision-proof key). rename/defaults target the exercise by id
-(via `resolve_exercise`); a bundled id resolves to nil, so a built-in can't be renamed or re-defaulted. The FROZEN
-custom-exercise writes (dimensions, loadKind, archive/unarchive, delete — the reference-count-gated ones) are
-Family 4 B4. Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
+(via `resolve_exercise`); a bundled id resolves to nil, so a built-in can't be renamed or re-defaulted.
+
+**The FROZEN custom-exercise writes arrived in Phase 5.4 Family 4 B4** — `set_custom_exercise_dimensions`,
+`set_custom_exercise_loadKind`, `delete_custom_exercise`, `archive_custom_exercise`, and `unarchive_custom_exercise`,
+each a confirmable agent write. These carry the reference-count logic the "free" edits do not. **FREEZE-FIRST:** the
+three GATED ops (set-dimensions, set-loadKind, delete) read `referenceCount` LIVE at propose (never a model-remembered
+`setsLogged`) and decline a frozen/referenced op up front with a SPECIFIC count-carrying reason, re-reading
+`referenceCount` at confirm as a backstop — so the repo's `dimensionsFrozen`/`loadKindFrozen`/`hasReferences` throws
+never surface as the generic "Couldn't save" toast. `delete_custom_exercise` at ≥1 ref REFUSES and names archive as the
+alternative (it never silently auto-archives — the card names a delete, so it deletes or does nothing); a real delete
+happens only at 0 refs. `set_custom_exercise_loadKind` updates the DERIVED `loadType` alongside `loadKind` (one save,
+via `LoadKindOption`) so `loadType` never goes stale. `archive_custom_exercise` / `unarchive_custom_exercise` are NOT
+reference-count-gated — they always succeed (they only flip `archivedAt`), so an exercise WITH history can still be
+archived (the way to "remove" a referenced exercise). All five target the exercise by id (via `resolve_exercise`); a
+bundled id resolves to nil → gone. Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
 
 ## Exercise NAMES are matchable (Phase 5.2 Build 7e — LOCKED #6)
 

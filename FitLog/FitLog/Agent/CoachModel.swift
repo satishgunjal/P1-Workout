@@ -443,6 +443,44 @@ final class CoachModel {
                 case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .done:            break
                 }
+            case .setCustomExerciseDimensions(let args):
+                // Family 4 B4 (FROZEN): re-resolve + re-read refs LIVE + re-validate on confirm. gone / frozen /
+                // invalid → .rejected BEFORE the repo throw, NO write.
+                switch try ConfirmedAgentWrite.confirmSetCustomExerciseDimensions(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .setCustomExerciseLoadKind(let args):
+                // Family 4 B4 (FROZEN): re-resolve + validate + re-read refs LIVE on confirm; sets derived loadType
+                // alongside loadKind (one save). gone / invalid / frozen → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmSetCustomExerciseLoadKind(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .deleteCustomExercise(let args):
+                // Family 4 B4 (DESTRUCTIVE, freeze-first): re-resolve + re-read refs LIVE on confirm. gone → reject;
+                // ≥1 ref → reject naming archive (never auto-archive), NO delete.
+                switch try ConfirmedAgentWrite.confirmDeleteCustomExercise(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .archiveCustomExercise(let args):
+                // Family 4 B4: NOT ref-gated. Re-resolve on confirm. gone → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmArchiveCustomExercise(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .unarchiveCustomExercise(let args):
+                // Family 4 B4: NOT ref-gated. Re-resolve on confirm. gone → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmUnarchiveCustomExercise(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -480,6 +518,10 @@ final class CoachModel {
         case .createCustomExercise:    return "Created"
         case .renameCustomExercise:    return "Renamed"
         case .setCustomExerciseDefaults: return "Updated"
+        case .setCustomExerciseDimensions, .setCustomExerciseLoadKind: return "Updated"
+        case .deleteCustomExercise:    return "Deleted"
+        case .archiveCustomExercise:   return "Archived"
+        case .unarchiveCustomExercise: return "Unarchived"
         default:                       return "Logged"
         }
     }

@@ -30,6 +30,11 @@ struct WriteProposal: Equatable, Identifiable {
         case createCustomExercise(CreateCustomExerciseArgs)          // Family 4, B3 — create a custom exercise (full payload)
         case renameCustomExercise(RenameCustomExerciseArgs)          // Family 4, B3 — rename a custom exercise (free)
         case setCustomExerciseDefaults(SetCustomExerciseDefaultsArgs) // Family 4, B3 — set increment/rest defaults (free)
+        case setCustomExerciseDimensions(SetCustomExerciseDimensionsArgs) // Family 4, B4 — set variations (FROZEN at ≥1 ref)
+        case setCustomExerciseLoadKind(SetCustomExerciseLoadKindArgs)     // Family 4, B4 — set load type (FROZEN at ≥1 ref)
+        case deleteCustomExercise(CustomExerciseTargetArgs)              // Family 4, B4 — delete (0 refs only; else refuse)
+        case archiveCustomExercise(CustomExerciseTargetArgs)            // Family 4, B4 — archive (any ref count)
+        case unarchiveCustomExercise(CustomExerciseTargetArgs)          // Family 4, B4 — unarchive (any ref count)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -219,7 +224,42 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "set_custom_exercise_defaults",
                 description: "Prepare to change a custom exercise's default weight increment and rest timer. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise first), incrementKg (kg, > 0) and restSeconds (> 0). Only custom exercises can be changed. The app re-reads the exercise on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"incrementKg":{"type":"number","description":"Weight increment in kg (> 0)."},"restSeconds":{"type":"integer","description":"Rest timer in seconds (> 0)."}},"required":["exerciseId","incrementKg","restSeconds"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"incrementKg":{"type":"number","description":"Weight increment in kg (> 0)."},"restSeconds":{"type":"integer","description":"Rest timer in seconds (> 0)."}},"required":["exerciseId","incrementKg","restSeconds"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .setCustomExerciseDimensions,
+            name: "set_custom_exercise_dimensions",
+            schema: LLMToolSchema(
+                name: "set_custom_exercise_dimensions",
+                description: "Prepare to REPLACE the variation axes (dimensions) of a custom exercise. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise FIRST) and dimensions: up to 2 axes, each an object with a `label` and an `options` array (the FIRST option is the default); pass an empty array to remove all variations. IMPORTANT: variations can only be changed while the exercise has NO logged sets — once any set uses it, its variations are LOCKED (changing them would orphan that history) and this is refused. Only custom exercises can be changed. The app re-checks on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"dimensions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["label","options"],"additionalProperties":false},"description":"Up to 2 variation axes; first option is the default. Empty array removes all variations."}},"required":["exerciseId","dimensions"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .setCustomExerciseLoadKind,
+            name: "set_custom_exercise_loadKind",
+            schema: LLMToolSchema(
+                name: "set_custom_exercise_loadKind",
+                description: "Prepare to change how a custom exercise's load is expressed (its load type). This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise FIRST) and loadKind (one of: external = barbell/plate weight logged as a total; externalAdded = a bodyweight exercise you can add or assist weight on; stack = a pin-selected machine stack; band = a resistance band). IMPORTANT: the load type can only be changed while the exercise has NO logged sets — once any set uses it, the load type is LOCKED (changing it would reinterpret that history) and this is refused. Only custom exercises can be changed. The app re-checks on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"loadKind":{"type":"string","enum":["external","externalAdded","stack","band"],"description":"external = barbell/plate (log total); externalAdded = bodyweight, can add/assist; stack = machine stack; band = resistance band."}},"required":["exerciseId","loadKind"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .deleteCustomExercise,
+            name: "delete_custom_exercise",
+            schema: LLMToolSchema(
+                name: "delete_custom_exercise",
+                description: "Prepare to permanently DELETE a custom exercise. This does NOT delete immediately — it shows the user a confirmation card naming the exercise, which they must tap to apply. Deleting cannot be undone. Pass the exercise's id (resolve the name with resolve_exercise FIRST). An exercise can only be deleted while it has NO logged sets; if any set uses it, deletion is refused (to preserve that history) and the user is told to ARCHIVE it instead — call archive_custom_exercise if they want that. Only custom exercises can be deleted. The app re-checks on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."}},"required":["exerciseId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .archiveCustomExercise,
+            name: "archive_custom_exercise",
+            schema: LLMToolSchema(
+                name: "archive_custom_exercise",
+                description: "Prepare to ARCHIVE a custom exercise — hide it from the exercise picker while KEEPING all its logged history. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Archiving is reversible (unarchive to bring it back) and always allowed, whether or not the exercise has logged sets. Use this instead of delete when an exercise has history. Pass the exercise's id (resolve the name with resolve_exercise FIRST). Only custom exercises can be archived. The app re-reads the exercise on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."}},"required":["exerciseId"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .unarchiveCustomExercise,
+            name: "unarchive_custom_exercise",
+            schema: LLMToolSchema(
+                name: "unarchive_custom_exercise",
+                description: "Prepare to UNARCHIVE a custom exercise — return a previously archived exercise to the exercise picker. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise FIRST). Only custom exercises can be unarchived. The app re-reads the exercise on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."}},"required":["exerciseId"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -249,6 +289,11 @@ struct WriteProposal: Equatable, Identifiable {
         case "create_custom_exercise": return createCustomExercise(args)
         case "rename_custom_exercise": return renameCustomExercise(args)
         case "set_custom_exercise_defaults": return setCustomExerciseDefaults(args)
+        case "set_custom_exercise_dimensions": return setCustomExerciseDimensions(args)
+        case "set_custom_exercise_loadKind": return setCustomExerciseLoadKind(args)
+        case "delete_custom_exercise": return deleteCustomExercise(args)
+        case "archive_custom_exercise": return archiveCustomExercise(args)
+        case "unarchive_custom_exercise": return unarchiveCustomExercise(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
     }
@@ -639,6 +684,133 @@ struct WriteProposal: Equatable, Identifiable {
         }
         let summary = ConfirmedAgentWrite.summaryForCustomExerciseDefaults(ex, incrementKg: inc, restSeconds: rest)
         sink.record(WriteProposal(command: .setCustomExerciseDefaults, payload: .setCustomExerciseDefaults(defArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    // MARK: - Custom exercises — FROZEN edits (Family 4, B4)
+
+    /// set_custom_exercise_dimensions (B4) — FREEZE-FIRST: resolve (gone / bundled id → `.rejected`), then read
+    /// the LIVE reference count (≥1 → frozen `.rejected`, NO validation needed), else validate the rows
+    /// (label-without-options → `.rejected`); a pending card otherwise. Re-checked on confirm.
+    private func setCustomExerciseDimensions(_ args: [String: Any]) -> String {
+        guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty else {
+            return Self.json(["status": "error", "message": "set_custom_exercise_dimensions needs exerciseId"])
+        }
+        var dimRows: [CustomExerciseCreateValidator.DimRow] = []
+        if let raw = args["dimensions"] as? [[String: Any]] {
+            for d in raw {
+                let label = (d["label"] as? String) ?? ""
+                let options = (d["options"] as? [String]) ?? []
+                dimRows.append(CustomExerciseCreateValidator.DimRow(label: label, options: options))
+            }
+        }
+        let dimArgs = SetCustomExerciseDimensionsArgs(exerciseID: exerciseID, dimensions: dimRows)
+        guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
+            let msg = ConfirmedAgentWrite.customExerciseGoneMessage
+            sink.record(WriteProposal(command: .setCustomExerciseDimensions, payload: .setCustomExerciseDimensions(dimArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let refs = (try? ConfirmedAgentWrite.customExerciseReferenceCount(ex, in: context)) ?? 0
+        guard refs == 0 else {
+            let msg = ConfirmedAgentWrite.dimensionsFrozenMessage(name: ex.name, count: refs)
+            sink.record(WriteProposal(command: .setCustomExerciseDimensions, payload: .setCustomExerciseDimensions(dimArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        switch ConfirmedAgentWrite.resolveCustomExerciseDimensions(dimRows) {
+        case .rejected(let msg):
+            sink.record(WriteProposal(command: .setCustomExerciseDimensions, payload: .setCustomExerciseDimensions(dimArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        case .valid(let dims):
+            let summary = ConfirmedAgentWrite.summaryForSetCustomExerciseDimensions(ex, dimensions: dims)
+            sink.record(WriteProposal(command: .setCustomExerciseDimensions, payload: .setCustomExerciseDimensions(dimArgs), summary: summary))
+            return Self.json(["status": "awaiting_confirmation", "summary": summary])
+        }
+    }
+
+    /// set_custom_exercise_loadKind (B4) — FREEZE-FIRST: resolve (gone → `.rejected`), validate the kind (illegal →
+    /// `.rejected`), read the LIVE reference count (≥1 → frozen `.rejected`), else a pending card. Re-checked on
+    /// confirm, where the DERIVED loadType is set alongside loadKind (one save).
+    private func setCustomExerciseLoadKind(_ args: [String: Any]) -> String {
+        guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty,
+              let loadKind = args["loadKind"] as? String
+        else { return Self.json(["status": "error", "message": "set_custom_exercise_loadKind needs exerciseId and loadKind"]) }
+        let lkArgs = SetCustomExerciseLoadKindArgs(exerciseID: exerciseID, loadKind: loadKind)
+        guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
+            let msg = ConfirmedAgentWrite.customExerciseGoneMessage
+            sink.record(WriteProposal(command: .setCustomExerciseLoadKind, payload: .setCustomExerciseLoadKind(lkArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        guard LoadKind.isValid(loadKind) else {
+            let msg = ConfirmedAgentWrite.customExerciseInvalidLoadKindMessage
+            sink.record(WriteProposal(command: .setCustomExerciseLoadKind, payload: .setCustomExerciseLoadKind(lkArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        let refs = (try? ConfirmedAgentWrite.customExerciseReferenceCount(ex, in: context)) ?? 0
+        guard refs == 0 else {
+            let msg = ConfirmedAgentWrite.loadKindFrozenMessage(name: ex.name, count: refs)
+            sink.record(WriteProposal(command: .setCustomExerciseLoadKind, payload: .setCustomExerciseLoadKind(lkArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForSetCustomExerciseLoadKind(ex, newLoadKind: loadKind)
+        sink.record(WriteProposal(command: .setCustomExerciseLoadKind, payload: .setCustomExerciseLoadKind(lkArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// delete_custom_exercise (B4) — FREEZE-FIRST, REFUSE-AND-OFFER: resolve (gone → `.rejected`), read the LIVE
+    /// reference count (≥1 → `.rejected` naming ARCHIVE — never auto-archive), else a DESTRUCTIVE-gravity card.
+    /// Re-checked on confirm.
+    private func deleteCustomExercise(_ args: [String: Any]) -> String {
+        guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty else {
+            return Self.json(["status": "error", "message": "delete_custom_exercise needs exerciseId"])
+        }
+        let targetArgs = CustomExerciseTargetArgs(exerciseID: exerciseID)
+        guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
+            let msg = ConfirmedAgentWrite.customExerciseGoneMessage
+            sink.record(WriteProposal(command: .deleteCustomExercise, payload: .deleteCustomExercise(targetArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let refs = (try? ConfirmedAgentWrite.customExerciseReferenceCount(ex, in: context)) ?? 0
+        guard refs == 0 else {
+            let msg = ConfirmedAgentWrite.deleteHasReferencesMessage(name: ex.name, count: refs)
+            sink.record(WriteProposal(command: .deleteCustomExercise, payload: .deleteCustomExercise(targetArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForDeleteCustomExercise(ex)
+        sink.record(WriteProposal(command: .deleteCustomExercise, payload: .deleteCustomExercise(targetArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// archive_custom_exercise (B4) — NOT ref-gated (always allowed). Resolve (gone → `.rejected`), a normal
+    /// confirm card. Re-checked on confirm.
+    private func archiveCustomExercise(_ args: [String: Any]) -> String {
+        guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty else {
+            return Self.json(["status": "error", "message": "archive_custom_exercise needs exerciseId"])
+        }
+        let targetArgs = CustomExerciseTargetArgs(exerciseID: exerciseID)
+        guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
+            let msg = ConfirmedAgentWrite.customExerciseGoneMessage
+            sink.record(WriteProposal(command: .archiveCustomExercise, payload: .archiveCustomExercise(targetArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForArchiveCustomExercise(ex)
+        sink.record(WriteProposal(command: .archiveCustomExercise, payload: .archiveCustomExercise(targetArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// unarchive_custom_exercise (B4) — NOT ref-gated. Resolve (gone → `.rejected`), a normal confirm card.
+    /// Re-checked on confirm.
+    private func unarchiveCustomExercise(_ args: [String: Any]) -> String {
+        guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty else {
+            return Self.json(["status": "error", "message": "unarchive_custom_exercise needs exerciseId"])
+        }
+        let targetArgs = CustomExerciseTargetArgs(exerciseID: exerciseID)
+        guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
+            let msg = ConfirmedAgentWrite.customExerciseGoneMessage
+            sink.record(WriteProposal(command: .unarchiveCustomExercise, payload: .unarchiveCustomExercise(targetArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForUnarchiveCustomExercise(ex)
+        sink.record(WriteProposal(command: .unarchiveCustomExercise, payload: .unarchiveCustomExercise(targetArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 

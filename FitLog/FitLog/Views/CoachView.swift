@@ -272,6 +272,11 @@ struct CoachView: View {
         case .createCustomExercise: return "Create this exercise?"
         case .renameCustomExercise: return "Rename this exercise?"
         case .setCustomExerciseDefaults: return "Update exercise defaults?"
+        case .setCustomExerciseDimensions: return "Change these variations?"
+        case .setCustomExerciseLoadKind: return "Change the load type?"
+        case .deleteCustomExercise: return "Delete this exercise?"
+        case .archiveCustomExercise: return "Archive this exercise?"
+        case .unarchiveCustomExercise: return "Unarchive this exercise?"
         default:            return "Log this set?"
         }
     }
