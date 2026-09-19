@@ -604,3 +604,76 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > CLOSE blocker (decisions.md — "Build 8a Tier-2 device sign-off (3 checks, docs/device-signoff.md) — HARD
 > Phase 5.3 CLOSE blocker"). They are NOT re-authored here — they remain under the Phase 5.2 section above and
 > MUST be ticked before 5.3 closes. Still device-only, still unverified.
+
+---
+
+## Phase 5.3b (Routines + custom-exercise agent writes — Family 4)
+
+> Family 4 shipped 14 confirmable agent WRITE tools for routines + custom exercises over the existing
+> command layer — B1 routine-level (create/rename/delete/reorder), B2 routine entries (add/remove/reorder-
+> entries + the RoutineEntryKeyBuilder attributes→variationKey pipeline), B3 custom-exercise create + free
+> edits (create/rename/set-defaults + CustomExerciseCreateValidator), B4 frozen custom-exercise writes
+> (set-dimensions/set-loadKind/delete/archive/unarchive, freeze-first on live referenceCount). The `/gate`
+> proves build + unit + UI-smoke, and the inbuilt simulator + plant-and-catch clear every confirm-card
+> FLOW/rendering AND the freeze-first LOGIC against in-memory data (permutation guards, freeze rejections,
+> validation, the token gate, resolve-fresh) — all Tier-1. What a DEVICE adds is that a confirmed write
+> actually PERSISTS on real hardware and the freeze-first / destructive paths behave against REAL logged
+> data. **No haptic item:** the confirm path triggers NO haptics (same as 5.3 — no
+> `sensoryFeedback`/`UIImpactFeedback`/`UINotificationFeedback` in the Coach/agent write path), so there is
+> no real-hardware haptic dimension to sign off. Confirm-card COPY/rendering and the reject flows (frozen
+> refusals, permutation/validation rejects) are sim-provable (Tier-1, plant-and-catch-verified) and are
+> deliberately NOT relisted here as Tier-2.
+
+### Routines (B1/B2)
+
+- [ ] **[T2]** A routine CREATED via Coach on device (`create_routine`, confirmed) PERSISTS — it appears in
+      Settings → Routines after the app is backgrounded/reopened. — a confirmed write reaching the real
+      on-disk store (surviving a background/reopen) is device-only proof the gate can't give.
+  signed off: — (pending device verification)
+- [ ] **[T2]** A routine ENTRY added via Coach on device (`add_entry`, confirmed) persists with the correct
+      exercise + variation and renders via `VariationFormatting.entryLabel` in the routine. — the
+      RoutineEntryKeyBuilder-built variationKey matching a real stored entry, rendered on hardware.
+  signed off: — (pending device verification)
+- [ ] **[T2]** A routine DELETED via Coach on device (`delete_routine`, confirmed — the destructive card) is
+      actually gone from the store, and its entries with it. — the destructive delete + explicit entry
+      cleanup against the real store.
+  signed off: — (pending device verification)
+
+### Custom exercises — free edits (B3)
+
+- [ ] **[T2]** A custom exercise CREATED via Coach on device (`create_custom_exercise`, confirmed) PERSISTS
+      and appears in Settings → Exercises + the logger picker, with the correct loadKind + derived loadType +
+      dimensions. — the full create payload landing correctly on hardware.
+  signed off: — (pending device verification)
+
+### Custom exercises — frozen writes (B4) — the freeze-first proof against REAL logged data
+
+- [ ] **[T2]** FREEZE-FIRST on a REFERENCED exercise: pick a custom exercise that has REAL logged sets on
+      device; ask Coach to change its variations (`set_custom_exercise_dimensions`) → REFUSED with the "used
+      in N sets" reason, NO change. — the live referenceCount read against genuinely accumulated data is what
+      the sim cannot reproduce; this is the core freeze-first guarantee protecting real history.
+  signed off: — (pending device verification)
+- [ ] **[T2]** DELETE-vs-ARCHIVE on a REFERENCED exercise: ask Coach to delete that same referenced exercise
+      (`delete_custom_exercise`) → REFUSED, names archive as the alternative, NO delete; then archive it →
+      SUCCEEDS (hidden from the picker, history intact). — the refuse-and-offer path + archive-not-gated
+      behaviour against real references on hardware.
+  signed off: — (pending device verification)
+- [ ] **[T2]** DELETE at ZERO refs on device: create a throwaway custom exercise with NO logged sets, ask
+      Coach to delete it (confirmed) → actually removed from the store. — the real destructive delete
+      reaching the store at 0 refs.
+  signed off: — (pending device verification)
+- [ ] **[T2]** `set_custom_exercise_loadKind` on a 0-ref exercise on device: change its load type via Coach →
+      both loadKind AND the derived loadType update (verify the logger's load entry reflects the new kind). —
+      the paired loadType write landing correctly on real hardware.
+  signed off: — (pending device verification)
+
+### Confirm-card tap round-trip (all families)
+
+- [ ] **[T2]** The in-chat [Confirm]/[Cancel] buttons work by REAL TOUCH on device: a tapped [Confirm]
+      completes the write and the card shows its confirmed state; a tapped [Cancel] dismisses with no write.
+      — Tier-1 covers rendering; the tap→write round-trip on hardware is the device bit.
+  signed off: — (pending device verification)
+
+> These are the operator's remaining hands-on device checks (**iPhone 16 Pro Max, iOS 26.x, dark**) — none
+> are ticked yet. **Sub-phase 5.3b is NOT fully DONE until they are** (the LOCKED phase-close rule: a phase
+> is not DONE until its `docs/device-signoff.md` section is fully ticked).
