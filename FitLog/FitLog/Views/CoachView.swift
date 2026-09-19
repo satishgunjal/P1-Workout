@@ -269,6 +269,9 @@ struct CoachView: View {
         case .addRoutineEntry: return "Add this exercise?"
         case .removeRoutineEntry: return "Remove this exercise?"
         case .reorderRoutineEntries: return "Reorder entries?"
+        case .createCustomExercise: return "Create this exercise?"
+        case .renameCustomExercise: return "Rename this exercise?"
+        case .setCustomExerciseDefaults: return "Update exercise defaults?"
         default:            return "Log this set?"
         }
     }

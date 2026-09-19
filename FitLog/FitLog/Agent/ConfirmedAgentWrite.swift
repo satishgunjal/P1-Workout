@@ -114,6 +114,26 @@ struct ReorderEntriesArgs: Codable, Equatable {
     let orderedEntryIDs: [String]   // MUST be an EXACT permutation of THIS routine's entry id set
 }
 
+/// Durable args for the custom-exercise "FREE" agent writes (Family 4, B3). The model supplies loadKind as
+/// the enum rawValue + (label, options) dimension rows; Swift derives loadType + builds dimension keys (never
+/// the model). rename/defaults target a RESOLVED custom id (via resolve_exercise).
+struct CreateCustomExerciseArgs: Codable, Equatable {
+    let name: String
+    let loadKind: String        // enum rawValue: external | externalAdded | stack | band
+    let dimensions: [CustomExerciseCreateValidator.DimRow]
+    let incrementKg: Double?    // omitted → repo default 2.5
+    let restSeconds: Int?       // omitted → repo default 120
+}
+struct RenameCustomExerciseArgs: Codable, Equatable {
+    let exerciseID: String      // CustomExercise.id ("custom_<uuid>"); a bundled id resolves to nil → gone
+    let newName: String
+}
+struct SetCustomExerciseDefaultsArgs: Codable, Equatable {
+    let exerciseID: String
+    let incrementKg: Double
+    let restSeconds: Int
+}
+
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -919,6 +939,87 @@ struct ConfirmedAgentWrite {
             try executor.reorderEntries(ordered, origin: .agent, confirmed: token)
             return .done
         }
+    }
+
+    // MARK: - Custom exercises — FREE edits (Family 4, B3)
+
+    /// Re-resolve a CUSTOM exercise by id. NOTE: `CustomExercise.id` is a STRING ("custom_<uuid>"), NOT a
+    /// UUID — so no UUID parse (unlike resolveRoutine/resolveRoutineEntry). A BUNDLED id (e.g. "bench_press")
+    /// resolves to nil (no CustomExercise row), which correctly refuses renaming/defaulting a built-in.
+    static func resolveCustomExercise(_ id: String, in context: ModelContext) -> CustomExercise? {
+        (try? context.fetch(FetchDescriptor<CustomExercise>(predicate: #Predicate { $0.id == id })))?.first
+    }
+
+    /// No-write card text: the target custom exercise no longer exists (or the id was a built-in).
+    static let customExerciseGoneMessage = "That custom exercise is no longer available."
+    /// No-write card text: non-positive default(s).
+    static let customExerciseBadDefaultsMessage = "The weight increment and rest must both be greater than 0."
+
+    // Summaries (display copy) ------------------------------------------------
+
+    static func summaryForCreateCustomExercise(_ v: CustomExerciseCreateValidator.ValidatedCreate) -> String {
+        let kindLabel = LoadKindOption(rawValue: v.loadKind)?.label ?? v.loadKind
+        var s = "Create exercise “\(v.name)” (\(kindLabel))"
+        if !v.dimensions.isEmpty {
+            let vs = v.dimensions.map { "\($0.label) (\($0.options.joined(separator: "/")))" }.joined(separator: ", ")
+            s += " · Variations: \(vs)"
+        }
+        return s
+    }
+    static func summaryForRenameCustomExercise(oldName: String, newName: String) -> String {
+        "Rename “\(oldName)” → “\(newName)”"
+    }
+    static func summaryForCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int) -> String {
+        let inc = incrementKg == incrementKg.rounded() ? String(Int(incrementKg)) : String(incrementKg)
+        return "Set “\(ex.name)” defaults: +\(inc) kg, \(restSeconds)s rest"
+    }
+
+    /// SOLE mint site — create_custom_exercise. Validates + assembles via the pure `CustomExerciseCreateValidator`
+    /// (name / loadKind / dimensions / defaults; loadType DERIVED), rejecting on any invalid input; else mints
+    /// and inserts. NO reference-count gate (a fresh exercise has none) and NO name-uniqueness check (the UI
+    /// allows duplicate names — the id is the collision-proof key).
+    @discardableResult
+    static func confirmCreateCustomExercise(_ args: CreateCustomExerciseArgs, context: ModelContext,
+                                            executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        switch CustomExerciseCreateValidator.validate(name: args.name, loadKind: args.loadKind,
+                                                      dimensions: args.dimensions,
+                                                      incrementKg: args.incrementKg, restSeconds: args.restSeconds) {
+        case .rejected(let message):
+            return .rejected(message)
+        case .valid(let v):
+            let token = ConfirmedAgentWrite()   // ← private init reachable only here
+            try executor.createCustomExercise(name: v.name, dimensions: v.dimensions, loadType: v.loadType,
+                                               loadKind: v.loadKind, defaultIncrementKg: v.incrementKg,
+                                               defaultRestSeconds: v.restSeconds, origin: .agent, confirmed: token)
+            return .done
+        }
+    }
+
+    /// SOLE mint site — rename_custom_exercise. Re-resolves the custom exercise (gone / bundled id → no write),
+    /// trims the new name (empty → reject), mints, delegates.
+    @discardableResult
+    static func confirmRenameCustomExercise(_ args: RenameCustomExerciseArgs, context: ModelContext,
+                                            executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        guard let name = CustomExerciseInput.trimmedName(args.newName) else {
+            return .rejected(CustomExerciseCreateValidator.emptyNameMessage)
+        }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.renameCustomExercise(ex, to: name, origin: .agent, confirmed: token)
+        return .done
+    }
+
+    /// SOLE mint site — set_custom_exercise_defaults. Re-resolves (gone / bundled id → no write), guards both
+    /// defaults > 0 (the repo does NOT sanity-check), mints, delegates.
+    @discardableResult
+    static func confirmSetCustomExerciseDefaults(_ args: SetCustomExerciseDefaultsArgs, context: ModelContext,
+                                                 executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
+        guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        guard args.incrementKg > 0, args.restSeconds > 0 else { return .rejected(customExerciseBadDefaultsMessage) }
+        let token = ConfirmedAgentWrite()   // ← private init reachable only here
+        try executor.setCustomExerciseDefaults(ex, incrementKg: args.incrementKg, restSeconds: args.restSeconds,
+                                               origin: .agent, confirmed: token)
+        return .done
     }
 }
 

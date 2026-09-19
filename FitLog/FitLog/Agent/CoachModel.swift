@@ -422,6 +422,27 @@ final class CoachModel {
                 case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .done:            break
                 }
+            case .createCustomExercise(let args):
+                // Family 4 B3: re-validate the payload on confirm. invalid → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmCreateCustomExercise(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .renameCustomExercise(let args):
+                // Family 4 B3: re-resolve on confirm. gone (or bundled id) / empty name → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmRenameCustomExercise(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
+            case .setCustomExerciseDefaults(let args):
+                // Family 4 B3: re-resolve + re-guard defaults on confirm. gone / non-positive → .rejected, NO write.
+                switch try ConfirmedAgentWrite.confirmSetCustomExerciseDefaults(args, context: context, executor: executor) {
+                case .gone(let m):     thread[ei].proposals[pi].state = .rejected(m); return
+                case .rejected(let m): thread[ei].proposals[pi].state = .rejected(m); return
+                case .done:            break
+                }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
         } catch {
@@ -456,6 +477,9 @@ final class CoachModel {
         case .addRoutineEntry:         return "Added"
         case .removeRoutineEntry:      return "Removed"
         case .reorderRoutineEntries:   return "Reordered"
+        case .createCustomExercise:    return "Created"
+        case .renameCustomExercise:    return "Renamed"
+        case .setCustomExerciseDefaults: return "Updated"
         default:                       return "Logged"
         }
     }

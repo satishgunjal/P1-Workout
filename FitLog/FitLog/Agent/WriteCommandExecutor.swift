@@ -115,20 +115,24 @@ struct WriteCommandExecutor {
 
     // MARK: - Custom exercises
 
+    /// `confirmed` is honored ONLY on the `.agent` path (Family 4 B3 custom-exercise FREE edits); `.userUI`
+    /// callers (`CustomExerciseEditView`) omit it (default nil) and are UNCHANGED.
     @discardableResult
     func createCustomExercise(
         name: String, dimensions: [Dimension], loadType: String, loadKind: String,
-        defaultIncrementKg: Double = 2.5, defaultRestSeconds: Int = 120, origin: WriteOrigin
+        defaultIncrementKg: Double = 2.5, defaultRestSeconds: Int = 120, origin: WriteOrigin,
+        confirmed: ConfirmedAgentWrite? = nil
     ) throws -> CustomExercise {
-        try run(.createCustomExercise, origin: origin) {
+        try run(.createCustomExercise, origin: origin, confirmed: confirmed) {
             try repository.createCustomExercise(
                 name: name, dimensions: dimensions, loadType: loadType, loadKind: loadKind,
                 defaultIncrementKg: defaultIncrementKg, defaultRestSeconds: defaultRestSeconds)
         }
     }
 
-    func renameCustomExercise(_ ex: CustomExercise, to name: String, origin: WriteOrigin) throws {
-        try run(.renameCustomExercise, origin: origin) { try repository.renameCustomExercise(ex, to: name) }
+    func renameCustomExercise(_ ex: CustomExercise, to name: String, origin: WriteOrigin,
+                              confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.renameCustomExercise, origin: origin, confirmed: confirmed) { try repository.renameCustomExercise(ex, to: name) }
     }
 
     func setCustomExerciseDimensions(_ ex: CustomExercise, to dimensions: [Dimension], origin: WriteOrigin) throws {
@@ -146,8 +150,9 @@ struct WriteCommandExecutor {
         try run(.setCustomExerciseLoadKind, origin: origin) { ex.loadType = loadType }
     }
 
-    func setCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int, origin: WriteOrigin) throws {
-        try run(.setCustomExerciseDefaults, origin: origin) {
+    func setCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int, origin: WriteOrigin,
+                                   confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.setCustomExerciseDefaults, origin: origin, confirmed: confirmed) {
             try repository.setCustomExerciseDefaults(ex, incrementKg: incrementKg, restSeconds: restSeconds)
         }
     }

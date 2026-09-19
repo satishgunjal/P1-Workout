@@ -216,6 +216,19 @@ shows only exercises with logged sets, so a created-but-never-trained exercise w
 agent could not tell "does not exist" from "never logged". `loadKind` only (never `loadType` — the
 STANDING RULE above). Owner doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
 
+**Custom-exercise WRITES arrived in Phase 5.4 Family 4 B3** — `create_custom_exercise`, `rename_custom_exercise`,
+and `set_custom_exercise_defaults`, each a confirmable agent write (these are the "free" edits, with NO
+reference-count gate). `create_custom_exercise` validates entirely at propose via `Agent/CustomExerciseCreateValidator`,
+which REUSES the UI's own validators: `LoadKind.isValid` for the loadKind, `CustomExerciseInput.resolveDimensions`
+for the dimensions (the SAME label→key slug the UI uses, so agent-created dimension keys match the picker's), and
+`CustomExerciseInput.trimmedName` for the name; it DERIVES `loadType` from `loadKind` via `LoadKindOption`
+(external→barbell, else bodyweight) — the model never supplies `loadType` nor authors dimension keys/ids. The result
+is byte-identical to a UI-created exercise (same `dimensionsJSON` + keys). loadKind is the raw enum value; duplicate
+names are allowed (the `custom_<uuid>` id is the collision-proof key). rename/defaults target the exercise by id
+(via `resolve_exercise`); a bundled id resolves to nil, so a built-in can't be renamed or re-defaulted. The FROZEN
+custom-exercise writes (dimensions, loadKind, archive/unarchive, delete — the reference-count-gated ones) are
+Family 4 B4. Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
+
 ## Exercise NAMES are matchable (Phase 5.2 Build 7e — LOCKED #6)
 
 Exercise names can now be resolved to ids by the agent (the operator DICTATES, so a spoken name arrives

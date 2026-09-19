@@ -27,6 +27,9 @@ struct WriteProposal: Equatable, Identifiable {
         case addEntry(AddEntryArgs)                // Family 4, B2 — add an exercise+variation entry to a routine
         case removeEntry(RemoveEntryArgs)          // Family 4, B2 — remove one entry (id, cross-routine-scoped)
         case reorderEntries(ReorderEntriesArgs)    // Family 4, B2 — reorder ONE routine's entries (exact-permutation)
+        case createCustomExercise(CreateCustomExerciseArgs)          // Family 4, B3 — create a custom exercise (full payload)
+        case renameCustomExercise(RenameCustomExerciseArgs)          // Family 4, B3 — rename a custom exercise (free)
+        case setCustomExerciseDefaults(SetCustomExerciseDefaultsArgs) // Family 4, B3 — set increment/rest defaults (free)
     }
     /// The per-proposal lifecycle (Slice 3b-1c) — was scalar fields on the exchange. One card = one state.
     enum State: Equatable {
@@ -195,7 +198,28 @@ struct WriteProposal: Equatable, Identifiable {
             schema: LLMToolSchema(
                 name: "reorder_entries",
                 description: "Prepare to REORDER the exercises within ONE routine. This does NOT write — it shows the user a confirmation card listing the new order, which they must tap to apply. Pass the routine's id and orderedEntryIds: the FULL list of THAT routine's entry ids (from list_routines) in the desired order. It MUST list each of the routine's entries EXACTLY ONCE — no missing, extra, duplicate, or foreign (from another routine) ids — otherwise it is rejected and nothing changes. The app re-checks on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID)."},"orderedEntryIds":{"type":"array","items":{"type":"string"},"description":"Every entry id (UUID) of THIS routine in the desired order — an exact permutation of its current entries."}},"required":["routineId","orderedEntryIds"],"additionalProperties":false}"#))
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID)."},"orderedEntryIds":{"type":"array","items":{"type":"string"},"description":"Every entry id (UUID) of THIS routine in the desired order — an exact permutation of its current entries."}},"required":["routineId","orderedEntryIds"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .createCustomExercise,
+            name: "create_custom_exercise",
+            schema: LLMToolSchema(
+                name: "create_custom_exercise",
+                description: "Prepare to CREATE a new custom exercise (a user-defined exercise the logger can then use). This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass: name; loadKind (how load is expressed — one of: external = barbell/plate weight you log as a total; externalAdded = a bodyweight exercise you can add or assist weight on; stack = a pin-selected machine stack; band = a resistance band); optional dimensions (up to 2 variation axes, each an object with a `label` and an `options` array — the FIRST option is the default; omit dimensions entirely for an exercise with no variations); optional incrementKg (weight step, kg) and restSeconds. Duplicate names are allowed. The app validates the loadKind and options and builds the exercise on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"name":{"type":"string"},"loadKind":{"type":"string","enum":["external","externalAdded","stack","band"],"description":"external = barbell/plate (log total); externalAdded = bodyweight, can add/assist; stack = machine stack; band = resistance band."},"dimensions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["label","options"],"additionalProperties":false},"description":"Up to 2 variation axes; first option is the default. Omit for an exercise with no variations."},"incrementKg":{"type":"number","description":"Optional weight increment in kg (default 2.5)."},"restSeconds":{"type":"integer","description":"Optional rest timer in seconds (default 120)."}},"required":["name","loadKind"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .renameCustomExercise,
+            name: "rename_custom_exercise",
+            schema: LLMToolSchema(
+                name: "rename_custom_exercise",
+                description: "Prepare to RENAME a custom exercise. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the exercise's id (resolve the spoken name with resolve_exercise FIRST) and the new name. Only custom (user-created) exercises can be renamed — a built-in exercise resolves to nothing here. The app re-reads the exercise on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"newName":{"type":"string"}},"required":["exerciseId","newName"],"additionalProperties":false}"#)),
+        Descriptor(
+            command: .setCustomExerciseDefaults,
+            name: "set_custom_exercise_defaults",
+            schema: LLMToolSchema(
+                name: "set_custom_exercise_defaults",
+                description: "Prepare to change a custom exercise's default weight increment and rest timer. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise first), incrementKg (kg, > 0) and restSeconds (> 0). Only custom exercises can be changed. The app re-reads the exercise on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"incrementKg":{"type":"number","description":"Weight increment in kg (> 0)."},"restSeconds":{"type":"integer","description":"Rest timer in seconds (> 0)."}},"required":["exerciseId","incrementKg","restSeconds"],"additionalProperties":false}"#))
     ]
 
     nonisolated var schemas: [LLMToolSchema] { Self.tools.map(\.schema) }
@@ -222,6 +246,9 @@ struct WriteProposal: Equatable, Identifiable {
         case "add_entry":       return addEntry(args)
         case "remove_entry":    return removeEntry(args)
         case "reorder_entries": return reorderEntries(args)
+        case "create_custom_exercise": return createCustomExercise(args)
+        case "rename_custom_exercise": return renameCustomExercise(args)
+        case "set_custom_exercise_defaults": return setCustomExerciseDefaults(args)
         default:               return Self.json(["status": "error", "message": "unknown write tool '\(name)'"])
         }
     }
@@ -531,6 +558,88 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .reorderRoutineEntries, payload: .reorderEntries(reArgs), summary: summary))
             return Self.json(["status": "awaiting_confirmation", "summary": summary])
         }
+    }
+
+    // MARK: - Custom exercises — FREE edits (Family 4, B3)
+
+    /// create_custom_exercise (B3) — NO resolve (makes a new one). Validates via the pure
+    /// `CustomExerciseCreateValidator` (name / loadKind / dimensions / defaults; loadType DERIVED). A validation
+    /// failure → a resolved `.rejected` card; else a pending confirm card. Re-validated on confirm.
+    private func createCustomExercise(_ args: [String: Any]) -> String {
+        guard let name = args["name"] as? String, let loadKind = args["loadKind"] as? String else {
+            return Self.json(["status": "error", "message": "create_custom_exercise needs name and loadKind"])
+        }
+        var dimRows: [CustomExerciseCreateValidator.DimRow] = []
+        if let raw = args["dimensions"] as? [[String: Any]] {
+            for d in raw {
+                let label = (d["label"] as? String) ?? ""
+                let options = (d["options"] as? [String]) ?? []
+                dimRows.append(CustomExerciseCreateValidator.DimRow(label: label, options: options))
+            }
+        }
+        let incrementKg: Double? = (args["incrementKg"] as? Double) ?? (args["incrementKg"] as? Int).map(Double.init)
+        let restSeconds: Int? = (args["restSeconds"] as? Int) ?? (args["restSeconds"] as? Double).map(Int.init)
+        let createArgs = CreateCustomExerciseArgs(name: name, loadKind: loadKind, dimensions: dimRows,
+                                                  incrementKg: incrementKg, restSeconds: restSeconds)
+        switch CustomExerciseCreateValidator.validate(name: name, loadKind: loadKind, dimensions: dimRows,
+                                                      incrementKg: incrementKg, restSeconds: restSeconds) {
+        case .rejected(let msg):
+            sink.record(WriteProposal(command: .createCustomExercise, payload: .createCustomExercise(createArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        case .valid(let v):
+            let summary = ConfirmedAgentWrite.summaryForCreateCustomExercise(v)
+            sink.record(WriteProposal(command: .createCustomExercise, payload: .createCustomExercise(createArgs), summary: summary))
+            return Self.json(["status": "awaiting_confirmation", "summary": summary])
+        }
+    }
+
+    /// rename_custom_exercise (B3) — re-resolve the custom exercise (gone / bundled id → `.rejected`), trim the
+    /// new name (empty → `.rejected`); else a pending card naming old → new. Re-checked on confirm.
+    private func renameCustomExercise(_ args: [String: Any]) -> String {
+        guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty,
+              let rawName = args["newName"] as? String
+        else { return Self.json(["status": "error", "message": "rename_custom_exercise needs exerciseId and newName"]) }
+        let renameArgs = RenameCustomExerciseArgs(exerciseID: exerciseID, newName: rawName)
+        guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
+            let msg = ConfirmedAgentWrite.customExerciseGoneMessage
+            sink.record(WriteProposal(command: .renameCustomExercise, payload: .renameCustomExercise(renameArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        guard let name = CustomExerciseInput.trimmedName(rawName) else {
+            let msg = CustomExerciseCreateValidator.emptyNameMessage
+            sink.record(WriteProposal(command: .renameCustomExercise, payload: .renameCustomExercise(renameArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForRenameCustomExercise(oldName: ex.name, newName: name)
+        sink.record(WriteProposal(command: .renameCustomExercise, payload: .renameCustomExercise(renameArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// set_custom_exercise_defaults (B3) — re-resolve (gone / bundled id → `.rejected`), guard both > 0
+    /// (`.rejected`); else a pending card. Re-checked on confirm.
+    private func setCustomExerciseDefaults(_ args: [String: Any]) -> String {
+        guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty else {
+            return Self.json(["status": "error", "message": "set_custom_exercise_defaults needs exerciseId"])
+        }
+        let incrementKg: Double? = (args["incrementKg"] as? Double) ?? (args["incrementKg"] as? Int).map(Double.init)
+        let restSeconds: Int? = (args["restSeconds"] as? Int) ?? (args["restSeconds"] as? Double).map(Int.init)
+        guard let inc = incrementKg, let rest = restSeconds else {
+            return Self.json(["status": "error", "message": "set_custom_exercise_defaults needs incrementKg and restSeconds"])
+        }
+        let defArgs = SetCustomExerciseDefaultsArgs(exerciseID: exerciseID, incrementKg: inc, restSeconds: rest)
+        guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
+            let msg = ConfirmedAgentWrite.customExerciseGoneMessage
+            sink.record(WriteProposal(command: .setCustomExerciseDefaults, payload: .setCustomExerciseDefaults(defArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "unavailable", "message": msg])
+        }
+        guard inc > 0, rest > 0 else {
+            let msg = ConfirmedAgentWrite.customExerciseBadDefaultsMessage
+            sink.record(WriteProposal(command: .setCustomExerciseDefaults, payload: .setCustomExerciseDefaults(defArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
+        let summary = ConfirmedAgentWrite.summaryForCustomExerciseDefaults(ex, incrementKg: inc, restSeconds: rest)
+        sink.record(WriteProposal(command: .setCustomExerciseDefaults, payload: .setCustomExerciseDefaults(defArgs), summary: summary))
+        return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
     /// log_set (Slice 1) — validate ids, build the append args, record a proposal (no write).
