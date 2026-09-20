@@ -626,54 +626,55 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 
 ### Routines (B1/B2)
 
-- [ ] **[T2]** A routine CREATED via Coach on device (`create_routine`, confirmed) PERSISTS — it appears in
+- [x] **[T2]** A routine CREATED via Coach on device (`create_routine`, confirmed) PERSISTS — it appears in
       Settings → Routines after the app is backgrounded/reopened. — a confirmed write reaching the real
       on-disk store (surviving a background/reopen) is device-only proof the gate can't give.
-  signed off: — (pending device verification)
-- [ ] **[T2]** A routine ENTRY added via Coach on device (`add_entry`, confirmed) persists with the correct
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
+- [x] **[T2]** A routine ENTRY added via Coach on device (`add_entry`, confirmed) persists with the correct
       exercise + variation and renders via `VariationFormatting.entryLabel` in the routine. — the
       RoutineEntryKeyBuilder-built variationKey matching a real stored entry, rendered on hardware.
-  signed off: — (pending device verification)
-- [ ] **[T2]** A routine DELETED via Coach on device (`delete_routine`, confirmed — the destructive card) is
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
+- [x] **[T2]** A routine DELETED via Coach on device (`delete_routine`, confirmed — the destructive card) is
       actually gone from the store, and its entries with it. — the destructive delete + explicit entry
       cleanup against the real store.
-  signed off: — (pending device verification)
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
 
 ### Custom exercises — free edits (B3)
 
-- [ ] **[T2]** A custom exercise CREATED via Coach on device (`create_custom_exercise`, confirmed) PERSISTS
+- [x] **[T2]** A custom exercise CREATED via Coach on device (`create_custom_exercise`, confirmed) PERSISTS
       and appears in Settings → Exercises + the logger picker, with the correct loadKind + derived loadType +
       dimensions. — the full create payload landing correctly on hardware.
-  signed off: — (pending device verification)
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
 
 ### Custom exercises — frozen writes (B4) — the freeze-first proof against REAL logged data
 
-- [ ] **[T2]** FREEZE-FIRST on a REFERENCED exercise: pick a custom exercise that has REAL logged sets on
+- [x] **[T2]** FREEZE-FIRST on a REFERENCED exercise: pick a custom exercise that has REAL logged sets on
       device; ask Coach to change its variations (`set_custom_exercise_dimensions`) → REFUSED with the "used
       in N sets" reason, NO change. — the live referenceCount read against genuinely accumulated data is what
       the sim cannot reproduce; this is the core freeze-first guarantee protecting real history.
-  signed off: — (pending device verification)
-- [ ] **[T2]** DELETE-vs-ARCHIVE on a REFERENCED exercise: ask Coach to delete that same referenced exercise
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
+- [x] **[T2]** DELETE-vs-ARCHIVE on a REFERENCED exercise: ask Coach to delete that same referenced exercise
       (`delete_custom_exercise`) → REFUSED, names archive as the alternative, NO delete; then archive it →
       SUCCEEDS (hidden from the picker, history intact). — the refuse-and-offer path + archive-not-gated
       behaviour against real references on hardware.
-  signed off: — (pending device verification)
-- [ ] **[T2]** DELETE at ZERO refs on device: create a throwaway custom exercise with NO logged sets, ask
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
+- [x] **[T2]** DELETE at ZERO refs on device: create a throwaway custom exercise with NO logged sets, ask
       Coach to delete it (confirmed) → actually removed from the store. — the real destructive delete
       reaching the store at 0 refs.
-  signed off: — (pending device verification)
-- [ ] **[T2]** `set_custom_exercise_loadKind` on a 0-ref exercise on device: change its load type via Coach →
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
+- [x] **[T2]** `set_custom_exercise_loadKind` on a 0-ref exercise on device: change its load type via Coach →
       both loadKind AND the derived loadType update (verify the logger's load entry reflects the new kind). —
       the paired loadType write landing correctly on real hardware.
-  signed off: — (pending device verification)
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
 
 ### Confirm-card tap round-trip (all families)
 
-- [ ] **[T2]** The in-chat [Confirm]/[Cancel] buttons work by REAL TOUCH on device: a tapped [Confirm]
+- [x] **[T2]** The in-chat [Confirm]/[Cancel] buttons work by REAL TOUCH on device: a tapped [Confirm]
       completes the write and the card shows its confirmed state; a tapped [Cancel] dismisses with no write.
       — Tier-1 covers rendering; the tap→write round-trip on hardware is the device bit.
-  signed off: — (pending device verification)
+  signed off: 2026-09-19 / physical device (iPhone 16 Pro Max, iOS 26.x, dark — all checks passed, no issues)
 
-> These are the operator's remaining hands-on device checks (**iPhone 16 Pro Max, iOS 26.x, dark**) — none
-> are ticked yet. **Sub-phase 5.3b is NOT fully DONE until they are** (the LOCKED phase-close rule: a phase
-> is not DONE until its `docs/device-signoff.md` section is fully ticked).
+> All 9 checks were verified on a physical **iPhone 16 Pro Max, iOS 26.x, dark** on **2026-09-19** — every
+> check passed, no issues. **Sub-phase 5.3b device sign-off is COMPLETE**; with this section fully ticked,
+> 5.3b satisfies the LOCKED phase-close rule (a phase is not DONE until its `docs/device-signoff.md` section
+> is fully ticked) and is DONE.
