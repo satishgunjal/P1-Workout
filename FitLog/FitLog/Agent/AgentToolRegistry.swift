@@ -84,14 +84,8 @@ struct AgentToolRegistry: ToolExecutor {
     /// "Stack 7 × 12" / "Green × 20" (stack/band carry no kg). Never mixes units — the whole string is
     /// in `displayUnit`.
     private func notationWithUnit(for set: WorkoutSet) -> String {
-        switch set.resolvedLoadMode {
-        case .stack, .band:
-            return SetFormatting.notation(for: set, displayUnit: displayUnit)   // no weight → no token
-        case .external, .bodyweight, .added, .assisted:
-            let label = SetFormatting.loadLabel(for: set, displayUnit: displayUnit)   // "132.5" | "+25" | "−20" | "BW" | "—"
-            let unitized = (label == "BW" || label == "—") ? label : "\(label) \(displayUnit)"
-            return "\(unitized) × \(set.reps)"
-        }
+        // De-duped (cleanup): the canonical formatter IS this logic — one notation path, no second copy.
+        SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)
     }
 
     /// The `ToolExecutor` schemas requirement (Build E) — exposes the single source of truth

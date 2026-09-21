@@ -384,6 +384,11 @@ struct TodayView: View {
             Text(lastWorkoutStatLine(session: session))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let note = lastWorkoutExcludedNote(session: session) {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -512,14 +517,15 @@ struct TodayView: View {
 
     private func activeExerciseNames(session: WorkoutSession) -> String {
         var seen = Set<String>()
-        return allWorkingSets
+        let names = allWorkingSets
             .filter { $0.sessionID == session.id }
             .sorted { $0.orderIndex < $1.orderIndex }
             .compactMap { set -> String? in
                 guard seen.insert(set.exerciseID).inserted else { return nil }
                 return ExerciseCatalog.exercise(id: set.exerciseID)?.name
             }
-            .joined(separator: ", ")
+        // Cap-at-2 via the shared title formatter, matching SessionRow / History / the detail header.
+        return SessionFormatting.exerciseTitle(names)
     }
 
     private func activeSetCount(session: WorkoutSession) -> Int {
@@ -529,11 +535,24 @@ struct TodayView: View {
     private func lastWorkoutStatLine(session: WorkoutSession) -> String {
         let count = allWorkingSets.filter { $0.sessionID == session.id }.count
         var parts = ["\(count) \(count == 1 ? "set" : "sets")"]
+        // Volume — same source + reps-only fallback as SessionRow (count · volume · minutes · Top:).
+        let vol = try? repo.sessionVolume(sessionID: session.id)
+        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
+            parts.append(UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit))
+        } else {
+            parts.append("—")
+        }
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
         if let top = topLoadedSet(sessionID: session.id) {
             parts.append("Top: \(SetFormatting.notation(for: top, displayUnit: displayUnit))")
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// Excluded-volume note for the hero card — mirrors `SessionRow.excludedNote` (nil when nothing excluded).
+    private func lastWorkoutExcludedNote(session: WorkoutSession) -> String? {
+        let vol = try? repo.sessionVolume(sessionID: session.id)
+        return SetFormatting.excludedVolumeNote(vol?.excludedNonKgSetCount ?? 0)
     }
 
     private func topLoadedSet(sessionID: UUID) -> WorkoutSet? {
