@@ -190,10 +190,13 @@ struct CoachView: View {
             // structurally, not by a flag. A `showsRating` boolean here would be one edit away from
             // putting a control under a half-streamed answer; the control lives only in
             // `settledExchange`, which takes an `Exchange`, and an in-flight turn is not one yet.
-            if let pending = model.pendingUserText {
+            // A normal turn shows its question (`pendingUserText`) above the stream; an auto-continuation
+            // (Phase 5.3c) has none, so show its streaming answer whenever a turn is running.
+            if model.pendingUserText != nil || model.phase == .running {
                 // `streamingDisplay` strips any memory-proposal marker so its characters never leak while
                 // streaming (Build 9b); the card itself appears only once the turn settles.
-                exchangeView(question: pending, answer: model.streamingDisplay, streaming: model.phase == .running)
+                exchangeView(question: model.pendingUserText ?? "",
+                             answer: model.streamingDisplay, streaming: model.phase == .running)
             }
 
             if model.phase == .running {
@@ -421,12 +424,16 @@ struct CoachView: View {
     /// reused verbatim.
     private func exchangeView(question: String, answer: String, streaming: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(question)
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+            // An auto-continuation turn (Phase 5.3c) has NO question — it was self-driven, not asked — so
+            // the question bubble is shown only when there is one, never as an empty box.
+            if !question.isEmpty {
+                Text(question)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+            }
 
             if !answer.isEmpty {
                 if streaming {

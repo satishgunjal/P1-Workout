@@ -71,10 +71,17 @@ struct StoreConversationHistory: ConversationHistoryProviding {
             return []
         }
 
-        // TEXT ONLY (L10b) — exactly two messages per exchange, never a tool call or tool result.
-        return newestFirst.reversed().flatMap { turn in
-            [LLMMessage(role: .user, content: turn.userText),
-             LLMMessage(role: .assistant, content: turn.responseText)]
+        // TEXT ONLY (L10b) — never a tool call or tool result. Two messages for a normal exchange; ONE
+        // (assistant-only) for a CONTINUATION turn (Phase 5.3c), which is persisted with an EMPTY
+        // `userText` because it had no user message. Re-sending it as an assistant-only message gives
+        // the model continuity of what it already did WITHOUT fabricating a user turn (D3d) — the same
+        // reason its `userText` was left empty in the first place.
+        return newestFirst.reversed().flatMap { turn -> [LLMMessage] in
+            if turn.userText.isEmpty {
+                return [LLMMessage(role: .assistant, content: turn.responseText)]
+            }
+            return [LLMMessage(role: .user, content: turn.userText),
+                    LLMMessage(role: .assistant, content: turn.responseText)]
         }
     }
 }
@@ -104,17 +111,24 @@ enum ConversationWindow {
         return pairs.flatMap { $0 }
     }
 
-    /// Chunk a flat message list into exchanges of two. A trailing odd message (which the providers
-    /// above never produce) becomes its own chunk rather than being silently dropped.
+    /// Group the flat message list into DROP UNITS for the backstop. A `.user` message starts a new
+    /// unit; the assistant (and any further non-user) messages that follow attach to it. For strictly
+    /// alternating user/assistant history this yields exactly the old two-message pairs (existing tests
+    /// unchanged); it additionally keeps a CONTINUATION turn's lone assistant message (Phase 5.3c) with
+    /// its neighbours instead of splitting a user message from its answer. A leading non-user message
+    /// (a continuation at the very start of the window) forms its own unit rather than being dropped.
     private static func exchangePairs(_ messages: [LLMMessage]) -> [[LLMMessage]] {
-        var pairs: [[LLMMessage]] = []
-        var index = messages.startIndex
-        while index < messages.endIndex {
-            let end = messages.index(index, offsetBy: 2, limitedBy: messages.endIndex) ?? messages.endIndex
-            pairs.append(Array(messages[index..<end]))
-            index = end
+        var groups: [[LLMMessage]] = []
+        for message in messages {
+            if case .text(.user, _) = message.kind {
+                groups.append([message])                     // a user message starts a new unit
+            } else if groups.isEmpty {
+                groups.append([message])                     // leading non-user → its own unit
+            } else {
+                groups[groups.count - 1].append(message)     // attach to the current unit
+            }
         }
-        return pairs
+        return groups
     }
 
     private static func characterCount(_ messages: [LLMMessage]) -> Int {

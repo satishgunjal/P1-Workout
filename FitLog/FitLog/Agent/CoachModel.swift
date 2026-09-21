@@ -114,6 +114,15 @@ final class CoachModel {
     /// The write-proposal sink for the in-flight turn (write-tools Slice 1); read on settle, then cleared.
     private var pendingSink: WriteProposalSink?
 
+    /// Phase 5.3c — consecutive auto-continuations since the last HUMAN action (a user message or a
+    /// confirm). Both reset it to 0; firing a continuation increments it; a continuation is refused once
+    /// it reaches `maxConsecutiveContinuations` (D5). In normal flow the confirm that triggers a
+    /// continuation just reset this, so it never climbs past 1 — the cap only ever bounds a hypothetical
+    /// continuation-fires-continuation bug. The human tap and the spend cap are the real bounds.
+    private(set) var continuationDepth = 0
+    /// The continuation cap (D5). Deliberately small — see `continuationDepth`.
+    static let maxConsecutiveContinuations = 2
+
     init(context: ModelContext,
          consent: AgentConsentStore,
          configuration: AgentConfiguration? = nil,
@@ -483,11 +492,58 @@ final class CoachModel {
                 }
             }
             thread[ei].proposals[pi].state = .confirmed(verb: Self.confirmedVerb(for: proposal.command))
+            // Phase 5.3c — a human confirm just landed and the write was APPLIED. Reset the continuation
+            // chain (D5), then, if this confirm cleared the LAST pending card (D1), auto-continue so the
+            // model proposes the next step or stops. Only the SUCCESS path reaches here — every
+            // resolved-no-write branch (.gone/.rejected) returned earlier, so a non-write never continues
+            // (D6). It runs one more turn; it never auto-executes a write.
+            continuationDepth = 0
+            maybeStartContinuation(after: proposal)
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
             // Leave the proposal PENDING: nothing is shown as done, and the card stays tappable.
         }
+    }
+
+    // MARK: - Auto-continuation (Phase 5.3c)
+
+    /// After a CONFIRMED write, run ONE continuation turn so Coach proposes the immediate next step of a
+    /// multi-step request — or recognises the task is done and stops — with no user nudge. Fires ONLY when
+    /// NO confirm card is left pending anywhere in the thread (D1), so a request that proposes several
+    /// cards continues once, after the LAST is confirmed (card-count-agnostic). It routes through
+    /// `AgentLoop.performContinuation` (D2), inheriting consent, the spend cap, and one-`AgentTurn`
+    /// accounting; the continuation NEVER auto-executes a write — anything it proposes bails to its own
+    /// confirm card. Called ONLY from `confirmWrite`'s success tail (D6: not on reject/cancel).
+    private func maybeStartContinuation(after proposal: WriteProposal) {
+        // D1: only when every proposal across the whole thread is resolved — none still awaiting a tap.
+        let anyPending = thread.contains { $0.proposals.contains { $0.state == .pending } }
+        guard !anyPending else { return }
+        // Defensive: never stack onto a turn already in flight (a confirm card shows only on a settled turn).
+        guard phase != .running else { return }
+        // D5 cap: a continuation may never chain into another with no human action between. The confirm
+        // that reached here just reset the counter, so in normal flow this is 0 and one continuation runs;
+        // the guard exists to bound a bug that fires a continuation with no preceding confirm.
+        guard continuationDepth < Self.maxConsecutiveContinuations else {
+            print("[FitLog] ⚠️ Coach continuation cap reached — not auto-continuing")
+            return
+        }
+        continuationDepth += 1
+        beginRun(.continuation(Self.continuationSignal(forConfirmed: proposal)))
+    }
+
+    /// The outcome signal handed to a continuation turn (D3). It (b) names the action just confirmed and
+    /// applied — the Swift-built verb + the card summary, both already display copy — and (c) carries the
+    /// standing propose-next-step-or-stop instruction. The loop places it as a SYSTEM message, never as
+    /// user text (d). The model reads the resulting WORKOUT state from the ambient ACTIVE WORKOUT SESSION
+    /// block, which the loop rebuilds from the store each turn and so already reflects this write.
+    static func continuationSignal(forConfirmed proposal: WriteProposal) -> String {
+        let verb = confirmedVerb(for: proposal.command)
+        return """
+        CONTINUATION — there is no new user message. You just carried out one step of the user's request on their behalf and the user confirmed it, so it has been APPLIED:
+        \(verb): \(proposal.summary)
+        The user's overall request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context, then do exactly ONE of these: if the request needs another step, propose ONLY the immediate next step as a tool call (the user will confirm it), never repeating a step already applied and never starting a new workout while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop without proposing anything further.
+        """
     }
 
     /// The user tapped **Cancel** on ONE proposal. Removes just that proposal (its card disappears with no
@@ -531,11 +587,31 @@ final class CoachModel {
     private func startTurn() {
         let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
-
         input = ""
+        // A fresh user message is a human action — reset the continuation chain (D5): whatever runs next
+        // is user-initiated, not an auto-continuation.
+        continuationDepth = 0
+        beginRun(.user(question))
+    }
+
+    /// Which kind of turn `beginRun` starts: a user send (the question renders above the answer) or an
+    /// auto-continuation (Phase 5.3c — no question bubble, driven by an outcome signal).
+    private enum RunKind {
+        case user(String)          // the user's question text
+        case continuation(String)  // the outcome signal passed to `performContinuation`
+    }
+
+    /// Start ONE turn — the shared path for a user send AND an auto-continuation. Both stream through the
+    /// SAME `AgentLoop.live` composition (the one supported way, so consent, spend cap, history, and the
+    /// write sink are all wired), and both settle through `settle`. The ONLY differences are which loop
+    /// entry is called and whether a question renders above the streaming answer.
+    private func beginRun(_ kind: RunKind) {
         answer = ""
         reason = nil
-        pendingUserText = question
+        switch kind {
+        case .user(let question): pendingUserText = question   // shown above the stream
+        case .continuation:       pendingUserText = nil        // a continuation has no question to show
+        }
         phase = .running
 
         // A serial channel for streamed deltas, consumed in order on the main actor.
@@ -546,6 +622,7 @@ final class CoachModel {
 
         // The confirm SINK for this turn (write-tools Slice 1): the write tool stashes a proposal here; on
         // settle we read it onto the new exchange. Stored on the model so `settle` (a separate method) sees it.
+        // A continuation gets its own sink too — the writes IT proposes still bail to confirm cards.
         let sink = WriteProposalSink()
         pendingSink = sink
 
@@ -561,7 +638,11 @@ final class CoachModel {
                                       provider: tapped,
                                       consent: self.consent,
                                       writeSink: sink)
-            let outcome = await loop.perform(userText: question)
+            let outcome: AgentRunOutcome
+            switch kind {
+            case .user(let question):       outcome = await loop.perform(userText: question)
+            case .continuation(let signal): outcome = await loop.performContinuation(signal: signal)
+            }
             continuation.finish()
             await consumer.value      // drain buffered deltas before settling
             self.settle(outcome)

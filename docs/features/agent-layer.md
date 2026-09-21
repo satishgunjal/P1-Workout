@@ -1717,8 +1717,72 @@ persisted**.
   nothing to snap to and the set card already shows the resolved-by-id set (verify already satisfied). See
   `docs/decisions.md` 2026-09-16.
 
+## Multi-step continuation — AS BUILT (Phase 5.3c, Issue A)
+
+The write tools proposed one step and then the loop STOPPED, waiting for a confirm tap; `confirmWrite`
+executed that step DIRECTLY (bail-and-restart — no LLM round) and returned. So a multi-step request
+("copy my Friday workout": start → log the sets → finish) stalled after every confirmation — only a new
+USER message re-invoked the model, so nothing proposed the next step. 5.3c closes that gap.
+
+- **Trigger — the confirm handler, success only (D1/D6).** `CoachModel.maybeStartContinuation` runs from
+  `confirmWrite`'s success tail, and ONLY when the confirm left NO proposal `.pending` anywhere in the
+  thread. Card-count-agnostic (five cards or one). A reject, a resolved-no-write (`.gone`/`.rejected`),
+  and a Cancel never reach it — they return before the success tail or don't call it — because a
+  non-write means the user is steering.
+- **Routed through the loop (D2).** `AgentLoop.performContinuation(signal:)` shares `perform`'s pre-flight
+  via a common `run(input:)`: consent gate first, spend cap second, then exactly one `AgentTurn`. A
+  continuation is therefore a normal turn for consent, cost, accounting, degradation, and cancellation —
+  no separate accounting path. `perform(userText:)` keeps its signature; both entries funnel into
+  `executeTurn(input: AgentTurnInput)`.
+- **The outcome signal, and the no-user-message crux (D3).** A continuation carries no user message. The
+  loop assembles `[system prompt, ambient active-session block, …history, SYSTEM signal]` — the signal
+  occupies the position the user message would, but as a `.system` item, so nothing fabricated is a user
+  turn (D3d). This is drivable because `OpenAIResponsesProvider` maps every message straight into the
+  Responses-API `input` array in order and hoists NONE into an `instructions` field, so an input list
+  that ends in a system item is valid and generates the next assistant turn (no `previous_response_id`;
+  the loop is stateless). The signal (`CoachModel.continuationSignal`) NAMES the just-applied action (the
+  Swift verb + card summary — D3b) and instructs propose-next-or-stop (D3c). The current workout STATE the
+  model reasons over is the ambient block (#11), which the loop rebuilds from the store each turn and so
+  already reflects the just-confirmed write — the signal does not restate it.
+- **History without a fabricated user turn (D3d).** A continuation `AgentTurn` persists an EMPTY
+  `userText`; `StoreConversationHistory` re-sends an empty-`userText` turn ASSISTANT-ONLY (one message,
+  not a user/assistant pair), so the model keeps continuity of what it did with no invented user message.
+  `ConversationWindow.exchangePairs` groups the backstop by user-message boundary (a lone assistant
+  attaches to its neighbours), so the drop-oldest bound stays correct with assistant-only turns present;
+  strictly alternating history is grouped into the same pairs as before.
+- **Cap (D5, defense-in-depth).** `CoachModel.continuationDepth` counts continuations since the last human
+  action; a user message (`startTurn`) and a confirm both reset it to 0, firing increments it, and
+  `maybeStartContinuation` refuses at `maxConsecutiveContinuations` (2). Because the triggering confirm
+  just reset it, the counter is 0 at every legitimate fire and never climbs past 1 — a continuation NEVER
+  fires another continuation (only a confirm does), so continuations cannot chain. The cap exists solely
+  to bound a hypothetical continuation-fires-continuation regression; the human tap and the spend cap are
+  the real bounds.
+- **Still safe by construction.** A continuation only PROPOSES: any write it decides on still goes through
+  the write tool's bail-and-restart onto a confirm card and is not applied until the user taps Confirm.
+  The worst case of a misjudged continuation is one spurious card the user ignores.
+- **Prompt (`coach-scope-10`).** One paragraph: work through a multi-step request one step at a time; on a
+  CONTINUATION note propose only the immediate next step; never repeat an applied step; never start a
+  second workout while one is active; when done, say so and stop.
+
+See `docs/features/coach.md` (Multi-step continuation) for the surface-side behavior.
+
 ## Changelog
 
+- 2026-09-21 — **Phase 5.3c — Coach multi-step continuation (Issue A).** Coach self-drives a multi-step
+  task: after a confirmed write that leaves no pending card, it runs ONE more turn to propose the next step
+  or stop, with no user nudge. New `AgentLoop.performContinuation(signal:)` shares `perform`'s consent +
+  spend-cap pre-flight (`run(input:)`) and writes one `AgentTurn`; `executeTurn` takes an `AgentTurnInput`
+  (`.user`/`.continuation`). A continuation is driven with NO user message — the outcome signal is a
+  trailing `.system` item (valid because `OpenAIResponsesProvider` puts every message in `input`, hoisting
+  none into `instructions`), and the turn persists empty `userText` so `StoreConversationHistory` re-sends
+  it assistant-only (D3d); `exchangePairs` now groups the backstop by user boundary so a lone assistant
+  turn is bounded correctly. Trigger is `CoachModel.maybeStartContinuation` from `confirmWrite`'s success
+  tail (D1: zero pending; D6: confirm only), signal from `CoachModel.continuationSignal` (D3). Cap:
+  `continuationDepth`/`maxConsecutiveContinuations = 2` (D5). System prompt → `coach-scope-10`
+  (one-step-at-a-time). Confirmations STAY: a continuation only PROPOSES; every write still needs a tap,
+  so the continuation's own writes bail to confirm cards. New `AgentContinuationTests`. No schema change
+  (v12). See the "Multi-step continuation" section above, `docs/features/coach.md`, and
+  `docs/decisions.md` 2026-09-21.
 - 2026-09-21 — Cleanup: AgentToolRegistry.notationWithUnit(for:) now delegates to the canonical SetFormatting.notationWithUnit(for:displayUnit:) instead of a hand-rolled copy (byte-identical output in every load mode; pinned by AgentToolGoldenTests). Removes the second unmaintained notation path flagged as ui-reviewer MINOR DRIFT (2026-09-18). Display/de-dup only, no behaviour change.
 - 2026-09-19 — Family 4 B4: five FROZEN custom-exercise agent write ops shipped (set_custom_exercise_dimensions, set_custom_exercise_loadKind, delete_custom_exercise, archive_custom_exercise, unarchive_custom_exercise) — completing the Family 4 write surface (14 tools total across B1-B4). Three ops are reference-count-gated (dimensions, loadKind, delete); archive/unarchive are NOT gated (they always succeed). FREEZE-FIRST: each gated op reads referenceCount LIVE at propose (never a model-remembered setsLogged), declines an illegal op up front with a SPECIFIC count-carrying reason, and re-reads referenceCount at confirm as a backstop — so the repo's dimensionsFrozen/loadKindFrozen/hasReferences throws never reach the generic "Couldn't save" catch. delete at ≥1 ref REFUSES and names archive as the alternative (never silently auto-archives — the card names a delete, so it does a delete or nothing); a real Delete card appears only at 0 refs (destructive gravity wording, like delete_routine). set_loadKind also updates the DERIVED loadType alongside loadKind (one save, via LoadKindOption) so loadType never goes stale. referenceCount counts WorkoutSet only — a custom exercise used solely by a routine entry has count 0 and is deletable (matches the UI; routine entries tolerate a dangling id). No schema change. +16 unit tests (AgentCustomExerciseFrozenWritesB4Tests), all B4 write checks plant-and-catch-verified with observed runtime REDs (freeze-first dimensions+delete at ≥1 ref, confirm-time backstop for both, loadKind/loadType pairing, loadKind validation, archive-not-gated, delete/set-dimensions effects, token gate). Gate PASS 869/60.
 - 2026-09-19 — Family 4 B3: three custom-exercise agent WRITE tools shipped (create_custom_exercise, rename_custom_exercise, set_custom_exercise_defaults) — the "free" edits, NO reference-count gate. create_custom_exercise takes a full payload in one call (name + loadKind + up-to-2 dimensions {label,options} + optional defaults) and validates entirely at propose via a new pure helper CustomExerciseCreateValidator (Agent/CustomExerciseCreateValidator.swift), which REUSES the UI's own validators: LoadKind.isValid (reject an illegal loadKind), CustomExerciseInput.resolveDimensions (label→key slug lowercase+spaces→underscore, first-option=default, label-without-options → reject, zero-dims valid), and derives loadType from loadKind via LoadKindOption (external→barbell, else bodyweight) — the model never supplies loadType, never derives dimension keys, never authors the exercise id. So an agent-created exercise is byte-identical to a UI-created one (same dimensionsJSON + keys), and its future variationKeys match the picker's. loadKind is the raw enum arg (external/externalAdded/stack/band), explained in plain terms in the tool description. No name-uniqueness check (the UI allows duplicate names; id is the collision-proof key). rename/set-defaults resolve the target via resolve_exercise (already covers custom exercises) → resolveCustomExercise, a STRING-id fetch — a bundled id resolves to nil → gone, so a built-in can't be renamed/re-defaulted. set-defaults rejects a non-positive increment/rest (the repo does not sanity-check). No schema change. +18 unit tests (AgentCustomExerciseWritesB3Tests), all B3 write checks plant-and-catch-verified with observed runtime REDs (dimension key slug, loadType derivation, loadKind validation, label-without-options, non-positive default, create effect, bundled-id gone). Gate PASS 853/60. NOTE: the FROZEN custom-exercise writes (set-dimensions, set-loadKind, archive/unarchive, delete) remain B4.

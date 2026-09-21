@@ -5,7 +5,7 @@ import SwiftData
 /// CONSENT gate is UNBYPASSABLE (Build F, revised): it checks the `workout` consent scope BEFORE the
 /// first provider call; without consent the turn never starts (no provider call, no tokens, no tool
 /// execution) and it returns `.consentRequired` — writing NO `AgentTurn`. With consent it delegates to
-/// the `private` core `executeTurn(userText:)`, which drives a single turn to completion: send →
+/// the `private` core `executeTurn(input:)`, which drives a single turn to completion: send →
 /// consume the event stream → execute any tool calls → thread the results back → repeat until the model
 /// answers with text and no tool calls.
 ///
@@ -16,7 +16,7 @@ import SwiftData
 /// it with no test failing). That is now a compile-time impossibility. See `docs/decisions.md`
 /// 2026-08-17 (consent bypass closed).
 ///
-/// NARROWED INVARIANT (Build F): `executeTurn(userText:)` still ALWAYS writes exactly one `AgentTurn`
+/// NARROWED INVARIANT (Build F): `executeTurn(input:)` still ALWAYS writes exactly one `AgentTurn`
 /// (component #16) — completed, degraded, failed, or cancelled — and NEVER discards it. But a
 /// CONSENT-BLOCKED turn writes NO `AgentTurn`, because nothing happened: `perform` returns
 /// `.consentRequired` without ever calling the core. (Build C's "always exactly one per loop
@@ -186,6 +186,25 @@ final class AgentLoop {
     /// tokens spent, no tool execution) and NO `AgentTurn` is written — a distinct `.consentRequired`
     /// outcome, not an error and not a degraded turn. With consent it runs the turn normally.
     func perform(userText: String) async -> AgentRunOutcome {
+        await run(input: .user(userText))
+    }
+
+    /// The AUTO-CONTINUATION entry (Phase 5.3c, Coach multi-step continuation). Fired by `CoachModel`
+    /// after a user CONFIRMS a write and no confirm card is left pending, so Coach proposes the next
+    /// step of a multi-step request — or recognises the task is done and stops — with no user nudge.
+    ///
+    /// It routes through the SAME gate sequence as `perform` (`run(input:)`), so a continuation inherits
+    /// consent, the spend cap, and the exactly-one-`AgentTurn` accounting — it is a normal turn in every
+    /// respect the loop cares about. The ONLY differences are its INPUT: it carries an outcome `signal`
+    /// (see `CoachModel.continuationSignal`) placed as a SYSTEM message where the user message would go,
+    /// and it persists an EMPTY `userText`, so NOTHING fabricated enters the saved conversation (D3d).
+    /// It NEVER auto-executes a write: any write the continuation proposes still bails to a confirm card.
+    func performContinuation(signal: String) async -> AgentRunOutcome {
+        await run(input: .continuation(signal: signal))
+    }
+
+    /// The shared consent + spend pre-flight for BOTH a user turn and a continuation.
+    private func run(input: AgentTurnInput) async -> AgentRunOutcome {
         let scope = AgentConsentScope.workout
         guard consent.isGranted(scope) else {
             return .consentRequired(scope: scope.rawValue)
@@ -197,10 +216,11 @@ final class AgentLoop {
         //
         // This is a CROSS-TURN bound and is a different thing from `tokenBudgetPerTurn`, which bounds
         // ONE turn's tokens mid-flight and degrades it. This one decides whether a turn starts at all.
+        // A continuation is subject to it too (Phase 5.3c): it is a real turn and it costs tokens.
         if spendGate.isAtCap() {
             return .capReached(message: spendGate.capMessage())
         }
-        return .ran(await executeTurn(userText: userText))
+        return .ran(await executeTurn(input: input))
     }
 
     /// Build the INITIAL per-turn message array (component #11, Slice 3a). **Pure and testable:** given
@@ -214,12 +234,29 @@ final class AgentLoop {
     /// loop-iteration `function_call`/`tool_result` appends are unchanged.
     static func assembleInitialMessages(systemContent: String, activeSessionBlock: String?,
                                         history: [LLMMessage], userText: String) -> [LLMMessage] {
+        assembleInitialMessages(systemContent: systemContent, activeSessionBlock: activeSessionBlock,
+                                history: history, input: .user(userText))
+    }
+
+    /// The `input`-taking form (Phase 5.3c). A `.user` input appends the user message exactly as before;
+    /// a `.continuation` input appends the outcome SIGNAL as a SYSTEM message in the position the user
+    /// message would occupy — NO user message is fabricated (D3d). The Responses API generates the next
+    /// assistant turn from an input list that ends in a system item; `OpenAIResponsesProvider` maps every
+    /// message straight into `input` (it hoists none into an `instructions` field), so the signal keeps
+    /// its latest-instruction position and a userless turn is a valid, drivable request.
+    static func assembleInitialMessages(systemContent: String, activeSessionBlock: String?,
+                                        history: [LLMMessage], input: AgentTurnInput) -> [LLMMessage] {
         var messages = [LLMMessage(role: .system, content: systemContent)]
         if let block = activeSessionBlock {
             messages.append(LLMMessage(role: .system, content: block))   // index 1
         }
         messages += history
-        messages.append(LLMMessage(role: .user, content: userText))
+        switch input {
+        case .user(let text):
+            messages.append(LLMMessage(role: .user, content: text))
+        case .continuation(let signal):
+            messages.append(LLMMessage(role: .system, content: signal))
+        }
         return messages
     }
 
@@ -227,8 +264,12 @@ final class AgentLoop {
     /// consent gate cannot be skipped by any in-module entry point (see the type doc). Always returns
     /// (and persists) exactly one `AgentTurn`; never throws.
     @discardableResult
-    private func executeTurn(userText: String) async -> AgentTurn {
+    private func executeTurn(input: AgentTurnInput) async -> AgentTurn {
         let start = now()
+        // What is stored on the turn's `userText`: the real message for a user turn, EMPTY for a
+        // continuation (its "input" is a system signal, not the user's words). An empty `userText` is
+        // how `StoreConversationHistory` recognises a continuation turn and re-sends it assistant-only.
+        let userText = input.persistedUserText
 
         // CAPABILITY CHECK (#20, Build 6) — before any provider call. LOCKED #2 makes streaming a
         // protocol-SHAPE decision, and this loop is built on it: text arrives as `textDelta` events
@@ -282,7 +323,7 @@ final class AgentLoop {
             history: ConversationWindow.fit(
                 history.priorExchanges(limit: configuration.historyExchangeLimit),
                 characterBudget: configuration.historyCharacterBudget),
-            userText: userText)
+            input: input)
         var totals = TokenTotals()
         var text = ""
         var toolRecords: [ToolCallRecord] = []
@@ -490,9 +531,34 @@ final class AgentLoop {
     }
 }
 
-/// The outcome of a consent-gated `AgentLoop.perform(userText:)` call. A distinct type so a
-/// consent block is NOT conflated with an error or a degraded turn: it is a normal, expected state in
-/// which nothing ran and no `AgentTurn` exists.
+/// What drives ONE turn of the loop (Phase 5.3c, Coach multi-step continuation). Either a normal USER
+/// message, or an auto-CONTINUATION that carries an outcome `signal` instead of user text.
+///
+/// A continuation exists so Coach can self-drive a multi-step task ("copy my Friday workout"): after the
+/// user confirms one step, the loop runs a continuation turn so the model PROPOSES the next step (which
+/// the user still confirms) — or says the task is done and stops. It never auto-writes.
+enum AgentTurnInput {
+    /// A normal user send — the message text.
+    case user(String)
+    /// An auto-continuation. `signal` names the just-applied action and asks the model to propose the
+    /// next step or stop; the loop places it as a SYSTEM message, never as user text.
+    case continuation(signal: String)
+
+    /// What is persisted to `AgentTurn.userText`. A continuation persists EMPTY — the signal is a system
+    /// instruction, not the user's words — so no fabricated user text ever enters the turn log or the
+    /// re-sent history window (D3d). `StoreConversationHistory` treats an empty-`userText` turn as
+    /// assistant-only for exactly this reason.
+    var persistedUserText: String {
+        switch self {
+        case .user(let text): return text
+        case .continuation:   return ""
+        }
+    }
+}
+
+/// The outcome of a consent-gated `AgentLoop.perform(userText:)` / `performContinuation(signal:)` call.
+/// A distinct type so a consent block is NOT conflated with an error or a degraded turn: it is a normal,
+/// expected state in which nothing ran and no `AgentTurn` exists.
 enum AgentRunOutcome {
     /// The turn ran (consent was present). Carries the single written `AgentTurn`.
     case ran(AgentTurn)

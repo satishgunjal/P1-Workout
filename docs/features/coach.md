@@ -372,6 +372,45 @@ constant, not add a second block. See `docs/features/agent-layer.md` for the req
 - **Phases:** `idle · consentPrompt · running · completed · degraded · failed · cancelled ·
   consentDeclined`.
 
+### Multi-step continuation — AS BUILT (Phase 5.3c)
+
+Coach self-drives a multi-step task. The canonical case: *"Look at my Friday workout; I did the same
+today — just copy it."* Before this, each step worked but Coach STALLED after every confirmation — the
+user had to nudge ("what next?") to get the next card. Now, after the user confirms a step, Coach
+proposes the next one on its own, or recognises the task is done and stops.
+
+**Confirmations STAY.** Auto-continuation only makes the model PROPOSE the next card; it never
+auto-executes a write. Every write still needs a human tap, so the worst case of a misjudged
+continuation is one spurious card the user ignores.
+
+- **Trigger (from `confirmWrite`, success only).** When a confirmed write leaves NO confirm card
+  pending anywhere in the thread, `maybeStartContinuation` runs ONE more turn. It is
+  **card-count-agnostic**: "log five sets" (five cards, or one) continues once, after the LAST card is
+  confirmed. A confirm that leaves other cards pending does not continue; a reject, a resolved-no-write
+  (`.gone`/`.rejected`), and a Cancel never continue — those mean the user is steering.
+- **Routed through the loop.** The continuation runs through `AgentLoop.performContinuation(signal:)`,
+  which shares `perform`'s consent + spend-cap pre-flight and writes exactly one `AgentTurn` — so a
+  continuation is a normal turn for accounting, cost, and consent. It is owned above the cover like any
+  turn (L17), so closing Coach mid-continuation does not cancel it.
+- **The outcome signal.** The continuation carries no user message. It is driven by a **system** message
+  (`CoachModel.continuationSignal`) that names the action just applied (the Swift-built verb + card
+  summary) and instructs the model to propose the immediate next step or stop. The current workout state
+  the model reads comes from the ambient ACTIVE WORKOUT SESSION block, which the loop rebuilds from the
+  store each turn and so already reflects the just-confirmed write. **No fabricated user text is ever
+  saved:** the continuation's `AgentTurn.userText` is empty, and it renders in the thread as an
+  assistant-only answer (no question bubble).
+- **One step at a time (system prompt, `coach-scope-10`).** The prompt tells the model: work through a
+  multi-step request ONE step at a time; on a CONTINUATION note propose only the immediate next step;
+  never repeat a step already applied; never start a new workout while one is active; when the whole
+  request is done, say so in one line and stop.
+- **Continuation cap (defense-in-depth).** `CoachModel.continuationDepth` counts continuations since the
+  last human action; a user message and a confirm both reset it, firing increments it, and a continuation
+  is refused at `maxConsecutiveContinuations` (2). In normal flow the confirm that triggers a
+  continuation just reset the counter, so it never climbs past 1 — the cap only ever bounds a
+  hypothetical continuation-fires-continuation bug. The human tap and the spend cap are the real bounds.
+
+See `docs/features/agent-layer.md` (multi-step continuation) for the loop-side mechanism.
+
 ## LOCKED decisions
 
 These implement the 2026-08-19 agent-first shell design gate (`docs/decisions.md`, locks L1–L19). No
@@ -495,6 +534,16 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-21 — **Phase 5.3c — Coach multi-step continuation (Issue A).** After a confirmed write that
+  leaves no card pending, Coach runs ONE more turn so the model proposes the next step or stops — no user
+  nudge. Fired from `confirmWrite`'s success tail (`maybeStartContinuation`, D1/D6), routed through the new
+  `AgentLoop.performContinuation(signal:)` (D2 — inherits consent, spend cap, one-`AgentTurn` accounting),
+  and driven by a SYSTEM outcome signal placed where the user message would go (`CoachModel.continuationSignal`,
+  D3) — the `AgentTurn` persists empty `userText`, so nothing fabricated enters history (D3d) and the
+  continuation renders assistant-only. Cap: `continuationDepth`/`maxConsecutiveContinuations = 2` (D5). The
+  system prompt gained the one-step-at-a-time rule (`coach-scope-10`). Confirmations STAY — a continuation
+  only PROPOSES, never auto-executes. New `AgentContinuationTests`. No schema change (v12). See
+  `docs/features/agent-layer.md` (multi-step continuation) and `docs/decisions.md` 2026-09-21.
 - 2026-09-01 — **Added `-uitestCoachWriteProposal` seam** (write-tools Slice 1). Seeds a settled `Exchange`
   with a real `log_set` `WriteProposal` so the production `confirmCard` renders in isolation for Tier-1
   capture (mirrors `-uitestCoachProposal`; unlike the memory card there is no text-marker path, so the
