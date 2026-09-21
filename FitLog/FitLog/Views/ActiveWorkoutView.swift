@@ -459,11 +459,18 @@ struct ActiveWorkoutView: View {
     private var exerciseTotalsStrip: some View {
         let t = exerciseTotals
         let setLabel = t.setCount == 1 ? "1 working set" : "\(t.setCount) working sets"
-        return Text("\(currentExercise?.name ?? "Exercise") · \(setLabel) · \(t.volumeLabel)")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("\(currentExercise?.name ?? "Exercise") · \(setLabel) · \(t.volumeLabel)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            if let note = SetFormatting.excludedVolumeNote(t.excludedCount) {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
     }
 
     // MARK: - Rest timer
@@ -863,27 +870,29 @@ struct ActiveWorkoutView: View {
     }
 
     // Exercise-level totals (all variations, working sets only) for the totals strip.
-    private var exerciseTotals: (setCount: Int, volumeLabel: String) {
+    private var exerciseTotals: (setCount: Int, volumeLabel: String, excludedCount: Int) {
         let working = loggedSetsForExercise.filter { $0.setKind == "working" }
         var volumeKg = 0.0
-        var fallback = false
+        var hadUnweighted = false   // ANY set that contributed no kg (stack/band OR reps-only) — drives "—"
         for set in working {
             if let moved = repo.movedLoadKg(for: set, bodyweightKg: session.bodyweightKg) {
                 volumeKg += moved * Double(set.reps)
             } else {
-                fallback = true
+                hadUnweighted = true
             }
         }
+        // Note count is STACK/BAND ONLY (the reps-only case is NOT "(stack/band)" — it stays the "—" below).
+        let excluded = repo.excludedWorkingSetCount(loggedSetsForExercise)
         let label: String
         if working.isEmpty {
             label = "—"
-        } else if volumeKg == 0 && fallback {
+        } else if volumeKg == 0 && hadUnweighted {
             label = "—"
         } else {
             let v = UnitConversion.formatValue(UnitConversion.toDisplay(volumeKg, unit: displayUnit))
-            label = "\(v) \(displayUnit)\(fallback ? "*" : "")"
+            label = "\(v) \(displayUnit)"
         }
-        return (working.count, label)
+        return (working.count, label, excluded)
     }
 
     private var lastSetThisSession: String {
@@ -1492,16 +1501,29 @@ private struct LoggerVariationCard: View {
 
     private var workingSets: [WorkoutSet] { sets.filter { $0.setKind == "working" } }
 
+    /// STACK/BAND working sets omitted from this exercise's kg volume — same definition as the session-level
+    /// excludedNonKgSetCount (via the repo), scoped per-exercise. Feeds the note; NOT the reps-only case.
+    private var excludedWorkingSetCount: Int {
+        repo.excludedWorkingSetCount(sets)
+    }
+
+    /// The worded excluded-volume note (nil when no stack/band set) — a separate line, matching SessionRow /
+    /// the session surfaces, instead of the old inline "*" suffix.
+    private var excludedVolumeNote: String? {
+        SetFormatting.excludedVolumeNote(excludedWorkingSetCount)
+    }
+
     private var volumeLabel: String {
-        var kg = 0.0; var fallback = false
+        var kg = 0.0
+        var hadUnweighted = false   // ANY set contributing no kg (stack/band OR reps-only) — drives "—"
         for s in workingSets {
             if let m = repo.movedLoadKg(for: s, bodyweightKg: bodyweightKg) { kg += m * Double(s.reps) }
-            else { fallback = true }
+            else { hadUnweighted = true }
         }
         if workingSets.isEmpty { return "—" }
-        if kg == 0 && fallback { return "—" }
+        if kg == 0 && hadUnweighted { return "—" }
         let v = UnitConversion.formatValue(UnitConversion.toDisplay(kg, unit: displayUnit))
-        return "\(v) \(displayUnit)\(fallback ? "*" : "")"
+        return "\(v) \(displayUnit)"
     }
 
     private var e1RMLabel: String? {
@@ -1527,6 +1549,11 @@ private struct LoggerVariationCard: View {
                         .font(.caption2).foregroundStyle(.secondary)
                     Text(volumeLabel)
                         .font(.subheadline).fontWeight(.semibold)
+                    if let note = excludedVolumeNote {
+                        Text(note)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
                 if let e1rm = e1RMLabel {
                     VStack(alignment: .leading, spacing: 2) {

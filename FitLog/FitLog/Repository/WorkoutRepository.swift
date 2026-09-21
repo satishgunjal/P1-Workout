@@ -224,6 +224,16 @@ struct WorkoutRepository {
         return (volume, fallback, excludedNonKg)
     }
 
+    /// How many WORKING sets in `sets` are STACK/BAND — NON-kg by design, omitted from the kg volume total.
+    /// IDENTICAL in DEFINITION to `sessionVolume`'s `excludedNonKgSetCount` (the `!resolvedLoadMode.isKgBearing`
+    /// rule), just scoped PER-EXERCISE (the caller passes ONE exercise's sets, any kinds — this filters to
+    /// working). ONE source of truth for "excluded (stack/band)"; feeds `SetFormatting.excludedVolumeNote`.
+    /// Deliberately does NOT count the reps-only fallback (a kg-bearing bodyweight set with no `bodyweightKg`) —
+    /// that is not a stack/band exclusion and stays handled by the volume label's "—" fallback alone.
+    func excludedWorkingSetCount(_ sets: [WorkoutSet]) -> Int {
+        sets.filter { $0.setKind == "working" && !$0.resolvedLoadMode.isKgBearing }.count
+    }
+
     // MARK: - e1RM (loaded lifts only)
 
     /// Epley estimated 1RM `weight × (1 + reps/30)`. Loaded lifts only — returns nil

@@ -30,6 +30,7 @@ lives in docs/features/history.md.
 
 ## Logger layout
 - Lower section = thin totals strip (exercise · N working sets · total volume; NO e1RM) + one self-contained card per variation (own sets/volume/e1RM/editable note).
+- **Excluded-volume note (2026-09-21, replaced the bare "*").** Both per-exercise volume labels (the totals strip AND the per-variation card) now render the standardized worded note `SetFormatting.excludedVolumeNote(count)` — the SAME note History/SessionRow/Analytics show — as a separate `.caption2`/`.tertiary` line, per-exercise, ONLY when count>0, instead of suffixing a bare `"*"` on the volume number. The per-exercise count is `WorkoutRepository.excludedWorkingSetCount(_:)`, using the SAME stack/band-only rule as the session-level `excludedNonKgSetCount` (`setKind == "working" && !resolvedLoadMode.isKgBearing`) — so a no-bodyweight bodyweight set (the reps-only fallback) is NOT counted and NOT labeled "(stack/band)", matching every other surface. The volume label's `"—"` fallbacks (empty working list; the reps-only `kg == 0 && any-unweighted` case) are UNCHANGED — they key off a LOCAL "any working set contributed no kg" flag, independent of the narrowed note count.
 - Logger has NO exercise-count in strip; History DOES ("N exercises"). Intentional.
 - Variation chip = pure input selector; all cards always visible.
 - Rest card = one line, pinned outside ScrollView, timestamp-derived (restEndsAt persisted). No auto-scroll after logging.
