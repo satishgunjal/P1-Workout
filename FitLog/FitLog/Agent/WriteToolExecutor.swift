@@ -15,7 +15,7 @@ struct WriteProposal: Equatable, Identifiable {
         case setRIR(SetRIRArgs)          // Slice 3b-1a — change an EXISTING set's RIR (id-only target)
         case editSet(SetEditArgs)        // Slice 3b-1b — edit an EXISTING set's load/reps/setKind (same-mode)
         case deleteSet(SetTargetArgs)    // Slice 3b-1b — delete an EXISTING set (id-only target)
-        case startSession                // Family 2, Build 2a — start today's workout (no args)
+        case startSession(StartSessionArgs)  // Family 2, Build 2a — start today's workout; 5.3c adds an optional copy source
         case finishSession(SessionTargetArgs)  // Family 2, Build 2b — finish an EXISTING session (id-only)
         case discardSession(SessionTargetArgs) // Family 2 (discard) — HARD-delete the ACTIVE session (id-only)
         case writeExerciseNote(NoteWriteArgs)  // Family 3, Build 3a-2 — write/clear a note's text (triple target)
@@ -125,8 +125,8 @@ struct WriteProposal: Equatable, Identifiable {
             name: "start_session",
             schema: LLMToolSchema(
                 name: "start_session",
-                description: "Prepare to START a new workout session for today. This does NOT write — it shows the user a confirmation card they must tap to apply. Takes NO arguments; the app stamps today's date and snapshots the user's bodyweight. There can be only ONE active session at a time: if one is already active this reports that instead of offering to start another. After the user confirms, later tools (e.g. log_set) can target the now-active session.",
-                parametersJSON: #"{"type":"object","properties":{},"additionalProperties":false}"#)),
+                description: "Prepare to START a new workout session for today. This does NOT write — it shows the user a confirmation card they must tap to apply. The app stamps today's date and snapshots the user's bodyweight. There can be only ONE active session at a time: if one is already active this reports that instead of offering to start another. After the user confirms, later tools (e.g. log_set) can target the now-active session. TO COPY a past workout: FIRST read it with get_session_detail, THEN call start_session with sourceSessionId set to that session's id — the app builds the copy plan from the source's sets and, after each set you log is confirmed, tells you the EXACT next set to log (its variation, set-type, reps, load, and RIR). Just propose each set exactly as instructed; do NOT re-derive, guess, or collapse the plan. Omit sourceSessionId for a normal fresh workout.",
+                parametersJSON: #"{"type":"object","properties":{"sourceSessionId":{"type":"string","description":"OPTIONAL. To COPY a past workout, pass its WorkoutSession id (UUID, e.g. from get_session_detail); omit for a normal fresh start."}},"additionalProperties":false}"#)),
         Descriptor(
             command: .finishSession,
             name: "finish_session",
@@ -274,7 +274,7 @@ struct WriteProposal: Equatable, Identifiable {
         case "change_set_rir": return changeSetRIR(args)
         case "edit_set":       return editSet(args)
         case "delete_set":     return deleteSet(args)
-        case "start_session":  return startSession()
+        case "start_session":  return startSession(args)
         case "finish_session": return finishSession(args)
         case "discard_session": return discardSession(args)
         case "write_exercise_note": return writeExerciseNote(args)
@@ -360,16 +360,20 @@ struct WriteProposal: Equatable, Identifiable {
     /// already active it records a RESOLVED no-write proposal (`.rejected`, "A workout is already active …"),
     /// so the user sees a card rather than a silent nothing. Else it records a pending confirm card naming
     /// today. The guard is re-checked AGAIN on confirm (a session may appear between propose and tap).
-    private func startSession() -> String {
+    private func startSession(_ args: [String: Any]) -> String {
+        // Phase 5.3c: an OPTIONAL sourceSessionId makes this a COPY — carried on the proposal so the confirm
+        // handler builds the per-set ledger from that source (D7). Absent = a normal fresh start, unchanged.
+        let rawSource = (args["sourceSessionId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let startArgs = StartSessionArgs(sourceSessionID: (rawSource?.isEmpty == false) ? rawSource : nil)
         if let active = ConfirmedAgentWrite.activeSession(in: context) {
             let msg = ConfirmedAgentWrite.alreadyActiveMessage(active)
-            sink.record(WriteProposal(command: .startSession, payload: .startSession, summary: msg, state: .rejected(msg)))
+            sink.record(WriteProposal(command: .startSession, payload: .startSession(startArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "already_active", "message": msg])
         }
         // The app's weekday-prefixed date label (byte-identical to the Today/History session cards), NOT the raw
         // ISO dayKey — the confirm summary is displayed copy (LOCKED "agent RESULT strings are displayed copy").
         let summary = "Start workout for today (\(SessionFormatting.dateLabel(Date())))"
-        sink.record(WriteProposal(command: .startSession, payload: .startSession, summary: summary))
+        sink.record(WriteProposal(command: .startSession, payload: .startSession(startArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 

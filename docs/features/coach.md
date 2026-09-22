@@ -415,6 +415,38 @@ continuation is one spurious card the user ignores.
 
 See `docs/features/agent-layer.md` (multi-step continuation) for the loop-side mechanism.
 
+### Faithful copy — the code-built ledger (Phase 5.3c fidelity, reverses "signal-not-ledger")
+
+A device Tier-2 run of "copy my workout" collapsed 13 source sets across 3 grips + 3 bench variations to
+ONE grip, logged warmups as working, and dropped RIR — because the model **re-derived** the plan each
+continuation from thin, logged-so-far-biased context. The 5.3c "signal-not-ledger" lean is **REVERSED** on
+that evidence: CODE now builds the plan; the model only renders each handed target.
+
+- **A copy is `start_session` WITH a source id.** To copy, the model reads the source (`get_session_detail`)
+  then calls `start_session` with `sourceSessionId`. A start with **no** source id is a normal fresh workout,
+  behaviourally identical to before (a hard invariant, tested).
+- **CODE builds a per-set ledger on the start confirm (D7).** On a successful start-with-source confirm,
+  `CoachModel.buildCopyLedger` reads the source's `WorkoutSet`s (ground truth, ordered) and fills an ordered
+  list of targets — variation + set-type + reps + load + RIR — with a next-unlogged pointer. **No model
+  extraction**, so the copy is faithful by construction and bypasses the read-notation gap. In-memory,
+  task-scoped, never persisted.
+- **Each continuation hands the EXACT next target (D6).** The continuation signal, while a copy is active,
+  names the precise next set (`exerciseId`, `variationKey`, `setKind`, `reps`, `loadKg`, `rir`) and tells the
+  model to log THAT one — it does not re-derive. Each set-write confirm advances the pointer by one (D3).
+- **After the last target the copy proposes FINISH (D5), not another set** (with the note the user asked for).
+  On the finish confirm the ledger is cleared and the task is done.
+- **Stop-and-surface, never silently skip (D9).** A source set `log_set` can't express (a machine-stack/band
+  load, or an exercise no longer in the catalog) is flagged unresolvable at build time; when the pointer
+  reaches it the continuation STOPS the auto-copy and tells the user that one set can't be copied and asks how
+  to proceed — it never logs a substitute and never skips silently. (Surfaced via the continuation turn's
+  text, not a new card type — a logged set is essentially always resolvable, so this is a defensive halt.)
+- **A reject ends the copy (D10).** Cancelling a card clears the ledger and stops auto-continuation — the user
+  is steering; this build does not re-sync the ledger to manual edits.
+- **Read-parity (independent of the ledger).** The read tools' per-set output and the ambient block now carry
+  each set's **set-type (warmup) and RIR**, not just load × reps — so the model can see and talk about a past
+  or active session's warmups and per-set RIR. The ledger does not depend on this (it reads `WorkoutSet`
+  directly); this is for the model's own reasoning.
+
 ## LOCKED decisions
 
 These implement the 2026-08-19 agent-first shell design gate (`docs/decisions.md`, locks L1–L19). No
@@ -545,6 +577,18 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-21 — **Phase 5.3c FIDELITY — faithful copy via a code-built ledger (reverses signal-not-ledger).**
+  A device run collapsed a 13-set, 3-grip copy to one grip and dropped warmup/RIR. Fix: `start_session` gains
+  an optional `sourceSessionId`; on that confirm, CODE builds an in-memory per-set ledger from the source
+  `WorkoutSet`s (`CoachModel.buildCopyLedger`, ground truth, no model extraction). Each continuation hands the
+  model the EXACT next target (variation + set-type + reps + load + RIR); the pointer advances one per
+  set-write confirm (D3); after the last, the continuation proposes FINISH (D5); the ledger clears on finish or
+  a user cancel (D10); an unrepresentable source set halts-and-surfaces, never silently skips (D9). Read-parity:
+  the read tools + ambient block now carry per-set setKind + RIR (`SetFormatting.agentSetLine`). Stall fix: the
+  pending check is scoped to the current task's exchange, so a stale card elsewhere no longer blocks a
+  continuation; a fired-but-empty copy continuation surfaces a resume line instead of a blank. New
+  `AgentCopyLedgerTests`. No schema change (v12). See `docs/features/agent-layer.md` and `docs/decisions.md`
+  2026-09-21.
 - 2026-09-21 — **ACT-starter stale-surface fix (L15 amended).** The Coach ACT starter (`act-delete-set`)
   and its copy still told the user "data changes arrive in a later update" after write tools shipped in
   5.3/5.3b/5.3c — a stale-surface guardrail breach. Removed the inert ACT starter, the ACT group, the

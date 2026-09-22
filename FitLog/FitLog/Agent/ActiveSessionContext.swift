@@ -94,9 +94,7 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
         guard let session = try? context.fetch(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.status == "active" })).first else { return nil }
         let sid = session.id
-        let sets = (try? context.fetch(FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == sid },
-            sortBy: [SortDescriptor(\.orderIndex)]))) ?? []
+        let sets = (try? WorkoutRepository(context: context).orderedSets(forSessionID: sid)) ?? []
         let unit = displayUnitProvider.displayUnit
 
         // Group by canonical variationKey in first-appearance order; the fetch is orderIndex-ascending, so the
@@ -115,8 +113,11 @@ struct StoreActiveSessionContext: ActiveSessionContextProviding {
             let exerciseID = exerciseForKey[key] ?? key
             let name = ExerciseCatalog.exercise(id: exerciseID)?.name ?? exerciseID
             let refs = (setsByKey[key] ?? []).map { set in
+                // Read-parity (Phase 5.3c): the per-set hint now carries set-TYPE (warmup) + RIR, so the
+                // model sees the active workout's warmups and per-set RIR, not just load × reps. The id
+                // (the set-write target) is unchanged; `block(for:)` renders whatever label it is given.
                 ActiveSessionContext.SetRef(
-                    id: set.id, label: SetFormatting.notationWithUnit(for: set, displayUnit: unit))
+                    id: set.id, label: SetFormatting.agentSetLine(for: set, displayUnit: unit))
             }
             return ActiveSessionContext.Entry(variation: name, variationKey: key, sets: refs)
         }

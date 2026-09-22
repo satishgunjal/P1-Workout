@@ -121,6 +121,56 @@ final class CoachModel {
     /// The continuation cap (D5). Deliberately small — see `continuationDepth`.
     static let maxConsecutiveContinuations = 2
 
+    // MARK: - Copy ledger (Phase 5.3c fidelity — code-built per-set plan)
+
+    /// ONE source set to reproduce faithfully in a copy. CODE builds these from the source `WorkoutSet`
+    /// (ground truth); the model NEVER extracts them — so a multi-grip, warmup-and-RIR-bearing source
+    /// copies exactly instead of collapsing to a single variation (the device defect). `resolvable == false`
+    /// marks a set `log_set` cannot express (a stack/band load, or an exercise no longer in the catalog):
+    /// D9 halts and surfaces it rather than silently skipping.
+    struct CopyTarget: Equatable {
+        let exerciseID: String
+        let variationKey: String
+        let setKind: String        // "working" | "warmup"
+        let reps: Int
+        let rir: Int?
+        let loadKg: Double?        // signed external kg (0/nil = bodyweight); nil when unresolvable
+        let resolvable: Bool
+        let unresolvableReason: String?
+    }
+
+    /// The ordered copy plan for the active copy task + the pointer to the next UNLOGGED target. In-memory,
+    /// task-scoped, NEVER persisted (D2): built on a start-with-source confirm (D7), advanced on each
+    /// set-write confirm (D3), and cleared on finish (D5) or a user cancel (D10).
+    private(set) var copyLedger: [CopyTarget] = []
+    private(set) var copyPointer = 0
+    /// True while a copy task is in flight (a ledger exists).
+    var isCopyActive: Bool { !copyLedger.isEmpty }
+
+    /// D7 — CODE builds the ledger from the SOURCE session's `WorkoutSet`s (ground truth, ordered), with
+    /// NO model extraction, so the copy is faithful by construction and bypasses the read-notation gap.
+    /// Called once, on a successful `start_session`-WITH-source confirm.
+    private func buildCopyLedger(fromSourceID sourceID: String) {
+        guard let uuid = UUID(uuidString: sourceID) else { return }
+        let sets = (try? WorkoutRepository(context: context).orderedSets(forSessionID: uuid)) ?? []
+        copyLedger = sets.map { set in
+            let def = ExerciseCatalog.exercise(id: set.exerciseID)
+            let isKg = set.resolvedLoadMode.isKgBearing   // log_set expresses only kg-bearing loads (Slice 1)
+            let resolvable = def != nil && isKg
+            let reason: String?
+            if def == nil { reason = "the exercise is no longer available" }
+            else if !isKg { reason = "\(def?.name ?? set.exerciseID) uses a machine-stack or band load that can't be copied here" }
+            else { reason = nil }
+            return CopyTarget(exerciseID: set.exerciseID, variationKey: set.variationKey,
+                              setKind: set.setKind, reps: set.reps, rir: set.rir,
+                              loadKg: isKg ? set.externalLoadKg : nil,
+                              resolvable: resolvable, unresolvableReason: reason)
+        }
+        copyPointer = 0
+    }
+
+    private func clearCopyLedger() { copyLedger = []; copyPointer = 0 }
+
     init(context: ModelContext,
          consent: AgentConsentStore,
          configuration: AgentConfiguration? = nil,
@@ -350,12 +400,16 @@ final class CoachModel {
                 if try ConfirmedAgentWrite.confirmSetDelete(args, context: context, executor: executor) == .gone {
                     thread[ei].proposals[pi].state = .gone; return
                 }
-            case .startSession:
+            case .startSession(let startArgs):
                 // Family 2 (2a): re-check the one-active-max guard on confirm. If one appeared between propose
                 // and tap → .rejected ("A workout is already active"), NO write.
                 if case .alreadyActive(let m) = try ConfirmedAgentWrite.confirmStartSession(context: context, executor: executor) {
                     thread[ei].proposals[pi].state = .rejected(m); return
                 }
+                // Phase 5.3c: a start WITH a source id is a COPY — CODE builds the per-set ledger from the
+                // source now (D7), so each continuation hands the model the exact next set. A start with NO
+                // source is a normal fresh workout — no ledger, behaviour unchanged.
+                if let source = startArgs.sourceSessionID { buildCopyLedger(fromSourceID: source) }
             case .finishSession(let target):
                 // Family 2 (2b): re-resolve + re-check on confirm. gone / already-finished → .rejected, NO write.
                 switch try ConfirmedAgentWrite.confirmFinishSession(target, context: context, executor: executor) {
@@ -496,7 +550,16 @@ final class CoachModel {
             // resolved-no-write branch (.gone/.rejected) returned earlier, so a non-write never continues
             // (D6). It runs one more turn; it never auto-executes a write.
             continuationDepth = 0
-            maybeStartContinuation(after: proposal)
+            // Phase 5.3c copy-ledger bookkeeping (D3/D5): a confirmed log_set fulfils the current target →
+            // advance the pointer; a confirmed finish/discard ends the copy task → clear the ledger.
+            if isCopyActive {
+                switch proposal.command {
+                case .logSet where copyPointer < copyLedger.count: copyPointer += 1
+                case .finishSession, .deleteSession:               clearCopyLedger()
+                default:                                            break
+                }
+            }
+            maybeStartContinuation(after: proposal, inExchange: exchangeID)
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -513,10 +576,14 @@ final class CoachModel {
     /// `AgentLoop.performContinuation` (D2), inheriting consent, the spend cap, and one-`AgentTurn`
     /// accounting; the continuation NEVER auto-executes a write — anything it proposes bails to its own
     /// confirm card. Called ONLY from `confirmWrite`'s success tail (D6: not on reject/cancel).
-    private func maybeStartContinuation(after proposal: WriteProposal) {
-        // D1: only when every proposal across the whole thread is resolved — none still awaiting a tap.
-        let anyPending = thread.contains { $0.proposals.contains { $0.state == .pending } }
-        guard !anyPending else { return }
+    private func maybeStartContinuation(after proposal: WriteProposal, inExchange exchangeID: UUID) {
+        // D1 + Part-4 stall fix: fire only when THIS task's cards are all resolved. Scope the pending check
+        // to the exchange the just-confirmed proposal belongs to — a STALE un-actioned card on an EARLIER
+        // exchange (outside this task) must NOT block the current task's continuation. Scanning the whole
+        // thread (the pre-fix behaviour) let one ignored card halt every future continuation (the device stall).
+        let taskPending = thread.first(where: { $0.id == exchangeID })?
+            .proposals.contains { $0.state == .pending } ?? false
+        guard !taskPending else { return }
         // Defensive: never stack onto a turn already in flight (a confirm card shows only on a settled turn).
         guard phase != .running else { return }
         // D5 cap: a continuation may never chain into another with no human action between. The confirm
@@ -527,7 +594,7 @@ final class CoachModel {
             return
         }
         continuationDepth += 1
-        beginRun(.continuation(Self.continuationSignal(forConfirmed: proposal)))
+        beginRun(.continuation(continuationSignal(forConfirmed: proposal)))
     }
 
     /// The outcome signal handed to a continuation turn (D3). It (b) names the action just confirmed and
@@ -535,13 +602,43 @@ final class CoachModel {
     /// standing propose-next-step-or-stop instruction. The loop places it as a SYSTEM message, never as
     /// user text (d). The model reads the resulting WORKOUT state from the ambient ACTIVE WORKOUT SESSION
     /// block, which the loop rebuilds from the store each turn and so already reflects this write.
-    static func continuationSignal(forConfirmed proposal: WriteProposal) -> String {
-        let verb = confirmedVerb(for: proposal.command)
-        return """
+    /// Instance method (Phase 5.3c fidelity): when a COPY is active it reads the ledger and hands the model
+    /// the EXACT next target, so the model RENDERS each source set rather than re-deriving it from ambient
+    /// (the re-derivation that collapsed 13 sets to one grip on device). Without a copy it is the original
+    /// 5.3c generic signal.
+    func continuationSignal(forConfirmed proposal: WriteProposal) -> String {
+        let verb = Self.confirmedVerb(for: proposal.command)
+        let base = """
         CONTINUATION — there is no new user message. You just carried out one step of the user's request on their behalf and the user confirmed it, so it has been APPLIED:
         \(verb): \(proposal.summary)
-        The user's overall request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context, then do exactly ONE of these: if the request needs another step, propose ONLY the immediate next step as a tool call (the user will confirm it), never repeating a step already applied and never starting a new workout while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop without proposing anything further.
         """
+        guard isCopyActive else {
+            return base + "\n" + """
+            The user's overall request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context, then do exactly ONE of these: if the request needs another step, propose ONLY the immediate next step as a tool call (the user will confirm it), never repeating a step already applied and never starting a new workout while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop without proposing anything further.
+            """
+        }
+        // COPY in progress — hand the EXACT next target so the model renders it, not re-derives (the fix).
+        let total = copyLedger.count
+        if copyPointer >= total {
+            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged. Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
+        }
+        let t = copyLedger[copyPointer]
+        guard t.resolvable else {
+            // D9 — NEVER silently skip: STOP the auto-copy and surface the un-copyable set to the user.
+            return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
+        }
+        let load = t.loadKg.map { "loadKg=\(Self.trimmedKg($0))" } ?? "loadKg=0 (bodyweight)"
+        let rir = t.rir.map { "rir=\($0)" } ?? "rir=none"
+        return base + "\n" + """
+        COPYING A WORKOUT — log the NEXT source set now by calling log_set with these EXACT values (do not change, re-derive, or collapse them; each source set may use a DIFFERENT variation):
+        set \(copyPointer + 1) of \(total): exerciseId=\(t.exerciseID), variationKey=\(t.variationKey), setKind=\(t.setKind), reps=\(t.reps), \(load), \(rir).
+        Propose ONLY this one set. After the user confirms it you'll be told the next one.
+        """
+    }
+
+    /// Kg for the machine-precise signal, without a trailing ".0" (log_set takes kg).
+    private static func trimmedKg(_ kg: Double) -> String {
+        kg == kg.rounded() ? String(Int(kg)) : String(kg)
     }
 
     /// The user tapped **Cancel** on ONE proposal. Removes just that proposal (its card disappears with no
@@ -550,6 +647,9 @@ final class CoachModel {
     func cancelWrite(_ exchangeID: UUID, _ proposalID: UUID) {
         guard let ei = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
         thread[ei].proposals.removeAll { $0.id == proposalID }
+        // D10 — a user reject ends the copy task's auto-continuation and clears the ledger. The user is
+        // steering; this build does NOT re-sync the ledger to manual edits, it simply stops driving.
+        if isCopyActive { clearCopyLedger() }
     }
 
     /// The past-tense confirmed-line verb for a write command (Slice 3b-1b).
@@ -678,6 +778,13 @@ final class CoachModel {
                                        rating: turn.rating,
                                        proposedMemory: AgentMemoryProposal.firstFact(in: turn.responseText),
                                        proposals: pendingSink?.proposals ?? []))
+            }
+            // Part-4 (fired-but-non-proposing): a COPY continuation that produced neither text nor a
+            // proposal would render as a blank stall. Surface a plain resume line instead so the user is
+            // never left staring at nothing mid-copy. Read pendingSink BEFORE it is cleared below.
+            if isCopyActive, turn.userText.isEmpty, turn.responseText.isEmpty,
+               (pendingSink?.proposals.isEmpty ?? true), copyPointer < copyLedger.count {
+                reason = "Copy paused — say “continue” to log the next set."
             }
             pendingSink = nil   // TRANSIENT: the proposal now lives on the exchange (or nowhere)
             answer = ""
@@ -953,7 +1060,7 @@ struct CoachUITestState {
         }
         if args.contains("-uitestCoachStartProposal") {
             // Family 2, Build 2a: seed a start_session confirm card for Tier-1 capture (the normal, no-active case).
-            let proposal = WriteProposal(command: .startSession, payload: .startSession,
+            let proposal = WriteProposal(command: .startSession, payload: .startSession(StartSessionArgs()),
                                          summary: "Start workout for today (Wed · Sep 3)")
             return CoachUITestState(phase: .completed, answer: "Start a workout — confirm below.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
@@ -962,7 +1069,7 @@ struct CoachUITestState {
         if args.contains("-uitestCoachAlreadyActive") {
             // Family 2, Build 2a: seed the RESOLVED no-write "already active" card (state .rejected, no buttons).
             let msg = "A workout is already active (started 2026-09-03T18:12:00Z)."
-            let proposal = WriteProposal(command: .startSession, payload: .startSession, summary: msg, state: .rejected(msg))
+            let proposal = WriteProposal(command: .startSession, payload: .startSession(StartSessionArgs()), summary: msg, state: .rejected(msg))
             return CoachUITestState(phase: .completed, answer: "You already have a workout going.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,
                                     question: "Start my workout", pendingWrites: [proposal])

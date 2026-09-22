@@ -1766,8 +1766,56 @@ USER message re-invoked the model, so nothing proposed the next step. 5.3c close
 
 See `docs/features/coach.md` (Multi-step continuation) for the surface-side behavior.
 
+## Faithful copy — code-built ledger + read-parity (Phase 5.3c fidelity)
+
+The 5.3c continuation still let the MODEL compose the copy plan, and on device it re-derived each next set
+from ambient state biased toward the last-logged grip — collapsing a 13-set, 3-grip source to one grip and
+dropping warmup/RIR. The loss had two roots: a continuation-context gap (no stored plan) and a read/write
+asymmetry (per-set setKind + rir were writable but not readable). Both are closed here.
+
+- **`start_session` source-id plumbing.** `start_session` gains an OPTIONAL `sourceSessionId`
+  (`WriteToolExecutor` schema + parse), carried on `WriteProposal.Payload.startSession(StartSessionArgs)` from
+  propose to confirm. A start with no source is unchanged (proven by test); `confirmStartSession` is
+  untouched — the source id is read only in `CoachModel.confirmWrite`'s `.started` branch.
+- **Named whole-session fetch.** `WorkoutRepository.orderedSets(forSessionID:)` replaces the inline
+  `sessionID == id`-sorted-`orderIndex` fetch that was duplicated in `get_session_detail`, the ambient block,
+  and `exerciseNames`; the ledger reads the source through it. `WorkoutSet` is ground truth, so the ledger gets
+  variationKey / setKind / rir / load / reps at full fidelity.
+- **The ledger (`CoachModel`).** `CopyTarget` (per-set) + `copyLedger` + `copyPointer`, in-memory and
+  task-scoped (never persisted). Built once on the start-with-source confirm (D7); the pointer advances by one
+  per confirmed `log_set` while a copy is active (D3); cleared on a confirmed finish/discard (D5) or a user
+  cancel (D10). `isCopyActive == !copyLedger.isEmpty`.
+- **Next-target signal.** `CoachModel.continuationSignal` is now an instance method: while a copy is active it
+  reads the ledger and states the EXACT next `log_set` target (`exerciseId`, `variationKey`, `setKind`,
+  `reps`, `loadKg`, `rir`) so the model renders it rather than re-deriving; past the last target it instructs
+  FINISH (D5); an unresolvable target (stack/band load or unknown exercise — `log_set` can't express it) halts
+  and surfaces to the user, never silently skipped (D9). The continuation is still a model turn through
+  `perform` (consent + spend cap + one-`AgentTurn` accounting), so it never auto-executes — its `log_set`
+  bails to a confirm card like any write.
+- **Narrowed pending check (stall fix).** `maybeStartContinuation` now scopes the pending-card check to the
+  exchange the just-confirmed proposal belongs to, not the whole thread — so a stale un-actioned card on an
+  earlier exchange no longer blocks the current task's continuation (the device stall). A copy continuation
+  that produces neither text nor a proposal surfaces a resume line rather than a blank.
+- **Read-parity.** `SetFormatting.agentSetLine(for:displayUnit:)` composes `notationWithUnit` + a `· warmup`
+  marker (working carries none) + `· RIR n` when recorded; `get_session_detail`'s per-set `sets` and the
+  ambient active-session block both use it. `notationWithUnit` (set-naming for confirm cards) is untouched.
+
 ## Changelog
 
+- 2026-09-21 — **Phase 5.3c FIDELITY — faithful copy via a code-built ledger + read-parity + stall fix.**
+  Reverses "signal-not-ledger" on device evidence (a 3-grip copy collapsed to one grip; warmup/RIR dropped).
+  `start_session` gains an optional `sourceSessionId` (schema → `StartSessionArgs` → `Payload.startSession`
+  associated value → read in `CoachModel.confirmWrite`); a start with no source is unchanged. New
+  `WorkoutRepository.orderedSets(forSessionID:)` (reused by get_session_detail, the ambient block,
+  exerciseNames, and the ledger). `CoachModel` gains an in-memory `copyLedger`/`copyPointer` built by
+  `buildCopyLedger` from the source `WorkoutSet`s on the start confirm (D7); the pointer advances per set-write
+  confirm (D3); the ledger-aware `continuationSignal` hands the EXACT next target (D6), proposes FINISH after
+  the last (D5), and halts-and-surfaces an unrepresentable set (D9); ledger clears on finish or cancel (D10).
+  Read-parity: `SetFormatting.agentSetLine` exposes per-set setKind + RIR in get_session_detail and the ambient
+  block. Stall fix: `maybeStartContinuation`'s pending check is scoped to the current task's exchange (a stale
+  card no longer blocks), plus a resume line for an empty copy continuation. New `AgentCopyLedgerTests`; updated
+  `AgentToolGoldenTests`/`AgentToolRegistryTests` per-set golden. No schema change (v12). See
+  `docs/decisions.md` 2026-09-21 and the "Faithful copy" section above.
 - 2026-09-21 — **Phase 5.3c — Coach multi-step continuation (Issue A).** Coach self-drives a multi-step
   task: after a confirmed write that leaves no pending card, it runs ONE more turn to propose the next step
   or stop, with no user nudge. New `AgentLoop.performContinuation(signal:)` shares `perform`'s consent +

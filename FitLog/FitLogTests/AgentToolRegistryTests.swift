@@ -187,7 +187,8 @@ final class AgentToolRegistryTests: XCTestCase {
         XCTAssertEqual(r["status"] as? String, "data")
         let variations = try XCTUnwrap(r["variations"] as? [[String: Any]])
         let bench = try XCTUnwrap(variations.first { $0["exerciseId"] as? String == "bench_press" })
-        XCTAssertEqual(bench["sets"] as? [String], ["60 kg × 8", "62.5 kg × 6"], "notation carries a unit token (Build I)")
+        XCTAssertEqual(bench["sets"] as? [String], ["60 kg × 8 · RIR 2", "62.5 kg × 6 · RIR 1"],
+                       "per-set line carries the unit token AND per-set RIR (5.3c read-parity)")
         let metrics = try XCTUnwrap(bench["metrics"] as? [String: Any])
         XCTAssertEqual(metrics["volumeKg"] as? Double, 855.0)
         XCTAssertEqual(metrics["e1RMKg"] as? Double, 76.0)

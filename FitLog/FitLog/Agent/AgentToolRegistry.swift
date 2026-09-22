@@ -250,8 +250,7 @@ struct AgentToolRegistry: ToolExecutor {
                 predicate: #Predicate { $0.id == uuid && $0.status == "finished" })).first
         else { return ToolResult.empty("No finished session with id '\(id)'.") }
 
-        let sets = try context.fetch(FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == uuid }, sortBy: [SortDescriptor(\.orderIndex)]))
+        let sets = try repo.orderedSets(forSessionID: uuid)
 
         // Per-variation breakdown: every set in notation + the LOCKED per-variation metrics.
         var seenKeys: [String] = []
@@ -266,7 +265,9 @@ struct AgentToolRegistry: ToolExecutor {
                 variationKey: key,
                 // loadKind — LOAD SEMANTICS. `loadType` (equipment) has no place in a domain value.
                 loadKind: def?.loadKind ?? "external",
-                setNotations: vSets.map { notationWithUnit(for: $0) },
+                // Read-parity (Phase 5.3c): each set line now carries its set-TYPE (warmup) and RIR, not
+                // just load × reps — so the model can see and talk about a past session's warmups + RIR.
+                setNotations: vSets.map { SetFormatting.agentSetLine(for: $0, displayUnit: displayUnit) },
                 volume: w(try repo.variationVolume(variationKey: key, sessionID: uuid).volumeKg),
                 e1RM: try repo.bestE1RM(variationKey: key, sessionID: uuid).map { w($0) })
         }

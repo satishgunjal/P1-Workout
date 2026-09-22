@@ -814,16 +814,23 @@ struct WorkoutRepository {
         return Int(end.timeIntervalSince(session.startedAt)) / 60
     }
 
+    /// ALL of a session's sets in display order (ascending `orderIndex`), ALL kinds (working + warmup).
+    /// The single named home for the "whole session, ordered" fetch that was previously duplicated inline
+    /// (get_session_detail, the ambient active-session block, `exerciseNames`); the Phase 5.3c copy-ledger
+    /// reads the SOURCE session through this to build faithful per-set targets. WorkoutSet is ground truth,
+    /// so callers get variationKey / setKind / rir / load / reps at full fidelity — no model extraction.
+    func orderedSets(forSessionID sessionID: UUID) throws -> [WorkoutSet] {
+        let sid = sessionID
+        return try context.fetch(
+            FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.sessionID == sid },
+                sortBy: [SortDescriptor(\.orderIndex)]))
+    }
+
     /// Distinct exercise display names in a session, ordered by first appearance
     /// (lowest orderIndex). Drives the derived exercise list ("Bench Press, Dip").
     func exerciseNames(sessionID: UUID) throws -> [String] {
-        let sid = sessionID
-        let sets = try context.fetch(
-            FetchDescriptor<WorkoutSet>(
-                predicate: #Predicate { $0.sessionID == sid },
-                sortBy: [SortDescriptor(\.orderIndex)]
-            )
-        )
+        let sets = try orderedSets(forSessionID: sessionID)
         var seen = Set<String>()
         var names: [String] = []
         for set in sets where seen.insert(set.exerciseID).inserted {

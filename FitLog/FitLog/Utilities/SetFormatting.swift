@@ -62,6 +62,19 @@ enum SetFormatting {
         }
     }
 
+    /// The AGENT read-surface per-set line (Phase 5.3c read-parity): `notationWithUnit` PLUS the two
+    /// per-set facts bare notation omits — the set-TYPE and the RIR — so the model can see a past or
+    /// active session's warmups and per-set RIR when it reasons or talks about them. A warmup is marked
+    /// explicitly; a working set carries no type suffix (the common case, absence = working); RIR is
+    /// appended only when recorded. Middle-dot separator (the LOCKED convention). This composes ON TOP of
+    /// `notationWithUnit` and never changes it — the set-naming used by confirm cards stays load × reps.
+    static func agentSetLine(for set: WorkoutSet, displayUnit: String) -> String {
+        var line = notationWithUnit(for: set, displayUnit: displayUnit)
+        if set.setKind == "warmup" { line += " · warmup" }
+        if let rir = set.rir { line += " · RIR \(rir)" }
+        return line
+    }
+
     /// Plain-language note for a session whose volume total OMITS stack/band sets (Build 3d — the
     /// `sessionVolume.excludedNonKgSetCount` finally surfaces so a mixed total is never silently
     /// incomplete). nil when nothing was excluded. Shown wherever a session volume total appears.
