@@ -17,9 +17,9 @@ struct CoachView: View {
     /// OBSERVED, not owned (L17). `AppShellModel` retains this, so dismissing the cover does not
     /// cancel a running turn — `@State` here would destroy the model with the view.
     ///
-    /// `@Bindable`, deliberately, NOT `@State`: the view needs two-way bindings (`$model.input`,
-    /// `$model.showActNotice`) into an `@Observable` object it does not own. `@State` would take
-    /// ownership and tie the model's lifetime to the cover, which is exactly what L17 forbids.
+    /// `@Bindable`, deliberately, NOT `@State`: the view needs a two-way binding (`$model.input`) into an
+    /// `@Observable` object it does not own. `@State` would take ownership and tie the model's lifetime to
+    /// the cover, which is exactly what L17 forbids.
     @Bindable private var model: CoachModel
     @FocusState private var inputFocused: Bool
 
@@ -90,15 +90,10 @@ struct CoachView: View {
                     .accessibilityIdentifier("coachCloseButton")
                 }
             }
-            .alert("Not yet", isPresented: $model.showActNotice) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(CoachStarters.actNotice)
-            }
         }
     }
 
-    // MARK: - Empty state (L15)
+    // MARK: - Empty state
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -129,14 +124,6 @@ struct CoachView: View {
                 Text(group.caption)
                     .font(.caption)
                     .foregroundStyle(.tertiary)
-                if let badge = group.badge {
-                    Text(badge)
-                        .font(.caption2.weight(.bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.18), in: Capsule())
-                        .foregroundStyle(.secondary)
-                }
             }
 
             ForEach(CoachStarters.starters(in: group)) { starter in
@@ -147,7 +134,7 @@ struct CoachView: View {
 
     private func starterChip(_ starter: CoachStarter) -> some View {
         Button {
-            model.tapStarter(starter)      // the enabled check lives in the MODEL, not here
+            model.tapStarter(starter)      // fills the input field with the starter's prompt
         } label: {
             Text(starter.prompt)
                 .font(.subheadline)
@@ -158,10 +145,6 @@ struct CoachView: View {
                 .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
-        // Dimming is a HINT. The inertness itself is enforced in `CoachModel.tapStarter`, so the button
-        // stays tappable and explains rather than silently doing nothing.
-        .foregroundStyle(starter.isEnabled ? Color.primary : Color.secondary)
-        .opacity(starter.isEnabled ? 1 : 0.5)
         .accessibilityIdentifier("coachStarter-\(starter.id)")
     }
 

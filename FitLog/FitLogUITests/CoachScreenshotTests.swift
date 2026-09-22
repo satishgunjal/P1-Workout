@@ -43,12 +43,13 @@ final class CoachScreenshotTests: XCTestCase {
                       "the Coach cover is presented")
     }
 
-    // 1) Empty state — the four starter groups, with ACT dimmed and tagged LATER.
+    // 1) Empty state — the three live starter groups. The inert ACT placeholder + "LATER" badge were
+    //    removed once write tools shipped (L15 amended 2026-09-21).
     @MainActor func testEmptyState() throws {
         openCoach("-uitestCoachEmpty")
         XCTAssertTrue(app.staticTexts["ASK"].waitForExistence(timeout: UITestWait.element))
-        XCTAssertTrue(app.staticTexts["ACT"].exists, "ACT is shown, not hidden")
-        XCTAssertTrue(app.staticTexts["LATER"].exists, "ACT carries the LATER marker")
+        XCTAssertFalse(app.staticTexts["ACT"].exists, "the inert ACT placeholder group was removed")
+        XCTAssertFalse(app.staticTexts["LATER"].exists, "no LATER badge — writes have shipped")
         XCTAssertFalse(app.buttons["coachSendButton"].isEnabled, "empty field → send disabled")
         shot("coach-01-empty-state-dark")
     }
@@ -291,26 +292,14 @@ final class CoachScreenshotTests: XCTestCase {
         XCTAssertFalse(app.tabBars.buttons["Coach"].isSelected, "the Coach slot is never a selected tab")
     }
 
-    // 5) A live starter fills the field; the inert ACT starter does not.
-    @MainActor func testStarters_liveFillsField_actDoesNot() throws {
+    // 5) A starter fills the field. (Every starter is live now — the inert ACT placeholder was removed
+    //    once write tools shipped, L15 amended 2026-09-21; there is no "Not yet" notice anymore.)
+    @MainActor func testStarters_liveFillsField() throws {
         openCoach("-uitestCoachEmpty")
 
         app.buttons["coachStarter-ask-last-session"].tap()
-        XCTAssertTrue(app.buttons["coachSendButton"].isEnabled, "a live starter fills the field")
-
-        // Clear, then confirm ACT populates nothing.
-        let field = app.textFields["coachInputField"].exists
-            ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
-        if field.exists {
-            field.tap()
-            field.press(forDuration: 1.0)
-            if app.menuItems["Select All"].waitForExistence(timeout: UITestWait.element) { app.menuItems["Select All"].tap() }
-            field.typeText(XCUIKeyboardKey.delete.rawValue)
-        }
-
-        app.buttons["coachStarter-act-delete-set"].tap()
-        XCTAssertTrue(app.staticTexts["Not yet"].waitForExistence(timeout: UITestWait.element),
-                      "the inert ACT starter explains instead of sending")
+        XCTAssertTrue(app.buttons["coachSendButton"].isEnabled, "a starter fills the field")
+        XCTAssertFalse(app.staticTexts["Not yet"].exists, "no inert-ACT notice — the placeholder was removed")
     }
 
     // 6) The Analytics tab is DISPLAYED as Stats (L2) and still reaches the same screen.

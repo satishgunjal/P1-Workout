@@ -5,24 +5,28 @@ Read this before touching `CoachView`, `CoachModel`, the tab shell, or anything 
 Owner doc for agent-layer component **#10 (Agent surface)**; the agent layer as a whole is
 `docs/features/agent-layer.md`.
 
-> **STATUS: Phase 5.2 — Coach is the app's only agent surface and is complete for READ.** It runs real
-> turns against the read-only tools, streams answers, renders the whole conversation as a scrollable
-> thread (markdown incl. tables), rates every settled answer (`AgentTurn.rating`), bounds spend with a
-> monthly ceiling, and offers durable memory via the "Remember this?" card (Settings lists/edits every
-> fact; Clear Conversation is an L14 cutoff). Write tools (the ACT starter) arrive in 5.3. Per-build
-> detail is in the Changelog at the bottom of this file — do not restate it here (it self-stales).
+> **STATUS: Phase 5.3c — Coach reads AND writes.** It runs real turns against the read-only tools AND the
+> confirmable WRITE tools shipped in 5.3/5.3b/5.3c (log/edit/delete sets, start/finish/discard sessions,
+> exercise notes, bodyweight, routines, custom exercises — every write behind a tap-to-confirm card), and
+> self-drives a multi-step copy. It streams answers, renders the whole conversation as a scrollable thread
+> (markdown incl. tables), rates every settled answer (`AgentTurn.rating`), bounds spend with a monthly
+> ceiling, and offers durable memory via the "Remember this?" card (Settings lists/edits every fact; Clear
+> Conversation is an L14 cutoff). Per-build detail is in the Changelog at the bottom of this file — do not
+> restate it here (it self-stales).
 
 ## What it does
 
 Coach is a full-screen surface with a conversation and a text field. The user asks about their training
-in plain language; the agent answers. In this build the surface renders and the input works, but nothing
-is sent.
+in plain language; the agent answers, and — since write tools shipped — carries out data changes through
+tap-to-confirm cards.
 
 - **Reached from the fifth tab slot**, labelled Coach and always accent-tinted.
-- **Empty state** offers four starter groups — ASK (what happened) · ANALYSE (patterns in the data) ·
-  PLAN (what to do next) · ACT (change my data). Tapping a live starter puts its text in the field.
-- **ACT is visible but inert**, dimmed and tagged **LATER**. Tapping it explains that data changes arrive
-  in a later update. It never fills the field and never sends.
+- **Empty state** offers three starter groups — ASK (what happened) · ANALYSE (patterns in the data) ·
+  PLAN (what to do next). Tapping a starter puts its text in the field.
+- **Writes flow through the conversation**, not a dedicated starter: the user asks for a change in plain
+  language ("delete my last set") and confirms the card Coach proposes. (The inert ACT placeholder + its
+  "LATER"/"arrives later" copy were removed once write tools shipped — L15 amended 2026-09-21. A live ACT
+  one-tap starter is a deferred, separate feature.)
 - **Two controls only:** close, and a single send/stop button. There is no new-conversation button, no
   microphone, and no attachment control.
 
@@ -432,10 +436,18 @@ autonomous process may change them; escalate to the human.
    `docs/features/logger.md`, never assumed.
 6. **L8 — ONE permanent thread; NO new-conversation button anywhere in this surface.** Exactly two
    controls: close and send.
-7. **L15 — four starter groups; ACT is shown, dimmed, tagged LATER, and INERT.** **The inertness is
-   enforced in Swift** (`CoachStarter.isEnabled`, checked in `CoachModel.tapStarter`), NOT by the view's
-   styling. **WHY:** dimming is a hint a later layout change could silently undo; and a live ACT starter
-   would spend real money to be refused, with the model potentially claiming a write it has no tool for.
+7. **L15 — starter groups. ~~ACT is shown, dimmed, tagged LATER, and INERT.~~ AMENDED 2026-09-21.**
+   ORIGINAL (Phase 5.2): four groups — ASK · ANALYSE · PLAN · ACT — with ACT shown but inert (dimmed,
+   tagged LATER), its inertness enforced in Swift (`CoachStarter.isEnabled`, checked in
+   `CoachModel.tapStarter`), because no write tool existed yet; a live ACT starter would have spent real
+   money to be refused, with the model potentially claiming a write it had no tool for.
+   **AMENDMENT (authorized by the operator, 2026-09-21):** write tools shipped in 5.3/5.3b/5.3c, so that
+   justification is false and the inert "arrives later" ACT surface now MISINFORMS the user (a stale-surface
+   guardrail breach). The **ACT starter, the ACT group, the "LATER" badge, the `isEnabled` flag, and the
+   "arrives later" notice are REMOVED**; the empty state ships three live groups (ASK · ANALYSE · PLAN).
+   Coach writes flow through the normal conversation + tap-to-confirm cards, not a dedicated starter.
+   Resolution = corrected copy, minimal (Option 1): a LIVE one-tap ACT starter is a deferred separate
+   feature, NOT reintroduced here. The other L-locks are unchanged.
 8. **L16 — send and stop are ONE control**, three states (dim arrow → accent arrow → accent square).
    No separate Cancel.
 9. **L17 — closing the cover must NOT cancel a running turn.** The conversation model is owned ABOVE the
@@ -449,8 +461,6 @@ autonomous process may change them; escalate to the human.
 
 - **The empty state shows only while idle AND nothing is typed.** Typing replaces the starters.
 - **A whitespace-only field is not a question** — the send button stays disabled.
-- **The ACT notice is an explanation, not a silent no-op.** A disabled-looking button that does nothing
-  reads as a bug; it says plainly that data changes come later.
 - **Starter text lives in `CoachStarters.all`**, one place, as data — never inline in the view body.
 - **STARTER COPY IS DISPLAYED COPY.** SwiftUI renders it in the app's voice, so it follows every
   user-facing rule — terminology, the middle-dot separator, and units. **A starter therefore carries no
@@ -520,7 +530,8 @@ autonomous process may change them; escalate to the human.
   bench" and rendered in `coach-01-empty-state-dark.png` in an lbs app; it now reads **"Delete the last
   set I logged"** (id `act-delete-set`, was `act-log-set`). The fix REMOVES the unit rather than
   converting it: a chip illustrates its CATEGORY, not a specific command, so it needs no figure at all —
-  and making starters unit-aware would be real machinery for a control that is inert until 5.3.
+  and making starters unit-aware would be real machinery for a control that was inert at the time
+  (pre-5.3 write tools; the ACT starter was later removed entirely — L15 amended 2026-09-21).
   - **THIS REVERSES A CALL MADE ONE BUILD EARLIER.** When the `fixtureAnswerDoNotCopy` kg mismatch was
     fixed, this was deliberately left open on the argument that a starter is an example of what a user
     might TYPE — and a user may well type kg. **That argument was wrong.** A starter chip is rendered by
@@ -534,6 +545,17 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-21 — **ACT-starter stale-surface fix (L15 amended).** The Coach ACT starter (`act-delete-set`)
+  and its copy still told the user "data changes arrive in a later update" after write tools shipped in
+  5.3/5.3b/5.3c — a stale-surface guardrail breach. Removed the inert ACT starter, the ACT group, the
+  "LATER" badge, `CoachStarter.isEnabled`, `showActNotice`/`actNotice`, and the dimming; the empty state
+  now ships three live groups (ASK · ANALYSE · PLAN) and every starter fills the field on tap. Writes flow
+  through the normal conversation + confirm cards; a live one-tap ACT starter is a deferred separate
+  feature. L15 amended (kept LOCKED, original + amendment recorded). Updated `CoachShellTests`,
+  `CoachScreenshotTests` (empty-state no longer asserts "LATER"; the ACT-tap test dropped). The empty-state
+  shell changed visually (no ACT chip / no LATER badge), and `coach-01-empty-state-dark.png` is regenerated
+  in this change to match (Tier-1 recapture, iPhone 17 dark). No schema change (v12). See `docs/decisions.md`
+  (L15 amendment) — separate concern from the 5.3c fidelity build.
 - 2026-09-21 — **Phase 5.3c — Coach multi-step continuation (Issue A).** After a confirmed write that
   leaves no card pending, Coach runs ONE more turn so the model proposes the next step or stops — no user
   nudge. Fired from `confirmWrite`'s success tail (`maybeStartContinuation`, D1/D6), routed through the new

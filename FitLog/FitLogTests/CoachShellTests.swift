@@ -72,45 +72,24 @@ final class CoachShellTests: XCTestCase {
                        "the Analytics icon is unchanged — this is a label rename, not a new screen")
     }
 
-    // MARK: - L15: ACT is inert, enforced in Swift
+    // MARK: - Starters (L15 amended 2026-09-21 — the inert ACT placeholder was removed once write tools shipped)
 
-    func testActStarters_areDisabled_andEveryOtherGroupIsEnabled() {
-        let act = CoachStarters.starters(in: .act)
-        XCTAssertFalse(act.isEmpty, "ACT is SHOWN (dimmed + tagged LATER), not hidden")
-        XCTAssertTrue(act.allSatisfy { !$0.isEnabled }, "every ACT starter is inert until write tools exist")
-
-        for group in [CoachStarter.Group.ask, .analyse, .plan] {
+    func testStarterGroups_areAllLive_andThereIsNoInertACTGroup() {
+        XCTAssertEqual(Set(CoachStarter.Group.allCases), [.ask, .analyse, .plan],
+                       "the inert ACT placeholder group was removed (L15 amended); writes flow through the conversation")
+        for group in CoachStarter.Group.allCases {
             let starters = CoachStarters.starters(in: group)
-            XCTAssertFalse(starters.isEmpty, "\(group.rawValue) ships starters in 5.2")
-            XCTAssertTrue(starters.allSatisfy(\.isEnabled), "\(group.rawValue) starters are live")
+            XCTAssertFalse(starters.isEmpty, "\(group.rawValue) ships starters")
         }
     }
 
-    func testTappingADisabledStarter_producesNoFieldText() throws {
-        let model = try makeModel()
-        let act = CoachStarters.starters(in: .act)[0]
-
-        model.tapStarter(act)
-
-        XCTAssertEqual(model.input, "", "an inert starter must never populate the field")
-        XCTAssertTrue(model.showActNotice, "it explains instead of silently doing nothing")
-    }
-
-    func testTappingAnEnabledStarter_fillsTheFieldWithItsPrompt() throws {
+    func testTappingAStarter_fillsTheFieldWithItsPrompt() throws {
         let model = try makeModel()
         let ask = CoachStarters.starters(in: .ask)[0]
 
         model.tapStarter(ask)
 
-        XCTAssertEqual(model.input, ask.prompt, "a live starter puts its text in the field")
-        XCTAssertFalse(model.showActNotice)
-    }
-
-    func testActGroupCarriesTheLaterBadge_andTheOthersDoNot() {
-        XCTAssertEqual(CoachStarter.Group.act.badge, "LATER")
-        for group in [CoachStarter.Group.ask, .analyse, .plan] {
-            XCTAssertNil(group.badge, "\(group.rawValue) is live, so it carries no LATER marker")
-        }
+        XCTAssertEqual(model.input, ask.prompt, "a starter puts its text in the field")
     }
 
     // MARK: - L16: send and stop are ONE control, three states
