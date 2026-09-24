@@ -678,3 +678,51 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 > check passed, no issues. **Sub-phase 5.3b device sign-off is COMPLETE**; with this section fully ticked,
 > 5.3b satisfies the LOCKED phase-close rule (a phase is not DONE until its `docs/device-signoff.md` section
 > is fully ticked) and is DONE.
+
+## Phase 5.3c (Coach multi-step continuation + faithful copy + orchestration)
+
+> 5.3c makes Coach self-drive a multi-step request (start → log each set → finish) without a user nudge:
+> after a confirmed write that leaves no pending card, one model turn runs through `perform` and proposes
+> the next step or stops. The copy story added a CODE-built per-set ledger (grips/warmup/RIR faithful by
+> construction), and the orchestration fix closed two device-only failure modes at exercise/shared-reps
+> BOUNDARIES. The `/gate` proves build + unit + UI-smoke, and plant-and-catch clears the settle render-gap
+> (Mode 1) as pure code; but the BOUNDARY behaviour is MODEL behaviour on the real prompt, and the
+> consent invariant + the assistant-only continuation render are exactly what a device confirms. **No
+> haptic item:** the Coach/agent write path triggers no haptics (same as 5.3/5.3b), so there is no
+> real-hardware haptic dimension to sign off.
+
+### Multi-step copy — self-driving end to end (the Tier-1 continuation-render item, deferred to Tier-2)
+
+- [x] **[T2]** Copying a workout, Coach self-drives END TO END with NO user nudges — every confirmed set
+      produces the next card on its own until it proposes FINISH. — the multi-turn continuation chain firing
+      on real hardware against a real store is device-only proof the gate can't give.
+  signed off: 2026-09-24 / physical device (iPhone 16 Pro Max, iOS 26.6, dark — all checks passed, no issues)
+- [x] **[T2]** Mode 1 (silent stall) FIXED on device: no confirm ever left the user staring at nothing — a
+      proposal-bearing, textless continuation still rendered its next card. — the settle render-gap fix
+      behaving on hardware end-to-end.
+  signed off: 2026-09-24 / physical device (iPhone 16 Pro Max, iOS 26.6, dark — all checks passed, no issues)
+- [x] **[T2]** Mode 2 (boundary re-derive) FIXED on device: the copy crossed exercise BOUNDARIES
+      (dip→deadlift; pull-up→overhead press) and passed SHARED-REPS sets without stopping to ask the user —
+      it used the handed-over exact target, not the ambient session view. — the copy-signal authority +
+      `coach-scope-11` base-prompt deferral proven against the real model, which no unit test can prove.
+  signed off: 2026-09-24 / physical device (iPhone 16 Pro Max, iOS 26.6, dark — all checks passed, no issues)
+- [x] **[T2]** Copy FAITHFUL on device: the logged session carried the correct grips, warmup/working
+      set-types, and per-set RIR — matching the source. — the code-built ledger landing faithfully on real
+      hardware across a multi-grip source.
+  signed off: 2026-09-24 / physical device (iPhone 16 Pro Max, iOS 26.6, dark — all checks passed, no issues)
+- [x] **[T2]** The continuation renders as a clean ASSISTANT-ONLY bubble (no fabricated user turn) — the
+      Tier-1 continuation-render item explicitly deferred to Tier-2 is satisfied.
+  signed off: 2026-09-24 / physical device (iPhone 16 Pro Max, iOS 26.6, dark — all checks passed, no issues)
+- [x] **[T2]** Consent invariant VERIFIED INTACT: every logged set went through a real [Confirm] tap; no set
+      was written un-prompted. — matches the code proof (the write token's private init has one construction
+      site inside `confirmLogSet`, reachable only from `confirmWrite` on a tap; the continuation's `log_set`
+      only records a proposal; `run()` throws `confirmationRequired` without a token), confirmed on hardware.
+  signed off: 2026-09-24 / physical device (iPhone 16 Pro Max, iOS 26.6, dark — all checks passed, no issues)
+
+> All 6 checks were verified on a physical **iPhone 16 Pro Max, iOS 26.6, dark** on **2026-09-24** — every
+> check passed, no issues. **Sub-phase 5.3c device sign-off is COMPLETE**; with this section fully ticked,
+> 5.3c satisfies the LOCKED phase-close rule and is DONE. Three device follow-ups were noted during the
+> re-run — none an orchestration defect, none blocking this close: (1) relative-date resolution ('yesterday'
+> picked the wrong day — no today-anchor is injected anywhere); (2) write-card summaries omit the variation
+> subtitle / setKind / RIR (general to all write cards); (3) a confirmed card collapses to a bare 'Logged'
+> line (display legibility). Tracked in `docs/roadmap.md` and `docs/decisions.md` (2026-09-24).

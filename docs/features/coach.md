@@ -5,10 +5,12 @@ Read this before touching `CoachView`, `CoachModel`, the tab shell, or anything 
 Owner doc for agent-layer component **#10 (Agent surface)**; the agent layer as a whole is
 `docs/features/agent-layer.md`.
 
-> **STATUS: Phase 5.3c — Coach reads AND writes.** It runs real turns against the read-only tools AND the
-> confirmable WRITE tools shipped in 5.3/5.3b/5.3c (log/edit/delete sets, start/finish/discard sessions,
-> exercise notes, bodyweight, routines, custom exercises — every write behind a tap-to-confirm card), and
-> self-drives a multi-step copy. It streams answers, renders the whole conversation as a scrollable thread
+> **STATUS: Phase 5.3c ✅ CLOSED (2026-09-24, Tier-2 device sign-off COMPLETE) — Coach reads AND writes.**
+> It runs real turns against the read-only tools AND the confirmable WRITE tools shipped in 5.3/5.3b/5.3c
+> (log/edit/delete sets, start/finish/discard sessions, exercise notes, bodyweight, routines, custom
+> exercises — every write behind a tap-to-confirm card), and self-drives a multi-step copy end to end
+> (device-verified: crosses exercise boundaries and shared-reps sets, faithful grips/warmup/RIR, consent
+> intact). It streams answers, renders the whole conversation as a scrollable thread
 > (markdown incl. tables), rates every settled answer (`AgentTurn.rating`), bounds spend with a monthly
 > ceiling, and offers durable memory via the "Remember this?" card (Settings lists/edits every fact; Clear
 > Conversation is an L14 cutoff). Per-build detail is in the Changelog at the bottom of this file — do not
@@ -597,6 +599,15 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-24 — **Sub-phase 5.3c CLOSED — Tier-2 device sign-off PASSED.** On a physical iPhone 16 Pro Max
+  (iOS 26.6) Coach self-drove a multi-step copy end to end with NO user nudges: it crossed exercise
+  boundaries (dip→deadlift, pull-up→overhead press) and passed shared-reps sets without stopping to ask
+  (Mode 2 fixed), every confirm produced the next card (Mode 1 fixed), the copy was faithful (grips,
+  warmup/working, RIR), the continuation rendered assistant-only, and the consent invariant held (no
+  unconfirmed write). Shipped across d57a055 / 59c98e3 / 3a14736 / 5a07b10. Three device follow-ups carried,
+  none a defect: (a) relative-date anchor for 'yesterday' (highest), (b) write-card variation/setKind/RIR
+  detail, (c) confirmed-card legibility. See `docs/device-signoff.md` (Phase 5.3c) and `docs/decisions.md`
+  (2026-09-24). No code change in this close (docs + sign-off only).
 - 2026-09-23 — **Phase 5.3c — copy-continuation boundary-drive + silent-stall fix.** On device the copy was
   faithful but the continuation failed at boundaries two ways. Mode 2 (fires-but-asks): at a different-exercise
   or shared-reps boundary the model read the session view and asked the user for the next set instead of using
