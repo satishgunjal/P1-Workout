@@ -1675,6 +1675,23 @@ persisted**.
   so the production/Coach path carries the block every turn. The base `init` default is `nil` = NOT WIRED =
   no block, so every existing non-live call site (and every test that builds the loop directly) keeps its
   exact message array.
+- **Per-turn DATE ANCHOR (Item 2, 2026-09-24) — a THIRD system message at INDEX 2.** The model had NO
+  today-anchor anywhere (no system-prompt date, no ambient date, no date-accepting tool), so it guessed which
+  past session was "yesterday" and copied the WRONG day on device. `AgentLoop.assembleInitialMessages` now
+  appends a `dateAnchor` system message AFTER the ambient block (index 2 when the block is present), BEFORE
+  the `.user`/`.continuation` switch — so it rides EVERY turn kind: user, continuation, and NO-active-session
+  turns (where the block is the bare "No active workout session." line — the exact case "copy yesterday"
+  hits, since no session is active yet). Content (self-contained: the date AND the rule in one message):
+  `"Today is <yyyy-MM-dd> (<Weekday>). Resolve any relative day the user names … from THIS date. Do not guess
+  the current date. Session dates in tool results use the same yyyy-MM-dd format …"`. **Format matches the
+  model-facing session list** (`AgentLoop.dateAnchorMessage` uses `DateFormatter.localDayKey`, the same
+  "yyyy-MM-dd" `get_training_summary`'s `Self.day` emits) so the model resolves the day then string-matches it
+  against tool results. Weekday via the companion `DateFormatter.localWeekday` ("EEEE", POSIX). Computed from
+  the INJECTABLE `now` clock (not `Date()`), so tests pin the date. **No base-prompt change, no version bump**
+  — the rule lives in the injected message (the 5.3c task-scoped-guidance lesson). Index 0 (system prompt)
+  and index 1 (ambient block) are untouched, so the prefix cache and every index-1 assertion still hold; the
+  date changes once per day, so it adds negligible churn. Whether the model then resolves relative days
+  correctly is MODEL behavior — its proof is the Tier-2 device run, not a unit test.
 - **The provider emits it.** `OpenAIResponsesProvider.requestBody` maps every message 1:1, so two leading
   system messages both reach the request body (proven by test; nothing dedups or drops the second).
 - **Wired (Slice 3b + the 2026-09-13 set-id fix).** The confirmable write tools target the active session by
@@ -1822,6 +1839,20 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
 
 ## Changelog
 
+- 2026-09-24 — **Relative-date anchor (Item 2).** The model had no today-anchor anywhere and guessed which
+  past session was "yesterday" (it copied the wrong day on device). `AgentLoop.assembleInitialMessages` now
+  injects a per-turn DATE ANCHOR system message at index 2 (after the ambient block, before the user/continuation
+  message) — "Today is <yyyy-MM-dd> (<Weekday>). Resolve any relative day … from THIS date …" — using
+  `AgentLoop.dateAnchorMessage(now:)` with `DateFormatter.localDayKey` (same yyyy-MM-dd the session list uses)
+  + new `DateFormatter.localWeekday`. Computed from the injectable `now`; rides user, continuation, and
+  no-active-session turns. Self-contained rule → NO base-prompt change, NO version bump. Index 0/1 untouched
+  (prefix cache + index-1 assertions preserved). New `ActiveSessionContextTests` date-anchor tests (format,
+  format-matches-session-list, no-session live turn, continuation turn); existing assembly-shape tests updated
+  +1 for the new message — including the assembled-request shape tests in `AgentLoopBoundsTests`, `AgentLoopTests`,
+  and `CoachTurnTests` (7 tests) reconciled to the +1 shape WITHOUT weakening any assertion (`testSystemPrompt_isFirstAndSingle_*`
+  now pins prompt-first-and-single AND that the anchor is the only other system message — exactly two). Timezone
+  handling unchanged (device-local, not a UTC off-by-one). No schema change
+  (v12). Model behavior's proof is the Tier-2 device run. See "Session context (#11)" above and `docs/features/coach.md`.
 - 2026-09-23 — **Phase 5.3c — copy-continuation orchestration fix (boundary-drive + silent-stall).** The copy
   was faithful on device but the continuation failed at boundaries. Mode 2: `CoachModel.continuationSignal`'s
   copy branches now carry a `noAmbient` override (do NOT consult the ACTIVE WORKOUT SESSION context to decide

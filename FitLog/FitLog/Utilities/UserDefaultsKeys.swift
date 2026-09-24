@@ -65,4 +65,14 @@ extension DateFormatter {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         return formatter.string(from: date)
     }
+
+    /// The full weekday name for a date in the device's current zone, e.g. "Thursday". English (POSIX) so it
+    /// reads stably for the model regardless of device locale. Companion to `localDayKey`: the per-turn date
+    /// anchor (`AgentLoop.dateAnchorMessage`) pairs the two so the model can resolve "yesterday"/"Friday".
+    static func localWeekday(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEEE"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: date)
+    }
 }

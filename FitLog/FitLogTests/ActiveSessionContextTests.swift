@@ -4,8 +4,9 @@ import SwiftData
 
 /// Deterministic proof for agent session-context #11 (Slice 3a) — the ambient active-session block.
 /// NO API, NO network, in the normal suite. Covers the pure formatter, the pure initial-message
-/// assembly (block at index 1, index 0 unchanged), the provider mapping (two leading system messages
-/// both survive), and non-persistence (the block reaches the request but never the turn log).
+/// assembly (block at index 1, index 0 unchanged; the per-turn DATE ANCHOR at index 2 — Item 2), the
+/// provider mapping (leading system messages survive), and non-persistence (the per-turn context reaches
+/// the request but never the turn log).
 @MainActor
 final class ActiveSessionContextTests: XCTestCase {
 
@@ -99,9 +100,12 @@ final class ActiveSessionContextTests: XCTestCase {
 
     // MARK: - 3 & 4. The pure initial-message assembly
 
-    /// Active: the block is a SECOND system message at index 1; index 0 is the system content unchanged;
-    /// history follows; the user message is last.
-    func testAssembly_activeSession_blockAtIndex1_index0Unchanged_historyFollows() {
+    /// Active: index 0 is the system content unchanged; the block is a SECOND system message at index 1; the
+    /// per-turn DATE ANCHOR is a THIRD system message at index 2 (Item 2); history follows; the user is last.
+    /// SHAPE CHANGE (2026-09-24, deliberate): +1 message vs. before — the date anchor was added AFTER the block
+    /// on purpose so index 0 (cache prefix) and index 1 (block) are untouched; only the count + the history
+    /// index-range shift. This is an expected update, not a regression.
+    func testAssembly_activeSession_blockAtIndex1_dateAnchorAtIndex2_historyFollows() {
         let session = ActiveSessionContext(
             sessionID: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!,
             startedAt: Date(timeIntervalSince1970: 0),
@@ -112,35 +116,114 @@ final class ActiveSessionContextTests: XCTestCase {
                        LLMMessage(role: .assistant, content: "prev a")]
 
         let messages = AgentLoop.assembleInitialMessages(
-            systemContent: "SYSTEM", activeSessionBlock: block, history: history, userText: "log it")
+            systemContent: "SYSTEM", activeSessionBlock: block, dateAnchor: "TODAY-ANCHOR",
+            history: history, userText: "log it")
 
-        XCTAssertEqual(messages.count, 5, "system, block, 2 history, user")
+        XCTAssertEqual(messages.count, 6, "system, block, date anchor, 2 history, user (+1: the per-turn date anchor)")
         XCTAssertEqual(role(messages[0]), "system")
         XCTAssertEqual(text(messages[0]), "SYSTEM", "index 0 is the system content, unchanged")
         XCTAssertEqual(role(messages[1]), "system")
         XCTAssertEqual(text(messages[1]), block, "index 1 is the active-session block, a second system message")
-        XCTAssertEqual(messages.map(text)[2...3], ["prev q", "prev a"], "history follows the block")
+        XCTAssertEqual(role(messages[2]), "system")
+        XCTAssertEqual(text(messages[2]), "TODAY-ANCHOR", "index 2 is the per-turn date anchor, after the block")
+        XCTAssertEqual(messages.map(text)[3...4], ["prev q", "prev a"], "history follows the date anchor")
         XCTAssertEqual(text(messages.last!), "log it", "the current message is last")
     }
 
-    /// None: with no active session the index-1 block is the "no session" line (still injected).
-    func testAssembly_noSession_index1IsTheNoSessionLine() {
+    /// None: with no active session the index-1 block is the "no session" line, AND the date anchor still
+    /// rides at index 2 (Item 2 — this is the exact no-session case that failed on device). +1 vs. before.
+    func testAssembly_noSession_dateAnchorStillInjected() {
         let block = ActiveSessionContext.block(for: nil)
         let messages = AgentLoop.assembleInitialMessages(
-            systemContent: "SYSTEM", activeSessionBlock: block, history: [], userText: "hi")
+            systemContent: "SYSTEM", activeSessionBlock: block, dateAnchor: "TODAY-ANCHOR",
+            history: [], userText: "hi")
 
-        XCTAssertEqual(messages.count, 3, "system, block, user")
+        XCTAssertEqual(messages.count, 4, "system, no-session block, date anchor, user (+1: the date anchor)")
         XCTAssertEqual(text(messages[0]), "SYSTEM")
         XCTAssertEqual(role(messages[1]), "system")
         XCTAssertEqual(text(messages[1]), "No active workout session.")
-        XCTAssertEqual(text(messages[2]), "hi")
+        XCTAssertEqual(text(messages[2]), "TODAY-ANCHOR", "the date anchor rides even a no-active-session turn")
+        XCTAssertEqual(text(messages[3]), "hi")
     }
 
     /// A nil block (provider not wired) inserts NOTHING — the existing non-live message array is preserved.
+    /// (dateAnchor also defaults nil here, so a legacy/unwired caller still gets exactly [system, user].)
     func testAssembly_notWired_noBlockInserted() {
         let messages = AgentLoop.assembleInitialMessages(
             systemContent: "SYSTEM", activeSessionBlock: nil, history: [], userText: "hi")
         XCTAssertEqual(messages.map(text), ["SYSTEM", "hi"], "no active-session block when not wired")
+    }
+
+    // MARK: - 4b. Date anchor (Item 2 — relative-date resolution)
+
+    /// A fixed instant so the anchor is DETERMINISTIC (proves it is computed from the passed clock, not Date()).
+    private func fixedDate() -> Date {
+        var c = DateComponents(); c.year = 2026; c.month = 9; c.day = 24; c.hour = 12
+        return Calendar.current.date(from: c)!
+    }
+
+    /// The anchor states today's LOCAL date (localDayKey "yyyy-MM-dd") + weekday, computed FROM THE PASSED
+    /// clock, and carries the self-contained relative-day rule. Plant targets: switch to Date(), drop the
+    /// weekday, or change the format → this goes RED.
+    func testDateAnchor_format_localDayKeyPlusWeekday_fromInjectedClock() {
+        let d = fixedDate()
+        let msg = AgentLoop.dateAnchorMessage(now: d)
+        let expectedDay = DateFormatter.localDayKey(from: d)
+        let expectedWeekday = DateFormatter.localWeekday(from: d)
+        XCTAssertTrue(msg.hasPrefix("Today is \(expectedDay) (\(expectedWeekday))."),
+                      "states today's local date + weekday, computed from the injected clock")
+        XCTAssertTrue(expectedDay.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil,
+                      "the date is yyyy-MM-dd")
+        XCTAssertTrue(msg.contains("Resolve any relative day") && msg.contains("Do not guess the current date"),
+                      "carries the self-contained relative-day rule (no base-prompt change / version bump)")
+    }
+
+    /// The anchor date uses the SAME localDayKey "yyyy-MM-dd" the model-facing session list uses (get_training_
+    /// summary formats its `sessions` dates via `Self.day` → `localDayKey`), so the model can resolve the day
+    /// then string-match it against tool results — the whole point of the fix.
+    func testDateAnchor_matchesSessionListDateFormat() {
+        let d = fixedDate()
+        let sessionListFormat = DateFormatter.localDayKey(from: d)   // what get_training_summary emits
+        XCTAssertTrue(AgentLoop.dateAnchorMessage(now: d).contains(sessionListFormat),
+                      "the anchor carries the date in the session-list's own yyyy-MM-dd format")
+    }
+
+    /// LIVE (the exact device failure case): on a NO-ACTIVE-SESSION user turn — where the block is the bare
+    /// "No active workout session." line — the sent request still carries the date anchor at index 2, from the
+    /// pinned clock. This is where "copy yesterday" is asked (no session started yet).
+    func testDateAnchor_ridesNoActiveSessionUserTurn_inSentRequest() async throws {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let ctx = ModelContext(try ModelContainer(for: schema, configurations: [config]))
+        let consent = InMemoryAgentConsentStore(); consent.setDecision(granted: true, scope: .workout)
+        let provider = RecordingProvider(text: "ok")
+        let d = fixedDate()
+        let loop = AgentLoop(
+            provider: provider, toolExecutor: NoTools(), context: ctx,
+            tools: [], configuration: AgentConfiguration(),
+            consent: consent, history: EmptyConversationHistory(),
+            activeSession: FakeActiveSession(nil),   // wired, but NO active session → the bare block line
+            maxOutputTokens: 1000, now: { d }, backoff: { _ in })
+
+        _ = await loop.perform(userText: "copy yesterday's workout")
+
+        let sent = try XCTUnwrap(provider.requests.first).messages
+        XCTAssertEqual(text(sent[1]), "No active workout session.", "index 1 is the bare no-session block")
+        XCTAssertEqual(text(sent[2]), AgentLoop.dateAnchorMessage(now: d),
+                       "the date anchor rides at index 2 even with no active session (the device failure case)")
+    }
+
+    /// The anchor rides a CONTINUATION turn too — it is added BEFORE the .user/.continuation switch, so it is
+    /// present at index 2 ahead of the trailing continuation signal.
+    func testDateAnchor_ridesContinuationTurn() {
+        let messages = AgentLoop.assembleInitialMessages(
+            systemContent: "SYSTEM", activeSessionBlock: "No active workout session.",
+            dateAnchor: "TODAY-ANCHOR", history: [],
+            input: .continuation(signal: "CONTINUATION — there is no new user message."))
+        XCTAssertEqual(text(messages[2]), "TODAY-ANCHOR", "the anchor is present on a continuation turn")
+        XCTAssertEqual(role(messages.last!), "system", "the trailing continuation signal is a system message")
+        XCTAssertTrue(text(messages.last!).contains("CONTINUATION"),
+                      "the continuation signal follows the anchor as the last message")
     }
 
     // MARK: - 5. Provider mapping — both leading system messages survive

@@ -233,9 +233,22 @@ final class AgentLoop {
     /// (detail, or the "No active workout session." line). Only this initial array is assembled here; the
     /// loop-iteration `function_call`/`tool_result` appends are unchanged.
     static func assembleInitialMessages(systemContent: String, activeSessionBlock: String?,
+                                        dateAnchor: String? = nil,
                                         history: [LLMMessage], userText: String) -> [LLMMessage] {
         assembleInitialMessages(systemContent: systemContent, activeSessionBlock: activeSessionBlock,
-                                history: history, input: .user(userText))
+                                dateAnchor: dateAnchor, history: history, input: .user(userText))
+    }
+
+    /// The per-turn DATE ANCHOR (Item 2 — relative-date fix). The model had no today-anchor anywhere and
+    /// guessed which past session was "yesterday" (on device it copied the wrong day). This states today's
+    /// LOCAL date + weekday and tells the model to resolve any relative day from it — using the SAME
+    /// `localDayKey` "yyyy-MM-dd" the model-facing session list uses, so it resolves the day then string-matches
+    /// that date against tool results. Self-contained (date + rule in one message) so no base-prompt change or
+    /// version bump is needed. Computed from the INJECTABLE `now`, never `Date()`, so a test can pin the date.
+    static func dateAnchorMessage(now: Date) -> String {
+        let day = DateFormatter.localDayKey(from: now)
+        let weekday = DateFormatter.localWeekday(from: now)
+        return "Today is \(day) (\(weekday)). Resolve any relative day the user names — yesterday, today, Friday, last week — from THIS date. Do not guess the current date. Session dates in tool results use the same yyyy-MM-dd format, so resolve the day first and match that date against them."
     }
 
     /// The `input`-taking form (Phase 5.3c). A `.user` input appends the user message exactly as before;
@@ -245,10 +258,19 @@ final class AgentLoop {
     /// message straight into `input` (it hoists none into an `instructions` field), so the signal keeps
     /// its latest-instruction position and a userless turn is a valid, drivable request.
     static func assembleInitialMessages(systemContent: String, activeSessionBlock: String?,
+                                        dateAnchor: String? = nil,
                                         history: [LLMMessage], input: AgentTurnInput) -> [LLMMessage] {
         var messages = [LLMMessage(role: .system, content: systemContent)]
         if let block = activeSessionBlock {
             messages.append(LLMMessage(role: .system, content: block))   // index 1
+        }
+        // The per-turn DATE ANCHOR (Item 2) goes AFTER the ambient block (index 2 when the block is present)
+        // and BEFORE the .user/.continuation switch, so it rides EVERY turn kind — user, continuation, and
+        // no-active-session turns (where the block is the bare "No active workout session." line, the exact
+        // case that failed on device). Index 0 (system prompt) stays the stable cache prefix; index 1 stays
+        // the ambient block. `nil` = an unwired/legacy caller, which appends nothing (existing arrays intact).
+        if let dateAnchor {
+            messages.append(LLMMessage(role: .system, content: dateAnchor))
         }
         messages += history
         switch input {
@@ -320,6 +342,7 @@ final class AgentLoop {
         var messages = Self.assembleInitialMessages(
             systemContent: CoachSystemPrompt.withMemory(memory.currentMemories()),
             activeSessionBlock: activeSessionBlock,
+            dateAnchor: Self.dateAnchorMessage(now: now()),   // Item 2: today's local date, from the injectable clock
             history: ConversationWindow.fit(
                 history.priorExchanges(limit: configuration.historyExchangeLimit),
                 characterBudget: configuration.historyCharacterBudget),

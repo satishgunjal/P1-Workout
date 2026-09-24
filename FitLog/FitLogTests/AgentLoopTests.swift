@@ -349,17 +349,20 @@ final class AgentLoopTests: XCTestCase {
 
         let body = OpenAIResponsesProvider.requestBody(for: requests[1])
         let input = try XCTUnwrap(body["input"] as? [[String: String]])
-        // [0] system prompt (Build 10a), [1] user, [2] assistant function_call, [3] matching output.
-        XCTAssertEqual(input.count, 4)
+        // [0] system prompt (Build 10a), [1] the per-turn DATE ANCHOR (Item 2, also role "system"), [2] user,
+        // [3] assistant function_call, [4] matching output. The anchor shifts the tail by one; the order
+        // property (function_call precedes its output) is unchanged, just re-indexed.
+        XCTAssertEqual(input.count, 5)
         XCTAssertEqual(input[0]["role"], "system")
-        XCTAssertEqual(input[1]["role"], "user")
-        XCTAssertEqual(input[2]["type"], "function_call")
-        XCTAssertEqual(input[2]["call_id"], "call_1")
-        XCTAssertEqual(input[2]["name"], "get_training_summary")
-        XCTAssertNotNil(input[2]["arguments"])
-        XCTAssertEqual(input[3]["type"], "function_call_output")
-        XCTAssertEqual(input[3]["call_id"], "call_1", "output matches the function_call's call id")
-        // Order is fixed by the indices above: function_call (input[2]) precedes its output (input[3]).
+        XCTAssertEqual(input[1]["role"], "system", "the per-turn date anchor is a second system item at index 1")
+        XCTAssertEqual(input[2]["role"], "user")
+        XCTAssertEqual(input[3]["type"], "function_call")
+        XCTAssertEqual(input[3]["call_id"], "call_1")
+        XCTAssertEqual(input[3]["name"], "get_training_summary")
+        XCTAssertNotNil(input[3]["arguments"])
+        XCTAssertEqual(input[4]["type"], "function_call_output")
+        XCTAssertEqual(input[4]["call_id"], "call_1", "output matches the function_call's call id")
+        // Order is fixed by the indices above: function_call (input[3]) precedes its output (input[4]).
 
         // store:false is on the request body.
         XCTAssertEqual(body["store"] as? Bool, false)

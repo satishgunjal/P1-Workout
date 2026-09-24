@@ -167,11 +167,29 @@ final class CoachTurnTests: XCTestCase {
         await wait { m.phase == .completed }
 
         let requests = provider.requests
-        // Component #11 (Slice 3a): the live path injects the ambient active-session block as a SECOND
-        // system message at index 1. This context has no active session, so it is the "no session" line.
-        XCTAssertEqual(try XCTUnwrap(requests.first).messages.map(text),
-                       [CoachSystemPrompt.text, "No active workout session.", "only me"],
-                       "system prompt leads (index 0); then the active-session block (index 1); then the current message")
+        let messages = try XCTUnwrap(requests.first).messages
+        // Component #11 (Slice 3a): the live path injects the ambient active-session block as a SECOND system
+        // message at index 1 (here the "no session" line). Item 2 (2026-09-24): a THIRD system message — the
+        // per-turn DATE ANCHOR — rides at index 2, after the block, before the current message. The exact
+        // 4-message SHAPE is pinned (count, kinds, block at index 1, "only me" last); index 2 is asserted by
+        // ROLE + FORMAT (yyyy-MM-dd (Weekday) + the rule text), NOT a specific date — the live path (CoachModel
+        // → AgentLoop.live) uses the real clock and `live` exposes no injectable `now` without a production
+        // change, so a date-specific assertion would flake at midnight rollover. The EXACT anchor string is
+        // pinned by the direct-AgentLoop tests that control `now` (AgentLoopBoundsTests), so no coverage is lost.
+        XCTAssertEqual(messages.count, 4, "system prompt, active-session block, date anchor, current message")
+        XCTAssertEqual(kind(messages[0]), "text:system")
+        XCTAssertEqual(text(messages[0]), CoachSystemPrompt.text, "index 0 is the system prompt")
+        XCTAssertEqual(kind(messages[1]), "text:system")
+        XCTAssertEqual(text(messages[1]), "No active workout session.", "index 1 is the active-session block")
+        XCTAssertEqual(kind(messages[2]), "text:system", "index 2 is the per-turn date anchor (a system message)")
+        XCTAssertNotNil(text(messages[2]).range(of: #"^Today is \d{4}-\d{2}-\d{2} \([A-Za-z]+\)\. "#,
+                                                options: .regularExpression),
+                        "the anchor states today's date as yyyy-MM-dd (Weekday)")
+        XCTAssertTrue(text(messages[2]).contains("Resolve any relative day")
+                        && text(messages[2]).contains("Do not guess the current date"),
+                      "the anchor carries the relative-day rule")
+        XCTAssertEqual(kind(messages[3]), "text:user")
+        XCTAssertEqual(text(messages[3]), "only me", "the current message is last")
     }
 
     // MARK: - 2b. The rendered thread (L8) — and it must agree with the history provider

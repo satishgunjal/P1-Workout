@@ -148,20 +148,25 @@ final class AgentLoopBoundsTests: XCTestCase {
         insertTurn(ctx, userText: "recent q", responseText: "recent a", minutesAgo: 1)
 
         let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
         let loop = AgentLoop(
             provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
             tools: [], configuration: AgentConfiguration(), consent: grantedConsent(),
-            history: StoreConversationHistory(context: ctx), backoff: { _ in })
+            history: StoreConversationHistory(context: ctx), now: { fixedNow }, backoff: { _ in })
 
         _ = await loop.perform(userText: "new question")
 
         let requests = provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
+        // Item 2 (2026-09-24): the per-turn DATE ANCHOR is a second system message. With no active session
+        // wired there is no ambient block, so the anchor sits at index 1 (right after the system prompt).
+        // The rest of the shape — two prior exchanges as text, then the current user message — is unchanged.
         XCTAssertEqual(messages.map(kind),
-                       ["text:system", "text:user", "text:assistant", "text:user", "text:assistant", "text:user"],
-                       "system prompt first (Build 10a), then two prior exchanges as text, then the current user message — no tool traffic")
+                       ["text:system", "text:system", "text:user", "text:assistant", "text:user", "text:assistant", "text:user"],
+                       "system prompt first (Build 10a), then the date anchor, then two prior exchanges as text, then the current user message — no tool traffic")
         XCTAssertEqual(messages.map(text),
-                       [CoachSystemPrompt.text, "older q", "older a", "recent q", "recent a", "new question"])
+                       [CoachSystemPrompt.text, AgentLoop.dateAnchorMessage(now: fixedNow),
+                        "older q", "older a", "recent q", "recent a", "new question"])
     }
 
     // MARK: - 3. Inclusion rule — an empty responseText is excluded
@@ -301,17 +306,22 @@ final class AgentLoopBoundsTests: XCTestCase {
              textMessage(.assistant, String(repeating: "a", count: 99) + "\(n)")]
         })
         let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
         let loop = AgentLoop(
             provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
             tools: [], configuration: AgentConfiguration(historyCharacterBudget: 450),
-            consent: grantedConsent(), history: history, backoff: { _ in })
+            consent: grantedConsent(), history: history, now: { fixedNow }, backoff: { _ in })
 
         _ = await loop.perform(userText: "now")
 
         let requests = provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
-        XCTAssertEqual(messages.count, 6,
-                       "system prompt (Build 10a) + 2 surviving exchanges (4 messages) + the current user message")
+        // Item 2: +1 for the per-turn date anchor (a system message, NOT part of history — so it does not
+        // change which 2 exchanges survive the 450-char budget; that property is unchanged).
+        XCTAssertEqual(messages.count, 7,
+                       "system prompt (Build 10a) + the date anchor + 2 surviving exchanges (4 messages) + the current user message")
+        XCTAssertEqual(text(messages[1]), AgentLoop.dateAnchorMessage(now: fixedNow),
+                       "the date anchor is the second message (it is not subject to the history budget)")
         XCTAssertEqual(text(messages.last!), "now")
     }
 
@@ -337,9 +347,11 @@ final class AgentLoopBoundsTests: XCTestCase {
 
         let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
+        // Item 2: the per-turn date anchor (a second system message) rides at index 1, carried into every
+        // request of the turn; the history text + current message + this turn's call/output all shift by one.
         XCTAssertEqual(requests[1].messages.map(kind),
-                       ["text:system", "text:user", "text:assistant", "text:user", "functionCall", "toolResult"],
-                       "system prompt, history text, current user message, then this turn's own call + its output")
+                       ["text:system", "text:system", "text:user", "text:assistant", "text:user", "functionCall", "toolResult"],
+                       "system prompt, the date anchor, history text, current user message, then this turn's own call + its output")
 
         // The current turn's result is threaded VERBATIM (it is under the cap).
         let outputs = requests[1].messages.compactMap { message -> String? in
@@ -356,18 +368,22 @@ final class AgentLoopBoundsTests: XCTestCase {
         insertTurn(ctx, userText: "stored q", responseText: "stored a", minutesAgo: 1)
 
         let provider = ScriptedProvider([[.textDelta("ok"), .completed]])
+        let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
         // No `history:` argument — the shape every existing call site (and the note-analysis card) uses.
         let loop = AgentLoop(
             provider: provider, toolExecutor: SizedToolExecutor(result: "{}"), context: ctx,
             tools: [], configuration: AgentConfiguration(), consent: grantedConsent(),
-            backoff: { _ in })
+            now: { fixedNow }, backoff: { _ in })
 
         _ = await loop.perform(userText: "only me")
 
         let requests = provider.receivedRequests
         let messages = try XCTUnwrap(requests.first).messages
-        XCTAssertEqual(messages.map(text), [CoachSystemPrompt.text, "only me"],
-                       "the system prompt (Build 10a) leads; without an injected history the current user message follows it alone")
+        // Item 2: the per-turn date anchor rides even with no injected history — system prompt, then the
+        // anchor, then the current user message alone.
+        XCTAssertEqual(messages.map(text),
+                       [CoachSystemPrompt.text, AgentLoop.dateAnchorMessage(now: fixedNow), "only me"],
+                       "the system prompt (Build 10a) leads; then the per-turn date anchor; then — without an injected history — the current user message")
     }
 
     // MARK: - 9. The system prompt (Build 10a) — first, single, on every request; version stamped
@@ -375,28 +391,38 @@ final class AgentLoopBoundsTests: XCTestCase {
     /// Across a MULTI-STEP turn (one tool call → two provider rounds) the system prompt is FIRST and
     /// appears EXACTLY ONCE in each request — the loop appends function_call/tool_result items to the same
     /// messages array, so the prompt stays at index 0 and is not re-added per iteration.
-    func testSystemPrompt_isFirstAndSingle_onEveryRequestOfAMultiStepTurn() async throws {
+    func testSystemPrompt_isFirstAndSingle_dateAnchorIsTheOnlyOther_onEveryRequestOfAMultiStepTurn() async throws {
         let ctx = try makeContext()
         let provider = ScriptedProvider([
             [.toolCall(id: "c1", name: "get_training_summary", argumentsJSON: "{}"), .completed],
             [.textDelta("done"), .completed],
         ])
+        let fixedNow = Date(timeIntervalSince1970: 1_700_000_000)
         let loop = AgentLoop(
             provider: provider, toolExecutor: SizedToolExecutor(result: #"{"status":"data"}"#), context: ctx,
-            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(), backoff: { _ in })
+            tools: [], configuration: AgentConfiguration(), consent: grantedConsent(), now: { fixedNow }, backoff: { _ in })
 
         _ = await loop.perform(userText: "q")
 
         let requests = provider.receivedRequests
         XCTAssertEqual(requests.count, 2, "one tool round trip = two requests")
+        // PREMISE CHANGE (Item 2, 2026-09-24): the request now carries a SECOND system message — the per-turn
+        // date anchor. The property this test guards is unchanged in spirit and asserted explicitly against the
+        // new shape: the system PROMPT is FIRST and appears EXACTLY ONCE (never re-added per tool iteration),
+        // and the date anchor is the ONLY OTHER system message (so there are exactly two, and which is which).
         for (n, request) in requests.enumerated() {
             let systemCount = request.messages.filter {
                 if case .text(.system, _) = $0.kind { return true }; return false
             }.count
-            XCTAssertEqual(systemCount, 1, "exactly one system prompt in request \(n) — not duplicated per iteration")
+            XCTAssertEqual(systemCount, 2,
+                           "exactly two system messages in request \(n): the system prompt + the per-turn date anchor — neither duplicated per iteration")
             XCTAssertEqual(kind(request.messages.first!), "text:system", "system prompt is FIRST in request \(n)")
             XCTAssertEqual(text(request.messages.first!), CoachSystemPrompt.text,
                            "and it is the single shipped constant, not assembled at the call site")
+            XCTAssertEqual(request.messages.filter { text($0) == CoachSystemPrompt.text }.count, 1,
+                           "the system PROMPT appears EXACTLY ONCE in request \(n) — not re-added per iteration")
+            XCTAssertEqual(text(request.messages[1]), AgentLoop.dateAnchorMessage(now: fixedNow),
+                           "the date anchor is the ONLY other system message, at index 1 in request \(n)")
         }
     }
 

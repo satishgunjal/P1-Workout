@@ -599,6 +599,13 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-24 — **Relative-day resolution is now anchored (Item 2 follow-up).** Coach turns now carry a per-turn
+  date anchor ("Today is <yyyy-MM-dd> (<Weekday>)…") so the model resolves "yesterday"/"last Friday"/"today"
+  from a real injected date instead of guessing — the fix for the device case where "copy yesterday's workout"
+  picked the wrong day. The anchor rides every turn including no-active-session turns (where "copy yesterday"
+  is asked) and uses the same yyyy-MM-dd the session list uses, so the model matches the resolved date directly.
+  Loop-side detail in `docs/features/agent-layer.md` (Session context #11 + Changelog). No base-prompt/version
+  change; whether the model resolves correctly is verified on device. No schema change (v12).
 - 2026-09-24 — **Sub-phase 5.3c CLOSED — Tier-2 device sign-off PASSED.** On a physical iPhone 16 Pro Max
   (iOS 26.6) Coach self-drove a multi-step copy end to end with NO user nudges: it crossed exercise
   boundaries (dip→deadlift, pull-up→overhead press) and passed shared-reps sets without stopping to ask
