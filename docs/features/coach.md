@@ -451,6 +451,17 @@ that evidence: CODE now builds the plan; the model only renders each handed targ
   each set's **set-type (warmup) and RIR**, not just load × reps — so the model can see and talk about a past
   or active session's warmups and per-set RIR. The ledger does not depend on this (it reads `WorkoutSet`
   directly); this is for the model's own reasoning.
+- **A copy is FAITHFUL-ONLY — no per-set overrides (trust guard, Fix 1).** The ledger is built by CODE purely
+  from the source set-for-set (no override input; `buildCopyLedger` and `StartSessionArgs` carry no adjustments),
+  so a request to "copy but with a change" (a different RIR/load/reps/set-type/variation, skip a set, add a set)
+  **cannot** be honoured during the copy — a compliant model logs the source values verbatim. On device Coach
+  used to AGREE to such a change, drop it, and then CLAIM success (twice, including at finish). The guard is
+  instruction-only: the copy signal AND the `start_session` tool description now state that a copy reproduces the
+  source exactly and per-set changes are not applied during it, and tell the model to say so plainly rather than
+  agree, claim, or offer to apply it after finishing (a finished workout can't be edited). The `start_session`
+  description carries it too because the false promise is made on the FIRST copy turn — before any copy is active
+  and before any continuation signal exists. **This adds no override support** — actually applying a requested
+  change during a copy is a separate future build; today Coach declines it honestly.
 - **The copy block OWNS copy-turn behavior — no ambient competition (boundary-drive fix).** On device the copy
   was faithful but the continuation broke at boundaries (a different exercise, or two sets sharing reps): the
   model read the session view and asked the user "what's the next set?" instead of using the handed-over target.
@@ -599,6 +610,16 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-24 — **Copy trust guard — Coach stops claiming per-set changes it can't make during a copy (Fix 1).**
+  A copy is faithful-only (the ledger is code-built set-for-set; no override input). On device Coach agreed to
+  "copy but set the last squat's RIR to 2", dropped it, and claimed success twice. Instruction-only guard: the
+  copy signal (`CoachModel.continuationSignal`, `overrideGuard`) and the `start_session` tool description now
+  state a copy reproduces the source exactly, per-set changes aren't applied during it, and the model must say so
+  plainly rather than agree / claim / offer a post-finish edit. The `start_session` description carries it too so
+  it reaches the FIRST copy turn (the promise is made before any continuation exists). No behaviour change (no
+  ledger/args/tool change); no base-prompt change, no version bump (still coach-scope-11). Override support is a
+  separate future build. Real proof is the Tier-2 device run (ask for a copy WITH a change → Coach declines
+  honestly). No schema change (v12). See `docs/features/agent-layer.md`.
 - 2026-09-24 — **Relative-day resolution is now anchored (Item 2 follow-up).** Coach turns now carry a per-turn
   date anchor ("Today is <yyyy-MM-dd> (<Weekday>)…") so the model resolves "yesterday"/"last Friday"/"today"
   from a real injected date instead of guessing — the fix for the device case where "copy yesterday's workout"

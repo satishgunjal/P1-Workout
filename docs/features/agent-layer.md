@@ -1823,6 +1823,17 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   the next set and "do NOT ask the user what the next set is." The D9 (unresolvable) branch keeps its own
   legitimate skip-or-stop question but still forbids ambient re-derivation. Paired with the `coach-scope-11`
   base-prompt deferral, nothing competes with the ledger note on a copy turn.
+- **Faithful-only — no per-set overrides (trust guard, Fix 1, 2026-09-24).** A copy is a pure reproduction of
+  the source: `buildCopyLedger` and `StartSessionArgs` carry NO override input, so a "copy but with a change"
+  (RIR/load/reps/set-type/variation, skip a set, add a set) cannot be honoured — a compliant model logs the
+  source values verbatim. On device the model AGREED to such a change, dropped it, and CLAIMED success (twice).
+  Instruction-only fix, no behaviour change: all three copy branches now also carry an `overrideGuard` — a copy
+  reproduces the source set-for-set, per-set changes are NOT applied, do NOT alter the values / claim a change /
+  offer a post-finish edit; say plainly the copy is exact. **The same rule is added to the `start_session` tool
+  description**, because the false promise is made on the FIRST copy turn — before `isCopyActive`/any continuation
+  exists (the ledger is built only on the start-with-source confirm, `CoachModel.confirmWrite`), so a copy-block-only
+  guard arrives too late; the tool description is present from turn 1. NO base-prompt change / version bump.
+  Override support is a separate future build.
 - **Narrowed pending check (stall fix).** `maybeStartContinuation` now scopes the pending-card check to the
   exchange the just-confirmed proposal belongs to, not the whole thread — so a stale un-actioned card on an
   earlier exchange no longer blocks the current task's continuation (the device stall).
@@ -1839,6 +1850,15 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
 
 ## Changelog
 
+- 2026-09-24 — **Copy trust guard — no per-set overrides, no false claims (Fix 1).** A copy is faithful-only
+  (code-built ledger, no override input in `buildCopyLedger`/`StartSessionArgs`); on device Coach agreed to a
+  per-set RIR change, dropped it, and claimed success twice. Instruction-only: `CoachModel.continuationSignal`
+  gains an `overrideGuard` in all three copy branches, and the `start_session` tool description carries the same
+  rule so it reaches the FIRST copy turn (before any continuation exists) — a copy reproduces the source
+  set-for-set, per-set changes aren't applied, and the model must say so plainly rather than agree / claim /
+  offer a post-finish edit. No behaviour change (ledger, StartSessionArgs, write tools untouched); no base-prompt
+  change or version bump (still coach-scope-11). Override support is a separate future build; real proof is the
+  Tier-2 device run. No schema change (v12). See "Faithful copy" above and `docs/features/coach.md`.
 - 2026-09-24 — **Relative-date anchor (Item 2).** The model had no today-anchor anywhere and guessed which
   past session was "yesterday" (it copied the wrong day on device). `AgentLoop.assembleInitialMessages` now
   injects a per-turn DATE ANCHOR system message at index 2 (after the ambient block, before the user/continuation

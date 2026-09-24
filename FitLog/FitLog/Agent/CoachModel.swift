@@ -623,23 +623,28 @@ final class CoachModel {
         // back to the ACTIVE WORKOUT SESSION context to decide a copy step. `noAmbient` carries that override
         // into every copy branch; the base prompt (coach-scope-11) also defers to an exact-values note.
         let noAmbient = "Do NOT consult the ACTIVE WORKOUT SESSION context / session view to decide the next copy step — this note is the single source of truth while a copy is running."
+        // Fix 1 (trust guard): a copy is faithful ONLY — it has no per-set override support, so the model must
+        // not agree to, apply, or CLAIM a per-set change during a copy. Rides every copy turn (like `noAmbient`);
+        // the start_session tool description carries the same rule so it also reaches the FIRST turn, before any
+        // continuation exists (where the false promise was made on device).
+        let overrideGuard = "A copy reproduces the source workout set-for-set — per-set changes (a different RIR, load, reps, set-type or variation; skipping or adding a set) are NOT applied during a copy. Do NOT alter these values, do NOT claim a change was made, and do NOT offer to apply one after finishing (a finished workout can't be edited); if the user asked for such a change, say plainly the copy reproduces the source exactly and that change can't be part of it."
         let total = copyLedger.count
         if copyPointer >= total {
-            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged. \(noAmbient) Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
+            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged. \(noAmbient) \(overrideGuard) Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
         }
         let t = copyLedger[copyPointer]
         guard t.resolvable else {
             // D9 — NEVER silently skip: STOP the auto-copy and surface the un-copyable set to the user. This
             // is the ONE copy case that legitimately asks the user (skip or stop) — but it still must not
             // re-derive from ambient: the copy plan, not the session view, says this set can't be represented.
-            return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). \(noAmbient) Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
+            return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). \(noAmbient) \(overrideGuard) Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
         }
         let load = t.loadKg.map { "loadKg=\(Self.trimmedKg($0))" } ?? "loadKg=0 (bodyweight)"
         let rir = t.rir.map { "rir=\($0)" } ?? "rir=none"
         return base + "\n" + """
         COPYING A WORKOUT — log the NEXT source set now by calling log_set with these EXACT values (do not change, re-derive, or collapse them; each source set may use a DIFFERENT variation):
         set \(copyPointer + 1) of \(total): exerciseId=\(t.exerciseID), variationKey=\(t.variationKey), setKind=\(t.setKind), reps=\(t.reps), \(load), \(rir).
-        These values ARE the next set. \(noAmbient) Do NOT ask the user what the next set is. Propose ONLY this one set now. After the user confirms it you'll be told the next one.
+        These values ARE the next set. \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now. After the user confirms it you'll be told the next one.
         """
     }
 

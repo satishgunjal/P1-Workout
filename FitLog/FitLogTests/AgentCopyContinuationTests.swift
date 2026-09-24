@@ -228,6 +228,45 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertTrue(signal.contains("single source of truth"), "states the note is authoritative for a copy")
     }
 
+    // MARK: - Fix 1 trust guard (STRING) — a copy is faithful-only; the model must not claim an override
+
+    /// The copy signal states overrides are unsupported during a copy AND forbids claiming a change. STRING-level
+    /// only — whether the MODEL actually declines the change honestly is the Tier-2 device proof, not a unit test.
+    func testCopySignal_statesOverridesUnsupported_andDoNotClaim() async throws {
+        let ctx = try makeContext()
+        let source = try seedMultiGripSource(ctx)
+        let provider = QueueProvider()
+        let start = startProposal(source: source)
+        let m = model(ctx, provider, start: start)
+        m.confirmWrite(m.thread.last!.id, start.id)
+
+        let signal = m.continuationSignal(forConfirmed: start)
+        XCTAssertTrue(signal.contains("reproduces the source workout set-for-set"),
+                      "states a copy is a faithful reproduction")
+        XCTAssertTrue(signal.contains("are NOT applied during a copy"),
+                      "states per-set changes are not applied during a copy")
+        XCTAssertTrue(signal.contains("do NOT claim a change was made"),
+                      "forbids claiming an unapplied change (the device trust bug)")
+        XCTAssertTrue(signal.contains("do NOT offer to apply one after finishing"),
+                      "forbids the false post-finish edit offer")
+    }
+
+    /// The start_session tool DESCRIPTION carries the same guard — it is present from the FIRST turn (before any
+    /// copy is active / any continuation signal exists), which is where the false promise was made on device.
+    func testStartSessionDescription_statesCopyIsFaithfulOnly_noOverrides() throws {
+        let ctx = try makeContext()
+        let exec = WriteToolExecutor(context: ctx, sink: WriteProposalSink(),
+                                     displayUnitProvider: FixedDisplayUnitProvider("kg"))
+        let startSchema = try XCTUnwrap(exec.schemas.first { $0.name == "start_session" },
+                                        "start_session schema is present")
+        XCTAssertTrue(startSchema.description.contains("reproduces the source workout set-for-set"),
+                      "the tool description states a copy is faithful — reaches the first copy turn")
+        XCTAssertTrue(startSchema.description.contains("are NOT supported during a copy"),
+                      "states per-set changes are unsupported during a copy")
+        XCTAssertTrue(startSchema.description.contains("do NOT claim it was applied"),
+                      "forbids claiming the change before the copy even starts")
+    }
+
     // MARK: - Base prompt no-blast-radius (STRING) — non-copy default unchanged, copy exception added
 
     func testBasePrompt_keepsAmbientDefault_andAddsCopyNoteException() {
