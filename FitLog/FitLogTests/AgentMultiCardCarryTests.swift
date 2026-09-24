@@ -93,9 +93,13 @@ final class AgentMultiCardCarryTests: XCTestCase {
         XCTAssertEqual(set.externalLoadKg, 62.5, "the single write happened, as before")
     }
 
-    /// PARITY — the settle guard is unchanged: a no-text turn drops a recorded proposal (no exchange joins the
-    /// thread), exactly as before. Driven through a REAL turn whose tool records a proposal then answers empty.
-    func testParity_noTextTurn_dropsRecordedProposal() async throws {
+    /// A no-text turn that CARRIED a recorded proposal now APPENDS its card (Phase 5.3c Mode-1 fix). The old
+    /// settle guard (`if !turn.responseText.isEmpty`) mirrored the history inclusion rule back when "no text"
+    /// meant "nothing to show" — true before write-tools. Once a no-text turn can carry a CONFIRM CARD, dropping
+    /// it is the Mode-1 silent stall: the user's write card silently vanishes. So a turn now joins the thread
+    /// when it produced TEXT **or** a card. Driven through a REAL turn whose tool records a proposal then
+    /// answers empty. (The companion below pins the retained boundary: a truly-empty turn still drops.)
+    func testParity_noTextTurn_withProposal_appendsItsCard() async throws {
         let (ctx, session) = try freshStore()
         let consent = InMemoryAgentConsentStore()
         consent.setDecision(granted: true, scope: .workout)
@@ -107,14 +111,34 @@ final class AgentMultiCardCarryTests: XCTestCase {
         m.sendTapped()
         await wait { m.phase == .completed }
 
-        XCTAssertEqual(m.thread.count, 0, "a no-text turn joins no exchange — the recorded proposal is dropped")
-        // And it was genuinely recorded during the turn (the tool fired), not skipped. Inspect the stored
-        // requests HERE, on the main actor — a tool RESULT item means the loop executed our log_set call.
+        XCTAssertEqual(m.thread.count, 1, "a no-text turn carrying a proposal now joins the thread (Mode-1 fix)")
+        XCTAssertEqual(m.thread[0].answer, "", "no prose — the exchange is card-only")
+        XCTAssertTrue(m.thread[0].proposals.contains { $0.command == .logSet },
+                      "its recorded confirm card is present, not dropped")
+        // And the tool genuinely ran (not skipped): a tool RESULT item means the loop executed our log_set call.
+        // Inspect the stored requests HERE, on the main actor.
         let requests = provider.requests
         let sawToolExecuted = requests.contains { req in
             req.messages.contains { if case .toolResult = $0.kind { return true }; return false }
         }
-        XCTAssertTrue(sawToolExecuted, "the write tool ran and recorded a proposal, which the no-text guard then dropped")
+        XCTAssertTrue(sawToolExecuted, "the write tool ran and recorded the proposal now shown on the card")
+    }
+
+    /// COMPANION — the boundary the Mode-1 fix deliberately PRESERVES: a truly-empty no-text turn (NO text AND
+    /// NO recorded proposal) still drops — it joins no exchange. This pins that only a CARD (or text) earns a
+    /// place in the thread, so a future change cannot silently start appending genuinely-empty turns.
+    func testParity_noTextTurn_noProposal_stillDrops() async throws {
+        let (ctx, _) = try freshStore()
+        let consent = InMemoryAgentConsentStore()
+        consent.setDecision(granted: true, scope: .workout)
+        let provider = EmptyTurnProvider()   // no toolCall, no text
+        let m = CoachModel(context: ctx, consent: consent, makeProvider: { provider })
+
+        m.input = "hmm"
+        m.sendTapped()
+        await wait { m.phase == .completed }
+
+        XCTAssertEqual(m.thread.count, 0, "no text AND no proposal → nothing to show → the turn joins no exchange")
     }
 
     // MARK: - 3 & 4. Independent confirm / cancel
@@ -236,6 +260,18 @@ final class AgentMultiCardCarryTests: XCTestCase {
                     c.yield(.usage(inputTokens: 1, outputTokens: 0, reasoningTokens: 0))   // NO text
                     c.yield(.completed)
                 }
+                c.finish()
+            }
+        }
+    }
+
+    // MARK: - Provider that answers with NEITHER a tool call NOR text (a genuinely empty turn)
+
+    @MainActor private final class EmptyTurnProvider: LLMProvider {
+        func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            AsyncThrowingStream<LLMEvent, Error> { c in
+                c.yield(.usage(inputTokens: 1, outputTokens: 0, reasoningTokens: 0))   // no toolCall, no text
+                c.yield(.completed)
                 c.finish()
             }
         }

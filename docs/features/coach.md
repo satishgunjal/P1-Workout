@@ -403,10 +403,13 @@ continuation is one spurious card the user ignores.
   store each turn and so already reflects the just-confirmed write. **No fabricated user text is ever
   saved:** the continuation's `AgentTurn.userText` is empty, and it renders in the thread as an
   assistant-only answer (no question bubble).
-- **One step at a time (system prompt, `coach-scope-10`).** The prompt tells the model: work through a
+- **One step at a time (system prompt, `coach-scope-11`).** The prompt tells the model: work through a
   multi-step request ONE step at a time; on a CONTINUATION note propose only the immediate next step;
   never repeat a step already applied; never start a new workout while one is active; when the whole
-  request is done, say so in one line and stop.
+  request is done, say so in one line and stop. For a normal (non-copy) continuation it derives that next
+  step from the ambient ACTIVE WORKOUT SESSION context. **`coach-scope-11` adds one exception:** if the
+  continuation note itself names the exact next values (a copy — see below), the model uses those verbatim
+  and does NOT re-derive from the session view or ask the user. The non-copy default is unchanged.
 - **Continuation cap (defense-in-depth).** `CoachModel.continuationDepth` counts continuations since the
   last human action; a user message and a confirm both reset it, firing increments it, and a continuation
   is refused at `maxConsecutiveContinuations` (2). In normal flow the confirm that triggers a
@@ -446,6 +449,23 @@ that evidence: CODE now builds the plan; the model only renders each handed targ
   each set's **set-type (warmup) and RIR**, not just load × reps — so the model can see and talk about a past
   or active session's warmups and per-set RIR. The ledger does not depend on this (it reads `WorkoutSet`
   directly); this is for the model's own reasoning.
+- **The copy block OWNS copy-turn behavior — no ambient competition (boundary-drive fix).** On device the copy
+  was faithful but the continuation broke at boundaries (a different exercise, or two sets sharing reps): the
+  model read the session view and asked the user "what's the next set?" instead of using the handed-over target.
+  Root: the base prompt told every continuation to derive the next step from the ambient session view, which
+  competed with the copy signal. Fixed BOTH ways so nothing competes: (1) the copy signal now states outright
+  that the note is the single source of truth for a copy — do NOT consult the ACTIVE WORKOUT SESSION context and
+  do NOT ask the user which set is next (the one exception is a genuinely un-copyable set, D9, which still asks
+  skip-or-stop); (2) the base prompt (`coach-scope-11`) DEFERS to an exact-values continuation note. A non-copy
+  continuation, which carries no exact-values note, still derives from ambient exactly as before.
+- **A proposal-bearing continuation always renders (silent-stall fix).** `settle()` used to append a
+  continuation's exchange + confirm card only when the turn also produced TEXT, so a copy continuation that
+  emitted a `log_set` card but no prose was dropped — no card, and the resume line was suppressed too (it only
+  fired when there were no proposals). Now a settled turn joins the thread when it produced TEXT **or** a card
+  (exactly one exchange either way); the resume line covers only the produced-nothing case. So a copy no longer
+  silently stalls after a set when the model is terse. **Proof note:** this half (the settle render gap) is pure
+  code and unit-provable; the boundary-drive half is prompt/signal wording — its real proof is the Tier-2 device
+  re-run, since a unit test can assert the strings carry the right instructions but not that the model obeys them.
 
 ## LOCKED decisions
 
@@ -577,6 +597,19 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-23 — **Phase 5.3c — copy-continuation boundary-drive + silent-stall fix.** On device the copy was
+  faithful but the continuation failed at boundaries two ways. Mode 2 (fires-but-asks): at a different-exercise
+  or shared-reps boundary the model read the session view and asked the user for the next set instead of using
+  the handed-over target — because the base prompt told every continuation to derive the next step from ambient,
+  competing with the copy signal. Fixed both ways: the copy signal now asserts it is the single source of truth
+  for a copy (do NOT consult the session view, do NOT ask which set is next — echoed at the next-set, FINISH, and
+  unresolvable branches), and the base prompt (`coach-scope-10` → **`coach-scope-11`**) DEFERS to an exact-values
+  continuation note; a non-copy continuation is unchanged (still derives from ambient). Mode 1 (silent stall):
+  `settle()` dropped a continuation that proposed a card but produced no text — now a settled turn joins the
+  thread when it has TEXT or a card (exactly one exchange), and the resume line covers only the produced-nothing
+  case. No schema change (v12). See `docs/features/agent-layer.md` and the "Faithful copy" section above. Mode 2's
+  real proof is the Tier-2 device re-run (model behavior); the unit tests assert the strings/settle path, and the
+  settle render-gap fix is unit-provable.
 - 2026-09-21 — **Phase 5.3c FIDELITY — faithful copy via a code-built ledger (reverses signal-not-ledger).**
   A device run collapsed a 13-set, 3-grip copy to one grip and dropped warmup/RIR. Fix: `start_session` gains
   an optional `sourceSessionId`; on that confirm, CODE builds an in-memory per-set ledger from the source

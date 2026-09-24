@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-23 — Coach copy orchestration fix (sub-phase 5.3c)](#2026-09-23--coach-copy-orchestration-fix-sub-phase-53c)
 - [2026-09-19 — PHASE 5.3 (Command layer + write tools) CLOSED](#2026-09-19--phase-53-command-layer--write-tools-closed)
 - [2026-09-19 — Xcode-27 gate reliability: diagnostics-never (root fix) + guard-gap + skip-list + clean-purge + matcher](#2026-09-19--xcode-27-gate-reliability-diagnostics-never-root-fix--guard-gap--skip-list--clean-purge--matcher)
 - [2026-09-18 — Phase 5.3 Tier-2 device sign-off COMPLETE](#2026-09-18--phase-53-tier-2-device-sign-off-complete)
@@ -259,9 +260,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 242 entries -->
+<!-- index: 243 entries -->
 
 ---
+
+## 2026-09-23 — Coach copy orchestration fix (sub-phase 5.3c)
+The faithful copy (code-built ledger, 3a14736) drove correctly WITHIN a same-exercise run but failed at BOUNDARIES two ways on device. MODE 1 (silent stall): settle() appended a continuation's card only when the model returned text, so a proposal-bearing no-text continuation rendered nothing. FIXED in code — settle() now appends whenever a proposal exists, regardless of text; a truly-empty turn still drops (companion test added). MODE 2 (boundary re-derive): at an exercise boundary or where two sets share reps, the model read the ambient session view and asked the user instead of using the handed-over exact target — because the base system prompt (coach-scope-10) told every continuation to derive the next step from ambient and to ask when ambiguous, competing with the trailing copy signal's exact values. FIXED two ways (defense in depth on the exact failure): (a) the copy signal now asserts authority — 'these values ARE the next set; do NOT consult the session view; do NOT ask the user'; (b) the base prompt now defers — 'unless the continuation note names exact values, use those and do not re-derive or ask' — bumping coach-scope-10 → coach-scope-11. CONSIDERED: adopting Anthropic's Agent Skills feature to modularize orchestration guidance. REJECTED as a product (Coach runs on the OpenAI Responses API, not Claude — Skills is a Claude/Anthropic feature and does not apply), but ADOPTED as a PATTERN: task-specific guidance lives in the task-scoped injected block (the copy signal), not the base prompt — which is exactly the fix. A general task-instruction-loading system (the full skill pattern as infrastructure) is noted as a future direction IF orchestration scenarios multiply; not built now. Mode 1 is code-proven (plant-and-catch). Mode 2 is prompt-level — its proof is the Tier-2 device re-run; if it still flakes at boundaries, the escalation ladder is code-driven boundary execution (the recipe approach, previously deferred). 5.3c remains OPEN pending that Tier-2 re-run.
 
 ## 2026-09-19 — PHASE 5.3 (Command layer + write tools) CLOSED
 Phase 5.3 is complete. Shipped the agent write-tool command layer: Families 1-3

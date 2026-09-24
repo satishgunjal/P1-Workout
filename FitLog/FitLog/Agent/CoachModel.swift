@@ -618,21 +618,28 @@ final class CoachModel {
             """
         }
         // COPY in progress — hand the EXACT next target so the model renders it, not re-derives (the fix).
+        // The copy block fully OWNS copy-turn behavior so it never competes with the base prompt's
+        // ambient-derive rule (Mode-2 boundary fix): this note is authoritative and the model must not fall
+        // back to the ACTIVE WORKOUT SESSION context to decide a copy step. `noAmbient` carries that override
+        // into every copy branch; the base prompt (coach-scope-11) also defers to an exact-values note.
+        let noAmbient = "Do NOT consult the ACTIVE WORKOUT SESSION context / session view to decide the next copy step — this note is the single source of truth while a copy is running."
         let total = copyLedger.count
         if copyPointer >= total {
-            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged. Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
+            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged. \(noAmbient) Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
         }
         let t = copyLedger[copyPointer]
         guard t.resolvable else {
-            // D9 — NEVER silently skip: STOP the auto-copy and surface the un-copyable set to the user.
-            return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
+            // D9 — NEVER silently skip: STOP the auto-copy and surface the un-copyable set to the user. This
+            // is the ONE copy case that legitimately asks the user (skip or stop) — but it still must not
+            // re-derive from ambient: the copy plan, not the session view, says this set can't be represented.
+            return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). \(noAmbient) Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
         }
         let load = t.loadKg.map { "loadKg=\(Self.trimmedKg($0))" } ?? "loadKg=0 (bodyweight)"
         let rir = t.rir.map { "rir=\($0)" } ?? "rir=none"
         return base + "\n" + """
         COPYING A WORKOUT — log the NEXT source set now by calling log_set with these EXACT values (do not change, re-derive, or collapse them; each source set may use a DIFFERENT variation):
         set \(copyPointer + 1) of \(total): exerciseId=\(t.exerciseID), variationKey=\(t.variationKey), setKind=\(t.setKind), reps=\(t.reps), \(load), \(rir).
-        Propose ONLY this one set. After the user confirms it you'll be told the next one.
+        These values ARE the next set. \(noAmbient) Do NOT ask the user what the next set is. Propose ONLY this one set now. After the user confirms it you'll be told the next one.
         """
     }
 
@@ -765,25 +772,29 @@ final class CoachModel {
             case .none:
                 phase = .idle; reason = nil
             }
-            // A settled turn joins the THREAD; it stops being a floating "current answer". Only turns
-            // that produced text join it — the same rule the history provider applies, so the screen
-            // and the prompt never disagree about which turns exist.
-            if !turn.responseText.isEmpty {
-                // Displayed answer = marker stripped; the offered fact (if any) drives the card. Detection
-                // runs HERE, on settle, from the COMPLETE answer — never mid-stream — so a truncated marker
-                // never produces a card (L13/Build 9b).
+            // A settled turn joins the THREAD when it produced something to render — TEXT, a confirm CARD,
+            // or both. Text-only, card-only, and text+card all append EXACTLY ONE Exchange. A proposal-bearing
+            // continuation with EMPTY text used to be dropped here (the Mode-1 silent stall: the card never
+            // reached the thread and the resume line was suppressed by the non-empty proposals) — it now
+            // appends its card like any other. Read `pendingSink` BEFORE it is cleared below.
+            // Displayed answer = marker stripped; the offered fact (if any) drives the memory card. Detection
+            // runs HERE, on settle, from the COMPLETE answer — never mid-stream — so a truncated marker never
+            // produces a card (L13/Build 9b); on an empty answer strip/firstFact yield ""/nil (card-only).
+            let settledProposals = pendingSink?.proposals ?? []
+            if !turn.responseText.isEmpty || !settledProposals.isEmpty {
                 thread.append(Exchange(id: turn.id,
                                        userText: turn.userText,
                                        answer: AgentMemoryProposal.strip(from: turn.responseText),
                                        rating: turn.rating,
                                        proposedMemory: AgentMemoryProposal.firstFact(in: turn.responseText),
-                                       proposals: pendingSink?.proposals ?? []))
+                                       proposals: settledProposals))
             }
-            // Part-4 (fired-but-non-proposing): a COPY continuation that produced neither text nor a
-            // proposal would render as a blank stall. Surface a plain resume line instead so the user is
-            // never left staring at nothing mid-copy. Read pendingSink BEFORE it is cleared below.
+            // Fired-but-produced-NOTHING: a COPY continuation that yielded NEITHER text NOR a proposal would
+            // render as a blank stall. Surface a plain resume line instead so the user is never left staring
+            // at nothing mid-copy. Only the no-text-AND-no-proposal case reaches here — a proposal-bearing
+            // continuation appended its card above, so it is no longer swallowed.
             if isCopyActive, turn.userText.isEmpty, turn.responseText.isEmpty,
-               (pendingSink?.proposals.isEmpty ?? true), copyPointer < copyLedger.count {
+               settledProposals.isEmpty, copyPointer < copyLedger.count {
                 reason = "Copy paused — say “continue” to log the next set."
             }
             pendingSink = nil   // TRANSIENT: the proposal now lives on the exchange (or nowhere)

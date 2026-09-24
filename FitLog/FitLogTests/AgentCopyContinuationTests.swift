@@ -1,0 +1,256 @@
+import XCTest
+import SwiftData
+@testable import FitLog
+
+/// Phase 5.3c orchestration fix — the copy is faithful on device, but the continuation failed at boundaries
+/// two ways. Mode 1 (silent stall): `settle()` appended a continuation's exchange + confirm card ONLY when the
+/// turn also produced TEXT, so a copy continuation that proposed a `log_set` card but no prose was dropped —
+/// no card, and the resume line was suppressed because it only fired when proposals were empty. Mode 2
+/// (fires-but-asks): at an exercise / shared-reps boundary the model read the session view and asked the user
+/// for the next set, because the base prompt told every continuation to derive the next step from ambient,
+/// competing with the copy signal's exact target.
+///
+/// These tests cover the CODE half (settle() now appends a proposal-bearing continuation regardless of text —
+/// the plant-and-catch target) and the STRING half (the copy signal + the `coach-scope-11` base prompt carry
+/// the right instructions). **Mode 2's real proof is the Tier-2 device re-run** (whether the MODEL obeys the
+/// instructions); a unit test can only assert the strings say the right thing, never that the model follows them.
+///
+/// NO live network (LOCKED #5) — a queue-scripted provider throughout.
+@MainActor
+final class AgentCopyContinuationTests: XCTestCase {
+
+    // MARK: - Stubs (same shape as AgentCopyLedgerTests: scripted + request-recording)
+
+    @MainActor final class QueueProvider: LLMProvider {
+        var scripts: [[LLMEvent]] = []
+        private(set) var requests: [LLMRequest] = []
+        var sendCount: Int { requests.count }
+        func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            requests.append(request)
+            let events = scripts.isEmpty ? [LLMEvent.textDelta("ok"), .completed] : scripts.removeFirst()
+            return AsyncThrowingStream<LLMEvent, Error> { c in
+                let t = Task { for e in events { c.yield(e) }; c.finish() }
+                c.onTermination = { _ in t.cancel() }
+            }
+        }
+    }
+
+    // MARK: - Harness
+
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return ModelContext(try ModelContainer(for: schema, configurations: [config]))
+    }
+
+    private func granted() -> InMemoryAgentConsentStore {
+        let c = InMemoryAgentConsentStore(); c.setDecision(granted: true, scope: .workout); return c
+    }
+
+    private func wait(_ seconds: Double = 5, until cond: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline { if cond() { return }; try? await Task.sleep(nanoseconds: 20_000_000) }
+    }
+
+    private func role(of m: LLMMessage) -> LLMMessage.Role? {
+        if case .text(let r, _) = m.kind { return r }; return nil
+    }
+    private func content(of m: LLMMessage) -> String {
+        if case .text(_, let c) = m.kind { return c }; return ""
+    }
+
+    /// A FINISHED single-working-set source so the copy has exactly ONE set — after confirming it the pointer
+    /// reaches the end and the continuation is the FINISH step, which is a convenient controllable continuation.
+    @discardableResult
+    private func seedSingleSetSource(_ ctx: ModelContext) throws -> UUID {
+        let s = WorkoutSession(dayKey: "2026-09-19", status: "finished")
+        ctx.insert(s)
+        ctx.insert(WorkoutSet(sessionID: s.id, exerciseID: "bench_press",
+                              variationKey: "bench_press|angle=flat|equipment=barbell",
+                              externalLoadKg: 60, reps: 5, rir: 2, orderIndex: 0,
+                              setKind: "working", loadMode: "external"))
+        try ctx.save()
+        return s.id
+    }
+
+    /// A FINISHED multi-grip source (for the copy-signal string test): three distinct pull-up grips + a warmup.
+    @discardableResult
+    private func seedMultiGripSource(_ ctx: ModelContext) throws -> UUID {
+        let s = WorkoutSession(dayKey: "2026-09-19", status: "finished")
+        ctx.insert(s)
+        func add(_ vk: String, _ reps: Int, _ order: Int, _ rir: Int?, _ kind: String) {
+            ctx.insert(WorkoutSet(sessionID: s.id, exerciseID: "pull_up", variationKey: vk,
+                                  externalLoadKg: 0, reps: reps, rir: rir, orderIndex: order,
+                                  setKind: kind, loadMode: "bodyweight"))
+        }
+        add("pull_up|grip=wide",  5, 0, nil, "warmup")
+        add("pull_up|grip=wide",  8, 1, 2,   "working")
+        add("pull_up|grip=close", 6, 2, 1,   "working")
+        try ctx.save()
+        return s.id
+    }
+
+    private func startProposal(source: UUID?) -> WriteProposal {
+        WriteProposal(command: .startSession,
+                      payload: .startSession(StartSessionArgs(sourceSessionID: source?.uuidString)),
+                      summary: "Start workout")
+    }
+
+    private func model(_ ctx: ModelContext, _ provider: QueueProvider, start: WriteProposal) -> CoachModel {
+        CoachModel(context: ctx, consent: granted(), makeProvider: { provider },
+                   phase: .completed, answer: "ok", question: "copy my last workout", pendingWrites: [start])
+    }
+
+    private func logSetEvent(session: UUID, target: CoachModel.CopyTarget) -> LLMEvent {
+        var obj: [String: Any] = ["sessionId": session.uuidString, "exerciseId": target.exerciseID,
+                                  "variationKey": target.variationKey, "reps": target.reps, "setKind": target.setKind]
+        if let l = target.loadKg { obj["loadKg"] = l }
+        if let r = target.rir { obj["rir"] = r }
+        let data = try! JSONSerialization.data(withJSONObject: obj)
+        return .toolCall(id: "c-\(UUID().uuidString.prefix(4))", name: "log_set",
+                         argumentsJSON: String(data: data, encoding: .utf8)!)
+    }
+
+    private func finishEvent(session: UUID) -> LLMEvent {
+        .toolCall(id: "f-\(UUID().uuidString.prefix(4))", name: "finish_session",
+                  argumentsJSON: "{\"sessionId\":\"\(session.uuidString)\"}")
+    }
+
+    private func activeSessionID(_ ctx: ModelContext) throws -> UUID {
+        try XCTUnwrap(try ctx.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.status == "active" })).first).id
+    }
+
+    /// Shared setup: start a one-set copy, log + confirm that set, and STOP just before the FINISH continuation
+    /// fires — returning the exchange id + the confirmed card so the caller can drive the continuation it wants.
+    /// The FINISH continuation is fired by the caller's `confirmWrite`, with `provider.scripts` it controls.
+    private func copyToLastSetConfirmPoint(_ ctx: ModelContext, _ provider: QueueProvider)
+        async throws -> (model: CoachModel, exchangeID: UUID, cardID: UUID, active: UUID) {
+        let source = try seedSingleSetSource(ctx)
+        let start = startProposal(source: source)
+        let m = model(ctx, provider, start: start)
+        m.confirmWrite(m.thread.last!.id, start.id)     // C1 (default "ok"): builds ledger, starts session
+        await wait { m.phase == .completed }
+        let active = try activeSessionID(ctx)
+
+        // A user turn proposes the copied set (toolCall then a follow-up with text so THIS turn appends normally).
+        provider.scripts = [[logSetEvent(session: active, target: m.copyLedger[0]), .completed],
+                            [.textDelta("ready to confirm"), .completed]]
+        m.input = "log it"; m.sendTapped()
+        await wait { m.thread.last?.proposals.contains { $0.command == .logSet && $0.state == .pending } ?? false }
+        let ex = try XCTUnwrap(m.thread.last)
+        let card = try XCTUnwrap(ex.proposals.first { $0.command == .logSet })
+        return (m, ex.id, card.id, active)
+    }
+
+    // MARK: - Mode 1 (settle render-gap) — pure code, PLANT-AND-CATCH TARGET
+
+    /// THE Mode-1 fix. A continuation that returns a PROPOSAL with EMPTY response text still appends its
+    /// exchange + confirm card. Before the fix `settle()` appended only when `!responseText.isEmpty`, so this
+    /// card was dropped and the user saw a silent stall.
+    func testContinuation_proposalOnlyEmptyText_stillAppendsItsCard() async throws {
+        let ctx = try makeContext()
+        let provider = QueueProvider()
+        let (m, exID, cardID, active) = try await copyToLastSetConfirmPoint(ctx, provider)
+        let threadBefore = m.thread.count
+
+        // The FINISH continuation: the model proposes finish_session (records a card) but emits NO prose on the
+        // follow-up send — a genuine proposal-only, empty-text continuation.
+        provider.scripts = [[finishEvent(session: active), .completed],  // send 1: tool call → bails to a card
+                            [.completed]]                                // send 2: no text
+        m.confirmWrite(exID, cardID)                                     // advances pointer to end, fires FINISH continuation
+        await wait { m.thread.count > threadBefore }
+
+        let cont = try XCTUnwrap(m.thread.last)
+        XCTAssertTrue(cont.userText.isEmpty, "a continuation carries no user text")
+        XCTAssertTrue(cont.answer.isEmpty, "this continuation produced no prose")
+        XCTAssertTrue(cont.proposals.contains { $0.command == .finishSession },
+                      "the proposal-bearing continuation appended its confirm card despite empty text (Mode-1 fix)")
+        XCTAssertEqual(m.thread.count, threadBefore + 1, "exactly one exchange was appended")
+    }
+
+    // MARK: - No double-render — a continuation WITH text AND a proposal appends exactly ONE exchange
+
+    func testContinuation_textAndProposal_appendsExactlyOneExchange() async throws {
+        let ctx = try makeContext()
+        let provider = QueueProvider()
+        let (m, exID, cardID, active) = try await copyToLastSetConfirmPoint(ctx, provider)
+        let threadBefore = m.thread.count
+
+        provider.scripts = [[finishEvent(session: active), .completed],
+                            [.textDelta("finishing up your copy"), .completed]]   // send 2: text this time
+        m.confirmWrite(exID, cardID)
+        await wait { m.thread.count > threadBefore }
+
+        XCTAssertEqual(m.thread.count, threadBefore + 1, "text + a card still append exactly ONE exchange, not two")
+        let cont = try XCTUnwrap(m.thread.last)
+        XCTAssertEqual(cont.answer, "finishing up your copy", "its text renders")
+        XCTAssertTrue(cont.proposals.contains { $0.command == .finishSession }, "and its card is on the same exchange")
+    }
+
+    // MARK: - No text-only regression — a continuation with text and NO proposal still renders its text
+
+    func testContinuation_textOnly_stillRendersItsText() async throws {
+        let ctx = try makeContext()
+        let provider = QueueProvider()
+        let (m, exID, cardID, _) = try await copyToLastSetConfirmPoint(ctx, provider)
+        let threadBefore = m.thread.count
+
+        provider.scripts = [[.textDelta("your copy is complete"), .completed]]   // text, no tool call
+        m.confirmWrite(exID, cardID)
+        await wait { m.thread.count > threadBefore }
+
+        XCTAssertEqual(m.thread.count, threadBefore + 1, "a text-only continuation appends its exchange as before")
+        let cont = try XCTUnwrap(m.thread.last)
+        XCTAssertEqual(cont.answer, "your copy is complete")
+        XCTAssertTrue(cont.proposals.isEmpty, "no card, just the text")
+    }
+
+    // MARK: - Mode 2 (STRING proof only) — the copy signal owns copy-turn behavior
+
+    /// The copy signal asserts the ledger is authoritative and forbids ambient re-derivation + asking the user.
+    /// STRING-level only: this proves the note SAYS the right thing, NOT that the model obeys it (device proof).
+    func testCopySignal_assertsLedgerAuthority_forbidsAmbientAndAsking() async throws {
+        let ctx = try makeContext()
+        let source = try seedMultiGripSource(ctx)
+        let provider = QueueProvider()
+        let start = startProposal(source: source)
+        let m = model(ctx, provider, start: start)
+        m.confirmWrite(m.thread.last!.id, start.id)     // build the ledger (pointer 0 = wide-grip warmup)
+
+        let signal = m.continuationSignal(forConfirmed: start)
+        XCTAssertTrue(signal.contains("COPYING A WORKOUT"), "copy-aware signal")
+        XCTAssertTrue(signal.contains("variationKey=pull_up|grip=wide"), "names the exact next target")
+        XCTAssertTrue(signal.contains("Do NOT consult the ACTIVE WORKOUT SESSION context"),
+                      "forbids re-deriving the next copy step from ambient (Mode-2 fix)")
+        XCTAssertTrue(signal.contains("Do NOT ask the user what the next set is"),
+                      "forbids asking the user which set is next")
+        XCTAssertTrue(signal.contains("single source of truth"), "states the note is authoritative for a copy")
+    }
+
+    // MARK: - Base prompt no-blast-radius (STRING) — non-copy default unchanged, copy exception added
+
+    func testBasePrompt_keepsAmbientDefault_andAddsCopyNoteException() {
+        let t = CoachSystemPrompt.text
+        // The non-copy continuation default (derive the next step from ambient) is UNCHANGED.
+        XCTAssertTrue(t.contains("look at the current state in the ACTIVE WORKOUT SESSION context"),
+                      "the non-copy continuation still derives from ambient")
+        // coach-scope-11 ADDS the copy-note exception (does not replace the default).
+        XCTAssertTrue(t.contains("If the continuation note itself names the exact next values"),
+                      "the copy-note exception is present")
+        XCTAssertTrue(t.contains("do NOT re-derive them from the session view and do NOT ask the user"),
+                      "the exception forbids re-derivation + asking, for exact-values (copy) continuations")
+        // The untouched lines (:91 ambient state source, :95/:105 ask-when-ambiguous) still stand — no blast radius.
+        XCTAssertTrue(t.contains("which IS a valid, current source for this workout's ids and state"),
+                      "the ambient-state-source line is untouched")
+        XCTAssertTrue(t.contains("ask which one the user means"), "the ask-when-ambiguous line is untouched")
+    }
+
+    // MARK: - Version bump
+
+    func testPromptVersion_isCoachScope11_andKeepsPrefix() {
+        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-11", "the base-prompt edit bumped the version")
+        XCTAssertTrue(CoachSystemPrompt.version.hasPrefix("coach-scope-"),
+                      "version-referencing tests compare the constant / assert this prefix — still holds")
+    }
+}

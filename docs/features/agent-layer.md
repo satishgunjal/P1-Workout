@@ -1760,9 +1760,15 @@ USER message re-invoked the model, so nothing proposed the next step. 5.3c close
 - **Still safe by construction.** A continuation only PROPOSES: any write it decides on still goes through
   the write tool's bail-and-restart onto a confirm card and is not applied until the user taps Confirm.
   The worst case of a misjudged continuation is one spurious card the user ignores.
-- **Prompt (`coach-scope-10`).** One paragraph: work through a multi-step request one step at a time; on a
+- **Prompt (`coach-scope-11`).** One paragraph: work through a multi-step request one step at a time; on a
   CONTINUATION note propose only the immediate next step; never repeat an applied step; never start a
-  second workout while one is active; when done, say so and stop.
+  second workout while one is active; when done, say so and stop. For a normal continuation the "next step"
+  is derived from the ambient ACTIVE WORKOUT SESSION context. **`-10`→`-11` (2026-09-23)** adds one exception:
+  if the continuation note itself names the exact next values, use those verbatim and do NOT re-derive from
+  the session view or ask the user — this stops the base prompt from competing with a copy's exact-target
+  signal (Mode-2 boundary fix). The non-copy default is unchanged; lines that make ambient a valid state
+  source and tell the model to ask when ambiguous are untouched (the copy signal asserts authority over those
+  for copy turns).
 
 See `docs/features/coach.md` (Multi-step continuation) for the surface-side behavior.
 
@@ -1792,16 +1798,44 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   and surfaces to the user, never silently skipped (D9). The continuation is still a model turn through
   `perform` (consent + spend cap + one-`AgentTurn` accounting), so it never auto-executes — its `log_set`
   bails to a confirm card like any write.
+- **Signal owns copy-turn behavior (boundary-drive fix, 2026-09-23).** The signal alone was not enough: the
+  base prompt still told every continuation to derive the next step from ambient, so at a boundary (different
+  exercise, or two sets sharing reps) the model consulted the session view and asked the user. All three copy
+  branches now carry a `noAmbient` override — "do NOT consult the ACTIVE WORKOUT SESSION context to decide the
+  next copy step; this note is the single source of truth" — and the next-set branch also says the values ARE
+  the next set and "do NOT ask the user what the next set is." The D9 (unresolvable) branch keeps its own
+  legitimate skip-or-stop question but still forbids ambient re-derivation. Paired with the `coach-scope-11`
+  base-prompt deferral, nothing competes with the ledger note on a copy turn.
 - **Narrowed pending check (stall fix).** `maybeStartContinuation` now scopes the pending-card check to the
   exchange the just-confirmed proposal belongs to, not the whole thread — so a stale un-actioned card on an
-  earlier exchange no longer blocks the current task's continuation (the device stall). A copy continuation
-  that produces neither text nor a proposal surfaces a resume line rather than a blank.
+  earlier exchange no longer blocks the current task's continuation (the device stall).
+- **`settle()` renders a proposal-bearing continuation (silent-stall fix, 2026-09-23).** `settle()` previously
+  appended a turn's exchange + card only inside `if !turn.responseText.isEmpty`, so a continuation that emitted
+  a `log_set` card but no prose was dropped — and the resume line was suppressed because it only fired when
+  proposals were empty. Now a settled turn joins the thread when it produced TEXT **or** a card (a single
+  `settledProposals` computed once, appended exactly once — no double-render for the text+card case, no change
+  for text-only or user turns); the resume line covers only the produced-nothing copy case. This half is pure
+  code and unit-provable.
 - **Read-parity.** `SetFormatting.agentSetLine(for:displayUnit:)` composes `notationWithUnit` + a `· warmup`
   marker (working carries none) + `· RIR n` when recorded; `get_session_detail`'s per-set `sets` and the
   ambient active-session block both use it. `notationWithUnit` (set-naming for confirm cards) is untouched.
 
 ## Changelog
 
+- 2026-09-23 — **Phase 5.3c — copy-continuation orchestration fix (boundary-drive + silent-stall).** The copy
+  was faithful on device but the continuation failed at boundaries. Mode 2: `CoachModel.continuationSignal`'s
+  copy branches now carry a `noAmbient` override (do NOT consult the ACTIVE WORKOUT SESSION context to decide
+  the next copy step; the note is the single source of truth) and the next-set branch forbids asking the user
+  which set is next; the base prompt is bumped `coach-scope-10` → **`coach-scope-11`** so the continuation rule
+  DEFERS to an exact-values note (non-copy continuations still derive from ambient — no blast radius; :91/:95/:105
+  untouched). Mode 1: `settle()` now appends a settled turn's exchange + card when it produced TEXT **or** a
+  proposal (was text-only), so a proposal-bearing-but-textless copy continuation is no longer silently dropped;
+  the resume line still covers only the produced-nothing case; no double-render for text+card. New
+  `AgentCopyContinuationTests` (settle render-gap is plant-and-catch-provable; the prompt/signal wording is
+  asserted as strings — Mode 2's real proof is the Tier-2 device re-run); `AgentMultiCardCarryTests`'s stale
+  no-text-drops-the-card parity assertion is reconciled to the new settle behavior (a no-text turn WITH a
+  proposal now appends its card; a truly-empty no-text turn still drops). No schema change (v12). See the
+  "Multi-step continuation" / "Faithful copy" sections above and `docs/features/coach.md`.
 - 2026-09-21 — **Phase 5.3c FIDELITY — faithful copy via a code-built ledger + read-parity + stall fix.**
   Reverses "signal-not-ledger" on device evidence (a 3-grip copy collapsed to one grip; warmup/RIR dropped).
   `start_session` gains an optional `sourceSessionId` (schema → `StartSessionArgs` → `Payload.startSession`
