@@ -370,9 +370,16 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .startSession, payload: .startSession(startArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "already_active", "message": msg])
         }
-        // The app's weekday-prefixed date label (byte-identical to the Today/History session cards), NOT the raw
-        // ISO dayKey — the confirm summary is displayed copy (LOCKED "agent RESULT strings are displayed copy").
-        let summary = "Start workout for today (\(SessionFormatting.dateLabel(Date())))"
+        // A COPY (sourceSessionId present) states what it will reproduce, read from the source session's own
+        // sets (follow-up d); a normal fresh start keeps its exact prior summary (hard invariant, tested). Both
+        // are displayed copy (LOCKED "agent RESULT strings are displayed copy") in the app's weekday-prefixed
+        // date label, NOT the raw ISO dayKey.
+        let summary: String
+        if let source = startArgs.sourceSessionID {
+            summary = ConfirmedAgentWrite.summaryForCopyStart(sourceID: source, in: context)
+        } else {
+            summary = "Start workout for today (\(SessionFormatting.dateLabel(Date())))"
+        }
         sink.record(WriteProposal(command: .startSession, payload: .startSession(startArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }

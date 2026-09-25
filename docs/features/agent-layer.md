@@ -1850,6 +1850,21 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
 
 ## Changelog
 
+- 2026-09-25 — **Confirm-card detail (follow-ups b + d), store-backed card summaries.** (b) `ConfirmedAgentWrite.summary(for: LogSetArgs)` and the siblings `summaryForSetRIR`/`summaryForSetEdit`/`summaryForSetDelete`
+  now lead with the variation label (`VariationFormatting.entryLabel`); the log-set summary appends the warmup
+  marker + RIR in `SetFormatting.agentSetLine`'s convention (rir==0 shown, nil omitted), the delete summary uses
+  `agentSetLine` for the full per-set line (destructive → max disambiguation), the RIR summary adds variation +
+  warmup but keeps RIR in its change clause only, the edit summary adds variation. (d) `WriteToolExecutor.startSession`
+  branches on `sourceSessionID`: nil → the exact prior fresh-start summary (hard invariant, tested); non-nil →
+  a new `ConfirmedAgentWrite.summaryForCopyStart(sourceID:in:)` that reads the SOURCE session's sets via the same
+  `WorkoutRepository.orderedSets(forSessionID:)` fetch `buildCopyLedger` uses, groups by (variationKey, setKind)
+  in first-appearance order with counts, labels via `VariationFormatting.entryLabel` (warmup distinguished), and
+  appends the source `.note`. CONSISTENCY BY CONSTRUCTION: the source is a FINISHED, immutable session, so the
+  propose-time read equals the confirm-time ledger read — the card and the ledger cannot diverge and there is NO
+  regeneration on confirm (a test pins the summary's grouping to the confirmed ledger). Missing/empty source →
+  a safe "Copy of …" fallback, never a crash, never a fresh-start render. Card summaries only — no tool RESULT
+  text changed (LOCKED result-vs-description holds). New `AgentConfirmCardDetailTests` + a ledger-agreement pin
+  in `AgentCopyContinuationTests`. No schema change (v12). See `docs/features/coach.md`.
 - 2026-09-24 — **Copy trust guard — no per-set overrides, no false claims (Fix 1).** A copy is faithful-only
   (code-built ledger, no override input in `buildCopyLedger`/`StartSessionArgs`); on device Coach agreed to a
   per-set RIR change, dropped it, and claimed success twice. Instruction-only: `CoachModel.continuationSignal`

@@ -267,6 +267,51 @@ final class AgentCopyContinuationTests: XCTestCase {
                       "forbids claiming the change before the copy even starts")
     }
 
+    // MARK: - (d) Copy start summary — grouping PINNED to the ledger (card and ledger cannot diverge)
+
+    /// PLANT-AND-CATCH: the copy start summary's grouped counts match the ledger `buildCopyLedger` produces
+    /// from the SAME source (same fetch, immutable source). For each (variationKey, setKind) group in the
+    /// CONFIRMED ledger, the summary states "<count> × <label>[ warmup]". Break the summary's grouping (or
+    /// the warmup split, or the count) → RED against the ledger.
+    func testCopyStartSummary_groupingMatchesLedger() async throws {
+        let ctx = try makeContext()
+        // Own source with REAL catalog keys (grip_width / grip_direction) so the grouping labels are meaningful
+        // — NOT the shared seedMultiGripSource, whose opaque keys testCopySignal deliberately pins verbatim.
+        let src = WorkoutSession(dayKey: "2026-09-19", status: "finished")
+        ctx.insert(src)
+        func add(_ vk: String, _ order: Int, _ kind: String) {
+            ctx.insert(WorkoutSet(sessionID: src.id, exerciseID: "pull_up", variationKey: vk,
+                                  externalLoadKg: 0, reps: 6, rir: nil, orderIndex: order, setKind: kind, loadMode: "bodyweight"))
+        }
+        add("pull_up|grip_width=wide|grip_direction=overhand", 0, "warmup")
+        add("pull_up|grip_width=wide|grip_direction=overhand", 1, "working")
+        add("pull_up|grip_width=narrow|grip_direction=underhand", 2, "working")
+        try ctx.save()
+        let source = src.id
+        let provider = QueueProvider()
+        let start = startProposal(source: source)
+        let m = model(ctx, provider, start: start)
+        m.confirmWrite(m.thread.last!.id, start.id)     // buildCopyLedger runs → m.copyLedger populated
+
+        let summary = ConfirmedAgentWrite.summaryForCopyStart(sourceID: source.uuidString, in: ctx)
+
+        XCTAssertFalse(m.copyLedger.isEmpty, "sanity: the ledger was built on the start-with-source confirm")
+        var counts: [String: Int] = [:]
+        var meta: [String: (exerciseID: String, variationKey: String, isWarmup: Bool)] = [:]
+        for t in m.copyLedger {
+            let key = "\(t.variationKey)#\(t.setKind)"
+            counts[key, default: 0] += 1
+            meta[key] = (t.exerciseID, t.variationKey, t.setKind == "warmup")
+        }
+        for (key, count) in counts {
+            let m0 = meta[key]!
+            let label = VariationFormatting.entryLabel(exerciseID: m0.exerciseID, variationKey: m0.variationKey)
+            let expected = "\(count) × \(label)\(m0.isWarmup ? " warmup" : "")"
+            XCTAssertTrue(summary.contains(expected),
+                          "summary must contain the ledger group '\(expected)' — got \(summary)")
+        }
+    }
+
     // MARK: - Base prompt no-blast-radius (STRING) — non-copy default unchanged, copy exception added
 
     func testBasePrompt_keepsAmbientDefault_andAddsCopyNoteException() {

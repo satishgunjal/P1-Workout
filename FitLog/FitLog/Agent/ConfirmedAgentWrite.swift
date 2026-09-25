@@ -268,15 +268,18 @@ struct ConfirmedAgentWrite {
     /// before tapping: exercise + `load × reps` (via the LOCKED `SetFormatting.notation`, all six load modes,
     /// display-unit) + the RIR change. `newRIR == nil` reads as clearing.
     static func summaryForSetRIR(set: WorkoutSet, newRIR: Int?, displayUnit: String) -> String {
-        let name = ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID
-        let notation = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)   // unified: +unit token
+        // Follow-up (b): name → variation label (which set?) + a warmup marker. RIR is the SUBJECT of this
+        // change (shown as the "RIR x → y" clause), so it is NOT also appended via agentSetLine — no duplicate.
+        let exerciseLabel = VariationFormatting.entryLabel(exerciseID: set.exerciseID, variationKey: set.variationKey)
+        var notation = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)   // unified: +unit token
+        if set.setKind == "warmup" { notation += " · warmup" }
         let change: String
         if let current = set.rir {
             change = "RIR \(current) → \(newRIR.map(String.init) ?? "cleared")"
         } else {
             change = newRIR == nil ? "Clear RIR" : "Set RIR to \(newRIR.map(String.init) ?? "")"
         }
-        return "\(name): \(notation) · \(change)"
+        return "\(exerciseLabel): \(notation) · \(change)"
     }
 
     /// The human-readable confirm-card summary — Swift-built, in the user's display unit (displayed numbers
@@ -288,11 +291,18 @@ struct ConfirmedAgentWrite {
     /// Hand-rolling this dropped the "+" for externalAdded (Slice-1 fix); this obeys the BW/+N/−N convention
     /// like every other screen. The unit token is appended the same way `AgentToolRegistry.notationWithUnit` does.
     static func summary(for args: LogSetArgs, displayUnit: String) -> String {
-        let name = ExerciseCatalog.exercise(id: args.exerciseID)?.name ?? args.exerciseID
+        // Full detail so the user can tell which set they're confirming (follow-up b): the variation subtitle
+        // (via VariationFormatting.entryLabel — "Pull-up · Wide · Overhand"), then load × reps, then the warmup
+        // marker and RIR in the SAME convention SetFormatting.agentSetLine uses (`· warmup`, `· RIR n`; rir==0
+        // shows "RIR 0", nil omits — the load-bearing distinction).
+        let exerciseLabel = VariationFormatting.entryLabel(exerciseID: args.exerciseID, variationKey: args.variationKey)
         let isBodyweight = ExerciseCatalog.exercise(id: args.exerciseID)?.loadKind == "externalAdded"
         let label = SetFormatting.loadLabel(kg: args.loadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
         let load = SetFormatting.unitized(label, displayUnit: displayUnit)   // unified token rule (Slice 3b-1b)
-        return "Log \(name): \(load) × \(args.reps)"
+        var line = "Log \(exerciseLabel): \(load) × \(args.reps)"
+        if args.setKind == "warmup" { line += " · warmup" }
+        if let rir = args.rir { line += " · RIR \(rir)" }
+        return line
     }
 
     // MARK: - Set edit (Slice 3b-1b)
@@ -365,7 +375,9 @@ struct ConfirmedAgentWrite {
     /// what changes. Load/reps changes read as "old → new" notation (with unit token); a set-kind-only change
     /// appends "· now <kind>" (the notation is identical, so an arrow would read "X → X").
     static func summaryForSetEdit(set: WorkoutSet, args: SetEditArgs, displayUnit: String) -> String {
-        let name = ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID
+        // Follow-up (b): name → variation label (which set?). A set-type CHANGE is already surfaced by the
+        // "· now <kind>" clause below, and RIR is not an edit field, so nothing else is appended here.
+        let name = VariationFormatting.entryLabel(exerciseID: set.exerciseID, variationKey: set.variationKey)
         let old = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)
         let preview = WorkoutSet(
             sessionID: set.sessionID, exerciseID: set.exerciseID, variationKey: set.variationKey,
@@ -403,8 +415,10 @@ struct ConfirmedAgentWrite {
     /// Confirm-card summary for a delete — names the FULL target from the fresh resolve: exercise +
     /// `load × reps` (unit token) + the 1-based set position. That specificity IS the safety (undo is deferred).
     static func summaryForSetDelete(set: WorkoutSet, position: Int, displayUnit: String) -> String {
-        let name = ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID
-        let notation = SetFormatting.notationWithUnit(for: set, displayUnit: displayUnit)
+        // Follow-up (b): a destructive confirm gets MAX disambiguation — variation label + the full per-set
+        // line (notation + warmup + RIR, via agentSetLine) + the 1-based position.
+        let name = VariationFormatting.entryLabel(exerciseID: set.exerciseID, variationKey: set.variationKey)
+        let notation = SetFormatting.agentSetLine(for: set, displayUnit: displayUnit)
         return "Delete \(name): \(notation) · set \(position)"
     }
 
@@ -515,6 +529,55 @@ struct ConfirmedAgentWrite {
     static func summaryForDiscard(session: WorkoutSession, in context: ModelContext) -> String {
         let count = WorkoutRepository(context: context).loggedSetCount(forSessionID: session.id)
         return "\(SessionFormatting.dateLabel(session.startedAt)) — \(count) set\(count == 1 ? "" : "s") will be permanently deleted. This cannot be undone."
+    }
+
+    /// The COPY start-card summary (follow-up d): states this is a copy of the SOURCE session and what it
+    /// contains — the source's own sets grouped by (variation, set-type) with counts, in first-appearance
+    /// order — plus the source's date and text note. Read from the store at PROPOSE time via the SAME
+    /// `orderedSets(forSessionID:)` fetch `CoachModel.buildCopyLedger` uses on confirm; because a finished
+    /// session is immutable, the two reads agree by construction, so the card and the ledger cannot diverge
+    /// and there is NO regeneration on confirm. A missing source or a source with no sets still identifies
+    /// itself as a copy (never crashes, never renders as a fresh start).
+    static func summaryForCopyStart(sourceID: String, in context: ModelContext) -> String {
+        guard let uuid = UUID(uuidString: sourceID),
+              let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
+                  predicate: #Predicate { $0.id == uuid })))?.first else {
+            return "Copy of an earlier workout"
+        }
+        let dateLabel = SessionFormatting.dateLabel(session.startedAt)
+        let sets = (try? WorkoutRepository(context: context).orderedSets(forSessionID: uuid)) ?? []
+        guard !sets.isEmpty else {
+            return appendCopyNote("Copy of \(dateLabel) — no sets to copy", session.note)
+        }
+        // Group by (variationKey, setKind) in first-appearance order, counting — one group per distinct
+        // variation+type, mirroring the per-set ledger buildCopyLedger produces from the same fetch. A single
+        // ordered array of a typed group (with an index map for O(1) lookup) keeps every value NON-OPTIONAL —
+        // no force-unwrap (CLAUDE.md "no force-unwraps in production").
+        struct SetGroup { let exerciseID: String; let variationKey: String; let isWarmup: Bool; var count: Int }
+        var groups: [SetGroup] = []
+        var indexByKey: [String: Int] = [:]
+        for set in sets {
+            let key = "\(set.variationKey)#\(set.setKind)"
+            if let i = indexByKey[key] {
+                groups[i].count += 1
+            } else {
+                indexByKey[key] = groups.count
+                groups.append(SetGroup(exerciseID: set.exerciseID, variationKey: set.variationKey,
+                                       isWarmup: set.setKind == "warmup", count: 1))
+            }
+        }
+        let parts = groups.map { g -> String in
+            let label = VariationFormatting.entryLabel(exerciseID: g.exerciseID, variationKey: g.variationKey)
+            return "\(g.count) × \(label)\(g.isWarmup ? " warmup" : "")"
+        }
+        return appendCopyNote("Copy of \(dateLabel) — \(parts.joined(separator: ", "))", session.note)
+    }
+
+    /// Appends the source session's TEXT note to a copy summary when it has a non-empty one (a voice-only note
+    /// has `note == nil`, so nothing is appended — the summary stays about the sets).
+    private static func appendCopyNote(_ base: String, _ note: String?) -> String {
+        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else { return base }
+        return "\(base). Note: \(note)"
     }
 
     /// The outcome of a discard_session confirm: DISCARDED it (hard delete), or the target is no longer a

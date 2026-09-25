@@ -610,6 +610,19 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-25 — **Confirm cards now carry enough detail to confirm intelligently (follow-ups b + d).** (b) The
+  log-set / RIR / edit / delete confirm summaries showed only the exercise name + load × reps — you couldn't
+  tell which grip you were confirming. They now lead with the VARIATION label (`VariationFormatting.entryLabel`,
+  e.g. "Pull-up · Wide · Overhand"), and — matching `SetFormatting.agentSetLine` — the log-set card appends the
+  warmup marker and RIR (`· warmup`, `· RIR n`; rir==0 shows "RIR 0", nil omits — the load-bearing distinction);
+  the delete card carries the full per-set line (notation + warmup + RIR) for a destructive confirm; the RIR card
+  adds the variation + warmup but keeps RIR only in its change clause (no duplicate); the edit card adds the
+  variation. (d) The copy START card was byte-identical to a fresh-start card ("Start workout for today …") —
+  you confirmed blind. It now reads e.g. "Copy of Mon · Sep 20 — 3 × Dip warmup, 4 × Squat · High bar. Note:
+  duplicate workout", built by CODE from the source session's own sets (grouped by variation + set-type, warmup
+  distinguished) + its note. A normal fresh start is unchanged (hard invariant, tested). Missing/empty source →
+  a safe line that still says "Copy of …". No behaviour change beyond the card text; no tool RESULT text changed.
+  See `docs/features/agent-layer.md`. No schema change (v12).
 - 2026-09-24 — **Copy trust guard — Coach stops claiming per-set changes it can't make during a copy (Fix 1).**
   A copy is faithful-only (the ledger is code-built set-for-set; no override input). On device Coach agreed to
   "copy but set the last squat's RIR to 2", dropped it, and claimed success twice. Instruction-only guard: the
