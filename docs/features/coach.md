@@ -510,6 +510,36 @@ the confirmed row KEEPS the summary inline: `✓ Logged — Dip: BW × 7 · warm
   with or without their summaries, are gone on relaunch. Restoring "what was approved" to a reopened
   conversation would need the writes recorded in the turn text or a new persisted surface — out of scope here.
 
+### Copy-target validation — the ledger is ground truth, the model's args are advisory (2026-09-26)
+
+The faithful-copy ledger is built in CODE from the immutable source, but the MODEL still emits its own `log_set`
+arguments each continuation — and it can diverge from what it was handed. On device it sent `rir: 0` for a
+warmup whose source had NO RIR, which would have logged the set as "taken to failure" (RIR 0 ≠ no RIR). No code
+coerced the nil; the 0 originated in the model's tool call. So during a copy the LEDGER is ground truth and the
+emitted args are ADVISORY: code compares them and corrects any divergence before the card is shown.
+
+- **Where it hooks.** `CoachModel` settle, where the turn's proposals meet the ledger (both are on `CoachModel`;
+  the tool executor cannot see the ledger). `validatedCopyProposals` runs on the settled proposals BEFORE they are
+  attached to the exchange, so the user only ever sees the corrected card.
+- **Gate — continuation-driven copy sets only.** It runs only when `isCopyActive && turn.userText.isEmpty` (a
+  continuation carries no user text). A normal log, and a USER-driven log during a copy (the user is steering), are
+  never touched.
+- **Multi-proposal exclusion.** Only the single-`log_set` continuation shape the copy signal requests is validated.
+  If a turn carries anything else (several `log_set`s, or a `log_set` plus another write) there is no unambiguous
+  1:1 mapping to the single current target (`copyLedger[copyPointer]`), so the proposals are left unvalidated.
+- **Fields compared** against `copyLedger[copyPointer]`: exerciseID, variationKey, setKind, reps, rir — EXACT
+  (variationKey is not snapped by `log_set`, so exact is correct; rir compares nil-vs-0 exactly, the whole point).
+  loadKg is compared via the trimmed-kg string form with `nil == 0` (both = bodyweight), NEVER a raw `Double ==`,
+  so a model that sends `loadKg: 0` for a nil-load target and float-representation noise are not falsely flagged.
+- **The correction is visible.** A corrected proposal is rebuilt with the ledger's values and its summary, and
+  carries a new `WriteProposal.correctionNote: String?` naming the fix (e.g. "RIR corrected to none (source had no
+  RIR)"). The confirm card renders it under the summary, accent-tinted with a shield glyph, so the user sees the
+  correction BEFORE approving. A non-corrected proposal has `correctionNote == nil` and renders exactly as before.
+- **Signal wording (Approach 1, belt-and-braces).** When the target has no RIR, the copy signal now tells the model
+  IN WORDS to OMIT the rir argument entirely — not merely print `rir=none` — and states that `rir=0` claims the set
+  was taken to failure, a different and wrong claim. The validation layer is the guarantee; the wording reduces the
+  divergence at the source. (Whether the model obeys is device-proven, not unit-proven.)
+
 ## LOCKED decisions
 
 These implement the 2026-08-19 agent-first shell design gate (`docs/decisions.md`, locks L1–L19). No
@@ -640,6 +670,17 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-26 — **Copy-target validation — the ledger corrects the model's copy args (follow-up c, continuation).**
+  During a copy the code-built ledger is ground truth, but the model emits its own `log_set` args and can diverge —
+  on device it sent `rir: 0` for a warmup whose source had no RIR (RIR 0 = to failure, a wrong claim). No code
+  coerced the nil; it was the model's tool call. `CoachModel.validatedCopyProposals` now runs at settle, gated to a
+  CONTINUATION during an active copy (`isCopyActive && turn.userText.isEmpty`) and to the single-`log_set` shape,
+  comparing the emitted args against `copyLedger[copyPointer]` (exerciseID/variationKey/setKind/reps/rir exact;
+  loadKg via trimmed-kg with nil==0, never raw `==`). On divergence it rebuilds the proposal with the ledger's
+  values and sets a new `WriteProposal.correctionNote` ("RIR corrected to none (source had no RIR)") that the confirm
+  card shows under the summary BEFORE the user confirms. A normal log, a user-driven log during a copy, and a
+  multi-`log_set` turn are all untouched. The copy signal's nil-RIR branch now instructs the model to OMIT rir in
+  words. No schema change (v12). See "Copy-target validation" above and `docs/features/agent-layer.md`.
 - 2026-09-25 — **Confirmed rows keep their summary inline (follow-up c, confirmed half).** A confirmed proposal
   used to collapse to a bare `✓ Logged`, so scrollback was a column of identical checkmarks with no record of WHAT
   was approved — worse now that summaries are rich (follow-up b). The confirmed row now reads

@@ -283,6 +283,16 @@ struct CoachView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("coachWriteSummary")
+            // Copy-target correction (follow-up c, continuation): when code corrected the model's proposed copy
+            // set to match the ledger, name the fix here — visibly distinct from the summary — so the user sees
+            // it BEFORE confirming. nil for every ordinary proposal (renders nothing, unchanged).
+            if let note = proposal.correctionNote {
+                Label(note, systemImage: "checkmark.shield")
+                    .font(.footnote)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("coachWriteCorrection")
+            }
             HStack(spacing: 12) {
                 Button("Confirm") { model.confirmWrite(exchange.id, proposal.id) }
                     .buttonStyle(.borderedProminent)

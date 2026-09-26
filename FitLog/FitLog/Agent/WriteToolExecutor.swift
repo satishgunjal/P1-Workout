@@ -48,9 +48,17 @@ struct WriteProposal: Equatable, Identifiable {
     let payload: Payload
     let summary: String              // Swift-built, display-unit — the card's human-readable line
     var state: State
+    /// Copy-target validation (follow-up c, continuation): set ONLY when `CoachModel` corrected a copy
+    /// continuation's `log_set` args to match the ledger ground truth (the immutable source). Names which
+    /// field(s) were corrected and to what, e.g. "RIR corrected to none (source had no RIR)". `nil` for every
+    /// non-corrected proposal — the common case renders exactly as before. See `CoachModel.validatedCopyProposals`
+    /// and docs/features/coach.md.
+    var correctionNote: String? = nil
 
-    init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending) {
+    init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending,
+         correctionNote: String? = nil) {
         self.id = id; self.command = command; self.payload = payload; self.summary = summary; self.state = state
+        self.correctionNote = correctionNote
     }
 }
 

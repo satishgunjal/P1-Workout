@@ -171,6 +171,76 @@ final class CoachModel {
 
     private func clearCopyLedger() { copyLedger = []; copyPointer = 0 }
 
+    /// Copy-target validation (follow-up c, continuation). During an active copy the LEDGER is ground truth
+    /// (built in code from the immutable source) and the model's emitted `log_set` args are ADVISORY: the model
+    /// can diverge from what it was handed (device: `rir:0` where the target is `nil`). Compare the emitted args
+    /// against `copyLedger[copyPointer]` and, on any divergence, rebuild the proposal with the LEDGER's values +
+    /// a `correctionNote` so the card shows the right set and names the fix BEFORE the user confirms.
+    ///
+    /// SCOPE — only the single-`log_set` continuation shape the copy signal actually requests is validated. If a
+    /// turn carries anything other than exactly one `log_set` proposal (several `log_set`s, or a `log_set` plus
+    /// another write), there is no unambiguous 1:1 mapping to the single current target, so the array is returned
+    /// UNCHANGED (documented exclusion). The caller gates this on `isCopyActive && turn.userText.isEmpty`, so a
+    /// normal log and a user-driven log during a copy never reach here.
+    private func validatedCopyProposals(_ proposals: [WriteProposal]) -> [WriteProposal] {
+        guard proposals.count == 1, proposals[0].command == .logSet,
+              copyPointer < copyLedger.count,
+              case .logSet(let args) = proposals[0].payload,
+              let (corrected, note) = Self.correctedCopyArgs(emitted: args, against: copyLedger[copyPointer])
+        else { return proposals }
+        var fixed = proposals
+        fixed[0] = WriteProposal(
+            id: proposals[0].id, command: .logSet, payload: .logSet(corrected),
+            summary: ConfirmedAgentWrite.summary(for: corrected, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit),
+            state: proposals[0].state, correctionNote: note)
+        return fixed
+    }
+
+    /// PURE compare (testable in isolation): the emitted copy `log_set` args vs the ledger target. Returns the
+    /// corrected args + a human note naming the field(s) fixed, or `nil` when they already agree (no correction).
+    /// The LEDGER is ground truth; every diverging field is overwritten with the target's value. rir compares
+    /// nil-vs-0 exactly (the device bug); loadKg via the trimmed-kg/nil==0 rule, never a raw `Double ==`.
+    static func correctedCopyArgs(emitted args: LogSetArgs, against target: CopyTarget) -> (LogSetArgs, note: String)? {
+        var corrections: [String] = []
+        let exerciseID = args.exerciseID != target.exerciseID
+            ? { corrections.append("exercise corrected"); return target.exerciseID }() : args.exerciseID
+        let variationKey = args.variationKey != target.variationKey
+            ? { corrections.append("variation corrected"); return target.variationKey }() : args.variationKey
+        let setKind = args.setKind != target.setKind
+            ? { corrections.append("set type corrected to \(target.setKind)"); return target.setKind }() : args.setKind
+        let reps = args.reps != target.reps
+            ? { corrections.append("reps corrected to \(target.reps)"); return target.reps }() : args.reps
+        let rir: Int?
+        if args.rir != target.rir {
+            corrections.append(rirCorrectionPhrase(to: target.rir)); rir = target.rir
+        } else { rir = args.rir }
+        let loadKg: Double?
+        if !loadMatches(args.loadKg, target.loadKg) {
+            corrections.append("load corrected"); loadKg = target.loadKg
+        } else { loadKg = args.loadKg }
+
+        guard !corrections.isEmpty else { return nil }
+        return (LogSetArgs(sessionID: args.sessionID, exerciseID: exerciseID, variationKey: variationKey,
+                           reps: reps, rir: rir, setKind: setKind, loadKg: loadKg),
+                corrections.joined(separator: "; "))
+    }
+
+    /// The correction phrase for a diverging RIR, preserving the nil-vs-0 distinction (the whole point):
+    /// nil = no RIR recorded, 0 = taken to failure.
+    private static func rirCorrectionPhrase(to ledger: Int?) -> String {
+        ledger.map { "RIR corrected to \($0)" } ?? "RIR corrected to none (source had no RIR)"
+    }
+
+    /// Load equality for the copy compare: NOT a raw `Double ==`. Compares via the same trimmed-kg string the
+    /// signal emits, and treats `nil` and `0` as the same (both = bodyweight / no external load), so a model that
+    /// sends `loadKg=0` for a nil-load target is not falsely flagged, and float-representation noise on an equal
+    /// value collapses to one string.
+    private static func loadMatches(_ a: Double?, _ b: Double?) -> Bool { loadKey(a) == loadKey(b) }
+    private static func loadKey(_ kg: Double?) -> String {
+        guard let kg, kg != 0 else { return "0" }
+        return trimmedKg(kg)
+    }
+
     init(context: ModelContext,
          consent: AgentConsentStore,
          configuration: AgentConfiguration? = nil,
@@ -640,11 +710,17 @@ final class CoachModel {
             return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). \(noAmbient) \(overrideGuard) Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
         }
         let load = t.loadKg.map { "loadKg=\(Self.trimmedKg($0))" } ?? "loadKg=0 (bodyweight)"
-        let rir = t.rir.map { "rir=\($0)" } ?? "rir=none"
+        // RIR wording (Approach 1): when the source set has NO RIR, tell the model IN WORDS to OMIT the argument,
+        // not merely print a token — a device copy sent rir:0 for a nil-RIR warmup, which claims "taken to
+        // failure". Omitting rir = no RIR recorded; rir 0 = taken to failure — a different, wrong claim.
+        let rir = t.rir.map { "rir=\($0)" } ?? "rir=none (no RIR recorded)"
+        let rirInstruction = t.rir == nil
+            ? " This set has NO RIR recorded, so OMIT the rir argument entirely — do NOT pass rir at all. Passing rir=0 would claim the set was taken to failure, which is a different and wrong claim."
+            : ""
         return base + "\n" + """
         COPYING A WORKOUT — log the NEXT source set now by calling log_set with these EXACT values (do not change, re-derive, or collapse them; each source set may use a DIFFERENT variation):
         set \(copyPointer + 1) of \(total): exerciseId=\(t.exerciseID), variationKey=\(t.variationKey), setKind=\(t.setKind), reps=\(t.reps), \(load), \(rir).
-        These values ARE the next set. \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now. After the user confirms it you'll be told the next one.
+        These values ARE the next set.\(rirInstruction) \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now. After the user confirms it you'll be told the next one.
         """
     }
 
@@ -819,7 +895,16 @@ final class CoachModel {
             // Displayed answer = marker stripped; the offered fact (if any) drives the memory card. Detection
             // runs HERE, on settle, from the COMPLETE answer — never mid-stream — so a truncated marker never
             // produces a card (L13/Build 9b); on an empty answer strip/firstFact yield ""/nil (card-only).
-            let settledProposals = pendingSink?.proposals ?? []
+            var settledProposals = pendingSink?.proposals ?? []
+            // Copy-target validation (follow-up c, continuation): during a copy, CODE holds the ground truth
+            // (the ledger, read from the immutable source) but the MODEL emits its own log_set args and can
+            // diverge (device: it sent rir:0 where the target is nil — a warmup logged "to failure"). Correct a
+            // continuation-driven copy set to the ledger BEFORE it is attached/rendered, so the user approves the
+            // right set. Gated to a CONTINUATION (empty userText) during an active copy — a normal log and a
+            // user-driven log during a copy are untouched.
+            if isCopyActive, turn.userText.isEmpty {
+                settledProposals = validatedCopyProposals(settledProposals)
+            }
             if !turn.responseText.isEmpty || !settledProposals.isEmpty {
                 thread.append(Exchange(id: turn.id,
                                        userText: turn.userText,

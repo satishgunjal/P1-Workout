@@ -1847,9 +1847,35 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
 - **Read-parity.** `SetFormatting.agentSetLine(for:displayUnit:)` composes `notationWithUnit` + a `· warmup`
   marker (working carries none) + `· RIR n` when recorded; `get_session_detail`'s per-set `sets` and the
   ambient active-session block both use it. `notationWithUnit` (set-naming for confirm cards) is untouched.
+- **Copy-target validation — the ledger corrects the model's args (2026-09-26).** The ledger is ground truth but
+  the model still emits its own `log_set` args each continuation and can diverge (device: `rir: 0` where the source
+  had none). `CoachModel.validatedCopyProposals` runs at settle — where the turn's proposals and the ledger both
+  live on `CoachModel` (the `WriteToolExecutor` cannot see the ledger) — BEFORE the proposals are attached, so the
+  user only sees the corrected card. Gated to `isCopyActive && turn.userText.isEmpty` (a continuation, not a normal
+  or user-driven log) and to the single-`log_set` shape (a multi-`log_set` turn has no 1:1 map to the one current
+  target `copyLedger[copyPointer]`, so it is left unvalidated). The pure compare `CoachModel.correctedCopyArgs(emitted:against:)`
+  overwrites each diverging field with the ledger's — exerciseID/variationKey/setKind/reps/rir EXACT (rir nil-vs-0 is
+  the point; `log_set` doesn't snap variationKey so exact is right), loadKg via the trimmed-kg string with `nil == 0`
+  (both bodyweight), never a raw `Double ==`. On divergence the proposal is rebuilt with the ledger values + summary
+  and a new `WriteProposal.correctionNote: String?` ("RIR corrected to none (source had no RIR)"), which the confirm
+  card renders under the summary before the user confirms; a non-corrected proposal keeps `correctionNote == nil` and
+  renders as before. Part 2 (signal wording): the nil-RIR branch now tells the model to OMIT the rir argument in
+  words (rir 0 = to failure, a different claim), reducing the divergence at the source. The validation is the
+  guarantee; the wording is belt-and-braces. `AgentCopyValidationTests` (pure compare + the settle gate). No schema
+  change (v12). See `docs/features/coach.md`.
 
 ## Changelog
 
+- 2026-09-26 — **Copy-target validation — ledger corrects the model's copy args (follow-up c, continuation).** During
+  a copy the code-built ledger is ground truth; the model's emitted `log_set` args are advisory and can diverge (device:
+  `rir: 0` for a warmup with no source RIR). `CoachModel.validatedCopyProposals` runs at settle, gated to a continuation
+  during an active copy and the single-`log_set` shape, comparing the emitted args against `copyLedger[copyPointer]`
+  (exerciseID/variationKey/setKind/reps/rir exact; loadKg via trimmed-kg with nil==0, never raw `==`) via the pure
+  `correctedCopyArgs`. On divergence it rebuilds the proposal with the ledger's values and sets a new
+  `WriteProposal.correctionNote` the confirm card shows under the summary before confirm. Normal logs, user-driven logs
+  during a copy, and multi-`log_set` turns are untouched. The copy signal's nil-RIR branch now instructs the model to
+  OMIT rir in words. `AgentCopyValidationTests`. No schema change (v12). See the Faithful-copy section above and
+  `docs/features/coach.md`.
 - 2026-09-25 — **Confirm-card detail (follow-ups b + d), store-backed card summaries.** (b) `ConfirmedAgentWrite.summary(for: LogSetArgs)` and the siblings `summaryForSetRIR`/`summaryForSetEdit`/`summaryForSetDelete`
   now lead with the variation label (`VariationFormatting.entryLabel`); the log-set summary appends the warmup
   marker + RIR in `SetFormatting.agentSetLine`'s convention (rir==0 shown, nil omitted), the delete summary uses
