@@ -480,6 +480,36 @@ that evidence: CODE now builds the plan; the model only renders each handed targ
   code and unit-provable; the boundary-drive half is prompt/signal wording — its real proof is the Tier-2 device
   re-run, since a unit test can assert the strings carry the right instructions but not that the model obeys them.
 
+### Confirmed rows carry their summary inline (follow-up c, confirmed half) — AS BUILT (2026-09-25)
+
+Before this, a confirmed proposal rendered a bare verb — `✓ Logged` — discarding the rich summary the pending
+card had shown. Scrolling back, the transcript was a column of identical checkmarks with no indication of WHAT
+was approved, and the richer summaries (variation / warmup / RIR, follow-up b) made the loss more glaring. Now
+the confirmed row KEEPS the summary inline: `✓ Logged — Dip: BW × 7 · warmup · RIR 0`.
+
+- **One shared site, every write type.** The `.confirmed` branch (`CoachView.confirmedNote`) now passes the
+  proposal's `summary` alongside the verb; the line is built by `CoachModel.confirmedLine(verb:summary:)` — a
+  single pure function, so log_set, finish, discard, delete, RIR, edit, start/copy, note, bodyweight, and every
+  routine / custom-exercise write benefit uniformly. No per-type special-casing. The pending, gone, and rejected
+  rows are untouched; the CANCELLED path is a deferred separate slice (cancel still removes the card).
+- **Duplicate-verb guard.** Roughly half the summaries LEAD with the imperative that is the present tense of the
+  confirmed verb ("Log …" under "Logged", "Delete …" under "Deleted", "Start workout …" under "Started", "Edit …"
+  under "Updated", plus Create/Rename/Add/Remove), so a naive `"\(verb) — \(summary)"` would stutter
+  ("Logged — Log …"). `confirmedLine` strips that duplicate FIRST WORD; a summary that does not lead with the
+  verb ("Copy of …", "Pull-up: … RIR 1 → 2", "New order: …", "Add weigh-in: …") is appended verbatim. The
+  strip is word-scoped, never a substring cut.
+- **Joiner = the spaced em-dash `—` (U+2014).** The SAME clause separator the summaries already use internally
+  ("Copy of Sep 20 — …"), NOT the middle-dot `·` (that is the in-line element separator and between verb and
+  summary would read as one more set field). The copy-start line therefore carries two em-dash levels
+  ("Started — Copy of Sep 20 — 3 × Dip warmup, …"), which reads cleanly.
+- **Layout.** Same footnote / secondary `Label` + checkmark; no `lineLimit` / width frame, so the longer text
+  wraps at the container width exactly as the rejected note already does.
+- **TRANSIENCE LIMIT (explicit).** This improves WITHIN-SESSION scrollback only. `WriteProposal`s are never
+  persisted and `loadThread` never resurrects them (the Slice-1 transience invariant), so a REOPENED
+  conversation renders from `AgentTurn.responseText` and carries no confirm cards at all — the confirmed rows,
+  with or without their summaries, are gone on relaunch. Restoring "what was approved" to a reopened
+  conversation would need the writes recorded in the turn text or a new persisted surface — out of scope here.
+
 ## LOCKED decisions
 
 These implement the 2026-08-19 agent-first shell design gate (`docs/decisions.md`, locks L1–L19). No
@@ -610,6 +640,17 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-25 — **Confirmed rows keep their summary inline (follow-up c, confirmed half).** A confirmed proposal
+  used to collapse to a bare `✓ Logged`, so scrollback was a column of identical checkmarks with no record of WHAT
+  was approved — worse now that summaries are rich (follow-up b). The confirmed row now reads
+  `✓ Logged — Dip: BW × 7 · warmup · RIR 0`: `CoachView.confirmedNote` passes the proposal's summary and
+  `CoachModel.confirmedLine(verb:summary:)` joins verb + summary at ONE shared site (every write type, no
+  special-casing). It strips a duplicate leading imperative ("Logged — Log …" → "Logged — Dip: …"; also
+  Delete/Start/Finish/Edit/Create/Rename/Add/Remove) and joins with the spaced em-dash `—` the summaries already
+  use. Pending / gone / rejected untouched; the CANCELLED path is deferred (cancel still removes the card).
+  TRANSIENCE limit: this improves within-session scrollback only — proposals are never persisted and `loadThread`
+  never resurrects them, so a reopened conversation renders from `AgentTurn.responseText` with no cards. No schema
+  change (v12). See "Confirmed rows carry their summary inline" above.
 - 2026-09-25 — **Confirm cards now carry enough detail to confirm intelligently (follow-ups b + d).** (b) The
   log-set / RIR / edit / delete confirm summaries showed only the exercise name + load × reps — you couldn't
   tell which grip you were confirming. They now lead with the VARIATION label (`VariationFormatting.entryLabel`,

@@ -227,7 +227,7 @@ struct CoachView: View {
             ForEach(exchange.proposals) { proposal in
                 switch proposal.state {
                 case .pending:              confirmCard(exchange, proposal: proposal)
-                case .confirmed(let verb):  confirmedNote(verb)
+                case .confirmed(let verb):  confirmedNote(verb, summary: proposal.summary)
                 case .gone:                 setGoneNote
                 case .rejected(let reason): rejectNote(reason)
                 }
@@ -299,10 +299,14 @@ struct CoachView: View {
         // shadows the buttons' ids — the Build 9b lesson).
     }
 
-    /// The brief confirmed line shown in place of the confirm card after a successful write — the verb
-    /// ("Logged"/"Updated"/"Deleted") matches what happened (Slice 3b-1b).
-    private func confirmedNote(_ verb: String) -> some View {
-        Label(verb, systemImage: "checkmark.circle.fill")
+    /// The confirmed line shown in place of the confirm card after a successful write. The verb
+    /// ("Logged"/"Updated"/"Deleted") matches what happened (Slice 3b-1b), and — follow-up (c), confirmed
+    /// half — it now KEEPS the proposal's summary inline ("Logged — Dip: BW × 7 · warmup · RIR 0") so a
+    /// scrolled-back transcript states WHAT was approved instead of a row of bare checkmarks. The join +
+    /// duplicate-verb guard live in `CoachModel.confirmedLine` (one place, unit-tested). Same footnote/
+    /// secondary styling and checkmark; the longer text wraps at the container width (no lineLimit).
+    private func confirmedNote(_ verb: String, summary: String) -> some View {
+        Label(CoachModel.confirmedLine(verb: verb, summary: summary), systemImage: "checkmark.circle.fill")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("coachWriteLogged")
