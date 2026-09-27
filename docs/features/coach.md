@@ -524,18 +524,31 @@ emitted args are ADVISORY: code compares them and corrects any divergence before
 - **Gate — continuation-driven copy sets only.** It runs only when `isCopyActive && turn.userText.isEmpty` (a
   continuation carries no user text). A normal log, and a USER-driven log during a copy (the user is steering), are
   never touched.
-- **Multi-proposal exclusion.** Only the single-`log_set` continuation shape the copy signal requests is validated.
-  If a turn carries anything else (several `log_set`s, or a `log_set` plus another write) there is no unambiguous
-  1:1 mapping to the single current target (`copyLedger[copyPointer]`), so the proposals are left unvalidated.
+- **One-per-turn CAP (2026-09-27) — the "propose ONLY this one set" contract is now enforced in CODE, not just
+  instructed.** A copy continuation turn accumulated SIX identical `log_set` proposals across its iterations on
+  device (the loop runs up to `maxIterations` rounds and the model re-proposed the same target each round, because
+  the pointer only advances on CONFIRM); confirming them advanced the pointer past the later (squat) targets and
+  logged the wrong exercise as silent bad data. `cappedCopyProposals` now keeps only the FIRST write proposal of a
+  copy continuation, drops the rest, and records the dropped count. The **old multi-proposal exclusion is REMOVED**
+  — it was what routed that batch AROUND validation, so all six kept the model's RIR 0. Now the single survivor is
+  ALWAYS validated. **Cost (settle-side, not loop-side):** the loop-side stop was rejected as unclean — `AgentLoop`
+  is surface-agnostic and holds neither the ledger nor the sink, and one iteration can still emit several calls — so
+  the model may still burn iterations and a copy step can still end `.degraded`; the cap fixes the DATA (one
+  validated card, one pointer advance per confirm), and the drop-and-tell reduces recurrence.
+- **Drop-and-tell.** When proposals were dropped, the NEXT continuation signal states plainly that the previous turn
+  over-proposed, how many were ignored, and that the model must call `log_set` EXACTLY ONCE per turn then stop and
+  wait for the confirm. `copyDroppedLastTurn` carries the count; a behaving turn (≤1 proposal) resets it to 0, so the
+  notice appears once per offence.
 - **Fields compared** against `copyLedger[copyPointer]`: exerciseID, variationKey, setKind, reps, rir — EXACT
   (variationKey is not snapped by `log_set`, so exact is correct; rir compares nil-vs-0 exactly, the whole point).
   loadKg is compared via the trimmed-kg string form with `nil == 0` (both = bodyweight), NEVER a raw `Double ==`,
   so a model that sends `loadKg: 0` for a nil-load target and float-representation noise are not falsely flagged.
-- **The correction is visible.** A corrected proposal is rebuilt with the ledger's values and its summary, and
-  carries a new `WriteProposal.correctionNote: String?` naming the fix (e.g. "RIR corrected to none (source had no
-  RIR)"). The confirm card renders it under the summary, accent-tinted with a shield glyph, so the user sees the
-  correction BEFORE approving. A non-corrected proposal has `correctionNote == nil` and renders exactly as before.
-- **Signal wording (Approach 1, belt-and-braces).** When the target has no RIR, the copy signal now tells the model
+- **The correction is now SILENT.** A corrected proposal is rebuilt with the ledger's values and its summary, so a
+  FAITHFUL copy is what the user sees. `WriteProposal.correctionNote: String?` still records the fix (e.g. "RIR
+  corrected to none (source had no RIR)") as a diagnostic/test surface, but it is **no longer rendered on the card**
+  — the internal correction plumbing should not reach the user, and a faithful card carries no explanation it doesn't
+  need. (Earlier (2026-09-26) the note rendered under the summary; that render was removed 2026-09-27.)
+- **Signal wording (Approach 1, belt-and-braces).** When the target has no RIR, the copy signal tells the model
   IN WORDS to OMIT the rir argument entirely — not merely print `rir=none` — and states that `rir=0` claims the set
   was taken to failure, a different and wrong claim. The validation layer is the guarantee; the wording reduces the
   divergence at the source. (Whether the model obeys is device-proven, not unit-proven.)
@@ -670,6 +683,18 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-27 — **One-proposal-per-copy-turn cap + silent corrections.** A copy continuation had emitted SIX identical
+  `log_set` proposals across its iterations; six confirms advanced `copyPointer` past the squat targets, logging 7 dips
+  and 0 squats — silent wrong data. The "propose ONLY this one set" contract was instruction-only. Now
+  `CoachModel.cappedCopyProposals` keeps only the FIRST write proposal of a copy continuation (gate unchanged:
+  `isCopyActive && turn.userText.isEmpty`), drops the rest, and records the count; the survivor is then validated (the
+  old `proposals.count == 1` exclusion — which had routed the batch AROUND validation — is REMOVED). The next
+  continuation signal tells the model it over-proposed and to call `log_set` exactly once per turn (drop-and-tell,
+  `copyDroppedLastTurn`). Settle-side, not loop-side (`AgentLoop` can't see the ledger/sink; a loop stop would need new
+  coupling and still wouldn't catch multiple calls in one iteration) — so the model may still burn iterations, but the
+  DATA is correct (one validated card, one pointer advance per confirm). Also: the `correctionNote` is **no longer
+  rendered** on the card (a faithful copy shows silently); the field is kept as a diagnostic/test surface. Non-copy
+  multi-card carry is untouched (`AgentMultiCardCarryTests`). No schema change (v12). See "Copy-target validation" above.
 - 2026-09-26 — **Copy-target validation — the ledger corrects the model's copy args (follow-up c, continuation).**
   During a copy the code-built ledger is ground truth, but the model emits its own `log_set` args and can diverge —
   on device it sent `rir: 0` for a warmup whose source had no RIR (RIR 0 = to failure, a wrong claim). No code

@@ -1852,20 +1852,41 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   had none). `CoachModel.validatedCopyProposals` runs at settle — where the turn's proposals and the ledger both
   live on `CoachModel` (the `WriteToolExecutor` cannot see the ledger) — BEFORE the proposals are attached, so the
   user only sees the corrected card. Gated to `isCopyActive && turn.userText.isEmpty` (a continuation, not a normal
-  or user-driven log) and to the single-`log_set` shape (a multi-`log_set` turn has no 1:1 map to the one current
-  target `copyLedger[copyPointer]`, so it is left unvalidated). The pure compare `CoachModel.correctedCopyArgs(emitted:against:)`
+  or user-driven log). The pure compare `CoachModel.correctedCopyArgs(emitted:against:)`
   overwrites each diverging field with the ledger's — exerciseID/variationKey/setKind/reps/rir EXACT (rir nil-vs-0 is
   the point; `log_set` doesn't snap variationKey so exact is right), loadKg via the trimmed-kg string with `nil == 0`
   (both bodyweight), never a raw `Double ==`. On divergence the proposal is rebuilt with the ledger values + summary
-  and a new `WriteProposal.correctionNote: String?` ("RIR corrected to none (source had no RIR)"), which the confirm
-  card renders under the summary before the user confirms; a non-corrected proposal keeps `correctionNote == nil` and
-  renders as before. Part 2 (signal wording): the nil-RIR branch now tells the model to OMIT the rir argument in
-  words (rir 0 = to failure, a different claim), reducing the divergence at the source. The validation is the
-  guarantee; the wording is belt-and-braces. `AgentCopyValidationTests` (pure compare + the settle gate). No schema
-  change (v12). See `docs/features/coach.md`.
+  and a `WriteProposal.correctionNote: String?` ("RIR corrected to none (source had no RIR)"). Part 2 (signal
+  wording): the nil-RIR branch tells the model to OMIT the rir argument in words (rir 0 = to failure, a different
+  claim), reducing the divergence at the source. The validation is the guarantee; the wording is belt-and-braces.
+  `AgentCopyValidationTests` (pure compare + the settle gate). No schema change (v12). See `docs/features/coach.md`.
+- **One-proposal-per-copy-turn CAP + silent correction (2026-09-27).** The turn loop runs up to `maxIterations`
+  rounds and the per-turn `WriteProposalSink` accumulates a proposal per executed `log_set`; on device a copy
+  continuation re-proposed the same target across SIX rounds (the pointer only advances on CONFIRM, so every round
+  read the same ledger target), and six confirms advanced the pointer past the later targets — silent wrong exercise.
+  The "propose ONLY this one set" contract was instruction-only; it is now enforced in CODE: `CoachModel.cappedCopyProposals`
+  keeps the FIRST write of a copy continuation, drops the rest, records `copyDroppedLastTurn`, and runs BEFORE
+  `validatedCopyProposals` (whose old `proposals.count == 1` exclusion — the very thing that routed the batch around
+  validation — is REMOVED, so the single survivor is always validated). The next continuation signal's drop-and-tell
+  notice tells the model it over-proposed and to call `log_set` exactly once per turn. **Settle-side, not loop-side:**
+  `AgentLoop` is surface-agnostic and stores neither the ledger (CoachModel-only) nor the sink (used only to build the
+  executor), so a loop stop would need new coupling — and one iteration can still emit several calls at once, so a
+  settle filter is required regardless; the cost is that a copy step can still burn iterations and end `.degraded`, but
+  the DATA is correct (one validated card, one pointer advance per confirm). The `correctionNote` is no longer rendered
+  on the card (a faithful copy shows silently); the field is kept as a diagnostic/test surface. Non-copy multi-card
+  carry is untouched (`AgentMultiCardCarryTests`). See `docs/features/coach.md`.
 
 ## Changelog
 
+- 2026-09-27 — **One-proposal-per-copy-turn cap + silent corrections.** A copy continuation emitted SIX identical
+  `log_set` proposals across its iterations (the loop runs up to `maxIterations` rounds and the pointer only advances
+  on CONFIRM); six confirms advanced the pointer past later targets — 7 dips, 0 squats, silent wrong data.
+  `CoachModel.cappedCopyProposals` now keeps only the FIRST write of a copy continuation, drops the rest, records
+  `copyDroppedLastTurn`, and runs before `validatedCopyProposals` (whose `proposals.count == 1` exclusion — which had
+  routed the batch around validation — is removed, so the survivor is always validated). Drop-and-tell: the next
+  continuation signal names the over-proposal and instructs one `log_set` per turn. Settle-side (AgentLoop can't see
+  the ledger/sink); the `correctionNote` is no longer rendered (kept as a diagnostic field). Non-copy multi-card carry
+  untouched. No schema change (v12). See the Faithful-copy section above and `docs/features/coach.md`.
 - 2026-09-26 — **Copy-target validation — ledger corrects the model's copy args (follow-up c, continuation).** During
   a copy the code-built ledger is ground truth; the model's emitted `log_set` args are advisory and can diverge (device:
   `rir: 0` for a warmup with no source RIR). `CoachModel.validatedCopyProposals` runs at settle, gated to a continuation

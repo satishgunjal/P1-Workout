@@ -146,6 +146,10 @@ final class CoachModel {
     private(set) var copyPointer = 0
     /// True while a copy task is in flight (a ledger exists).
     var isCopyActive: Bool { !copyLedger.isEmpty }
+    /// How many write proposals were DROPPED by the one-per-turn cap on the last copy continuation (0 = none).
+    /// Set at settle; read by `continuationSignal` so the NEXT continuation tells the model it over-proposed.
+    /// A behaving turn (≤1 proposal) sets it back to 0, so the notice appears once per offence, not forever.
+    private(set) var copyDroppedLastTurn = 0
 
     /// D7 — CODE builds the ledger from the SOURCE session's `WorkoutSet`s (ground truth, ordered), with
     /// NO model extraction, so the copy is faithful by construction and bypasses the read-notation gap.
@@ -169,7 +173,22 @@ final class CoachModel {
         copyPointer = 0
     }
 
-    private func clearCopyLedger() { copyLedger = []; copyPointer = 0 }
+    private func clearCopyLedger() { copyLedger = []; copyPointer = 0; copyDroppedLastTurn = 0 }
+
+    /// One-proposal-per-copy-turn CAP (enforces the "propose ONLY this one set" contract in CODE, not just the
+    /// prompt). A copy continuation turn accumulated N `log_set` proposals across its iterations (device: six
+    /// identical dips); confirming them advanced `copyPointer` past later targets, logging the wrong exercise as
+    /// silent bad data. Keep the FIRST proposal, drop the rest, and record how many were dropped so the next
+    /// continuation can tell the model it over-proposed. A loop-side stop was rejected as unclean: `AgentLoop` is
+    /// surface-agnostic and holds neither the ledger (CoachModel-only) nor the sink, and one iteration can still
+    /// emit several calls at once — so the cap lives here, where the proposals and the copy state meet. COST: the
+    /// model may still burn up to `maxIterations` rounds per copy step and the turn can still end `.degraded`; the
+    /// cap fixes the DATA (one validated card), and the drop-and-tell reduces recurrence.
+    private func cappedCopyProposals(_ proposals: [WriteProposal]) -> [WriteProposal] {
+        guard proposals.count > 1 else { copyDroppedLastTurn = 0; return proposals }
+        copyDroppedLastTurn = proposals.count - 1
+        return [proposals[0]]
+    }
 
     /// Copy-target validation (follow-up c, continuation). During an active copy the LEDGER is ground truth
     /// (built in code from the immutable source) and the model's emitted `log_set` args are ADVISORY: the model
@@ -183,16 +202,19 @@ final class CoachModel {
     /// UNCHANGED (documented exclusion). The caller gates this on `isCopyActive && turn.userText.isEmpty`, so a
     /// normal log and a user-driven log during a copy never reach here.
     private func validatedCopyProposals(_ proposals: [WriteProposal]) -> [WriteProposal] {
-        guard proposals.count == 1, proposals[0].command == .logSet,
+        // The one-per-turn cap runs FIRST, so a copy continuation reaches here with at most one write. Validate
+        // that single survivor against the current target — the old `proposals.count == 1` EXCLUSION is removed:
+        // it was what routed the device's six-card batch AROUND validation. Now the survivor is always validated.
+        guard let first = proposals.first, first.command == .logSet,
               copyPointer < copyLedger.count,
-              case .logSet(let args) = proposals[0].payload,
+              case .logSet(let args) = first.payload,
               let (corrected, note) = Self.correctedCopyArgs(emitted: args, against: copyLedger[copyPointer])
         else { return proposals }
         var fixed = proposals
         fixed[0] = WriteProposal(
-            id: proposals[0].id, command: .logSet, payload: .logSet(corrected),
+            id: first.id, command: .logSet, payload: .logSet(corrected),
             summary: ConfirmedAgentWrite.summary(for: corrected, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit),
-            state: proposals[0].state, correctionNote: note)
+            state: first.state, correctionNote: note)
         return fixed
     }
 
@@ -698,9 +720,15 @@ final class CoachModel {
         // the start_session tool description carries the same rule so it also reaches the FIRST turn, before any
         // continuation exists (where the false promise was made on device).
         let overrideGuard = "A copy reproduces the source workout set-for-set — per-set changes (a different RIR, load, reps, set-type or variation; skipping or adding a set) are NOT applied during a copy. Do NOT alter these values, do NOT claim a change was made, and do NOT offer to apply one after finishing (a finished workout can't be edited); if the user asked for such a change, say plainly the copy reproduces the source exactly and that change can't be part of it."
+        // Drop-and-tell (one-per-turn cap): if the LAST copy turn over-proposed, the extra proposals were dropped
+        // in code before the user saw them. Tell the model plainly so it stops batching — it must call log_set
+        // EXACTLY ONCE per turn and then wait for the confirm.
+        let dropNotice = copyDroppedLastTurn > 0
+            ? " NOTE: on your previous turn you proposed \(copyDroppedLastTurn + 1) sets at once; only the first was kept and the other \(copyDroppedLastTurn) were ignored. Call log_set EXACTLY ONCE per turn, then STOP and wait for the user to confirm before the next set."
+            : ""
         let total = copyLedger.count
         if copyPointer >= total {
-            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged. \(noAmbient) \(overrideGuard) Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
+            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged.\(dropNotice) \(noAmbient) \(overrideGuard) Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
         }
         let t = copyLedger[copyPointer]
         guard t.resolvable else {
@@ -720,7 +748,7 @@ final class CoachModel {
         return base + "\n" + """
         COPYING A WORKOUT — log the NEXT source set now by calling log_set with these EXACT values (do not change, re-derive, or collapse them; each source set may use a DIFFERENT variation):
         set \(copyPointer + 1) of \(total): exerciseId=\(t.exerciseID), variationKey=\(t.variationKey), setKind=\(t.setKind), reps=\(t.reps), \(load), \(rir).
-        These values ARE the next set.\(rirInstruction) \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now. After the user confirms it you'll be told the next one.
+        These values ARE the next set.\(rirInstruction)\(dropNotice) \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now — call log_set EXACTLY ONCE this turn and then STOP. After the user confirms it you'll be told the next one.
         """
     }
 
@@ -903,7 +931,10 @@ final class CoachModel {
             // right set. Gated to a CONTINUATION (empty userText) during an active copy — a normal log and a
             // user-driven log during a copy are untouched.
             if isCopyActive, turn.userText.isEmpty {
-                settledProposals = validatedCopyProposals(settledProposals)
+                // CAP then VALIDATE: at most one write survives a copy continuation (keep first, drop rest), and
+                // the survivor is validated against copyLedger[copyPointer]. A normal log and a user-driven log
+                // during a copy never reach here (the gate), so multi-card carry on non-copy turns is untouched.
+                settledProposals = validatedCopyProposals(cappedCopyProposals(settledProposals))
             }
             if !turn.responseText.isEmpty || !settledProposals.isEmpty {
                 thread.append(Exchange(id: turn.id,

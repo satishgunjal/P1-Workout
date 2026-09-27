@@ -283,16 +283,10 @@ struct CoachView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("coachWriteSummary")
-            // Copy-target correction (follow-up c, continuation): when code corrected the model's proposed copy
-            // set to match the ledger, name the fix here — visibly distinct from the summary — so the user sees
-            // it BEFORE confirming. nil for every ordinary proposal (renders nothing, unchanged).
-            if let note = proposal.correctionNote {
-                Label(note, systemImage: "checkmark.shield")
-                    .font(.footnote)
-                    .foregroundStyle(Color.accentColor)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("coachWriteCorrection")
-            }
+            // Copy-target correction (follow-up c, continuation): a corrected copy set now renders SILENTLY —
+            // a faithful copy is what should appear, and the internal "RIR corrected to none" plumbing should not
+            // reach the user. `WriteProposal.correctionNote` is KEPT as a diagnostic/test surface but is no longer
+            // rendered on the card.
             HStack(spacing: 12) {
                 Button("Confirm") { model.confirmWrite(exchange.id, proposal.id) }
                     .buttonStyle(.borderedProminent)

@@ -5,14 +5,18 @@ import SwiftData
 /// Copy-target validation (follow-up c, continuation). During a copy the LEDGER (code-built from the immutable
 /// source) is ground truth; the model's emitted `log_set` args are ADVISORY and can diverge (device: it sent
 /// rir:0 where the target is nil — a warmup logged "to failure"). Code compares the emitted args against
-/// `copyLedger[copyPointer]`, corrects any divergence to the ledger, and surfaces a `correctionNote` on the card
-/// BEFORE the user confirms.
+/// `copyLedger[copyPointer]`, corrects any divergence to the ledger, and records a `correctionNote` (kept as a
+/// diagnostic/test field — it is NO LONGER rendered on the card; a corrected copy is shown silently).
 ///
-/// TWO layers of tests:
+/// One-per-turn CAP (2026-09-27): a copy continuation may accumulate several `log_set` proposals across its
+/// iterations (device: six identical dips), and confirming them advanced the pointer past later targets — silent
+/// wrong data. So a copy continuation now keeps at most the FIRST write proposal, drops the rest, records the drop
+/// count, and validates the survivor (the old `proposals.count == 1` exclusion is removed).
+///
+/// Layers of tests:
 /// • PURE (plant-and-catch targets) — `CoachModel.correctedCopyArgs(emitted:against:)`, deterministic field compare.
-/// • INTEGRATION (the settle GATE) — through the real continuation flow: proves the gate (copy + empty userText +
-///   single log_set) touches ONLY a continuation-driven copy set.
-/// • STRING (NOT a plant target) — the signal's nil-rir wording instructs OMIT.
+/// • INTEGRATION (the settle GATE + CAP) — through the real continuation flow.
+/// • STRING (NOT a plant target) — the signal's nil-rir wording instructs OMIT, and the drop-and-tell notice.
 @MainActor
 final class AgentCopyValidationTests: XCTestCase {
 
@@ -248,25 +252,88 @@ final class AgentCopyValidationTests: XCTestCase {
         XCTAssertEqual(payload.rir, 0, "the user's emitted rir:0 is left as-is on a user turn")
     }
 
-    /// A multi-log_set continuation is left UNVALIDATED (documented exclusion — no unambiguous 1:1 mapping to the
-    /// single current target). Both proposals keep correctionNote nil despite a divergence.
-    func testMultiLogSetContinuation_notValidated() async throws {
+    // MARK: - The one-per-turn CAP (the device batch)
+
+    /// THE DEVICE CASE: a copy continuation emits SIX log_set proposals (all divergent rir:0 for the nil-RIR
+    /// warmup) → exactly ONE survives, it is validated against the current target (rir corrected to nil), and the
+    /// drop count is recorded. PLANT: remove the cappedCopyProposals call → RED (six cards through).
+    func testCap_sixProposals_yieldOneValidatedSurvivor() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, active) = try await copyThroughFirstSet(ctx, provider)
+        let before = m.thread.count
+        let t1 = m.copyLedger[1]   // dip warmup, rir nil
+        let six = (0..<6).map { _ in
+            logSetJSON(session: active, exerciseID: t1.exerciseID, variationKey: t1.variationKey,
+                       reps: t1.reps, setKind: t1.setKind, loadKg: t1.loadKg, rir: 0) }
+        provider.scripts = [six + [.completed], [.completed]]
+        m.confirmWrite(exID, cardID)
+        await wait { m.thread.count > before }
+        let logs = try XCTUnwrap(m.thread.last).proposals.filter { $0.command == .logSet }
+        XCTAssertEqual(logs.count, 1, "the six-proposal batch is capped to ONE surviving card")
+        XCTAssertEqual(m.copyDroppedLastTurn, 5, "five extra proposals were dropped and recorded")
+        guard case .logSet(let payload) = logs[0].payload else { return XCTFail() }
+        XCTAssertNil(payload.rir, "the survivor is validated: rir:0 corrected to the ledger's nil")
+        XCTAssertEqual(logs[0].correctionNote?.contains("RIR corrected to none"), true, "the correction is recorded")
+    }
+
+    /// The survivor is the FIRST proposal, not an arbitrary one: the first is FAITHFUL (matches the target) and the
+    /// second DIVERGES. If the first survives, its note is nil; a surviving second would carry a correction note.
+    func testCap_survivorIsTheFirst() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, active) = try await copyThroughFirstSet(ctx, provider)
+        let before = m.thread.count
+        let t1 = m.copyLedger[1]   // dip warmup, rir nil, reps t1.reps
+        provider.scripts = [[logSetJSON(session: active, exerciseID: t1.exerciseID, variationKey: t1.variationKey,
+                                        reps: t1.reps, setKind: t1.setKind, loadKg: t1.loadKg, rir: t1.rir),   // FIRST: faithful
+                             logSetJSON(session: active, exerciseID: t1.exerciseID, variationKey: t1.variationKey,
+                                        reps: t1.reps + 3, setKind: t1.setKind, loadKg: t1.loadKg, rir: 0),    // SECOND: divergent
+                             .completed], [.completed]]
+        m.confirmWrite(exID, cardID)
+        await wait { m.thread.count > before }
+        let logs = try XCTUnwrap(m.thread.last).proposals.filter { $0.command == .logSet }
+        XCTAssertEqual(logs.count, 1, "capped to one")
+        XCTAssertNil(logs[0].correctionNote, "the FIRST (faithful) proposal survived — a surviving divergent SECOND would be noted")
+        guard case .logSet(let payload) = logs[0].payload else { return XCTFail() }
+        XCTAssertEqual(payload.reps, t1.reps, "survivor carries the first proposal's reps, not the second's")
+    }
+
+    /// After a drop, the NEXT continuation signal tells the model it over-proposed and to call log_set once per turn.
+    func testCap_dropAndTell_nextSignalNamesTheDrop() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, exID, cardID, active) = try await copyThroughFirstSet(ctx, provider)
         let before = m.thread.count
         let t1 = m.copyLedger[1]
-        // The continuation emits TWO log_sets (one divergent) — the exclusion path.
-        provider.scripts = [[logSetJSON(session: active, exerciseID: t1.exerciseID, variationKey: t1.variationKey,
-                                        reps: t1.reps, setKind: t1.setKind, loadKg: t1.loadKg, rir: 0),
-                             logSetJSON(session: active, exerciseID: t1.exerciseID, variationKey: t1.variationKey,
-                                        reps: t1.reps, setKind: t1.setKind, loadKg: t1.loadKg, rir: 1), .completed],
-                            [.completed]]
+        let three = (0..<3).map { _ in
+            logSetJSON(session: active, exerciseID: t1.exerciseID, variationKey: t1.variationKey,
+                       reps: t1.reps, setKind: t1.setKind, loadKg: t1.loadKg, rir: 0) }
+        provider.scripts = [three + [.completed], [.completed]]
         m.confirmWrite(exID, cardID)
         await wait { m.thread.count > before }
-        let logs = try XCTUnwrap(m.thread.last).proposals.filter { $0.command == .logSet }
-        XCTAssertEqual(logs.count, 2, "both log_sets recorded")
-        XCTAssertTrue(logs.allSatisfy { $0.correctionNote == nil },
-                      "a multi-log_set turn is not validated — no 1:1 ledger mapping")
+        XCTAssertEqual(m.copyDroppedLastTurn, 2, "two dropped (three proposed)")
+        let survivor = try XCTUnwrap(m.thread.last?.proposals.first { $0.command == .logSet })
+        let signal = m.continuationSignal(forConfirmed: survivor)
+        XCTAssertTrue(signal.contains("you proposed 3 sets at once"), "names the over-proposal — got \(signal)")
+        XCTAssertTrue(signal.contains("EXACTLY ONCE per turn"), "instructs one call per turn")
+    }
+
+    /// The pointer advances by EXACTLY ONE per confirmed set — a six-proposal turn yields one card, so one confirm
+    /// advances the pointer by one, never by six.
+    func testCap_pointerAdvancesOncePerConfirm() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, active) = try await copyThroughFirstSet(ctx, provider)
+        let before = m.thread.count
+        let t1 = m.copyLedger[1]
+        let six = (0..<6).map { _ in
+            logSetJSON(session: active, exerciseID: t1.exerciseID, variationKey: t1.variationKey,
+                       reps: t1.reps, setKind: t1.setKind, loadKg: t1.loadKg, rir: 0) }
+        provider.scripts = [six + [.completed], [.completed]]
+        m.confirmWrite(exID, cardID)               // this confirm advanced pointer 0→1 (set 0)
+        await wait { m.thread.count > before }
+        let pointerBefore = m.copyPointer
+        let survivor = try XCTUnwrap(m.thread.last?.proposals.first { $0.command == .logSet })
+        provider.scripts = [[.completed]]          // quiet the continuation the confirm will fire
+        m.confirmWrite(m.thread.last!.id, survivor.id)
+        XCTAssertEqual(m.copyPointer, pointerBefore + 1, "the single survivor's confirm advances the pointer by exactly one")
     }
 
     // MARK: - STRING (Part 2) — NOT a plant target, NOT proof of model behavior (device is)
