@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-09-27 — log_set's rir made nullable with explicit omit-guidance: the schema was undercutting the prompt](#2026-09-27--log_sets-rir-made-nullable-with-explicit-omit-guidance-the-schema-was-undercutting-the-prompt)
 - [2026-09-27 — One write proposal per copy turn, enforced in code](#2026-09-27--one-write-proposal-per-copy-turn-enforced-in-code)
 - [2026-09-26 — Copy-target validation: the ledger is ground truth, the model's emitted args are advisory](#2026-09-26--copy-target-validation-the-ledger-is-ground-truth-the-models-emitted-args-are-advisory)
 - [2026-09-25 — Confirmed rows carry their summary inline (follow-up c, confirmed half)](#2026-09-25--confirmed-rows-carry-their-summary-inline-follow-up-c-confirmed-half)
@@ -267,9 +268,18 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 250 entries -->
+<!-- index: 251 entries -->
 
 ---
+
+## 2026-09-27 — log_set's rir made nullable with explicit omit-guidance: the schema was undercutting the prompt
+THE SYMPTOM: during a copy, for every source set with NO RIR recorded, the model emitted rir:0 in its log_set call AND wrote prose warning the user not to confirm — 'Don't confirm that card, it incorrectly shows RIR 0. The first copied set should be Dip — BW × 7, warm-up, with no RIR recorded.' Code corrected the card at settle, so the warning was stale and contradicted what the user saw. It appeared ONLY on nil-RIR sets (all three warmups), never on sets with a real RIR.
+THE DIAGNOSIS: the model was not confused about the data — it stated the correct value in prose. The cause was the SCHEMA. log_set declared rir as a bare `"integer"` with the description 'Optional reps-in-reserve.' — optional by absence only, with no null variant and no guidance on what to do when there is no RIR. With additionalProperties:false and a non-nullable integer type, the ONLY schema-valid way to express 'no RIR' was to omit the key, and nothing told the model that. THE DECISIVE EVIDENCE was a WITHIN-TOOL ASYMMETRY: in the SAME log_set schema, loadKg is declared 'Load in KILOGRAMS (internal unit). Omit or 0 for bodyweight.' and the model handles bodyweight correctly. And the sibling tool change_set_rir declares rir as ["integer","null"] with 'null clears it', which the model uses reliably to clear RIR. Same model, same tool, same turn: the optional WITH omit-guidance gets omitted; the one WITHOUT gets a conventional 0. A real RIR has an obvious integer to send; 'no RIR' had no schema-blessed representation.
+WHY THE EARLIER WORDING FIX DID NOT LAND: on 2026-09-26 the omit instruction was added to the task-scoped copy signal, which is the right home for task-specific guidance. But this is not task-specific — it is a property of the tool. The schema is authoritative structure the model sees on every turn, and it was silently contradicting the signal. LESSON: when the model mishandles a tool argument, check what the SCHEMA tells it before rewording the prompt. A prompt instruction cannot out-argue an authoritative structure that says otherwise.
+THE FIX: log_set's rir is now `"type":["integer","null"]` (mirroring change_set_rir) with the description 'Reps in reserve. Omit or send null when no RIR was recorded; 0 is NOT the same as none — 0 means the set was taken to failure, so do NOT send 0 for a set with no RIR.' rir remains absent from required. The PARSE is unchanged (`args["rir"] as? Int`): an absent key and an explicit JSON null both yield nil; only a JSON 0 yields 0 — verified and now pinned by three distinct tests. BLAST RADIUS: this applies to EVERY log_set call, not just copies — a direct 'log a warmup' request had the same defect. Nothing depended on rir being non-nullable: the provider attaches parametersJSON verbatim with no client-side schema enforcement, no test asserts the log_set schema shape (only stub schemas), and no golden fixture snapshots tool definitions.
+BOTH DIRECTIONS GUARDED: plant-and-catch proved nil and 0 cannot collapse into each other either way — a `?? 0` parse defect reds the absent and explicit-null cases, and a 0-to-nil coercion reds the genuine-RIR-0 case (the inverse error, which would silently drop a to-failure marker). The two defects are independent, so nil means 'no RIR' and 0 means 'to failure', never interchangeable.
+THE COPY SIGNAL'S OMIT INSTRUCTION IS RETAINED for now as belt-and-braces while the schema fix is unproven on device. Once a device run confirms the schema alone suffices, it should be removed — a per-turn task-scoped reminder for a tool-level property is redundant text.
+STILL OPEN: the model's prose and its tool calls are composed together during a turn, while validation runs afterward at settle, so a stale warning remains structurally possible whenever code corrects a proposal. This fix removes the cause of the common case rather than reconciling prose with corrections; no mechanism does the latter today.
 
 ## 2026-09-27 — One write proposal per copy turn, enforced in code
 The 'one set at a time' contract was instruction-only, and a device run turned that into silent wrong data.

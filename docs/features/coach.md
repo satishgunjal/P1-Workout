@@ -552,6 +552,12 @@ emitted args are ADVISORY: code compares them and corrects any divergence before
   IN WORDS to OMIT the rir argument entirely — not merely print `rir=none` — and states that `rir=0` claims the set
   was taken to failure, a different and wrong claim. The validation layer is the guarantee; the wording reduces the
   divergence at the source. (Whether the model obeys is device-proven, not unit-proven.)
+- **The log_set SCHEMA was the deeper cause (2026-09-27).** On device the model sent `rir: 0` for the nil-RIR
+  warmups even with the signal above, because log_set's rir was a bare non-nullable `{"type":"integer"}` with no
+  omit-guidance — so the only schema-valid way to say "no RIR" was to omit the key, and nothing told the model that.
+  It is now `["integer","null"]` with an explicit "omit or null = no RIR; 0 = to failure" description (mirroring the
+  sibling `loadKg`/`change_set_rir`, both of which the model already handled correctly). This fixes the ROOT for ALL
+  log_set calls, not just copies; the signal wording above is KEPT belt-and-braces. See `docs/features/agent-layer.md`.
 
 ## LOCKED decisions
 
@@ -683,6 +689,14 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-27 — **log_set rir schema fix (the deeper cause of the RIR-0 copy bug).** The model kept sending `rir: 0`
+  for nil-RIR source warmups despite the copy signal's omit instruction, because log_set's rir was a bare non-nullable
+  `{"type":"integer","description":"Optional reps-in-reserve."}` — no null token, no omit-guidance, so omission was the
+  only schema-valid "no RIR" and nothing said so. Now `["integer","null"]` with "Omit or send null when no RIR was
+  recorded; 0 … means taken to failure, so do NOT send 0 for a set with no RIR" (mirroring its own `loadKg` and the
+  `change_set_rir` rir, both handled correctly). Fixes the root for ALL log_set calls; the signal wording is kept
+  belt-and-braces. `AgentLogSetRIRSchemaTests`. No schema change (v12 — this is a tool schema). See
+  `docs/features/agent-layer.md`.
 - 2026-09-27 — **One-proposal-per-copy-turn cap + silent corrections.** A copy continuation had emitted SIX identical
   `log_set` proposals across its iterations; six confirms advanced `copyPointer` past the squat targets, logging 7 dips
   and 0 squats — silent wrong data. The "propose ONLY this one set" contract was instruction-only. Now

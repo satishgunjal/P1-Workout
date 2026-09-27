@@ -1875,9 +1875,30 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   the DATA is correct (one validated card, one pointer advance per confirm). The `correctionNote` is no longer rendered
   on the card (a faithful copy shows silently); the field is kept as a diagnostic/test surface. Non-copy multi-card
   carry is untouched (`AgentMultiCardCarryTests`). See `docs/features/coach.md`.
+- **log_set rir is nullable with omit-guidance (2026-09-27).** On device the model sent `rir: 0` for a source set
+  with NO RIR recorded (then wrote stale "don't confirm" prose), ONLY on nil-RIR sets — it knew the value yet filled
+  a conventional 0. Root cause was the SCHEMA, not adherence: log_set's rir was a BARE non-nullable `{"type":"integer"}`
+  whose description ("Optional reps-in-reserve.") gave no omit-guidance, so the only schema-valid way to say "no RIR"
+  was to omit the key, and nothing told the model that. The tell was WITHIN the same tool: its sibling
+  `loadKg` says "Omit or 0 for bodyweight" and the model omits it correctly; and the sibling tool `change_set_rir`
+  declares rir `["integer","null"]` ("null clears it") and the model clears RIR reliably through it. Fixed by giving
+  log_set's rir the same affordances: `"rir":{"type":["integer","null"],"description":"Reps in reserve. Omit or send
+  null when no RIR was recorded; 0 is NOT the same as none — 0 means the set was taken to failure, so do NOT send 0
+  for a set with no RIR."}`. rir stays OUT of `required` (nullable ≠ required). **Applies to EVERY log_set call, not
+  just copies** — a plain "log a warmup" would have hit the same defect. The parse is unchanged (`args["rir"] as? Int`:
+  absent → nil, JSON null → nil, 0 → 0; a nullable type needs no parse change). The copy signal's forceful omit
+  instruction (CoachModel.swift) is KEPT belt-and-braces while unproven on device. `AgentLogSetRIRSchemaTests`. No
+  schema-version change (v12; this is a TOOL schema, not the store schema).
 
 ## Changelog
 
+- 2026-09-27 — **log_set rir schema: nullable + omit-guidance.** The model sent `rir: 0` for nil-RIR source sets
+  because log_set's rir was a bare `{"type":"integer","description":"Optional reps-in-reserve."}` — no null option,
+  no omit-guidance — unlike its sibling `loadKg` ("Omit or 0 for bodyweight") and `change_set_rir`'s `["integer","null"]`
+  rir. Now `"rir":{"type":["integer","null"],"description":"Reps in reserve. Omit or send null when no RIR was recorded;
+  0 is NOT the same as none — 0 means the set was taken to failure, so do NOT send 0 for a set with no RIR."}` (still
+  optional, out of `required`). Applies to ALL log_set calls; parse unchanged. `AgentLogSetRIRSchemaTests`. See the
+  log_set-rir bullet above.
 - 2026-09-27 — **One-proposal-per-copy-turn cap + silent corrections.** A copy continuation emitted SIX identical
   `log_set` proposals across its iterations (the loop runs up to `maxIterations` rounds and the pointer only advances
   on CONFIRM); six confirms advanced the pointer past later targets — 7 dips, 0 squats, silent wrong data.
