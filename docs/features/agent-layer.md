@@ -1894,6 +1894,17 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
 
 ## Changelog
 
+- 2026-09-29 — **Guidance layering cleanup (coach-scope-12).** An architecture review found the real limiter is
+  CONFLICT SURFACE, not tokens (per-turn floor ~9.5k vs a 100k budget), and that both 5.3c conflicts came from a rule
+  sitting in the wrong layer. Adopted a placement rule — (A) universal → base prompt, (B) tool-level → tool
+  description/schema, (C) task-specific → task-scoped signal — and applied it: the multi-step continuation rule moved
+  from the base prompt to the continuation signals (non-copy branch strengthened; every continuation routes through
+  `continuationSignal`); the set-id-source how-to trimmed from the base prompt (kept in the set-tool descriptions +
+  ambient block); `edit_set` optional args (reps/setKind/loadKg) gained omit-guidance; and the date anchor split so
+  its static rule is cached in the base prompt while only "Today is <date> (<weekday>)." rides per-turn.
+  `promptVersion` → coach-scope-12. `AgentLayeringTests` + two continuation-signal tests in
+  `AgentCopyContinuationTests`; one reconciliation in `CoachTurnTests` (the anchor is now date-only, the rule asserted
+  in the base prompt). No schema-version change (v12). See `docs/features/coach.md` ("Guidance LAYERING").
 - 2026-09-27 — **log_set rir schema: nullable + omit-guidance.** The model sent `rir: 0` for nil-RIR source sets
   because log_set's rir was a bare `{"type":"integer","description":"Optional reps-in-reserve."}` — no null option,
   no omit-guidance — unlike its sibling `loadKg` ("Omit or 0 for bodyweight") and `change_set_rir`'s `["integer","null"]`

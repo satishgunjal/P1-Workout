@@ -240,15 +240,17 @@ final class AgentLoop {
     }
 
     /// The per-turn DATE ANCHOR (Item 2 — relative-date fix). The model had no today-anchor anywhere and
-    /// guessed which past session was "yesterday" (on device it copied the wrong day). This states today's
-    /// LOCAL date + weekday and tells the model to resolve any relative day from it — using the SAME
-    /// `localDayKey` "yyyy-MM-dd" the model-facing session list uses, so it resolves the day then string-matches
-    /// that date against tool results. Self-contained (date + rule in one message) so no base-prompt change or
-    /// version bump is needed. Computed from the INJECTABLE `now`, never `Date()`, so a test can pin the date.
+    /// guessed which past session was "yesterday" (on device it copied the wrong day). This carries ONLY the
+    /// per-turn DATUM — today's LOCAL date + weekday, in the same `localDayKey` "yyyy-MM-dd" the model-facing
+    /// session list uses. The RULE for what to do with it (resolve relative days, don't guess, match yyyy-MM-dd
+    /// against tool results) lives in the base system prompt (coach-scope-12), where it is CACHED rather than
+    /// re-sent every turn — the base rule references "a separate message beginning 'Today is'", i.e. this one, so
+    /// it works with the date in its own message. Computed from the INJECTABLE `now`, never `Date()`, so a test
+    /// can pin the date.
     static func dateAnchorMessage(now: Date) -> String {
         let day = DateFormatter.localDayKey(from: now)
         let weekday = DateFormatter.localWeekday(from: now)
-        return "Today is \(day) (\(weekday)). Resolve any relative day the user names — yesterday, today, Friday, last week — from THIS date. Do not guess the current date. Session dates in tool results use the same yyyy-MM-dd format, so resolve the day first and match that date against them."
+        return "Today is \(day) (\(weekday))."
     }
 
     /// The `input`-taking form (Phase 5.3c). A `.user` input appends the user message exactly as before;

@@ -162,20 +162,24 @@ final class ActiveSessionContextTests: XCTestCase {
         return Calendar.current.date(from: c)!
     }
 
-    /// The anchor states today's LOCAL date (localDayKey "yyyy-MM-dd") + weekday, computed FROM THE PASSED
-    /// clock, and carries the self-contained relative-day rule. Plant targets: switch to Date(), drop the
-    /// weekday, or change the format → this goes RED.
-    func testDateAnchor_format_localDayKeyPlusWeekday_fromInjectedClock() {
+    /// The anchor states today's LOCAL date (localDayKey "yyyy-MM-dd") + weekday, computed FROM THE PASSED clock,
+    /// and NOTHING ELSE. RENAMED from testDateAnchor_format_localDayKeyPlusWeekday_fromInjectedClock (2026-09-29,
+    /// coach-scope-12): the self-contained relative-day RULE moved OUT of the anchor into the cached base prompt, so
+    /// the per-turn anchor is now date-only. Plant targets: switch to Date(), drop the weekday, change the format, or
+    /// put the rule back → this goes RED. (The rule's presence in the base prompt is pinned by
+    /// AgentLayeringTests.testBasePrompt_carriesRelativeDayRule — not duplicated here.)
+    func testDateAnchor_isDateOnly_localDayKeyPlusWeekday_fromInjectedClock() {
         let d = fixedDate()
         let msg = AgentLoop.dateAnchorMessage(now: d)
         let expectedDay = DateFormatter.localDayKey(from: d)
         let expectedWeekday = DateFormatter.localWeekday(from: d)
-        XCTAssertTrue(msg.hasPrefix("Today is \(expectedDay) (\(expectedWeekday))."),
-                      "states today's local date + weekday, computed from the injected clock")
+        // EXACT equality (stronger than the old hasPrefix): the anchor is ONLY the date line, computed from the clock.
+        XCTAssertEqual(msg, "Today is \(expectedDay) (\(expectedWeekday)).",
+                       "the anchor is exactly today's local date + weekday, and nothing else")
         XCTAssertTrue(expectedDay.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil,
                       "the date is yyyy-MM-dd")
-        XCTAssertTrue(msg.contains("Resolve any relative day") && msg.contains("Do not guess the current date"),
-                      "carries the self-contained relative-day rule (no base-prompt change / version bump)")
+        XCTAssertFalse(msg.contains("Resolve any relative day"),
+                       "the relative-day rule is NOT in the anchor anymore — it moved to the base prompt")
     }
 
     /// The anchor date uses the SAME localDayKey "yyyy-MM-dd" the model-facing session list uses (get_training_

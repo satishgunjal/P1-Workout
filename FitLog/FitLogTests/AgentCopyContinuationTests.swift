@@ -11,9 +11,10 @@ import SwiftData
 /// competing with the copy signal's exact target.
 ///
 /// These tests cover the CODE half (settle() now appends a proposal-bearing continuation regardless of text —
-/// the plant-and-catch target) and the STRING half (the copy signal + the `coach-scope-11` base prompt carry
-/// the right instructions). **Mode 2's real proof is the Tier-2 device re-run** (whether the MODEL obeys the
-/// instructions); a unit test can only assert the strings say the right thing, never that the model follows them.
+/// the plant-and-catch target) and the STRING half (the continuation SIGNALS carry the right instructions; as of
+/// coach-scope-12 the multi-step rule lives in the signals, not the base prompt). **Mode 2's real proof is the
+/// Tier-2 device re-run** (whether the MODEL obeys the instructions); a unit test can only assert the strings say
+/// the right thing, never that the model follows them.
 ///
 /// NO live network (LOCKED #5) — a queue-scripted provider throughout.
 @MainActor
@@ -228,6 +229,38 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertTrue(signal.contains("single source of truth"), "states the note is authoritative for a copy")
     }
 
+    // MARK: - coach-scope-12 (2026-09-29): the multi-step rule lives in the SIGNAL, not the base prompt
+
+    /// A NON-copy continuation signal carries the multi-step rule that used to live in the base prompt — so nothing
+    /// is lost when the base-prompt paragraph is removed. PLANT: revert the non-copy branch wording → RED.
+    func testNonCopyContinuationSignal_carriesMultiStepRule() throws {
+        let ctx = try makeContext()
+        let m = model(ctx, QueueProvider(), start: startProposal(source: nil))   // no source → no ledger built
+        XCTAssertFalse(m.isCopyActive, "no copy in flight → the non-copy branch")
+        let p = WriteProposal(command: .logSet,
+                              payload: .logSet(LogSetArgs(sessionID: UUID().uuidString, exerciseID: "dip",
+                                                          variationKey: "dip", reps: 5, rir: nil, setKind: "working", loadKg: 0)),
+                              summary: "Log Dip: BW × 5")
+        let sig = m.continuationSignal(forConfirmed: p)
+        XCTAssertTrue(sig.contains("ONE step at a time"), "carries the one-step rule — got \(sig)")
+        XCTAssertTrue(sig.contains("propose ONLY the immediate next step"), "propose only the next step")
+        XCTAssertTrue(sig.contains("never more than one step at once"), "explicit no-batching guard preserved")
+        XCTAssertTrue(sig.contains("never starting a new workout while one is active"), "no-new-workout guard preserved")
+    }
+
+    /// A COPY continuation signal carries the one-step rule via its directive wording.
+    func testCopyContinuationSignal_carriesOneStepRule() throws {
+        let ctx = try makeContext()
+        let source = try seedMultiGripSource(ctx)
+        let start = startProposal(source: source)
+        let m = model(ctx, QueueProvider(), start: start)
+        m.confirmWrite(m.thread.last!.id, start.id)   // builds the ledger synchronously → isCopyActive
+        XCTAssertTrue(m.isCopyActive, "copy in flight → the copy branch")
+        let sig = m.continuationSignal(forConfirmed: start)
+        XCTAssertTrue(sig.contains("Propose ONLY this one set now"), "one set at a time — got \(sig)")
+        XCTAssertTrue(sig.contains("EXACTLY ONCE this turn"), "one tool call per turn")
+    }
+
     // MARK: - Fix 1 trust guard (STRING) — a copy is faithful-only; the model must not claim an override
 
     /// The copy signal states overrides are unsupported during a copy AND forbids claiming a change. STRING-level
@@ -312,29 +345,43 @@ final class AgentCopyContinuationTests: XCTestCase {
         }
     }
 
-    // MARK: - Base prompt no-blast-radius (STRING) — non-copy default unchanged, copy exception added
+    // MARK: - Layer placement (STRING) — the multi-step rule lives in the SIGNALS now (coach-scope-12), not the
+    //          base prompt; the ambient-default vs copy-override CONTRAST is asserted on the signals themselves.
 
-    func testBasePrompt_keepsAmbientDefault_andAddsCopyNoteException() {
+    /// RENAMED from testBasePrompt_keepsAmbientDefault_andAddsCopyNoteException (2026-09-29): the continuation rule
+    /// moved out of the base prompt into the signals, so the ambient-default (non-copy) and the exact-values
+    /// override (copy) are now asserted on the SIGNALS. The two base-prompt lines this test also guarded — the
+    /// ambient-state-source line and the ask-when-ambiguous line — were NOT moved and are still pinned here.
+    func testSignals_nonCopyDerivesFromAmbient_copyOverridesWithExactValues() throws {
+        let ctx = try makeContext()
+        // NON-COPY continuation default: still derives the next step from the ACTIVE WORKOUT SESSION context.
+        let mNonCopy = model(ctx, QueueProvider(), start: startProposal(source: nil))   // no source → no ledger
+        XCTAssertFalse(mNonCopy.isCopyActive, "no copy in flight → the non-copy branch")
+        let p = WriteProposal(command: .logSet,
+                              payload: .logSet(LogSetArgs(sessionID: UUID().uuidString, exerciseID: "dip",
+                                                          variationKey: "dip", reps: 5, rir: nil, setKind: "working", loadKg: 0)),
+                              summary: "Log Dip: BW × 5")
+        XCTAssertTrue(mNonCopy.continuationSignal(forConfirmed: p).contains("ACTIVE WORKOUT SESSION context"),
+                      "the non-copy continuation still derives the next step from ambient")
+        // COPY continuation exception: overrides ambient with the exact next values, forbidding re-derive + asking.
+        let src = try seedMultiGripSource(ctx)
+        let start = startProposal(source: src)
+        let mCopy = model(ctx, QueueProvider(), start: start)
+        mCopy.confirmWrite(mCopy.thread.last!.id, start.id)   // builds the ledger → isCopyActive
+        XCTAssertTrue(mCopy.isCopyActive, "copy in flight → the copy branch")
+        let copySig = mCopy.continuationSignal(forConfirmed: start)
+        XCTAssertTrue(copySig.contains("single source of truth"),
+                      "a copy OVERRIDES ambient — the note is authoritative")
+        XCTAssertTrue(copySig.contains("Do NOT ask the user what the next set is"),
+                      "the exact-values exception forbids asking the user what comes next")
+        // The base-prompt lines that were NOT moved still stand (no blast radius).
         let t = CoachSystemPrompt.text
-        // The non-copy continuation default (derive the next step from ambient) is UNCHANGED.
-        XCTAssertTrue(t.contains("look at the current state in the ACTIVE WORKOUT SESSION context"),
-                      "the non-copy continuation still derives from ambient")
-        // coach-scope-11 ADDS the copy-note exception (does not replace the default).
-        XCTAssertTrue(t.contains("If the continuation note itself names the exact next values"),
-                      "the copy-note exception is present")
-        XCTAssertTrue(t.contains("do NOT re-derive them from the session view and do NOT ask the user"),
-                      "the exception forbids re-derivation + asking, for exact-values (copy) continuations")
-        // The untouched lines (:91 ambient state source, :95/:105 ask-when-ambiguous) still stand — no blast radius.
         XCTAssertTrue(t.contains("which IS a valid, current source for this workout's ids and state"),
                       "the ambient-state-source line is untouched")
         XCTAssertTrue(t.contains("ask which one the user means"), "the ask-when-ambiguous line is untouched")
     }
 
-    // MARK: - Version bump
-
-    func testPromptVersion_isCoachScope11_andKeepsPrefix() {
-        XCTAssertEqual(CoachSystemPrompt.version, "coach-scope-11", "the base-prompt edit bumped the version")
-        XCTAssertTrue(CoachSystemPrompt.version.hasPrefix("coach-scope-"),
-                      "version-referencing tests compare the constant / assert this prefix — still holds")
-    }
+    // Version coverage lives in AgentLayeringTests.testPromptVersion_isCoachScope12 (exact) and
+    // AgentLoopBoundsTests (the "coach-scope-" prefix); the old testPromptVersion_isCoachScope11_andKeepsPrefix
+    // was removed 2026-09-29 as a stale duplicate.
 }

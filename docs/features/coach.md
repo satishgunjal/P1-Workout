@@ -563,6 +563,28 @@ emitted args are ADVISORY: code compares them and corrects any divergence before
   log_set calls, not just copies, and a 2026-09-27 device run confirmed a clean copy with no stale "don't confirm"
   prose — which is why the signal's per-turn omit instruction could be removed. See `docs/features/agent-layer.md`.
 
+### Guidance LAYERING — where each rule lives (2026-09-29, coach-scope-12)
+
+The 5.3c arc produced two conflicts where a rule sat in the wrong layer and silently fought another (the base
+prompt's "derive from ambient" vs the copy signal's exact values; log_set's rir schema vs a prompt instruction).
+The architecture's real limiter is **conflict surface, not tokens** — the per-turn floor is ~9.5k tokens against a
+100k budget, but every always-on rule that can contradict task-scoped or code-held truth is a latent bug. So each
+piece of guidance has a designated layer, and new workflows must place their rules accordingly:
+
+- **(A) UNIVERSAL** — true every turn (identity, tone, safety, formatting, retrieve-first, the relative-day rule) →
+  the base system prompt (`CoachSystemPrompt`), which is cached.
+- **(B) TOOL-LEVEL** — a property of a specific tool (how to express "no RIR", where a set id comes from, what
+  omitting an arg means) → that tool's description/schema, never restated in the base prompt.
+- **(C) TASK-SPECIFIC** — only relevant while one workflow is active (the multi-step continuation rule, the copy
+  exact-values) → a task-scoped injected block (the continuation signal), never the always-on prompt.
+
+Cleanup applied under this principle: the multi-step continuation rule moved OUT of the base prompt into the
+continuation signals (both branches carry it; the non-copy branch was strengthened so nothing was lost); the
+set-id-source how-to was trimmed from the base prompt (kept in the set-tool descriptions + the ambient block);
+`edit_set`'s optional args gained "omit = leave unchanged" descriptions; and the date anchor was split so its static
+rule is cached in the base prompt while only "Today is <date> (<weekday>)." rides per-turn. `promptVersion` →
+`coach-scope-12`. See `docs/features/agent-layer.md` and `docs/decisions.md`.
+
 ## LOCKED decisions
 
 These implement the 2026-08-19 agent-first shell design gate (`docs/decisions.md`, locks L1–L19). No
@@ -693,6 +715,20 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-29 — **Architecture-review cleanup: each rule in its correct layer (coach-scope-12).** Four small moves,
+  no behaviour change, to shrink the conflict surface before new workflows land. (1) The multi-step continuation rule
+  left the always-on base prompt (it was TASK-SPECIFIC and had caused the Mode-2 conflict) — the continuation signals
+  now carry it (the non-copy branch was strengthened with "ONE step at a time / a SINGLE tool call / never more than
+  one step at once" so nothing was lost; every continuation routes through `continuationSignal`). (2) The
+  set-id-source how-to was trimmed from the base prompt (kept in the change_set_rir/edit_set/delete_set descriptions +
+  the ambient block, where the ids actually are); the base prompt still names the ambient block as a valid source.
+  (3) `edit_set`'s reps/setKind/loadKg optional args gained "omit = leave unchanged" property descriptions. (4) The
+  date anchor was split: its static relative-day RULE moved into the cached base prompt (referencing the separate
+  "Today is" message), leaving only "Today is <date> (<weekday>)." per-turn. `promptVersion` → coach-scope-12. Three
+  stale tests that pinned the OLD placement were reconciled to the new one without weakening — the coach-scope-11
+  version duplicate removed (coverage lives in `AgentLayeringTests`), the base-prompt continuation-rule test repointed
+  at the SIGNALS (non-copy derives from ambient / copy overrides), and the date-anchor test tightened to assert the
+  anchor is date-only. See "Guidance LAYERING" above. No schema change (v12).
 - 2026-09-29 — **Removed the copy signal's redundant nil-RIR omit instruction.** The log_set rir schema fix
   (8576f5b) is device-proven — the model now expresses "no RIR" correctly with no stale "don't confirm" prose — so
   the 2026-09-26 per-turn omit instruction ("OMIT the rir argument entirely … `rir=0` claims taken to failure") was

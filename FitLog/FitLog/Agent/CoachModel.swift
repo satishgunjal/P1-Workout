@@ -706,7 +706,7 @@ final class CoachModel {
         """
         guard isCopyActive else {
             return base + "\n" + """
-            The user's overall request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context, then do exactly ONE of these: if the request needs another step, propose ONLY the immediate next step as a tool call (the user will confirm it), never repeating a step already applied and never starting a new workout while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop without proposing anything further.
+            Work through a multi-step request ONE step at a time. The user's overall request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context, then do exactly ONE of these: if the request needs another step, propose ONLY the immediate next step as a SINGLE tool call (the user will confirm it) — never more than one step at once, never repeating a step already applied, and never starting a new workout while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop without proposing anything further.
             """
         }
         // COPY in progress — hand the EXACT next target so the model renders it, not re-derives (the fix).

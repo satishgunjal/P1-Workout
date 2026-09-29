@@ -182,12 +182,17 @@ final class CoachTurnTests: XCTestCase {
         XCTAssertEqual(kind(messages[1]), "text:system")
         XCTAssertEqual(text(messages[1]), "No active workout session.", "index 1 is the active-session block")
         XCTAssertEqual(kind(messages[2]), "text:system", "index 2 is the per-turn date anchor (a system message)")
-        XCTAssertNotNil(text(messages[2]).range(of: #"^Today is \d{4}-\d{2}-\d{2} \([A-Za-z]+\)\. "#,
+        // coach-scope-12 (2026-09-29): the date anchor now carries ONLY the per-turn datum; the relative-day RULE
+        // moved to the cached base prompt (referencing this "Today is" message). Pin the anchor is date-ONLY…
+        XCTAssertNotNil(text(messages[2]).range(of: #"^Today is \d{4}-\d{2}-\d{2} \([A-Za-z]+\)\.$"#,
                                                 options: .regularExpression),
-                        "the anchor states today's date as yyyy-MM-dd (Weekday)")
-        XCTAssertTrue(text(messages[2]).contains("Resolve any relative day")
-                        && text(messages[2]).contains("Do not guess the current date"),
-                      "the anchor carries the relative-day rule")
+                        "the anchor states today's date as yyyy-MM-dd (Weekday) and nothing else")
+        XCTAssertFalse(text(messages[2]).contains("Resolve any relative day"),
+                       "the relative-day rule is NOT in the anchor anymore — it lives in the base prompt")
+        // …and pin the rule is now in the base system prompt (index 0), so nothing was lost.
+        XCTAssertTrue(text(messages[0]).contains("Resolve any relative day")
+                        && text(messages[0]).contains("do not guess the current date"),
+                      "the base prompt carries the relative-day rule")
         XCTAssertEqual(kind(messages[3]), "text:user")
         XCTAssertEqual(text(messages[3]), "only me", "the current message is last")
     }
