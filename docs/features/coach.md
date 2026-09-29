@@ -548,16 +548,20 @@ emitted args are ADVISORY: code compares them and corrects any divergence before
   corrected to none (source had no RIR)") as a diagnostic/test surface, but it is **no longer rendered on the card**
   — the internal correction plumbing should not reach the user, and a faithful card carries no explanation it doesn't
   need. (Earlier (2026-09-26) the note rendered under the summary; that render was removed 2026-09-27.)
-- **Signal wording (Approach 1, belt-and-braces).** When the target has no RIR, the copy signal tells the model
-  IN WORDS to OMIT the rir argument entirely — not merely print `rir=none` — and states that `rir=0` claims the set
-  was taken to failure, a different and wrong claim. The validation layer is the guarantee; the wording reduces the
-  divergence at the source. (Whether the model obeys is device-proven, not unit-proven.)
-- **The log_set SCHEMA was the deeper cause (2026-09-27).** On device the model sent `rir: 0` for the nil-RIR
-  warmups even with the signal above, because log_set's rir was a bare non-nullable `{"type":"integer"}` with no
+- **Signal RIR value, no how-to (was "Approach 1", removed 2026-09-29).** The copy signal still STATES the target's
+  RIR value (`rir=none (no RIR recorded)` for a nil-RIR set), but it no longer explains HOW to express "no RIR". The
+  sharpened "OMIT the rir argument … `rir=0` claims taken to failure" instruction added 2026-09-26 was REMOVED once
+  the schema fix (below) was device-proven: expressing "no RIR" is a property of the log_set TOOL, not a property of
+  the copy task, so it belongs in the schema (authoritative, present every turn) — not in a per-turn task-scoped
+  reminder. A per-turn reminder for a tool-level property is redundant text, and a prompt instruction cannot
+  out-argue an authoritative structure that says otherwise.
+- **The log_set SCHEMA is the fix (2026-09-27).** On device the model sent `rir: 0` for the nil-RIR warmups even with
+  the earlier signal instruction, because log_set's rir was a bare non-nullable `{"type":"integer"}` with no
   omit-guidance — so the only schema-valid way to say "no RIR" was to omit the key, and nothing told the model that.
   It is now `["integer","null"]` with an explicit "omit or null = no RIR; 0 = to failure" description (mirroring the
   sibling `loadKg`/`change_set_rir`, both of which the model already handled correctly). This fixes the ROOT for ALL
-  log_set calls, not just copies; the signal wording above is KEPT belt-and-braces. See `docs/features/agent-layer.md`.
+  log_set calls, not just copies, and a 2026-09-27 device run confirmed a clean copy with no stale "don't confirm"
+  prose — which is why the signal's per-turn omit instruction could be removed. See `docs/features/agent-layer.md`.
 
 ## LOCKED decisions
 
@@ -689,6 +693,15 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-29 — **Removed the copy signal's redundant nil-RIR omit instruction.** The log_set rir schema fix
+  (8576f5b) is device-proven — the model now expresses "no RIR" correctly with no stale "don't confirm" prose — so
+  the 2026-09-26 per-turn omit instruction ("OMIT the rir argument entirely … `rir=0` claims taken to failure") was
+  removed from the copy signal's nil-RIR branch (`CoachModel.continuationSignal`). The `rir=none (no RIR recorded)`
+  TOKEN is KEPT — the signal still states the target's value; it no longer explains how to express it, because the
+  schema does (authoritative, present every turn). Nothing else in the signal changed (noAmbient, exact-values,
+  override guard, drop-and-tell, one-set-per-turn all stay). The obsolete `testSignal_nilRir_instructsOmitInWords`
+  was removed (the guarantee now lives in `AgentLogSetRIRSchemaTests.testLogSetSchema_rirNullable_withOmitGuidance`).
+  No schema change (v12). See "Signal RIR value, no how-to" above.
 - 2026-09-27 — **log_set rir schema fix (the deeper cause of the RIR-0 copy bug).** The model kept sending `rir: 0`
   for nil-RIR source warmups despite the copy signal's omit instruction, because log_set's rir was a bare non-nullable
   `{"type":"integer","description":"Optional reps-in-reserve."}` — no null token, no omit-guidance, so omission was the

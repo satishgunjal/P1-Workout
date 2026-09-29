@@ -1857,8 +1857,10 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   the point; `log_set` doesn't snap variationKey so exact is right), loadKg via the trimmed-kg string with `nil == 0`
   (both bodyweight), never a raw `Double ==`. On divergence the proposal is rebuilt with the ledger values + summary
   and a `WriteProposal.correctionNote: String?` ("RIR corrected to none (source had no RIR)"). Part 2 (signal
-  wording): the nil-RIR branch tells the model to OMIT the rir argument in words (rir 0 = to failure, a different
-  claim), reducing the divergence at the source. The validation is the guarantee; the wording is belt-and-braces.
+  wording): the nil-RIR branch originally told the model to OMIT the rir argument in words — but that per-turn
+  reminder was REMOVED 2026-09-29 once the log_set rir schema fix (8576f5b) was device-proven; expressing "no RIR" is
+  a tool-level property that belongs in the schema, not a task-scoped signal (the signal still states the target's
+  `rir=none` value, just not how to express it). The validation layer remains the guarantee.
   `AgentCopyValidationTests` (pure compare + the settle gate). No schema change (v12). See `docs/features/coach.md`.
 - **One-proposal-per-copy-turn CAP + silent correction (2026-09-27).** The turn loop runs up to `maxIterations`
   rounds and the per-turn `WriteProposalSink` accumulates a proposal per executed `log_set`; on device a copy

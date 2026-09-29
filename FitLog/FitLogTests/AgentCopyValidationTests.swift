@@ -16,7 +16,8 @@ import SwiftData
 /// Layers of tests:
 /// • PURE (plant-and-catch targets) — `CoachModel.correctedCopyArgs(emitted:against:)`, deterministic field compare.
 /// • INTEGRATION (the settle GATE + CAP) — through the real continuation flow.
-/// • STRING (NOT a plant target) — the signal's nil-rir wording instructs OMIT, and the drop-and-tell notice.
+/// • STRING (NOT a plant target) — the drop-and-tell notice. (The former nil-rir "OMIT" wording assertion was
+///   removed 2026-09-29; that guidance now lives in the log_set schema, pinned by AgentLogSetRIRSchemaTests.)
 @MainActor
 final class AgentCopyValidationTests: XCTestCase {
 
@@ -336,28 +337,9 @@ final class AgentCopyValidationTests: XCTestCase {
         XCTAssertEqual(m.copyPointer, pointerBefore + 1, "the single survivor's confirm advances the pointer by exactly one")
     }
 
-    // MARK: - STRING (Part 2) — NOT a plant target, NOT proof of model behavior (device is)
-
-    /// The signal's nil-rir branch instructs the model in WORDS to OMIT the rir argument, not just print a token.
-    func testSignal_nilRir_instructsOmitInWords() async throws {
-        let ctx = try makeContext(); let provider = QueueProvider()
-        let source = try seedTwoSetSource(ctx)   // set 0 (bench working) is the first target
-        let start = startProposal(source: source)
-        let m = model(ctx, provider, start: start)
-        m.confirmWrite(m.thread.last!.id, start.id)
-        await wait { m.phase == .completed }
-        // Advance the pointer to the nil-RIR warmup (index 1) by confirming set 0 through the normal path.
-        let active = try activeSessionID(ctx)
-        let t0 = m.copyLedger[0]
-        provider.scripts = [[logSetJSON(session: active, exerciseID: t0.exerciseID, variationKey: t0.variationKey,
-                                        reps: t0.reps, setKind: t0.setKind, loadKg: t0.loadKg, rir: t0.rir), .completed],
-                            [.textDelta("ready"), .completed]]
-        m.input = "log set one"; m.sendTapped()
-        await wait { m.thread.last?.proposals.contains { $0.command == .logSet && $0.state == .pending } ?? false }
-        let card = try XCTUnwrap(m.thread.last?.proposals.first { $0.command == .logSet })
-        m.confirmWrite(m.thread.last!.id, card.id)   // pointer → 1 (nil-RIR warmup)
-        let signal = m.continuationSignal(forConfirmed: card)
-        XCTAssertTrue(signal.contains("OMIT the rir argument"), "tells the model to omit, not just print a token")
-        XCTAssertTrue(signal.contains("taken to failure"), "explains rir 0 is a different, wrong claim — got a signal without it")
-    }
+    // The former testSignal_nilRir_instructsOmitInWords was REMOVED on 2026-09-29: the copy signal no longer
+    // carries the "OMIT the rir argument" instruction (removed once the log_set rir schema fix, 8576f5b, was
+    // device-proven — a per-turn task-scoped reminder for a tool-level property is redundant). The omit-guidance
+    // guarantee now lives in the SCHEMA and is pinned by
+    // AgentLogSetRIRSchemaTests.testLogSetSchema_rirNullable_withOmitGuidance.
 }

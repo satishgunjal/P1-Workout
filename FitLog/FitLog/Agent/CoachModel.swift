@@ -738,17 +738,15 @@ final class CoachModel {
             return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). \(noAmbient) \(overrideGuard) Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
         }
         let load = t.loadKg.map { "loadKg=\(Self.trimmedKg($0))" } ?? "loadKg=0 (bodyweight)"
-        // RIR wording (Approach 1): when the source set has NO RIR, tell the model IN WORDS to OMIT the argument,
-        // not merely print a token — a device copy sent rir:0 for a nil-RIR warmup, which claims "taken to
-        // failure". Omitting rir = no RIR recorded; rir 0 = taken to failure — a different, wrong claim.
+        // The signal states the target's RIR value; it no longer needs to explain HOW to express "no RIR" — the
+        // log_set schema does that (rir is `["integer","null"]` with omit-guidance in its description, the
+        // authoritative structure the model sees every turn). The 2026-09-26 per-turn omit instruction was removed
+        // 2026-09-29 as redundant once the schema fix (8576f5b) was device-proven. See docs/features/coach.md.
         let rir = t.rir.map { "rir=\($0)" } ?? "rir=none (no RIR recorded)"
-        let rirInstruction = t.rir == nil
-            ? " This set has NO RIR recorded, so OMIT the rir argument entirely — do NOT pass rir at all. Passing rir=0 would claim the set was taken to failure, which is a different and wrong claim."
-            : ""
         return base + "\n" + """
         COPYING A WORKOUT — log the NEXT source set now by calling log_set with these EXACT values (do not change, re-derive, or collapse them; each source set may use a DIFFERENT variation):
         set \(copyPointer + 1) of \(total): exerciseId=\(t.exerciseID), variationKey=\(t.variationKey), setKind=\(t.setKind), reps=\(t.reps), \(load), \(rir).
-        These values ARE the next set.\(rirInstruction)\(dropNotice) \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now — call log_set EXACTLY ONCE this turn and then STOP. After the user confirms it you'll be told the next one.
+        These values ARE the next set.\(dropNotice) \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now — call log_set EXACTLY ONCE this turn and then STOP. After the user confirms it you'll be told the next one.
         """
     }
 
