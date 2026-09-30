@@ -103,7 +103,8 @@ final class AgentMultiCardCarryTests: XCTestCase {
         let (ctx, session) = try freshStore()
         let consent = InMemoryAgentConsentStore()
         consent.setDecision(granted: true, scope: .workout)
-        let argsJSON = "{\"sessionId\":\"\(session.id.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press\",\"reps\":5}"
+        // A CANONICAL key — the log_set handler now refuses a partial one before any card exists (Issue 1 step 1).
+        let argsJSON = "{\"sessionId\":\"\(session.id.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\",\"reps\":5}"
         let provider = ToolThenEmptyProvider(logSetArgsJSON: argsJSON)
         let m = CoachModel(context: ctx, consent: consent, makeProvider: { provider })
 

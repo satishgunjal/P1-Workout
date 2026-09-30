@@ -540,7 +540,8 @@ emitted args are ADVISORY: code compares them and corrects any divergence before
   wait for the confirm. `copyDroppedLastTurn` carries the count; a behaving turn (≤1 proposal) resets it to 0, so the
   notice appears once per offence.
 - **Fields compared** against `copyLedger[copyPointer]`: exerciseID, variationKey, setKind, reps, rir — EXACT
-  (variationKey is not snapped by `log_set`, so exact is correct; rir compares nil-vs-0 exactly, the whole point).
+  (variationKey is canonical on both sides — since 2026-09-30 the ledger and `log_set` run the same
+  `VariationKeyValidator` — so exact is correct; rir compares nil-vs-0 exactly, the whole point).
   loadKg is compared via the trimmed-kg string form with `nil == 0` (both = bodyweight), NEVER a raw `Double ==`,
   so a model that sends `loadKg: 0` for a nil-load target and float-representation noise are not falsely flagged.
 - **The correction is now SILENT.** A corrected proposal is rebuilt with the ledger's values and its summary, so a
@@ -584,6 +585,29 @@ set-id-source how-to was trimmed from the base prompt (kept in the set-tool desc
 `edit_set`'s optional args gained "omit = leave unchanged" descriptions; and the date anchor was split so its static
 rule is cached in the base prompt while only "Today is <date> (<weekday>)." rides per-turn. `promptVersion` →
 `coach-scope-12`. See `docs/features/agent-layer.md` and `docs/decisions.md`.
+
+### log_set refuses a variation that changes meaning, tidies one that differs in formatting (2026-09-30)
+
+Issue 1, step 1 — a CODE fix, not a guidance change. `log_set` used to store whatever `variationKey` the model
+wrote, so a wrong key silently split an exercise's history (and an invalid value could put one grip on the card
+while a different key was stored). Now `VariationKeyValidator` checks the key against the exercise's real
+dimensions (bundled or custom):
+
+- **Refused** (a dimension the exercise lacks, a value that isn't an option, a MISSING dimension; any attribute on
+  dip) → the model gets a `rejected` tool result naming every dimension and its options, and **no card is shown** —
+  the model corrects and retries. **A missing dimension is never filled with the default** (a pull-up's "Standard ·
+  Neutral" is not what most people mean — silent filling is the defect).
+- **Tidied** (dimensions out of order, capital letters) → the canonical key, which is what the card names and what
+  is stored — the same bucket as the logger's own sets.
+- **Re-checked on confirm**: a refused key at confirm resolves the card to `.rejected` with the reason (no write,
+  no "Couldn't save" toast).
+- **Copy path**: the ledger runs each source key through the same validator. An old key in a different ORDER is
+  tidied, so the handler and copy-target validation agree (no false "variation corrected"); an old key that no
+  longer means a valid variation makes that set unresolvable — the copy stops at it and asks (D9), rather than
+  logging the bad key or guessing a default. The start card groups on the same tidied key.
+
+Still to come (later Issue 1 steps): dimension discovery in `resolve_exercise` and `log_set`'s description; until
+then the model first learns a dimension exists from the refusal. See `docs/features/agent-layer.md`.
 
 ## LOCKED decisions
 
@@ -715,6 +739,14 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-30 — **log_set variationKey validation (Issue 1, step 1).** log_set stored the model's variationKey
+  verbatim; now it REFUSES a key that changes meaning (unknown dimension, invalid value, MISSING dimension — never
+  default-filled) back to the model with every dimension + option and no card, and TIDIES a formatting variant (order,
+  letter case) to the canonical key that the card names and the store keeps. Re-checked on confirm (a refused key →
+  `.rejected` card, no write). The copy ledger canonicalizes source keys with the same validator (formatting variant
+  tidied; meaning-invalid → unresolvable, D9), so the handler and copy-target validation agree; the start card groups
+  on the tidied key. Copy-target validation's exact variationKey compare is unchanged (both sides now canonical). No
+  schema change (v12). See "log_set refuses a variation…" above and `docs/features/agent-layer.md`.
 - 2026-09-30 — **Copy-finish fixes (a device copy completed every set but couldn't be closed).** Four changes so the
   copy's finish step works and says what it means. (1) The overrideGuard + the start_session copy clause NARROW to
   PER-SET changes and now state plainly that a SESSION-LEVEL finish note IS supported (it is finish_session's `note`,

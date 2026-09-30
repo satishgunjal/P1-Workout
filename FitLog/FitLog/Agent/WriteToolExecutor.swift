@@ -841,15 +841,35 @@ struct WriteProposal: Equatable, Identifiable {
               let reps = args["reps"] as? Int
         else { return Self.json(["status": "error", "message": "log_set needs sessionId, exerciseId, variationKey, reps"]) }
 
-        let logArgs = LogSetArgs(
+        let suppliedArgs = LogSetArgs(
             sessionID: sessionID, exerciseID: exerciseID, variationKey: variationKey,
             reps: reps, rir: args["rir"] as? Int, setKind: (args["setKind"] as? String) ?? "working",
             loadKg: args["loadKg"] as? Double)
 
         // Validate the ids up front so the model hears "unavailable" now, not only on the tap.
-        if case .failure(let error) = ConfirmedAgentWrite.resolve(logArgs, in: context) {
+        if case .failure(let error) = ConfirmedAgentWrite.resolve(suppliedArgs, in: context) {
             return Self.json(["status": "unavailable", "message": String(describing: error)])
         }
+
+        // Issue 1 step 1 — the variationKey, at PROPOSE time and BEFORE any card exists (add_entry's timing): a key
+        // that changes MEANING (unknown dimension, invalid value, MISSING dimension — never default-filled) is
+        // refused back to the model with every dimension + its options, so it can correct and retry this turn;
+        // a key that differs only in FORMATTING (order, letter case) is tidied to the canonical form, which is
+        // what gets recorded and stored. Unlike add_entry NO rejected card is recorded — a malformed key is the
+        // model's to fix, so the user never sees a card for it. Re-checked on confirm (`confirmLogSet`).
+        let canonicalKey: String
+        switch VariationKeyValidator.validate(variationKey, exerciseID: exerciseID) {
+        case .canonical(let key):
+            canonicalKey = key
+        case .refused(let refusal):
+            return Self.jsonObject([
+                "status": "rejected", "message": refusal.message, "exerciseId": exerciseID,
+                "dimensions": refusal.dimensions.map { ["key": $0.key, "label": $0.label, "options": $0.options] },
+            ])
+        }
+        let logArgs = LogSetArgs(
+            sessionID: sessionID, exerciseID: exerciseID, variationKey: canonicalKey,
+            reps: suppliedArgs.reps, rir: suppliedArgs.rir, setKind: suppliedArgs.setKind, loadKg: suppliedArgs.loadKg)
 
         let summary = ConfirmedAgentWrite.summary(for: logArgs, displayUnit: displayUnitProvider.displayUnit)
         sink.record(WriteProposal(command: .logSet, payload: .logSet(logArgs), summary: summary))
@@ -926,6 +946,12 @@ struct WriteProposal: Equatable, Identifiable {
     /// plus `awaiting_confirmation`; kept local so the read registry stays untouched).
     private static func json(_ payload: [String: String]) -> String {
         (try? String(data: JSONSerialization.data(withJSONObject: payload), encoding: .utf8)) ?? "{}"
+    }
+
+    /// The same envelope for a result that carries structured (non-string) fields — e.g. log_set's variation
+    /// refusal, whose `dimensions` array lets the model rebuild the key. Sorted keys, so the bytes are stable.
+    private static func jsonObject(_ payload: [String: Any]) -> String {
+        (try? String(data: JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), encoding: .utf8)) ?? "{}"
     }
 }
 

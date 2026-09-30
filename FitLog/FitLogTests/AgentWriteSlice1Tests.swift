@@ -20,8 +20,9 @@ final class AgentWriteSlice1Tests: XCTestCase {
     }
 
     private func args(_ session: WorkoutSession, reps: Int = 5, loadKg: Double? = 60) -> LogSetArgs {
-        // bench_press is a bundled `external` lift, so loadKg is carried verbatim as externalLoadKg.
-        LogSetArgs(sessionID: session.id.uuidString, exerciseID: "bench_press", variationKey: "bench_press",
+        // bench_press is a bundled `external` lift, so loadKg is carried verbatim as externalLoadKg. The key is the
+        // CANONICAL one (every dimension, sorted) — confirmLogSet now refuses a partial key (Issue 1 step 1).
+        LogSetArgs(sessionID: session.id.uuidString, exerciseID: "bench_press", variationKey: "bench_press|angle=flat|equipment=barbell",
                    reps: reps, rir: nil, setKind: "working", loadKg: loadKg)
     }
 
@@ -108,7 +109,7 @@ final class AgentWriteSlice1Tests: XCTestCase {
         let (context, _) = try freshStore()
         let executor = WriteCommandExecutor(context: context)
         let bogus = UUID().uuidString
-        let stale = LogSetArgs(sessionID: bogus, exerciseID: "bench_press", variationKey: "bench_press",
+        let stale = LogSetArgs(sessionID: bogus, exerciseID: "bench_press", variationKey: "bench_press|angle=flat|equipment=barbell",
                                reps: 5, rir: nil, setKind: "working", loadKg: 60)
 
         XCTAssertThrowsError(try ConfirmedAgentWrite.confirmLogSet(stale, context: context, executor: executor)) { error in

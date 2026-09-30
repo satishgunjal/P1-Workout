@@ -163,11 +163,14 @@ struct CustomExerciseTargetArgs: Codable, Equatable {
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
     case unknownExercise(String)
+    /// The variationKey was refused by `VariationKeyValidator` (Issue 1, step 1); carries its displayed-copy reason.
+    case invalidVariation(String)
 
     var description: String {
         switch self {
         case .sessionNotFound(let id): return "no workout session with id '\(id)'"
         case .unknownExercise(let id): return "unknown exercise '\(id)'"
+        case .invalidVariation(let message): return message
         }
     }
 }
@@ -207,6 +210,16 @@ struct ConfirmedAgentWrite {
                               executor: WriteCommandExecutor) throws -> WorkoutSet {
         let resolved = try resolve(args, in: context).get()
 
+        // Issue 1 step 1 — the variationKey is RE-CHECKED on confirm (the add_entry / note-snap pattern). The
+        // propose-time handler already canonicalized it, but a key can also reach here without passing that check
+        // (the copy path rebuilds args from the ledger at settle), so it is canonicalized or refused HERE too:
+        // log_set can never STORE a non-canonical or invalid key. Idempotent on an already-canonical key.
+        let variationKey: String
+        switch VariationKeyValidator.validate(args.variationKey, exerciseID: args.exerciseID) {
+        case .canonical(let key):   variationKey = key
+        case .refused(let refusal): throw WriteResolveError.invalidVariation(refusal.message)
+        }
+
         // Load normalization — Swift-owned at write-time, identical to ActiveWorkoutView.logSet.
         let mode = resolveLoadMode(loadKind: resolved.loadKind, externalLoadKg: args.loadKg)
         let fields = mode.normalizedLoadFields(externalLoadKg: args.loadKg, stackPosition: nil, bandLabel: nil)
@@ -220,12 +233,12 @@ struct ConfirmedAgentWrite {
         // Populate `attributes` from the variationKey (the catalog-driven inverse the routine path uses) so an
         // agent-logged set matches a UI-logged set — the per-variation card subtitle reads `set.attributes`, which
         // was BLANK when the agent left it `[:]`. variationKey is the source of truth the agent always writes.
-        let attributes = VariationFormatting.attributes(exerciseID: args.exerciseID, variationKey: args.variationKey)
+        let attributes = VariationFormatting.attributes(exerciseID: args.exerciseID, variationKey: variationKey)
 
         let set = WorkoutSet(
             sessionID: sid,
             exerciseID: args.exerciseID,
-            variationKey: args.variationKey,
+            variationKey: variationKey,
             attributes: attributes,
             externalLoadKg: fields.externalLoadKg,
             reps: args.reps,
@@ -557,12 +570,21 @@ struct ConfirmedAgentWrite {
         var groups: [SetGroup] = []
         var indexByKey: [String: Int] = [:]
         for set in sets {
-            let key = "\(set.variationKey)#\(set.setKind)"
+            // Group on the SAME canonical key the ledger uses (Issue 1 step 1), so two source keys that differ only
+            // in formatting stay ONE group here exactly as they become one target there — consistency by
+            // construction. A refused key keeps its raw form (the ledger marks that set unresolvable).
+            let vk: String
+            if case .canonical(let canonical) = VariationKeyValidator.validate(set.variationKey, exerciseID: set.exerciseID) {
+                vk = canonical
+            } else {
+                vk = set.variationKey
+            }
+            let key = "\(vk)#\(set.setKind)"
             if let i = indexByKey[key] {
                 groups[i].count += 1
             } else {
                 indexByKey[key] = groups.count
-                groups.append(SetGroup(exerciseID: set.exerciseID, variationKey: set.variationKey,
+                groups.append(SetGroup(exerciseID: set.exerciseID, variationKey: vk,
                                        isWarmup: set.setKind == "warmup", count: 1))
             }
         }

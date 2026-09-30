@@ -70,7 +70,12 @@ table changed.
 ### 5. COMMIT + PUSH
 
 Commit the change and push; report the commit hash. (End commit messages with
-the `Co-Authored-By` trailer per the repo convention.)
+the `Co-Authored-By` trailer naming the model ACTUALLY running the session —
+`Co-Authored-By: Claude <model name> <noreply@anthropic.com>`. Take the exact line
+from the harness's commit-attribution reminder for the current session; NEVER
+hardcode or copy a model version from an earlier commit or prompt — the session
+model changes (Opus 4.8 → Opus 5.5 on 2026-09-30, while prompts still specified a
+fixed "Claude Opus 4.8" trailer).)
 
 ### 6. HANDBACK — the LAST action
 

@@ -58,6 +58,8 @@ final class AgentCopyLedgerTests: XCTestCase {
 
     /// A FINISHED source session. Multi-grip (3 distinct pull-up variations) + a warmup + mixed RIR — the
     /// shape that collapsed on device. `singleSet` gives a 1-working-set source for the advance/finish loop.
+    /// Keys are REAL canonical pull-up keys (both dimensions, sorted): the ledger now runs every source key
+    /// through log_set's validator, so a non-catalog key would (correctly) make the set unresolvable.
     @discardableResult
     private func seedSource(_ ctx: ModelContext, singleSet: Bool = false) throws -> UUID {
         let s = WorkoutSession(dayKey: "2026-09-19", status: "finished")
@@ -71,10 +73,10 @@ final class AgentCopyLedgerTests: XCTestCase {
         if singleSet {
             add("bench_press", "bench_press|angle=flat|equipment=barbell", 60, 5, 0, 2, "working", "external")
         } else {
-            add("pull_up", "pull_up|grip=wide",    0,  5, 0, nil, "warmup",  "bodyweight")
-            add("pull_up", "pull_up|grip=wide",    0,  8, 1, 2,   "working", "bodyweight")
-            add("pull_up", "pull_up|grip=close",   0,  6, 2, 1,   "working", "bodyweight")
-            add("pull_up", "pull_up|grip=neutral", 10, 5, 3, nil, "working", "added")
+            add("pull_up", "pull_up|grip_direction=overhand|grip_width=wide",   0,  5, 0, nil, "warmup",  "bodyweight")
+            add("pull_up", "pull_up|grip_direction=overhand|grip_width=wide",   0,  8, 1, 2,   "working", "bodyweight")
+            add("pull_up", "pull_up|grip_direction=overhand|grip_width=narrow", 0,  6, 2, 1,   "working", "bodyweight")
+            add("pull_up", "pull_up|grip_direction=neutral|grip_width=standard", 10, 5, 3, nil, "working", "added")
         }
         try ctx.save()
         return s.id
@@ -137,7 +139,8 @@ final class AgentCopyLedgerTests: XCTestCase {
         XCTAssertEqual(m.copyLedger.count, 4, "one target per source set, in order")
         // THE anti-collapse assertion: three DISTINCT grips survive, not one repeated.
         XCTAssertEqual(m.copyLedger.map(\.variationKey),
-                       ["pull_up|grip=wide", "pull_up|grip=wide", "pull_up|grip=close", "pull_up|grip=neutral"])
+                       ["pull_up|grip_direction=overhand|grip_width=wide", "pull_up|grip_direction=overhand|grip_width=wide",
+                        "pull_up|grip_direction=overhand|grip_width=narrow", "pull_up|grip_direction=neutral|grip_width=standard"])
         XCTAssertEqual(Set(m.copyLedger.map(\.variationKey)).count, 3, "3 distinct grips, NOT collapsed to 1")
         // set-type, RIR, load, reps all faithful.
         XCTAssertEqual(m.copyLedger.map(\.setKind), ["warmup", "working", "working", "working"])
@@ -161,7 +164,7 @@ final class AgentCopyLedgerTests: XCTestCase {
         let signal = m.continuationSignal(forConfirmed: start)
 
         XCTAssertTrue(signal.contains("COPYING A WORKOUT"), "signal is copy-aware")
-        XCTAssertTrue(signal.contains("variationKey=pull_up|grip=wide"), "names the exact next variation")
+        XCTAssertTrue(signal.contains("variationKey=pull_up|grip_direction=overhand|grip_width=wide"), "names the exact next variation")
         XCTAssertTrue(signal.contains("setKind=warmup"), "carries the next set's TYPE, not just 'a set was logged'")
         XCTAssertTrue(signal.contains("reps=5"))
         XCTAssertTrue(signal.contains("exerciseId=pull_up"))
@@ -275,7 +278,7 @@ final class AgentCopyLedgerTests: XCTestCase {
         let active = WorkoutSession(dayKey: "2026-09-21"); ctx.insert(active); try ctx.save()
 
         // A user turn proposes a log_set (bails) → exchange B with its OWN pending card.
-        let logJSON = "{\"sessionId\":\"\(active.id.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press\",\"reps\":5,\"loadKg\":60}"
+        let logJSON = "{\"sessionId\":\"\(active.id.uuidString)\",\"exerciseId\":\"bench_press\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\",\"reps\":5,\"loadKg\":60}"
         provider.scripts = [[.toolCall(id: "c1", name: "log_set", argumentsJSON: logJSON), .completed],
                             [.textDelta("confirm this set"), .completed],
                             [.textDelta("continued"), .completed]]   // the continuation after confirming B

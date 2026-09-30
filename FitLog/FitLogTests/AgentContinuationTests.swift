@@ -69,8 +69,10 @@ final class AgentContinuationTests: XCTestCase {
     }
 
     private func logSetProposal(session: WorkoutSession, reps: Int) -> WriteProposal {
+        // The CANONICAL key — these proposals are CONFIRMED, and confirmLogSet refuses a partial key (Issue 1 step 1).
         let args = LogSetArgs(sessionID: session.id.uuidString, exerciseID: "bench_press",
-                              variationKey: "bench_press", reps: reps, rir: nil, setKind: "working", loadKg: 60)
+                              variationKey: "bench_press|angle=flat|equipment=barbell", reps: reps, rir: nil,
+                              setKind: "working", loadKg: 60)
         return WriteProposal(command: .logSet, payload: .logSet(args), summary: "Log Bench Press: 60 × \(reps)")
     }
 

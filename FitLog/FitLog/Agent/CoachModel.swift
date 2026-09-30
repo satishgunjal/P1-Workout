@@ -160,12 +160,29 @@ final class CoachModel {
         copyLedger = sets.map { set in
             let def = ExerciseCatalog.exercise(id: set.exerciseID)
             let isKg = set.resolvedLoadMode.isKgBearing   // log_set expresses only kg-bearing loads (Slice 1)
-            let resolvable = def != nil && isKg
+            // Issue 1 step 1: the source key goes through the SAME validator log_set uses, so the target, the
+            // handler's tidy, copy-target validation's exact compare, and the stored key all agree. An older set
+            // stored before log_set validated may hold a FORMATTING variant (tidied here) or a key that no longer
+            // MEANS a valid variation — log_set can't express that set, so it is unresolvable (D9: stop and
+            // surface, never log a substitute — and never default-fill a missing dimension).
+            var variationKey = set.variationKey
+            var keyRefused = false
+            if let def {
+                switch VariationKeyValidator.validate(set.variationKey, for: def) {
+                case .canonical(let key): variationKey = key
+                case .refused:            keyRefused = true
+                }
+            }
+            let resolvable = def != nil && isKg && !keyRefused
             let reason: String?
             if def == nil { reason = "the exercise is no longer available" }
             else if !isKg { reason = "\(def?.name ?? set.exerciseID) uses a machine-stack or band load that can't be copied here" }
+            else if keyRefused {
+                let name = def?.name ?? set.exerciseID
+                reason = "the variation recorded for this \(name) set isn't one \(name) has, so it can't be copied exactly"
+            }
             else { reason = nil }
-            return CopyTarget(exerciseID: set.exerciseID, variationKey: set.variationKey,
+            return CopyTarget(exerciseID: set.exerciseID, variationKey: variationKey,
                               setKind: set.setKind, reps: set.reps, rir: set.rir,
                               loadKg: isKg ? set.externalLoadKg : nil,
                               resolvable: resolvable, unresolvableReason: reason)
@@ -478,7 +495,13 @@ final class CoachModel {
             let executor = WriteCommandExecutor(context: context)
             switch proposal.payload {
             case .logSet(let args):
-                try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
+                // Issue 1 step 1: a variationKey refused at confirm (one that bypassed the propose check) is a
+                // clear reject with NO write — never the generic "Couldn't save" toast, whose retry can't succeed.
+                do {
+                    try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
+                } catch WriteResolveError.invalidVariation(let message) {
+                    thread[ei].proposals[pi].state = .rejected(message); return
+                }
             case .setRIR(let args):
                 // Existing-set write (Slice 3b-1a): a nil result = the set was deleted between propose and
                 // tap → this proposal goes to `.gone`, having written NOTHING. Not an error, not a toast.
@@ -1185,9 +1208,10 @@ struct CoachUITestState {
             // is NO text-marker path (proposals come from the sink, not the answer), so the proposal is
             // injected directly onto the exchange. The summary is built by the SAME Swift path production
             // uses (`ConfirmedAgentWrite.summary`, display-unit aware), so the captured line is the true
-            // output. `bench_press` + 60 kg renders as the user's display unit (e.g. "132.5 lbs × 5").
+            // output. `bench_press` + 60 kg renders as the user's display unit (e.g. "132.5 lbs × 5"). The key is
+            // the CANONICAL one (Issue 1 step 1) — a seam must never carry a key log_set would refuse.
             let logArgs = LogSetArgs(sessionID: UUID().uuidString, exerciseID: "bench_press",
-                                     variationKey: "bench_press", reps: 5, rir: nil, setKind: "working",
+                                     variationKey: "bench_press|angle=flat|equipment=barbell", reps: 5, rir: nil, setKind: "working",
                                      loadKg: 60)
             let summary = ConfirmedAgentWrite.summary(
                 for: logArgs, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit)

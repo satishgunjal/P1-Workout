@@ -74,7 +74,9 @@ final class AgentCopyContinuationTests: XCTestCase {
         return s.id
     }
 
-    /// A FINISHED multi-grip source (for the copy-signal string test): three distinct pull-up grips + a warmup.
+    /// A FINISHED multi-grip source (for the copy-signal string test): distinct pull-up grips + a warmup. REAL
+    /// canonical keys (both dimensions, sorted) — the ledger now runs each source key through log_set's
+    /// validator, so a non-catalog key would (correctly) make the set unresolvable (Issue 1 step 1).
     @discardableResult
     private func seedMultiGripSource(_ ctx: ModelContext) throws -> UUID {
         let s = WorkoutSession(dayKey: "2026-09-19", status: "finished")
@@ -84,9 +86,9 @@ final class AgentCopyContinuationTests: XCTestCase {
                                   externalLoadKg: 0, reps: reps, rir: rir, orderIndex: order,
                                   setKind: kind, loadMode: "bodyweight"))
         }
-        add("pull_up|grip=wide",  5, 0, nil, "warmup")
-        add("pull_up|grip=wide",  8, 1, 2,   "working")
-        add("pull_up|grip=close", 6, 2, 1,   "working")
+        add("pull_up|grip_direction=overhand|grip_width=wide",   5, 0, nil, "warmup")
+        add("pull_up|grip_direction=overhand|grip_width=wide",   8, 1, 2,   "working")
+        add("pull_up|grip_direction=overhand|grip_width=narrow", 6, 2, 1,   "working")
         try ctx.save()
         return s.id
     }
@@ -270,7 +272,7 @@ final class AgentCopyContinuationTests: XCTestCase {
 
         let signal = m.continuationSignal(forConfirmed: start)
         XCTAssertTrue(signal.contains("COPYING A WORKOUT"), "copy-aware signal")
-        XCTAssertTrue(signal.contains("variationKey=pull_up|grip=wide"), "names the exact next target")
+        XCTAssertTrue(signal.contains("variationKey=pull_up|grip_direction=overhand|grip_width=wide"), "names the exact next target")
         XCTAssertTrue(signal.contains("Do NOT consult the ACTIVE WORKOUT SESSION context"),
                       "forbids re-deriving the next copy step from ambient (Mode-2 fix)")
         XCTAssertTrue(signal.contains("Do NOT ask the user what the next set is"),
@@ -364,8 +366,9 @@ final class AgentCopyContinuationTests: XCTestCase {
     /// the warmup split, or the count) → RED against the ledger.
     func testCopyStartSummary_groupingMatchesLedger() async throws {
         let ctx = try makeContext()
-        // Own source with REAL catalog keys (grip_width / grip_direction) so the grouping labels are meaningful
-        // — NOT the shared seedMultiGripSource, whose opaque keys testCopySignal deliberately pins verbatim.
+        // Own source with REAL catalog keys (grip_width / grip_direction) so the grouping labels are meaningful.
+        // They are in CATALOG order, not the canonical sorted order — so this also proves the start card groups on
+        // the same TIDIED key the ledger holds (Issue 1 step 1), keeping card and ledger consistent by construction.
         let src = WorkoutSession(dayKey: "2026-09-19", status: "finished")
         ctx.insert(src)
         func add(_ vk: String, _ order: Int, _ kind: String) {

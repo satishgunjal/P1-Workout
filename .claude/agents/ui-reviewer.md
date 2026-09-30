@@ -108,6 +108,12 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   exercise line caps names at 2 then "· +N more" (e.g. "Bench Press, Squat · +1
   more"); the date line is weekday-prefixed ("Wed · Jul 22"). Not stored, not a
   routine name.
+- **Two separators, two jobs** (CLAUDE.md Conventions, LOCKED 2026-09-30): the
+  middle dot ` · ` (U+00B7) joins ELEMENTS within a line (set fields, variation
+  parts); the spaced em-dash ` — ` (U+2014) joins CLAUSES (a Coach confirmed row's
+  verb from its summary — "Logged — Dip: BW × 7"; a summary's internal clauses —
+  "Copy of Mon · Sep 20 — …"). Flag an em-dash between set/variation elements, or
+  a middle dot (or hyphen) between a verb and its summary clause.
 
 ### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#28)
 Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the

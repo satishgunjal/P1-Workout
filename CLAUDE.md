@@ -56,6 +56,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 
 ## Conventions (LOCKED)
 - **Separator** is the middle dot `·` (U+00B7) with surrounding spaces everywhere (`BW × 8 · +25 × 5`, `Bench, Deadlift · Wed`). Not a hyphen, comma, or period.
+- **Two separators, two jobs (codified 2026-09-30).** The middle dot `·` (U+00B7) separates ELEMENTS within a line — a set's fields, a variation's parts (`Pull-up · Wide · Overhand`, `BW × 7 · warmup · RIR 0`). The spaced em-dash ` — ` (U+2014) separates CLAUSES — a confirmed row's verb from its summary, and a summary's internal clauses (`Logged — Dip: BW × 7 · warmup`, `Copy of Mon · Sep 20 — 3 × Dip warmup`). Both are locked; never use one in the other's job (an em-dash between set fields, or a middle dot between a verb and its summary, which would read as one more field). See docs/decisions.md 2026-09-25 (confirmed-row em-dash) and 2026-09-30.
 - **Bodyweight-notation minus:** the `−` in `BW / +N / −N` is the real minus sign `−` (U+2212), NOT a hyphen-minus `-` (U+002D). (`0` → `BW`, `> 0` → `+N`, `< 0` → `−N`.)
 - Smart defaults are derived from history AT QUERY TIME — never cached in UserDefaults (see Architecture #5).
 - Icons: never use an SF Symbol that implies a feature the app lacks; max two visual elements per icon.

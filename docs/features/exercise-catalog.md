@@ -91,13 +91,27 @@ dip           : []                                  // no dimensions → no chip
 - **`variationKey` shape must not change.** Every logged set matches on `variationKey`; a key-shape
   change would orphan all history. The generator is unchanged; the lossless-move + variationKey tests
   pin it (incl. the bare `dip` case).
-- **`VariationKeyGenerator` TRUSTS its caller — it validates nothing and default-fills nothing.** Callers
-  that build a key from raw attributes MUST validate the supplied values against the catalog dimensions AND
-  default-fill every unspecified dimension first, or the key gets a shape no logged set matches. Two safe
-  callers exist: the UI (`VariationPickerSheet` — seeds every dimension at its `defaultValue` + constrains
-  values via Pickers) and the AGENT (`Agent/RoutineEntryKeyBuilder`, Phase 5.4 B2 — re-validates each value
-  against `dim.options` normalized, rejects unknown dimension keys, and default-fills before calling the
-  generator). Any new caller that constructs a key from a partial/unvalidated dict must do the same.
+- **`VariationKeyGenerator` TRUSTS its caller — it validates nothing and default-fills nothing. ~~Callers
+  MUST validate AND default-fill.~~ AMENDED 2026-09-30.**
+  ORIGINAL (Phase 4 / 5.4 B2): callers that build a key from raw attributes MUST validate the supplied values
+  against the catalog dimensions AND default-fill every unspecified dimension first, or the key gets a shape no
+  logged set matches. Two safe callers existed: the UI (`VariationPickerSheet` — seeds every dimension at its
+  `defaultValue` + constrains values via Pickers) and the AGENT (`Agent/RoutineEntryKeyBuilder`, Phase 5.4 B2 —
+  re-validates each value against `dim.options` normalized, rejects unknown dimension keys, and default-fills
+  before calling the generator). Any new caller that constructs a key from a partial/unvalidated dict had to do
+  the same.
+  **AMENDMENT (authorized by the operator, 2026-09-30 — log_set variationKey validation, Issue 1 step 1):**
+  "Callers must pass a complete, valid set of choices. A screen that shows the choice to the user may fill
+  defaults, because the user sees and can change them. An agent write path must refuse an incomplete or invalid
+  set rather than fill it, because no one sees a silently-filled default." The rule's PURPOSE is unchanged — the
+  generator only ever receives complete choices. **WHY amended:** the "validate AND default-fill" wording
+  contradicted the operator's refuse-don't-fill decision for `log_set` (a pull-up's default "Standard · Neutral"
+  is not what most people mean; filling it silently is the defect). Callers today: the UI pickers (fill — the
+  user sees them); `Agent/VariationKeyValidator` (`log_set`, 2026-09-30 — REFUSES a missing dimension, tidies
+  formatting only, never fills); `Agent/RoutineEntryKeyBuilder` (`add_entry`, unchanged — still default-fills).
+  **OPEN (escalated 2026-09-30, not changed):** `add_entry` is also an agent write path, so under the amended
+  wording its default-fill is non-compliant; whether it must refuse too (or is exempt because its confirm card
+  names the filled variation) is an operator decision. See `docs/decisions.md` 2026-09-30.
 
 ## Adding an exercise to the library
 
@@ -268,6 +282,10 @@ pure/deterministic); the `resolve_exercise` tool exposes it. Two things this pin
 
 ## Changelog
 
+- 2026-09-30 — LOCKED rule "VariationKeyGenerator TRUSTS its caller" AMENDED in place (operator-authorized):
+  callers must pass a complete, valid set of choices; a screen that shows the choice may fill defaults, an agent
+  write path must refuse rather than fill. Original wording kept. New third caller `Agent/VariationKeyValidator`
+  (`log_set`). `add_entry`'s default-fill escalated as an open question, not changed. See `docs/decisions.md` 2026-09-30.
 - 2026-08-09 — Created (Phase 4 Build 2). Bundled catalog relocated from a hardcoded Swift array to
   `Resources/exercise-catalog.json` (`catalogVersion: 1`), lossless (proven by an Equatable equality
   test vs a preserved legacy array). Added `catalogVersion` (read-only) + `defaultExerciseID`; fold-ins:

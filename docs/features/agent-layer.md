@@ -1854,7 +1854,8 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   user only sees the corrected card. Gated to `isCopyActive && turn.userText.isEmpty` (a continuation, not a normal
   or user-driven log). The pure compare `CoachModel.correctedCopyArgs(emitted:against:)`
   overwrites each diverging field with the ledger's — exerciseID/variationKey/setKind/reps/rir EXACT (rir nil-vs-0 is
-  the point; `log_set` doesn't snap variationKey so exact is right), loadKg via the trimmed-kg string with `nil == 0`
+  the point; variationKey is canonical on BOTH sides — since 2026-09-30 the ledger and log_set run the same
+  `VariationKeyValidator` — so exact is right), loadKg via the trimmed-kg string with `nil == 0`
   (both bodyweight), never a raw `Double ==`. On divergence the proposal is rebuilt with the ledger values + summary
   and a `WriteProposal.correctionNote: String?` ("RIR corrected to none (source had no RIR)"). Part 2 (signal
   wording): the nil-RIR branch originally told the model to OMIT the rir argument in words — but that per-turn
@@ -1892,7 +1893,79 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   instruction (CoachModel.swift) is KEPT belt-and-braces while unproven on device. `AgentLogSetRIRSchemaTests`. No
   schema-version change (v12; this is a TOOL schema, not the store schema).
 
+## log_set variationKey validation — AS BUILT (Issue 1 step 1, 2026-09-30)
+
+`log_set` stored the model's `variationKey` VERBATIM — the handler checked only non-empty, `resolve()` only
+session + exercise, `confirmLogSet` wrote `args.variationKey` as-is. History, progress, PRs and "last time" all
+match on the EXACT key, so a wrongly-formatted or invalid key silently split an exercise's history into phantom
+buckets; and because the card label comes from the LENIENT `VariationFormatting.attributes` parse (an unknown value
+→ the dimension's default), an invalid value could make the card show one grip while a different key was stored.
+The notes path had closed this root class on 2026-09-16 (resolve-and-snap) and `add_entry` never had it (the model
+passes option VALUES, Swift builds the key); set logging was the one write path still storing a model-authored key.
+
+- **`Agent/VariationKeyValidator.swift` (pure).** Validates a key against the exercise's ACTUAL dimensions —
+  `ExerciseCatalog.exercise(id:)`, bundled OR custom (incl. archived), the same source `RoutineEntryKeyBuilder` uses.
+  **REFUSE on MEANING:** a dimension the exercise lacks, a value not among that dimension's options, a MISSING
+  dimension, a dimension given twice, a malformed segment, or a key naming a different exercise; a zero-dimension
+  exercise (dip) accepts ONLY its bare id (stray attributes REFUSED, not ignored). **TIDY on FORMATTING:** dimension
+  order and letter case (plus the generator's own spaces↔underscore value form — "Low bar" and "low_bar" are the same
+  option), normalized through `VariationKeyGenerator.normalizeValue` (made internal for this; the key shape is
+  unchanged) and rebuilt with `VariationKeyGenerator.key`, so the output is byte-identical to the logger's key.
+- **NO DEFAULT-FILLING — the one deliberate break from `RoutineEntryKeyBuilder`.** A missing dimension is refused,
+  never filled: a pull-up's default "Standard · Neutral" is not what most people mean by "a pull-up", and silent
+  filling is exactly the silent-wrong-variation this closes. It is a SEPARATE validator (not a mode flag on the
+  builder) because the builder's default-fill and dip-ignore-strays are steps of its one loop — a shared flag would
+  be one wrong argument from re-enabling silent filling for set logging. Shared: the generator + its normalization.
+- **Where it runs — propose time, in the `log_set` handler, BEFORE `sink.record`** (add_entry's timing). A refused
+  key returns to the MODEL as `{"status":"rejected","message":…,"exerciseId":…,"dimensions":[{key,label,options}]}`
+  and records NO card — unlike add_entry, which records a `.rejected` card: a malformed key is the model's to fix, so
+  the user never sees a card for it, and the model can correct and retry in the same turn. A tidied key is what the
+  proposal records, what the card summary names, and what is stored.
+- **Re-checked on confirm (add_entry / note-snap pattern).** `confirmLogSet` runs the validator again: idempotent on
+  a canonical key; a key that reached confirm without passing the handler (the copy path rebuilds args from the
+  ledger at settle) is canonicalized or refused — `WriteResolveError.invalidVariation(message)`, which
+  `CoachModel.confirmWrite` resolves to a `.rejected` card (no write, no generic "Couldn't save" toast whose retry
+  could never succeed). So log_set can never STORE a non-canonical or invalid key, whatever path the args took.
+- **Refusal wording is DISPLAYED copy.** The `message` travels in a tool RESULT the model may relay verbatim (LOCKED:
+  results are displayed copy), and — only via the confirm-time re-check — it can also render on a `.rejected` card.
+  So it uses display labels and option names, the word "exercise", and no internal keys: e.g. "No Grip Direction was
+  chosen. Pull-up needs one choice for each of its variations: Grip Width (Wide, Standard, or Narrow) and Grip
+  Direction (Overhand, Neutral, or Underhand)." The machine-readable `dimensions` field carries the keys for the retry.
+- **The COPY PATH — the two checks agree.** The copy ledger reads source keys from the store verbatim, and older
+  sessions may hold keys written before this validation. Without a fix the two checks would conflict: the handler
+  tidies the model's echo of an old catalog-order key, then copy-target validation (exact compare) "corrects" it BACK
+  to the raw ledger key (a false `correctionNote`), and a meaning-invalid source key would be refused by the handler
+  every turn (the copy could never pass that set) while any model workaround got "corrected" back to the invalid key.
+  So `buildCopyLedger` runs every source key through the SAME validator: a formatting variant is TIDIED in the ledger
+  (target, handler output, and stored key all canonical; no false correction); a meaning-invalid key marks the target
+  UNRESOLVABLE with a plain reason — the existing D9 stop-and-surface (never logged verbatim, never a substitute,
+  never default-filled). `summaryForCopyStart` groups on the same tidied key, so the start card and the ledger stay
+  consistent by construction. The copied set lands in the CANONICAL bucket, not the source's phantom one.
+- **Existing data is NOT repaired here.** Sets stored before this fix may carry non-canonical or invalid keys (agent
+  `log_set` since Slice 1, 2026-09-01; and the logger's resume-seed can carry a PARTIAL agent key forward into
+  UI-logged sets — `LoggerResumeSeed.variationAttributesToSeed` returns the lenient parse's partial dict, and the
+  logger builds its key from `selectedAttributes`). How widespread is unknowable from code; a repair is a separate,
+  backup-first data task.
+- **Not changed (later Issue 1 steps):** `resolve_exercise`'s result and `log_set`'s schema/description — so the
+  model still learns a dimension exists only from a refusal. Whether it then ASKS the user rather than picking an
+  option from the refusal is guidance, not this code slice. Tests: `AgentLogSetVariationKeyTests` (pure validator,
+  handler, confirm re-check, copy path). No schema change (v12).
+
 ## Changelog
+
+- 2026-09-30 — **log_set variationKey validation (Issue 1, step 1).** log_set stored the model's variationKey verbatim,
+  so a non-canonical or invalid key silently split an exercise's history into phantom buckets (and an invalid value
+  could make the card show a different grip than was stored). New pure `VariationKeyValidator` checks the key against
+  the exercise's real dimensions (bundled or custom): it REFUSES a key that changes meaning (unknown dimension, invalid
+  value, MISSING dimension — never default-filled, unlike add_entry's builder) and TIDIES one that differs only in
+  formatting (order, letter case) to the generator-canonical form. Runs in the log_set handler at propose time before
+  any card (refusal → a `rejected` tool result naming every dimension + option, plus a structured `dimensions` field;
+  no card), and again in `confirmLogSet` (refused → `WriteResolveError.invalidVariation` → a `.rejected` card, no
+  write). Copy path: `buildCopyLedger` canonicalizes source keys with the same validator (formatting variant tidied;
+  meaning-invalid → unresolvable, D9) and `summaryForCopyStart` groups on the tidied key, so the handler and
+  copy-target validation agree. `VariationKeyGenerator.normalizeValue` became internal (shape unchanged). Fixtures that
+  passed only because log_set was verbatim were given real canonical keys. `AgentLogSetVariationKeyTests`. No schema
+  change (v12). See the "log_set variationKey validation" section above and `docs/features/coach.md`.
 
 - 2026-09-30 — **Copy-finish fixes.** A device copy logged every set correctly but could not be closed. (1) The
   overrideGuard (`CoachModel.continuationSignal`) + the start_session copy clause narrow to PER-SET changes and state a

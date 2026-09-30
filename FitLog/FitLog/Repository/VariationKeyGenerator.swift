@@ -9,7 +9,10 @@ enum VariationKeyGenerator {
         return exerciseID + "|" + segments.joined(separator: "|")
     }
 
-    private static func normalizeValue(_ value: String) -> String {
+    /// The value normalization every canonical key uses (lowercase, spaces → underscore). Internal (not private)
+    /// so `VariationKeyValidator` matches a model-authored value with EXACTLY the form this generator emits —
+    /// the key shape itself is unchanged.
+    static func normalizeValue(_ value: String) -> String {
         value.lowercased().replacingOccurrences(of: " ", with: "_")
     }
 }
