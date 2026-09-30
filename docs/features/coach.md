@@ -715,6 +715,23 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-09-30 — **Copy-finish fixes (a device copy completed every set but couldn't be closed).** Four changes so the
+  copy's finish step works and says what it means. (1) The overrideGuard + the start_session copy clause NARROW to
+  PER-SET changes and now state plainly that a SESSION-LEVEL finish note IS supported (it is finish_session's `note`,
+  not a per-set change) — the model had over-refused the note up front ("can't include a changed note") then offered
+  it at the end. (2) The copy signal's finish branch is rewritten so finishing is unambiguously a TOOL CALL — "Close
+  this workout NOW by CALLING the finish_session tool … do NOT merely SAY … the workout is finished; a text-only reply
+  leaves the workout open" (was "Propose FINISH … finish and then tell the user", which the model read as narration
+  and so never called the tool → the workout couldn't be closed). (3a) The past-the-end resume-line nudge: a copy
+  continuation that produces neither text nor a proposal now nudges "say continue to finish the workout" even when
+  copyPointer == count (the old `copyPointer < count` clause excluded exactly the finish turn — the dead-end). (3b)
+  `cappedCopyProposals` now prefers a finish_session survivor over a stray log_set, so a terminal finish is never
+  dropped by the one-per-turn cap. (4, code) `AgentLoop` inserts a paragraph break before a new ROUND's first text
+  delta so two emissions in one turn aren't concatenated with no space — never between deltas of one emission (the
+  stream marks the round boundary, not within-round output-item boundaries). Guard/finish-branch/start-desc are the
+  copy signal + the finish_session tool (task/tool layers per the CLAUDE.md layering convention); the nudge, cap, and
+  separator are code. Deliberately NOT changed: the model's narration prose is not suppressed (a separate design
+  question). No schema change (v12). See "Copy-target validation" above and `docs/features/agent-layer.md`.
 - 2026-09-29 — **Architecture-review cleanup: each rule in its correct layer (coach-scope-12).** Four small moves,
   no behaviour change, to shrink the conflict surface before new workflows land. (1) The multi-step continuation rule
   left the always-on base prompt (it was TASK-SPECIFIC and had caused the Mode-2 conflict) — the continuation signals

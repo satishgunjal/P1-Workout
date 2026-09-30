@@ -186,8 +186,12 @@ final class CoachModel {
     /// cap fixes the DATA (one validated card), and the drop-and-tell reduces recurrence.
     private func cappedCopyProposals(_ proposals: [WriteProposal]) -> [WriteProposal] {
         guard proposals.count > 1 else { copyDroppedLastTurn = 0; return proposals }
+        // Keep exactly ONE (the one-per-turn cap), but a terminal finish_session must NEVER be dropped in favour of
+        // a set: past the last target the signal says "do NOT log another set", so if the model over-proposes
+        // [log_set, finish_session] the FINISH is the correct survivor. Otherwise keep the FIRST proposal.
+        let survivor = proposals.first { $0.command == .finishSession } ?? proposals[0]
         copyDroppedLastTurn = proposals.count - 1
-        return [proposals[0]]
+        return [survivor]
     }
 
     /// Copy-target validation (follow-up c, continuation). During an active copy the LEDGER is ground truth
@@ -719,7 +723,7 @@ final class CoachModel {
         // not agree to, apply, or CLAIM a per-set change during a copy. Rides every copy turn (like `noAmbient`);
         // the start_session tool description carries the same rule so it also reaches the FIRST turn, before any
         // continuation exists (where the false promise was made on device).
-        let overrideGuard = "A copy reproduces the source workout set-for-set — per-set changes (a different RIR, load, reps, set-type or variation; skipping or adding a set) are NOT applied during a copy. Do NOT alter these values, do NOT claim a change was made, and do NOT offer to apply one after finishing (a finished workout can't be edited); if the user asked for such a change, say plainly the copy reproduces the source exactly and that change can't be part of it."
+        let overrideGuard = "A copy reproduces the source workout set-for-set — PER-SET changes (a different RIR, load, reps, set-type or variation; skipping or adding a set) are NOT applied during a copy. Do NOT alter these per-set values, do NOT claim a per-set change was made, and do NOT offer to apply one after finishing (a finished workout can't be edited); if the user asked for a per-set change, say plainly the copy reproduces the source exactly and that change can't be part of it. A SESSION-LEVEL note to save when finishing the copy is NOT a per-set change and IS supported: if the user asked to add a note, agree, and include it as finish_session's note when you finish."
         // Drop-and-tell (one-per-turn cap): if the LAST copy turn over-proposed, the extra proposals were dropped
         // in code before the user saw them. Tell the model plainly so it stops batching — it must call log_set
         // EXACTLY ONCE per turn and then wait for the confirm.
@@ -728,7 +732,7 @@ final class CoachModel {
             : ""
         let total = copyLedger.count
         if copyPointer >= total {
-            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged.\(dropNotice) \(noAmbient) \(overrideGuard) Propose FINISH for this workout now (include the session note the user asked for, if any); do NOT log another set. If nothing more was asked, finish and then tell the user the copy is complete."
+            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged.\(dropNotice) \(noAmbient) \(overrideGuard) Close this workout NOW by CALLING the finish_session tool (include the session note the user asked for, if any, as its note) — do NOT log another set. Finishing REQUIRES the finish_session tool call, which the user confirms; do NOT merely SAY in text that the workout is finished — a text-only reply leaves the workout open. The copy is complete only once that finish card is confirmed."
         }
         let t = copyLedger[copyPointer]
         guard t.resolvable else {
@@ -946,9 +950,12 @@ final class CoachModel {
             // render as a blank stall. Surface a plain resume line instead so the user is never left staring
             // at nothing mid-copy. Only the no-text-AND-no-proposal case reaches here — a proposal-bearing
             // continuation appended its card above, so it is no longer swallowed.
-            if isCopyActive, turn.userText.isEmpty, turn.responseText.isEmpty,
-               settledProposals.isEmpty, copyPointer < copyLedger.count {
-                reason = "Copy paused — say “continue” to log the next set."
+            if isCopyActive, turn.userText.isEmpty, turn.responseText.isEmpty, settledProposals.isEmpty {
+                // Past-the-end (copyPointer == count) the outstanding step is FINISH, not another set — the device
+                // dead-end where the finish continuation produced nothing and no nudge fired. Word it for each case.
+                reason = copyPointer < copyLedger.count
+                    ? "Copy paused — say “continue” to log the next set."
+                    : "Copy paused — say “continue” to finish the workout."
             }
             pendingSink = nil   // TRANSIENT: the proposal now lives on the exchange (or nowhere)
             answer = ""

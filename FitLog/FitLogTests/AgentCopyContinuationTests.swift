@@ -207,6 +207,55 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertTrue(cont.proposals.isEmpty, "no card, just the text")
     }
 
+    // MARK: - Copy-finish fixes (2026-09-30) — past-the-end nudge + the cap never drops a finish
+
+    /// THE DEVICE DEAD-END: past the last target, a finish continuation that produces NEITHER text NOR a proposal
+    /// used to show nothing (the resume-line required copyPointer < count). It now nudges to FINISH. PLANT: restore
+    /// the `copyPointer < copyLedger.count` clause on the nudge → RED (no nudge past the end).
+    func testCopy_pastEnd_emptyContinuation_nudgesToFinish() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, _) = try await copyToLastSetConfirmPoint(ctx, provider)
+        provider.scripts = [[.completed]]   // the finish continuation produces NOTHING — no text, no tool call
+        m.confirmWrite(exID, cardID)        // pointer → 1 == count; fires the finish continuation
+        await wait { m.reason != nil }
+        XCTAssertTrue(m.isCopyActive, "the ledger is not cleared until finish is confirmed")
+        XCTAssertEqual(m.copyPointer, m.copyLedger.count, "past the last target")
+        XCTAssertEqual(m.reason, "Copy paused — say “continue” to finish the workout.",
+                       "a produced-nothing finish continuation nudges to FINISH (previously: nothing)")
+    }
+
+    /// THE CAP HAZARD: a finish continuation that over-proposes [log_set, finish_session] must keep the FINISH, not
+    /// the stray set (past the end the signal says do NOT log another set). PLANT: revert cappedCopyProposals to
+    /// `[proposals[0]]` → RED (the stray set survives, the finish is dropped).
+    func testCap_keepsFinishSession_overAStraySet() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, active) = try await copyToLastSetConfirmPoint(ctx, provider)
+        let before = m.thread.count
+        provider.scripts = [[logSetEvent(session: active, target: m.copyLedger[0]), finishEvent(session: active), .completed],
+                            [.completed]]
+        m.confirmWrite(exID, cardID)
+        await wait { m.thread.count > before }
+        let props = try XCTUnwrap(m.thread.last).proposals
+        XCTAssertEqual(props.count, 1, "capped to one")
+        XCTAssertEqual(props.first?.command, .finishSession, "the finish survives; a terminal action is never dropped for a set")
+    }
+
+    /// HARD INVARIANT (pin the existing correct behaviour so the finish-preference rule does not break it): a LONE
+    /// finish_session in a copy continuation survives cap AND validation unchanged, uncorrected.
+    func testCap_loneFinishSession_survivesUnchanged() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, active) = try await copyToLastSetConfirmPoint(ctx, provider)
+        let before = m.thread.count
+        provider.scripts = [[finishEvent(session: active), .completed], [.completed]]
+        m.confirmWrite(exID, cardID)
+        await wait { m.thread.count > before }
+        let props = try XCTUnwrap(m.thread.last).proposals
+        XCTAssertEqual(props.count, 1, "the lone finish survives")
+        XCTAssertEqual(props.first?.command, .finishSession)
+        XCTAssertNil(props.first?.correctionNote, "a finish is never validated/corrected against a set target")
+        XCTAssertEqual(m.copyDroppedLastTurn, 0, "nothing dropped for a single proposal")
+    }
+
     // MARK: - Mode 2 (STRING proof only) — the copy signal owns copy-turn behavior
 
     /// The copy signal asserts the ledger is authoritative and forbids ambient re-derivation + asking the user.
@@ -278,10 +327,13 @@ final class AgentCopyContinuationTests: XCTestCase {
                       "states a copy is a faithful reproduction")
         XCTAssertTrue(signal.contains("are NOT applied during a copy"),
                       "states per-set changes are not applied during a copy")
-        XCTAssertTrue(signal.contains("do NOT claim a change was made"),
-                      "forbids claiming an unapplied change (the device trust bug)")
+        XCTAssertTrue(signal.contains("do NOT claim a per-set change was made"),
+                      "forbids claiming an unapplied PER-SET change (the device trust bug)")
         XCTAssertTrue(signal.contains("do NOT offer to apply one after finishing"),
                       "forbids the false post-finish edit offer")
+        // coach-scope note-fix (2026-09-30): the guard now NARROWS to per-set and states a session note IS supported.
+        XCTAssertTrue(signal.contains("SESSION-LEVEL note") && signal.contains("IS supported"),
+                      "a session-level finish note is explicitly supported on a copy (not a per-set change)")
     }
 
     /// The start_session tool DESCRIPTION carries the same guard — it is present from the FIRST turn (before any
@@ -298,6 +350,10 @@ final class AgentCopyContinuationTests: XCTestCase {
                       "states per-set changes are unsupported during a copy")
         XCTAssertTrue(startSchema.description.contains("do NOT claim it was applied"),
                       "forbids claiming the change before the copy even starts")
+        // coach-scope note-fix (2026-09-30): turn-1 description also states a session finish note IS supported,
+        // so the model can agree to "copy and finish with my note" without the premature over-refusal.
+        XCTAssertTrue(startSchema.description.contains("SESSION-LEVEL note") && startSchema.description.contains("IS supported"),
+                      "the turn-1 description states a session finish note is supported on a copy")
     }
 
     // MARK: - (d) Copy start summary — grouping PINNED to the ledger (card and ledger cannot diverge)

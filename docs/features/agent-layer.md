@@ -1894,6 +1894,18 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
 
 ## Changelog
 
+- 2026-09-30 — **Copy-finish fixes.** A device copy logged every set correctly but could not be closed. (1) The
+  overrideGuard (`CoachModel.continuationSignal`) + the start_session copy clause narrow to PER-SET changes and state a
+  SESSION-LEVEL finish note IS supported (finish_session's `note`) — fixing an up-front over-refusal that contradicted
+  the finish branch. (2) The copy signal's finish branch requires CALLING finish_session (not narrating "finished"),
+  because the model had emitted completion text with no tool call and left the workout open. (3a) `CoachModel` settle's
+  resume-line nudge now fires past-the-end (copyPointer == count → "say continue to finish the workout"); the old
+  `copyPointer < count` clause excluded the finish turn. (3b) `cappedCopyProposals` prefers a finish_session survivor
+  over a stray log_set so a terminal finish is never dropped by the one-per-turn cap (a hazard the cap introduced).
+  (4) `AgentLoop.performRound` inserts a paragraph break before a new round's first text delta so two emissions in one
+  turn aren't run together with no separator — never between deltas of one emission; the event stream marks the ROUND
+  boundary, not within-round output-item boundaries (so two output_text items in a single round would still concatenate
+  — not the observed case, and not detectable from the current events). No schema change (v12). See `docs/features/coach.md`.
 - 2026-09-29 — **Guidance layering cleanup (coach-scope-12).** An architecture review found the real limiter is
   CONFLICT SURFACE, not tokens (per-turn floor ~9.5k vs a 100k budget), and that both 5.3c conflicts came from a rule
   sitting in the wrong layer. Adopted a placement rule — (A) universal → base prompt, (B) tool-level → tool

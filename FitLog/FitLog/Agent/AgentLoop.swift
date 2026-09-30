@@ -445,9 +445,22 @@ final class AgentLoop {
                 let stream = try await provider.send(request)
                 var toolCalls: [ToolCallEvent] = []
                 var budgetHit = false
+                var firstDeltaThisRound = true
                 for try await event in stream {
                     switch event {
                     case .textDelta(let delta):
+                        // The turn's `text` persists across rounds (inout), and `text += delta` inserts no
+                        // separator — so a text emission in one round and another in a later round ran together
+                        // (the device "…workout.\"Copied workout…" concatenation). Insert a paragraph break ONLY
+                        // before THIS round's first delta, and only when text already carried from a prior round
+                        // without trailing whitespace — NEVER between deltas of the same emission (that would break
+                        // words). The stream marks the ROUND boundary (one performRound = one round); it does NOT
+                        // mark output-item boundaries WITHIN a round, so two output_text items in a single round
+                        // would still concatenate — not the observed case, and not detectable from these events.
+                        if firstDeltaThisRound, let last = text.last, !last.isWhitespace {
+                            text += "\n\n"
+                        }
+                        firstDeltaThisRound = false
                         text += delta
                     case .toolCall(let id, let name, let args):
                         toolCalls.append(ToolCallEvent(id: id, name: name, argumentsJSON: args))

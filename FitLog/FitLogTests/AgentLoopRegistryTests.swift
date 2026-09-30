@@ -140,4 +140,36 @@ final class AgentLoopRegistryTests: XCTestCase {
         let result = try XCTUnwrap(toolResults(requests[1]).first)
         XCTAssertTrue(result.output.contains("\"status\":\"error\""), "unknown tool yields an error result")
     }
+
+    // MARK: - Text accumulation across rounds (2026-09-30, Defect 2a) — separate emissions get a separator
+
+    /// TWO text-emitting ROUNDS in one turn (round 1 emits text + a tool call, round 2 emits text) must NOT be
+    /// concatenated with no separator (the device "…workout.\"Copied workout…"). A paragraph break is inserted
+    /// before round 2's first delta. PLANT: revert to a bare `text += delta` → RED (no separator).
+    func testResponseText_separatesEmissionsAcrossRounds() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([
+            [.textDelta("First emission."), .toolCall(id: "c1", name: "does_not_exist", argumentsJSON: "{}"),
+             .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed],
+            [.textDelta("Second emission."), .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed],
+        ])
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx, consent: grantedConsent())
+        let turn = try await runGated(loop, "two emissions")
+        XCTAssertEqual(turn.responseText, "First emission.\n\nSecond emission.",
+                       "separate round emissions are separated, not run together")
+    }
+
+    /// REGRESSION GUARD: multiple streaming deltas of ONE emission (same round) must NOT gain a separator — that
+    /// would break words/sentences mid-stream. PLANT: insert the separator between every delta → RED.
+    func testResponseText_doesNotSeparateDeltasWithinOneEmission() async throws {
+        let ctx = try makeContext()
+        let provider = ScriptedProvider([
+            [.textDelta("Squat "), .textDelta("volume up 8%."),
+             .usage(inputTokens: 1, outputTokens: 1, reasoningTokens: 0), .completed],
+        ])
+        let loop = AgentLoop(provider: provider, toolExecutor: AgentToolRegistry(context: ctx), context: ctx, consent: grantedConsent())
+        let turn = try await runGated(loop, "one emission, two deltas")
+        XCTAssertEqual(turn.responseText, "Squat volume up 8%.",
+                       "deltas of one emission assemble verbatim — no separator injected mid-emission")
+    }
 }

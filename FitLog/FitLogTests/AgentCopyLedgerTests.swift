@@ -224,8 +224,13 @@ final class AgentCopyLedgerTests: XCTestCase {
 
         XCTAssertEqual(m.copyPointer, 1, "exactly one set-write confirm advances the pointer by one (D3)")
         XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<WorkoutSet>()), before + 1, "and only now is it written")
-        XCTAssertTrue(m.continuationSignal(forConfirmed: logP).contains("Propose FINISH"),
-                      "past the last target, the copy proposes FINISH, not another set (D5)")
+        // Past the last target, the copy signal instructs a finish_session TOOL CALL (2026-09-30: the wording was
+        // sharpened from "Propose FINISH" to "CALLING the finish_session tool" so the model can't narrate instead).
+        let finishSig = m.continuationSignal(forConfirmed: logP)
+        XCTAssertTrue(finishSig.contains("CALLING the finish_session tool"),
+                      "past the last target, the copy calls finish_session, not another set (D5)")
+        XCTAssertTrue(finishSig.contains("do NOT merely SAY"),
+                      "the signal forbids a text-only finish (finishing requires the tool call)")
     }
 
     // MARK: - D10 — a reject clears the ledger and ends the copy task
