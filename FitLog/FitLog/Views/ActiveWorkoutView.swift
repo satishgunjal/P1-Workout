@@ -28,6 +28,43 @@ enum LoggerResumeSeed {
     }
 }
 
+/// The logger's ONE representation of the current variation (2026-10-01). Before this, the logger kept two: what
+/// it DISPLAYED (`selectedAttributes[key] ?? default`) and what it WROTE (the raw dictionary). A seed parsed by the
+/// lenient `VariationFormatting.attributes` DROPS a missing dimension, so a stored `pull_up|grip_width=wide`
+/// seeded `{grip_width: Wide}` — the pickers showed "Wide · Neutral" while the key `pull_up|grip_width=wide` was
+/// saved into a separate history bucket. Now every assignment of the logger's choices goes through `completed`, so
+/// the dictionary ALWAYS holds exactly the exercise's dimensions, each a real option: a missing one gets its
+/// default. The logger is a SCREEN that shows the choice, so filling a default is allowed (the amended LOCKED rule,
+/// docs/features/exercise-catalog.md) — the user sees it on the pickers before logging. Pure + testable
+/// (`LoggerVariationChoicesTests`); the view cannot be unit-tested.
+enum LoggerVariationChoices {
+
+    /// `choices` completed against `exercise`'s dimensions: each dimension keeps its supplied value when that value
+    /// is one of its options (compared in the generator's normalized form, stored as the option's display form),
+    /// else takes its `defaultValue`. Keys that are not this exercise's dimensions are dropped. A zero-dimension
+    /// exercise (dip) → `[:]` (its key is the bare id).
+    static func completed(_ choices: [String: String], for exercise: ExerciseDefinition) -> [String: String] {
+        var result: [String: String] = [:]
+        for dim in exercise.dimensions {
+            let supplied = choices[dim.key].map(VariationKeyGenerator.normalizeValue)
+            result[dim.key] = dim.options.first { VariationKeyGenerator.normalizeValue($0) == supplied } ?? dim.defaultValue
+        }
+        return result
+    }
+
+    /// Look the exercise up (bundled + custom, incl. archived). An unknown id → `[:]`.
+    static func completed(_ choices: [String: String], exerciseID: String) -> [String: String] {
+        guard let exercise = ExerciseCatalog.exercise(id: exerciseID) else { return [:] }
+        return completed(choices, for: exercise)
+    }
+
+    /// The values the logger DISPLAYS for `choices`, in catalog dimension order — the chip ("WIDE OVERHAND") and
+    /// the summary ("Wide · Overhand") read this. Over a completed dictionary the default fallback never fires.
+    static func displayed(_ choices: [String: String], for exercise: ExerciseDefinition) -> [String] {
+        exercise.dimensions.map { choices[$0.key] ?? $0.defaultValue }
+    }
+}
+
 struct ActiveWorkoutView: View {
     let session: WorkoutSession
     /// TRANSIENT start-order intent (Build 2). Empty for a normal start. Seeds the FIRST exercise
@@ -43,7 +80,13 @@ struct ActiveWorkoutView: View {
     @AppStorage(UserDefaultsKeys.barWeightKg) private var barWeightKg: Double = UserDefaultsKeys.defaultBarWeightKg
 
     @State private var selectedExerciseID: String = ExerciseCatalog.defaultExerciseID
-    @State private var selectedAttributes: [String: String] = [:]
+    /// The logger's ONE representation of the current variation — ALWAYS complete for the selected exercise (every
+    /// dimension present, each a real option). Assigned ONLY through `setChoices(_:)` (a plain function, not a
+    /// `didSet` — SwiftUI `@State` does not reliably fire one), so a partial dictionary is unrepresentable here.
+    /// Starts COMPLETE for the default exercise (not `[:]`), so even the first render, before `.onAppear` seeds,
+    /// never shows one variation while keying another. See `LoggerVariationChoices` + docs/features/logger.md.
+    @State private var selectedAttributes: [String: String] =
+        LoggerVariationChoices.completed([:], exerciseID: ExerciseCatalog.defaultExerciseID)
     @State private var inputWeightDisplay: Double = 0.0
     @State private var weightText: String = "0"
     @State private var inputStackPosition: Int = 1     // v10/Build 3d: .stack entry (ordinal, min 1)
@@ -267,7 +310,7 @@ struct ActiveWorkoutView: View {
                     // mid-session variation switch is preserved (not re-seeded).
                     if let attrs = LoggerResumeSeed.variationAttributesToSeed(
                         seedExerciseID: seedID, sessionSets: allSessionSets) {
-                        selectedAttributes = attrs
+                        setChoices(attrs)   // completed — a partial seed can no longer split display from write
                     }
                 } else if let first = ExerciseCatalog.all.min(by: { $0.sortOrder < $1.sortOrder }) {
                     selectExercise(first, clearRest: false)
@@ -419,10 +462,14 @@ struct ActiveWorkoutView: View {
     }
 
     private var variationComboUppercased: String {
-        dimensions
-            .map { (selectedAttributes[$0.key] ?? $0.defaultValue) }
-            .joined(separator: " ")
-            .uppercased()
+        displayedChoices.joined(separator: " ").uppercased()
+    }
+
+    /// The displayed variation values, in dimension order — the SAME complete `selectedAttributes` the key and the
+    /// write read (`LoggerVariationChoices.displayed`), so the chip/summary can never describe a different variation.
+    private var displayedChoices: [String] {
+        guard let exercise = currentExercise else { return [] }
+        return LoggerVariationChoices.displayed(selectedAttributes, for: exercise)
     }
 
     // MARK: - Target line (slim, one line, no metrics)
@@ -817,9 +864,7 @@ struct ActiveWorkoutView: View {
     }
 
     private var variationSummary: String {
-        dimensions
-            .map { selectedAttributes[$0.key] ?? $0.defaultValue }
-            .joined(separator: " · ")
+        displayedChoices.joined(separator: " · ")
     }
 
     /// Bodyweight-base (BW±) lift for the target-line label? Keys off `loadKind`, NOT `loadType`
@@ -1092,7 +1137,7 @@ struct ActiveWorkoutView: View {
         selectExercise(exercise, clearRest: clearRest)
         let attrs = VariationFormatting.attributes(
             exerciseID: entry.exerciseID, variationKey: entry.variationKey)
-        if !attrs.isEmpty { selectedAttributes = attrs }
+        setChoices(attrs)   // completed against the exercise's CURRENT dimensions (a routine entry may predate one)
     }
 
     private func selectExercise(_ exercise: ExerciseDefinition, clearRest: Bool = true) {
@@ -1100,7 +1145,7 @@ struct ActiveWorkoutView: View {
         focusedNoteKey = nil
         selectedExerciseID = exercise.id
         lastExerciseID = exercise.id
-        selectedAttributes = Dictionary(uniqueKeysWithValues: exercise.dimensions.map { ($0.key, $0.defaultValue) })
+        setChoices([:])   // the exercise defaults (selectedExerciseID is already the new exercise)
         if clearRest { endRest() }
         cancelEditing()
         inputWeightDisplay = 0
@@ -1111,8 +1156,16 @@ struct ActiveWorkoutView: View {
     private func attributeBinding(for key: String, default defaultValue: String) -> Binding<String> {
         Binding(
             get: { selectedAttributes[key] ?? defaultValue },
-            set: { selectedAttributes[key] = $0 }
+            set: { setChoices(selectedAttributes.merging([key: $0]) { _, new in new }) }
         )
+    }
+
+    /// THE ONLY assignment of `selectedAttributes`: completes `choices` against the SELECTED exercise's dimensions
+    /// (`LoggerVariationChoices.completed`), so the dictionary the pickers display, the key `currentVariationKey`
+    /// builds, the attributes `logSet` writes, and every lookup keyed by that key are one complete set of choices.
+    /// Call it AFTER `selectedExerciseID` is set. Do NOT assign `selectedAttributes` directly anywhere else.
+    private func setChoices(_ choices: [String: String]) {
+        selectedAttributes = LoggerVariationChoices.completed(choices, exerciseID: selectedExerciseID)
     }
 
     private func refreshDefaults() async {

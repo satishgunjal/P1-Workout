@@ -12,7 +12,7 @@ enum VariationKeyGenerator {
     /// The value normalization every canonical key uses (lowercase, spaces → underscore). Internal (not private)
     /// so `VariationKeyValidator` matches a model-authored value with EXACTLY the form this generator emits —
     /// the key shape itself is unchanged.
-    static func normalizeValue(_ value: String) -> String {
+    nonisolated static func normalizeValue(_ value: String) -> String {
         value.lowercased().replacingOccurrences(of: " ", with: "_")
     }
 }

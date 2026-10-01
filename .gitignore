@@ -35,3 +35,9 @@ tools/agent-report/.build/
 # false-green the commit guard). See .claude/hooks/gate-commit-guard.sh.
 .claude/.gate-passed
 .agent-key
+
+# Personal-data backups — NEVER in the repo (2026-10-01: a backup was briefly placed inside the tree and
+# moved out before any gate/commit; nothing prevented it). TARGETED patterns only — no blanket *.zip, so a
+# future test fixture can still be added. The exported container is `fitlog-backup-<date>` (BackupService).
+/backup/
+fitlog-backup-*.zip

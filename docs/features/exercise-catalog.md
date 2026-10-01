@@ -106,8 +106,9 @@ dip           : []                                  // no dimensions → no chip
   set rather than fill it, because no one sees a silently-filled default." The rule's PURPOSE is unchanged — the
   generator only ever receives complete choices. **WHY amended:** the "validate AND default-fill" wording
   contradicted the operator's refuse-don't-fill decision for `log_set` (a pull-up's default "Standard · Neutral"
-  is not what most people mean; filling it silently is the defect). Callers today: the UI pickers (fill — the
-  user sees them); `Agent/VariationKeyValidator` — the ONE agent-side rule set, for a key string (`log_set`) and
+  is not what most people mean; filling it silently is the defect). Callers today: the UI pickers (fill — the user sees them; since 2026-10-01 the LOGGER also completes every SEEDED
+  variation — resume seed, routine queue — with defaults via `LoggerVariationChoices.completed`, so what it shows is
+  what it writes, never a partial key); `Agent/VariationKeyValidator` — the ONE agent-side rule set, for a key string (`log_set`) and
   for chosen options (`add_entry`, via `Agent/RoutineEntryKeyBuilder`, now a thin adapter): REFUSES a missing
   dimension, an unknown dimension, an invalid value, and any attribute on a zero-dimension exercise; tidies
   formatting only; never fills.
@@ -288,6 +289,9 @@ pure/deterministic); the `resolve_exercise` tool exposes it. Two things this pin
 
 ## Changelog
 
+- 2026-10-01 — Callers list: the logger now COMPLETES a seeded variation (`LoggerVariationChoices.completed`) instead
+  of passing the lenient parse's partial dictionary to the generator — a screen filling a visible default, allowed
+  by the amended rule. See docs/features/logger.md.
 - 2026-09-30 — The amended rule's OPEN note on `add_entry` RESOLVED: `RoutineEntryKeyBuilder` now delegates to the
   shared `VariationKeyValidator` (new `validate(attributes:)` entry point), so `add_entry` refuses a missing
   dimension instead of default-filling it, and refuses a dip's stray attribute instead of ignoring it. The

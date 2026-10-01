@@ -205,7 +205,8 @@ instead of deleted). 3.1 and 3.3 now fail loudly; **3.2 remains a judgement call
 assertion and depends on you reading its output.
 
 ### 4. Invariant grep (CLAUDE.md + docs/ invariants)
-Report any hit as a WARNING (a human decides), not an automatic fail:
+Report any 4a/4b hit as a WARNING (a human decides), not an automatic fail. **4c (absent) and 4d (any hit, or a
+failed 4d self-test) are FAILS (❌ → verdict BROKEN)** — they are mechanical rules with no judgement call:
 ```bash
 # NOTE: these greps assume you START FROM REPO ROOT — this relative `cd` lands in
 # the app source dir (…/FitLog/FitLog). Globs are QUOTED so zsh does not abort on
@@ -333,11 +334,132 @@ elif [ "$rc" -eq 1 ]; then
 else
   echo "OK: externalLoadKg present (kg internal unit)"
 fi
+
+# 4d. LOGGER SINGLE-REPRESENTATION (added 2026-10-01 — docs/features/logger.md "ONE representation").
+# In Views/ActiveWorkoutView.swift, `selectedAttributes` may be CHANGED ONLY inside `setChoices(_:)`, and only
+# by assigning `LoggerVariationChoices.completed(…)`. Any other change can make it partial again — the bug where
+# the pickers showed "Wide · Neutral" while the key `pull_up|grip_width=wide` was saved into a phantom bucket.
+# The view is NOT unit-testable, so this text check IS the regression guard. ⚠️ UNLIKE 4a/4b, A HIT HERE IS A
+# FAIL (❌, verdict BROKEN), not a warning: the rule is mechanical and has exactly one legitimate site.
+#
+# HOW IT TELLS THE LEGITIMATE SITE FROM A VIOLATION: an awk program (pinned /usr/bin/awk — scope needs state,
+# which grep has none of) tracks whether a line is inside `func setChoices(` by counting braces from its header
+# to its closing brace. A line is a VIOLATION if it mutates `selectedAttributes` in any of these forms:
+#   plain assignment `selectedAttributes = …` (incl. `self.`; `==`/`!=` excluded) · subscript assignment
+#   `selectedAttributes[…] = …` (incl. compound + `??=`) · compound `+= -= ??= …` · a mutating call
+#   (removeValue, removeAll, removeFirst/Last, remove, merge — NOT `merging` —, updateValue, popFirst,
+#   reserveCapacity, append, insert, replaceSubrange, swapAt, sort — also through a subscript `[k]?.append(`) ·
+#   a BINDING `$selectedAttributes` (a control would write it directly) · `inout` `&selectedAttributes` ·
+#   a key path `\.selectedAttributes` / `\Type.selectedAttributes` (a writable key path can mutate it).
+# The ONE exemption: inside setChoices, a plain assignment whose right side starts with
+# `LoggerVariationChoices.completed(` and that matches no other form. Everything else inside setChoices is a
+# violation too (e.g. `selectedAttributes = choices` would skip completion). NOT flagged: the `@State`
+# declaration (`selectedAttributes:` — a type annotation, not `=` after the name) and its initial value (the
+# next line, no name), plain reads (`selectedAttributes[k] ?? d`, `== "Dumbbell"`, `.merging(…)` as an argument,
+# passing it as a value), whole-line `//` / `///` comments, and anything after a ` //` trailing comment.
+# KNOWN GAPS (cannot reliably catch): a mutation inside a `/* … */` block comment's line range is treated as
+# code (false positive, not a miss); a mutation split ACROSS lines (`selectedAttributes\n  = x`) is missed; a
+# mutation through an alias of the dictionary obtained elsewhere (e.g. a helper with an inout parameter of a
+# different name receiving `&selectedAttributes` IS caught, but code inside that helper is not); the INITIAL
+# value reverting to `[:]` is not a "change" and is not checked; braces inside string literals within
+# setChoices would skew its scope.
+SA='
+function count(s, ch,   t) { t = s; return gsub(ch, "", t) }
+BEGIN {
+  N = "(^|[^A-Za-z0-9_])selectedAttributes"
+  assignP = N "[[:space:]]*=([^=]|$)"
+  subP    = N "[[:space:]]*\\[.*\\][?!]?[[:space:]]*(=([^=]|$)|[-+*/%&|^]=|\\?\\?=|<<=|>>=)"
+  compP   = N "[[:space:]]*([-+*/%&|^]|\\?\\?|<<|>>)="
+  callP   = N "(\\[.*\\])?[?!]?[[:space:]]*\\.[[:space:]]*(removeValue|removeAll|removeFirst|removeLast|remove|merge|updateValue|popFirst|reserveCapacity|append|insert|replaceSubrange|swapAt|sort)[[:space:]]*\\("
+  bindP   = "\\$selectedAttributes"
+  inoutP  = "(^|[^&])&selectedAttributes"
+  kpP     = "\\\\[A-Za-z0-9_]*\\.selectedAttributes"
+  legitP  = N "[[:space:]]*=[[:space:]]*LoggerVariationChoices\\.completed\\("
+}
+{
+  line = $0
+  if (line ~ /^[[:space:]]*\/\//) next
+  sub(/[[:space:]]\/\/.*$/, "", line)
+  if (!inSet && line ~ /func[[:space:]]+setChoices[[:space:]]*\(/) { inSet = 1; depth = 0; opened = 0 }
+  other = (line ~ subP || line ~ compP || line ~ callP || line ~ bindP || line ~ inoutP || line ~ kpP)
+  hit = (other || line ~ assignP)
+  if (hit && inSet && !other && line ~ legitP) hit = 0
+  if (hit) print FILENAME ":" FNR ": " $0
+  if (inSet) {
+    o = count(line, "\\{"); c = count(line, "\\}")
+    if (o > 0) opened = 1
+    depth += o - c
+    if (opened && depth <= 0) inSet = 0
+  }
+}'
+# SELF-TEST — runs `$SA` ITSELF (never a copy; the 4a lesson). BAD: every mutation form above, one per line,
+# plus two bad setChoices bodies → each of the 16 marked lines must be flagged. GOOD: the real shapes that must
+# NOT be flagged → 0 hits. Only if BOTH hold is 4d's result trustworthy.
+# (Samples go to temp files via TOP-LEVEL quoted heredocs — a heredoc INSIDE `$(…)` breaks bash 3.2's parser on
+# the samples' unbalanced `)`/backticks.)
+cat > "$TMPDIR/fitlog-4d-bad.txt" <<'EOF'
+selectedAttributes = attrs
+self.selectedAttributes = [:]
+selectedAttributes["grip_width"] = "Wide"
+selectedAttributes[dims[0].key] = x
+selectedAttributes.removeValue(forKey: "angle")
+selectedAttributes.merge(other) { _, n in n }
+selectedAttributes.updateValue("Wide", forKey: "grip_width")
+selectedAttributes.removeAll()
+selectedAttributes += extra
+selectedAttributes[k]?.append("x")
+Picker("G", selection: $selectedAttributes[key]) { }
+mutate(&selectedAttributes)
+let kp = \ActiveWorkoutView.selectedAttributes
+let kq = \.selectedAttributes
+private func setChoices(_ c: [String: String]) {
+    selectedAttributes.removeAll()
+}
+private func setChoices(_ c: [String: String]) {
+    selectedAttributes = c
+}
+EOF
+cat > "$TMPDIR/fitlog-4d-good.txt" <<'EOF'
+@State private var selectedAttributes: [String: String] =
+    LoggerVariationChoices.completed([:], exerciseID: ExerciseCatalog.defaultExerciseID)
+private func setChoices(_ choices: [String: String]) {
+    selectedAttributes = LoggerVariationChoices.completed(choices, exerciseID: selectedExerciseID)
+}
+let k = VariationKeyGenerator.key(exerciseID: id, attributes: selectedAttributes)
+get: { selectedAttributes[key] ?? defaultValue },
+set: { setChoices(selectedAttributes.merging([key: $0]) { _, new in new }) }
+isDumbbellSelected: selectedAttributes["equipment"] == "Dumbbell")
+if selectedAttributes == other || selectedAttributes != other { }
+/// Do NOT write `selectedAttributes = x` directly — use setChoices.
+// selectedAttributes.removeAll() — an example in a comment
+attributes: selectedAttributes,   // selectedAttributes = trailing comment
+return LoggerVariationChoices.displayed(selectedAttributes, for: exercise)
+if a && selectedAttributes.isEmpty { }
+EOF
+sa_bad=$(/usr/bin/awk "$SA" "$TMPDIR/fitlog-4d-bad.txt" | wc -l | tr -d ' ')
+sa_good=$(/usr/bin/awk "$SA" "$TMPDIR/fitlog-4d-good.txt" | wc -l | tr -d ' ')
+if [ "$sa_bad" != "16" ] || [ "$sa_good" != "0" ]; then
+  echo "❌ STEP 4d SELF-TEST FAILED — matcher flagged $sa_bad/16 known mutations and $sa_good/0 legitimate lines; 4d's result is NOT trustworthy (verdict BROKEN until the matcher is fixed)"
+elif [ ! -f Views/ActiveWorkoutView.swift ]; then
+  echo "❌ STEP 4d — Views/ActiveWorkoutView.swift NOT FOUND (renamed/moved?); the check did NOT run"
+else
+  hits=$(/usr/bin/awk "$SA" Views/ActiveWorkoutView.swift); rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "❌ STEP 4d AWK ERROR (exit $rc) — the check did NOT run cleanly"
+  elif [ -n "$hits" ]; then
+    echo "❌ STEP 4d — selectedAttributes changed OUTSIDE setChoices (or setChoices skips completion) — the logger can write a variation it does not display:"
+    printf '%s\n' "$hits"
+  else
+    echo "OK: selectedAttributes changed only via setChoices → LoggerVariationChoices.completed (self-test 16/16 bad, 0 good)"
+  fi
+fi
 ```
 Judge the ⚠️ hits against CLAUDE.md before flagging — many `!` are legitimate
 (`isEmpty` negation, booleans). Only real force-unwraps count. A `❌ STEP 4 GREP
 ERROR` is never a pass — it means the check itself did not run; fix the invocation
-and re-run before trusting the step.
+and re-run before trusting the step. **4d is NOT a judgement step:** a `❌ STEP 4d` (a mutation outside
+`setChoices`, a `setChoices` that skips completion, a missing file, an awk error, or a failed self-test) makes
+the verdict BROKEN. Report its printed `file:line` hits and the self-test counts.
 
 ### 5. Key-flow smoke (ONLY with `--full`)
 
@@ -474,6 +596,7 @@ FitLog verify — <date>
 ✅ Unit tests: <measured> tests, 0 failed (>= last gate's <baseline>) [source=<xcresult|log-dedup>, crosscheck=<AGREE|…>]
 ✅ Ghost-data guards intact (discard-deletes, no "discarded", export filtered)
 ⚠️  Invariant grep: 1 possible force-unwrap at Views/Foo.swift:42 — review
+✅ Logger single-representation (4d): selectedAttributes changed only via setChoices (self-test 16/16, 0)
 ⏭️  UI smoke skipped (run with --full)   # when run: same "tests / failed / source / crosscheck" shape
 
 Verdict: HEALTHY (1 warning to review)
