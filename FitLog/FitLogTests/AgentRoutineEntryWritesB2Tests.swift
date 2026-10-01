@@ -32,16 +32,30 @@ final class AgentRoutineEntryWritesB2Tests: XCTestCase {
         XCTAssertEqual(expected, "bench_press|angle=flat|equipment=barbell", "byte-stable canonical key")
     }
 
-    func testKey_partialDict_defaultFillsTheOmittedDimension() {
-        // Omit equipment → it must be filled with its default (Barbell) so the key shape matches the UI's.
-        XCTAssertEqual(RoutineEntryKeyBuilder.build(exerciseID: "bench_press", attributes: ["angle": "Incline"]),
-                       .built("bench_press|angle=incline|equipment=barbell"))
+    /// RENAMED 2026-09-30 from testKey_partialDict_defaultFillsTheOmittedDimension — its premise changed. The LOCKED
+    /// rule (exercise-catalog.md, amended 2026-09-30): an agent write path must REFUSE an incomplete set rather than
+    /// fill it, because no one sees a silently-filled default. Omitting equipment used to fill Barbell; now it is
+    /// refused and the reason names every dimension + option. PLANT: default-fill the missing dimension → RED.
+    func testKey_partialDict_missingDimensionRefused_neverDefaultFilled() {
+        let result = RoutineEntryKeyBuilder.build(exerciseID: "bench_press", attributes: ["angle": "Incline"])
+        XCTAssertNotEqual(result, .built("bench_press|angle=incline|equipment=barbell"),
+                          "the omitted equipment is NOT filled with its default")
+        guard case .rejected(let message) = result else { return XCTFail("a missing dimension must reject — got \(result)") }
+        XCTAssertTrue(message.contains("No Equipment was chosen"), "names the missing dimension — got \(message)")
+        for word in ["Angle", "Flat", "Incline", "Decline", "Equipment", "Barbell", "Dumbbell"] {
+            XCTAssertTrue(message.contains(word), "names '\(word)' so the model can retry — got \(message)")
+        }
     }
 
-    func testKey_zeroDimensionExercise_bareKey_evenWithStrayAttributes() {
+    /// RENAMED 2026-09-30 from testKey_zeroDimensionExercise_bareKey_evenWithStrayAttributes — its premise changed.
+    /// Dip (no dimensions) still works with an EMPTY set; a stray attribute is now an invalid set and is REFUSED (the
+    /// shared VariationKeyValidator rule, same as log_set), not silently ignored. PLANT: ignore strays → RED.
+    func testKey_zeroDimensionExercise_emptySetAccepted_strayAttributeRefused() {
         XCTAssertEqual(RoutineEntryKeyBuilder.build(exerciseID: "dip", attributes: [:]), .built("dip"))
-        XCTAssertEqual(RoutineEntryKeyBuilder.build(exerciseID: "dip", attributes: ["angle": "Flat"]), .built("dip"),
-                       "a dip's stray attributes are ignored → bare key")
+        guard case .rejected(let message) = RoutineEntryKeyBuilder.build(exerciseID: "dip", attributes: ["angle": "Flat"]) else {
+            return XCTFail("a dip's stray attribute must reject, not be ignored")
+        }
+        XCTAssertTrue(message.contains("Dip has no variations"), "got \(message)")
     }
 
     func testKey_illegalValue_rejects() {
@@ -66,6 +80,68 @@ final class AgentRoutineEntryWritesB2Tests: XCTestCase {
         // squat bar_position "Low bar" is a legal display option → accepted; key stores the normalized form.
         XCTAssertEqual(RoutineEntryKeyBuilder.build(exerciseID: "squat", attributes: ["bar_position": "low BAR"]),
                        .built("squat|bar_position=low_bar"))
+        // Shared validator (2026-09-30): dimension-key letter case is formatting too, exactly as for log_set.
+        XCTAssertEqual(RoutineEntryKeyBuilder.build(exerciseID: "bench_press", attributes: ["Angle": "incline", "EQUIPMENT": "barbell"]),
+                       .built("bench_press|angle=incline|equipment=barbell"))
+    }
+
+    /// add_entry's MISSING-dimension refusal goes down add_entry's EXISTING rejection path (a `.rejected` card + the
+    /// message back to the model) — at PROPOSE (the handler) and again at CONFIRM — and writes nothing.
+    /// PLANT: default-fill the missing dimension → RED (a pending card / a written entry).
+    func testAddEntry_missingDimension_rejectedCardAndMessage_noWrite() async throws {
+        let ctx = try freshStore()
+        let repo = WorkoutRepository(context: ctx)
+        let r = try repo.createRoutine(name: "Pull")
+        let sink = WriteProposalSink()
+        let exec = WriteToolExecutor(context: ctx, sink: sink, displayUnitProvider: FixedDisplayUnitProvider("kg"))
+
+        // Propose: a pull-up with only a grip width.
+        let raw = try await exec.execute(name: "add_entry", argumentsJSON:
+            "{\"routineId\":\"\(r.id.uuidString)\",\"exerciseId\":\"pull_up\",\"attributes\":{\"grip_width\":\"Wide\"}}")
+        let result = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any])
+        XCTAssertEqual(result["status"] as? String, "rejected", "got \(raw)")
+        let message = try XCTUnwrap(result["message"] as? String)
+        XCTAssertTrue(message.contains("No Grip Direction was chosen"), "got \(message)")
+        for word in ["Grip Width", "Wide", "Standard", "Narrow", "Grip Direction", "Overhand", "Neutral", "Underhand"] {
+            XCTAssertTrue(message.contains(word), "names '\(word)' — got \(message)")
+        }
+        let card = try XCTUnwrap(sink.proposals.first, "add_entry keeps its existing rejected-card path")
+        XCTAssertEqual(card.state, .rejected(message), "the card carries the same reason, no Confirm")
+
+        // Confirm (the re-check) refuses too, and nothing is written.
+        let partial = AddEntryArgs(routineID: r.id.uuidString, exerciseID: "pull_up", attributes: ["grip_width": "Wide"])
+        XCTAssertEqual(try ConfirmedAgentWrite.confirmAddEntry(partial, context: ctx, executor: WriteCommandExecutor(context: ctx)),
+                       .rejected(message))
+        XCTAssertEqual(try entries(ctx, r).count, 0, "no entry under a default-filled key")
+    }
+
+    /// A COMPLETE valid set still proposes a pending card, and dip still works with an EMPTY set.
+    func testAddEntry_completeSet_andDipEmptySet_stillPropose() async throws {
+        let ctx = try freshStore()
+        let r = try WorkoutRepository(context: ctx).createRoutine(name: "Pull")
+        let sink = WriteProposalSink()
+        let exec = WriteToolExecutor(context: ctx, sink: sink, displayUnitProvider: FixedDisplayUnitProvider("kg"))
+
+        let full = try await exec.execute(name: "add_entry", argumentsJSON:
+            "{\"routineId\":\"\(r.id.uuidString)\",\"exerciseId\":\"pull_up\",\"attributes\":{\"grip_width\":\"Wide\",\"grip_direction\":\"Overhand\"}}")
+        XCTAssertTrue(full.contains("awaiting_confirmation"), "a complete set proposes — got \(full)")
+        let dip = try await exec.execute(name: "add_entry", argumentsJSON:
+            "{\"routineId\":\"\(r.id.uuidString)\",\"exerciseId\":\"dip\",\"attributes\":{}}")
+        XCTAssertTrue(dip.contains("awaiting_confirmation"), "dip with an empty set proposes — got \(dip)")
+        XCTAssertEqual(sink.proposals.map(\.state), [.pending, .pending])
+    }
+
+    /// STRING-LEVEL (not a plant target): add_entry's description/schema no longer promise a default for an omitted
+    /// dimension — a schema that says "omit for its default" would out-rank the refusing code (the rir lesson).
+    func testAddEntrySchema_noLongerPromisesADefault() throws {
+        let ctx = try freshStore()
+        let exec = WriteToolExecutor(context: ctx, sink: WriteProposalSink(), displayUnitProvider: FixedDisplayUnitProvider("kg"))
+        let schema = try XCTUnwrap(exec.schemas.first { $0.name == "add_entry" })
+        let text = schema.description + schema.parametersJSON
+        XCTAssertFalse(text.contains("Omit a dimension to use its default"), "got \(schema.description)")
+        XCTAssertFalse(text.contains("omit a dimension for its default"), "got \(schema.parametersJSON)")
+        XCTAssertTrue(schema.description.contains("Every dimension must be chosen"), "got \(schema.description)")
+        XCTAssertTrue(schema.parametersJSON.contains("every dimension is required"), "got \(schema.parametersJSON)")
     }
 
     // MARK: - add_entry — repo effect + duplicates allowed
@@ -78,14 +154,15 @@ final class AgentRoutineEntryWritesB2Tests: XCTestCase {
         XCTAssertEqual(try entries(ctx, r).count, 0, "PLANT-BEFORE: no entries")
 
         XCTAssertEqual(try ConfirmedAgentWrite.confirmAddEntry(
-            AddEntryArgs(routineID: r.id.uuidString, exerciseID: "bench_press", attributes: ["angle": "Incline"]),
+            AddEntryArgs(routineID: r.id.uuidString, exerciseID: "bench_press",
+                         attributes: ["angle": "Incline", "equipment": "Barbell"]),   // COMPLETE — a partial set is refused (2026-09-30)
             context: ctx, executor: executor), .done)
 
         let after = try entries(ctx, r)
         XCTAssertEqual(after.count, 1, "PLANT-AFTER: one entry (RED if add no-ops)")
         XCTAssertEqual(after.first?.exerciseID, "bench_press")
         XCTAssertEqual(after.first?.variationKey, "bench_press|angle=incline|equipment=barbell",
-                       "the built + default-filled canonical key is stored")
+                       "the built canonical key is stored")
         XCTAssertEqual(after.first?.orderIndex, 0)
     }
 

@@ -1916,6 +1916,8 @@ passes option VALUES, Swift builds the key); set logging was the one write path 
   filling is exactly the silent-wrong-variation this closes. It is a SEPARATE validator (not a mode flag on the
   builder) because the builder's default-fill and dip-ignore-strays are steps of its one loop — a shared flag would
   be one wrong argument from re-enabling silent filling for set logging. Shared: the generator + its normalization.
+  **[Superseded later 2026-09-30 — "Validator consistency" below: the builder now DELEGATES to this validator, so
+  `add_entry` refuses too; there is one rule set, no mode flag.]**
 - **Where it runs — propose time, in the `log_set` handler, BEFORE `sink.record`** (add_entry's timing). A refused
   key returns to the MODEL as `{"status":"rejected","message":…,"exerciseId":…,"dimensions":[{key,label,options}]}`
   and records NO card — unlike add_entry, which records a `.rejected` card: a malformed key is the model's to fix, so
@@ -1951,8 +1953,57 @@ passes option VALUES, Swift builds the key); set logging was the one write path 
   option from the refusal is guidance, not this code slice. Tests: `AgentLogSetVariationKeyTests` (pure validator,
   handler, confirm re-check, copy path). No schema change (v12).
 
+### Validator consistency — every agent write path refuses, never fills (2026-09-30)
+
+The amended LOCKED rule (`docs/features/exercise-catalog.md`): *a screen that shows the choice may fill defaults; an
+agent write path must refuse an incomplete or invalid set rather than fill it, because no one sees a silently-filled
+default.* `add_entry` still default-filled (its own `RoutineEntryKeyBuilder` loop), so it was non-compliant.
+
+- **ONE rule set, two input shapes.** `VariationKeyValidator` gained `validate(attributes:exerciseID:)` beside the
+  key-string entry. Both feed one private core (`validateChoices`): zero-dimension → no choices only; each choice
+  names a real dimension once and carries one of its options (normalized — case/spacing tidied); every dimension
+  chosen (NONE filled); canonical key via the generator. The key path adds only its key-specific checks first (the
+  exercise-id prefix, `dim=value` segment form). A dictionary has no order, so attribute choices are checked in
+  sorted-key order (deterministic refusal reason). `RoutineEntryKeyBuilder.build` is now a thin adapter onto it
+  (keeps its `BuildResult` API, so `add_entry`'s propose + confirm sites are unchanged) — no second copy of the rules.
+- **What changed for `add_entry`:** a MISSING dimension is refused (was: default-filled); a dip's stray attribute is
+  refused (was: ignored); a dimension KEY's letter case is tidied (was: exact match only). Unknown dimensions and
+  illegal values were already refused — now with the shared wording, which names every dimension + option. The
+  refusal keeps `add_entry`'s EXISTING path — a `.rejected` card plus `{"status":"rejected","message":…}` back to the
+  model — unlike `log_set`, which records no card and adds a structured `dimensions` field. That difference is
+  deliberate and unchanged this slice.
+- **The tool description changed with the code** (a schema that says "omit for its default" would out-rank the
+  refusing code — the rir lesson). Description: "Omit a dimension to use its default" → "the chosen option value for
+  EVERY variation dimension … Every dimension must be chosen — an omitted dimension is NOT filled with a default; the
+  entry is refused and the reply names the exercise's dimensions and options." `attributes` param: "…(e.g.
+  {"angle":"Incline"}); omit a dimension for its default…" → "…for EVERY variation dimension (e.g.
+  {"angle":"Incline","equipment":"Barbell"}); every dimension is required — none is defaulted…".
+- **Refusal wording is article-free.** "“flat” isn't a Angle option for Bench Press" was ungrammatical, and a/an can't
+  be picked reliably for a user-defined custom label, so the invalid-value message is now "Angle can't be “sideways”
+  for Bench Press." The zero-dimension requirement now reads "Dip takes no variation choices." (was "…is logged with
+  no variation choices." — wrong for a routine entry). Every other message was already article-free and is unchanged.
+- **Agent write paths that take a variation — compliance.** `log_set` (key) — compliant (refuses, tidies). `add_entry`
+  (attributes) — compliant from this slice. `write_exercise_note` (key) — compliant with the rule as worded: its
+  resolve-and-snap (2026-09-16) never fills a DEFAULT; it accepts an exact logged key, snaps a non-matching key to the
+  session's SOLE logged variation for that exercise (ground truth the card then names), and refuses when 0 or ≥2 are
+  logged. Noted, not changed: with exactly one logged variation it snaps ANY non-matching key — even a valid,
+  different variation — onto that one, with no refusal; the card shows the result, so it is visible, not silent. No
+  other write tool takes a variation (the copy ledger's keys come from the store and are validated, 2026-09-30).
+- **Tests.** `AgentRoutineEntryWritesB2Tests` (missing dimension refused + not filled; dip empty-set OK / stray
+  refused; handler rejected-card + confirm re-check; complete set + dip still propose; description no longer promises
+  a default) and `AgentLogSetVariationKeyTests` (every refusal kind's article-free wording; a foreign-prefix key whose
+  dimensions are the TARGET's own — caught only by the wrong-exercise check). No schema change (v12).
+
 ## Changelog
 
+- 2026-09-30 — **Validator consistency — add_entry refuses, never fills.** `RoutineEntryKeyBuilder` now delegates to
+  `VariationKeyValidator.validate(attributes:)` (one shared rules core with the key path), so `add_entry` REFUSES a
+  missing dimension (was default-filled) and a dip's stray attribute (was ignored), on its existing rejected-card
+  path; its description/param no longer say an omitted dimension takes its default. The invalid-value refusal is
+  reworded article-free ("Angle can't be “sideways” for Bench Press."); the zero-dimension requirement reads "takes no
+  variation choices". New fixture closes the wrong-exercise gap (a foreign prefix with the target's own dimensions).
+  Write-path compliance enumerated (log_set, add_entry, write_exercise_note all compliant; the note snap's
+  sole-variation substitution noted). No schema change (v12). See "Validator consistency" above.
 - 2026-09-30 — **log_set variationKey validation (Issue 1, step 1).** log_set stored the model's variationKey verbatim,
   so a non-canonical or invalid key silently split an exercise's history into phantom buckets (and an invalid value
   could make the card show a different grip than was stored). New pure `VariationKeyValidator` checks the key against

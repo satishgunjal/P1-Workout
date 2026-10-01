@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-01 — Every agent write path now refuses an incomplete variation: add_entry brought in line, validator shared, refusal messages reworded](#2026-10-01--every-agent-write-path-now-refuses-an-incomplete-variation-add_entry-brought-in-line-validator-shared-refusal-messages-reworded)
 - [2026-09-30 — log_set validates variationKey: refuse when meaning changes, tidy when only formatting differs (Issue 1, step 1)](#2026-09-30--log_set-validates-variationkey-refuse-when-meaning-changes-tidy-when-only-formatting-differs-issue-1-step-1)
 - [2026-09-30 — Copy-finish fixes: the copy could not be closed, and the note guard over-refused](#2026-09-30--copy-finish-fixes-the-copy-could-not-be-closed-and-the-note-guard-over-refused)
 - [2026-09-29 — Coach architecture review, and the layering cleanup it produced (coach-scope-12)](#2026-09-29--coach-architecture-review-and-the-layering-cleanup-it-produced-coach-scope-12)
@@ -272,7 +273,21 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 255 entries -->
+<!-- index: 256 entries -->
+
+---
+
+## 2026-10-01 — Every agent write path now refuses an incomplete variation: add_entry brought in line, validator shared, refusal messages reworded
+THE GAP: the LOCKED rule amended on 2026-09-30 says an agent write path must refuse an incomplete or invalid variation rather than fill it. add_entry (Coach adding an exercise to a routine) still default-filled a missing dimension through RoutineEntryKeyBuilder, so it was non-compliant. This mattered more than for a single set: a routine is a template, so a wrongly-filled grip would be reused every time that routine starts. A confirm card shows the variation, but the same reasoning as for log_set applies — people tap through cards quickly, so a card alone is not enough protection.
+THE FIX: add_entry now refuses a missing dimension, through its EXISTING rejection path (a rejected card plus the message returned to the model). The validator is SHARED: VariationKeyValidator gained an attributes entry point beside its key-string one, both feeding one private rules core, and RoutineEntryKeyBuilder is now a thin adapter with its API unchanged — so there is one set of rules, no second copy and no mode flag. Plant-and-catch proved the sharing real: a single default-fill defect planted in the shared core broke BOTH the routine tests AND the log_set test.
+THE SCHEMA DESCRIPTION WAS FIXED TOO: add_entry's description said 'Omit a dimension to use its default'. Changing the behaviour without the description would have left the schema contradicting the code — exactly the rir lesson of 2026-09-27. It now states that every dimension must be chosen and that an omitted one is refused. The old example was itself a partial set.
+SIDE EFFECTS OF SHARING, accepted as following from the one rule set: a dip's stray attribute is now refused on the routine path (it was ignored), and dimension-key letter case is now tidied (it was exact-match).
+REFUSAL MESSAGES REWORDED: the invalid-value message hardcoded the article 'a', giving 'isn't a Angle option'. Custom exercises can have dimension labels of any wording, so an a/an letter check would eventually be wrong; the message was reworded to need no article at all ('<Label> can't be “X” for <Exercise>.'). The zero-dimension sentence also changed from 'is logged with' to 'takes', because 'logged' was wrong on a routine card.
+WRONG-EXERCISE TEST CLOSED: the prefix check had been guarded only by its message wording. A new fixture sends a key whose prefix names a DIFFERENT exercise but whose dimensions belong to the TARGET, and asserts the same body with the correct prefix IS accepted — so only the prefix check can refuse it. Removing that check now turns the outcome into an acceptance, not merely a wording change.
+WRITE-PATH AUDIT: three agent write tools take a variation. log_set and add_entry comply. write_exercise_note complies with the rule as worded — its resolve-and-snap resolves to an already-logged variation rather than filling a default. REPORTED, NOT FIXED: when exactly one variation of an exercise is logged in the session, write_exercise_note snaps ANY non-matching key onto it, including a valid but DIFFERENT variation. It is visible on the card, not silent, but it is a substitution. Queued as a low-priority follow-up: a valid but different variation should be refused rather than swapped.
+NOT UNIFIED, deliberately: add_entry records a rejected card on refusal, while log_set records no card so the model can correct and retry. The difference was reported, not changed.
+CONVENTION ADOPTED (operator-approved): build slices may run a compile-only check (build-for-testing, never tests), with output filtered to errors and warnings. It catches a compile error in seconds rather than after a full gate. It is not a gate result and authorizes nothing. Recorded in CLAUDE.md and in the design-session instructions.
+PLANT-AND-CATCH: 7/7 RED with no inert plants — the first clean round in several, because the tests were written with the earlier inert-plant lessons in mind (outcome assertions, and fixtures chosen so each defect genuinely diverges).
 
 ---
 

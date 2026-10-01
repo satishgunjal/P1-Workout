@@ -70,7 +70,7 @@ final class AgentLogSetVariationKeyTests: XCTestCase {
     func testRefuse_invalidValue_namesDimensionsAndOptions() throws {
         let r = try XCTUnwrap(refusal(VariationKeyValidator.validate(
             "pull_up|grip_direction=overhand|grip_width=shoulder", for: try pullUp())))
-        XCTAssertTrue(r.message.contains("“shoulder” isn't a Grip Width option for Pull-up"), "got \(r.message)")
+        XCTAssertTrue(r.message.contains("Grip Width can't be “shoulder” for Pull-up."), "got \(r.message)")
         assertNamesAllPullUpOptions(r.message)
         XCTAssertEqual(r.dimensions, try pullUp().dimensions, "the structured dimensions are the exercise's real ones")
     }
@@ -91,7 +91,7 @@ final class AgentLogSetVariationKeyTests: XCTestCase {
 
     /// A MISSING dimension is REFUSED — NEVER default-filled. For a pull-up the default is "Standard · Neutral",
     /// which is not what most people mean; filling it silently is exactly the defect. PLANT: default-fill the
-    /// missing dimension (the RoutineEntryKeyBuilder behaviour) → RED.
+    /// missing dimension (what RoutineEntryKeyBuilder did before 2026-09-30) → RED.
     func testRefuse_missingDimension_neverDefaultFilled() throws {
         let partial = VariationKeyValidator.validate("pull_up|grip_width=wide", for: try pullUp())
         let r = try XCTUnwrap(refusal(partial))
@@ -118,6 +118,61 @@ final class AgentLogSetVariationKeyTests: XCTestCase {
         let foreign = try XCTUnwrap(refusal(VariationKeyValidator.validate(
             "bench_press|angle=flat|equipment=barbell", for: p)))
         XCTAssertTrue(foreign.message.contains("isn't one of Pull-up's"), "got \(foreign.message)")
+    }
+
+    /// THE WRONG-EXERCISE CHECK, isolated (closes the 2026-09-30 plant-and-catch gap). The key's dimensions are the
+    /// TARGET exercise's own (a valid pull-up grip), but its prefix names a DIFFERENT exercise — so ONLY the prefix
+    /// check can refuse it. Before this fixture, removing that check still left every key refused by some other rule
+    /// (an unknown dimension), so the check was guarded only by its message wording. PLANT: drop the prefix check →
+    /// RED (the foreign key is accepted as a pull-up key).
+    func testRefuse_foreignPrefixWithTargetsOwnDimensions_caughtByWrongExerciseCheck() throws {
+        let p = try pullUp()
+        let foreign = VariationKeyValidator.validate("bench_press|grip_direction=overhand|grip_width=wide", for: p)
+        XCTAssertNotEqual(foreign, .canonical(wideOverhand), "a bench_press-prefixed key is NOT accepted as a pull-up")
+        let r = try XCTUnwrap(refusal(foreign))
+        XCTAssertTrue(r.message.hasPrefix("That variation isn't one of Pull-up's."),
+                      "refused BY the wrong-exercise check (its message leads) — got \(r.message)")
+        // Sanity: the SAME body under the right prefix is valid — so nothing but the prefix check refuses it.
+        XCTAssertEqual(VariationKeyValidator.validate("pull_up|grip_direction=overhand|grip_width=wide", for: p),
+                       .canonical(wideOverhand))
+    }
+
+    /// Every refusal KIND produces its article-free wording (2026-09-30: "isn't a Angle option" was ungrammatical, and
+    /// a/an can't be chosen reliably for a custom label). Each message = the problem sentence + the full requirement.
+    /// PLANT: restore the "isn't a <label> option" wording → RED (the invalid-value lines + the no-"a Angle" guard).
+    func testRefusalMessages_eachKind_articleFreeWording() throws {
+        let p = try pullUp()
+        let bench = try XCTUnwrap(ExerciseCatalog.exercise(id: "bench_press"))
+        let dip = try XCTUnwrap(ExerciseCatalog.exercise(id: "dip"))
+        let pullReq = "Pull-up needs one choice for each of its variations: Grip Width (Wide, Standard, or Narrow) and Grip Direction (Overhand, Neutral, or Underhand)."
+        let cases: [(VariationKeyValidator.Outcome, String)] = [
+            (VariationKeyValidator.validate("pull_up|grip_direction=overhand|grip_width=shoulder", for: p),
+             "Grip Width can't be “shoulder” for Pull-up. \(pullReq)"),
+            (VariationKeyValidator.validate("pull_up|grip=wide|grip_direction=overhand|grip_width=wide", for: p),
+             "Pull-up has no “grip” variation. \(pullReq)"),
+            (VariationKeyValidator.validate("pull_up|grip_width=wide", for: p),
+             "No Grip Direction was chosen. \(pullReq)"),
+            (VariationKeyValidator.validate("pull_up|grip_width=wide|grip_width=narrow", for: p),
+             "Grip Width was given more than once. \(pullReq)"),
+            (VariationKeyValidator.validate("pull_up|grip_width", for: p),
+             "That variation isn't written in a form the app can read. \(pullReq)"),
+            (VariationKeyValidator.validate("squat|grip_width=wide", for: p),
+             "That variation isn't one of Pull-up's. \(pullReq)"),
+            (VariationKeyValidator.validate("dip|angle=flat", for: dip),
+             "Dip has no variations. Dip takes no variation choices."),
+            (VariationKeyValidator.validate(attributes: ["angle": "Sideways", "equipment": "Barbell"], for: bench),
+             "Angle can't be “Sideways” for Bench Press. Bench Press needs one choice for each of its variations: Angle (Flat, Incline, or Decline) and Equipment (Barbell or Dumbbell)."),
+            (VariationKeyValidator.validate("x", exerciseID: "not_an_exercise"), "I don't recognize that exercise."),
+        ]
+        for (outcome, expected) in cases {
+            XCTAssertEqual(refusal(outcome)?.message, expected)
+        }
+        // The grammar bug itself, for the labels it hit (Angle, Equipment) — on both input shapes.
+        for outcome in [VariationKeyValidator.validate("bench_press|angle=sideways|equipment=barbell", for: bench),
+                        VariationKeyValidator.validate(attributes: ["angle": "Flat", "equipment": "Kettlebell"], for: bench)] {
+            let m = refusal(outcome)?.message ?? ""
+            XCTAssertFalse(m.contains(" a Angle") || m.contains(" a Equipment") || m.contains("isn't a "), "got \(m)")
+        }
     }
 
     // MARK: - PURE validator — TIDY on formatting (PLANT-AND-CATCH TARGETS)
@@ -152,7 +207,8 @@ final class AgentLogSetVariationKeyTests: XCTestCase {
         XCTAssertEqual(VariationKeyValidator.validate(wideOverhand, for: try pullUp()), .canonical(wideOverhand))
     }
 
-    /// Dip (no dimensions) accepts ONLY its bare id — any attribute is REFUSED, not ignored (unlike add_entry).
+    /// Dip (no dimensions) accepts ONLY its bare id — any attribute is REFUSED, not ignored (add_entry too, since
+    /// 2026-09-30 — both paths share these rules).
     /// PLANT: ignore a dip's stray attributes → RED.
     func testDip_bareIdAccepted_anyAttributeRefused() throws {
         let dip = try XCTUnwrap(ExerciseCatalog.exercise(id: "dip"))

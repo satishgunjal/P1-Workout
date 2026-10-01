@@ -111,7 +111,7 @@ struct ReorderRoutinesArgs: Codable, Equatable {
 struct AddEntryArgs: Codable, Equatable {
     let routineID: String       // parent Routine.id
     let exerciseID: String      // RESOLVED catalog/custom id (never a raw spoken name)
-    let attributes: [String: String]   // chosen option value per dimension; missing dims default-filled by the builder
+    let attributes: [String: String]   // chosen option value for EVERY dimension; a missing one is REFUSED (never default-filled)
 }
 struct RemoveEntryArgs: Codable, Equatable {
     let routineID: String       // the routine the entry must belong to (cross-routine scoping guard)
@@ -1001,8 +1001,8 @@ struct ConfirmedAgentWrite {
     }
 
     /// SOLE mint site — add_entry. Re-resolves the parent routine (gone → no write), builds + validates the
-    /// canonical variationKey via `RoutineEntryKeyBuilder` (invalid option / unknown dimension → `.rejected`,
-    /// no write), mints, delegates. Duplicates are allowed (LOCKED routines #4) — nothing here rejects one.
+    /// canonical variationKey via `RoutineEntryKeyBuilder` (invalid option / unknown or MISSING dimension →
+    /// `.rejected`, no write — never default-filled), mints, delegates. Duplicates are allowed (LOCKED routines #4) — nothing here rejects one.
     @discardableResult
     static func confirmAddEntry(_ args: AddEntryArgs, context: ModelContext,
                                 executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {

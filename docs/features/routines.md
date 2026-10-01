@@ -166,14 +166,24 @@ order). These four tools touch NO exercise or variation.
 `reorder_entries`, each a confirmable agent write. `add_entry` builds the entry's `variationKey` IN SWIFT
 from the model's supplied option values (via `Agent/RoutineEntryKeyBuilder` → `VariationKeyGenerator`) — the
 model supplies a resolved `exerciseID` (through `resolve_exercise`, LOCKED #6) + chosen dimension values and
-NEVER authors the key; the builder validates the values against the catalog dimensions and default-fills the
-rest so the key is byte-identical to a UI-built one. Honours **LOCKED #4** (duplicate entries allowed — never
+NEVER authors the key; the builder validates the values against the catalog dimensions so the key is
+byte-identical to a UI-built one. **Since 2026-09-30 it does NOT default-fill:** under the amended LOCKED rule
+(`docs/features/exercise-catalog.md` — an agent write path must refuse an incomplete set rather than fill it), the
+builder delegates to the shared `Agent/VariationKeyValidator` (the same rules as `log_set`), so a MISSING dimension
+is refused — a `.rejected` card naming every dimension + option, with the reason returned to the model — and a
+dip's stray attribute is refused rather than ignored. Dip with an empty set still works. The tool description now
+says every dimension must be chosen. The routines SCREEN (`VariationPickerSheet`) still seeds defaults — allowed,
+because the user sees and can change them. Honours **LOCKED #4** (duplicate entries allowed — never
 rejected) and **LOCKED #6** (a routine is a template — an entry write creates no logged set or performance
 data). `remove_entry` requires the entry to belong to the named routine (cross-routine scoping); `reorder_entries`
 requires an EXACT permutation of THAT routine's own entry ids (missing / extra / duplicate / foreign → rejected).
 Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
 
 ## Changelog
+- 2026-09-30 — `add_entry` refuses a missing dimension (no default-fill) and a dip's stray attribute, via the shared
+  `VariationKeyValidator` (`RoutineEntryKeyBuilder` is now a thin adapter); its tool description says every
+  dimension must be chosen. The routines screen's default seeding is unchanged (a visible choice). See
+  docs/features/agent-layer.md + docs/decisions.md 2026-09-30.
 - 2026-08-22 — Agent read access added: `list_routines` tool (read-only), honouring LOCKED #6/#9. No
   routine code changed. See docs/features/agent-layer.md (Build 7b) + docs/decisions.md 2026-08-22.
 - 2026-08-05 — RoutinesView CRUD now surfaces failures via the app-wide error toast (CRUD-UX gate,

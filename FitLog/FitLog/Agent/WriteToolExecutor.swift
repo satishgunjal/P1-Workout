@@ -196,8 +196,8 @@ struct WriteProposal: Equatable, Identifiable {
             name: "add_entry",
             schema: LLMToolSchema(
                 name: "add_entry",
-                description: "Prepare to ADD an exercise to a routine. This does NOT write — it shows the user a confirmation card naming the entry, which they must tap to apply. Pass the routine's id (from list_routines), the exercise id (resolve a spoken name with resolve_exercise FIRST — never guess an id), and `attributes`: the chosen option value for each variation dimension, e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}. Omit a dimension to use its default; pass {} (or omit attributes) for an exercise with no variations (e.g. Dip). Duplicate entries (same exercise+variation) are allowed. The app validates your option values against the exercise's real options and builds the canonical variation on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"exerciseId":{"type":"string","description":"The RESOLVED exercise id (use resolve_exercise first)."},"attributes":{"type":"object","additionalProperties":{"type":"string"},"description":"Chosen option value per variation dimension (e.g. {\"angle\":\"Incline\"}); omit a dimension for its default; {} for no-variation exercises."}},"required":["routineId","exerciseId"],"additionalProperties":false}"#)),
+                description: "Prepare to ADD an exercise to a routine. This does NOT write — it shows the user a confirmation card naming the entry, which they must tap to apply. Pass the routine's id (from list_routines), the exercise id (resolve a spoken name with resolve_exercise FIRST — never guess an id), and `attributes`: the chosen option value for EVERY variation dimension of the exercise, e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}. Every dimension must be chosen — an omitted dimension is NOT filled with a default; the entry is refused and the reply names the exercise's dimensions and options. Pass {} (or omit attributes) for an exercise with no variations (e.g. Dip). Duplicate entries (same exercise+variation) are allowed. The app validates your option values against the exercise's real options and builds the canonical variation on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"exerciseId":{"type":"string","description":"The RESOLVED exercise id (use resolve_exercise first)."},"attributes":{"type":"object","additionalProperties":{"type":"string"},"description":"Chosen option value for EVERY variation dimension (e.g. {\"angle\":\"Incline\",\"equipment\":\"Barbell\"}); every dimension is required — none is defaulted; {} for no-variation exercises."}},"required":["routineId","exerciseId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .removeRoutineEntry,
             name: "remove_entry",
@@ -561,8 +561,9 @@ struct WriteProposal: Equatable, Identifiable {
     // MARK: - Routine entries (Family 4, B2)
 
     /// add_entry (B2) — re-resolve the parent routine (gone → `.rejected`), run the attributes→key pipeline
-    /// (`RoutineEntryKeyBuilder`: unknown exercise / unknown dimension / illegal value → `.rejected`; the model
-    /// never authors the key), else a pending confirm card naming the entry. Re-checked on confirm.
+    /// (`RoutineEntryKeyBuilder` → the shared `VariationKeyValidator`: unknown exercise / unknown or MISSING
+    /// dimension / illegal value → `.rejected` — never default-filled; the model never authors the key), else a
+    /// pending confirm card naming the entry. Re-checked on confirm.
     private func addEntry(_ args: [String: Any]) -> String {
         guard let routineID = args["routineId"] as? String, !routineID.isEmpty,
               let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty

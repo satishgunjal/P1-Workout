@@ -107,11 +107,17 @@ dip           : []                                  // no dimensions → no chip
   generator only ever receives complete choices. **WHY amended:** the "validate AND default-fill" wording
   contradicted the operator's refuse-don't-fill decision for `log_set` (a pull-up's default "Standard · Neutral"
   is not what most people mean; filling it silently is the defect). Callers today: the UI pickers (fill — the
-  user sees them); `Agent/VariationKeyValidator` (`log_set`, 2026-09-30 — REFUSES a missing dimension, tidies
-  formatting only, never fills); `Agent/RoutineEntryKeyBuilder` (`add_entry`, unchanged — still default-fills).
-  **OPEN (escalated 2026-09-30, not changed):** `add_entry` is also an agent write path, so under the amended
+  user sees them); `Agent/VariationKeyValidator` — the ONE agent-side rule set, for a key string (`log_set`) and
+  for chosen options (`add_entry`, via `Agent/RoutineEntryKeyBuilder`, now a thin adapter): REFUSES a missing
+  dimension, an unknown dimension, an invalid value, and any attribute on a zero-dimension exercise; tidies
+  formatting only; never fills.
+  ~~**OPEN (escalated 2026-09-30, not changed):** `add_entry` is also an agent write path, so under the amended
   wording its default-fill is non-compliant; whether it must refuse too (or is exempt because its confirm card
-  names the filled variation) is an operator decision. See `docs/decisions.md` 2026-09-30.
+  names the filled variation) is an operator decision.~~ **RESOLVED 2026-09-30 (validator-consistency slice):**
+  `add_entry` now REFUSES a missing dimension (and a dip's stray attribute) through the shared validator, on its
+  existing rejected-card path; its tool description no longer says an omitted dimension takes its default. The
+  routines SCREEN (`VariationPickerSheet`) still fills defaults — allowed, the user sees them. See
+  `docs/decisions.md` 2026-09-30.
 
 ## Adding an exercise to the library
 
@@ -282,6 +288,11 @@ pure/deterministic); the `resolve_exercise` tool exposes it. Two things this pin
 
 ## Changelog
 
+- 2026-09-30 — The amended rule's OPEN note on `add_entry` RESOLVED: `RoutineEntryKeyBuilder` now delegates to the
+  shared `VariationKeyValidator` (new `validate(attributes:)` entry point), so `add_entry` refuses a missing
+  dimension instead of default-filling it, and refuses a dip's stray attribute instead of ignoring it. The
+  invalid-value refusal is reworded article-free ("Angle can't be “sideways” for Bench Press.") — a/an can't be
+  chosen reliably for a custom label. The routines screen still fills defaults (allowed).
 - 2026-09-30 — LOCKED rule "VariationKeyGenerator TRUSTS its caller" AMENDED in place (operator-authorized):
   callers must pass a complete, valid set of choices; a screen that shows the choice may fill defaults, an agent
   write path must refuse rather than fill. Original wording kept. New third caller `Agent/VariationKeyValidator`
