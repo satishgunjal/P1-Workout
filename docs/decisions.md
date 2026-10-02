@@ -32,8 +32,20 @@ hand-edit individual lines.
 - [2026-09-24 — Relative-date anchor for Coach (follow-up (a) from the 5.3c close)](#2026-09-24--relative-date-anchor-for-coach-follow-up-a-from-the-53c-close)
 - [2026-09-24 — Sub-phase 5.3c CLOSED (Coach multi-step continuation + faithful copy + orchestration)](#2026-09-24--sub-phase-53c-closed-coach-multi-step-continuation--faithful-copy--orchestration)
 - [2026-09-23 — Coach copy orchestration fix (sub-phase 5.3c)](#2026-09-23--coach-copy-orchestration-fix-sub-phase-53c)
+- [2026-09-22 — ACT-starter drift fix + L15 amendment; gate-flake reclassification](#2026-09-22--act-starter-drift-fix--l15-amendment-gate-flake-reclassification)
+- [2026-09-21 — Cleanup slice: notation de-dup + activeExerciseNames cap-at-2 + Today hero-card volume (B1)](#2026-09-21--cleanup-slice-notation-de-dup--activeexercisenames-cap-at-2--today-hero-card-volume-b1)
+- [2026-09-21 — Cleanup Slice 3: logger "*" volume marker → excludedVolumeNote (per-exercise, stack/band-only count)](#2026-09-21--cleanup-slice-3-logger--volume-marker--excludedvolumenote-per-exercise-stackband-only-count)
+- [2026-09-21 — Cleanup Slice 4 (home): regenerated B1-stale home screenshots](#2026-09-21--cleanup-slice-4-home-regenerated-b1-stale-home-screenshots)
+- [2026-09-21 — Coach multi-step continuation (sub-phase 5.3c)](#2026-09-21--coach-multi-step-continuation-sub-phase-53c)
 - [2026-09-19 — PHASE 5.3 (Command layer + write tools) CLOSED](#2026-09-19--phase-53-command-layer--write-tools-closed)
 - [2026-09-19 — Xcode-27 gate reliability: diagnostics-never (root fix) + guard-gap + skip-list + clean-purge + matcher](#2026-09-19--xcode-27-gate-reliability-diagnostics-never-root-fix--guard-gap--skip-list--clean-purge--matcher)
+- [2026-09-19 — Utility rename: RoutineFormatting → VariationFormatting (Family 4 pre-flight)](#2026-09-19--utility-rename-routineformatting--variationformatting-family-4-pre-flight)
+- [2026-09-19 — Phase 5.4 Family 4 B1: routine-level agent write tools](#2026-09-19--phase-54-family-4-b1-routine-level-agent-write-tools)
+- [2026-09-19 — Phase 5.4 Family 4 B2: routine-entry agent write tools + attributes→key pipeline](#2026-09-19--phase-54-family-4-b2-routine-entry-agent-write-tools--attributeskey-pipeline)
+- [2026-09-19 — Phase 5.4 Family 4 B3: custom-exercise create + free-edit agent write tools](#2026-09-19--phase-54-family-4-b3-custom-exercise-create--free-edit-agent-write-tools)
+- [2026-09-19 — Phase 5.4 Family 4 B4: frozen custom-exercise agent write tools (freeze-first)](#2026-09-19--phase-54-family-4-b4-frozen-custom-exercise-agent-write-tools-freeze-first)
+- [2026-09-19 — Phase 5.4 → sub-phase 5.3b: Family 4 COMPLETE; roadmap reconciled; close pending device sign-off](#2026-09-19--phase-54--sub-phase-53b-family-4-complete-roadmap-reconciled-close-pending-device-sign-off)
+- [2026-09-19 — Phase 5.3b DONE: Tier-2 device sign-off COMPLETE](#2026-09-19--phase-53b-done-tier-2-device-sign-off-complete)
 - [2026-09-18 — Phase 5.3 Tier-2 device sign-off COMPLETE](#2026-09-18--phase-53-tier-2-device-sign-off-complete)
 - [2026-09-18 — Phase 5.3 device-signoff section authored (7 ticked by reference, 4 + Build 8a open)](#2026-09-18--phase-53-device-signoff-section-authored-7-ticked-by-reference-4--build-8a-open)
 - [2026-09-18 — One-pass hardening of the Coach/screenshot UI-test suite (Xcode-27 load flakiness, root fix)](#2026-09-18--one-pass-hardening-of-the-coachscreenshot-ui-test-suite-xcode-27-load-flakiness-root-fix)
@@ -275,7 +287,7 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 258 entries -->
+<!-- index: 270 entries -->
 
 ---
 
