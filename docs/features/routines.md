@@ -98,6 +98,19 @@ Routine-level: `allRoutines()` (ordered by `sortOrder`), `createRoutine(name:)` 
     machinery (`onEnded` → `workoutEnded` → `TodayView.activeSessions.isEmpty` reset) and the voice
     stop-on-leave hooks are unchanged. A queue-driven `selectExercise` stops logger audio via the
     existing `currentVariationKey`-change hook — no new audio coupling.
+13. **Routine names are UNIQUE (LOCKED — operator decision, 2026-10-01).** No two routines may share a name, whether
+    created or renamed through Coach or on the routines screen. **WHY:** on device Coach created "Push Day" twice —
+    confirmed writes are not visible to Coach on later turns, so it lost track that the routine existed; the app knows
+    the name is taken, so it must not depend on Coach remembering. **ONE shared check, `Utilities/RoutineNameRule`**
+    (`key` / `conflict` / `decision`), called by the agent's create/rename handlers (propose), the agent's confirm-time
+    re-check, AND the screen's create/rename sheets — no second copy of the rule. **Matching:** leading/trailing
+    whitespace trimmed, internal runs of whitespace collapsed to one space, compared case-insensitively ("Push Day" =
+    "push day" = "  Push   Day "). A routine renamed to its OWN name in a different letter case is allowed (the check
+    excludes the routine being renamed, by id). **Enforced in the APP, not the store** — no `@Attribute(.unique)`
+    (a schema change needing a migration, which could fail on duplicates already stored). **Existing duplicates are
+    NOT repaired:** with two routines already sharing a name, either can still be renamed to a NEW name, but not to
+    the other's name. Paths that bypass both callers — backup restore, UI-test seeds, the repository itself — do not
+    check (the repository stays a plain write).
 
 ## Backup (documentation — no `BackupService` change)
 
@@ -114,6 +127,12 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
 
 ## Edge cases & nuances
 
+- **Create / rename on the screen use a SHEET, not an alert (2026-10-01).** `Views/RoutineNameSheet.swift` (Form +
+  "Name" section header + footer + Cancel/confirm toolbar, the `CustomExerciseEditView` layout) re-evaluates `RoutineNameRule.decision` as the
+  user types: a taken name shows the inline footer "A routine called “Push Day” already exists." and disables
+  Create/Save, so the user learns BEFORE tapping. A sheet replaced the two `.alert` text fields because an alert's
+  message and button state do not reliably update while its field is being edited. The empty-name rule is unchanged
+  (Save disabled, no message). Rename opens pre-filled with the routine's current name.
 - **Reorder + `@Query`:** the views capture the ordered `@Query` array, apply `.move`, and call
   `reorderRoutines`/`reorderEntries` (which reassign `sortOrder`/`orderIndex` by position); the
   `@Query` re-fetches after save.
@@ -160,7 +179,10 @@ anything persists). They honour the same routine locks: **LOCKED #3** (delete lo
 entries then the routine, touching NO workout history) and **LOCKED #6** (a routine is a template — writes
 never create logged sets or any performance data). `reorder_routines` takes the full new order and requires
 an EXACT permutation of the current routine ids (missing / extra / duplicate → rejected, never a partial
-order). These four tools touch NO exercise or variation.
+order). These four tools touch NO exercise or variation. **Unique names (LOCKED #13, 2026-10-01):** `create_routine` refuses a
+taken name and `rename_routine` refuses ANOTHER routine's name — at PROPOSE back to the model with NO card (it learns the
+routine exists and can offer to add to it; the reply carries the existing routine's id), and again at CONFIRM for a
+name taken meanwhile (a rejected card, no write). Both tool descriptions now say names must be unique.
 
 **Routine-ENTRY WRITES arrived in Phase 5.4 Family 4 B2** — `add_entry`, `remove_entry`, and
 `reorder_entries`, each a confirmable agent write. `add_entry` builds the entry's `variationKey` IN SWIFT
@@ -180,6 +202,21 @@ requires an EXACT permutation of THAT routine's own entry ids (missing / extra /
 Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
 
 ## Changelog
+- 2026-10-01 — **Routine names are unique (LOCKED #13, operator decision).** One shared check, `Utilities/RoutineNameRule`
+  (trim + collapse internal whitespace + case-insensitive; a case-only rename of a routine's own name allowed), used by
+  Coach's `create_routine`/`rename_routine` (propose: refused to the model, no card; confirm: re-checked → rejected
+  card, no write) and by the routines screen, whose create/rename now use `RoutineNameSheet` (inline "already exists"
+  footer + disabled Create/Save) in place of the two `.alert` fields. Enforced in the app, not the store (no schema
+  change); existing duplicates not repaired. Two new `RoutinesScreenshotTests` assert the sheet wiring the unit tests
+  cannot see — `testNewRoutine_duplicateName_showsInlineMessage_andDisablesCreate` (message exists and is visible, +
+  Create disabled for "push day") and `testRenameRoutine_sheetOpensPrefilledWithCurrentName` (pre-filled, no message,
+  Save enabled) — and produce the Tier-1 shots `routines-04-duplicate-name` / `routines-05-rename-sheet` (Tier-1
+  capture 2026-10-02; the "…" menu is found by its fixed identifier `routineMoreMenu`). **Keyboard coverage, as
+  proven (plant-and-catch 2026-10-02):** in this Form a message pushed behind the keyboard scrolls out of view and drops
+  from the accessibility tree, so a covered message is caught by the message-EXISTS check — that protection is PROVEN
+  (two layout plants, both RED there). The test's keyboard-clearance assertion (`message.frame.maxY <=
+  keyboard.frame.minY`; fails loudly if no software keyboard is shown) could not be made to fire: it is an UNEXERCISED
+  backstop and guards nothing proven. See docs/features/agent-layer.md + docs/decisions.md 2026-10-02.
 - 2026-09-30 — `add_entry` refuses a missing dimension (no default-fill) and a dip's stray attribute, via the shared
   `VariationKeyValidator` (`RoutineEntryKeyBuilder` is now a thin adapter); its tool description says every
   dimension must be chosen. The routines screen's default seeding is unchanged (a visible choice). See

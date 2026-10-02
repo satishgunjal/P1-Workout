@@ -168,14 +168,14 @@ struct WriteProposal: Equatable, Identifiable {
             name: "create_routine",
             schema: LLMToolSchema(
                 name: "create_routine",
-                description: "Prepare to CREATE a new, empty workout routine (a reusable template). This does NOT write — it shows the user a confirmation card naming the routine, which they must tap to apply. Pass the routine name. The routine starts with no exercises; entries are added separately. A routine is a TEMPLATE only — it holds no logged sets and no performance data.",
+                description: "Prepare to CREATE a new, empty workout routine (a reusable template). This does NOT write — it shows the user a confirmation card naming the routine, which they must tap to apply. Pass the routine name. Routine names must be UNIQUE (compared ignoring letter case and extra spaces): if a routine with that name already exists this is refused and the reply names it — add exercises to that existing routine (add_entry, using its id from the reply or list_routines) instead of creating another. The routine starts with no exercises; entries are added separately. A routine is a TEMPLATE only — it holds no logged sets and no performance data.",
                 parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The new routine's name."}},"required":["name"],"additionalProperties":false}"#)),
         Descriptor(
             command: .renameRoutine,
             name: "rename_routine",
             schema: LLMToolSchema(
                 name: "rename_routine",
-                description: "Prepare to RENAME an existing workout routine. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the routine's id (from list_routines) and the new name. The app re-reads the routine on confirm; if it was deleted meanwhile nothing is written.",
+                description: "Prepare to RENAME an existing workout routine. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the routine's id (from list_routines) and the new name. Routine names must be UNIQUE (ignoring letter case and extra spaces): renaming to ANOTHER routine's name is refused and the reply names that routine — offer to add exercises to it instead; changing only the letter case of this routine's own name is fine. The app re-reads the routine on confirm; if it was deleted meanwhile nothing is written.",
                 parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"newName":{"type":"string","description":"The new routine name."}},"required":["routineId","newName"],"additionalProperties":false}"#)),
         Descriptor(
             command: .deleteRoutine,
@@ -482,7 +482,8 @@ struct WriteProposal: Equatable, Identifiable {
     // MARK: - Routines (Family 4, B1)
 
     /// create_routine (B1) — no target to resolve. Validate the (trimmed) name; empty → a resolved `.rejected`
-    /// card. Else a pending confirm card naming the routine. Re-checked on confirm.
+    /// card; a TAKEN name (`RoutineNameRule`) → refused to the model, NO card. Else a pending confirm card naming the
+    /// routine. Re-checked on confirm.
     private func createRoutine(_ args: [String: Any]) -> String {
         guard let rawName = args["name"] as? String else {
             return Self.json(["status": "error", "message": "create_routine needs name"])
@@ -493,6 +494,13 @@ struct WriteProposal: Equatable, Identifiable {
             let msg = ConfirmedAgentWrite.routineEmptyNameMessage
             sink.record(WriteProposal(command: .createRoutine, payload: .createRoutine(createArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
+        }
+        // Unique-name rule (LOCKED 2026-10-01): a taken name is refused BACK TO THE MODEL with NO card (the log_set
+        // pattern), carrying the existing routine's id so Coach can offer to add to it. Re-checked on confirm.
+        if let existing = RoutineNameRule.conflict(for: name, among: ConfirmedAgentWrite.allRoutines(in: context)) {
+            return Self.json(["status": "rejected",
+                              "message": RoutineNameRule.agentCreateTakenMessage(existing: existing.name),
+                              "existingRoutineId": existing.id.uuidString, "existingRoutineName": existing.name])
         }
         let summary = ConfirmedAgentWrite.summaryForCreateRoutine(name: name)
         sink.record(WriteProposal(command: .createRoutine, payload: .createRoutine(createArgs), summary: summary))
@@ -516,6 +524,14 @@ struct WriteProposal: Equatable, Identifiable {
             let msg = ConfirmedAgentWrite.routineEmptyNameMessage
             sink.record(WriteProposal(command: .renameRoutine, payload: .renameRoutine(renameArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
+        }
+        // Unique-name rule: ANOTHER routine's name is refused back to the model with NO card; this routine's OWN name
+        // in a different letter case is not a conflict (excluded by id). Re-checked on confirm.
+        if let existing = RoutineNameRule.conflict(for: name, excludingID: routine.id,
+                                                   among: ConfirmedAgentWrite.allRoutines(in: context)) {
+            return Self.json(["status": "rejected",
+                              "message": RoutineNameRule.agentRenameTakenMessage(existing: existing.name),
+                              "existingRoutineId": existing.id.uuidString, "existingRoutineName": existing.name])
         }
         let summary = ConfirmedAgentWrite.summaryForRenameRoutine(oldName: routine.name, newName: name)
         sink.record(WriteProposal(command: .renameRoutine, payload: .renameRoutine(renameArgs), summary: summary))

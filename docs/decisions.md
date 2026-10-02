@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-02 — Routine names are unique, through Coach and on the routines screen (LOCKED #13)](#2026-10-02--routine-names-are-unique-through-coach-and-on-the-routines-screen-locked-13)
 - [2026-10-01 — The logger now writes exactly what it shows: one representation of the current variation, guarded by a gate check](#2026-10-01--the-logger-now-writes-exactly-what-it-shows-one-representation-of-the-current-variation-guarded-by-a-gate-check)
 - [2026-10-01 — Every agent write path now refuses an incomplete variation: add_entry brought in line, validator shared, refusal messages reworded](#2026-10-01--every-agent-write-path-now-refuses-an-incomplete-variation-add_entry-brought-in-line-validator-shared-refusal-messages-reworded)
 - [2026-09-30 — log_set validates variationKey: refuse when meaning changes, tidy when only formatting differs (Issue 1, step 1)](#2026-09-30--log_set-validates-variationkey-refuse-when-meaning-changes-tidy-when-only-formatting-differs-issue-1-step-1)
@@ -274,7 +275,20 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 257 entries -->
+<!-- index: 258 entries -->
+
+---
+
+## 2026-10-02 — Routine names are unique, through Coach and on the routines screen (LOCKED #13)
+THE BUG: on device, Coach created a 'Push Day' routine twice. Confirmed writes are not visible to Coach on later user turns — the conversation it reads is text, and a confirmation is not part of that text — so after the user answered a follow-up question, Coach had no record the routine existed and proposed creating it again. The underlying cause is queued for its own investigation; this slice removes the dependence on Coach remembering, because the app knows the name is taken.
+THE RULE (operator decision 2026-10-01, LOCKED #13): routine names are unique everywhere. No precedent existed — custom-exercise names deliberately ALLOW duplicates (exercise-catalog.md, B3); the operator has since decided custom-exercise names must be unique too, which is the next slice.
+ONE SHARED CHECK: RoutineNameRule, outside the agent layer, used by Coach's create and rename handlers, the confirm-time re-checks, and the screen. Names are trimmed, internal whitespace collapsed and lowercased before comparing; a rename excludes the routine's own id, so a case-only change to its own name is allowed. Plant-and-catch proved the sharing real: dropping lowercasing in the rule alone broke the unit test, Coach's refusal AND the screen test together.
+NO SCHEMA CHANGE: uniqueness is enforced in the app, never by a database unique attribute — that would need a migration and could fail on duplicates already stored.
+COACH: a taken name is refused at PROPOSE time with no card, returning the existing routine's id and name, so Coach can add to that routine instead; a confirm-time re-check catches a name taken in between, becoming a rejected card with no write. The create_routine and rename_routine descriptions now state that names are unique and to add to the existing routine instead — tool-level guidance, so the rule is told as well as enforced.
+THE SCREEN: the create and rename ALERTS were replaced by a sheet, RoutineNameSheet, because an alert cannot update its message or button while the user types. It shows 'A routine called “X” already exists.' as the user types and disables Save. It carries a 'Name' section header matching the custom-exercise editor, added after ui-reviewer flagged the mismatch.
+PRE-EXISTING DUPLICATES are not repaired; renaming either of two same-named routines to a new name still works. Unguarded paths: backup restore, UI-test seeds and direct repository calls.
+SCREENSHOT PROCESS: the two new screenshots (routines-04-duplicate-name, routines-05-rename-sheet) were captured INTO the repo after the first gate, and the gate was RE-RUN so it covered them — rather than adding them after the gate under the docs exception, which had precedent only for DELETING a screenshot. Each has a producing test that asserts its state before capturing. The rename test first found the '…' menu by guessing its label; it now uses a fixed accessibility identifier, routineMoreMenu.
+PLANT-AND-CATCH: all plants RED. The screen plants (U1-U4) were made in the VIEW with the rule untouched, proving the UI tests guard the sheet's wiring and not only the rule beneath it. R3 was inert on the pre-existing-duplicates test (both fixture routines share a name) and was substituted. The KEYBOARD-CLEARANCE assertion could not be made to fire: in this Form a message pushed behind the keyboard drops from the accessibility tree, so the message-exists check catches it — that protection is PROVEN; the clearance assertion is an unexercised backstop and is NOT claimed as proven.
 
 ---
 

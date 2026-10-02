@@ -1,7 +1,7 @@
 import XCTest
 
-/// Screenshot driver for the Routines screens (schema v8, Phase 2b) — list + detail, and the
-/// start-from-routine FAB menu. Uses the `-uitestSeedRoutines` seed (Pull Day: three pull-up grips
+/// Screenshot driver for the Routines screens (schema v8, Phase 2b) — list + detail, the
+/// start-from-routine FAB menu, and (2026-10-01) the RoutineNameSheet duplicate-name + rename states. Uses the `-uitestSeedRoutines` seed (Pull Day: three pull-up grips
 /// + a dip; Push Day) + `-uitestDark`. Shot names match `screenshots/routines/routines-NN-*.png`.
 final class RoutinesScreenshotTests: XCTestCase {
 
@@ -38,6 +38,77 @@ final class RoutinesScreenshotTests: XCTestCase {
         // The menu content ("Empty Workout" / the routine names) appears as an overlay.
         _ = elementContaining("Empty Workout").waitForExistence(timeout: UITestWait.element)
         shot("routines-03-start-menu")
+    }
+
+    // MARK: - Unique routine names (LOCKED #13, 2026-10-01) — the RoutineNameSheet wiring
+
+    /// The DUPLICATE-NAME state on the create sheet. The seed has "Push Day"; typing "push day" (a case variant) must
+    /// show the inline "already exists" footer AND disable Create — the SwiftUI wiring the unit tests cannot see
+    /// (they pin `RoutineNameRule.decision`, not that the sheet renders it). Every state is ASSERTED before the
+    /// capture, so a missing message or an enabled Create fails the test rather than producing a misleading shot.
+    @MainActor func testNewRoutine_duplicateName_showsInlineMessage_andDisablesCreate() throws {
+        openRoutines()
+        XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: UITestWait.nav))
+        let plus = app.buttons["New Routine"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: UITestWait.element), "the New Routine (+) button")
+        plus.tap()
+
+        let field = app.textFields["routineNameField"]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.nav), "the New Routine sheet's name field")
+        field.tap()
+        field.typeText("push day")
+
+        let message = app.staticTexts["routineNameTakenMessage"]
+        XCTAssertTrue(message.waitForExistence(timeout: UITestWait.element), "the inline duplicate-name message appears")
+        XCTAssertEqual(message.label, "A routine called “Push Day” already exists.", "names the EXISTING routine")
+        XCTAssertTrue(isFullyVisible(message, in: app), "the message is on screen, not clipped or hidden")
+        // KEYBOARD CLEARANCE — local to this test (the shared isFullyVisible does not subtract the keyboard). The
+        // message's bottom edge must sit at or above the keyboard's top edge, so any overlap fails. If no software
+        // keyboard is on screen (e.g. a hardware keyboard is connected to the simulator), the check CANNOT run — that
+        // is reported as a failure, never skipped silently, because a green result would then prove nothing.
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.waitForExistence(timeout: UITestWait.element), !keyboard.frame.isEmpty {
+            XCTAssertLessThanOrEqual(message.frame.maxY, keyboard.frame.minY,
+                                     "the duplicate-name message is above the keyboard, not covered by it "
+                                     + "(message maxY \(message.frame.maxY), keyboard minY \(keyboard.frame.minY))")
+        } else {
+            XCTFail("keyboard-clearance check could not run: no software keyboard on screen (hardware keyboard "
+                    + "connected?) — the message's keyboard clearance is UNVERIFIED")
+        }
+        let create = app.navigationBars["New Routine"].buttons["Create"]
+        XCTAssertTrue(create.waitForExistence(timeout: UITestWait.element), "the sheet's Create button")
+        XCTAssertFalse(create.isEnabled, "Create is DISABLED for a taken name")
+        shot("routines-04-duplicate-name")
+    }
+
+    /// The RENAME sheet opens pre-filled with the routine's current name, and Save is enabled (a routine's own name is
+    /// not a conflict). Asserted before the capture.
+    @MainActor func testRenameRoutine_sheetOpensPrefilledWithCurrentName() throws {
+        openRoutines()
+        XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: UITestWait.nav))
+        let push = elementContaining("Push Day")
+        XCTAssertTrue(push.waitForExistence(timeout: UITestWait.element), "Push Day routine row not found")
+        push.tap()
+        let detailBar = app.navigationBars["Push Day"]
+        XCTAssertTrue(detailBar.waitForExistence(timeout: UITestWait.nav), "the Push Day detail screen")
+
+        // The toolbar "…" menu, found by its fixed test identifier (RoutineDetailView) — never by guessing its label.
+        let more = detailBar.buttons["routineMoreMenu"]
+        XCTAssertTrue(more.waitForExistence(timeout: UITestWait.element), "the detail screen's … menu (routineMoreMenu)")
+        more.tap()
+        let rename = app.buttons["Rename Routine"].firstMatch
+        XCTAssertTrue(rename.waitForExistence(timeout: UITestWait.element), "the Rename Routine menu item")
+        rename.tap()
+
+        let field = app.textFields["routineNameField"]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.nav), "the Rename Routine sheet's name field")
+        XCTAssertTrue(app.navigationBars["Rename Routine"].waitForExistence(timeout: UITestWait.element), "titled Rename Routine")
+        XCTAssertEqual(field.value as? String, "Push Day", "pre-filled with the routine's CURRENT name")
+        XCTAssertFalse(app.staticTexts["routineNameTakenMessage"].exists, "its own name is not a duplicate — no message")
+        let save = app.navigationBars["Rename Routine"].buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: UITestWait.element), "the sheet's Save button")
+        XCTAssertTrue(save.isEnabled, "Save is enabled for the routine's own (unchanged) name")
+        shot("routines-05-rename-sheet")
     }
 
     // MARK: - Helpers

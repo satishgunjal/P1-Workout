@@ -839,6 +839,11 @@ struct ConfirmedAgentWrite {
     static let routineGoneMessage = "That routine is no longer available."
     /// No-write card text: a routine name was empty after trimming.
     static let routineEmptyNameMessage = "A routine needs a name."
+    /// Every routine, for the unique-name check (`RoutineNameRule`). An unreadable store reads as no routines — the
+    /// repository write that follows would then surface the real error through the usual confirm catch.
+    static func allRoutines(in context: ModelContext) -> [Routine] {
+        (try? WorkoutRepository(context: context).allRoutines()) ?? []
+    }
     /// No-write card text: a reorder input was not an exact permutation of the current routines.
     static let reorderNonPermutationMessage =
         "I can only reorder the routines you already have — the new order must list each routine exactly once."
@@ -890,20 +895,26 @@ struct ConfirmedAgentWrite {
         return .ordered(ordered)
     }
 
-    /// SOLE mint site — create_routine. Validates the (trimmed) name, mints the token, delegates on the `.agent`
-    /// path. No target to re-resolve (a create has none).
+    /// SOLE mint site — create_routine. Validates the (trimmed) name, re-checks the unique-name rule
+    /// (`RoutineNameRule` — a taken name → `.rejected`, no write), mints the token, delegates on the `.agent` path. No
+    /// target to re-resolve (a create has none).
     @discardableResult
     static func confirmCreateRoutine(_ args: CreateRoutineArgs, context: ModelContext,
                                      executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
         let name = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return .rejected(routineEmptyNameMessage) }
+        // Unique-name rule (LOCKED 2026-10-01), RE-CHECKED on confirm: a routine with this name may have appeared
+        // since propose (e.g. created on the routines screen) → a rejected card, NO write.
+        if let existing = RoutineNameRule.conflict(for: name, among: allRoutines(in: context)) {
+            return .rejected(RoutineNameRule.agentCreateTakenMessage(existing: existing.name))
+        }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.createRoutine(name: name, origin: .agent, confirmed: token)
         return .done
     }
 
-    /// SOLE mint site — rename_routine. Re-resolves the target (gone → no write), validates the new name, mints,
-    /// delegates.
+    /// SOLE mint site — rename_routine. Re-resolves the target (gone → no write), validates the new name, re-checks the
+    /// unique-name rule against OTHER routines (→ `.rejected`, no write), mints, delegates.
     @discardableResult
     static func confirmRenameRoutine(_ args: RenameRoutineArgs, context: ModelContext,
                                      executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
@@ -912,6 +923,10 @@ struct ConfirmedAgentWrite {
         }
         let name = args.newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return .rejected(routineEmptyNameMessage) }
+        // Unique-name rule, RE-CHECKED on confirm against OTHER routines (a case-only rename of its own name passes).
+        if let existing = RoutineNameRule.conflict(for: name, excludingID: routine.id, among: allRoutines(in: context)) {
+            return .rejected(RoutineNameRule.agentRenameTakenMessage(existing: existing.name))
+        }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.renameRoutine(routine, to: name, origin: .agent, confirmed: token)
         return .done

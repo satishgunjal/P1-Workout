@@ -22,7 +22,6 @@ struct RoutinesView: View {
     @Environment(\.modelContext) private var modelContext
 
     @State private var showCreate = false
-    @State private var newName = ""
     @State private var routineToDelete: Routine?
 
     var body: some View {
@@ -33,7 +32,7 @@ struct RoutinesView: View {
                 } description: {
                     Text("Create a routine to save an ordered list of exercises you do together.")
                 } actions: {
-                    Button("New Routine") { newName = ""; showCreate = true }
+                    Button("New Routine") { showCreate = true }
                         .buttonStyle(.borderedProminent)
                 }
             } else {
@@ -59,16 +58,17 @@ struct RoutinesView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !routines.isEmpty { EditButton() }
-                Button { newName = ""; showCreate = true } label: {
+                Button { showCreate = true } label: {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("New Routine")
             }
         }
-        .alert("New Routine", isPresented: $showCreate) {
-            TextField("Name", text: $newName)
-            Button("Create") { createRoutine() }
-            Button("Cancel", role: .cancel) {}
+        // Unique names (LOCKED #13): the sheet blocks a taken name inline before Create can be tapped.
+        .sheet(isPresented: $showCreate) {
+            RoutineNameSheet(title: "New Routine", initialName: "", confirmLabel: "Create", excludingID: nil) { name in
+                createRoutine(name)
+            }
         }
         .alert("Delete Routine?", isPresented: deleteAlertBinding) {
             Button("Delete", role: .destructive) {
@@ -104,9 +104,8 @@ struct RoutinesView: View {
         Binding(get: { routineToDelete != nil }, set: { if !$0 { routineToDelete = nil } })
     }
 
-    private func createRoutine() {
-        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+    /// `name` is already trimmed and checked by `RoutineNameRule` (the sheet only calls back for an available name).
+    private func createRoutine(_ name: String) {
         do {
             try WriteCommandExecutor(context: modelContext).createRoutine(name: name, origin: .userUI)
         } catch {
@@ -137,7 +136,6 @@ struct RoutineDetailView: View {
     @State private var showExercisePicker = false
     @State private var pendingExercise: ExerciseDefinition?
     @State private var showRename = false
-    @State private var renameText = ""
 
     init(routine: Routine) {
         self.routine = routine
@@ -179,12 +177,13 @@ struct RoutineDetailView: View {
                 }
                 .accessibilityLabel("Add Exercise")
                 Menu {
-                    Button { renameText = routine.name; showRename = true } label: {
+                    Button { showRename = true } label: {
                         Label("Rename Routine", systemImage: "pencil")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
+                .accessibilityIdentifier("routineMoreMenu")   // test hook only — label / visible UI unchanged
             }
         }
         .confirmationDialog("Add Exercise", isPresented: $showExercisePicker, titleVisibility: .visible) {
@@ -204,10 +203,13 @@ struct RoutineDetailView: View {
                 }
             }
         }
-        .alert("Rename Routine", isPresented: $showRename) {
-            TextField("Name", text: $renameText)
-            Button("Save") { renameRoutine() }
-            Button("Cancel", role: .cancel) {}
+        // Unique names (LOCKED #13): another routine's name is blocked inline; this routine's own name in a different
+        // letter case is allowed (excluded by id).
+        .sheet(isPresented: $showRename) {
+            RoutineNameSheet(title: "Rename Routine", initialName: routine.name, confirmLabel: "Save",
+                             excludingID: routine.id) { name in
+                renameRoutine(name)
+            }
         }
     }
 
@@ -241,9 +243,8 @@ struct RoutineDetailView: View {
         }
     }
 
-    private func renameRoutine() {
-        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+    /// `name` is already trimmed and checked by `RoutineNameRule` (the sheet only calls back for an available name).
+    private func renameRoutine(_ name: String) {
         do {
             try WriteCommandExecutor(context: modelContext).renameRoutine(routine, to: name, origin: .userUI)
         } catch {

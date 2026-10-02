@@ -1994,8 +1994,39 @@ default.* `add_entry` still default-filled (its own `RoutineEntryKeyBuilder` loo
   a default) and `AgentLogSetVariationKeyTests` (every refusal kind's article-free wording; a foreign-prefix key whose
   dimensions are the TARGET's own — caught only by the wrong-exercise check). No schema change (v12).
 
+### Unique routine names — the agent refuses a taken name (2026-10-01)
+
+On device Coach created "Push Day" twice: confirmed writes are not visible to Coach on later turns, so it lost track
+that the routine existed and proposed creating it again. The operator decided routine names are unique EVERYWHERE
+(LOCKED, `docs/features/routines.md` #13); the agent half:
+
+- **One shared check.** `create_routine` and `rename_routine` call `Utilities/RoutineNameRule.conflict` — the SAME
+  function the routines screen's sheet uses — over every routine (`ConfirmedAgentWrite.allRoutines`). Matching: trimmed,
+  internal whitespace collapsed, case-insensitive. Rename excludes the routine being renamed, so a case-only change to its
+  own name ("push day" → "Push Day") passes.
+- **Timing — propose AND confirm.** At PROPOSE a taken name is refused BACK TO THE MODEL with NO card (the `log_set`
+  pattern): `{"status":"rejected","message":…,"existingRoutineId":…,"existingRoutineName":…}` — the id lets Coach offer
+  to add to the existing routine. At CONFIRM `confirmCreateRoutine` / `confirmRenameRoutine` re-check (a routine may have
+  been created on the screen meanwhile) → `.rejected(message)` → a rejected card, NO write (the existing
+  `CoachModel.confirmWrite` mapping; no new branch).
+- **Wording (displayed copy).** Create: "A routine called “Push Day” already exists. Coach can add exercises to it instead
+  of creating another." Rename: "A routine called “Push Day” already exists. Choose a different name, or Coach can add
+  exercises to that routine instead." Both extend the screen's own sentence (`RoutineNameRule.takenMessage`).
+- **Tool descriptions (tool-level guidance).** `create_routine` now says names must be UNIQUE (ignoring case and extra
+  spaces), that a taken name is refused and the reply names it, and to add exercises to that existing routine
+  (`add_entry`, using its id) instead of creating another. `rename_routine` says renaming to ANOTHER routine's name is
+  refused (offer to add to it instead) and that a case-only change of its own name is fine.
+- **Not done here:** confirmed writes are still not visible to Coach on later turns (the root of the device case) — that
+  is a separate queued investigation; this guard makes the duplicate impossible regardless. Tests:
+  `AgentRoutineUniqueNameTests` + the shared `RoutineNameRuleTests`. No schema change (v12).
+
 ## Changelog
 
+- 2026-10-01 — **Unique routine names (agent half).** `create_routine` / `rename_routine` refuse a name another routine
+  already has, via the shared `Utilities/RoutineNameRule` (also used by the routines screen): at propose back to the
+  model with NO card (+ the existing routine's id), and re-checked at confirm → rejected card, no write. A case-only
+  rename of a routine's own name is allowed. Both tool descriptions state names must be unique and to add to the
+  existing routine instead. No schema change (v12). See "Unique routine names" above and `docs/features/routines.md` #13.
 - 2026-09-30 — **Validator consistency — add_entry refuses, never fills.** `RoutineEntryKeyBuilder` now delegates to
   `VariationKeyValidator.validate(attributes:)` (one shared rules core with the key path), so `add_entry` REFUSES a
   missing dimension (was default-filled) and a dip's stray attribute (was ignored), on its existing rejected-card
