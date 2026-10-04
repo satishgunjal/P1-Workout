@@ -2,7 +2,8 @@ import XCTest
 import SwiftData
 @testable import FitLog
 
-/// The routine-name uniqueness rule (LOCKED 2026-10-01, docs/features/routines.md #13) — the ONE shared check the agent
+/// The routine-name uniqueness rule (LOCKED 2026-10-01, docs/features/routines.md #13; matching amended 2026-10-02 to the
+/// app-wide `NameRule` — case, spaces AND punctuation ignored) — the ONE shared check the agent
 /// (propose + confirm) and the routines screen all call. Pure: routines are plain `Routine` values, never inserted.
 ///
 /// SCREEN COVERAGE, honestly: `RoutineNameSheet` itself is not unit-testable. Its Save/Create enabled state and its
@@ -27,6 +28,25 @@ final class RoutineNameRuleTests: XCTestCase {
                            "‘\(candidate)’ is the existing “Push Day”")
             XCTAssertEqual(RoutineNameRule.decision(for: candidate, among: all), .taken(existing: "Push Day"))
         }
+    }
+
+    /// LOCKED #13 AMENDED 2026-10-02 — routines use the app-wide `NameRule`, so PUNCTUATION and spaces no longer make a
+    /// different name: "Push-Day" / "PushDay" / "push_day" are the existing "Push Day". PLANT: point `RoutineNameRule`
+    /// back at the old trim+collapse+lowercase key → RED.
+    func testTaken_punctuationAndSpacingVariants_amendedRule() {
+        let all = routines("Push Day", "Legs")
+        for candidate in ["Push-Day", "PushDay", "push_day", "Push.Day"] {
+            XCTAssertEqual(RoutineNameRule.conflict(for: candidate, among: all)?.name, "Push Day", "‘\(candidate)’")
+            XCTAssertEqual(RoutineNameRule.decision(for: candidate, among: all), .taken(existing: "Push Day"))
+        }
+    }
+
+    /// A routine name with no letter or digit ("---") is NO name — `.empty`, never saved (2026-10-02; it used to be a
+    /// valid routine name). PLANT: drop the blank check → RED.
+    func testBlankName_isNoName() {
+        let all = routines("Push Day")
+        XCTAssertEqual(RoutineNameRule.decision(for: "---", among: all), .empty)
+        XCTAssertFalse(RoutineNameRule.decision(for: "---", among: all).canSave)
     }
 
     /// A genuinely new name is free and comes back trimmed. PLANT: report every name as taken → RED.

@@ -98,19 +98,28 @@ Routine-level: `allRoutines()` (ordered by `sortOrder`), `createRoutine(name:)` 
     machinery (`onEnded` → `workoutEnded` → `TodayView.activeSessions.isEmpty` reset) and the voice
     stop-on-leave hooks are unchanged. A queue-driven `selectExercise` stops logger audio via the
     existing `currentVariationKey`-change hook — no new audio coupling.
-13. **Routine names are UNIQUE (LOCKED — operator decision, 2026-10-01).** No two routines may share a name, whether
+13. **Routine names are UNIQUE (LOCKED — operator decision, 2026-10-01). Matching AMENDED 2026-10-02.** No two routines may share a name, whether
     created or renamed through Coach or on the routines screen. **WHY:** on device Coach created "Push Day" twice —
     confirmed writes are not visible to Coach on later turns, so it lost track that the routine existed; the app knows
     the name is taken, so it must not depend on Coach remembering. **ONE shared check, `Utilities/RoutineNameRule`**
     (`key` / `conflict` / `decision`), called by the agent's create/rename handlers (propose), the agent's confirm-time
-    re-check, AND the screen's create/rename sheets — no second copy of the rule. **Matching:** leading/trailing
+    re-check, AND the screen's create/rename sheets — no second copy of the rule. ~~**Matching:** leading/trailing
     whitespace trimmed, internal runs of whitespace collapsed to one space, compared case-insensitively ("Push Day" =
-    "push day" = "  Push   Day "). A routine renamed to its OWN name in a different letter case is allowed (the check
+    "push day" = "  Push   Day ").~~ *(ORIGINAL matching, 2026-10-01 — superseded by the amendment below.)* A routine renamed to its OWN name in a different letter case is allowed (the check
     excludes the routine being renamed, by id). **Enforced in the APP, not the store** — no `@Attribute(.unique)`
     (a schema change needing a migration, which could fail on duplicates already stored). **Existing duplicates are
     NOT repaired:** with two routines already sharing a name, either can still be renamed to a NEW name, but not to
     the other's name. Paths that bypass both callers — backup restore, UI-test seeds, the repository itself — do not
     check (the repository stays a plain write).
+    **AMENDMENT (authorized by the operator, 2026-10-02):** custom-exercise names became unique too, and the operator
+    decided the whole app has ONE meaning of "the same name": **the same ignoring letter case, spaces AND punctuation**
+    — so "Push Day" = "Push-Day" = "PushDay" = "push day" (punctuation used to make a different routine name). The rule
+    now lives in the shared `Utilities/NameRule` (derived from Coach's exercise matcher, `ExerciseMatcher.joined`, so it
+    matches how Coach looks names up); `RoutineNameRule` is a thin routine adapter over it (Routine values in, routine
+    wording out — the messages are unchanged). Two consequences: a routine name with no letter or digit ("---") is now
+    NO name and is refused (Save disabled; Coach's "A routine needs a name."); and a routine may now be renamed to its
+    own name in another spelling ("Push Day" → "Push-Day"), since its own id is excluded. Everything else in this rule
+    — where it is enforced, no schema change, existing duplicates not repaired, the unguarded paths — is unchanged.
 
 ## Backup (documentation — no `BackupService` change)
 
@@ -132,7 +141,7 @@ not piecemeal here. Reinforced deferral; no `BackupService` change in Build 2.
   user types: a taken name shows the inline footer "A routine called “Push Day” already exists." and disables
   Create/Save, so the user learns BEFORE tapping. A sheet replaced the two `.alert` text fields because an alert's
   message and button state do not reliably update while its field is being edited. The empty-name rule is unchanged
-  (Save disabled, no message). Rename opens pre-filled with the routine's current name.
+  (Save disabled, no message) — except that since 2026-10-02 a name with no letter or digit ("---") also counts as empty. Rename opens pre-filled with the routine's current name.
 - **Reorder + `@Query`:** the views capture the ordered `@Query` array, apply `.move`, and call
   `reorderRoutines`/`reorderEntries` (which reassign `sortOrder`/`orderIndex` by position); the
   `@Query` re-fetches after save.
@@ -202,6 +211,14 @@ requires an EXACT permutation of THAT routine's own entry ids (missing / extra /
 Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
 
 ## Changelog
+
+- 2026-10-02 — **LOCKED #13 matching AMENDED (operator decision).** Routine names now use the app-wide `NameRule`
+  shared with custom exercises: the same name ignoring case, spaces AND punctuation ("Push-Day" is taken against "Push
+  Day"); a name with no letter or digit ("---") is refused as no name. `RoutineNameRule` is now a thin adapter over
+  `NameRule`; its API and messages are unchanged. Amendment recorded in place under #13 (original wording kept). New
+  tests: `RoutineNameRuleTests.testTaken_punctuationAndSpacingVariants_amendedRule` + `testBlankName_isNoName`,
+  `AgentRoutineUniqueNameTests.testCreate_punctuationVariantTaken_blankNameRefused`. See docs/features/exercise-catalog.md
+  "Exercise names are unique".
 - 2026-10-01 — **Routine names are unique (LOCKED #13, operator decision).** One shared check, `Utilities/RoutineNameRule`
   (trim + collapse internal whitespace + case-insensitive; a case-only rename of a routine's own name allowed), used by
   Coach's `create_routine`/`rename_routine` (propose: refused to the model, no card; confirm: re-checked → rejected

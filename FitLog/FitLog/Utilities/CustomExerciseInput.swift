@@ -7,10 +7,11 @@ enum CustomExerciseInput {
 
     // MARK: Name
 
-    /// Trim whitespace/newlines; return nil for empty or whitespace-only (rejected).
+    /// Trim whitespace/newlines; return nil for a name with no letter or digit — empty, whitespace-only, or
+    /// punctuation-only like "---" (`NameRule.isBlank`, 2026-10-02: such a name has nothing to compare, so it is NO name).
     static func trimmedName(_ raw: String) -> String? {
-        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? nil : t
+        guard !NameRule.isBlank(raw) else { return nil }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: Options list

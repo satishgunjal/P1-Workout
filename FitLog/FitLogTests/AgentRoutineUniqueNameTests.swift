@@ -115,6 +115,32 @@ final class AgentRoutineUniqueNameTests: XCTestCase {
         XCTAssertEqual(try names(ctx), ["Legs", "Upper"], "nothing renamed")
     }
 
+    // MARK: - The amended matching (LOCKED #13 amended 2026-10-02 — the app-wide NameRule)
+
+    /// Coach's create_routine refuses a PUNCTUATION/spacing variant of an existing name ("Push-Day" vs "Push Day"),
+    /// and a name with no letter or digit ("---") is refused as no name (a rejected card, no write). PLANT: point the
+    /// routine rule back at the old key → RED (a card for "Push-Day"); drop the blank check → RED ("---" proposed).
+    func testCreate_punctuationVariantTaken_blankNameRefused() async throws {
+        let ctx = try makeContext()
+        let existing = try WorkoutRepository(context: ctx).createRoutine(name: "Push Day")
+        let sink = WriteProposalSink()
+        let r = try result(try await executor(ctx, sink).execute(name: "create_routine",
+                                                                  argumentsJSON: "{\"name\":\"Push-Day\"}"))
+        XCTAssertEqual(r["status"] as? String, "rejected", "got \(r)")
+        XCTAssertEqual(r["existingRoutineId"] as? String, existing.id.uuidString)
+        XCTAssertTrue(sink.proposals.isEmpty, "a refused create records NO card")
+
+        let blankSink = WriteProposalSink()
+        let blank = try result(try await executor(ctx, blankSink).execute(name: "create_routine",
+                                                                          argumentsJSON: "{\"name\":\"---\"}"))
+        XCTAssertEqual(blank["status"] as? String, "rejected", "got \(blank)")
+        XCTAssertEqual(blank["message"] as? String, ConfirmedAgentWrite.routineEmptyNameMessage)
+        XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateRoutine(CreateRoutineArgs(name: "---"), context: ctx,
+                                                                    executor: WriteCommandExecutor(context: ctx)),
+                       .rejected(ConfirmedAgentWrite.routineEmptyNameMessage), "the confirm re-check refuses it too")
+        XCTAssertEqual(try names(ctx), ["Push Day"], "nothing written")
+    }
+
     // MARK: - Tool descriptions (STRING-LEVEL — not a plant target)
 
     func testDescriptions_stateUniqueNamesAndAddInstead() throws {

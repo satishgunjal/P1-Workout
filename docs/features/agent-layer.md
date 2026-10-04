@@ -2003,7 +2003,9 @@ that the routine existed and proposed creating it again. The operator decided ro
 - **One shared check.** `create_routine` and `rename_routine` call `Utilities/RoutineNameRule.conflict` — the SAME
   function the routines screen's sheet uses — over every routine (`ConfirmedAgentWrite.allRoutines`). Matching: trimmed,
   internal whitespace collapsed, case-insensitive. Rename excludes the routine being renamed, so a case-only change to its
-  own name ("push day" → "Push Day") passes.
+  own name ("push day" → "Push Day") passes. **AMENDED 2026-10-02:** matching is now the app-wide `NameRule` — case,
+  spaces AND punctuation ignored ("Push-Day" = "Push Day"); a name with no letter or digit is refused as empty; both
+  routine tool descriptions now say "ignoring letter case, spaces and punctuation". See "Unique custom-exercise names".
 - **Timing — propose AND confirm.** At PROPOSE a taken name is refused BACK TO THE MODEL with NO card (the `log_set`
   pattern): `{"status":"rejected","message":…,"existingRoutineId":…,"existingRoutineName":…}` — the id lets Coach offer
   to add to the existing routine. At CONFIRM `confirmCreateRoutine` / `confirmRenameRoutine` re-check (a routine may have
@@ -2020,7 +2022,44 @@ that the routine existed and proposed creating it again. The operator decided ro
   is a separate queued investigation; this guard makes the duplicate impossible regardless. Tests:
   `AgentRoutineUniqueNameTests` + the shared `RoutineNameRuleTests`. No schema change (v12).
 
+### Unique custom-exercise names — the agent refuses a taken or built-in name (2026-10-02)
+
+The operator decided custom-exercise names are UNIQUE (reversing B3's "duplicate names are allowed", which only
+recorded that the screen never checked), that an ARCHIVED exercise's name still counts, that the six BUILT-IN names are
+reserved, and that "the same name" means the same ignoring case, spaces AND punctuation — app-wide, routines included.
+
+- **One meaning of "the same name".** `Utilities/NameRule` — `key` is `ExerciseMatcher.joined`, so uniqueness and
+  `resolve_exercise` agree by construction ("Pull-up" = "Pullup" = "pull up"); a name with no letter or digit is no
+  name. Generic over (id, name) with String ids. Routines use it via `RoutineNameRule`; custom exercises via
+  `Utilities/CustomExerciseNameRule` (holders = the built-ins first, then every custom exercise, active AND archived).
+  "Pull-up Assist Band" (CONTAINS a built-in word) is a different exercise and is allowed.
+- **create / rename — propose AND confirm.** `create_custom_exercise` (after the existing validation) and
+  `rename_custom_exercise` (excluding the exercise's own id) refuse a taken name at PROPOSE with NO card:
+  `{"status":"rejected","message":…,"existingExerciseId":…,"existingExerciseName":…,"existingIsBuiltIn":…,
+  "existingIsArchived":…}` — so Coach can use (or unarchive) the existing exercise. `confirmCreateCustomExercise` /
+  `confirmRenameCustomExercise` re-check (a name taken meanwhile → `.rejected`, a rejected card, NO write).
+- **unarchive.** `unarchive_custom_exercise` and `confirmUnarchiveCustomExercise` refuse when the ARCHIVED exercise's
+  name is now held by another exercise or a built-in, with "Can't unarchive “X” — another exercise is called “Y”. Rename
+  that exercise first, then unarchive this one." (built-in: "Rename this exercise first, then unarchive it.").
+- **Wording (displayed copy)** extends the screen's sentence (`CustomExerciseNameRule.takenMessage`): built-in "“Bench
+  Press” is a built-in exercise." · active "An exercise called “Row” already exists." · archived "An archived exercise is
+  already called “Row”."; create adds "Coach can use the built-in exercise / that exercise instead of creating another."
+  (archived: "Coach can unarchive it instead of creating another."); rename adds "Choose a different name."
+- **Tool descriptions (tool-level guidance).** create: names UNIQUE ignoring case/spaces/punctuation, archived included,
+  the six built-ins reserved, use the existing exercise instead; a contains-a-built-in name is fine (replaces "Duplicate
+  names are allowed."). rename: the same, own-name spelling changes fine. unarchive: refused if the name is now taken —
+  rename the other first (for a built-in, rename this one).
+- Tests: `NameRuleTests`, `CustomExerciseNameRuleTests`, `AgentCustomExerciseUniqueNameTests`; B3's
+  `testCreate_duplicateName_*` reconciled to the refusal. No schema change (v12). Restore / UI-test seed / direct
+  repository writes stay unguarded. Owner doc: `docs/features/exercise-catalog.md` "Exercise names are unique".
+
 ## Changelog
+
+- 2026-10-02 — **Unique custom-exercise names + one app-wide "same name" rule (operator decision).** Coach's
+  create/rename/unarchive refuse a name held by another custom exercise (active or archived) or a built-in — at propose
+  (no card, holder returned) and on confirm (rejected card). `Utilities/NameRule` (derived from `ExerciseMatcher.joined`)
+  is shared with routines, amending LOCKED #13's matching (punctuation ignored; blank = no name); the routine tool
+  descriptions say so. Reverses B3's "Duplicate names are allowed." See "Unique custom-exercise names" above.
 
 - 2026-10-01 — **Unique routine names (agent half).** `create_routine` / `rename_routine` refuse a name another routine
   already has, via the shared `Utilities/RoutineNameRule` (also used by the routines screen): at propose back to the

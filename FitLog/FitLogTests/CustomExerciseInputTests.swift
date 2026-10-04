@@ -12,6 +12,9 @@ final class CustomExerciseInputTests: XCTestCase {
         XCTAssertNil(CustomExerciseInput.trimmedName(""))
         XCTAssertNil(CustomExerciseInput.trimmedName("   "))
         XCTAssertNil(CustomExerciseInput.trimmedName("\n\t "))
+        // 2026-10-02: no letter or digit = no name (NameRule.isBlank) — a punctuation-only name is refused too.
+        XCTAssertNil(CustomExerciseInput.trimmedName("---"))
+        XCTAssertEqual(CustomExerciseInput.trimmedName(" 5x5 "), "5x5")
     }
 
     // MARK: Options parser

@@ -168,14 +168,14 @@ struct WriteProposal: Equatable, Identifiable {
             name: "create_routine",
             schema: LLMToolSchema(
                 name: "create_routine",
-                description: "Prepare to CREATE a new, empty workout routine (a reusable template). This does NOT write — it shows the user a confirmation card naming the routine, which they must tap to apply. Pass the routine name. Routine names must be UNIQUE (compared ignoring letter case and extra spaces): if a routine with that name already exists this is refused and the reply names it — add exercises to that existing routine (add_entry, using its id from the reply or list_routines) instead of creating another. The routine starts with no exercises; entries are added separately. A routine is a TEMPLATE only — it holds no logged sets and no performance data.",
+                description: "Prepare to CREATE a new, empty workout routine (a reusable template). This does NOT write — it shows the user a confirmation card naming the routine, which they must tap to apply. Pass the routine name. Routine names must be UNIQUE (compared ignoring letter case, spaces and punctuation): if a routine with that name already exists this is refused and the reply names it — add exercises to that existing routine (add_entry, using its id from the reply or list_routines) instead of creating another. The routine starts with no exercises; entries are added separately. A routine is a TEMPLATE only — it holds no logged sets and no performance data.",
                 parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The new routine's name."}},"required":["name"],"additionalProperties":false}"#)),
         Descriptor(
             command: .renameRoutine,
             name: "rename_routine",
             schema: LLMToolSchema(
                 name: "rename_routine",
-                description: "Prepare to RENAME an existing workout routine. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the routine's id (from list_routines) and the new name. Routine names must be UNIQUE (ignoring letter case and extra spaces): renaming to ANOTHER routine's name is refused and the reply names that routine — offer to add exercises to it instead; changing only the letter case of this routine's own name is fine. The app re-reads the routine on confirm; if it was deleted meanwhile nothing is written.",
+                description: "Prepare to RENAME an existing workout routine. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the routine's id (from list_routines) and the new name. Routine names must be UNIQUE (ignoring letter case, spaces and punctuation): renaming to ANOTHER routine's name is refused and the reply names that routine — offer to add exercises to it instead; changing only the letter case of this routine's own name is fine. The app re-reads the routine on confirm; if it was deleted meanwhile nothing is written.",
                 parametersJSON: #"{"type":"object","properties":{"routineId":{"type":"string","description":"The Routine id (UUID), from list_routines."},"newName":{"type":"string","description":"The new routine name."}},"required":["routineId","newName"],"additionalProperties":false}"#)),
         Descriptor(
             command: .deleteRoutine,
@@ -217,14 +217,14 @@ struct WriteProposal: Equatable, Identifiable {
             name: "create_custom_exercise",
             schema: LLMToolSchema(
                 name: "create_custom_exercise",
-                description: "Prepare to CREATE a new custom exercise (a user-defined exercise the logger can then use). This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass: name; loadKind (how load is expressed — one of: external = barbell/plate weight you log as a total; externalAdded = a bodyweight exercise you can add or assist weight on; stack = a pin-selected machine stack; band = a resistance band); optional dimensions (up to 2 variation axes, each an object with a `label` and an `options` array — the FIRST option is the default; omit dimensions entirely for an exercise with no variations); optional incrementKg (weight step, kg) and restSeconds. Duplicate names are allowed. The app validates the loadKind and options and builds the exercise on confirm.",
+                description: "Prepare to CREATE a new custom exercise (a user-defined exercise the logger can then use). This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass: name; loadKind (how load is expressed — one of: external = barbell/plate weight you log as a total; externalAdded = a bodyweight exercise you can add or assist weight on; stack = a pin-selected machine stack; band = a resistance band); optional dimensions (up to 2 variation axes, each an object with a `label` and an `options` array — the FIRST option is the default; omit dimensions entirely for an exercise with no variations); optional incrementKg (weight step, kg) and restSeconds. Names must be UNIQUE (compared ignoring letter case, spaces and punctuation, so \"Pullup\" = \"Pull-up\"): a name already used by another custom exercise — INCLUDING an archived one — or by a built-in exercise (Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip) is refused and the reply names that exercise; use the existing exercise instead (unarchive it if it is archived) rather than creating another. A name that only contains a built-in word (e.g. \"Pull-up Assist Band\") is fine. The app validates the loadKind and options and builds the exercise on confirm.",
                 parametersJSON: #"{"type":"object","properties":{"name":{"type":"string"},"loadKind":{"type":"string","enum":["external","externalAdded","stack","band"],"description":"external = barbell/plate (log total); externalAdded = bodyweight, can add/assist; stack = machine stack; band = resistance band."},"dimensions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["label","options"],"additionalProperties":false},"description":"Up to 2 variation axes; first option is the default. Omit for an exercise with no variations."},"incrementKg":{"type":"number","description":"Optional weight increment in kg (default 2.5)."},"restSeconds":{"type":"integer","description":"Optional rest timer in seconds (default 120)."}},"required":["name","loadKind"],"additionalProperties":false}"#)),
         Descriptor(
             command: .renameCustomExercise,
             name: "rename_custom_exercise",
             schema: LLMToolSchema(
                 name: "rename_custom_exercise",
-                description: "Prepare to RENAME a custom exercise. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the exercise's id (resolve the spoken name with resolve_exercise FIRST) and the new name. Only custom (user-created) exercises can be renamed — a built-in exercise resolves to nothing here. The app re-reads the exercise on confirm.",
+                description: "Prepare to RENAME a custom exercise. This does NOT write — it shows the user a confirmation card naming the old and new name, which they must tap to apply. Pass the exercise's id (resolve the spoken name with resolve_exercise FIRST) and the new name. Only custom (user-created) exercises can be renamed — a built-in exercise resolves to nothing here. Names must be UNIQUE (ignoring letter case, spaces and punctuation): renaming to the name of another custom exercise — including an archived one — or of a built-in exercise is refused and the reply names it; changing only the letter case or punctuation of this exercise's own name is fine. The app re-reads the exercise on confirm.",
                 parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"newName":{"type":"string"}},"required":["exerciseId","newName"],"additionalProperties":false}"#)),
         Descriptor(
             command: .setCustomExerciseDefaults,
@@ -266,7 +266,7 @@ struct WriteProposal: Equatable, Identifiable {
             name: "unarchive_custom_exercise",
             schema: LLMToolSchema(
                 name: "unarchive_custom_exercise",
-                description: "Prepare to UNARCHIVE a custom exercise — return a previously archived exercise to the exercise picker. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise FIRST). Only custom exercises can be unarchived. The app re-reads the exercise on confirm.",
+                description: "Prepare to UNARCHIVE a custom exercise — return a previously archived exercise to the exercise picker. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise FIRST). Only custom exercises can be unarchived. Names are UNIQUE, and an archived exercise keeps its name: if another exercise now has the same name (ignoring letter case, spaces and punctuation), or it matches a built-in exercise, unarchiving is refused and the reply names it — rename the other custom exercise first (rename_custom_exercise; for a built-in, rename this one instead), then unarchive. The app re-reads the exercise on confirm.",
                 parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."}},"required":["exerciseId"],"additionalProperties":false}"#))
     ]
 
@@ -490,7 +490,7 @@ struct WriteProposal: Equatable, Identifiable {
         }
         let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         let createArgs = CreateRoutineArgs(name: name)
-        guard !name.isEmpty else {
+        guard !NameRule.isBlank(name) else {   // no letter/digit ("", "---") = no name (NameRule, 2026-10-02)
             let msg = ConfirmedAgentWrite.routineEmptyNameMessage
             sink.record(WriteProposal(command: .createRoutine, payload: .createRoutine(createArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
@@ -520,7 +520,7 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .renameRoutine, payload: .renameRoutine(renameArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "unavailable", "message": msg])
         }
-        guard !name.isEmpty else {
+        guard !NameRule.isBlank(name) else {   // no letter/digit ("", "---") = no name (NameRule, 2026-10-02)
             let msg = ConfirmedAgentWrite.routineEmptyNameMessage
             sink.record(WriteProposal(command: .renameRoutine, payload: .renameRoutine(renameArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
@@ -668,6 +668,12 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .createCustomExercise, payload: .createCustomExercise(createArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
         case .valid(let v):
+            // Unique-name rule (2026-10-02): a name held by another custom exercise (active OR archived) or by a
+            // built-in is refused BACK TO THE MODEL with NO card, naming what holds it so Coach can use that instead.
+            if let holder = CustomExerciseNameRule.clash(for: v.name,
+                                                         customs: ConfirmedAgentWrite.allCustomExercises(in: context)) {
+                return Self.nameTakenRefusal(CustomExerciseNameRule.agentCreateTakenMessage(holder), holder)
+            }
             let summary = ConfirmedAgentWrite.summaryForCreateCustomExercise(v)
             sink.record(WriteProposal(command: .createCustomExercise, payload: .createCustomExercise(createArgs), summary: summary))
             return Self.json(["status": "awaiting_confirmation", "summary": summary])
@@ -690,6 +696,12 @@ struct WriteProposal: Equatable, Identifiable {
             let msg = CustomExerciseCreateValidator.emptyNameMessage
             sink.record(WriteProposal(command: .renameCustomExercise, payload: .renameCustomExercise(renameArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
+        }
+        // Unique-name rule: another exercise's (or a built-in's) name is refused with NO card; this exercise's OWN name
+        // in another case or spelling is not a conflict (excluded by id). Re-checked on confirm.
+        if let holder = CustomExerciseNameRule.clash(for: name, excludingID: ex.id,
+                                                     customs: ConfirmedAgentWrite.allCustomExercises(in: context)) {
+            return Self.nameTakenRefusal(CustomExerciseNameRule.agentRenameTakenMessage(holder), holder)
         }
         let summary = ConfirmedAgentWrite.summaryForRenameCustomExercise(oldName: ex.name, newName: name)
         sink.record(WriteProposal(command: .renameCustomExercise, payload: .renameCustomExercise(renameArgs), summary: summary))
@@ -845,6 +857,13 @@ struct WriteProposal: Equatable, Identifiable {
             sink.record(WriteProposal(command: .unarchiveCustomExercise, payload: .unarchiveCustomExercise(targetArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "unavailable", "message": msg])
         }
+        // Unique-name rule: unarchiving would put a TAKEN name back in the picker → refused with NO card; the message
+        // names what holds the name and says to rename it first (never a dead end). Re-checked on confirm.
+        if let holder = CustomExerciseNameRule.unarchiveClash(for: ex,
+                                                              customs: ConfirmedAgentWrite.allCustomExercises(in: context)) {
+            return Self.nameTakenRefusal(
+                CustomExerciseNameRule.unarchiveRefusedMessage(exerciseName: ex.name, holder: holder), holder)
+        }
         let summary = ConfirmedAgentWrite.summaryForUnarchiveCustomExercise(ex)
         sink.record(WriteProposal(command: .unarchiveCustomExercise, payload: .unarchiveCustomExercise(targetArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
@@ -963,6 +982,14 @@ struct WriteProposal: Equatable, Identifiable {
     /// plus `awaiting_confirmation`; kept local so the read registry stays untouched).
     private static func json(_ payload: [String: String]) -> String {
         (try? String(data: JSONSerialization.data(withJSONObject: payload), encoding: .utf8)) ?? "{}"
+    }
+
+    /// A custom-exercise name refusal (create / rename / unarchive): `rejected`, NO card, plus what holds the name — its
+    /// id and name, and whether it is built-in or archived — so Coach can use (or unarchive) the existing exercise.
+    private static func nameTakenRefusal(_ message: String, _ holder: CustomExerciseNameRule.Holder) -> String {
+        jsonObject(["status": "rejected", "message": message,
+                    "existingExerciseId": holder.id, "existingExerciseName": holder.name,
+                    "existingIsBuiltIn": holder.isBuiltIn, "existingIsArchived": holder.isArchived])
     }
 
     /// The same envelope for a result that carries structured (non-string) fields — e.g. log_set's variation

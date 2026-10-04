@@ -144,16 +144,21 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         XCTAssertEqual(try customs(ctx).count, 0, "no write on non-positive defaults")
     }
 
-    func testCreate_duplicateName_bothPersist_distinctIds() throws {
+    /// RECONCILED 2026-10-02. This test was written for B3 (29bdf0e) to pin "duplicate names are allowed (no
+    /// uniqueness)" — the B3 decision that copied the screen's missing check. The operator REVERSED it (custom-exercise
+    /// names are unique), so the premise is now the opposite: a second create with the same name is REFUSED at confirm
+    /// and writes nothing. Full coverage of the rule: `AgentCustomExerciseUniqueNameTests` + `CustomExerciseNameRuleTests`.
+    func testCreate_duplicateName_secondRefused_noSecondRow() throws {
         let ctx = try freshStore()
         let executor = WriteCommandExecutor(context: ctx)
         let args = CreateCustomExerciseArgs(name: "Row", loadKind: "external", dimensions: [],
                                             incrementKg: nil, restSeconds: nil)
         XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(args, context: ctx, executor: executor), .done)
-        XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(args, context: ctx, executor: executor), .done)
-        let all = try customs(ctx)
-        XCTAssertEqual(all.count, 2, "duplicate names allowed (no uniqueness)")
-        XCTAssertEqual(Set(all.map { $0.id }).count, 2, "distinct ids")
+        let first = try XCTUnwrap(try customs(ctx).first)
+        XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(args, context: ctx, executor: executor),
+                       .rejected(CustomExerciseNameRule.agentCreateTakenMessage(
+                           .custom(id: first.id, name: "Row", isArchived: false))))
+        XCTAssertEqual(try customs(ctx).count, 1, "the duplicate is refused — still exactly one “Row”")
     }
 
     // MARK: - rename

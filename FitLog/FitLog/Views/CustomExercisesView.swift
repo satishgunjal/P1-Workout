@@ -17,6 +17,8 @@ struct CustomExercisesView: View {
     @State private var showArchived = false
     @State private var pendingDelete: CustomExercise?
     @State private var pendingArchive: CustomExercise?
+    /// Set when an unarchive is refused because the exercise's name is now taken (`CustomExerciseNameRule`).
+    @State private var unarchiveRefusal: String?
 
     private var active: [CustomExercise] {
         allCustom.filter { !$0.isArchived }.sorted { $0.name.lowercased() < $1.name.lowercased() }
@@ -86,6 +88,13 @@ struct CustomExercisesView: View {
         } message: { ex in
             Text("“\(ex.name)” is used in your history, so it can't be deleted. Archiving hides it from "
                 + "the exercise picker; your logged sets are kept.")
+        }
+        .alert("Can't Unarchive",
+               isPresented: Binding(get: { unarchiveRefusal != nil }, set: { if !$0 { unarchiveRefusal = nil } }),
+               presenting: unarchiveRefusal) { _ in
+            Button("OK", role: .cancel) { unarchiveRefusal = nil }
+        } message: { message in
+            Text(message)
         }
     }
 
@@ -163,6 +172,12 @@ struct CustomExercisesView: View {
         }
     }
     private func unarchive(_ ex: CustomExercise) {
+        // Unique-name rule (2026-10-02): an archived exercise keeps its name, so unarchiving into a name that is now
+        // taken is refused with a message saying what to rename first — a user-actionable refusal, so an alert.
+        if let holder = CustomExerciseNameRule.unarchiveClash(for: ex, customs: allCustom) {
+            unarchiveRefusal = CustomExerciseNameRule.unarchiveRefusedMessage(exerciseName: ex.name, holder: holder)
+            return
+        }
         do { try WriteCommandExecutor(context: modelContext).unarchiveCustomExercise(ex, origin: .userUI) } catch {
             print("[FitLog] ⚠️ Failed to unarchive custom exercise. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
@@ -193,19 +208,36 @@ struct CustomExerciseEditView: View {
     @State private var restSeconds = 120              // DEFAULT: 120 s — matches the bundled catalog
     @State private var referenceCount = 0
     @State private var showDimensionError = false
+    /// Every custom exercise (active + archived) — for the unique-name check.
+    @Query private var allCustom: [CustomExercise]
 
     // Display→kg at the view layer only (Architecture #4). Step + range are unit-appropriate.
     private var incrementStep: Double { displayUnit == "lbs" ? 1.0 : 0.5 }
     private var incrementRange: ClosedRange<Double> { displayUnit == "lbs" ? 1...100 : 0.5...45 }
 
     private var isEditing: Bool { exercise != nil }
+
+    /// The unique-name decision (`CustomExerciseNameRule`, 2026-10-02), re-evaluated as the user types: a name held by
+    /// another custom exercise (active or archived) or a built-in shows an inline message and disables Save. EXCLUDES
+    /// this exercise's own id — save() renames on EVERY save, even when the name is unchanged.
+    private var nameDecision: CustomExerciseNameRule.Decision {
+        CustomExerciseNameRule.decision(for: name, excludingID: exercise?.id, customs: allCustom)
+    }
     private var frozen: Bool { CustomExerciseInput.isFrozen(referenceCount: referenceCount) }
 
     var body: some View {
         Form {
-            Section("Name") {
+            Section {
                 TextField("e.g. Cable Row", text: $name)
                     .accessibilityLabel("Exercise name")
+                    .accessibilityIdentifier("customExerciseNameField")
+            } header: {
+                Text("Name")
+            } footer: {
+                if let message = nameDecision.message {
+                    Text(message)
+                        .accessibilityIdentifier("customExerciseNameTakenMessage")
+                }
             }
 
             Section {
@@ -276,7 +308,7 @@ struct CustomExerciseEditView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Save") { save() }
-                    .disabled(CustomExerciseInput.trimmedName(name) == nil)
+                    .disabled(!nameDecision.canSave)
             }
         }
         .onAppear(perform: load)
@@ -315,7 +347,7 @@ struct CustomExerciseEditView: View {
     }
 
     private func save() {
-        guard let trimmed = CustomExerciseInput.trimmedName(name) else { return }
+        guard case .available(let trimmed) = nameDecision else { return }   // empty or taken → Save is disabled anyway
         // Dimensions are only editable when not frozen; validate the input either way (a frozen edit
         // won't touch them, but a clean parse keeps the create path honest).
         let dimsResult = CustomExerciseInput.resolveDimensions([(dim1Label, dim1Options), (dim2Label, dim2Options)])

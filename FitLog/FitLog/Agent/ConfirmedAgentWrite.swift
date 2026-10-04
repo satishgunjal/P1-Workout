@@ -902,7 +902,7 @@ struct ConfirmedAgentWrite {
     static func confirmCreateRoutine(_ args: CreateRoutineArgs, context: ModelContext,
                                      executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
         let name = args.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return .rejected(routineEmptyNameMessage) }
+        guard !NameRule.isBlank(name) else { return .rejected(routineEmptyNameMessage) }   // "" / "---" = no name
         // Unique-name rule (LOCKED 2026-10-01), RE-CHECKED on confirm: a routine with this name may have appeared
         // since propose (e.g. created on the routines screen) → a rejected card, NO write.
         if let existing = RoutineNameRule.conflict(for: name, among: allRoutines(in: context)) {
@@ -922,7 +922,7 @@ struct ConfirmedAgentWrite {
             return .gone(routineGoneMessage)
         }
         let name = args.newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return .rejected(routineEmptyNameMessage) }
+        guard !NameRule.isBlank(name) else { return .rejected(routineEmptyNameMessage) }   // "" / "---" = no name
         // Unique-name rule, RE-CHECKED on confirm against OTHER routines (a case-only rename of its own name passes).
         if let existing = RoutineNameRule.conflict(for: name, excludingID: routine.id, among: allRoutines(in: context)) {
             return .rejected(RoutineNameRule.agentRenameTakenMessage(existing: existing.name))
@@ -1075,6 +1075,12 @@ struct ConfirmedAgentWrite {
         (try? context.fetch(FetchDescriptor<CustomExercise>(predicate: #Predicate { $0.id == id })))?.first
     }
 
+    /// Every custom exercise, active AND archived, for the unique-name check (`CustomExerciseNameRule`). An unreadable
+    /// store reads as none — the repository write that follows would then surface the real error.
+    static func allCustomExercises(in context: ModelContext) -> [CustomExercise] {
+        (try? WorkoutRepository(context: context).customExercises(includeArchived: true)) ?? []
+    }
+
     /// No-write card text: the target custom exercise no longer exists (or the id was a built-in).
     static let customExerciseGoneMessage = "That custom exercise is no longer available."
     /// No-write card text: non-positive default(s).
@@ -1100,9 +1106,11 @@ struct ConfirmedAgentWrite {
     }
 
     /// SOLE mint site — create_custom_exercise. Validates + assembles via the pure `CustomExerciseCreateValidator`
-    /// (name / loadKind / dimensions / defaults; loadType DERIVED), rejecting on any invalid input; else mints
-    /// and inserts. NO reference-count gate (a fresh exercise has none) and NO name-uniqueness check (the UI
-    /// allows duplicate names — the id is the collision-proof key).
+    /// (name / loadKind / dimensions / defaults; loadType DERIVED), rejecting on any invalid input; RE-CHECKS the
+    /// unique-name rule (`CustomExerciseNameRule` — a name held by another custom exercise, active or archived, or by a
+    /// built-in → `.rejected`, no write); else mints and inserts. NO reference-count gate (a fresh exercise has none).
+    /// (Names are UNIQUE — operator decision 2026-10-02, REVERSING the B3 rule that allowed duplicates "because the
+    /// id is the collision-proof key": that reason is about ids, not names.)
     @discardableResult
     static func confirmCreateCustomExercise(_ args: CreateCustomExerciseArgs, context: ModelContext,
                                             executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
@@ -1112,6 +1120,11 @@ struct ConfirmedAgentWrite {
         case .rejected(let message):
             return .rejected(message)
         case .valid(let v):
+            // Unique-name rule (2026-10-02), RE-CHECKED on confirm: the name may have been taken since propose (e.g. on
+            // the custom-exercise screen) → a rejected card, NO write.
+            if let holder = CustomExerciseNameRule.clash(for: v.name, customs: allCustomExercises(in: context)) {
+                return .rejected(CustomExerciseNameRule.agentCreateTakenMessage(holder))
+            }
             let token = ConfirmedAgentWrite()   // ← private init reachable only here
             try executor.createCustomExercise(name: v.name, dimensions: v.dimensions, loadType: v.loadType,
                                                loadKind: v.loadKind, defaultIncrementKg: v.incrementKg,
@@ -1121,13 +1134,17 @@ struct ConfirmedAgentWrite {
     }
 
     /// SOLE mint site — rename_custom_exercise. Re-resolves the custom exercise (gone / bundled id → no write),
-    /// trims the new name (empty → reject), mints, delegates.
+    /// trims the new name (empty → reject), re-checks the unique-name rule against OTHER exercises + the built-ins
+    /// (→ `.rejected`, no write; its own name in another case/spelling passes), mints, delegates.
     @discardableResult
     static func confirmRenameCustomExercise(_ args: RenameCustomExerciseArgs, context: ModelContext,
                                             executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
         guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
         guard let name = CustomExerciseInput.trimmedName(args.newName) else {
             return .rejected(CustomExerciseCreateValidator.emptyNameMessage)
+        }
+        if let holder = CustomExerciseNameRule.clash(for: name, excludingID: ex.id, customs: allCustomExercises(in: context)) {
+            return .rejected(CustomExerciseNameRule.agentRenameTakenMessage(holder))
         }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.renameCustomExercise(ex, to: name, origin: .agent, confirmed: token)
@@ -1251,11 +1268,15 @@ struct ConfirmedAgentWrite {
         return .done
     }
 
-    /// SOLE mint site — unarchive_custom_exercise. NOT reference-gated. Re-resolve (gone → no write), mint, delegate.
+    /// SOLE mint site — unarchive_custom_exercise. NOT reference-gated. Re-resolve (gone → no write), re-check the
+    /// unique-name rule (its name now held by another exercise or a built-in → `.rejected`, no write), mint, delegate.
     @discardableResult
     static func confirmUnarchiveCustomExercise(_ args: CustomExerciseTargetArgs, context: ModelContext,
                                                executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
         guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
+        if let holder = CustomExerciseNameRule.unarchiveClash(for: ex, customs: allCustomExercises(in: context)) {
+            return .rejected(CustomExerciseNameRule.unarchiveRefusedMessage(exerciseName: ex.name, holder: holder))
+        }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.unarchiveCustomExercise(ex, origin: .agent, confirmed: token)
         return .done

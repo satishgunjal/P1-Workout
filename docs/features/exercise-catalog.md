@@ -203,7 +203,8 @@ Surfaces the 3a/3b substrate — NO schema/model change. Key file: `Views/Custom
   common exercises; add your own if something's missing") + an Add button — never a bare empty list. Add
   affordance = a `+` toolbar button (ROUTINES idiom) opening the add sheet.
 - **Add / edit screen** (`CustomExerciseEditView`). Fields: **Name** (required, trimmed, empty
-  rejected, ALWAYS editable); **Load type** in PLAIN LANGUAGE (the user never sees a raw enum) —
+  rejected, ALWAYS editable; UNIQUE since 2026-10-02 — a taken or built-in name shows an inline message and disables
+  Save, see "Exercise names are unique"); **Load type** in PLAIN LANGUAGE (the user never sees a raw enum) —
   `Barbell / plate weight`→external, `Bodyweight, can add or assist`→externalAdded, `Machine stack`→
   stack, `Band`→band, each with a one-line explanation (mapping + derived `loadType` live in
   `LoadKindOption`); **Variations** — up to 2, each a label + a comma-or-newline options list (first
@@ -244,8 +245,10 @@ which REUSES the UI's own validators: `LoadKind.isValid` for the loadKind, `Cust
 for the dimensions (the SAME label→key slug the UI uses, so agent-created dimension keys match the picker's), and
 `CustomExerciseInput.trimmedName` for the name; it DERIVES `loadType` from `loadKind` via `LoadKindOption`
 (external→barbell, else bodyweight) — the model never supplies `loadType` nor authors dimension keys/ids. The result
-is byte-identical to a UI-created exercise (same `dimensionsJSON` + keys). loadKind is the raw enum value; duplicate
-names are allowed (the `custom_<uuid>` id is the collision-proof key). rename/defaults target the exercise by id
+is byte-identical to a UI-created exercise (same `dimensionsJSON` + keys). loadKind is the raw enum value; ~~duplicate
+names are allowed (the `custom_<uuid>` id is the collision-proof key)~~ **REVERSED 2026-10-02 (operator decision):
+custom-exercise names are UNIQUE** — see "Exercise names are unique" below; the B3 sentence only recorded that the screen
+never checked, and its reason (the id is collision-proof) is about ids, not names. rename/defaults target the exercise by id
 (via `resolve_exercise`); a bundled id resolves to nil, so a built-in can't be renamed or re-defaulted.
 
 **The FROZEN custom-exercise writes arrived in Phase 5.4 Family 4 B4** — `set_custom_exercise_dimensions`,
@@ -280,6 +283,42 @@ pure/deterministic); the `resolve_exercise` tool exposes it. Two things this pin
   name ("leg press", "pull-up") resolves to itself via the exact-name gate. Owner doc: `docs/features/agent-layer.md`
   ("Exercise name matching (#6)").
 
+## Exercise names are unique (operator decision 2026-10-02)
+
+**Custom-exercise names are UNIQUE, and the six built-in names are reserved.** This REVERSES the Family 4 B3 rule
+("duplicate names are allowed") — the 2026-10-02 investigation found it was never a product choice: the screen simply
+never checked, B3 wrote that down so Coach would match the screen, and its reason (the `custom_<uuid>` id is
+collision-proof) concerns ids, not names. References are by id (`WorkoutSet` / `RoutineExercise` / `ExerciseNote`
+`.exerciseID`), so a name rule cannot break stored data.
+
+- **What "the same name" means — app-wide.** `Utilities/NameRule` (shared with routines, LOCKED #13 amended): the same
+  ignoring letter case, spaces AND punctuation — "Pull-up" = "Pullup" = "pull up". The key is DERIVED from Coach's
+  matcher (`ExerciseMatcher.joined` — its exact + joined layers), so uniqueness and Coach's name lookup cannot drift. A
+  name with no letter or digit ("---") is no name and is refused. A name that merely CONTAINS another ("Pull-up Assist
+  Band", "Leg Press") is a different exercise and is allowed.
+- **What counts as taken** (`Utilities/CustomExerciseNameRule`, the one custom-exercise caller): any of the six
+  BUILT-IN names (Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip), and ANY other custom exercise, active
+  **or archived** — an archived exercise's name still shows in history and is still found by Coach, so it still counts.
+  A rename excludes the exercise's OWN id (the editor renames on every save, even with the name unchanged).
+- **Unarchive** is refused when the exercise's name is now taken. The message names the holder and says what to
+  rename first ("Rename that exercise first, then unarchive this one."; for a built-in name, "Rename this exercise
+  first, then unarchive it."), so it is never a dead end. Only an archived exercise is checked.
+- **Coach** (`create_custom_exercise` / `rename_custom_exercise` / `unarchive_custom_exercise`): a taken name is refused
+  at PROPOSE with NO card, returning `existingExerciseId` / `existingExerciseName` / `existingIsBuiltIn` /
+  `existingIsArchived` so Coach can use (or unarchive) the existing exercise; a CONFIRM-time re-check catches a name
+  taken in between (a rejected card, no write). The three tool descriptions state the rule.
+- **Screen.** `CustomExerciseEditView` re-evaluates `CustomExerciseNameRule.decision` as the user types: a taken or
+  built-in name shows an inline footer message ("“Bench Press” is a built-in exercise." / "An exercise called “Row”
+  already exists." / "An archived exercise is already called “Row”.") and disables Save. An unarchive swipe whose name is
+  now taken shows a "Can't Unarchive" alert with the refusal (a user-actionable refusal, so an alert).
+- **No schema change; not repaired; unguarded paths.** Enforced in the APP, never by `@Attribute(.unique)`. Existing
+  duplicates (from an older build or a restore) are not repaired — either can still be renamed to a new name. Backup
+  restore, the UI-test seed and direct repository calls do not check (as for routines).
+- **Known edges (pre-rule data only).** An ARCHIVED exercise can't be edited on the screen (only unarchived), so an
+  archived exercise whose name clashes with another ARCHIVED one, or with a built-in, can be renamed only through
+  Coach. And an exercise already sharing its name with another exercise or a built-in (legacy) can't save ANY edit on the
+  screen until it is renamed — the editor saves the name with every edit. New data can't reach either state.
+
 ## Open items
 
 - **Build 3d — stack/band ENTRY in the logger.** A user can CREATE a stack/band exercise now, but the
@@ -288,6 +327,14 @@ pure/deterministic); the `resolve_exercise` tool exposes it. Two things this pin
 - Library growth (more than six bundled exercises) — a later data-only task.
 
 ## Changelog
+
+- 2026-10-02 — **Custom-exercise names are UNIQUE (operator decision), reversing B3's "duplicates allowed".** One
+  app-wide meaning of "the same name" (`Utilities/NameRule`, derived from the exercise matcher: case, spaces and
+  punctuation ignored; blank = no name), shared with routines. `Utilities/CustomExerciseNameRule`: taken = a built-in
+  name or any other custom exercise, active or archived; rename excludes its own id; unarchive refused when the name is
+  now taken ("rename that exercise first"). Coach refuses at propose (no card, holder returned) + confirm re-check;
+  the editor shows an inline message and disables Save; the list's unarchive shows an alert. No schema change.
+  `CustomExerciseInput.trimmedName` now also rejects a punctuation-only name. See "Exercise names are unique".
 
 - 2026-10-01 — Callers list: the logger now COMPLETES a seeded variation (`LoggerVariationChoices.completed`) instead
   of passing the lenient parse's partial dictionary to the generator — a screen filling a visible default, allowed
