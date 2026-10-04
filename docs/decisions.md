@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-04 — Every UI-test launch starts from an empty store](#2026-10-04--every-ui-test-launch-starts-from-an-empty-store)
 - [2026-10-04 — A paused copy resumes with a button and can never skip its target (Slice 2)](#2026-10-04--a-paused-copy-resumes-with-a-button-and-can-never-skip-its-target-slice-2)
 - [2026-10-04 — Coach never shows raw provider text: failures are classified, retried correctly, and shown in plain language (Slice 1, Coach error experience)](#2026-10-04--coach-never-shows-raw-provider-text-failures-are-classified-retried-correctly-and-shown-in-plain-language-slice-1-coach-error-experience)
 - [2026-10-04 — Coach is told each exercise's variation choices, and asks when one is unspecified (Issue 1, steps 2–3)](#2026-10-04--coach-is-told-each-exercises-variation-choices-and-asks-when-one-is-unspecified-issue-1-steps-23)
@@ -291,7 +292,17 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 274 entries -->
+<!-- index: 275 entries -->
+
+---
+
+## 2026-10-04 — Every UI-test launch starts from an empty store
+THE BUG: the gate FAILED on RoutinesScreenshotTests.testStartFromRoutineMenu: the app launched with a workout already ACTIVE, so 'Start Workout' was missing. Cause: the coach-15 test (added in Slice 2) confirms a copy start and never ends it, and -uitestSeedRoutines clears only routines — so a later test on the same simulator inherited the workout. Deterministic and order-dependent: the routines test alone passed twice; coach-15 then routines failed every time. Slice 2's gate passed only because of how tests happened to be split across workers. The earlier recorded flake verify-fitlog cited (2026-09-21) was a different mechanism; the matching class is the 2026-09-18 leftover-routines entry.
+THE FIX: whenever the app launches with any -uitest argument, it first empties the store — every model, enumerated from the schema so the list is complete by construction (the old hand-kept -uitestClean list is replaced by the same purge) — and then applies its seeds. No test can depend on what another left behind. -uitestKeepStore is the explicit opt-out for a test that deliberately relaunches; a launch with no -uitest argument is never reset. The rule is recorded in .claude/agents/README.md.
+DATA SAFETY (verified by a read-only Reader check): the purge and its call are compiled only into DEBUG builds, so the store-wide purge cannot exist in a Release build, and only launch arguments can trigger it. CAVEAT: the builds Xcode installs on the operator's phone for device testing are Debug builds, so a UI test run against the phone would wipe its data — a pre-existing risk, now with a broader trigger. Queued: make the reset refuse to run anywhere but the simulator.
+NOT COVERED: state outside the store — UserDefaults (appearance, units, bar weight, lock, spend cap, conversation cutoff and others), the Keychain agent key, and files — can still carry over between launches. Nothing fails because of it today; queued for investigation.
+PLANT-AND-CATCH: removing the reset reproduced the exact gate failure (coach-15, then the routines test failing at the same line); with the reset restored, the same pair passed. GAP: SettingsScreenshotTests.testDarkModePersistence asserts nothing about store data after its relaunch — dark mode is kept in UserDefaults — so it cannot detect a keep-store defect; the unit test covers that property.
+PROCESS LESSON: diagnostic and capture runs had left the pinned simulator holding app data, and the gate's parallel copies of a simulator can inherit it. Runs that use the pinned simulator should leave it clean — to be written into the /plant and /capture procedures.
 
 ---
 

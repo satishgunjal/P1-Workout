@@ -76,9 +76,13 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-02-logger-dark")
         dismissWorkout()
 
-        // Relaunch without seed to confirm persistence
+        // Relaunch without seed to confirm persistence. `-uitestKeepStore` is the explicit opt-out from the central
+        // UI-test store reset (UITestSeed): this relaunch must see the first launch's seeded data (and the appearance
+        // it just set) — the ONE kind of launch that may skip the reset. (A launch with no `-uitest…` argument is not
+        // reset anyway; the flag makes the dependency explicit and keeps it working if that ever changes.)
         app.terminate()
         let app2 = XCUIApplication()
+        app2.launchArguments = ["-uitestKeepStore"]
         app2.launch()
         _ = app2.staticTexts["FitLog"].waitForExistence(timeout: 5)
         shot("settings-02-home-dark-after-relaunch")

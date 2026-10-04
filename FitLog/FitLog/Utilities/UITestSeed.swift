@@ -5,7 +5,31 @@ import SwiftData
 /// DEBUG-only deterministic data seeding for UI-test screenshot runs.
 /// Triggered by launch argument `-uitestSeedBench`. Never compiled into release.
 enum UITestSeed {
-    static func seedIfRequested(into container: ModelContainer) {
+    /// The explicit opt-out from the central reset: a UI test that RELAUNCHES the app within one test and needs the
+    /// data from its first launch to survive passes this on the relaunch (and only there).
+    static let keepStoreArgument = "-uitestKeepStore"
+
+    /// A UI-test launch = any launch argument starting with `-uitest`. A launch with NO such argument (a plain DEBUG
+    /// run from Xcode, or a UI test that passes nothing) is never reset — the app cannot tell a developer's own
+    /// simulator data from test leftovers there, and wiping it would destroy real data.
+    static func isUITestLaunch(_ arguments: [String]) -> Bool {
+        arguments.contains { $0.hasPrefix("-uitest") }
+    }
+
+    /// `arguments` defaults to the process's launch arguments; it is a parameter only so a unit test can drive the
+    /// whole launch handling (reset + seeds) against an in-memory store.
+    static func seedIfRequested(into container: ModelContainer,
+                                arguments: [String] = ProcessInfo.processInfo.arguments) {
+        // CENTRAL RESET (UI-test isolation, 2026-10-04) — FIRST, before any seed or composing flag. EVERY UI-test launch
+        // starts from an EMPTY store, then the requested seeds add to it, so no test can depend on what an earlier test
+        // left behind. WHY: the coach-15 test confirms a copy start (an ACTIVE workout) and `-uitestSeedRoutines` only
+        // replaces routines, so the routines start-menu test inherited the workout and failed whenever it ran after
+        // coach-15 on the same simulator (deterministic; proven alone PASS ×2, coach-15 → routines FAIL). Opt out ONLY
+        // with `-uitestKeepStore`, on a relaunch that needs the first launch's data. The STORE only — UserDefaults,
+        // the Keychain and files are NOT reset here. The rule is recorded in `.claude/agents/README.md` (UI-test seeds).
+        if isUITestLaunch(arguments) && !arguments.contains(keepStoreArgument) {
+            purgeAllModels(in: container)
+        }
         // Test-only dark-appearance override. Arg-gated: inert unless `-uitestDark`
         // is passed, so a normal DEBUG launch is untouched. Writes the SAME
         // `appearance` UserDefaults key ContentView reads via @AppStorage, so the
@@ -13,7 +37,7 @@ enum UITestSeed {
         // `-uitestSeedProgress`) on purpose — those are reused by Settings' light
         // shots, which must stay light. Set before the `-uitestClean` early-return
         // so Logger's `testRecaptureLogger` (clean + dark) also gets it.
-        if ProcessInfo.processInfo.arguments.contains("-uitestDark") {
+        if arguments.contains("-uitestDark") {
             UserDefaults.standard.set("dark", forKey: UserDefaultsKeys.appearance)
         }
         // COMPOSING (not early-returning, like -uitestDark): clear the agent turn log so each UI-test
@@ -23,7 +47,7 @@ enum UITestSeed {
         // Deletes ONLY AgentTurn — it leaves seeded sessions/notes/bodyweight intact, so it pairs with a
         // data seed (e.g. -uitestSeedAnalytics). DEBUG + arg-gated (this whole file is `#if DEBUG`), so it
         // can never run in a production launch.
-        if ProcessInfo.processInfo.arguments.contains("-uitestClearAgentTurns") {
+        if arguments.contains("-uitestClearAgentTurns") {
             let context = ModelContext(container)
             for turn in (try? context.fetch(FetchDescriptor<AgentTurn>())) ?? [] { context.delete(turn) }
             try? context.save()
@@ -32,7 +56,7 @@ enum UITestSeed {
         // (Phase 5.2 Build 2c). The thread is read from `AgentTurn` ordered by `createdAt`, and only
         // turns with a non-empty `responseText` are included — the same rule the history provider uses —
         // so one row here is deliberately answer-less to prove it is skipped on screen too.
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachThread") {
+        if arguments.contains("-uitestSeedCoachThread") {
             let context = ModelContext(container)
             let base = Date().addingTimeInterval(-3600)
             func turn(_ minutes: Int, _ q: String, _ a: String, _ status: AgentTurnStatus = .completed) {
@@ -59,7 +83,7 @@ enum UITestSeed {
         // proving nothing about the shape production writes. This is the Build 2c lesson applied — an
         // injected state that does not match production's shape produces a screenshot of something the
         // app never does.
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachRatings") {
+        if arguments.contains("-uitestSeedCoachRatings") {
             let context = ModelContext(container)
             let descriptor = FetchDescriptor<AgentTurn>(
                 sortBy: [SortDescriptor(\.createdAt, order: .forward)])
@@ -78,7 +102,7 @@ enum UITestSeed {
         // production never produces (the Build 2c shape lesson). The narrow two-column shape mirrors the
         // operator's real answer; the wide arg additionally proves the wrap-not-scroll narrow-screen
         // decision. Fixture text — the hardcoded lbs is do-not-copy fixture content, never agent output.
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachTable") {
+        if arguments.contains("-uitestSeedCoachTable") {
             let context = ModelContext(container)
             context.insert(AgentTurn(
                 createdAt: Date().addingTimeInterval(-600),
@@ -96,7 +120,7 @@ enum UITestSeed {
                 status: .completed, modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "v2"))
             try? context.save()
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCoachWideTable") {
+        if arguments.contains("-uitestSeedCoachWideTable") {
             let context = ModelContext(container)
             context.insert(AgentTurn(
                 createdAt: Date().addingTimeInterval(-600),
@@ -114,7 +138,7 @@ enum UITestSeed {
         // real known-good-vs-new pair WITHOUT any network (Phase 5.2 Build 11, #19). The record is the exact
         // shape a real run writes (GoldenRunStore → JSON file), so the screenshot shows the production shape,
         // not a view-level fake (the Build 2c lesson). DEBUG + arg-gated. Answers are fixture text.
-        if ProcessInfo.processInfo.arguments.contains("-uitestGoldenSet") {
+        if arguments.contains("-uitestGoldenSet") {
             func result(_ id: String, _ q: String, _ a: String) -> GoldenCaseResult {
                 GoldenCaseResult(caseId: id, question: q, answer: a, status: "completed",
                                  modelId: "gpt-5.6-terra", reasoningEffort: "low", promptVersion: "coach-scope-6",
@@ -138,7 +162,7 @@ enum UITestSeed {
         // capture (Phase 5.2 Build 9a, #17). Seeded through the store — `AgentMemory` rows are exactly
         // what the list reads via `WorkoutRepository.allMemories`, so the screenshot shows the real
         // shape. All `.userStated` (the only provenance a user creates from Settings). DEBUG + arg-gated.
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedAgentMemory") {
+        if arguments.contains("-uitestSeedAgentMemory") {
             let context = ModelContext(container)
             for m in (try? context.fetch(FetchDescriptor<AgentMemory>())) ?? [] { context.delete(m) }
             let base = Date().addingTimeInterval(-7 * 86_400)
@@ -164,8 +188,8 @@ enum UITestSeed {
         //
         // `-uitestSeedAgentSpendOverCap` additionally sets the operator's CAP low enough that the
         // seeded spend exceeds it, so a send in Coach hits the real pre-flight gate in `AgentLoop`.
-        let overCap = ProcessInfo.processInfo.arguments.contains("-uitestSeedAgentSpendOverCap")
-        if overCap || ProcessInfo.processInfo.arguments.contains("-uitestSeedAgentSpend") {
+        let overCap = arguments.contains("-uitestSeedAgentSpendOverCap")
+        if overCap || arguments.contains("-uitestSeedAgentSpend") {
             let context = ModelContext(container)
             // ⚠️ CLAMPED INTO THE CURRENT CALENDAR MONTH. The meter only counts turns at or after the
             // period start, so a turn dated "10 hours ago" lands in the PREVIOUS month whenever the
@@ -214,41 +238,26 @@ enum UITestSeed {
         }
         // COMPOSING: clear any stored agent API key so the debug key section starts EMPTY for the
         // screenshot run (the simulator Keychain persists across launches). DEBUG + arg-gated.
-        if ProcessInfo.processInfo.arguments.contains("-uitestClearAgentKey") {
+        if arguments.contains("-uitestClearAgentKey") {
             try? KeychainAgentKeyStore().clear()
         }
         // COMPOSING (not early-returning, like -uitestDark): drop a real `pre-restore-<ts>` folder
         // into the app's PreRestoreSnapshots/ so Settings' read-only "Last pre-restore backup" line
         // shows a timestamp (the seatbelt-confirm row, B2.1) instead of "None yet". Pairs with a
         // data seed (e.g. -uitestSeedHistory) for the Settings capture.
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedPreRestore") {
+        if arguments.contains("-uitestSeedPreRestore") {
             seedPreRestoreSnapshotFolder()
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedVoiceNote") {
+        if arguments.contains("-uitestSeedVoiceNote") {
             seedVoiceNote(into: container)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestClean") {
-            let context = ModelContext(container)
-            for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
-            for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
-            for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
-            for entry in (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? [] { context.delete(entry) }
-            for ex in (try? context.fetch(FetchDescriptor<CustomExercise>())) ?? [] { context.delete(ex) }
-            // Routines: RoutineExercise is linked to Routine by routineID (ID-based, NO SwiftData cascade), so
-            // BOTH must be deleted explicitly — RoutineExercise rows before the Routine rows, mirroring
-            // WorkoutRepository.deleteRoutine. Omitting this left routines behind, so a back-to-back UI-smoke run
-            // (no sim erase) saw "Start Workout" render as the routine MENU instead of a direct start, failing
-            // DiscardWorkoutUITests deterministically (2026-09-18).
-            for re in (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? [] { context.delete(re) }
-            for routine in (try? context.fetch(FetchDescriptor<Routine>())) ?? [] { context.delete(routine) }
-            // Agent data: both STANDALONE @Model, no relationships, so a straight fetch-all + delete (no cascade).
-            // -uitestClean now purges these too — a TRUE full reset (all 9 @Model entities) — so agent turns/memory
-            // can't bleed between back-to-back runs. The dedicated -uitestClearAgentTurns arg (top of this method)
-            // stays for tests that clear turns WITHOUT a full clean (e.g. seed-thread composition).
-            for turn in (try? context.fetch(FetchDescriptor<AgentTurn>())) ?? [] { context.delete(turn) }
-            for memory in (try? context.fetch(FetchDescriptor<AgentMemory>())) ?? [] { context.delete(memory) }
-            try? context.save()
+        if arguments.contains("-uitestClean") {
+            // The full model purge is the shared `purgeAllModels`, which walks `fitLogModels` — every @Model, by
+            // construction. It replaces the hand-kept per-model list that twice went stale (2026-09-18: Routine /
+            // RoutineExercise were missed; agent data was added later). The central reset above already ran it, so
+            // this is a no-op then — it still matters if `-uitestKeepStore` is ever combined with `-uitestClean`.
+            purgeAllModels(in: container)
             // Reset UserDefaults keys written by seeds/navigation so tests start from the
             // same defaults regardless of what a prior test seeded or navigated to.
             UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.lastSelectedExerciseID)
@@ -257,45 +266,45 @@ enum UITestSeed {
             UserDefaults.standard.set(true, forKey: UserDefaultsKeys.didBackfillBodyweightV5)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedProgress") {
+        if arguments.contains("-uitestSeedProgress") {
             seedProgress(into: container)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedAnalytics") {
+        if arguments.contains("-uitestSeedAnalytics") {
             seedAnalytics(into: container)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedRestLowData") {
+        if arguments.contains("-uitestSeedRestLowData") {
             seedRestLowData(into: container)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedHistory") {
+        if arguments.contains("-uitestSeedHistory") {
             seedHistory(into: container)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedActiveHome") {
+        if arguments.contains("-uitestSeedActiveHome") {
             seedActiveHome(into: container, stale: false)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedStaleHome") {
+        if arguments.contains("-uitestSeedStaleHome") {
             seedActiveHome(into: container, stale: true)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedStaleEmptyHome") {
+        if arguments.contains("-uitestSeedStaleEmptyHome") {
             // Stale + ZERO sets: the only Today path to the one-tap "Finish" empty-finish dialog (the normal
             // active card has no Finish button; the one-tap Finish lives on the STALE card).
             seedActiveHome(into: container, stale: true, empty: true)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedRoutines") {
+        if arguments.contains("-uitestSeedRoutines") {
             seedRoutines(into: container)
             return
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitestSeedCustomExercises") {
+        if arguments.contains("-uitestSeedCustomExercises") {
             seedCustomExercises(into: container)
             return
         }
-        guard ProcessInfo.processInfo.arguments.contains("-uitestSeedBench") else { return }
+        guard arguments.contains("-uitestSeedBench") else { return }
         let context = ModelContext(container)
 
         // Start from a clean slate so the seed is deterministic across reruns.
@@ -834,6 +843,25 @@ enum UITestSeed {
     /// Application Support dir. `BackupService.latestPreRestoreSnapshotDate()` only PARSES the folder
     /// name — it needs no contents — so this is enough for Settings' "Last pre-restore backup" line to
     /// render a timestamp. Timestamp is fixed at ~2 days ago so the displayed date is stable-ish.
+    // MARK: - The store purge (UI-test isolation)
+
+    /// Delete EVERY row of EVERY model in `fitLogModels` — complete by construction, so a new @Model is covered the
+    /// day it joins the schema. Used by the central reset (every UI-test launch) and by `-uitestClean`. The models are
+    /// standalone (ID-based links, no SwiftData relationships), so per-row deletes in any order are safe.
+    static func purgeAllModels(in container: ModelContainer) {
+        let context = ModelContext(container)
+        for model in fitLogModels { deleteAll(model, in: context) }
+        do {
+            try context.save()
+        } catch {
+            print("[FitLog] ⚠️ UI-test store purge failed: \(error)")
+        }
+    }
+
+    private static func deleteAll<T: PersistentModel>(_ type: T.Type, in context: ModelContext) {
+        for row in (try? context.fetch(FetchDescriptor<T>())) ?? [] { context.delete(row) }
+    }
+
     private static func seedPreRestoreSnapshotFolder() {
         let base = BackupService.preRestoreSnapshotsDirectory()
         let stamp = Int(Date().addingTimeInterval(-2 * 86_400).timeIntervalSince1970)

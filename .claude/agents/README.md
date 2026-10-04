@@ -179,6 +179,21 @@ UI-test seed launch args (DEBUG-only, see `Utilities/UITestSeed.swift`):
 `-uitestSeedBench`, `-uitestSeedProgress`, `-uitestSeedHistory`,
 `-uitestSeedActiveHome`, `-uitestSeedStaleHome`, `-uitestClean`.
 
+**UI-test isolation rule (2026-10-04): every UI-test launch starts from an EMPTY store; seeds add to it.**
+Any launch with a `-uitest…` argument first purges every model in `fitLogModels`
+(`UITestSeed.purgeAllModels`), THEN applies the seed / composing flags it was given — so no test can
+depend on what an earlier test left behind. WHY: the coach-15 copy test leaves an ACTIVE workout, and
+`-uitestSeedRoutines` only replaces routines, so `RoutinesScreenshotTests.testStartFromRoutineMenu`
+failed deterministically whenever it ran after coach-15 on the same simulator (passed alone ×2;
+coach-15 → routines failed). **`-uitestKeepStore` is the ONLY exception** — pass it on a relaunch
+WITHIN one test that needs the first launch's data (today: `SettingsScreenshotTests.testDarkModePersistence`'s
+relaunch). `-uitestClean` still works (same purge + its UserDefaults resets). A launch with NO
+`-uitest…` argument is never reset (a plain DEBUG run's data is the developer's). **The reset covers
+the STORE only** — UserDefaults (appearance, display unit, bar weight, spend cap, conversation
+cutoff, consent, lock, last exercise, default bodyweight), the Keychain (agent key) and files
+(voice-note audio, pre-restore snapshot folders) still persist across launches; a test that depends
+on one of those must set it itself.
+
 ## The loop harness
 
 iOS builds need local Xcode + a simulator, so the loop runs **locally** via the
