@@ -155,10 +155,15 @@ final class AgentToolGoldenTests: XCTestCase {
     func testGolden_resolveExercise() async throws {
         // Build 7e. Unit-invariant (no weights). Bundled-only seed store, so Dip resolves from the catalog
         // regardless of logged sets. `.sortedKeys` orders match < resolution < status, and inside match
-        // exerciseId < isArchived < matchedVia < name.
+        // dimensions < exerciseId < isArchived < matchedVia < name.
+        // DELIBERATE SHAPE CHANGE (Issue 1 steps 2–3, 2026-10-04): a confident match now carries the exercise's
+        // `dimensions` — each {key, label, options}, catalog order, and NO default — so Coach knows what to ask.
+        // Dip has none (an empty list); the pull-up line pins the full shape.
         let ctx = try makeContext(); try seed(ctx)
-        let confident = #"{"match":{"exerciseId":"dip","isArchived":false,"matchedVia":"soundex","name":"Dip"},"resolution":"confident","status":"data"}"#
+        let confident = #"{"match":{"dimensions":[],"exerciseId":"dip","isArchived":false,"matchedVia":"soundex","name":"Dip"},"resolution":"confident","status":"data"}"#
         try await expect(ctx, "kg", "resolve_exercise", #"{"name":"deep"}"#, confident)
+        let pullUp = #"{"match":{"dimensions":[{"key":"grip_width","label":"Grip Width","options":["Wide","Standard","Narrow"]},{"key":"grip_direction","label":"Grip Direction","options":["Overhand","Neutral","Underhand"]}],"exerciseId":"pull_up","isArchived":false,"matchedVia":"exact","name":"Pull-up"},"resolution":"confident","status":"data"}"#
+        try await expect(ctx, "kg", "resolve_exercise", #"{"name":"pull-up"}"#, pullUp)
         let miss = #"{"message":"No exercise matches 'rap range'. Call list_exercises for the exercises the user has logged, or list_exercise_library for every exercise.","status":"empty"}"#
         try await expect(ctx, "kg", "resolve_exercise", #"{"name":"rap range"}"#, miss)
     }

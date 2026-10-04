@@ -489,11 +489,17 @@ struct AgentToolRegistry: ToolExecutor {
         candidates += customs.map {
             ExerciseMatcher.Candidate(id: $0.id, name: $0.name, isArchived: $0.isArchived)
         }
+        // Each exercise's variation dimensions, from the SAME rows the candidates came from (bundled + custom incl.
+        // archived), for the confident match (Issue 1 steps 2–3). Defaults are never carried (AgentExerciseDimension).
+        var dimensionsByID: [String: [Dimension]] = [:]
+        for def in ExerciseCatalog.bundled { dimensionsByID[def.id] = def.dimensions }
+        for ex in customs { dimensionsByID[ex.id] = ex.dimensions }
 
         switch ExerciseMatcher.match(name, in: candidates) {
         case .confident(let c, let via):
             let match = AgentExerciseMatch(exerciseId: c.id, name: c.name,
-                                           isArchived: c.isArchived, matchedVia: via.rawValue)
+                                           isArchived: c.isArchived, matchedVia: via.rawValue,
+                                           dimensions: (dimensionsByID[c.id] ?? []).map(AgentExerciseDimension.init))
             return ToolResult.data(["resolution": "confident", "match": match.jsonObject])
         case .ambiguous(let cands):
             let values = cands.map { AgentExerciseCandidate(exerciseId: $0.id, name: $0.name,
@@ -725,7 +731,7 @@ struct AgentToolRegistry: ToolExecutor {
             parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "resolve_exercise",
-            description: "Turn an exercise NAME the user said or typed into the exact exerciseId the other tools need. ALWAYS call this to resolve a name — do NOT pick an exerciseId from list_exercises yourself, and do NOT guess: the user dictates, so a name arrives mis-transcribed ('deep' means dip, 'squad' or 'Scott' means squat, 'deadly' means deadlift). Matching runs in the app (phonetic + edit-distance), deterministically. The result's `resolution` is one of: \"confident\" — a single `match` (exerciseId, name, isArchived, matchedVia); use that exerciseId. \"ambiguous\" — a `candidates` list; ASK the user which one they mean, NEVER choose for them. Or status \"empty\" — no exercise matches, so tell the user (it may not be an exercise, e.g. 'rep range') and offer list_exercises. `isArchived: true` means the exercise is archived (hidden from the picker) but its past sets still count — say so if you report on it. Pass ONLY the exercise name (e.g. \"deep\", \"bench press\"), never the whole question.",
+            description: "Turn an exercise NAME the user said or typed into the exact exerciseId the other tools need. ALWAYS call this to resolve a name — do NOT pick an exerciseId from list_exercises yourself, and do NOT guess: the user dictates, so a name arrives mis-transcribed ('deep' means dip, 'squad' or 'Scott' means squat, 'deadly' means deadlift). Matching runs in the app (phonetic + edit-distance), deterministically. The result's `resolution` is one of: \"confident\" — a single `match` (exerciseId, name, isArchived, matchedVia, dimensions); use that exerciseId. `dimensions` lists the exercise's variation dimensions — each with its `key`, display `label` and `options` — which you use to build log_set's variationKey or add_entry's attributes, and to ASK the user which option they want for any dimension they did not name (see those tools); an empty list means the exercise has no variations (e.g. dip). \"ambiguous\" — a `candidates` list; ASK the user which one they mean, NEVER choose for them. Or status \"empty\" — no exercise matches, so tell the user (it may not be an exercise, e.g. 'rep range') and offer list_exercises. `isArchived: true` means the exercise is archived (hidden from the picker) but its past sets still count — say so if you report on it. Pass ONLY the exercise name (e.g. \"deep\", \"bench press\"), never the whole question.",
             parametersJSON: #"{"type":"object","properties":{"name":{"type":"string","description":"The exercise name as the user said it (just the name, not the whole question)."}},"required":["name"],"additionalProperties":false}"#),
     ]
 }

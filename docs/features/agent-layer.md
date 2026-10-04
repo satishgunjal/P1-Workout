@@ -1949,7 +1949,7 @@ passes option VALUES, Swift builds the key); set logging was the one write path 
   logger builds its key from `selectedAttributes`). How widespread is unknowable from code; a repair is a separate,
   backup-first data task.
 - **Not changed (later Issue 1 steps):** `resolve_exercise`'s result and `log_set`'s schema/description — so the
-  model still learns a dimension exists only from a refusal. Whether it then ASKS the user rather than picking an
+  model still learns a dimension exists only from a refusal. **[Done 2026-10-04 — see "Variation choices" below.]** Whether it then ASKS the user rather than picking an
   option from the refusal is guidance, not this code slice. Tests: `AgentLogSetVariationKeyTests` (pure validator,
   handler, confirm re-check, copy path). No schema change (v12).
 
@@ -2053,7 +2053,61 @@ reserved, and that "the same name" means the same ignoring case, spaces AND punc
   `testCreate_duplicateName_*` reconciled to the refusal. No schema change (v12). Restore / UI-test seed / direct
   repository writes stay unguarded. Owner doc: `docs/features/exercise-catalog.md` "Exercise names are unique".
 
+### Variation choices — Coach is told each exercise's dimensions, and asks (Issue 1 steps 2–3, 2026-10-04)
+
+On device Coach asked about bench press but squashed both choices into one muddled list, and on a routine it guessed
+"Overhand" and read "standard" in "standard pull-up" as a grip width. Root cause: Coach was never TOLD what dimensions
+an exercise has — it learned only by being refused (the `VariationKeyValidator` refusal, which stays the safety net).
+LOCKED design D1–D5 (operator-approved 2026-10-02). All guidance is TOOL-LEVEL (AGENT GUIDANCE IS LAYERED): NO base-
+prompt change, no `promptVersion` bump, no schema change, no screen change.
+
+- **D1 — `resolve_exercise` returns the dimensions.** A CONFIDENT match now carries `dimensions`: for each, its `key`
+  (structured — for building the variationKey / attributes), display `label` and `options` (display names — the copy
+  the model relays when it asks), in catalog order; built-in and custom alike (from the same rows the matcher
+  searched, incl. archived); an empty list for an exercise with no variations (dip). The same {key, label, options}
+  shape as log_set's refusal `dimensions`. Ambiguous candidates are unchanged (no dimensions — the model must ask WHICH
+  exercise first). Example (pull-up): `{"match":{"dimensions":[{"key":"grip_width","label":"Grip Width","options":
+  ["Wide","Standard","Narrow"]},{"key":"grip_direction","label":"Grip Direction","options":["Overhand","Neutral",
+  "Underhand"]}],"exerciseId":"pull_up","isArchived":false,"matchedVia":"exact","name":"Pull-up"},"resolution":
+  "confident","status":"data"}`; dip: `"dimensions":[]`.
+- **D2 — NO default is exposed.** `AgentExerciseDimension` has no field for it (`defaultValue` is never copied), so it
+  cannot leak; a test checks every built-in plus a custom whose default is not its first option, and the
+  `resolve_exercise` description never mentions a default. **Known residual (reported 2026-10-04, not changed):** for
+  most exercises the default is the FIRST option, and two custom-exercise tool descriptions (`create_custom_exercise`,
+  `set_custom_exercise_dimensions`) tell the model "the FIRST option is the default" — so the option ORDER is an
+  implicit hint. The ask rule therefore says the listed order is not a preference and never to pick an option.
+- **D3 — the ask rule** (log_set AND add_entry descriptions): every dimension must be chosen; if the user did not say
+  which option for a dimension, ASK before calling the tool — in ONE question listing EACH dimension separately with
+  its options ("Grip width: wide, standard or narrow? Grip direction: overhand, neutral or underhand?"); never merge
+  dimensions into one list; never pick an option; do not treat an ordinary word ("standard", "regular", "normal") as
+  a choice unless the user clearly meant that dimension.
+- **D4 — same variation mid-workout (log_set only).** If the ACTIVE WORKOUT SESSION context shows the exercise logged
+  in EXACTLY ONE variation this workout and the user named none, use that [variationKey] as is (the confirm card shows
+  it before anything is saved); with two or more, ask. `add_entry` (routines) has no session context: always ask.
+- **D5 — the variationKey format**, on log_set's `variationKey` parameter (it had no description): `exerciseId|
+  dimension=option|…` using resolve_exercise's keys and option names; order and letter case do not matter (the
+  validator tidies them); a no-dimension exercise uses its bare id; an exercise already logged this workout can reuse
+  its [variationKey] from the active-session block as is. log_set's description no longer points at resolve_exercise
+  for a "canonical variationKey" it never returned.
+- **Copy deference (the 5.3c lesson).** D3/D4 open with "this applies ONLY when no exact variation was given, by the
+  user or by a CONTINUATION note (a copy's note hands the exact variationKey: use it exactly as given and skip this
+  paragraph)", so they never compete with the copy signal; add_entry's rule likewise applies "unless the user (or a
+  CONTINUATION note) gave the exact option for every dimension". The copy signal itself (`CoachModel.
+  continuationSignal`) is UNCHANGED and still says "These values ARE the next set … Do NOT ask the user".
+- **What is proven where.** Code-level (plant-and-catch): the dimensions on the match (built-in, custom, dip empty)
+  and no default in the result — `ResolveExerciseToolTests` + the `resolve_exercise` golden (EXACT BYTES, deliberately
+  updated: Dip gains `"dimensions":[]`, a pull-up line pins the full shape). String-level only:
+  `AgentVariationChoiceGuidanceTests` pins the description words. **Whether Coach actually ASKS, and asks well, is
+  model behaviour — its only proof is the device run.**
+
 ## Changelog
+
+- 2026-10-04 — **Variation choices (Issue 1 steps 2–3).** `resolve_exercise`'s confident match now returns
+  the exercise's `dimensions` ({key, label, options}, no default — LOCKED D1/D2); log_set's and add_entry's
+  descriptions carry the ASK rule (D3, each dimension separately, never merged, ordinary words are not choices);
+  log_set adds same-variation-mid-workout (D4) and a `variationKey` format description (D5). Both rules defer to an
+  exact variation given by the user or a continuation note, so the copy signal is unaffected. Tool-level only — no
+  prompt/version/schema/screen change. See "Variation choices" above.
 
 - 2026-10-02 — **Unique custom-exercise names + one app-wide "same name" rule (operator decision).** Coach's
   create/rename/unarchive refuse a name held by another custom exercise (active or archived) or a built-in — at propose

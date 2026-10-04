@@ -609,6 +609,28 @@ dimensions (bundled or custom):
 Still to come (later Issue 1 steps): dimension discovery in `resolve_exercise` and `log_set`'s description; until
 then the model first learns a dimension exists from the refusal. See `docs/features/agent-layer.md`.
 
+### Coach knows each exercise's variation choices, and asks (Issue 1 steps 2–3, 2026-10-04)
+
+On device Coach squashed bench press's two choices into one muddled question, and on a routine guessed "Overhand" and
+read "standard" in "standard pull-up" as a grip width — because it was never told what dimensions an exercise has.
+Now (tool-level guidance only — no prompt, schema or screen change):
+
+- **`resolve_exercise` tells Coach the choices.** A confident match lists each variation dimension — its label and
+  options (and the key the tools need) — or an empty list for an exercise with none (dip). It **never** shows the
+  default: if Coach could see it, it might pick it instead of asking, the silent fill the app refuses.
+- **Ask, one question, each dimension separately.** When the user didn't say which option, Coach asks before logging
+  or adding — e.g. "Grip width: wide, standard or narrow? Grip direction: overhand, neutral or underhand?" — never one
+  merged list, never picking for the user, and never treating an ordinary word ("standard", "regular", "normal") as a
+  choice unless the user clearly meant it.
+- **Same variation mid-workout.** If this workout already has the exercise in exactly ONE variation and the user names
+  none, Coach reuses it — the confirm card shows it before anything is saved. Two or more variations: it asks.
+  Routines have no workout context, so `add_entry` always asks.
+- **A copy is unaffected.** Both rules apply only when no exact variation was given — by the user or by a
+  continuation note — so a copy's note, which hands the exact variationKey, still wins (the copy signal is unchanged).
+- **Proof.** The data half (dimensions present, no default) is unit-tested; whether Coach actually asks, and asks
+  well, is model behaviour — only the device run proves it. The validator's refusal stays as the safety net. See
+  `docs/features/agent-layer.md` ("Variation choices").
+
 ## LOCKED decisions
 
 These implement the 2026-08-19 agent-first shell design gate (`docs/decisions.md`, locks L1–L19). No
@@ -738,6 +760,12 @@ autonomous process may change them; escalate to the human.
   Coach shipped at Build 2c (see the ✅ CLOSED note above). No agent functionality lives outside Coach.
 
 ## Changelog
+
+- 2026-10-04 — **Coach knows each exercise's variation choices (Issue 1 steps 2–3).** `resolve_exercise` returns the
+  dimensions (label, options, key; never the default); log_set / add_entry descriptions tell Coach to ASK in one
+  question with each dimension listed separately, to reuse the workout's only variation mid-workout (log_set), and to
+  defer to an exact variation from the user or a continuation note (a copy is unaffected). Tool-level only. See
+  "Coach knows each exercise's variation choices, and asks".
 
 - 2026-09-30 — **log_set variationKey validation (Issue 1, step 1).** log_set stored the model's variationKey
   verbatim; now it REFUSES a key that changes meaning (unknown dimension, invalid value, MISSING dimension — never

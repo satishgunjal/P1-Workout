@@ -451,14 +451,42 @@ struct AgentVariationPRs {
 /// decided it (exact | soundex | levenshtein) — carried so the model (and a diagnostic) can see how the
 /// name resolved. `isArchived` is surfaced so the answer can say an exercise is archived (hidden from the
 /// picker) yet still has counted history.
+///
+/// `dimensions` (Issue 1 steps 2–3, 2026-10-04) — the exercise's variation dimensions, so Coach knows what to ASK
+/// before logging or adding it (an empty list = no variations, e.g. dip). Before this the model learned a dimension
+/// existed only by being refused.
 struct AgentExerciseMatch {
     let exerciseId: String
     let name: String
     let isArchived: Bool
     let matchedVia: String
+    let dimensions: [AgentExerciseDimension]
 
     var jsonObject: [String: Any] {
-        ["exerciseId": exerciseId, "name": name, "isArchived": isArchived, "matchedVia": matchedVia]
+        ["exerciseId": exerciseId, "name": name, "isArchived": isArchived, "matchedVia": matchedVia,
+         "dimensions": dimensions.map(\.jsonObject)]
+    }
+}
+
+/// One variation dimension as Coach sees it: its KEY (structured — for building log_set's variationKey / add_entry's
+/// attributes), its display LABEL and its OPTIONS (display names — the copy the model relays when it asks). The same
+/// {key, label, options} shape as log_set's refusal `dimensions` field.
+///
+/// DELIBERATELY carries NO default (LOCKED design D2, 2026-10-02): if Coach could see the default it might pick it
+/// instead of asking — the silent fill every agent write path now refuses. There is no field for it, so it cannot leak.
+struct AgentExerciseDimension {
+    let key: String
+    let label: String
+    let options: [String]
+
+    init(_ dimension: Dimension) {
+        key = dimension.key
+        label = dimension.label
+        options = dimension.options   // `defaultValue` is intentionally NOT copied
+    }
+
+    var jsonObject: [String: Any] {
+        ["key": key, "label": label, "options": options]
     }
 }
 

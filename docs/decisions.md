@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-04 — Coach is told each exercise's variation choices, and asks when one is unspecified (Issue 1, steps 2–3)](#2026-10-04--coach-is-told-each-exercises-variation-choices-and-asks-when-one-is-unspecified-issue-1-steps-23)
 - [2026-10-02 — Exercise and routine names are unique under one shared rule; the B3 'duplicate custom-exercise names allowed' rule is REVERSED](#2026-10-02--exercise-and-routine-names-are-unique-under-one-shared-rule-the-b3-duplicate-custom-exercise-names-allowed-rule-is-reversed)
 - [2026-10-02 — Routine names are unique, through Coach and on the routines screen (LOCKED #13)](#2026-10-02--routine-names-are-unique-through-coach-and-on-the-routines-screen-locked-13)
 - [2026-10-01 — The logger now writes exactly what it shows: one representation of the current variation, guarded by a gate check](#2026-10-01--the-logger-now-writes-exactly-what-it-shows-one-representation-of-the-current-variation-guarded-by-a-gate-check)
@@ -288,7 +289,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 271 entries -->
+<!-- index: 272 entries -->
+
+---
+
+## 2026-10-04 — Coach is told each exercise's variation choices, and asks when one is unspecified (Issue 1, steps 2–3)
+THE PROBLEM: Coach was never told what dimensions an exercise has — resolve_exercise returned an id only, and no tool exposed dimensions or options. It learned only by being refused (step 1, 2026-09-30). On device it was inconsistent: for bench press it asked, but merged angle and equipment into one muddled list; adding pull-ups to a routine, it guessed 'Overhand' and read 'standard' in 'standard pull-up' as a grip width.
+THE FIX — ALL TOOL-LEVEL, no base-prompt change and no prompt-version bump, per the AGENT GUIDANCE IS LAYERED convention. (1) resolve_exercise, on a confident match, now returns each dimension's key, display label and options, for built-in and custom exercises alike; dip returns an empty list. (2) DEFAULTS ARE NOT EXPOSED to Coach anywhere: if Coach could see the default it might pick it instead of asking — the very silent fill the app refuses. (3) The ask rule, in log_set's and add_entry's descriptions: every dimension must be chosen; if the user did not say which option, ask in ONE question listing EACH dimension separately with its options; never merge dimensions into one list; never pick an option yourself; do not treat an ordinary word such as 'standard' as a dimension choice unless clearly meant. (4) SAME VARIATION MID-WORKOUT (operator decision 2026-10-02, option a), log_set only: if the active workout has this exercise logged in exactly one variation and none was named, use that one — the confirm card shows it before anything is saved; with two or more, ask. Routines have no workout context, so add_entry always asks. (5) log_set's variationKey parameter, which had no description, now explains the format. (6) COPY DEFERENCE: the ask and same-variation rules apply only when no exact variation was given by the user or by a continuation note, so they never compete with the copy signal, which is byte-unchanged.
+KNOWN RESIDUAL, accepted by the operator (2026-10-02): option ORDER implicitly hints at the default — for 6 of the 8 built-in dimensions the default is listed first, and the custom-exercise tool descriptions state that 'the first option is the default' (needed so Coach can set a default when creating an exercise). Mitigated by the explicit instruction that 'the order the options are listed in is not a preference' and 'never pick an option yourself'. FALSIFIER: if, on device, Coach picks a grip without asking, the leak is real and must be fixed properly.
+PROOF: the code-level tests prove Coach is TOLD the choices and is NOT told the defaults — plant-and-catch confirmed a leaked default is caught, including a custom exercise whose default is its second option. Whether Coach actually ASKS, and asks well, is model behaviour; its only proof is the device run.
+PROCESS NOTE: the owner docs coach.md and agent-layer.md have grown to about 4,200 lines between them, so this build read their outlines and every relevant section rather than reading them in full as the rules require. The docs have outgrown that rule. A docs restructure is queued next, informed by Anthropic's Claude Code guidance (instruction files under about 200 lines; procedures in skills; folder-specific rules that load only when needed; the built-in /doctor prompt-audit) and OpenAI's Codex experience (a short map rather than a manual; docs as the system of record; automated checks against drift).
 
 ---
 
