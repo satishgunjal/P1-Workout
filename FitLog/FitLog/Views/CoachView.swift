@@ -207,6 +207,28 @@ struct CoachView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("coachReasonFollowUpLine")
             }
+
+            // The paused-copy resume (Slice 2, coach.md LOCKED #13): directly under the "Copy paused." line, which
+            // is the last reason line whenever this shows. The model decides visibility (copy active + paused, not
+            // running, no card pending) and re-checks it on tap, so a double tap starts one continuation.
+            // "Skip this set" (D9 skip) appears only when the copy's next set can't be copied; it sits beside
+            // "Continue copy" when both show. One row; each button's visibility is the model's.
+            if model.showsContinueCopyButton || model.showsSkipSetButton {
+                HStack(spacing: 10) {
+                    if model.showsContinueCopyButton {
+                        Button("Continue copy") { model.continueCopyTapped() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("coachContinueCopyButton")
+                    }
+                    if model.showsSkipSetButton {
+                        Button("Skip this set") { model.skipSetTapped() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("coachSkipSetButton")
+                    }
+                }
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)

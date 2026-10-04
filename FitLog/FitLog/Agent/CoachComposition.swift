@@ -17,6 +17,21 @@ enum CoachComposition {
         if let script = CoachUITestState.fromLaunchArguments() {
             let consent = InMemoryAgentConsentStore()
             if script.granted { consent.setDecision(granted: true, scope: .workout) }
+            var pendingWrites = script.pendingWrites
+            if script.copySourceFromStore {
+                // Slice 2 capture seam: a copy-start card for the newest FINISHED session, with the summary the
+                // production start_session handler builds (`summaryForCopyStart`). Nothing seeded → no card.
+                var newest = FetchDescriptor<WorkoutSession>(
+                    predicate: #Predicate { $0.status == "finished" },
+                    sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+                newest.fetchLimit = 1
+                if let source = (try? context.fetch(newest))?.first {
+                    let id = source.id.uuidString
+                    pendingWrites.append(WriteProposal(
+                        command: .startSession, payload: .startSession(StartSessionArgs(sourceSessionID: id)),
+                        summary: ConfirmedAgentWrite.summaryForCopyStart(sourceID: id, in: context)))
+                }
+            }
             return CoachModel(context: context,
                               consent: consent,
                               makeProvider: { script.provider },
@@ -24,7 +39,7 @@ enum CoachComposition {
                               answer: script.answer,
                               reason: script.reason,
                               question: script.question,
-                              pendingWrites: script.pendingWrites)
+                              pendingWrites: pendingWrites)
         }
         return CoachModel(
             context: context,
@@ -42,6 +57,7 @@ struct ScriptedAgentProvider: LLMProvider {
         case stall(String)      // stream a little, then hang → stays running (for the running shot)
         case degraded(String)   // stream partial, then report over-budget usage → degraded
         case fail               // an out-of-credit stream error event, through the REAL decoder → failed
+        case silent             // no text, no tool call — completes with NOTHING (Slice 2: a paused copy)
     }
 
     /// ⚠️ FIXTURE ONLY. An in-stream error event in the NESTED shape a device received on 2026-10-04 (out of
@@ -67,6 +83,10 @@ struct ScriptedAgentProvider: LLMProvider {
                     } catch {
                         continuation.finish(throwing: error)
                     }
+                case .silent:
+                    continuation.yield(.usage(inputTokens: 1200, outputTokens: 0, reasoningTokens: 40))
+                    continuation.yield(.completed)
+                    continuation.finish()
                 case .text(let s):
                     for chunk in Self.chunks(s) {
                         continuation.yield(.textDelta(chunk))

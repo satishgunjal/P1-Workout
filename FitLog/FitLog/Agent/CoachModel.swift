@@ -130,6 +130,78 @@ final class CoachModel {
     /// The continuation cap (D5). Deliberately small — see `continuationDepth`.
     static let maxConsecutiveContinuations = 2
 
+    // MARK: - Paused copy + the "Continue copy" button (Slice 2, coach.md LOCKED #13)
+
+    /// The paused-copy line. DISPLAYED COPY. Shown as `reason` after a copy continuation that produced nothing,
+    /// or as `reasonFollowUp` after the error of a FAILED one (Slice 1); the "Continue copy" button does the rest
+    /// — there is no instruction to type anything.
+    static let copyPausedLine = "Copy paused."
+
+    /// True from the settle that showed `copyPausedLine` until the next run starts. One of the four conditions for
+    /// the button (`showsContinueCopyButton`); never set outside that settle branch.
+    private(set) var copyPaused = false
+
+    /// Any confirm card still waiting anywhere in the thread. While one is pending, IT is the user's next step, so
+    /// the "Continue copy" button stays hidden.
+    var hasPendingProposal: Bool {
+        thread.contains { $0.proposals.contains { $0.state == .pending } }
+    }
+
+    /// The "Continue copy" button shows only while a copy is ACTIVE and PAUSED, no run is in progress, and no card
+    /// is pending. Its action re-checks this, so a second tap after the first started a run does nothing.
+    var showsContinueCopyButton: Bool {
+        copyPaused && isCopyActive && phase != .running && !hasPendingProposal
+    }
+
+    /// The user tapped **Continue copy** (Slice 2). Starts a REAL continuation through the existing path
+    /// (`beginRun(.continuation)` → `AgentLoop.performContinuation`) whose signal hands Coach the EXACT next target,
+    /// or the finish step once every set is logged — the same copy block a confirm-driven continuation carries.
+    ///
+    /// **Double-tap guard:** the guard re-reads `showsContinueCopyButton`; `beginRun` sets `phase = .running` and
+    /// this clears `copyPaused` synchronously, so a second tap in the same frame is a no-op.
+    /// **The continuation cap (D5) cannot block it:** a tap is a deliberate HUMAN action, exactly like a confirm or
+    /// a typed message, so it RESETS `continuationDepth` to 0 before counting this continuation as 1 — no check
+    /// against `maxConsecutiveContinuations` runs on this path.
+    func continueCopyTapped() {
+        guard showsContinueCopyButton else { return }
+        copyPaused = false
+        continuationDepth = 0        // a human action, like a confirm or a message (D5)
+        continuationDepth += 1       // …and this continuation counts as one, as on the confirm path
+        beginRun(.continuation(copyResumeSignal()))
+    }
+
+    /// The "Skip this set" button (Slice 2, D9 skip — coach.md LOCKED #13). Shows ONLY when the copy's NEXT target is
+    /// UNRESOLVABLE (a set `log_set` can't express — the D9 halt), no run is in progress, and no card is pending. It
+    /// can sit beside "Continue copy" when that also shows (a paused copy at an unresolvable target).
+    var showsSkipSetButton: Bool {
+        isCopyActive && copyPointer < copyLedger.count && !copyLedger[copyPointer].resolvable
+            && phase != .running && !hasPendingProposal
+    }
+
+    /// The user tapped **Skip this set** (D9 skip). Advances `copyPointer` by EXACTLY ONE — past the unresolvable
+    /// set, which is NOT logged — then starts a real continuation for the next target, or the finish step if that was
+    /// the last set. **This is the ONLY way the pointer moves without a matching confirm** (coach.md LOCKED #13).
+    /// Same guards as Continue copy: the visibility re-check + `beginRun`'s synchronous `.running` make a double tap
+    /// skip one set; the tap is a human action, so it resets the continuation depth (D5) before counting one.
+    func skipSetTapped() {
+        guard showsSkipSetButton else { return }
+        let skipped = copyPointer + 1                // 1-based, for the signal
+        copyPointer += 1
+        copySkippedCount += 1
+        continuationDepth = 0
+        continuationDepth += 1
+        beginRun(.continuation(copySkipSignal(skippedSetNumber: skipped)))
+    }
+
+    /// PART 1 (Slice 2): does a CONFIRMED `log_set` fulfil the copy's current target? Uses the SAME comparison
+    /// copy-target validation uses (`correctedCopyArgs` returns nil only when exercise, variationKey, setKind,
+    /// reps, RIR — nil vs 0 exact — and load — trimmed kg, nil == 0 — all agree), plus: an UNRESOLVABLE target is
+    /// never fulfilled (D9 — a set that matches its fields would be a substitute, e.g. bodyweight for a stack load).
+    /// Only a match advances `copyPointer`; any other set is saved as asked but leaves the pointer on its target.
+    static func confirmedSetFulfils(_ args: LogSetArgs, _ target: CopyTarget) -> Bool {
+        target.resolvable && correctedCopyArgs(emitted: args, against: target) == nil
+    }
+
     // MARK: - Copy ledger (Phase 5.3c fidelity — code-built per-set plan)
 
     /// ONE source set to reproduce faithfully in a copy. CODE builds these from the source `WorkoutSet`
@@ -159,6 +231,10 @@ final class CoachModel {
     /// Set at settle; read by `continuationSignal` so the NEXT continuation tells the model it over-proposed.
     /// A behaving turn (≤1 proposal) sets it back to 0, so the notice appears once per offence, not forever.
     private(set) var copyDroppedLastTurn = 0
+    /// How many source sets the user SKIPPED with "Skip this set" during the active copy (Slice 2, D9 skip). Read by
+    /// the finish step so Coach states the true counts; every other target was logged by a matching confirm (the only
+    /// other way the pointer moves). Reset when a ledger is built or cleared.
+    private(set) var copySkippedCount = 0
 
     /// D7 — CODE builds the ledger from the SOURCE session's `WorkoutSet`s (ground truth, ordered), with
     /// NO model extraction, so the copy is faithful by construction and bypasses the read-notation gap.
@@ -197,9 +273,12 @@ final class CoachModel {
                               resolvable: resolvable, unresolvableReason: reason)
         }
         copyPointer = 0
+        copySkippedCount = 0
     }
 
-    private func clearCopyLedger() { copyLedger = []; copyPointer = 0; copyDroppedLastTurn = 0 }
+    private func clearCopyLedger() {
+        copyLedger = []; copyPointer = 0; copyDroppedLastTurn = 0; copyPaused = false; copySkippedCount = 0
+    }
 
     /// One-proposal-per-copy-turn CAP (enforces the "propose ONLY this one set" contract in CODE, not just the
     /// prompt). A copy continuation turn accumulated N `log_set` proposals across its iterations (device: six
@@ -682,13 +761,24 @@ final class CoachModel {
             // resolved-no-write branch (.gone/.rejected) returned earlier, so a non-write never continues
             // (D6). It runs one more turn; it never auto-executes a write.
             continuationDepth = 0
-            // Phase 5.3c copy-ledger bookkeeping (D3/D5): a confirmed log_set fulfils the current target →
+            // Phase 5.3c copy-ledger bookkeeping (D3/D5): a confirmed log_set that FULFILS the current target →
             // advance the pointer; a confirmed finish/discard ends the copy task → clear the ledger.
+            //
+            // Slice 2 (coach.md LOCKED #13): advance ONLY on a match. A different set confirmed during a copy — the
+            // user asked for it on their own turn, which is never validated or corrected — is SAVED, but the pointer
+            // stays on its target, so the continuation below re-proposes that same target and the copy can never
+            // skip a source set.
             if isCopyActive {
                 switch proposal.command {
-                case .logSet where copyPointer < copyLedger.count: copyPointer += 1
-                case .finishSession, .deleteSession:               clearCopyLedger()
-                default:                                            break
+                case .logSet where copyPointer < copyLedger.count:
+                    if case .logSet(let args) = proposal.payload,
+                       Self.confirmedSetFulfils(args, copyLedger[copyPointer]) {
+                        copyPointer += 1
+                    }
+                case .finishSession, .deleteSession:
+                    clearCopyLedger()
+                default:
+                    break
                 }
             }
             maybeStartContinuation(after: proposal, inExchange: exchangeID)
@@ -749,6 +839,33 @@ final class CoachModel {
             Work through a multi-step request ONE step at a time. The user's overall request is earlier in this conversation. Check the current state in the ACTIVE WORKOUT SESSION context, then do exactly ONE of these: if the request needs another step, propose ONLY the immediate next step as a SINGLE tool call (the user will confirm it) — never more than one step at once, never repeating a step already applied, and never starting a new workout while one is active; or, if the request is now fully done, tell the user briefly that it is complete and stop without proposing anything further.
             """
         }
+        return base + "\n" + copySignalBody()
+    }
+
+    /// The signal for a continuation started by the **Continue copy** button (Slice 2). Nothing new was applied —
+    /// the copy was paused — so the opening names the resume instead of a confirmed action; the rest is the SAME
+    /// copy block a confirm-driven continuation carries (`copySignalBody`), so the model is handed the exact next
+    /// target, or the finish step once every set is logged. Only called while a copy is active.
+    func copyResumeSignal() -> String {
+        let base = """
+        CONTINUATION — there is no new user message. The copy was paused, and the user tapped "Continue copy" to resume it; nothing new was applied since the last step.
+        """
+        return base + "\n" + copySignalBody()
+    }
+
+    /// The signal for a continuation started by **Skip this set** (D9 skip). Names the skip — that source set was NOT
+    /// logged — so the model never claims it was, then carries the shared copy block for the target AFTER it (already
+    /// advanced), or the finish step. Only called while a copy is active.
+    func copySkipSignal(skippedSetNumber: Int) -> String {
+        let base = """
+        CONTINUATION — there is no new user message. Source set \(skippedSetNumber) could not be copied, and the user tapped "Skip this set": it was SKIPPED and NOT logged — do not log it and do not say it was logged.
+        """
+        return base + "\n" + copySignalBody()
+    }
+
+    /// The COPY block of a continuation signal — shared by the confirm-driven continuation and the Continue-copy
+    /// resume (Slice 2), so both hand the model the same exact target. Requires an active copy.
+    private func copySignalBody() -> String {
         // COPY in progress — hand the EXACT next target so the model renders it, not re-derives (the fix).
         // The copy block fully OWNS copy-turn behavior so it never competes with the base prompt's
         // ambient-derive rule (Mode-2 boundary fix): this note is authoritative and the model must not fall
@@ -768,14 +885,22 @@ final class CoachModel {
             : ""
         let total = copyLedger.count
         if copyPointer >= total {
-            return base + "\n" + "COPYING A WORKOUT — all \(total) source sets are now logged.\(dropNotice) \(noAmbient) \(overrideGuard) Close this workout NOW by CALLING the finish_session tool (include the session note the user asked for, if any, as its note) — do NOT log another set. Finishing REQUIRES the finish_session tool call, which the user confirms; do NOT merely SAY in text that the workout is finished — a text-only reply leaves the workout open. The copy is complete only once that finish card is confirmed."
+            // Slice 2: with any set SKIPPED, "all logged" would be false (and Coach could repeat the wrong count), so
+            // state both numbers; with none skipped the text is unchanged.
+            let done = copySkippedCount == 0
+                ? "all \(total) source sets are now logged."
+                : "All \(total) source sets are done: \(total - copySkippedCount) logged, \(copySkippedCount) skipped because they couldn't be copied."
+            return "COPYING A WORKOUT — \(done)\(dropNotice) \(noAmbient) \(overrideGuard) Close this workout NOW by CALLING the finish_session tool (include the session note the user asked for, if any, as its note) — do NOT log another set. Finishing REQUIRES the finish_session tool call, which the user confirms; do NOT merely SAY in text that the workout is finished — a text-only reply leaves the workout open. The copy is complete only once that finish card is confirmed."
         }
         let t = copyLedger[copyPointer]
         guard t.resolvable else {
             // D9 — NEVER silently skip: STOP the auto-copy and surface the un-copyable set to the user. This
             // is the ONE copy case that legitimately asks the user (skip or stop) — but it still must not
             // re-derive from ambient: the copy plan, not the session view, says this set can't be represented.
-            return base + "\n" + "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). \(noAmbient) \(overrideGuard) Tell the user plainly that this one set can't be copied, and ask whether to skip it and continue or to stop. Do NOT log a substitute, do NOT skip it silently, and do NOT finish yet."
+            // Slice 2: the skip is the "Skip this set" BUTTON (`skipSetTapped`, the only non-matching pointer move);
+            // "stop" = finish the workout now (a finish_session card the user confirms clears the ledger, D5).
+            // Task-specific text, so it lives here in the copy block (AGENT GUIDANCE IS LAYERED).
+            return "COPYING A WORKOUT — the next source set (set \(copyPointer + 1) of \(total)) can't be copied automatically: \(t.unresolvableReason ?? "it can't be represented here"). \(noAmbient) \(overrideGuard) Tell the user plainly that this one set can't be copied, and that they can tap \"Skip this set\" to move on to the next one, or stop copying by finishing the workout now (the sets already logged are kept). Do NOT log a substitute and do NOT skip it yourself — skipping happens only through that button. Do NOT finish unless the user asks to stop; if they do, propose finish_session (the user confirms it)."
         }
         let load = t.loadKg.map { "loadKg=\(Self.trimmedKg($0))" } ?? "loadKg=0 (bodyweight)"
         // The signal states the target's RIR value; it no longer needs to explain HOW to express "no RIR" — the
@@ -783,7 +908,7 @@ final class CoachModel {
         // authoritative structure the model sees every turn). The 2026-09-26 per-turn omit instruction was removed
         // 2026-09-29 as redundant once the schema fix (8576f5b) was device-proven. See docs/features/coach.md.
         let rir = t.rir.map { "rir=\($0)" } ?? "rir=none (no RIR recorded)"
-        return base + "\n" + """
+        return """
         COPYING A WORKOUT — log the NEXT source set now by calling log_set with these EXACT values (do not change, re-derive, or collapse them; each source set may use a DIFFERENT variation):
         set \(copyPointer + 1) of \(total): exerciseId=\(t.exerciseID), variationKey=\(t.variationKey), setKind=\(t.setKind), reps=\(t.reps), \(load), \(rir).
         These values ARE the next set.\(dropNotice) \(noAmbient) \(overrideGuard) Do NOT ask the user what the next set is. Propose ONLY this one set now — call log_set EXACTLY ONCE this turn and then STOP. After the user confirms it you'll be told the next one.
@@ -895,6 +1020,7 @@ final class CoachModel {
         answer = ""
         reason = nil
         reasonFollowUp = nil
+        copyPaused = false      // any new run — a message, a confirm-driven continuation, or the button — un-pauses
         switch kind {
         case .user(let question): pendingUserText = question   // shown above the stream
         case .continuation:       pendingUserText = nil        // a continuation has no question to show
@@ -1019,16 +1145,17 @@ final class CoachModel {
             // streamed text first (the device case: text, then an out-of-credit error). Only a continuation that did
             // NOT fail and produced nothing shows the resume line ALONE, as before. Either way a card left by the
             // turn suppresses the line (the user's next step is that card).
+            //
+            // Slice 2: the line is "Copy paused." and the "Continue copy" button resumes it (no typed "continue").
+            // The past-the-end case (the device dead-end where a FINISH continuation produced nothing) is covered
+            // too: the button's signal hands the finish step when every set is logged.
             if isCopyActive, turn.userText.isEmpty, settledProposals.isEmpty {
-                // Past-the-end (copyPointer == count) the outstanding step is FINISH, not another set — the device
-                // dead-end where the finish continuation produced nothing and no nudge fired. Word it for each case.
-                let resume = copyPointer < copyLedger.count
-                    ? "Copy paused — say “continue” to log the next set."
-                    : "Copy paused — say “continue” to finish the workout."
                 if turn.statusKind == .failed {
-                    reasonFollowUp = resume
+                    reasonFollowUp = Self.copyPausedLine
+                    copyPaused = true
                 } else if turn.responseText.isEmpty {
-                    reason = resume
+                    reason = Self.copyPausedLine
+                    copyPaused = true
                 }
             }
             pendingSink = nil   // TRANSIENT: the proposal now lives on the exchange (or nowhere)
@@ -1172,6 +1299,9 @@ struct CoachUITestState {
     /// appears. `var` (not `let`) so the synthesized memberwise init exposes a defaulted `pendingWrites:`
     /// parameter — a `let` with an inline default is excluded from that init.
     var pendingWrites: [WriteProposal] = []
+    /// Slice 2 (`-uitestCoachCopyPaused`): seed a COPY-START card whose source is the newest finished session in the
+    /// store — resolved by `CoachComposition`, which has the context. False for every other state.
+    var copySourceFromStore = false
 
     // MARK: - FIXTURE TEXT — READ THIS BEFORE COPYING IT
 
@@ -1235,6 +1365,16 @@ struct CoachUITestState {
             // path. The fixture can no longer carry its own wording (it once showed "Couldn't reach the AI
             // service", which production never produced), and the capture also shows the restored question + hint.
             return state(.idle, "", nil, .fail)
+        }
+        if args.contains("-uitestCoachCopyPaused") {
+            // Slice 2: a REAL paused copy, through the production path. Paired with `-uitestSeedBench` (a finished
+            // bench session, no active one): the composition seeds a copy-start card for that session; the test taps
+            // Confirm, which builds the ledger and fires the continuation; the `.silent` provider produces NOTHING,
+            // so settle shows "Copy paused." and the "Continue copy" button — no injected reason, no injected ledger.
+            var s = state(.completed, "Copying your last workout — confirm to start.", nil, .silent,
+                          question: "Copy my last workout")
+            s.copySourceFromStore = true
+            return s
         }
         if args.contains("-uitestCoachCancelled") {
             // A partial answer the user stopped. `.cancelled` was previously unreachable for capture.

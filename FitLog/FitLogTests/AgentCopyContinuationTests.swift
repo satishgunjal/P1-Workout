@@ -219,8 +219,11 @@ final class AgentCopyContinuationTests: XCTestCase {
     // MARK: - Copy-finish fixes (2026-09-30) — past-the-end nudge + the cap never drops a finish
 
     /// THE DEVICE DEAD-END: past the last target, a finish continuation that produces NEITHER text NOR a proposal
-    /// used to show nothing (the resume-line required copyPointer < count). It now nudges to FINISH. PLANT: restore
-    /// the `copyPointer < copyLedger.count` clause on the nudge → RED (no nudge past the end).
+    /// used to show nothing (the resume-line required copyPointer < count). It now pauses visibly, with the
+    /// "Continue copy" button, whose signal hands the FINISH step. RECONCILED (Slice 2, 2026-10-04): the line was
+    /// "Copy paused — say “continue” to finish the workout."; it is now "Copy paused." plus the button, and the
+    /// finish wording moved into the button's signal (asserted below). PLANT: gate the paused state on
+    /// `copyPointer < copyLedger.count` → RED (no line, no button past the end).
     func testCopy_pastEnd_emptyContinuation_nudgesToFinish() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, exID, cardID, _) = try await copyToLastSetConfirmPoint(ctx, provider)
@@ -229,10 +232,14 @@ final class AgentCopyContinuationTests: XCTestCase {
         await wait { m.reason != nil }
         XCTAssertTrue(m.isCopyActive, "the ledger is not cleared until finish is confirmed")
         XCTAssertEqual(m.copyPointer, m.copyLedger.count, "past the last target")
-        XCTAssertEqual(m.reason, "Copy paused — say “continue” to finish the workout.",
-                       "a produced-nothing finish continuation nudges to FINISH (previously: nothing)")
-        XCTAssertNil(m.reasonFollowUp, "no error → the resume line stands ALONE (Slice 1, E5)")
+        XCTAssertEqual(m.reason, "Copy paused.",
+                       "a produced-nothing finish continuation pauses visibly (previously: nothing)")
+        XCTAssertNil(m.reasonFollowUp, "no error → the paused line stands ALONE (Slice 1, E5)")
         XCTAssertEqual(m.phase, .completed, "an empty continuation did not fail")
+        XCTAssertTrue(m.showsContinueCopyButton, "the Continue copy button resumes it")
+        let resume = m.copyResumeSignal()
+        XCTAssertTrue(resume.contains("all 1 source sets are now logged"), "past the end the resume hands FINISH — got \(resume)")
+        XCTAssertTrue(resume.contains("CALLING the finish_session tool"), "…by calling finish_session")
     }
 
     // MARK: - A FAILED continuation during a copy is not disguised as a pause (Slice 1, E5) — PLANT-AND-CATCH
@@ -257,8 +264,9 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertEqual(m.phase, .failed)
         XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.",
                        "the error is shown FIRST")
-        XCTAssertEqual(m.reasonFollowUp, "Copy paused — say “continue” to finish the workout.",
-                       "then the resume line")
+        XCTAssertEqual(m.reasonFollowUp, "Copy paused.",
+                       "then the paused line (Slice 2 wording; was \"Copy paused — say “continue” to finish the workout.\")")
+        XCTAssertTrue(m.showsContinueCopyButton, "the Continue copy button follows the error")
     }
 
     /// THE DEVICE SHAPE: the continuation streamed its text ("Done — …"), THEN failed. The text joins the thread,
@@ -275,7 +283,8 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertEqual(m.thread.count, threadBefore + 1, "the streamed text is kept in the thread")
         XCTAssertEqual(m.thread.last?.answer, "Done — that set is logged.")
         XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.")
-        XCTAssertEqual(m.reasonFollowUp, "Copy paused — say “continue” to finish the workout.")
+        XCTAssertEqual(m.reasonFollowUp, "Copy paused.", "Slice 2 wording (was the say-continue line)")
+        XCTAssertTrue(m.showsContinueCopyButton, "the Continue copy button follows the error")
     }
 
     /// THE CAP HAZARD: a finish continuation that over-proposes [log_set, finish_session] must keep the FINISH, not

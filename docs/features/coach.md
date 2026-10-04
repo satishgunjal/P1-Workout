@@ -271,7 +271,7 @@ area must not compete with the answer. Coach touches spend on exactly ONE path:
   text keeps its question in the thread with the partial answer, so nothing is restored. The field is NOT
   re-focused (unlike a cap block): the keyboard would cover the error line.
 - **Not disguised during a copy.** A continuation that FAILS during a copy shows its error as `reason` and the
-  copy-resume line ("Copy paused — say “continue” …") AFTER it as `reasonFollowUp` — also when it streamed text
+  copy-paused line ("Copy paused." + the Continue copy button, Slice 2) AFTER it as `reasonFollowUp` — also when it streamed text
   first (the device case). Only a continuation that did NOT fail and produced nothing shows the resume line
   ALONE. Told apart by the turn's status. A card left by the turn suppresses the resume line either way.
 - **conversationTooLong points to Settings** (operator-approved 2026-10-04): Coach has NO new-conversation
@@ -476,13 +476,15 @@ that evidence: CODE now builds the plan; the model only renders each handed targ
   task-scoped, never persisted.
 - **Each continuation hands the EXACT next target (D6).** The continuation signal, while a copy is active,
   names the precise next set (`exerciseId`, `variationKey`, `setKind`, `reps`, `loadKg`, `rir`) and tells the
-  model to log THAT one — it does not re-derive. Each set-write confirm advances the pointer by one (D3).
+  model to log THAT one — it does not re-derive. A set-write confirm advances the pointer by one (D3) — **only when
+  the confirmed set MATCHES the current target** (Slice 2, LOCKED #13; see "A paused copy resumes with a button").
 - **After the last target the copy proposes FINISH (D5), not another set** (with the note the user asked for).
   On the finish confirm the ledger is cleared and the task is done.
 - **Stop-and-surface, never silently skip (D9).** A source set `log_set` can't express (a machine-stack/band
   load, or an exercise no longer in the catalog) is flagged unresolvable at build time; when the pointer
-  reaches it the continuation STOPS the auto-copy and tells the user that one set can't be copied and asks how
-  to proceed — it never logs a substitute and never skips silently. (Surfaced via the continuation turn's
+  reaches it the continuation STOPS the auto-copy and tells the user that one set can't be copied — current rule
+  (Slice 2): tap **Skip this set** to move on, or stop by finishing — it never logs a substitute and never skips
+  silently. (Surfaced via the continuation turn's
   text, not a new card type — a logged set is essentially always resolvable, so this is a defensive halt.)
 - **A reject ends the copy (D10).** Cancelling a card clears the ledger and stops auto-continuation — the user
   is steering; this build does not re-sync the ledger to manual edits.
@@ -518,6 +520,41 @@ that evidence: CODE now builds the plan; the model only renders each handed targ
   silently stalls after a set when the model is terse. **Proof note:** this half (the settle render gap) is pure
   code and unit-provable; the boundary-drive half is prompt/signal wording — its real proof is the Tier-2 device
   re-run, since a unit test can assert the strings carry the right instructions but not that the model obeys them.
+
+### A paused copy resumes with a button, and never skips its target (Slice 2, 2026-10-04; LOCKED #13)
+
+- **The copy advances only on its target.** On confirm, `copyPointer` moves only when the confirmed `log_set`
+  matches `copyLedger[copyPointer]` — `CoachModel.confirmedSetFulfils`: the SAME comparison copy-target validation
+  uses (`correctedCopyArgs` returns nil — exercise, canonical variationKey, set kind, reps, RIR nil-vs-0 exact,
+  load via the trimmed-kg rule with nil == 0), and the target must be resolvable (D9: a same-fields set for an
+  unresolvable target would be a substitute). Any other set confirmed during a copy — the user asked for it on
+  their own turn — is SAVED, the pointer stays, and the continuation that fires re-proposes the SAME target.
+  User turns are still never validated or corrected (that would override what the user asked for).
+- **"Copy paused." + a "Continue copy" button.** When a copy continuation produces nothing (as `reason`), or fails
+  (as `reasonFollowUp`, after the error), the line reads "Copy paused." and a **Continue copy** button sits under it
+  (`coachContinueCopyButton`). Tapping it starts a REAL continuation through the existing path
+  (`beginRun(.continuation)` → `performContinuation`) whose signal (`copyResumeSignal`) names the resume and then
+  carries the same copy block as a confirm-driven continuation (`copySignalBody`): the exact next target, or the
+  finish step once every set is logged.
+- **Visibility:** copy active AND paused (`copyPaused`, set only by that settle branch, cleared by any new run and by
+  clearing the ledger) AND not running AND no confirm card pending anywhere in the thread (a pending card is the
+  next step). The tap re-checks it, so a double tap starts one continuation.
+- **The continuation cap (D5) cannot block it:** a tap is a human action, like a confirm or a message — it resets
+  `continuationDepth` to 0 and counts this continuation as 1.
+- **A typed "continue" stays an ordinary message** — no text matching. With the match rule it can no longer skip a
+  target: whatever set it leads to is saved, and the pointer moves only if it is the target.
+- **"Skip this set" (D9 skip).** When the copy's NEXT target is unresolvable (the D9 halt), a **Skip this set**
+  button shows (`coachSkipSetButton`) — beside Continue copy if that also shows — while no run is in progress and no
+  card is pending. A tap advances `copyPointer` by EXACTLY ONE (the skipped set is NOT logged) and starts a real
+  continuation (`copySkipSignal`: names the skip, then the shared copy block) for the next target, or the finish
+  step if it was the last set. Same double-tap guard and depth reset as Continue copy. **It is the ONLY way the
+  pointer moves without a matching confirm.** Without it the match rule would loop: an unresolvable target can never
+  be matched. Skips are counted (`copySkippedCount`), so the finish step states the true numbers ("All N source sets
+  are done: L logged, S skipped because they couldn't be copied.") instead of "all N … logged".
+- **"Stop" in that state = finish the workout now.** There is no separate stop control: the copy ends when a
+  `finish_session` (or discard) card is confirmed (D5) or any pending card is cancelled (D10). The D9 instruction
+  (copy block, task-specific) tells Coach to offer the Skip button or to stop by finishing, and to propose
+  `finish_session` only if the user asks to stop.
 
 ### Confirmed rows carry their summary inline (follow-up c, confirmed half) — AS BUILT (2026-09-25)
 
@@ -717,6 +754,15 @@ autonomous process may change them; escalate to the human.
     on screen. This promotes agent-layer component #13 ("states plainly why the agent is not answering") to a
     locked rule. **WHY:** on device an out-of-credit account put the provider's raw JSON error on the Coach
     screen as the reason line — no layer mapped errors to user copy.
+13. **A copy advances only on its target; a paused copy resumes through the "Continue copy" button (LOCKED,
+    authorized by the operator 2026-10-04).** The copy pointer moves only when the confirmed set MATCHES the copy's
+    next target (the copy-target validation comparison); any other set is saved but the pointer stays. A paused copy
+    shows "Copy paused." with a **Continue copy** button, which starts a real continuation handing Coach the exact
+    next target (or the finish step). When the next set can't be copied (D9), a **Skip this set** button advances
+    the pointer by exactly one, past it — **the ONLY way the pointer moves without a matching confirm.** **WHY:** a
+    typed "continue" was an ordinary user turn — Coach was not handed
+    the target, validation did not run, yet the confirm advanced the pointer, so a copy could log a wrong set and
+    skip the right one. (Not to be confused with routines.md LOCKED #13 or this file's L13 label.)
 
 ## Edge cases & nuances
 
@@ -806,6 +852,7 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-10-04 — **A paused copy resumes with a button and never skips its target (Slice 2).** The pointer advances only on a matching confirmed set; "Copy paused." + a "Continue copy" button replace "say continue"; an un-copyable set gets a "Skip this set" button, the only non-matching advance (LOCKED #13). See "A paused copy resumes with a button".
 - 2026-10-04 — **Coach's error experience (Slice 1).** Every failure shows approved category copy, never raw provider text (LOCKED #12); a failed question goes back in the box with a hint; a failed copy continuation shows its error, then the resume line. See "When a turn fails".
 - 2026-10-04 — **Coach knows each exercise's variation choices (Issue 1 steps 2–3).** `resolve_exercise` returns the
   dimensions (label, options, key; never the default); log_set / add_entry descriptions tell Coach to ASK in one

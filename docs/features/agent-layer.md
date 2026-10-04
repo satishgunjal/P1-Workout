@@ -1829,8 +1829,21 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   variationKey / setKind / rir / load / reps at full fidelity.
 - **The ledger (`CoachModel`).** `CopyTarget` (per-set) + `copyLedger` + `copyPointer`, in-memory and
   task-scoped (never persisted). Built once on the start-with-source confirm (D7); the pointer advances by one
-  per confirmed `log_set` while a copy is active (D3); cleared on a confirmed finish/discard (D5) or a user
+  per confirmed `log_set` while a copy is active (D3) — **current rule (Slice 2, 2026-10-04, coach.md LOCKED
+  #13): only when that set MATCHES the current target** (`CoachModel.confirmedSetFulfils` — the copy-target
+  validation comparison, plus a resolvable target); any other confirmed set is saved and the pointer stays, so
+  the next continuation re-proposes the same target. Cleared on a confirmed finish/discard (D5) or a user
   cancel (D10). `isCopyActive == !copyLedger.isEmpty`.
+- **Resuming a paused copy (Slice 2).** A copy continuation that produced nothing (or failed) shows "Copy
+  paused." with a **Continue copy** button in Coach. The tap starts a real continuation through the same loop
+  entry (`performContinuation`) — a human action, so it resets the D5 continuation depth — with
+  `CoachModel.copyResumeSignal`: a resume opening plus the same copy block (`copySignalBody`) the confirm-driven
+  signal carries. The confirm-driven `continuationSignal` text is unchanged except the D9 branch. No model-facing
+  text tells the user to type "continue".
+- **Skipping an un-copyable set (Slice 2, D9 skip).** At an unresolvable target Coach shows **Skip this set**; the
+  tap advances the pointer by exactly one (not logged) and starts a continuation with `copySkipSignal` (names the
+  skip + the shared copy block). It is the ONLY non-matching pointer move. The D9 copy-block instruction now tells
+  the model to point to that button, or to stop by finishing (`finish_session`, only if the user asks).
 - **Next-target signal.** `CoachModel.continuationSignal` is now an instance method: while a copy is active it
   reads the ledger and states the EXACT next `log_set` target (`exerciseId`, `variationKey`, `setKind`,
   `reps`, `loadKg`, `rir`) so the model renders it rather than re-deriving; past the last target it instructs
@@ -2125,6 +2138,7 @@ prompt change, no `promptVersion` bump, no schema change, no screen change.
 
 ## Changelog
 
+- 2026-10-04 — **Copy resume (Slice 2).** The copy pointer advances only on a confirmed set that matches its target; a paused copy resumes via a "Continue copy" button whose continuation carries the exact next target (`copyResumeSignal`, sharing `copySignalBody`); an un-copyable (D9) set gets "Skip this set", the only non-matching advance. See the ledger bullets in "Faithful copy".
 - 2026-10-04 — **Coach's error experience (Slice 1).** `LLMError` is now one classified `failure(AgentFailure)` (+ `cancelled`, `missingKey`); the HTTP body and both in-stream shapes are classified; retries go by category and never after output; Coach shows category copy only (coach.md LOCKED #12). See the provider and loop sections.
 - 2026-10-04 — **Variation choices (Issue 1 steps 2–3).** `resolve_exercise`'s confident match now returns
   the exercise's `dimensions` ({key, label, options}, no default — LOCKED D1/D2); log_set's and add_entry's
