@@ -146,7 +146,7 @@ final class CoachScreenshotTests: XCTestCase {
     // 3e-2) Paused copy (Slice 2, 2026-10-04) — a REAL copy through the production path: a finished bench session is
     //       seeded (`-uitestSeedBench`), the composition offers a copy-start card for it, the test CONFIRMS it (which
     //       builds the ledger and fires the continuation), and the scripted provider's continuation produces nothing.
-    //       So the screen shows the "Copy paused." line and the "Continue copy" button exactly as settle produces
+    //       So the screen shows the "Copy paused." line and the "Continue copy" button exactly as production derives
     //       them — no injected reason, no injected ledger. The button is NOT tapped: this capture is the paused state.
     @MainActor func testCopyPaused_showsLineAndContinueCopyButton() throws {
         app.launchArguments = ["-uitestDark", "-uitestClearAgentTurns", "-uitestSeedBench", "-uitestCoachCopyPaused"]
@@ -161,7 +161,8 @@ final class CoachScreenshotTests: XCTestCase {
         scrollUntilFullyVisible(confirm, in: app)
         confirm.tap()
 
-        let line = app.staticTexts["coachReasonLine"]
+        // Slice 3 (D3): the paused line is DERIVED from state and has its own identifier (it is no longer `reason`).
+        let line = app.staticTexts["coachCopyPausedLine"]
         XCTAssertTrue(line.waitForExistence(timeout: UITestWait.element), "the paused-copy line shows")
         XCTAssertEqual(line.label, "Copy paused.", "the line no longer tells the user to type anything")
         let button = app.buttons["coachContinueCopyButton"]

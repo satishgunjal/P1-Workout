@@ -122,7 +122,7 @@ final class AgentCopyResumeTests: XCTestCase {
         let (m, exID, cardID, active) = try await copyWithSetOneCard(ctx, provider)
         provider.scripts = [[.completed]]
         m.confirmWrite(exID, cardID)
-        await wait { m.reason == CoachModel.copyPausedLine }
+        await wait { m.showsCopyPausedLine }
         XCTAssertEqual(m.copyPointer, 1, "precondition: set 1 logged")
         XCTAssertTrue(m.showsContinueCopyButton, "precondition: paused with the button showing")
         return (m, active)
@@ -286,7 +286,7 @@ final class AgentCopyResumeTests: XCTestCase {
         let card = try XCTUnwrap(ex.proposals.first { $0.command == .logSet })
         provider.scripts = [[.completed]]
         m.confirmWrite(ex.id, card.id)
-        await wait { m.reason == CoachModel.copyPausedLine && m.phase != .running }
+        await wait { m.showsCopyPausedLine && m.phase != .running }
         XCTAssertEqual(m.copyPointer, 2, "every set is logged")
         XCTAssertTrue(m.showsContinueCopyButton)
 
@@ -299,8 +299,8 @@ final class AgentCopyResumeTests: XCTestCase {
         XCTAssertTrue(signal.contains("CALLING the finish_session tool"))
     }
 
-    /// No copy → no paused line and no button, even when a (non-copy) continuation produced nothing. PLANT: set the
-    /// paused state without the `isCopyActive` gate in settle → RED.
+    /// No copy → no paused line and no button, even when a (non-copy) continuation produced nothing. PLANT (Slice 3):
+    /// drop `isCopyActive` from `isCopyPausedState` → RED.
     func testButton_hiddenWithoutACopy() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let start = WriteProposal(command: .startSession, payload: .startSession(StartSessionArgs()), summary: "Start workout")
@@ -311,12 +311,12 @@ final class AgentCopyResumeTests: XCTestCase {
         XCTAssertEqual(m.phase, .running, "precondition: the confirm started a continuation")
         await wait { m.phase != .running }
         XCTAssertFalse(m.isCopyActive)
-        XCTAssertNotEqual(m.reason, CoachModel.copyPausedLine)
+        XCTAssertFalse(m.showsCopyPausedLine, "no copy, no paused line")
         XCTAssertFalse(m.showsContinueCopyButton, "no copy, no button")
     }
 
-    /// Hidden while a run is in progress. TWO REDUNDANT GUARDS hold this: `beginRun` clears `copyPaused`, and the
-    /// visibility rule checks `phase != .running`. PLANT: remove BOTH (one alone is masked by the other) → RED.
+    /// Hidden while a run is in progress. Since Slice 3 ONE guard holds this — `phase != .running` in the derived
+    /// `isCopyPausedState` (the `copyPaused` flag that `beginRun` used to clear is gone). PLANT: drop it → RED.
     func testButton_hiddenWhileRunning() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, _) = try await pausedAtSetTwo(ctx, provider)
@@ -327,9 +327,11 @@ final class AgentCopyResumeTests: XCTestCase {
         m.cancel()
     }
 
-    /// Hidden while a confirm card is pending — the card is the next step. A stale card from an earlier exchange
-    /// stays pending while a later confirm's continuation pauses the copy. PLANT: drop `!hasPendingProposal` → RED.
-    func testButton_hiddenWhileACardIsPending() async throws {
+    /// RECONCILED + RENAMED (Slice 3, D4) from `testButton_hiddenWhileACardIsPending`, whose premise REVERSED: the
+    /// buttons used to scan the WHOLE thread, so this stale card from an earlier exchange hid them forever. Now the
+    /// buttons and the continuation share ONE rule — only a card pending in the LATEST exchange counts — so the stale
+    /// card neither blocks the continuation nor hides the buttons. PLANT: scan the whole thread again → RED.
+    func testButtons_aStaleCardOnAnOlderExchange_doesNotHideThem() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, exA, _, active) = try await copyWithSetOneCard(ctx, provider)   // card A for set 1: left pending
         // A second user turn proposes set 1 again → card B; confirming B (a match) advances and fires a
@@ -340,11 +342,14 @@ final class AgentCopyResumeTests: XCTestCase {
         let exB = try XCTUnwrap(m.thread.last)
         let cardB = try XCTUnwrap(exB.proposals.first { $0.command == .logSet })
         provider.scripts = [[.completed]]
+        let sent = provider.sendCount
         m.confirmWrite(exB.id, cardB.id)
-        await wait { m.reason == CoachModel.copyPausedLine }
-        XCTAssertTrue(m.hasPendingProposal, "precondition: card A is still pending")
-        XCTAssertTrue(m.copyPaused, "precondition: the copy is paused")
-        XCTAssertFalse(m.showsContinueCopyButton, "hidden while a card is pending")
+        await wait { m.showsCopyPausedLine }
+        XCTAssertEqual(provider.sendCount, sent + 1, "the stale card did not block the continuation")
+        XCTAssertTrue(m.thread.contains { $0.id == exA && $0.proposals.contains { $0.state == .pending } },
+                      "precondition: card A is still pending on the OLDER exchange")
+        XCTAssertFalse(m.hasPendingCardInLatestExchange, "the latest exchange has no pending card")
+        XCTAssertTrue(m.showsContinueCopyButton, "the stale card no longer hides the button")
     }
 
     /// A double tap starts exactly ONE continuation. PLANT: drop the visibility re-check at the top of
@@ -373,7 +378,7 @@ final class AgentCopyResumeTests: XCTestCase {
             let sent = provider.sendCount
             provider.scripts = [[.completed]]               // each resume produces nothing → paused again
             m.continueCopyTapped()
-            await wait { provider.sendCount > sent && m.reason == CoachModel.copyPausedLine && m.phase != .running }
+            await wait { provider.sendCount > sent && m.showsCopyPausedLine && m.phase != .running }
             XCTAssertEqual(provider.sendCount, sent + 1, "tap \(tap) started a continuation")
             XCTAssertEqual(m.continuationDepth, 1, "tap \(tap): a human action resets the chain, then counts one")
             XCTAssertTrue(m.showsContinueCopyButton, "tap \(tap): paused again, button back")
@@ -488,7 +493,7 @@ final class AgentCopyResumeTests: XCTestCase {
         XCTAssertEqual(provider.sendCount, sent, "and no continuation starts")
     }
 
-    /// Hidden while a run is in progress. PLANT: drop `phase != .running` from `showsSkipSetButton` → RED.
+    /// Hidden while a run is in progress. PLANT: drop `phase != .running` from `isCopyPausedState` → RED.
     func testSkip_hiddenWhileRunning() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, _) = try await atUnresolvableTarget(ctx, provider)
@@ -499,7 +504,8 @@ final class AgentCopyResumeTests: XCTestCase {
         m.cancel()
     }
 
-    /// Hidden while a confirm card is pending. PLANT: drop `!hasPendingProposal` from `showsSkipSetButton` → RED.
+    /// Hidden while a confirm card is pending in the latest exchange. PLANT: drop the pending-card check from
+    /// `isCopyPausedState` → RED.
     func testSkip_hiddenWhileACardIsPending() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, active) = try await atUnresolvableTarget(ctx, provider)
@@ -508,7 +514,7 @@ final class AgentCopyResumeTests: XCTestCase {
                             [.textDelta("ready"), .completed]]
         m.input = "log a dip set of 10"; m.sendTapped()
         await wait { m.phase != .running && (m.thread.last?.proposals.contains { $0.state == .pending } ?? false) }
-        XCTAssertTrue(m.hasPendingProposal, "precondition: a card is pending")
+        XCTAssertTrue(m.hasPendingCardInLatestExchange, "precondition: a card is pending in the latest exchange")
         XCTAssertFalse(m.showsSkipSetButton, "hidden while a card is pending")
     }
 
@@ -526,6 +532,162 @@ final class AgentCopyResumeTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(provider.sendCount, sent + 1, "one continuation")
         m.cancel()
+    }
+
+    // MARK: - Slice 3 (D1) — the COPY STATUS NOTE on typed messages (PLANT targets)
+
+    /// Send a typed message and return the request it produced. The scripted reply is plain text, so the copy is left
+    /// idle afterwards.
+    private func sendTyped(_ m: CoachModel, _ provider: QueueProvider, _ text: String,
+                           reply: String = "Here you go.") async throws -> LLMRequest {
+        let sent = provider.sendCount
+        provider.scripts = [[.textDelta(reply), .completed]]
+        m.input = text; m.sendTapped()
+        await wait { provider.sendCount > sent && m.phase != .running }
+        return try XCTUnwrap(provider.requests.last)
+    }
+    private func role(_ m: LLMMessage) -> LLMMessage.Role? { if case .text(let r, _) = m.kind { return r }; return nil }
+    private func content(_ m: LLMMessage) -> String { if case .text(_, let c) = m.kind { return c }; return "" }
+
+    /// MID-COPY: a typed message carries the status note DIRECTLY after the user's message, at the end of the input,
+    /// naming progress and the EXACT next set (the same values the continuation names). PLANT: don't pass the note
+    /// from `beginRun` (or drop it in assembly) → RED.
+    func testStatusNote_midCopy_followsTheUserMessage_withTheExactNextSet() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, _) = try await pausedAtSetTwo(ctx, provider)
+        let req = try await sendTyped(m, provider, "how many sets are left?")
+        let msgs = req.messages
+        XCTAssertGreaterThanOrEqual(msgs.count, 2)
+        let user = msgs[msgs.count - 2], note = msgs[msgs.count - 1]
+        XCTAssertEqual(role(user), .user); XCTAssertEqual(content(user), "how many sets are left?")
+        XCTAssertEqual(role(note), .system, "the note is a SYSTEM message, last in the input")
+        let n = content(note)
+        XCTAssertTrue(n.hasPrefix("COPY STATUS — a copy of the "), n)
+        XCTAssertTrue(n.contains(" workout is in progress: 1 of 2 source sets logged."), n)
+        XCTAssertTrue(n.contains("The next source set is set 2 of 2: exerciseId=dip, variationKey=dip, setKind=warmup, reps=7, loadKg=0, rir=none (no RIR recorded)."), n)
+        XCTAssertTrue(n.contains("Do NOT propose a source set that is already logged."), n)
+        XCTAssertTrue(n.contains("If the user asks for an EXTRA set, log it as an extra — it is saved outside the copy, and the copy stays where it is — and say so plainly."), n)
+        XCTAssertTrue(n.contains("If the user asks to continue the copy, propose EXACTLY the next source set named above — nothing else."), n)
+        XCTAssertTrue(n.contains("The user can also tap \"Continue copy\" to resume."), n)
+        XCTAssertEqual(msgs.filter { content($0).hasPrefix("COPY STATUS") }.count, 1, "exactly one note")
+    }
+
+    /// PAST THE END: every source set is logged → the note says only the finish step remains (never a next set).
+    /// PLANT: drop the past-the-end branch (fall through to a next-set line) → RED / crash-free index guard.
+    func testStatusNote_pastTheEnd_saysOnlyTheFinishStepRemains() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, active) = try await pausedAtSetTwo(ctx, provider)
+        provider.scripts = [[target(m.copyLedger[1], session: active), .completed], [.completed]]
+        m.continueCopyTapped()
+        await wait { m.thread.last?.proposals.contains { $0.command == .logSet && $0.state == .pending } ?? false }
+        let ex = try XCTUnwrap(m.thread.last)
+        let card = try XCTUnwrap(ex.proposals.first { $0.command == .logSet })
+        provider.scripts = [[.completed]]
+        m.confirmWrite(ex.id, card.id)
+        await wait { m.showsCopyPausedLine }
+        XCTAssertEqual(m.copyPointer, 2)
+        let req = try await sendTyped(m, provider, "anything else?")
+        let n = content(try XCTUnwrap(req.messages.last))
+        XCTAssertTrue(n.contains("2 of 2 source sets logged."), n)
+        XCTAssertTrue(n.contains("Every source set is done; only the finish step remains (the finish_session tool, which the user confirms)."), n)
+        XCTAssertTrue(n.contains("If the user asks to continue the copy, propose the finish step (finish_session)."), n)
+        XCTAssertFalse(n.contains("The next source set is"), "no next set past the end")
+    }
+
+    /// WITH A SKIPPED SET: the counts are exact — logged excludes the skipped set, and the skipped count is stated.
+    /// PLANT: count logged as `copyPointer` (ignoring skips) → RED.
+    func testStatusNote_countsAreCorrect_withASkippedSet() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, _) = try await atUnresolvableTarget(ctx, provider)          // 3 sets; set 2 can't be copied
+        provider.scripts = [[.completed]]
+        m.skipSetTapped()                                                   // pointer 2, skipped 1
+        await wait { m.phase != .running }
+        let req = try await sendTyped(m, provider, "where are we?")
+        let n = content(try XCTUnwrap(req.messages.last))
+        XCTAssertTrue(n.contains("is in progress: 1 of 3 source sets logged, 1 skipped."), n)
+        XCTAssertTrue(n.contains("The next source set is set 3 of 3: exerciseId=dip"), n)
+    }
+
+    /// AT AN UN-COPYABLE SET (D9): the note says the set can't be copied and points to Skip, not Continue.
+    func testStatusNote_atAnUncopyableSet_pointsToSkip() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, _) = try await atUnresolvableTarget(ctx, provider)
+        let req = try await sendTyped(m, provider, "continue")
+        let n = content(try XCTUnwrap(req.messages.last))
+        XCTAssertTrue(n.contains("The next source set (set 2 of 3) can't be copied:"), n)
+        XCTAssertTrue(n.contains("they can tap \"Skip this set\" to move on"), n)
+        XCTAssertFalse(n.contains("Continue copy"), "Continue is not offered at an un-copyable set")
+    }
+
+    /// NEVER SAVED: the turn records only the user's text, and the NEXT request carries no earlier note in its history
+    /// (only its own, last). PLANT: persist the note with the text (persistedUserText) → RED.
+    func testStatusNote_isNeverSavedToHistory() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, _) = try await pausedAtSetTwo(ctx, provider)
+        _ = try await sendTyped(m, provider, "first question")
+        let turns = try ctx.fetch(FetchDescriptor<AgentTurn>(sortBy: [SortDescriptor(\.createdAt, order: .forward)]))
+        XCTAssertEqual(turns.last?.userText, "first question", "only the user's text is saved")
+        XCTAssertFalse(turns.contains { $0.userText.contains("COPY STATUS") || $0.responseText.contains("COPY STATUS") })
+        let second = try await sendTyped(m, provider, "second question")
+        let notes = second.messages.enumerated().filter { content($0.element).hasPrefix("COPY STATUS") }
+        XCTAssertEqual(notes.map(\.offset), [second.messages.count - 1], "only this turn's own note, last — none from history")
+    }
+
+    /// NO COPY → NO NOTE: a normal typed message ends with the user's message. PLANT: always build a note → RED.
+    func testStatusNote_absentWithoutACopy() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let m = CoachModel(context: ctx, consent: granted(), makeProvider: { provider })
+        XCTAssertNil(m.copyStatusNote())
+        let req = try await sendTyped(m, provider, "how did my last session go?")
+        XCTAssertEqual(role(try XCTUnwrap(req.messages.last)), .user, "the user's message is last — no note")
+        XCTAssertFalse(req.messages.contains { content($0).contains("COPY STATUS") })
+    }
+
+    // MARK: - Slice 3 (D3/D4) — derived buttons + one pending-card rule (PLANT targets)
+
+    /// THE DEVICE GAP: "Continue copy" vanished for good after any typed message. Now it is derived from state, so it
+    /// is back as soon as the typed turn leaves the copy idle (and the paused line with it). PLANT: bring back a
+    /// `copyPaused`-style flag that a run clears and only a copy continuation sets → RED.
+    func testContinueCopy_reappearsAfterATypedMessage() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, _) = try await pausedAtSetTwo(ctx, provider)
+        _ = try await sendTyped(m, provider, "what was my RIR on set one?", reply: "It was 2.")
+        XCTAssertEqual(m.phase, .completed)
+        XCTAssertTrue(m.showsCopyPausedLine, "the paused line is back after a typed message")
+        XCTAssertTrue(m.showsContinueCopyButton, "Continue copy is back after a typed message")
+    }
+
+    /// FOLLOW-UP (r): at an un-copyable set only "Skip this set" shows — Continue would re-propose the same set.
+    /// PLANT: drop `copyNextStepIsCopyable` from `showsContinueCopyButton` → RED.
+    func testContinueCopy_hiddenAtAnUncopyableSet_skipShowsAlone() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, _) = try await atUnresolvableTarget(ctx, provider)
+        XCTAssertTrue(m.showsCopyPausedLine, "the copy is paused")
+        XCTAssertTrue(m.showsSkipSetButton, "Skip this set shows")
+        XCTAssertFalse(m.showsContinueCopyButton, "Continue copy is hidden at an un-copyable set")
+    }
+
+    /// ONE RULE, BOTH CONSUMERS: the user confirms card A on an OLDER exchange while card B still waits in the LATEST
+    /// exchange. Under the one rule, B blocks BOTH the auto-continuation and the copy buttons/line. (The old
+    /// continuation rule looked only at A's own exchange — nothing pending there — so it would have fired a
+    /// continuation while B was still waiting.) PLANT: give the continuation its old exchange-scoped check again → RED.
+    func testOnePendingRule_aCardPendingInTheLatestExchange_blocksTheContinuationAndTheButtons() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exA, cardA, active) = try await copyWithSetOneCard(ctx, provider)   // card A: set 1, on exchange A
+        // A second user turn proposes card B (an extra dip set) → the LATEST exchange now holds a pending card.
+        provider.scripts = [[logSetJSON(session: active, exerciseID: "dip", variationKey: "dip",
+                                        reps: 10, setKind: "working", loadKg: 0, rir: nil), .completed],
+                            [.textDelta("card B"), .completed]]
+        m.input = "and an extra dip set of 10"; m.sendTapped()
+        await wait { m.thread.last?.id != exA && (m.thread.last?.proposals.contains { $0.state == .pending } ?? false) }
+        XCTAssertTrue(m.hasPendingCardInLatestExchange, "precondition: card B waits in the latest exchange")
+        let sent = provider.sendCount
+        m.confirmWrite(exA, cardA)                                   // confirm the OLDER card A (a matching set 1)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(m.copyPointer, 1, "card A fulfilled set 1")
+        XCTAssertEqual(provider.sendCount, sent, "card B pending in the latest exchange → no continuation")
+        XCTAssertFalse(m.showsCopyPausedLine, "…no paused line")
+        XCTAssertFalse(m.showsContinueCopyButton, "…and no Continue copy button")
     }
 
     // MARK: - STRING-level (not a plant target)

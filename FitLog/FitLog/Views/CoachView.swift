@@ -208,11 +208,20 @@ struct CoachView: View {
                     .accessibilityIdentifier("coachReasonFollowUpLine")
             }
 
-            // The paused-copy resume (Slice 2, coach.md LOCKED #13): directly under the "Copy paused." line, which
-            // is the last reason line whenever this shows. The model decides visibility (copy active + paused, not
-            // running, no card pending) and re-checks it on tap, so a double tap starts one continuation.
-            // "Skip this set" (D9 skip) appears only when the copy's next set can't be copied; it sits beside
-            // "Continue copy" when both show. One row; each button's visibility is the model's.
+            // The paused-copy resume (Slice 2, coach.md LOCKED #13). The model decides visibility and re-checks it on
+            // tap, so a double tap starts one continuation.
+            // "Copy paused." (Slice 3, D3) — DERIVED from state (copy active, idle, no card pending in the latest
+            // exchange), so it survives a typed message. It comes AFTER the reason lines, so a failed continuation
+            // still reads error first, then "Copy paused." (Slice 1, E5).
+            if model.showsCopyPausedLine {
+                Text(CoachModel.copyPausedLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("coachCopyPausedLine")
+            }
+
+            // The buttons under it: "Continue copy" when the next step can be taken (a copyable set, or the finish
+            // step); "Skip this set" ALONE when the next set can't be copied (D9). The model decides each.
             if model.showsContinueCopyButton || model.showsSkipSetButton {
                 HStack(spacing: 10) {
                     if model.showsContinueCopyButton {

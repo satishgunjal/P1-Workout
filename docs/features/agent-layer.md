@@ -1715,6 +1715,13 @@ persisted**.
   and index 1 (ambient block) are untouched, so the prefix cache and every index-1 assertion still hold; the
   date changes once per day, so it adds negligible churn. Whether the model then resolves relative days
   correctly is MODEL behavior — its proof is the Tier-2 device run, not a unit test.
+- **Copy status note — a system message AFTER the user's message (Slice 3, 2026-10-04).** While a copy is active,
+  `CoachModel.copyStatusNote()` rides a TYPED message through the turn input (`AgentTurnInput.user(text, statusNote:)`,
+  `perform(userText:statusNote:)`) and is appended directly AFTER the user's message — the END of the input, where a
+  continuation's signal sits. TASK-SPECIFIC (copy progress + the exact next set / un-copyable set / finish step, and
+  the rules for that message); never persisted (`persistedUserText` is the text alone), so it never enters history.
+  nil when no copy is active, so every other caller's array is unchanged. Index 0 and the tool schemas — the cached
+  prefix — are untouched (session state at index 0 was rejected for exactly that reason).
 - **The provider emits it.** `OpenAIResponsesProvider.requestBody` maps every message 1:1, so two leading
   system messages both reach the request body (proven by test; nothing dedups or drops the second).
 - **Wired (Slice 3b + the 2026-09-13 set-id fix).** The confirmable write tools target the active session by
@@ -1840,6 +1847,11 @@ asymmetry (per-set setKind + rir were writable but not readable). Both are close
   `CoachModel.copyResumeSignal`: a resume opening plus the same copy block (`copySignalBody`) the confirm-driven
   signal carries. The confirm-driven `continuationSignal` text is unchanged except the D9 branch. No model-facing
   text tells the user to type "continue".
+- **Current rules (Slice 3):** the copy block's guard and the `start_session` description forbid only CHANGING a
+  source set as it is copied; an extra set the user asks for is logged as an extra outside the copy; skipping only via
+  the Skip button. "Copy paused." and both buttons are derived from state in `CoachModel` (`isCopyPausedState`), so
+  they survive typed messages; only Skip shows at an un-copyable set. The auto-continuation and the buttons share one
+  pending-card rule: a card pending in the LATEST exchange blocks; older stale cards don't.
 - **Skipping an un-copyable set (Slice 2, D9 skip).** At an unresolvable target Coach shows **Skip this set**; the
   tap advances the pointer by exactly one (not logged) and starts a continuation with `copySkipSignal` (names the
   skip + the shared copy block). It is the ONLY non-matching pointer move. The D9 copy-block instruction now tells
@@ -2138,6 +2150,7 @@ prompt change, no `promptVersion` bump, no schema change, no screen change.
 
 ## Changelog
 
+- 2026-10-04 — **Copy status on typed messages (Slice 3).** A task-specific copy status note follows a typed message during a copy (via `AgentTurnInput.user(text, statusNote:)`, never persisted); extras supported outside the copy; one pending-card rule (latest exchange) for the continuation and the buttons. See "Copy status note" and the Faithful-copy current rules.
 - 2026-10-04 — **Copy resume (Slice 2).** The copy pointer advances only on a confirmed set that matches its target; a paused copy resumes via a "Continue copy" button whose continuation carries the exact next target (`copyResumeSignal`, sharing `copySignalBody`); an un-copyable (D9) set gets "Skip this set", the only non-matching advance. See the ledger bullets in "Faithful copy".
 - 2026-10-04 — **Coach's error experience (Slice 1).** `LLMError` is now one classified `failure(AgentFailure)` (+ `cancelled`, `missingKey`); the HTTP body and both in-stream shapes are classified; retries go by category and never after output; Coach shows category copy only (coach.md LOCKED #12). See the provider and loop sections.
 - 2026-10-04 — **Variation choices (Issue 1 steps 2–3).** `resolve_exercise`'s confident match now returns

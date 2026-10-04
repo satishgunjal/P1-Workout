@@ -193,8 +193,12 @@ final class AgentLoop {
     /// BEFORE the first provider call: without consent the turn does not start (no provider call, no
     /// tokens spent, no tool execution) and NO `AgentTurn` is written — a distinct `.consentRequired`
     /// outcome, not an error and not a degraded turn. With consent it runs the turn normally.
-    func perform(userText: String) async -> AgentRunOutcome {
-        await run(input: .user(userText))
+    ///
+    /// `statusNote` (Slice 3, D1): an optional TASK-SPECIFIC system note sent right after the user's message — Coach's
+    /// copy status while a copy is active. It rides this request only and is NEVER persisted (only `userText` is).
+    /// nil = no note, which is every caller except Coach mid-copy.
+    func perform(userText: String, statusNote: String? = nil) async -> AgentRunOutcome {
+        await run(input: .user(userText, statusNote: statusNote))
     }
 
     /// The AUTO-CONTINUATION entry (Phase 5.3c, Coach multi-step continuation). Fired by `CoachModel`
@@ -284,8 +288,14 @@ final class AgentLoop {
         }
         messages += history
         switch input {
-        case .user(let text):
+        case .user(let text, let statusNote):
             messages.append(LLMMessage(role: .user, content: text))
+            // Slice 3 (D1): the copy status note sits DIRECTLY after the user's message, at the END of the input —
+            // the position a continuation's signal occupies. Index 0 (the cached system prompt) is untouched, so the
+            // provider prefix cache still hits (session state at index 0 was rejected for exactly that reason).
+            if let statusNote {
+                messages.append(LLMMessage(role: .system, content: statusNote))
+            }
         case .continuation(let signal):
             messages.append(LLMMessage(role: .system, content: signal))
         }
@@ -599,8 +609,9 @@ final class AgentLoop {
 /// user confirms one step, the loop runs a continuation turn so the model PROPOSES the next step (which
 /// the user still confirms) — or says the task is done and stops. It never auto-writes.
 enum AgentTurnInput {
-    /// A normal user send — the message text.
-    case user(String)
+    /// A normal user send — the message text, plus an optional TASK-SPECIFIC system note sent right after it (Slice 3:
+    /// Coach's copy status). The note is never persisted: `persistedUserText` is the text alone.
+    case user(String, statusNote: String? = nil)
     /// An auto-continuation. `signal` names the just-applied action and asks the model to propose the
     /// next step or stop; the loop places it as a SYSTEM message, never as user text.
     case continuation(signal: String)
@@ -611,7 +622,7 @@ enum AgentTurnInput {
     /// assistant-only for exactly this reason.
     var persistedUserText: String {
         switch self {
-        case .user(let text): return text
+        case .user(let text, _): return text   // the status note is NEVER saved
         case .continuation:   return ""
         }
     }

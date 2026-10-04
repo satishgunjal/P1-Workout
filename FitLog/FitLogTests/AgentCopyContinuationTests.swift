@@ -229,12 +229,14 @@ final class AgentCopyContinuationTests: XCTestCase {
         let (m, exID, cardID, _) = try await copyToLastSetConfirmPoint(ctx, provider)
         provider.scripts = [[.completed]]   // the finish continuation produces NOTHING — no text, no tool call
         m.confirmWrite(exID, cardID)        // pointer → 1 == count; fires the finish continuation
-        await wait { m.reason != nil }
+        await wait { m.showsCopyPausedLine }   // Slice 3: the paused line is derived (was: `m.reason != nil`)
         XCTAssertTrue(m.isCopyActive, "the ledger is not cleared until finish is confirmed")
         XCTAssertEqual(m.copyPointer, m.copyLedger.count, "past the last target")
-        XCTAssertEqual(m.reason, "Copy paused.",
-                       "a produced-nothing finish continuation pauses visibly (previously: nothing)")
-        XCTAssertNil(m.reasonFollowUp, "no error → the paused line stands ALONE (Slice 1, E5)")
+        // RECONCILED (Slice 3, D3): "Copy paused." is DERIVED from state (`showsCopyPausedLine`), no longer written
+        // into `reason` — so `reason` is nil and the line shows on its own.
+        XCTAssertTrue(m.showsCopyPausedLine, "a produced-nothing finish continuation pauses visibly (previously: nothing)")
+        XCTAssertNil(m.reason, "no error → no reason; the paused line stands ALONE (Slice 1, E5)")
+        XCTAssertNil(m.reasonFollowUp)
         XCTAssertEqual(m.phase, .completed, "an empty continuation did not fail")
         XCTAssertTrue(m.showsContinueCopyButton, "the Continue copy button resumes it")
         let resume = m.copyResumeSignal()
@@ -264,8 +266,10 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertEqual(m.phase, .failed)
         XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.",
                        "the error is shown FIRST")
-        XCTAssertEqual(m.reasonFollowUp, "Copy paused.",
-                       "then the paused line (Slice 2 wording; was \"Copy paused — say “continue” to finish the workout.\")")
+        // RECONCILED (Slice 3, D3): the paused line is derived and rendered AFTER the reason lines, so the error
+        // still reads first; it is no longer written into `reasonFollowUp`.
+        XCTAssertNil(m.reasonFollowUp, "the paused line is no longer a follow-up string")
+        XCTAssertTrue(m.showsCopyPausedLine, "then the paused line (rendered after the error)")
         XCTAssertTrue(m.showsContinueCopyButton, "the Continue copy button follows the error")
     }
 
@@ -283,7 +287,8 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertEqual(m.thread.count, threadBefore + 1, "the streamed text is kept in the thread")
         XCTAssertEqual(m.thread.last?.answer, "Done — that set is logged.")
         XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.")
-        XCTAssertEqual(m.reasonFollowUp, "Copy paused.", "Slice 2 wording (was the say-continue line)")
+        XCTAssertNil(m.reasonFollowUp, "Slice 3: the paused line is derived, not a follow-up string")
+        XCTAssertTrue(m.showsCopyPausedLine, "the paused line follows the error")
         XCTAssertTrue(m.showsContinueCopyButton, "the Continue copy button follows the error")
     }
 
@@ -375,9 +380,12 @@ final class AgentCopyContinuationTests: XCTestCase {
 
     // MARK: - Fix 1 trust guard (STRING) — a copy is faithful-only; the model must not claim an override
 
-    /// The copy signal states overrides are unsupported during a copy AND forbids claiming a change. STRING-level
-    /// only — whether the MODEL actually declines the change honestly is the Tier-2 device proof, not a unit test.
-    func testCopySignal_statesOverridesUnsupported_andDoNotClaim() async throws {
+    /// The copy signal states that CHANGING a source set is unsupported AND forbids claiming a change; since Slice 3 it
+    /// also says an EXTRA set is supported (logged outside the copy) and that skipping happens only through the Skip
+    /// button. RENAMED (Slice 3, 2026-10-04) from `testCopySignal_statesOverridesUnsupported_andDoNotClaim`: its
+    /// premise — "skipping or adding a set is not supported" — became false with Slice 2. STRING-level only — whether
+    /// the MODEL declines a change honestly and logs extras correctly is the Tier-2 device proof, not a unit test.
+    func testCopySignal_statesChangingASourceSetUnsupported_extrasLoggedOutsideTheCopy() async throws {
         let ctx = try makeContext()
         let source = try seedMultiGripSource(ctx)
         let provider = QueueProvider()
@@ -388,10 +396,15 @@ final class AgentCopyContinuationTests: XCTestCase {
         let signal = m.continuationSignal(forConfirmed: start)
         XCTAssertTrue(signal.contains("reproduces the source workout set-for-set"),
                       "states a copy is a faithful reproduction")
-        XCTAssertTrue(signal.contains("are NOT applied during a copy"),
-                      "states per-set changes are not applied during a copy")
-        XCTAssertTrue(signal.contains("do NOT claim a per-set change was made"),
-                      "forbids claiming an unapplied PER-SET change (the device trust bug)")
+        XCTAssertTrue(signal.contains("CHANGING a source set as it is copied (a different RIR, load, reps, set-type or variation) is NOT supported"),
+                      "states changing a source set is not supported during a copy")
+        XCTAssertTrue(signal.contains("do NOT claim such a change was made"),
+                      "forbids claiming an unapplied change (the device trust bug)")
+        XCTAssertTrue(signal.contains("An EXTRA set the user asks for IS supported: log it as an extra — it is saved outside the copy, and the copy stays where it is."),
+                      "an extra set is supported and stays outside the copy (Slice 3)")
+        XCTAssertTrue(signal.contains("Skipping a source set happens ONLY through the \"Skip this set\" button"),
+                      "skipping only via the button (Slice 3)")
+        XCTAssertFalse(signal.contains("skipping or adding a set"), "the out-of-date wording is gone")
         XCTAssertTrue(signal.contains("do NOT offer to apply one after finishing"),
                       "forbids the false post-finish edit offer")
         // coach-scope note-fix (2026-09-30): the guard now NARROWS to per-set and states a session note IS supported.
@@ -401,7 +414,9 @@ final class AgentCopyContinuationTests: XCTestCase {
 
     /// The start_session tool DESCRIPTION carries the same guard — it is present from the FIRST turn (before any
     /// copy is active / any continuation signal exists), which is where the false promise was made on device.
-    func testStartSessionDescription_statesCopyIsFaithfulOnly_noOverrides() throws {
+    /// RENAMED (Slice 3, 2026-10-04) from `testStartSessionDescription_statesCopyIsFaithfulOnly_noOverrides`: an extra
+    /// set IS now supported (outside the copy) and skipping exists (the button), so "no adding/skipping" was false.
+    func testStartSessionDescription_sourceSetsUnchangeable_extrasAllowed_skipViaButton() throws {
         let ctx = try makeContext()
         let exec = WriteToolExecutor(context: ctx, sink: WriteProposalSink(),
                                      displayUnitProvider: FixedDisplayUnitProvider("kg"))
@@ -409,8 +424,13 @@ final class AgentCopyContinuationTests: XCTestCase {
                                         "start_session schema is present")
         XCTAssertTrue(startSchema.description.contains("reproduces the source workout set-for-set"),
                       "the tool description states a copy is faithful — reaches the first copy turn")
-        XCTAssertTrue(startSchema.description.contains("are NOT supported during a copy"),
-                      "states per-set changes are unsupported during a copy")
+        XCTAssertTrue(startSchema.description.contains("CHANGING a source set as it is copied (a different RIR, load, reps, set-type or variation) is NOT supported"),
+                      "states changing a source set is unsupported during a copy")
+        XCTAssertTrue(startSchema.description.contains("An EXTRA set the user asks for IS supported: log it as an extra — it is saved outside the copy, and the copy stays where it is."),
+                      "an extra set is supported (Slice 3)")
+        XCTAssertTrue(startSchema.description.contains("Skipping a source set happens ONLY through the \"Skip this set\" button"),
+                      "skipping only via the button (Slice 3)")
+        XCTAssertFalse(startSchema.description.contains("skipping/adding a set"), "the out-of-date wording is gone")
         XCTAssertTrue(startSchema.description.contains("do NOT claim it was applied"),
                       "forbids claiming the change before the copy even starts")
         // coach-scope note-fix (2026-09-30): turn-1 description also states a session finish note IS supported,

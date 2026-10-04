@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-04 — Coach always knows where a copy stands (Slice 3)](#2026-10-04--coach-always-knows-where-a-copy-stands-slice-3)
 - [2026-10-04 — Every UI-test launch starts from an empty store](#2026-10-04--every-ui-test-launch-starts-from-an-empty-store)
 - [2026-10-04 — A paused copy resumes with a button and can never skip its target (Slice 2)](#2026-10-04--a-paused-copy-resumes-with-a-button-and-can-never-skip-its-target-slice-2)
 - [2026-10-04 — Coach never shows raw provider text: failures are classified, retried correctly, and shown in plain language (Slice 1, Coach error experience)](#2026-10-04--coach-never-shows-raw-provider-text-failures-are-classified-retried-correctly-and-shown-in-plain-language-slice-1-coach-error-experience)
@@ -292,7 +293,18 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 275 entries -->
+<!-- index: 276 entries -->
+
+---
+
+## 2026-10-04 — Coach always knows where a copy stands (Slice 3)
+THE DEVICE FINDING: a copy logged a DUPLICATE set — the finished copy had two identical Dip sets where the source had one. After the last source set was confirmed, the user typed a message; Coach believed that set was still pending, proposed it again, and the confirm saved it as an extra (allowed since Slice 2). Coach also refused the user's request to log an extra set, saying a copy must match the source set-for-set.
+ROOT CAUSES (Reader investigation): (1) a typed message carried NO copy state — not that a copy was running, nor its position or next set; the ledger never reached a typed turn. (2) History is text only and confirmations are never in it, so the newest thing Coach saw was its own proposal of that set. (3) The refusal came from always-on tool-level wording in the start_session description — 'skipping/adding a set… NOT supported during a copy' — out of date since Slice 2 saves extras and the Skip button skips. The copy block's guard had the same wording. (4) Found by the investigation: 'Continue copy' disappeared for good after any typed message, because a run cleared its flag and only a copy continuation could set it again.
+THE FIX: (1) While a copy is active, a typed message carries a TASK-SPECIFIC copy status note, placed directly after the user's message and never saved to history: the counts logged and skipped, the exact next set or that only the finish step remains, and the rules — never re-propose a logged set; log a requested extra as an extra, outside the copy; on 'continue', propose exactly the next set or the finish step. (2) Both copy wordings now forbid only CHANGING a source set as it is copied; extras are allowed, and skipping happens only through the Skip button. (3) 'Continue copy' is derived from state rather than a flag, so it returns after a typed message; when the next set cannot be copied, only 'Skip this set' shows. (4) One pending-card rule — a card pending in the LATEST exchange — governs the buttons, the 'Copy paused.' line and continuations, so a stale card further up cannot block anything forever. SIDE EFFECT, accepted: this applies to every multi-step flow — confirming an older card while a newer one waits no longer starts the next step.
+LOCKED: coach.md LOCKED #13 amended in place (operator-approved 2026-10-04) to add the status note and the derived button visibility.
+RESEARCH NOTE (2026-10-04): standard practice with the OpenAI Responses API is to send the model its earlier tool calls and their results each turn, either kept server-side or passed back in the input; Coach sends text only. Even so, FitLog's confirmations happen after Coach's turn ends, so a tool result would still read 'awaiting confirmation'. Making confirmed actions visible to Coach in general needs its own design — promoted after this second incident (the first was the duplicate Push Day routine).
+SCREENSHOT: coach-15 recaptured; only the status-bar clock differed.
+PLANT-AND-CATCH: all RED; removing the status note took Coach straight back to the device gap. Whether Coach now stops re-proposing logged sets and logs extras correctly is model behaviour — its proof is the device run.
 
 ---
 
