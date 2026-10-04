@@ -389,11 +389,15 @@ final class CoachTurnTests: XCTestCase {
 
     // MARK: - 5. States render from a settled turn
 
-    func testFailedProviderYieldsFailedPhaseWithAReason() async throws {
+    /// RECONCILED (Slice 1, 2026-10-04) from `testFailedProviderYieldsFailedPhaseWithAReason`, which pinned the
+    /// RAW provider message ("scripted failure") as the visible reason — the exact behaviour coach.md LOCKED #12
+    /// forbids. Same setup; the premise is reversed: the visible reason is the approved category copy, and the
+    /// raw text survives only on the turn record.
+    func testFailedProvider_showsTheCategoryCopy_notTheRawMessage() async throws {
         let ctx = try makeContext()
         struct Failing: LLMProvider {
             func send(_ r: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
-                throw LLMError.permanent("scripted failure")
+                throw LLMError.failure(AgentFailure(.unknown, detail: "scripted failure"))
             }
         }
         let m = model(ctx, provider: Failing())
@@ -402,7 +406,157 @@ final class CoachTurnTests: XCTestCase {
         await wait { m.phase == .failed }
 
         XCTAssertEqual(m.phase, .failed)
-        XCTAssertEqual(m.reason, "scripted failure")
-        XCTAssertEqual(try ctx.fetch(FetchDescriptor<AgentTurn>()).count, 1)
+        XCTAssertEqual(m.reason, "Coach couldn't answer. Try again.")
+        XCTAssertFalse(m.reason?.contains("scripted failure") ?? true, "raw text never reaches the screen")
+        let turns = try ctx.fetch(FetchDescriptor<AgentTurn>())
+        XCTAssertEqual(turns.count, 1)
+        XCTAssertEqual(turns.first?.errorMessage, "unknown: scripted failure", "the raw detail is kept on the record")
+    }
+
+    // MARK: - 6. Coach's error experience (Slice 1, 2026-10-04)
+
+    /// The out-of-credit stream event a device received on 2026-10-04, VERBATIM (nested shape).
+    private static let deviceOutOfCreditLine =
+        #"data: {"type":"error","error":{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.","param":null},"sequence_number":2}"#
+
+    /// The error the REAL decoder throws for the device line — the production classification, decoded here on
+    /// the main actor and handed to the stub providers as a value.
+    private func deviceError() throws -> Error {
+        struct DecoderDidNotThrow: Error {}
+        do { _ = try ResponsesStreamDecoder.events(forSSELine: Self.deviceOutOfCreditLine) } catch { return error }
+        XCTFail("the decoder must throw for the device error line")
+        throw DecoderDidNotThrow()
+    }
+
+    /// Streams `deltas`, then fails with `error` (after an optional delay, so a test can type mid-turn).
+    private struct StreamThenFail: LLMProvider {
+        let deltas: [String]
+        let error: Error
+        var delayNanoseconds: UInt64 = 0
+        func send(_ r: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
+            let deltas = self.deltas, error = self.error, delay = delayNanoseconds
+            return AsyncThrowingStream<LLMEvent, Error> { c in
+                let task = Task {
+                    if delay > 0 { try? await Task.sleep(nanoseconds: delay) }
+                    for d in deltas { c.yield(.textDelta(d)) }
+                    c.finish(throwing: error)
+                }
+                c.onTermination = { _ in task.cancel() }
+            }
+        }
+    }
+
+    /// THE DEVICE CASE end to end: the raw out-of-credit payload becomes the approved copy on screen, and NOTHING
+    /// of the payload is visible; the turn record keeps it whole. PLANT: in settle, show `turn.errorMessage`
+    /// again → RED.
+    func testDevicePayload_showsOutOfCreditCopy_rawPayloadOnlyOnTheRecord() async throws {
+        let ctx = try makeContext()
+        let m = model(ctx, provider: StreamThenFail(deltas: [], error: try deviceError()))
+        m.input = "How did my last session go?"
+        m.sendTapped()
+        await wait { m.phase == .failed }
+
+        XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.")
+        let visible = (m.reason ?? "") + (m.reasonFollowUp ?? "")
+        for fragment in ["credit_balance_exhausted", "insufficient_quota", "stream error", "{", "platform.openai.com"] {
+            XCTAssertFalse(visible.contains(fragment), "raw '\(fragment)' must not reach the screen — got \(visible)")
+        }
+        let recorded = try XCTUnwrap(try ctx.fetch(FetchDescriptor<AgentTurn>()).first?.errorMessage)
+        XCTAssertTrue(recorded.hasPrefix("outOfCredit: stream error event: "), recorded)
+        XCTAssertTrue(recorded.contains("credit_balance_exhausted"), "the raw payload is kept — \(recorded)")
+    }
+
+    /// E4 — nothing lost: a failed USER turn with no answer and no card puts the question back in the input and
+    /// shows the hint AFTER the error. PLANT: remove the restore call in settle's failed branch → RED.
+    func testFailedUserTurn_restoresTheQuestion_andShowsTheHint() async throws {
+        let ctx = try makeContext()
+        let m = model(ctx, provider: StreamThenFail(deltas: [], error: try deviceError()))
+        m.input = "  How did my last session go?  "
+        m.sendTapped()
+        XCTAssertEqual(m.input, "", "send empties the field, as before")
+        await wait { m.phase == .failed }
+
+        XCTAssertEqual(m.input, "How did my last session go?", "the (trimmed) question is back in the box")
+        XCTAssertEqual(m.reasonFollowUp, "Your question is back in the box — tap send to try again.")
+        XCTAssertEqual(m.sendButtonState, .send, "one tap retries")
+        XCTAssertNil(m.pendingUserText)
+    }
+
+    /// E4 guard — text the user typed WHILE the turn ran is never overwritten, and the hint (which would then be
+    /// false) is not shown. PLANT: drop the non-empty-input guard → RED (the user's text is replaced).
+    func testFailedUserTurn_neverOverwritesTextTypedDuringTheTurn() async throws {
+        let ctx = try makeContext()
+        // Stalls long enough for the user to type, then fails with the device payload.
+        let m = model(ctx, provider: StreamThenFail(deltas: [], error: try deviceError(), delayNanoseconds: 300_000_000))
+        m.input = "first question"
+        m.sendTapped()
+        m.input = "a newer question"            // typed while the turn is running
+        await wait { m.phase == .failed }
+
+        XCTAssertEqual(m.input, "a newer question", "the user's own newer text wins")
+        XCTAssertNil(m.reasonFollowUp, "no 'back in the box' hint when the question was not put back")
+        XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.")
+    }
+
+    // MARK: - The spend-cap restore uses the same guard (Slice 1 fix, 2026-10-04)
+
+    /// A gate that is always at the cap — the turn never starts, settle takes the `.capReached` path.
+    private struct AlwaysAtCap: AgentSpendGate {
+        func isAtCap() -> Bool { true }
+        func capMessage() -> String { "Coach is paused — you've reached this month's limit." }
+    }
+
+    private func cappedModel(_ ctx: ModelContext, provider: LLMProvider) -> CoachModel {
+        CoachModel(context: ctx, consent: granted(), makeProvider: { provider }, spendGate: AlwaysAtCap())
+    }
+
+    /// A cap-blocked send with a blank field puts the question back (the Build 4 behaviour, unchanged).
+    func testCapBlocked_blankInput_restoresTheQuestion() async throws {
+        let ctx = try makeContext()
+        let provider = RecordingProvider()
+        let m = cappedModel(ctx, provider: provider)
+        m.input = "How did my last session go?"
+        m.sendTapped()
+        await wait { m.phase == .degraded }
+
+        XCTAssertEqual(m.phase, .degraded)
+        XCTAssertEqual(m.input, "How did my last session go?", "the blocked question is back in the field")
+        XCTAssertEqual(m.reason, "Coach is paused — you've reached this month's limit.")
+        XCTAssertNil(m.reasonFollowUp, "the cap path shows no hint")
+        let calls = provider.sendCount
+        XCTAssertEqual(calls, 0, "a cap block makes no provider call")
+    }
+
+    /// The SAME guard as the failed path: text typed after send (before the cap settle) is never overwritten, and
+    /// no hint is shown. The turn's task runs only after this test yields, so the assignment below lands between
+    /// send and settle deterministically. PLANT: restore the unguarded `input = question` in settle's
+    /// `.capReached` branch → RED (the user's text is replaced).
+    func testCapBlocked_neverOverwritesTextTypedSinceSend() async throws {
+        let ctx = try makeContext()
+        let m = cappedModel(ctx, provider: RecordingProvider())
+        m.input = "first question"
+        m.sendTapped()
+        m.input = "a newer question"            // typed after send, before the cap settle
+        await wait { m.phase == .degraded }
+
+        XCTAssertEqual(m.phase, .degraded)
+        XCTAssertEqual(m.input, "a newer question", "the user's own newer text wins")
+        XCTAssertNil(m.reasonFollowUp, "no hint")
+        XCTAssertEqual(m.reason, "Coach is paused — you've reached this month's limit.")
+    }
+
+    /// E4 boundary — a failed turn that DID stream text keeps its question in the THREAD with the partial answer,
+    /// so nothing is lost and the input is left alone.
+    func testFailedUserTurn_withPartialText_doesNotRestore() async throws {
+        let ctx = try makeContext()
+        let m = model(ctx, provider: StreamThenFail(deltas: ["Your last session "], error: try deviceError()))
+        m.input = "How did my last session go?"
+        m.sendTapped()
+        await wait { m.phase == .failed }
+
+        XCTAssertEqual(m.input, "", "the question is in the thread, not restored")
+        XCTAssertEqual(m.thread.last?.userText, "How did my last session go?")
+        XCTAssertNil(m.reasonFollowUp)
+        XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.")
     }
 }

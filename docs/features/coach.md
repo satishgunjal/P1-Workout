@@ -42,6 +42,8 @@ tap-to-confirm cards.
   **turn execution**),
   `CoachStarter` + `CoachStarters` (the starter catalogue as DATA), and `CoachUITestState` (launch-argument
   state injection, inert without its argument).
+- `FitLog/FitLog/Agent/AgentFailure.swift` — failure categories, the pure classifier, and the approved
+  on-screen copy (LOCKED #12; see "When a turn fails").
 - `FitLog/FitLog/Views/AppShell.swift` — `AppTab` (the five slots) and `AppShellModel` (the interception).
 - `FitLog/FitLog/ContentView.swift` — the five-slot `TabView`, the intercepting selection binding, the
   `fullScreenCover`, and the accent-tinted Coach icon.
@@ -239,6 +241,43 @@ area must not compete with the answer. Coach touches spend on exactly ONE path:
   saying "no turn happened".
 - The cap is a guardrail, not a boundary: it cannot be enforced (reinstall resets it). See
   `docs/features/agent-layer.md` (#14).
+
+### When a turn fails — what the user sees (Slice 1, 2026-10-04; LOCKED #12)
+
+- **One category per failure, one approved line per category.** `AgentFailureClassifier` (pure,
+  `Agent/AgentFailure.swift`) sorts the failure; `AgentFailureCopy.text(for:)` (pure) gives the `reason` line.
+  `CoachModel.settle` reads the category from the loop that ran the turn (`AgentLoop.lastFailure`), never from
+  the recorded text. Raw provider/network text never reaches the screen (LOCKED #12).
+
+  | Category | On screen |
+  | --- | --- |
+  | outOfCredit | Coach can't answer right now — the AI service account is out of credit. |
+  | rateLimited | Coach is busy right now. Try again in a moment. |
+  | serverProblem | The AI service is having problems. Try again in a few minutes. |
+  | offline | You're offline. Coach needs an internet connection — the rest of FitLog works without one. |
+  | timeout | Coach took too long to answer. Try again. |
+  | keyProblem | Coach isn't set up — the AI key is missing or not working. |
+  | conversationTooLong | This conversation is too long for Coach. Clear it in Settings to carry on. |
+  | unknown | Coach couldn't answer. Try again. |
+
+  `unknown` also covers a failure with no classification in hand (it replaced the old "Something went wrong.
+  Please try again." fallback) and the no-streaming capability fault.
+- **The record keeps everything.** `AgentTurn.errorMessage` = `<category>: <detail>` (+ ` (after N retries)`),
+  where the detail is the raw status/body or stream payload. The DEBUG feedback export prints it unchanged.
+- **Nothing lost (a failed USER turn).** When a user turn fails with no answer and no card, its question goes
+  back in the input and a second line follows the error: "Your question is back in the box — tap send to try
+  again." (`reasonFollowUp`). **Never over the user's own text:** the field stays editable while a turn runs, so
+  if it is non-blank at settle the user's newer text wins and the hint is NOT shown. A failed turn that streamed
+  text keeps its question in the thread with the partial answer, so nothing is restored. The field is NOT
+  re-focused (unlike a cap block): the keyboard would cover the error line.
+- **Not disguised during a copy.** A continuation that FAILS during a copy shows its error as `reason` and the
+  copy-resume line ("Copy paused — say “continue” …") AFTER it as `reasonFollowUp` — also when it streamed text
+  first (the device case). Only a continuation that did NOT fail and produced nothing shows the resume line
+  ALONE. Told apart by the turn's status. A card left by the turn suppresses the resume line either way.
+- **conversationTooLong points to Settings** (operator-approved 2026-10-04): Coach has NO new-conversation
+  control (L8); the only reset is Settings → Clear Conversation (L14), so the line names it.
+- **The spend-cap restore uses the same guard.** A cap-blocked send also puts the question back only when the
+  field is blank; non-blank input (typed since) is kept.
 
 ### Input focus — AS BUILT (Phase 5.2 Build 8a)
 
@@ -672,6 +711,12 @@ autonomous process may change them; escalate to the human.
 10. **L18 — NO microphone.** The system keyboard's dictation key covers it. **WHY:** a custom mic means
     live transcription (the parked `SFSpeechAudioBufferRecognitionRequest` work) for no gain.
 11. **L19 — NO attachments (photos or files).** `LLMMessage` is text-only.
+12. **Coach never shows raw provider or network text (LOCKED, authorized by the operator 2026-10-04).** Every
+    failure shows the approved CATEGORY copy (`AgentFailureCopy`, the table in "When a turn fails" above); the
+    technical detail (status, code, raw payload) is kept in the turn record (`AgentTurn.errorMessage`), never
+    on screen. This promotes agent-layer component #13 ("states plainly why the agent is not answering") to a
+    locked rule. **WHY:** on device an out-of-credit account put the provider's raw JSON error on the Coach
+    screen as the reason line — no layer mapped errors to user copy.
 
 ## Edge cases & nuances
 
@@ -761,6 +806,7 @@ autonomous process may change them; escalate to the human.
 
 ## Changelog
 
+- 2026-10-04 — **Coach's error experience (Slice 1).** Every failure shows approved category copy, never raw provider text (LOCKED #12); a failed question goes back in the box with a hint; a failed copy continuation shows its error, then the resume line. See "When a turn fails".
 - 2026-10-04 — **Coach knows each exercise's variation choices (Issue 1 steps 2–3).** `resolve_exercise` returns the
   dimensions (label, options, key; never the default); log_set / add_entry descriptions tell Coach to ASK in one
   question with each dimension listed separately, to reuse the workout's only variation mid-workout (log_set), and to

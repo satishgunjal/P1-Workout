@@ -37,7 +37,7 @@ final class GoldenRunnerTests: XCTestCase {
     private struct NeverSendProvider: LLMProvider {
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             XCTFail("provider.send must not be called on a blocked/interrupted run")
-            throw LLMError.permanent("unreachable")
+            throw LLMError.failure(AgentFailure(.unknown, detail: "unreachable"))
         }
     }
 

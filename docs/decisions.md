@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-04 — Coach never shows raw provider text: failures are classified, retried correctly, and shown in plain language (Slice 1, Coach error experience)](#2026-10-04--coach-never-shows-raw-provider-text-failures-are-classified-retried-correctly-and-shown-in-plain-language-slice-1-coach-error-experience)
 - [2026-10-04 — Coach is told each exercise's variation choices, and asks when one is unspecified (Issue 1, steps 2–3)](#2026-10-04--coach-is-told-each-exercises-variation-choices-and-asks-when-one-is-unspecified-issue-1-steps-23)
 - [2026-10-02 — Exercise and routine names are unique under one shared rule; the B3 'duplicate custom-exercise names allowed' rule is REVERSED](#2026-10-02--exercise-and-routine-names-are-unique-under-one-shared-rule-the-b3-duplicate-custom-exercise-names-allowed-rule-is-reversed)
 - [2026-10-02 — Routine names are unique, through Coach and on the routines screen (LOCKED #13)](#2026-10-02--routine-names-are-unique-through-coach-and-on-the-routines-screen-locked-13)
@@ -289,7 +290,20 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 272 entries -->
+<!-- index: 273 entries -->
+
+---
+
+## 2026-10-04 — Coach never shows raw provider text: failures are classified, retried correctly, and shown in plain language (Slice 1, Coach error experience)
+THE DEVICE FINDING: when the OpenAI account ran out of credit, Coach displayed the provider's raw error JSON as its reason line.
+ROOT CAUSE: the provider turned any in-stream error event into 'stream error event: ' plus the raw JSON; the agent loop and CoachModel passed error strings straight to the visible reason. No layer mapped errors to user copy — contrary to agent-layer component #13, which already required that the app 'states plainly why the agent is not answering'.
+HIDDEN PROBLEMS FOUND BEHIND IT: (1) the HTTP error body was read and then discarded, so exhausted credit on HTTP 429 looked identical to rate limiting and was pointlessly retried twice; (2) an in-stream rate limit was never retried; (3) a LATENT bug — a retry after part of a reply had streamed would duplicate the text; (4) during a copy, a failed continuation was disguised as 'Copy paused — say continue', hiding the failure; (5) a failed question was lost; (6) the coach-07 error screenshot showed fixture text the app never produces. Data safety was CONFIRMED: a failed turn cannot write anything (writes happen only on the user's confirm tap), and error text is never sent back to the model.
+EXTERNAL GROUNDING (web research, 2026-10-04): OpenAI errors arrive either before the stream (HTTP status plus a JSON body) or in-band as a stream error event; the in-stream event may be flat or nested; HTTP 429 means both rate limiting (transient) and insufficient quota (permanent), told apart only by the code; OpenAI publishes no complete code list, so a fallback is required.
+THE FIX: a PURE classifier maps every failure — HTTP status and body, either in-stream shape, response.failed, network errors, a missing key — to one of: outOfCredit, rateLimited, serverProblem, offline, timeout, keyProblem, conversationTooLong, unknown. RETRY only rateLimited, serverProblem and timeout, before or during the stream — and NEVER once the round has produced output, text or a tool call, which closes the duplication bug. A second PURE function maps each category to operator-approved copy; raw text cannot reach the screen, while the turn record keeps the full technical detail, now including the HTTP body. A failed question returns to the input with 'Your question is back in the box — tap send to try again.', never overwriting text typed since; the spend-cap path gained the same guard. During a copy, a failed continuation shows the error first, then the resume line. LLMError's transient/permanent/unavailable cases were replaced by one classified failure case. The coach-07 screenshot is now produced through the real classify-and-display path, so it cannot drift again.
+COPY CHANGE: 'conversation too long' first said 'Start a new one to carry on', but Coach has no new-conversation control — the only reset is Settings → Clear Conversation — so it now reads 'This conversation is too long for Coach. Clear it in Settings to carry on.'
+LOCKED: coach.md gained LOCKED #12 (operator-approved 2026-10-04), promoting component #13: Coach never shows raw provider or network text; every failure shows the approved category copy; the technical detail stays in the turn record. NOTE: coach.md's locked list mixes position numbers (1–12) with older L-labels (L1–L19), so the new #12 sits beside an unrelated older L12 — to be unified in the docs restructure.
+PLANT-AND-CATCH: 15/15 RED, none inert. Restoring the original bug at the call site turned BOTH the logic test and the screen test red. Disabling the produced-output guard reproduced the duplication exactly ('partial partial whole') and was caught; counting only text as output was caught by a separate tool-call test.
+QUEUED, out of scope: response.incomplete still counts as completed; the error line is not kept when Coach is reopened; a failed turn's partial text stays in history; the copy 'continue' path (Slice 2); an API-key server proxy before App Store release.
 
 ---
 

@@ -92,8 +92,13 @@ final class CoachModel {
     /// settle, from the complete answer; this only hides the marker. A marker-free answer passes through
     /// byte-identical, so ordinary streaming is unchanged.
     var streamingDisplay: String { AgentMemoryProposal.strip(from: answer) }
-    /// A plain one-line reason for `degraded`, or the error message for `failed`.
+    /// A plain one-line reason for `degraded`, or — for `failed` — the approved category copy
+    /// (`AgentFailureCopy`, coach.md LOCKED #12). Raw provider/network text NEVER lands here.
     private(set) var reason: String?
+    /// A second plain line shown AFTER `reason` (Slice 1), or nil. Two uses only: the "question is back in the
+    /// box" hint after a failed USER turn whose question was restored (E4), and the copy-resume line after a
+    /// FAILED continuation during a copy (E5) — so the failure is never disguised as a pause.
+    private(set) var reasonFollowUp: String?
 
     /// What the user has typed. A starter fills this; nothing sends in this build.
     var input: String = ""
@@ -103,6 +108,10 @@ final class CoachModel {
     private let configuration: AgentConfiguration?
     private let makeProvider: () -> LLMProvider
     private let cutoffStore: ConversationCutoffStore
+    /// The spend gate handed to `AgentLoop.live`. nil = the production meter (`live` builds the real
+    /// `AgentSpendMeter`), so shipping behaviour is unchanged; a test injects a gate to drive the cap-blocked
+    /// settle path without touching real UserDefaults.
+    private let spendGate: AgentSpendGate?
     /// How a confirmed proposal is written (L13). PRODUCTION resolves to `WorkoutRepository.addMemory`
     /// with provenance `confirmedProposal` — the write path Build 8 stored the provenance for. Injectable
     /// ONLY so a test can drive the failed-write branch (there is no reachable save failure otherwise);
@@ -293,6 +302,8 @@ final class CoachModel {
          // same turns the history provider does. Resolved in the body (not as a default argument) to
          // avoid the main-actor default-argument warning — the `AgentLoop` init convention.
          cutoffStore: ConversationCutoffStore? = nil,
+         // nil = the production spend meter (resolved inside `AgentLoop.live`). Tests only.
+         spendGate: AgentSpendGate? = nil,
          // nil = the production repository write (`addMemory` with `confirmedProposal`). Resolved in the
          // body so the shipped path is the repository; a test injects a throwing writer for the
          // failed-write branch.
@@ -310,6 +321,7 @@ final class CoachModel {
         self.configuration = configuration
         self.makeProvider = makeProvider
         self.cutoffStore = cutoffStore ?? UserDefaultsConversationCutoff()
+        self.spendGate = spendGate
         self.memoryWriter = memoryWriter ?? { [context] fact in
             try WriteCommandExecutor(context: context).addMemory(text: fact, provenance: .confirmedProposal, origin: .userUI)
         }
@@ -390,6 +402,7 @@ final class CoachModel {
         consent.setDecision(granted: false, scope: .workout)
         answer = ""
         reason = "Coach needs to send your workout data to answer. You can allow it any time."
+        reasonFollowUp = nil
         phase = .consentDeclined
     }
 
@@ -881,6 +894,7 @@ final class CoachModel {
     private func beginRun(_ kind: RunKind) {
         answer = ""
         reason = nil
+        reasonFollowUp = nil
         switch kind {
         case .user(let question): pendingUserText = question   // shown above the stream
         case .continuation:       pendingUserText = nil        // a continuation has no question to show
@@ -910,6 +924,7 @@ final class CoachModel {
                                       configuration: self.configuration,
                                       provider: tapped,
                                       consent: self.consent,
+                                      spendGate: self.spendGate,
                                       writeSink: sink)
             let outcome: AgentRunOutcome
             switch kind {
@@ -918,36 +933,27 @@ final class CoachModel {
             }
             continuation.finish()
             await consumer.value      // drain buffered deltas before settling
-            self.settle(outcome)
+            // The CATEGORY of a failure (Slice 1) — read from the loop that ran it (one loop per turn), so the
+            // copy is chosen from the classification, never parsed back out of the recorded text.
+            self.settle(outcome, failure: loop.lastFailure)
         }
     }
 
-    private func settle(_ outcome: AgentRunOutcome) {
+    /// Put a failed USER turn's question back in the input (E4) — but NEVER over text the user has already
+    /// typed: the field stays editable while a turn runs, so a non-blank `input` here is the user's own newer
+    /// text and wins. Returns whether the question was restored (the hint is shown only when it was).
+    private func restoreQuestionIfInputEmpty(_ question: String) -> Bool {
+        guard input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        input = question
+        return true
+    }
+
+    private func settle(_ outcome: AgentRunOutcome, failure: AgentFailure? = nil) {
+        reasonFollowUp = nil
         switch outcome {
         case .ran(let turn):
-            // `AgentTurnStatus` (the stored log status) and `Phase` (this surface's render state) are
-            // DISTINCT types — Phase also carries the two consent steps, which no turn can be in. Map
-            // explicitly rather than assuming they line up.
-            switch turn.statusKind {
-            case .completed:
-                phase = .completed; reason = nil
-            case .degraded:
-                phase = .degraded; reason = "Stopped before finishing — this is the partial answer."
-            case .failed:
-                phase = .failed; reason = turn.errorMessage ?? "Something went wrong. Please try again."
-            case .cancelled:
-                phase = .cancelled; reason = nil
-            case .none:
-                phase = .idle; reason = nil
-            }
-            // A settled turn joins the THREAD when it produced something to render — TEXT, a confirm CARD,
-            // or both. Text-only, card-only, and text+card all append EXACTLY ONE Exchange. A proposal-bearing
-            // continuation with EMPTY text used to be dropped here (the Mode-1 silent stall: the card never
-            // reached the thread and the resume line was suppressed by the non-empty proposals) — it now
-            // appends its card like any other. Read `pendingSink` BEFORE it is cleared below.
-            // Displayed answer = marker stripped; the offered fact (if any) drives the memory card. Detection
-            // runs HERE, on settle, from the COMPLETE answer — never mid-stream — so a truncated marker never
-            // produces a card (L13/Build 9b); on an empty answer strip/firstFact yield ""/nil (card-only).
+            // The proposals are read FIRST (Slice 1): the failed branch below needs to know whether this turn
+            // left a card, to decide if anything was lost.
             var settledProposals = pendingSink?.proposals ?? []
             // Copy-target validation (follow-up c, continuation): during a copy, CODE holds the ground truth
             // (the ledger, read from the immutable source) but the MODEL emits its own log_set args and can
@@ -961,6 +967,40 @@ final class CoachModel {
                 // during a copy never reach here (the gate), so multi-card carry on non-copy turns is untouched.
                 settledProposals = validatedCopyProposals(cappedCopyProposals(settledProposals))
             }
+            // `AgentTurnStatus` (the stored log status) and `Phase` (this surface's render state) are
+            // DISTINCT types — Phase also carries the two consent steps, which no turn can be in. Map
+            // explicitly rather than assuming they line up.
+            switch turn.statusKind {
+            case .completed:
+                phase = .completed; reason = nil
+            case .degraded:
+                phase = .degraded; reason = "Stopped before finishing — this is the partial answer."
+            case .failed:
+                // coach.md LOCKED #12: the approved CATEGORY copy, never the raw text (which stays on
+                // `turn.errorMessage`). No failure in hand → the unknown copy.
+                reason = AgentFailureCopy.text(for: failure?.category ?? .unknown)
+                // E4 — nothing lost: a failed USER turn that left no answer and no card would otherwise lose the
+                // question (it is not in the thread — the inclusion rule needs an answer). Put it back, then say so.
+                // Restored BEFORE the phase is set, matching the cap path's order.
+                if !turn.userText.isEmpty, turn.responseText.isEmpty, settledProposals.isEmpty,
+                   restoreQuestionIfInputEmpty(turn.userText) {
+                    reasonFollowUp = AgentFailureCopy.questionRestoredHint
+                }
+                phase = .failed
+            case .cancelled:
+                phase = .cancelled; reason = nil
+            case .none:
+                phase = .idle; reason = nil
+            }
+            // A settled turn joins the THREAD when it produced something to render — TEXT, a confirm CARD,
+            // or both. Text-only, card-only, and text+card all append EXACTLY ONE Exchange. A proposal-bearing
+            // continuation with EMPTY text used to be dropped here (the Mode-1 silent stall: the card never
+            // reached the thread and the resume line was suppressed by the non-empty proposals) — it now
+            // appends its card like any other. Read `pendingSink` BEFORE it is cleared below.
+            // Displayed answer = marker stripped; the offered fact (if any) drives the memory card. Detection
+            // runs HERE, on settle, from the COMPLETE answer — never mid-stream — so a truncated marker never
+            // produces a card (L13/Build 9b); on an empty answer strip/firstFact yield ""/nil (card-only).
+            // (`settledProposals` was read and copy-validated above, before the status switch.)
             if !turn.responseText.isEmpty || !settledProposals.isEmpty {
                 thread.append(Exchange(id: turn.id,
                                        userText: turn.userText,
@@ -973,12 +1013,23 @@ final class CoachModel {
             // render as a blank stall. Surface a plain resume line instead so the user is never left staring
             // at nothing mid-copy. Only the no-text-AND-no-proposal case reaches here — a proposal-bearing
             // continuation appended its card above, so it is no longer swallowed.
-            if isCopyActive, turn.userText.isEmpty, turn.responseText.isEmpty, settledProposals.isEmpty {
+            //
+            // NOT DISGUISED (Slice 1, E5): told apart by the turn's STATUS. A continuation that FAILED keeps its error
+            // copy as `reason` (set above) and gets the resume line AFTER it, as `reasonFollowUp` — whether or not it
+            // streamed text first (the device case: text, then an out-of-credit error). Only a continuation that did
+            // NOT fail and produced nothing shows the resume line ALONE, as before. Either way a card left by the
+            // turn suppresses the line (the user's next step is that card).
+            if isCopyActive, turn.userText.isEmpty, settledProposals.isEmpty {
                 // Past-the-end (copyPointer == count) the outstanding step is FINISH, not another set — the device
                 // dead-end where the finish continuation produced nothing and no nudge fired. Word it for each case.
-                reason = copyPointer < copyLedger.count
+                let resume = copyPointer < copyLedger.count
                     ? "Copy paused — say “continue” to log the next set."
                     : "Copy paused — say “continue” to finish the workout."
+                if turn.statusKind == .failed {
+                    reasonFollowUp = resume
+                } else if turn.responseText.isEmpty {
+                    reason = resume
+                }
             }
             pendingSink = nil   // TRANSIENT: the proposal now lives on the exchange (or nowhere)
             answer = ""
@@ -1007,7 +1058,10 @@ final class CoachModel {
             // re-focuses the field on the transition to `.degraded` WHEN `input` is non-empty — its signal
             // for "this was a cap block, let the user edit and retry". Flip these two lines and the field
             // would still be empty at the phase change, so the re-focus would not fire.
-            if let question = pendingUserText { input = question }
+            //
+            // The SAME non-blank guard as the failed path (Slice 1): text the user typed since send is never
+            // overwritten. The cap path shows no hint either way — the cap message is its only line.
+            if let question = pendingUserText { _ = restoreQuestionIfInputEmpty(question) }
             phase = .degraded
             answer = ""
             reason = message
@@ -1176,7 +1230,11 @@ struct CoachUITestState {
                          .degraded(fixtureAnswerDoNotCopy))
         }
         if args.contains("-uitestCoachFailed") {
-            return state(.failed, "", "Couldn't reach the AI service.", .fail)
+            // Slice 1: NO injected reason. Idle + granted; the test types a question and sends, and the scripted
+            // `.fail` replays an out-of-credit stream error through the REAL decoder → classifier → settle → copy
+            // path. The fixture can no longer carry its own wording (it once showed "Couldn't reach the AI
+            // service", which production never produced), and the capture also shows the restored question + hint.
+            return state(.idle, "", nil, .fail)
         }
         if args.contains("-uitestCoachCancelled") {
             // A partial answer the user stopped. `.cancelled` was previously unreachable for capture.

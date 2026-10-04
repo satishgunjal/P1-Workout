@@ -78,10 +78,15 @@ final class AgentProviderTests: XCTestCase {
         }
         // The unparseable data line was skipped without crashing; the valid delta still came through.
         XCTAssertEqual(collected, [.textDelta("partial")])
-        // The explicit error event surfaced as a thrown permanent error.
-        guard case .permanent = (thrown as? LLMError) else {
-            return XCTFail("expected LLMError.permanent, got \(String(describing: thrown))")
+        // The explicit error event surfaced as a thrown, NON-retryable failure (Slice 1: the fixture's
+        // `response.failed` carries no code, so it classifies as `unknown` — the old "permanent" — and its raw
+        // payload is kept in the detail).
+        guard case .failure(let failure) = (thrown as? LLMError) else {
+            return XCTFail("expected LLMError.failure, got \(String(describing: thrown))")
         }
+        XCTAssertEqual(failure.category, .unknown)
+        XCTAssertFalse(failure.category.isRetryable, "an explicit error event with no known code is never retried")
+        XCTAssertTrue(failure.detail.contains("\"message\":\"boom\""), "raw payload kept — got \(failure.detail)")
     }
 
     // MARK: - Key provider

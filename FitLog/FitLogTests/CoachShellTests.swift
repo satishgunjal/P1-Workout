@@ -32,7 +32,7 @@ final class CoachShellTests: XCTestCase {
     private struct NeverCalledProvider: LLMProvider {
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             XCTFail("a shell test must not reach the provider")
-            throw LLMError.permanent("unreachable")
+            throw LLMError.failure(AgentFailure(.unknown, detail: "unreachable"))
         }
     }
 

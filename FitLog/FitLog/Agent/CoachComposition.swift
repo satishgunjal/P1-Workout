@@ -41,20 +41,32 @@ struct ScriptedAgentProvider: LLMProvider {
         case text(String)       // stream the text, then complete → completed
         case stall(String)      // stream a little, then hang → stays running (for the running shot)
         case degraded(String)   // stream partial, then report over-budget usage → degraded
-        case fail               // throw a permanent error → failed
+        case fail               // an out-of-credit stream error event, through the REAL decoder → failed
     }
+
+    /// ⚠️ FIXTURE ONLY. An in-stream error event in the NESTED shape a device received on 2026-10-04 (out of
+    /// credit), with the message text replaced by a placeholder. It is fed to `ResponsesStreamDecoder` — the
+    /// production parser — so the failed capture shows the copy the classifier and settle actually produce.
+    static let outOfCreditEventLineDoNotCopy =
+        #"data: {"type":"error","error":{"type":"insufficient_quota","code":"credit_balance_exhausted","message":"(fixture)","param":null},"sequence_number":2}"#
 
     let script: Script
     init(_ script: Script) { self.script = script }
 
     func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
-        if case .fail = script { throw LLMError.permanent("scripted failure (UI test)") }
         let script = self.script
         return AsyncThrowingStream<LLMEvent, Error> { continuation in
             let task = Task {
                 switch script {
                 case .fail:
-                    continuation.finish()
+                    // The decoder THROWS the classified failure for an error event; finish the stream with it,
+                    // exactly as `OpenAIResponsesProvider` does.
+                    do {
+                        _ = try ResponsesStreamDecoder.events(forSSELine: Self.outOfCreditEventLineDoNotCopy)
+                        continuation.finish()
+                    } catch {
+                        continuation.finish(throwing: error)
+                    }
                 case .text(let s):
                     for chunk in Self.chunks(s) {
                         continuation.yield(.textDelta(chunk))

@@ -109,12 +109,37 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-06-degraded-dark")
     }
 
-    // 3e) Failed — a plain error, no partial answer.
+    // 3e) Failed — a failed USER turn (Slice 1, 2026-10-04). A REAL send: the scripted provider replays an
+    //     out-of-credit stream error through the production decoder → classifier → settle → copy path, so this
+    //     capture shows what ships — the approved category copy (never raw provider text), then the hint, with the
+    //     question restored in the input. The copy is asserted EXACTLY, so a fixture can never again carry its
+    //     own wording (it once showed "Couldn't reach the AI service", which production never produced).
     @MainActor func testFailed() throws {
         openCoach("-uitestCoachFailed")
-        let reason = staticText(containing: "Couldn't reach the AI service", in: app)
-        XCTAssertTrue(reason.waitForExistence(timeout: 10))
-        scrollUntilFullyVisible(reason, in: app)
+        let question = "How did my last session go?"
+        let field = app.textFields["coachInputField"].exists
+            ? app.textFields["coachInputField"] : app.textViews["coachInputField"]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the input field is reachable")
+        field.tap()
+        field.typeText(question)
+        let send = app.buttons["coachSendButton"]
+        XCTAssertTrue(send.isEnabled, "typed text enables send")
+        send.tap()
+
+        let reason = app.staticTexts["coachReasonLine"]
+        XCTAssertTrue(reason.waitForExistence(timeout: UITestWait.element), "the failure shows a reason line")
+        XCTAssertEqual(reason.label, "Coach can't answer right now — the AI service account is out of credit.",
+                       "the approved out-of-credit copy, verbatim")
+        let hint = app.staticTexts["coachReasonFollowUpLine"]
+        XCTAssertTrue(hint.waitForExistence(timeout: UITestWait.element), "the restored-question hint shows")
+        XCTAssertEqual(hint.label, "Your question is back in the box — tap send to try again.")
+        XCTAssertGreaterThan(hint.frame.minY, reason.frame.minY, "the hint comes AFTER the error")
+        for raw in ["insufficient_quota", "credit_balance_exhausted", "stream error", "{"] {
+            XCTAssertFalse(reason.label.contains(raw) || hint.label.contains(raw), "no raw provider text: '\(raw)'")
+        }
+        XCTAssertEqual(field.value as? String, question, "the question is back in the box")
+        XCTAssertTrue(send.isEnabled, "one tap retries")
+        scrollUntilFullyVisible(hint, in: app)
         shot("coach-07-failed-dark")
     }
 

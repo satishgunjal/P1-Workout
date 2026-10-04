@@ -187,15 +187,17 @@ enum LLMEvent: Equatable {
 }
 
 /// Provider error classes. Classification only — retry/backoff belongs to the loop (#2), NOT here.
+///
+/// Slice 1 (2026-10-04) replaced the `transient` / `permanent` / `unavailable` trio with ONE classified case:
+/// whether to retry and what the user reads both come from the failure's CATEGORY (`AgentFailure.swift`), so
+/// the two can no longer disagree (HTTP 429 was "transient" for an empty account too, and was retried).
 enum LLMError: Error, Equatable {
-    /// Retryable by the loop: rate limit (429), server error (5xx), a timeout.
-    case transient(String)
-    /// Not retryable: a 4xx client/auth error, a bad request, or an explicit error event.
-    case permanent(String)
-    /// The request was cancelled (task cancelled / stream dropped).
+    /// A provider/network failure, already sorted into a category by `AgentFailureClassifier`; `detail` keeps
+    /// the raw technical text for the turn record.
+    case failure(AgentFailure)
+    /// The request was cancelled (task cancelled / stream dropped). Not a failure.
     case cancelled
-    /// No API key available (Keychain empty). The caller degrades; it never crashes or logs the key.
+    /// No API key available (Keychain empty). The caller degrades; it never crashes or logs the key. The loop
+    /// classifies it as `keyProblem` (`AgentFailureClassifier.missingKey`).
     case missingKey
-    /// The provider could not be reached at all (offline / host unreachable).
-    case unavailable
 }

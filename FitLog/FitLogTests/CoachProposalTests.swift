@@ -21,7 +21,7 @@ final class CoachProposalTests: XCTestCase {
 
     private struct UnusedProvider: LLMProvider {
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
-            XCTFail("proposal handling must not reach the provider"); throw LLMError.permanent("unreachable")
+            XCTFail("proposal handling must not reach the provider"); throw LLMError.failure(AgentFailure(.unknown, detail: "unreachable"))
         }
     }
 

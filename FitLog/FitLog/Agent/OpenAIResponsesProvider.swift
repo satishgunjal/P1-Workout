@@ -48,7 +48,8 @@ struct OpenAIResponsesProvider: LLMProvider {
                 do {
                     let (bytes, response) = try await session.bytes(for: urlRequest)
                     guard let http = response as? HTTPURLResponse else {
-                        continuation.finish(throwing: LLMError.unavailable); return
+                        continuation.finish(throwing: LLMError.failure(
+                            AgentFailure(.unknown, detail: "non-HTTP response"))); return
                     }
                     guard http.statusCode == 200 else {
                         var raw = ""
@@ -72,7 +73,8 @@ struct OpenAIResponsesProvider: LLMProvider {
                 } catch let urlError as URLError {
                     continuation.finish(throwing: Self.mapURLError(urlError))
                 } catch {
-                    continuation.finish(throwing: LLMError.transient(String(describing: error)))
+                    continuation.finish(throwing: LLMError.failure(
+                        AgentFailure(.unknown, detail: String(describing: error))))
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -125,7 +127,7 @@ struct OpenAIResponsesProvider: LLMProvider {
         let body = requestBody(for: request)
         guard JSONSerialization.isValidJSONObject(body),
               let data = try? JSONSerialization.data(withJSONObject: body) else {
-            throw LLMError.permanent("could not encode request body")
+            throw LLMError.failure(AgentFailure(.unknown, detail: "could not encode request body"))
         }
         var r = URLRequest(url: endpoint)
         r.httpMethod = "POST"
@@ -138,28 +140,15 @@ struct OpenAIResponsesProvider: LLMProvider {
 
     // MARK: - Error mapping (no retry/backoff — that is the loop's job)
 
+    /// An HTTP error status → a classified failure. The BODY is read (Slice 1): HTTP 429 is both a rate limit
+    /// and an empty account, and only the body's `error.code`/`error.type` tells them apart.
     static func mapStatus(_ code: Int, body: String) -> LLMError {
-        switch code {
-        case 401, 403: return .permanent("auth failed (HTTP \(code))")
-        case 429: return .transient("rate limited (HTTP 429)")
-        case 400..<500: return .permanent("client error (HTTP \(code))")
-        case 500..<600: return .transient("server error (HTTP \(code))")
-        default: return .permanent("unexpected status \(code)")
-        }
+        .failure(AgentFailureClassifier.classify(httpStatus: code, body: body))
     }
 
     static func mapURLError(_ error: URLError) -> LLMError {
-        switch error.code {
-        case .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost,
-             .networkConnectionLost, .dnsLookupFailed, .dataNotAllowed:
-            return .unavailable
-        case .timedOut:
-            return .transient("timed out")
-        case .cancelled:
-            return .cancelled
-        default:
-            return .transient("network error (\(error.code.rawValue))")
-        }
+        if error.code == .cancelled { return .cancelled }
+        return .failure(AgentFailureClassifier.classify(urlError: error))
     }
 }
 
@@ -196,7 +185,8 @@ enum ResponsesStreamDecoder {
     /// Decode ONE raw SSE line into zero-or-more events.
     /// - Non-`data:` lines (`event:` prefixes, blanks, comments) and `[DONE]` → `[]`.
     /// - Undecodable `data:` payloads (junk) are SKIPPED (`[]`) — robust, never crashes.
-    /// - An explicit `response.failed` / `error` event THROWS `LLMError.permanent`.
+    /// - An explicit `response.failed` / `error` event THROWS `LLMError.failure`, classified from the payload
+    ///   in EITHER shape (flat or nested) by `AgentFailureClassifier.classify(streamEventPayload:)`.
     static func events(forSSELine line: String) throws -> [LLMEvent] {
         guard line.hasPrefix("data:") else { return [] }
         let payload = line.dropFirst("data:".count).trimmingCharacters(in: .whitespaces)
@@ -230,7 +220,7 @@ enum ResponsesStreamDecoder {
             return events
 
         case "response.failed", "error":
-            throw LLMError.permanent("stream error event: \(payload)")
+            throw LLMError.failure(AgentFailureClassifier.classify(streamEventPayload: payload))
 
         default:
             return []

@@ -28,8 +28,10 @@ import SwiftData
 /// - **100,000-token budget PER TURN**, summed as inputTokens + outputTokens + **reasoningTokens**
 ///   across EVERY iteration (reasoning counts — that is the point of #12). Exceeding it stops the loop
 ///   and returns `degraded`.
-/// - **Retries: transient only, ≤ 2, with backoff.** Never retries permanent / missingKey / cancelled
-///   / unavailable. A retry does NOT consume an iteration, but its tokens DO count toward the budget.
+/// - **Retries (Slice 1, 2026-10-04): by CATEGORY, ≤ 2, with backoff.** Only `rateLimited`,
+///   `serverProblem` and `timeout` are retried — before the stream or in it — and NEVER a round that has
+///   already produced output (text or a tool call): that round fails instead, so streamed text is never
+///   duplicated. A retry does NOT consume an iteration, but its tokens DO count toward the budget.
 /// - **Cancellable mid-stream** → `cancelled` with whatever partial text arrived, still recorded.
 /// - **Conversation window (Phase 5.2 Build 1, L10):** the last `historyExchangeLimit` exchanges are
 ///   prepended as context, **TEXT ONLY** — a past turn's tool calls and tool results are NEVER resent
@@ -77,6 +79,12 @@ final class AgentLoop {
     private let maxOutputTokens: Int
     private let now: () -> Date
     private let backoff: (Int) async -> Void
+
+    /// The classified failure of the LAST turn this loop ran, or nil when it did not fail (Slice 1). The
+    /// surface reads the CATEGORY from here to choose its copy; the full detail is also on the turn's
+    /// `errorMessage`. Set by `executeTurn` only — a consent- or cap-blocked turn leaves it untouched (nil on a
+    /// fresh loop, which is how `CoachModel` uses it: one loop per turn).
+    private(set) var lastFailure: AgentFailure?
 
     init(
         provider: LLMProvider,
@@ -306,10 +314,14 @@ final class AgentLoop {
         // environment fault worth having in the turn log with its reason. `failed` is the existing
         // vocabulary for exactly that, so no new state is added.
         if !provider.capabilities.supportsStreaming {
-            let message = "This AI provider can't stream answers, which Coach needs. Nothing was sent."
+            // Slice 1: an environment fault, not a provider error — no category fits, so it is `unknown` and the
+            // surface shows the unknown copy. The plain reason stays in the record.
+            let failure = AgentFailure(.unknown,
+                                       detail: "This AI provider can't stream answers, which Coach needs. Nothing was sent.")
+            lastFailure = failure
             let turn = AgentTurn(
                 userText: userText, responseText: "", status: AgentTurnStatus.failed.rawValue,
-                errorMessage: message,
+                errorMessage: failure.recordedMessage(),
                 modelId: configuration.modelId, reasoningEffort: configuration.reasoningEffort,
                 promptVersion: configuration.promptVersion,
                 durationMs: max(0, Int(now().timeIntervalSince(start) * 1000)))
@@ -356,13 +368,17 @@ final class AgentLoop {
         // that IS the cap-hit degraded case.
         var status: AgentTurnStatus = .degraded
         var errorMessage: String?
+        lastFailure = nil
 
         iterations: for _ in 0..<Self.maxIterations {
             if Task.isCancelled { status = .cancelled; break }
 
             switch await performRound(messages: messages, text: &text, totals: &totals) {
-            case .failed(let message):
-                status = .failed; errorMessage = message; break iterations
+            case .failed(let failure, let retries):
+                status = .failed
+                lastFailure = failure
+                errorMessage = failure.recordedMessage(retries: retries)
+                break iterations
             case .cancelled:
                 status = .cancelled; break iterations
             case .budgetExceeded:
@@ -418,7 +434,7 @@ final class AgentLoop {
 
     private enum RoundResult {
         case answered([ToolCallEvent])   // stream completed cleanly; toolCalls may be empty (final text)
-        case failed(String)
+        case failed(AgentFailure, retries: Int)   // the classified failure + how many retries were spent
         case cancelled
         case budgetExceeded
     }
@@ -429,9 +445,17 @@ final class AgentLoop {
         let argumentsJSON: String
     }
 
-    /// Send once and consume the stream, retrying transient errors (≤ maxRetries) WITHOUT advancing
-    /// the caller's iteration count. Token usage from every attempt (including retried ones) is
-    /// accumulated into `totals` as it arrives.
+    /// Send once and consume the stream, retrying a RETRYABLE failure (≤ maxRetries) WITHOUT advancing the
+    /// caller's iteration count. Token usage from every attempt (including retried ones) is accumulated into
+    /// `totals` as it arrives.
+    ///
+    /// **Retry rule (Slice 1, E2).** A failure is retried only when BOTH hold: its category `isRetryable`
+    /// (rateLimited / serverProblem / timeout — whether it arrived before the stream or in it), AND this
+    /// attempt has produced NO output yet. "Output" = any `.textDelta` or `.toolCall` event seen on THIS
+    /// attempt (`producedOutput`, reset at the top of every attempt). A round that has already streamed text
+    /// FAILS instead: the text is already in `text` (inout, shared across rounds) and already on screen via the
+    /// streaming tap, so a retry would show and store it twice. Usage events are not output — a retry after
+    /// usage alone duplicates nothing.
     private func performRound(messages: [LLMMessage], text: inout String, totals: inout TokenTotals) async -> RoundResult {
         var attempt = 0
         while true {
@@ -441,6 +465,7 @@ final class AgentLoop {
                 reasoningEffort: configuration.reasoningEffort,
                 maxOutputTokens: maxOutputTokens,
                 store: configuration.storeServerSide)
+            var producedOutput = false
             do {
                 let stream = try await provider.send(request)
                 var toolCalls: [ToolCallEvent] = []
@@ -461,8 +486,10 @@ final class AgentLoop {
                             text += "\n\n"
                         }
                         firstDeltaThisRound = false
+                        producedOutput = true
                         text += delta
                     case .toolCall(let id, let name, let args):
+                        producedOutput = true
                         toolCalls.append(ToolCallEvent(id: id, name: name, argumentsJSON: args))
                     case .usage(let input, let output, let reasoning):
                         totals.input += input
@@ -477,26 +504,22 @@ final class AgentLoop {
                 return budgetHit ? .budgetExceeded : .answered(toolCalls)
             } catch let error as LLMError {
                 switch error {
-                case .transient(let message):
-                    guard attempt < Self.maxRetries else {
-                        return .failed("transient error after \(Self.maxRetries) retries: \(message)")
+                case .failure(let failure):
+                    guard failure.category.isRetryable, !producedOutput, attempt < Self.maxRetries else {
+                        return .failed(failure, retries: attempt)
                     }
                     attempt += 1            // a retry — does NOT advance the loop iteration
                     await backoff(attempt)
                     continue
-                case .permanent(let message):
-                    return .failed(message)
                 case .missingKey:
-                    return .failed("missing API key")
-                case .unavailable:
-                    return .failed("provider unavailable")
+                    return .failed(AgentFailureClassifier.missingKey, retries: attempt)
                 case .cancelled:
                     return .cancelled
                 }
             } catch is CancellationError {
                 return .cancelled
             } catch {
-                return .failed(String(describing: error))
+                return .failed(AgentFailure(.unknown, detail: String(describing: error)), retries: attempt)
             }
         }
     }

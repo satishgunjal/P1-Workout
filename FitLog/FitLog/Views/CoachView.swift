@@ -75,6 +75,8 @@ struct CoachView: View {
                     // it is already non-empty here). Re-focus so the user can edit and retry at once. A
                     // normal .degraded turn settles with an empty field and is not re-focused. This
                     // coupling is why settle's ordering (restore input, then set phase) must not be flipped.
+                    // (A FAILED turn also restores its question — Slice 1 — but is deliberately NOT re-focused:
+                    // the keyboard would cover the error line the user needs to read; send is one tap away.)
                     inputFocused = true
                 }
             }
@@ -195,6 +197,15 @@ struct CoachView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("coachReasonLine")
+            }
+
+            // The second plain line, AFTER the reason (Slice 1): the restored-question hint, or the copy-resume
+            // line after a failed continuation. Same style — it continues the reason, it is not a new element.
+            if let followUp = model.reasonFollowUp {
+                Text(followUp)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("coachReasonFollowUpLine")
             }
         }
         .padding(.horizontal, 20)

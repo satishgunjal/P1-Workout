@@ -222,13 +222,16 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(turn.reasoningTokens, 150_000)
     }
 
-    // MARK: - 7. Transient error retries then succeeds (and the retry's tokens count)
+    // MARK: - 7. Retryable error retries then succeeds (and the retry's tokens count)
 
+    /// Slice 1: "transient" is now a retryable CATEGORY (rateLimited here). Usage alone is not output, so the
+    /// attempt is still retryable — this test's premise is unchanged.
     func testTransientError_retriesThenSucceeds_retryTokensCount() async throws {
         let ctx = try makeContext()
         let (loop, provider) = makeLoop([
-            // First attempt streams some usage, then faults transient → retried (not a new iteration).
-            .streamError([.usage(inputTokens: 5, outputTokens: 0, reasoningTokens: 0)], .transient("blip")),
+            // First attempt streams some usage, then faults retryable → retried (not a new iteration).
+            .streamError([.usage(inputTokens: 5, outputTokens: 0, reasoningTokens: 0)],
+                         .failure(AgentFailure(.rateLimited, detail: "blip"))),
             .events([.textDelta("ok"), .usage(inputTokens: 10, outputTokens: 5, reasoningTokens: 0), .completed]),
         ], context: ctx)
 
@@ -242,21 +245,145 @@ final class AgentLoopTests: XCTestCase {
         XCTAssertEqual(count, 2, "one transient retry = two sends")
     }
 
-    // MARK: - 8. Permanent error is not retried → failed with errorMessage
+    // MARK: - 8. Non-retryable error is not retried → failed with errorMessage
 
+    /// Slice 1: the old "permanent" is a non-retryable category (unknown here). The recorded message now leads
+    /// with the category name and keeps the detail verbatim.
     func testPermanentError_notRetried_failedWithMessage() async throws {
         let ctx = try makeContext()
         let (loop, provider) = makeLoop([
-            .sendError(.permanent("bad request")),
+            .sendError(.failure(AgentFailure(.unknown, detail: "bad request"))),
             .events([.textDelta("never"), .completed]),
         ], context: ctx)
 
         let turn = try await runGated(loop, "boom")
 
         XCTAssertEqual(turn.statusKind, .failed)
-        XCTAssertEqual(turn.errorMessage, "bad request")
+        XCTAssertEqual(turn.errorMessage, "unknown: bad request")
         let count = provider.sendCount
-        XCTAssertEqual(count, 1, "permanent errors are never retried")
+        XCTAssertEqual(count, 1, "non-retryable errors are never retried")
+    }
+
+    // MARK: - 8b. Retry by CATEGORY, never after output (Slice 1, E2) — PLANT-AND-CATCH TARGETS
+
+    /// outOfCredit is NEVER retried, even though it arrives as HTTP 429 — the old mapping called every 429
+    /// "transient" and retried an empty account twice. PLANT: make `outOfCredit` retryable → RED (3 sends).
+    func testOutOfCredit_isNeverRetried() async throws {
+        let ctx = try makeContext()
+        let credit = OpenAIResponsesProvider.mapStatus(
+            429, body: #"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"x"}}"#)
+        let (loop, provider) = makeLoop([.sendError(credit), .events([.textDelta("never"), .completed])],
+                                        context: ctx)
+
+        let turn = try await runGated(loop, "boom")
+
+        XCTAssertEqual(turn.statusKind, .failed)
+        XCTAssertEqual(provider.sendCount, 1, "an empty account is never retried")
+        XCTAssertEqual(loop.lastFailure?.category, .outOfCredit)
+        XCTAssertTrue(turn.errorMessage?.hasPrefix("outOfCredit: HTTP 429: ") ?? false, "got \(turn.errorMessage ?? "nil")")
+    }
+
+    /// rateLimited IS retried when it arrives BEFORE the stream (HTTP 429 with a rate-limit body). PLANT: make
+    /// `rateLimited` non-retryable → RED (1 send, failed).
+    func testRateLimited_beforeTheStream_isRetried() async throws {
+        let ctx = try makeContext()
+        let limited = OpenAIResponsesProvider.mapStatus(
+            429, body: #"{"error":{"type":"requests","code":"rate_limit_exceeded","message":"slow down"}}"#)
+        let (loop, provider) = makeLoop([.sendError(limited),
+                                         .events([.textDelta("ok"), .completed])], context: ctx)
+
+        let turn = try await runGated(loop, "retry me")
+
+        XCTAssertEqual(turn.statusKind, .completed)
+        XCTAssertEqual(turn.responseText, "ok")
+        XCTAssertEqual(provider.sendCount, 2, "one retry, then success")
+    }
+
+    /// rateLimited IS retried when it arrives IN the stream (a FLAT error event) before any output — the old
+    /// decoder made every in-stream error permanent, so this was never retried. PLANT: in the decoder, classify
+    /// every stream error as `unknown` → RED.
+    func testRateLimited_inTheStream_beforeOutput_isRetried() async throws {
+        let ctx = try makeContext()
+        let flat = #"data: {"type":"error","code":"rate_limit_exceeded","message":"slow down","param":null,"sequence_number":1}"#
+        let streamError = try XCTUnwrap(decoderError(flat))
+        let (loop, provider) = makeLoop([.streamError([], streamError),
+                                         .events([.textDelta("ok"), .completed])], context: ctx)
+
+        let turn = try await runGated(loop, "retry me")
+
+        XCTAssertEqual(turn.statusKind, .completed)
+        XCTAssertEqual(turn.responseText, "ok")
+        XCTAssertEqual(provider.sendCount, 2, "an in-stream rate limit before output is retried")
+    }
+
+    /// THE LATENT DUPLICATION, closed: a retryable error AFTER text has streamed is NOT retried — the round
+    /// fails, and the streamed text appears ONCE. Before Slice 1 a transient error here retried without resetting
+    /// `text`, so the partial text was stored (and shown) twice. PLANT: drop `!producedOutput` from the retry
+    /// guard → RED (2 sends, "partial partial").
+    func testRetryableError_afterTextStreamed_isNotRetried_andTextIsNotDuplicated() async throws {
+        let ctx = try makeContext()
+        let (loop, provider) = makeLoop([
+            .streamError([.textDelta("partial ")], .failure(AgentFailure(.serverProblem, detail: "HTTP 500"))),
+            .streamError([.textDelta("partial ")], .failure(AgentFailure(.serverProblem, detail: "HTTP 500"))),
+            .events([.textDelta("whole"), .completed]),
+        ], context: ctx)
+
+        let turn = try await runGated(loop, "boom")
+
+        XCTAssertEqual(provider.sendCount, 1, "a round that already produced output is never retried")
+        XCTAssertEqual(turn.statusKind, .failed)
+        XCTAssertEqual(turn.responseText, "partial ", "the streamed text appears exactly once")
+        XCTAssertEqual(loop.lastFailure?.category, .serverProblem)
+    }
+
+    /// A TOOL CALL is output too: a retryable error after a tool call in the same round fails rather than retries
+    /// (a retry would re-request — and could re-propose — the same call). PLANT: set `producedOutput` only on
+    /// `.textDelta` → RED.
+    func testRetryableError_afterToolCall_isNotRetried() async throws {
+        let ctx = try makeContext()
+        let (loop, provider) = makeLoop([
+            .streamError([.toolCall(id: "c1", name: "t", argumentsJSON: "{}")],
+                         .failure(AgentFailure(.timeout, detail: "URLError -1001"))),
+            .events([.textDelta("never"), .completed]),
+        ], context: ctx)
+
+        let turn = try await runGated(loop, "boom")
+
+        XCTAssertEqual(provider.sendCount, 1, "a tool call counts as output")
+        XCTAssertEqual(turn.statusKind, .failed)
+    }
+
+    /// Retries exhausted: a rateLimited failure that persists is retried twice, then fails, and the record says
+    /// how many retries were spent.
+    func testRateLimited_exhaustsTwoRetries_thenFails_andRecordsTheCount() async throws {
+        let ctx = try makeContext()
+        let (loop, provider) = makeLoop([.sendError(.failure(AgentFailure(.rateLimited, detail: "HTTP 429: (no body)")))],
+                                        context: ctx)
+
+        let turn = try await runGated(loop, "boom")
+
+        XCTAssertEqual(provider.sendCount, 3, "the first send + two retries")
+        XCTAssertEqual(turn.statusKind, .failed)
+        XCTAssertEqual(turn.errorMessage, "rateLimited: HTTP 429: (no body) (after 2 retries)")
+    }
+
+    /// The missing-key error is classified as keyProblem and never retried.
+    func testMissingKey_isKeyProblem_notRetried() async throws {
+        let ctx = try makeContext()
+        let (loop, provider) = makeLoop([.sendError(.missingKey)], context: ctx)
+
+        let turn = try await runGated(loop, "boom")
+
+        XCTAssertEqual(provider.sendCount, 1)
+        XCTAssertEqual(loop.lastFailure?.category, .keyProblem)
+        XCTAssertEqual(turn.errorMessage, "keyProblem: missing API key")
+    }
+
+    /// The error the REAL decoder throws for one SSE line, so a stream fault in these tests is the production
+    /// classification rather than a hand-built value.
+    private func decoderError(_ line: String) -> LLMError? {
+        do { _ = try ResponsesStreamDecoder.events(forSSELine: line); return nil }
+        catch { return error as? LLMError }
     }
 
     // MARK: - 9. Cancellation → cancelled, partial text preserved, record written

@@ -35,7 +35,7 @@ final class ConversationCutoffTests: XCTestCase {
     private struct UnusedProvider: LLMProvider {
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             XCTFail("thread reads must not reach the provider")
-            throw LLMError.permanent("unreachable")
+            throw LLMError.failure(AgentFailure(.unknown, detail: "unreachable"))
         }
     }
 

@@ -24,13 +24,20 @@ final class AgentCopyContinuationTests: XCTestCase {
 
     @MainActor final class QueueProvider: LLMProvider {
         var scripts: [[LLMEvent]] = []
+        /// Slice 1: when set, the NEXT send yields its script's events and then FAILS with this error (consumed).
+        var failNextWith: Error?
         private(set) var requests: [LLMRequest] = []
         var sendCount: Int { requests.count }
         func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
             requests.append(request)
             let events = scripts.isEmpty ? [LLMEvent.textDelta("ok"), .completed] : scripts.removeFirst()
+            let failure = failNextWith
+            failNextWith = nil
             return AsyncThrowingStream<LLMEvent, Error> { c in
-                let t = Task { for e in events { c.yield(e) }; c.finish() }
+                let t = Task {
+                    for e in events { c.yield(e) }
+                    if let failure { c.finish(throwing: failure) } else { c.finish() }
+                }
                 c.onTermination = { _ in t.cancel() }
             }
         }
@@ -224,6 +231,51 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertEqual(m.copyPointer, m.copyLedger.count, "past the last target")
         XCTAssertEqual(m.reason, "Copy paused — say “continue” to finish the workout.",
                        "a produced-nothing finish continuation nudges to FINISH (previously: nothing)")
+        XCTAssertNil(m.reasonFollowUp, "no error → the resume line stands ALONE (Slice 1, E5)")
+        XCTAssertEqual(m.phase, .completed, "an empty continuation did not fail")
+    }
+
+    // MARK: - A FAILED continuation during a copy is not disguised as a pause (Slice 1, E5) — PLANT-AND-CATCH
+
+    /// An out-of-credit failure, produced by the REAL HTTP classifier (429 + an insufficient_quota body).
+    private func outOfCreditError() -> Error {
+        OpenAIResponsesProvider.mapStatus(
+            429, body: #"{"error":{"type":"insufficient_quota","code":"insufficient_quota","message":"x"}}"#)
+    }
+
+    /// A continuation that FAILS mid-copy shows the ERROR first and the resume line AFTER it — before Slice 1 the
+    /// resume line OVERWROTE the reason, so the failure read as an ordinary pause. PLANT: restore the old
+    /// `reason = resume` for a failed turn → RED (the error is hidden).
+    func testCopy_failedContinuation_showsTheError_thenTheResumeLine() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, _) = try await copyToLastSetConfirmPoint(ctx, provider)
+        provider.scripts = [[]]                       // nothing streamed…
+        provider.failNextWith = outOfCreditError()    // …then the account is empty
+        m.confirmWrite(exID, cardID)                  // fires the FINISH continuation
+        await wait { m.phase == .failed }
+
+        XCTAssertEqual(m.phase, .failed)
+        XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.",
+                       "the error is shown FIRST")
+        XCTAssertEqual(m.reasonFollowUp, "Copy paused — say “continue” to finish the workout.",
+                       "then the resume line")
+    }
+
+    /// THE DEVICE SHAPE: the continuation streamed its text ("Done — …"), THEN failed. The text joins the thread,
+    /// and the error and the resume line still both show. PLANT: gate the resume follow-up on empty text → RED.
+    func testCopy_failedContinuationAfterText_keepsTheText_andShowsErrorThenResume() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let (m, exID, cardID, _) = try await copyToLastSetConfirmPoint(ctx, provider)
+        let threadBefore = m.thread.count
+        provider.scripts = [[.textDelta("Done — that set is logged.")]]
+        provider.failNextWith = outOfCreditError()
+        m.confirmWrite(exID, cardID)
+        await wait { m.phase == .failed }
+
+        XCTAssertEqual(m.thread.count, threadBefore + 1, "the streamed text is kept in the thread")
+        XCTAssertEqual(m.thread.last?.answer, "Done — that set is logged.")
+        XCTAssertEqual(m.reason, "Coach can't answer right now — the AI service account is out of credit.")
+        XCTAssertEqual(m.reasonFollowUp, "Copy paused — say “continue” to finish the workout.")
     }
 
     /// THE CAP HAZARD: a finish continuation that over-proposes [log_set, finish_session] must keep the FINISH, not

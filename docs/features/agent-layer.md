@@ -119,6 +119,8 @@ Direct consequence: Analytics metric #5 keeps its manual pairing (LOCKED #3).
     visible output alone would let a turn run ~7× over budget without tripping (decisions 2026-08-15).
 13. **Degradation behaviour** — no network / API down / rate-limited / cap reached / consent
     withheld: the app stays fully usable and states plainly why the agent is not answering.
+    **Promoted to a LOCKED rule (2026-10-04, coach.md LOCKED #12):** Coach never shows raw provider or
+    network text; every failure shows the approved category copy; the detail stays in the turn record.
 14. **Cost and quota control** — meters usage and bounds spend. **A local limit cannot be
     enforced** (reinstall/clear-data/patched-binary resets it); the client counter shows usage and
     stops early. Client side (build in 5.1): per-turn token accounting stamped on the turn record;
@@ -262,6 +264,22 @@ field, never folded into output tokens** (the Q4 finding; feeds #12). A `respons
 bad request / an explicit `response.failed`/`error` event), `cancelled`, `missingKey`, `unavailable`
 (offline / host unreachable). **No retry or backoff here** — that is the loop's job (#2). The parser
 SKIPS undecodable `data:` lines (robust) and THROWS `permanent` only on an explicit error event.
+**⚠️ SUPERSEDED (Slice 1, 2026-10-04) — current taxonomy:** `LLMError` is now `failure(AgentFailure)` /
+`cancelled` / `missingKey`. Every failure carries ONE category from the pure `AgentFailureClassifier`
+(`Agent/AgentFailure.swift`), which decides both the retry and the on-screen copy (coach.md LOCKED #12):
+- **HTTP status + body** (body bounded at 4,000 chars) — reads `error.type` + `error.code`, then falls back to
+  the status: 401/403 → keyProblem, 429 → rateLimited, 5xx → serverProblem, else unknown.
+- **In-stream `error` event, either shape** — FLAT reads the top-level `code` (the top-level `type` is the event
+  type, never matched); NESTED reads `error.type` + `error.code`. **`response.failed`** reads
+  `response.error.type` + `.code`. No recognised identifier → unknown.
+- **Identifier rules, in this order (non-retryable first):** outOfCredit (`insufficient_quota`, or contains
+  `credit`/`billing`) · keyProblem (`invalid_api_key`) · conversationTooLong (`context_length_exceeded`) ·
+  rateLimited (contains `rate_limit`) · serverProblem (`server_error`, or contains `overloaded`).
+- **URLError** — the offline set (notConnectedToInternet, cannotConnectToHost, cannotFindHost,
+  networkConnectionLost, dnsLookupFailed, dataNotAllowed) → offline; timedOut → timeout; cancelled →
+  `LLMError.cancelled`; any other code → unknown. **Missing key** → keyProblem.
+- `AgentFailure.detail` keeps the raw text (`HTTP <status>: <body>` / `stream error event: <payload>` /
+  `URLError <code>`); the loop records `<category>: <detail>` on `AgentTurn.errorMessage`.
 
 NOT built in Build B: the agent loop (#2), tool registry (#3), consent gate (#7), vocabulary primer
 (#5), any UI; nothing writes to `AgentTurn`. Message threading of tool RESULTS (function_call_output)
@@ -279,9 +297,14 @@ model returns text with no tool calls. It OWNS the turn lifecycle and ALWAYS wri
 - **Token budget = 100,000 per turn**, summed as `inputTokens + outputTokens + reasoningTokens` across
   EVERY iteration (not per call). Reasoning tokens count (#12) — reasoning alone can trip it. Exceeding
   it stops the loop → `degraded` with partial text.
-- **Retries: `transient` only, ≤ 2, with (injectable) backoff.** Never retries `permanent` /
-  `missingKey` / `unavailable` / `cancelled`. A retry does NOT consume a loop iteration, but its tokens
-  DO count toward the budget (usage accumulates as it streams, even on a retried attempt).
+- **Retries (current rule, Slice 1 2026-10-04): by CATEGORY, ≤ 2, with (injectable) backoff.** Only
+  rateLimited, serverProblem and timeout are retried — before the stream OR in it — and NEVER a round that has
+  already produced output on that attempt (any `.textDelta` or `.toolCall`; `producedOutput` in
+  `performRound`): such a round fails, so streamed text is never duplicated. outOfCredit, keyProblem,
+  conversationTooLong, offline and unknown are never retried; `cancelled` is not a failure. A retry does NOT
+  consume a loop iteration, but its tokens DO count toward the budget (usage accumulates as it streams, even on
+  a retried attempt). `AgentLoop.lastFailure` exposes the last turn's classified failure to the surface.
+  *(Superseded: `transient` only; never `permanent`/`missingKey`/`unavailable`/`cancelled`.)*
 - **Cancellation** (task cancelled or a `.cancelled` stream) → status `cancelled` with whatever partial
   text arrived, still written.
 - **A throwing tool** is fed back to the model as an `{"error":…}` tool-result (component #2), not a
@@ -2102,6 +2125,7 @@ prompt change, no `promptVersion` bump, no schema change, no screen change.
 
 ## Changelog
 
+- 2026-10-04 — **Coach's error experience (Slice 1).** `LLMError` is now one classified `failure(AgentFailure)` (+ `cancelled`, `missingKey`); the HTTP body and both in-stream shapes are classified; retries go by category and never after output; Coach shows category copy only (coach.md LOCKED #12). See the provider and loop sections.
 - 2026-10-04 — **Variation choices (Issue 1 steps 2–3).** `resolve_exercise`'s confident match now returns
   the exercise's `dimensions` ({key, label, options}, no default — LOCKED D1/D2); log_set's and add_entry's
   descriptions carry the ASK rule (D3, each dimension separately, never merged, ordinary words are not choices);
