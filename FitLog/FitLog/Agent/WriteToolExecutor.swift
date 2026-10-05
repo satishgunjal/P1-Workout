@@ -882,7 +882,9 @@ struct WriteProposal: Equatable, Identifiable {
             reps: reps, rir: args["rir"] as? Int, setKind: (args["setKind"] as? String) ?? "working",
             loadKg: args["loadKg"] as? Double)
 
-        // Validate the ids up front so the model hears "unavailable" now, not only on the tap.
+        // Validate the ids up front so the model hears "unavailable" now, not only on the tap — including a session
+        // that is not ACTIVE (it has finished): `resolve` refuses it with the approved finished-workout line, and NO
+        // card is recorded. A set write targets only the active workout.
         if case .failure(let error) = ConfirmedAgentWrite.resolve(suppliedArgs, in: context) {
             return Self.json(["status": "unavailable", "message": String(describing: error)])
         }
@@ -921,8 +923,10 @@ struct WriteProposal: Equatable, Identifiable {
         }
         let newRIR = args["rir"] as? Int   // null/absent → nil = clear the RIR
         let target = SetTargetArgs(setID: setID)
-        guard let set = ConfirmedAgentWrite.resolveSet(target, in: context) else {
-            return Self.json(["status": "unavailable", "message": "no set with id '\(setID)'"])
+        let set: WorkoutSet
+        switch resolveSetForPropose(target) {
+        case .found(let s):              set = s
+        case .refused(let result):       return result
         }
         let summary = ConfirmedAgentWrite.summaryForSetRIR(
             set: set, newRIR: newRIR, displayUnit: displayUnitProvider.displayUnit)
@@ -942,8 +946,10 @@ struct WriteProposal: Equatable, Identifiable {
             target: SetTargetArgs(setID: setID),
             loadKg: args["loadKg"] as? Double, reps: args["reps"] as? Int,
             setKind: args["setKind"] as? String, loadMode: args["loadMode"] as? String)
-        guard let set = ConfirmedAgentWrite.resolveSet(editArgs.target, in: context) else {
-            return Self.json(["status": "unavailable", "message": "no set with id '\(setID)'"])
+        let set: WorkoutSet
+        switch resolveSetForPropose(editArgs.target) {
+        case .found(let s):              set = s
+        case .refused(let result):       return result
         }
         // Cross-TYPE reject at propose time (mirrors confirmSetEdit): an EXPLICIT loadMode from a DIFFERENT
         // load family (barbell↔stack↔band), or a kg on a stack/band set. A bodyweight-added set's added-weight
@@ -968,14 +974,35 @@ struct WriteProposal: Equatable, Identifiable {
             return Self.json(["status": "error", "message": "delete_set needs setId"])
         }
         let target = SetTargetArgs(setID: setID)
-        guard let set = ConfirmedAgentWrite.resolveSet(target, in: context) else {
-            return Self.json(["status": "unavailable", "message": "no set with id '\(setID)'"])
+        let set: WorkoutSet
+        switch resolveSetForPropose(target) {
+        case .found(let s):              set = s
+        case .refused(let result):       return result
         }
         let position = ConfirmedAgentWrite.setPosition(of: set, in: context)
         let summary = ConfirmedAgentWrite.summaryForSetDelete(set: set, position: position,
                                                               displayUnit: displayUnitProvider.displayUnit)
         sink.record(WriteProposal(command: .deleteSet, payload: .deleteSet(target), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    private enum SetProposeResolution {
+        case found(WorkoutSet)
+        case refused(String)   // the tool result to return — NO card is recorded
+    }
+
+    /// The set tools' shared PROPOSE-time resolve (change_set_rir / edit_set / delete_set). A set that no longer
+    /// exists → `unavailable` ("no set with id …"); a set whose workout is not ACTIVE → `unavailable` with the
+    /// approved finished-workout line. Neither records a card: the model hears it now, and nothing is offered.
+    private func resolveSetForPropose(_ target: SetTargetArgs) -> SetProposeResolution {
+        do {
+            guard let set = try ConfirmedAgentWrite.resolveSet(target, in: context) else {
+                return .refused(Self.json(["status": "unavailable", "message": "no set with id '\(target.setID)'"]))
+            }
+            return .found(set)
+        } catch {
+            return .refused(Self.json(["status": "unavailable", "message": String(describing: error)]))
+        }
     }
 
     /// A tiny status-JSON helper (the write tools return the same three-state shape as the read `ToolResult`,

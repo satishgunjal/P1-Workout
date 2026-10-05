@@ -448,31 +448,41 @@ Swift-built summary, state) on the turn's `WriteProposalSink` and returns `await
 The user's Confirm runs `CoachModel.confirmWrite`, which re-resolves through the matching `confirm…` function and
 writes through the executor — no model round. `.gone` ("That set no longer exists") is used only by the three
 set-target tools (`change_set_rir`, `edit_set`, `delete_set`); for every other tool a target gone or failing its
-re-check at confirm → `.rejected(message)`. Neither writes anything. A `log_set` whose key fails the confirm-time
-check → `.rejected`; but a `log_set` whose session or exercise vanished before confirm throws
-`WriteResolveError.sessionNotFound` / `.unknownExercise`, which is not caught as a rejection — it falls to the
-general catch. A thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending. Several proposals in one turn are separate cards, each confirmed on its own.
+re-check at confirm → `.rejected(message)`. Neither writes anything. A `WriteResolveError` thrown at confirm
+(before any write) resolves the card to `.rejected` with its line: a refused key → the validator's reason; a
+workout that has finished → "That workout has finished, so nothing was changed."; a `log_set` whose workout no
+longer exists → "That workout no longer exists, so nothing was changed." The one exception is a `log_set` whose
+exercise vanished (`unknownExercise`), which has no approved line and falls to the general catch. Any other
+thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending. Several proposals in one turn are separate cards, each confirmed on its own.
 
 **Refusals.** A tool refuses in one of two ways. Back to the model with NO card:
 - missing or malformed arguments → `status: "error"` (every tool);
-- `log_set` with an unknown session or exercise → `"unavailable"`; its key refused by the validator →
+- `log_set` with an unknown session or exercise → `"unavailable"`; with a workout that is not active →
+  `"unavailable"`, "That workout has finished, so nothing was changed."; its key refused by the validator →
   `"rejected"` with every dimension and its options;
-- `change_set_rir` / `edit_set` / `delete_set` on a set that does not exist → `"unavailable"`;
+- `change_set_rir` / `edit_set` / `delete_set` on a set that does not exist → `"unavailable"`; on a set whose
+  workout is not active → `"unavailable"`, "That workout has finished, so nothing was changed.";
 - `edit_set` with an explicit load mode from another family, or a kg load on a stack or band set → `"error"`;
 - `log_bodyweight` with a non-numeric weight → `"error"`;
 - a taken routine or custom-exercise name (create, rename, unarchive) → `"rejected"`, naming the holder.
 
 Every other refusal records a `.rejected` card the user sees (and returns its message to the model).
 
+**Set writes target only the ACTIVE workout.** `log_set`, `change_set_rir`, `edit_set` and `delete_set` check
+the target workout is active at propose (`ConfirmedAgentWrite.resolve` / `resolveSet`; no card, `unavailable`)
+and again at confirm (a `.rejected` card), with the two lines above. WHY: symmetry — no screen can change a
+finished workout, and the card names no workout. Editing finished workouts is a separate future feature, for
+History and Coach together (`docs/roadmap.md`, "FEATURE — Edit finished workouts").
+
 **The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 24 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
-  exercise exist (not that the session is active — known issue), then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
+  exercise exist and that the session is active, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
   invalid value, wrong exercise, strays on a no-dimension exercise) is refused with every dimension and its
   options; a formatting variant is tidied to the canonical key. Re-checked on confirm. Load mode, normalized load
   fields, `orderIndex` and `attributes` are computed by Swift at confirm. `rir` is nullable; 0 means failure.
 - **`change_set_rir(setId, rir)`**, **`edit_set(setId, loadKg?, reps?, setKind?, loadMode?)`**,
-  **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm; the set's session is
-  not checked (known issue). `edit_set` changes only the fields supplied, leaves the rest unchanged and never
+  **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm, and its workout must be
+  active. `edit_set` changes only the fields supplied, leaves the rest unchanged and never
   touches RIR (that is `change_set_rir`'s job). It keeps the set's load family: a kg change re-derives the mode within the family (a dip or pull-up's added weight is in
   family); an explicit mode from another family, or kg on a stack or band set, is refused. A same-family mode that
   differs from the set's, or an unknown mode string, is not refused (known issue). The delete card names exercise,
@@ -658,6 +668,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentWriteSlice1Tests.testKeystone_agentWriteWithoutToken_throws_andWritesNothing`;
   `AgentWriteSlice2Tests.testClassification_onlyTheFiveAreBlocked_withVerbatimRedirects`,
   `testEachBlockedOp_agentBlocksVerbatim_writesNothing_userUIPassesGate`.
+- **Set writes target only the active workout, at propose and at confirm; a finished or deleted workout at
+  confirm gives a `.rejected` card with its approved line, never a pending one.** →
+  `AgentFinishedWorkoutGuardTests` (log_set and each set tool, propose and confirm, plus the active-workout
+  regression).
 - **Re-resolve at confirm (gone, already active, name taken ⇒ no write).** → the per-tool suites, e.g.
   `AgentStartSessionTests.testConfirm_whenAlreadyActive_writesNothing_reportsAlreadyActive`,
   `AgentSetEditDeleteTests`, `AgentDiscardSessionTests`, `AgentRoutineUniqueNameTests`,
@@ -698,14 +712,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - Writes the UI exposes that Coach has no tool for: memory add, update and delete; settings; enabling App Lock;
   deleting a variation; deleting a finished session; deleting a weigh-in. → roadmap: NEXT ("bodyweight read +
   delete") for weigh-ins; (ai) for the rest
-- **HIGH — fix scheduled NEXT:** `log_set`, `change_set_rir`, `edit_set` and `delete_set` do not check that
-  their target is in the active session. Read tools hand out finished-session ids, so Coach can add a set to a
-  finished workout and the set tools can edit one — an accidental gap: the screens cannot, and the card names no
-  workout or date. Operator decision 2026-10-05: set writes will target only the active workout, checked at
-  propose and at confirm; editing finished workouts comes later as one feature for History and Coach. → roadmap:
-  (aj), NEXT (2), and "FEATURE — Edit finished workouts"
-- A `log_set` whose session or exercise vanished before confirm throws instead of returning a rejected card, so
-  the card stays pending behind a generic "Couldn't save" toast. → roadmap: NEXT (2)
+- A `log_set` whose EXERCISE vanished before confirm (a custom exercise deleted while the card waited) throws
+  `unknownExercise`, which has no approved line, so the card stays pending behind a generic "Couldn't save" toast.
+  → roadmap: none yet (reported for the commit prompt)
 - Coach's finish and discard do not cancel the stale-workout and rest-done notifications the Today screen
   cancels. → roadmap: (aw)
 - `edit_set` accepts a same-family load mode that differs from the set's, and ignores an unknown one, although

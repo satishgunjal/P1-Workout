@@ -162,15 +162,32 @@ struct CustomExerciseTargetArgs: Codable, Equatable {
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
+    /// The target workout exists but is not ACTIVE (it has finished). A set write targets only the active workout.
+    case sessionNotActive(String)
     case unknownExercise(String)
     /// The variationKey was refused by `VariationKeyValidator` (Issue 1, step 1); carries its displayed-copy reason.
     case invalidVariation(String)
 
+    /// What the MODEL hears at propose time (an `unavailable` tool result). DISPLAYED COPY where the model may relay
+    /// it: `sessionNotActive` is the approved finished-workout line.
     var description: String {
         switch self {
         case .sessionNotFound(let id): return "no workout session with id '\(id)'"
+        case .sessionNotActive: return ConfirmedAgentWrite.workoutFinishedMessage
         case .unknownExercise(let id): return "unknown exercise '\(id)'"
         case .invalidVariation(let message): return message
+        }
+    }
+
+    /// The rejected-card text when this error is thrown at CONFIRM (before any write) — so the card resolves to
+    /// `.rejected` instead of staying pending behind a generic "Couldn't save" toast whose retry cannot succeed.
+    /// nil = no approved user-facing line exists (`unknownExercise`), so the caller keeps its generic failure path.
+    var confirmRejectionMessage: String? {
+        switch self {
+        case .sessionNotFound: return ConfirmedAgentWrite.workoutGoneMessage
+        case .sessionNotActive: return ConfirmedAgentWrite.workoutFinishedMessage
+        case .invalidVariation(let message): return message
+        case .unknownExercise: return nil
         }
     }
 }
@@ -186,14 +203,24 @@ enum WriteResolveError: Error, CustomStringConvertible {
 struct ConfirmedAgentWrite {
     private init() {}
 
+    /// Approved refusal lines (operator, 2026-10-05) for a set write whose workout is not active — DISPLAYED COPY.
+    static let workoutFinishedMessage = "That workout has finished, so nothing was changed."
+    static let workoutGoneMessage = "That workout no longer exists, so nothing was changed."
+
     /// Re-resolve a `LogSetArgs` to live objects, mirroring the read-tool lookup (id → `#Predicate` fetch).
-    /// A `log_set` targets the ACTIVE session, so this does NOT filter on `status`.
+    ///
+    /// **ACTIVE ONLY.** A `log_set` may append only to the ACTIVE workout: a session that is not active (it has
+    /// finished) → `.sessionNotActive`; a missing one → `.sessionNotFound`. Checked at propose AND confirm (both
+    /// call this). WHY: symmetry — no screen can add a set to a finished workout, and the read tools hand out
+    /// finished-session ids, so without this check a finished workout could change through Coach with a card that
+    /// names no workout. "Edit finished workouts" will open this deliberately, for History and Coach together, later.
     static func resolve(_ args: LogSetArgs, in context: ModelContext)
         -> Result<(session: WorkoutSession, loadKind: String), WriteResolveError> {
         guard let uuid = UUID(uuidString: args.sessionID),
               let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
                 predicate: #Predicate { $0.id == uuid })))?.first
         else { return .failure(.sessionNotFound(args.sessionID)) }
+        guard session.status == "active" else { return .failure(.sessionNotActive(args.sessionID)) }
         guard let def = ExerciseCatalog.exercise(id: args.exerciseID) else {
             return .failure(.unknownExercise(args.exerciseID))
         }
@@ -254,13 +281,23 @@ struct ConfirmedAgentWrite {
         return set
     }
 
-    /// **The reusable EXISTING-SET resolver (Slice 3b-1a).** A pure id fetch (UUID + `#Predicate`), NO status
-    /// filter — an edit/delete/RIR change may target a set in the active OR a finished session. Returns `nil`
-    /// when the set no longer exists (deleted between propose and tap) — the graceful set-gone path: no mint,
-    /// no write. Set edit and delete (3b-1b) fetch the target the SAME way.
-    static func resolveSet(_ target: SetTargetArgs, in context: ModelContext) -> WorkoutSet? {
-        guard let uuid = UUID(uuidString: target.setID) else { return nil }
-        return (try? context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == uuid })))?.first
+    /// **The reusable EXISTING-SET resolver (Slice 3b-1a)**, used by change_set_rir, edit_set and delete_set at
+    /// propose AND confirm. Returns `nil` when the set no longer exists (deleted between propose and tap), or its
+    /// workout no longer exists — the graceful set-gone path: no mint, no write.
+    ///
+    /// **ACTIVE ONLY.** A set whose workout is not active (it has finished) THROWS
+    /// `WriteResolveError.sessionNotActive`: a set write may change only the ACTIVE workout. WHY: symmetry — no
+    /// screen can edit a finished workout, and nothing on the card names one. "Edit finished workouts" will open
+    /// this deliberately, for History and Coach together, later.
+    static func resolveSet(_ target: SetTargetArgs, in context: ModelContext) throws -> WorkoutSet? {
+        guard let uuid = UUID(uuidString: target.setID),
+              let set = (try? context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == uuid })))?.first
+        else { return nil }
+        let sid = set.sessionID
+        guard let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.id == sid })))?.first else { return nil }
+        guard session.status == "active" else { throw WriteResolveError.sessionNotActive(sid.uuidString) }
+        return set
     }
 
     /// SOLE mint site for a set-RIR change (Slice 3b-1a). Re-resolves the target: `nil` → set-gone, returns
@@ -270,7 +307,7 @@ struct ConfirmedAgentWrite {
     @discardableResult
     static func confirmSetRIR(_ args: SetRIRArgs, context: ModelContext,
                               executor: WriteCommandExecutor) throws -> WorkoutSet? {
-        guard let set = resolveSet(args.target, in: context) else { return nil }   // set-gone: no mint, no write
+        guard let set = try resolveSet(args.target, in: context) else { return nil }   // set-gone: no mint, no write
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.updateSetRIR(set, to: args.rir, origin: .agent, confirmed: token)
         return set
@@ -336,7 +373,7 @@ struct ConfirmedAgentWrite {
     /// and writes via the EXISTING `WriteCommand.updateSet` chokepoint on the `.agent` path.
     static func confirmSetEdit(_ args: SetEditArgs, context: ModelContext,
                                executor: WriteCommandExecutor) throws -> SetWriteOutcome {
-        guard let set = resolveSet(args.target, in: context) else { return .gone }
+        guard let set = try resolveSet(args.target, in: context) else { return .gone }
         // The set's own load FAMILY is the ground truth (in production its stored mode == the exercise's
         // loadKind; `resolvedLoadMode` honors the stored mode). A kg edit stays in this family.
         let family = set.resolvedLoadMode.loadKindFamily
@@ -409,7 +446,7 @@ struct ConfirmedAgentWrite {
     /// the token and remove the set via the EXISTING `WriteCommand.deleteSet` chokepoint on the `.agent` path.
     static func confirmSetDelete(_ args: SetTargetArgs, context: ModelContext,
                                  executor: WriteCommandExecutor) throws -> SetWriteOutcome {
-        guard let set = resolveSet(args, in: context) else { return .gone }
+        guard let set = try resolveSet(args, in: context) else { return .gone }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.deleteSet(set, origin: .agent, confirmed: token)
         return .wrote

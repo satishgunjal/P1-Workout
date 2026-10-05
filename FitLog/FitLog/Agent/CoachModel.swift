@@ -606,13 +606,9 @@ final class CoachModel {
             let executor = WriteCommandExecutor(context: context)
             switch proposal.payload {
             case .logSet(let args):
-                // Issue 1 step 1: a variationKey refused at confirm (one that bypassed the propose check) is a
-                // clear reject with NO write — never the generic "Couldn't save" toast, whose retry can't succeed.
-                do {
-                    try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
-                } catch WriteResolveError.invalidVariation(let message) {
-                    thread[ei].proposals[pi].state = .rejected(message); return
-                }
+                // A refused variationKey, a workout that is no longer ACTIVE, or one that no longer exists all throw a
+                // `WriteResolveError` BEFORE any write; the catch below maps each to a `.rejected` card (see there).
+                try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
             case .setRIR(let args):
                 // Existing-set write (Slice 3b-1a): a nil result = the set was deleted between propose and
                 // tap → this proposal goes to `.gone`, having written NOTHING. Not an error, not a toast.
@@ -801,6 +797,13 @@ final class CoachModel {
                 }
             }
             maybeStartContinuation(after: proposal, inExchange: exchangeID)
+        } catch let error as WriteResolveError where error.confirmRejectionMessage != nil {
+            // A set write whose target failed its confirm-time re-check — thrown BEFORE any write, so NOTHING was
+            // written: a refused variationKey (Issue 1 step 1); a workout that has FINISHED since propose (log_set,
+            // change_set_rir, edit_set, delete_set — set writes target only the ACTIVE workout); or a workout that
+            // no longer exists (log_set). Each resolves the card to `.rejected` with its approved line — never the
+            // generic "Couldn't save" toast, whose retry can't succeed and which used to leave the card pending.
+            thread[ei].proposals[pi].state = .rejected(error.confirmRejectionMessage ?? "")
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
