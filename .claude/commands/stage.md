@@ -54,10 +54,12 @@ These are the GENERIC defaults only. Anything specific to THIS change (e.g. the
 concrete migration-sim + backup steps for the exact schema being touched) is
 written inline in the prompt — `/stage` does not carry it.
 
-### 3. GATE — run `/gate`
+### 3. GATE — ask the operator to run `/gate`
 
-At the end of the build work, run **`/gate`** (spawns `verify-fitlog` then
-`ui-reviewer`, merges to one verdict). Do not hand-run the checklists inline.
+At the end of the build work, STOP and ask the operator to run **`/gate`**. It is
+operator-only (`disable-model-invocation: true` in `.claude/commands/gate.md`), so Claude
+cannot start it. It spawns `verify-fitlog` then `ui-reviewer` and merges them into one
+verdict. Do not hand-run the checklists inline.
 
 ### 4. UPDATE-AFTER
 
@@ -74,8 +76,7 @@ the `Co-Authored-By` trailer naming the model ACTUALLY running the session —
 `Co-Authored-By: Claude <model name> <noreply@anthropic.com>`. Take the exact line
 from the harness's commit-attribution reminder for the current session; NEVER
 hardcode or copy a model version from an earlier commit or prompt — the session
-model changes (Opus 4.8 → Opus 5.5 on 2026-09-30, while prompts still specified a
-fixed "Claude Opus 4.8" trailer).)
+model changes over time.)
 
 ### 6. HANDBACK — the LAST action
 

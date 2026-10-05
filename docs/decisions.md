@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Docs restructure R1: Claude Code's instruction files now tell the truth](#2026-10-05--docs-restructure-r1-claude-codes-instruction-files-now-tell-the-truth)
 - [2026-10-05 — Every UI-test launch argument works only in Debug simulator builds](#2026-10-05--every-ui-test-launch-argument-works-only-in-debug-simulator-builds)
 - [2026-10-04 — Coach always knows where a copy stands (Slice 3)](#2026-10-04--coach-always-knows-where-a-copy-stands-slice-3)
 - [2026-10-04 — Every UI-test launch starts from an empty store](#2026-10-04--every-ui-test-launch-starts-from-an-empty-store)
@@ -294,7 +295,57 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 277 entries -->
+<!-- index: 278 entries -->
+
+---
+
+## 2026-10-05 — Docs restructure R1: Claude Code's instruction files now tell the truth
+WHY: Anthropic's Claude Code guidance warns that when instructions contradict each other, Claude may follow either one arbitrarily. Two /doctor prompt-audit rounds (2026-10-04 at 9bd7308, and 2026-10-05 re-run by the Reader) found CLAUDE.md and the gate's own instruction files stating outdated facts as rules. This slice makes them true. It changes no source code.
+ROUND ONE: (1) ui-reviewer marked a missing screenshot ❌ but no verdict category covered it, so it returned '❌' and 'CONSISTENT' together at two gates — it now reports a missing screenshot as a ⚠️ coverage note, and its verdict must agree with its marks. (2) gate.md contradicted the newer verify-fitlog.md on running the UI step in the foreground — it now describes both modes. (3) gate.md's screen list omitted Routines, Custom Exercises and Coach — it now names every view. (4) ui-reviewer's screenshot-folder map listed 6 of 16 folders — it now points at the folder listing. (5) CLAUDE.md said the app had no routines, told Claude not to model routines, carried an already-shipped load-type note, stated 'iOS 18+, Xcode 16+' and 'Swift 5.9+' (the truth: iOS 26.4, Swift 5 language mode built with the Swift 6.4 compiler, Xcode 27) and '6 exercises' (now six built-in plus custom). (6) verify-fitlog.md stated the same wrong iOS version, a stale '43 tests' and 'no longer' phrasing. (7) stage.md carried dated model-name history. (8) A pressure-language heading lost its '(IMPORTANT — enforce this)'.
+ROUND TWO, from the re-run: (1) verify-fitlog.md's step-2 and step-5 pass rules still required warning counts, although since 2026-08-30 step 1's clean build-for-testing owns ALL warning counting — the gate's checker was told to check something it no longer measures. Both rules and the README now state the current fact. (2) README's loop recipes told reviewers to 'only surface NEW violations', breaking CLAUDE.md's rule that a reviewer must not be told what is already known — they now run the agents without extra instructions and compare outside them. (3) Stale figures and lists in verify-fitlog.md. (4) Two CLAUDE.md lines referring to rules that no longer exist, which only invite Claude to consider an alternative that isn't there.
+OPERATOR DECISIONS: (a) the gate ALWAYS runs in full, including UI smoke (2026-10-05) — the --full argument is removed, since the UI suite is what caught the routines isolation leak; (b) /gate stays operator-only, so stage.md now tells Claude to ASK the operator to run it.
+LOCKED AND FROZEN TEXT CORRECTED (operator-approved 2026-10-04, and 2026-10-05 for Architecture #1): CLAUDE.md Architecture #1 (wrong file name for ExerciseDefinition), Architecture #6 (routines), the 'Do NOT model' list, the removed load-type note; coach.md L4 (Coach CAN start or finish a workout, through a confirmation card) and L5 (Coach can't be opened from inside the logger, but is reachable mid-workout from the tab bar); agent-layer.md's copies of L4 and L5 are now one-line pointers to coach.md, so each rule lives in one place. The smart-defaults rule, stated twice in CLAUDE.md, now lives once (Architecture #5). Each corrected line carries a note that its original is recorded here — kept out of CLAUDE.md on purpose, because CLAUDE.md loads into every session, and keeping the false text there, even crossed out, would keep the contradiction in front of Claude.
+ORIGINAL WORDING, verbatim (from `git show b6500fe:<file>`):
+- CLAUDE.md Architecture #1:
+  > 1. **Bundled catalog, not SwiftData.** `ExerciseDefinition` is a `Codable` struct in `Data/ExerciseCatalog.swift`. Not a `@Model`. Not in backup/migration.
+- CLAUDE.md Architecture #5:
+  > 5. **Smart defaults from history.** No cached weights/combos in UserDefaults. Last performed working set matching the key wins.
+- CLAUDE.md Architecture #6:
+  > 6. **v1 = open workout only.** No routines/templates/planner.
+- CLAUDE.md 'Do NOT model these yet' line:
+  > - **Do NOT model these yet** (speculative weight): routines/templates/supersets, iCloud/multi-device sync fields, a generic "any input type" engine. The session-as-container model extends to them later without cornering us.
+- CLAUDE.md removed load-type line:
+  > - **Noted future consideration (not v1):** make load *type* explicit (e.g. external / added / assisted / banded / stack) instead of an overloaded signed Double. For v1 the single signed `externalLoadKg` is sufficient; record this flag so it isn't forgotten.
+- CLAUDE.md removed Conventions smart-defaults line:
+  > - Smart defaults are derived from history AT QUERY TIME — never cached in UserDefaults (see Architecture #5).
+- CLAUDE.md '(amendment)' heading — precedence:
+  > **docs/ precedence (amendment).**
+- CLAUDE.md '(amendment)' heading — authority:
+  > **docs/ authority (amendment).**
+- CLAUDE.md deleted sentence (docs/ authority):
+  > (This replaces the former rule that "anything under /docs is historical.")
+- CLAUDE.md replaced SYSTEM_DESIGN.md sentence:
+  > It reflects the reconciled, shipped design (post-redesign) and supersedes all earlier design docs (the former `docs/SYSTEM_DESIGN.md` v2.0 was stale — it described the pre-redesign 5-column schema — and has been removed; git history retains it).
+- CLAUDE.md Swift/iOS/Xcode line:
+  > Swift 5.9+, SwiftUI, SwiftData, Swift Charts. iOS 18+, Xcode 16+. No third-party deps in v1.
+- coach.md L4:
+  > 4. **L4 — start/stop workout stays on Today, unmoved.** Coach cannot start a workout.
+- coach.md L5:
+  > 5. **L5 — Coach is UNREACHABLE mid-workout in 5.2.** The logger is a `fullScreenCover` with no tab bar
+  >    over it. Revisit in 5.3 — and note that presenting Coach over the logger is a **cover-over-cover**,
+  >    which must be decided deliberately against the LOCKED dismissal machinery in
+  >    `docs/features/logger.md`, never assumed.
+- agent-layer.md L4:
+  > - **L4 — Start/stop workout STAYS on Today, unmoved.** The core logging loop must work with the agent
+  >   completely dead (no key, no network, provider down).
+- agent-layer.md L5:
+  > - **L5 — Coach is UNREACHABLE mid-workout in 5.2.** The logger is a `fullScreenCover` with no tab bar and
+  >   no agent bar over it; the agent is read-only and session context (#11) is not built. Revisit in 5.3 —
+  >   presenting Coach over the logger is a COVER-OVER-COVER and must be decided deliberately against the
+  >   LOCKED dismissal machinery in `docs/features/logger.md`, never assumed.
+
+ui-reviewer LEARNED the LOCKED load-model screenshot exception (load-model.md, 2026-08-21): those hand-made pictures' content is authoritative and their shell chrome is not. Proven live: this gate treated load-model-04d's old tab bar as the exception rather than drift. CAUTION: this gate also did NOT report load-model-03c and 03d, whose CONTENT is stale — either they weren't sampled, or the exception is being applied too broadly. The load-model screenshot suite, which replaces those pictures, settles it.
+ALSO RECORDED: Part A of the 2026-10-05 device check passed — after the simulator-only guard, the app behaved normally on the phone: data intact, Face ID lock applies. Part B passed for Slices 2 and 3 — extra sets logged as extras, typed 'continue' proposed the exact next set, 'Continue copy' stayed after a typed message, and no set was doubled after the last set. KNOWN ISSUE found: an older copy card stays confirmable after the copy re-offers the same set, so confirming both logs that set twice. A Reader trace showed the copy's own logic is correct (confirming the older card first does move the copy on); the gap is that nothing ties a copy card to the source set it was made for, and copy cards show no set number. Queued for before release: show 'Set N of M' on copy cards, make a superseded or already-logged copy card unconfirmable, and refuse to log a copy set that is already done. Workaround until then: cancel any copy card for a set already logged.
 
 ---
 

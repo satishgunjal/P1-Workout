@@ -742,11 +742,12 @@ autonomous process may change them; escalate to the human.
 3. **L3 — NO persistent agent bar anywhere in the app.** **WHY:** a bar that opens a screen on tap is a
    button dressed as a text field, and one that accepts input must render its answer over History or
    Progress.
-4. **L4 — start/stop workout stays on Today, unmoved.** Coach cannot start a workout.
-5. **L5 — Coach is UNREACHABLE mid-workout in 5.2.** The logger is a `fullScreenCover` with no tab bar
-   over it. Revisit in 5.3 — and note that presenting Coach over the logger is a **cover-over-cover**,
-   which must be decided deliberately against the LOCKED dismissal machinery in
-   `docs/features/logger.md`, never assumed.
+4. **L4 — Start and finish stay on Today**, so logging works even when Coach is unavailable. Coach can also start or
+   finish a workout, but only through a confirmation card the user taps. (Amended 2026-10-04, operator-approved; original in docs/decisions.md.)
+5. **L5 — Coach can't be opened from inside the logger.** Showing Coach over the logger would stack one full-screen
+   view on another, which must be decided deliberately against the logger's LOCKED dismissal rules
+   (docs/features/logger.md). While a workout is active, Coach is reachable from the tab bar — closing the logger
+   leaves the workout running — and can log sets into it. (Amended 2026-10-04, operator-approved; original in docs/decisions.md.)
 6. **L8 — ONE permanent thread; NO new-conversation button anywhere in this surface.** Exactly two
    controls: close and send.
 7. **L15 — starter groups. ~~ACT is shown, dimmed, tagged LATER, and INERT.~~ AMENDED 2026-09-21.**

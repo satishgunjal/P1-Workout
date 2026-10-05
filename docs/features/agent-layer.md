@@ -992,12 +992,10 @@ full-screen surface, **Coach**.
   accent-tinted and never renders as selected.
 - **L3 — NO persistent agent bar, anywhere. REJECTED** (a bar that opens a screen on tap is a button
   dressed as a text field; a bar that accepts input must render its answer over History or Progress).
-- **L4 — Start/stop workout STAYS on Today, unmoved.** The core logging loop must work with the agent
-  completely dead (no key, no network, provider down).
-- **L5 — Coach is UNREACHABLE mid-workout in 5.2.** The logger is a `fullScreenCover` with no tab bar and
-  no agent bar over it; the agent is read-only and session context (#11) is not built. Revisit in 5.3 —
-  presenting Coach over the logger is a COVER-OVER-COVER and must be decided deliberately against the
-  LOCKED dismissal machinery in `docs/features/logger.md`, never assumed.
+- **L4 — Start and finish stay on Today.** AMENDED 2026-10-04 — the current rule is L4 in `docs/features/coach.md`
+  (original in docs/decisions.md).
+- **L5 — Coach can't be opened from inside the logger.** AMENDED 2026-10-04 — the current rule is L5 in
+  `docs/features/coach.md` (original in docs/decisions.md).
 - **L6 — Today, History, Progress, and Stats are UNCHANGED in 5.2.**
 - **L7 — The AI note-analysis card MOVES off Analytics/Stats into Coach, in the SAME build that ships
   Coach's answered state** — not before, not after (no gap where a working feature is lost; no window with

@@ -4,9 +4,9 @@
 
 **Precedence.** CLAUDE.md is the source of truth. Agents defer to it over inferred best-practice. Where this file marks a decision **LOCKED**, no autonomous process may modify that decision — it may only escalate to the human.
 
-**docs/ precedence (amendment).** LOCKED decisions in `docs/**.md` carry the same precedence as this file; the fix-loop and agents must treat them identically.
+**docs/ precedence.** LOCKED decisions in `docs/**.md` carry the same precedence as this file; the fix-loop and agents must treat them identically.
 
-**docs/ authority (amendment).** `docs/` is AUTHORITATIVE (except `docs/archive/`, which is historical only). (This replaces the former rule that "anything under /docs is historical.") CLAUDE.md wins on any direct conflict.
+**docs/ authority.** `docs/` is AUTHORITATIVE (except `docs/archive/`, which is historical only). CLAUDE.md wins on any direct conflict.
 
 **Fix-loop guardrail.** The build-test-fix `/loop` may modify code ONLY to satisfy failing tests or stated invariants. It may NEVER (a) alter a LOCKED decision, (b) edit this file's LOCKED sections, or (c) "reconcile" an intentional divergence. **On any conflict between a test and a LOCKED decision, STOP and escalate to the human — do not change the decision to make a test pass.**
 
@@ -24,24 +24,24 @@ See `docs/roadmap.md` for the current phase, v1 build status, scope, and the v2 
 
 ## Project overview
 
-FitLog is a native iOS app that tracks 6 weighted gym exercises. Offline-first, no backend server. SwiftUI + SwiftData. Single user, single device.
+FitLog is a native iOS app that tracks weighted gym exercises — six built in, plus the user's own custom exercises. Offline-first, no backend server. SwiftUI + SwiftData. Single user, single device.
 
-The 6 exercises: Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip. Push-ups excluded (warmup only).
+The six built-in exercises: Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip. Push-ups excluded (warmup only).
 
-> This file is the lean INDEX + RULES for FitLog; `docs/` holds the authoritative design detail (see the routing table). It reflects the reconciled, shipped design (post-redesign) and supersedes all earlier design docs (the former `docs/SYSTEM_DESIGN.md` v2.0 was stale — it described the pre-redesign 5-column schema — and has been removed; git history retains it).
+> This file is the lean INDEX + RULES for FitLog; `docs/` holds the authoritative design detail (see the routing table). It reflects the shipped design.
 
 ## Tech stack
 
-Swift 5.9+, SwiftUI, SwiftData, Swift Charts. iOS 18+, Xcode 16+. No third-party deps in v1.
+Swift (Swift 5 language mode, built with the Swift 6.4 compiler), SwiftUI, SwiftData, Swift Charts. iOS 26.4+ (the deployment target); built with Xcode 27. No third-party dependencies.
 
 ## Architecture decisions (frozen — do not deviate)
 
-1. **Bundled catalog, not SwiftData.** `ExerciseDefinition` is a `Codable` struct in `Data/ExerciseCatalog.swift`. Not a `@Model`. Not in backup/migration.
+1. **Bundled catalog, not SwiftData.** `ExerciseDefinition` is a `Codable` struct in `Data/ExerciseDefinition.swift`. Not a `@Model`. Not in backup/migration. (Amended 2026-10-05, operator-approved; original in docs/decisions.md.)
 2. **exerciseID string, not relationship.** `WorkoutSet.exerciseID: String` keys into the catalog.
 3. **Canonical variation key is the source of truth for matching.** Every set stores `variationKey` (e.g. `bench_press|angle=flat|equipment=barbell`): all attributes expanded, sorted, lowercased, pipe-separated. All history/defaults/progress queries match on this key.
 4. **Internal unit is kg.** `externalLoadKg: Double?` always kg. **Display conversion (kg→user unit) happens at the view layer AND in the agent tool layer** (amended 2026-08-18, Phase 5.1 Build I): agent tool output is copied verbatim by the model into text the user reads, so it is a DISPLAY surface and must be in the user's unit — the registry reads the display-unit preference through an injectable seam and returns every weight figure in that unit (unit-named fields + a unit token in notation). Internal STORAGE stays kg; nothing else converts. See docs/decisions.md 2026-08-18 + docs/features/agent-layer.md.
-5. **Smart defaults from history.** No cached weights/combos in UserDefaults. Last performed working set matching the key wins.
-6. **v1 = open workout only.** No routines/templates/planner.
+5. **Smart defaults from history, AT QUERY TIME.** No cached weights/combos in UserDefaults. Last performed working set matching the key wins.
+6. **Routines are templates, not plans.** A workout starts empty or from a routine; routines carry no days, targets or schedule (docs/features/routines.md). (Amended 2026-10-04, operator-approved; original in docs/decisions.md.)
 7. **One active session max** (app-layer enforced). Multiple finished sessions per day allowed.
 
 ## Extensibility principles (build to these)
@@ -49,8 +49,7 @@ Swift 5.9+, SwiftUI, SwiftData, Swift Charts. iOS 18+, Xcode 16+. No third-party
 - **Catalog vs schema rule:** what *varies* between exercises/variations lives in the **catalog (data)**; what is *universal to a logged set* lives in the **schema (columns)**. Adding an exercise or a variation must be a **catalog change, not a schema migration**.
 - **Attributes are data, not columns.** Variation dimensions live in a generic per-set attribute store (see model) keyed by the catalog's dimension list — never hardcoded columns. This is why squat/OHP/pull-up dimensions are "just data."
 - **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v12 — the single source of truth in code is `fitLogStoreSchemaVersion` (`Data/StoreSchemaVersion.swift`). History: v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — Phase 1; v6: ExerciseNote.audioPath + durationSec — Phase 2b; v7: WorkoutSession.audioPath + durationSec — Phase 2b; v8: Routine + RoutineExercise — Phase 2b; v9: WorkoutSet.loadMode/stackPosition/bandLabel — Phase 4; v10: CustomExercise — Phase 4; v11: AgentTurn — Phase 5.1; v12: AgentMemory — Phase 5.2 (full per-version detail lives in docs/data-model.md). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test — the exclude-a-model sim trick does not generalize to field-adds).
-- **Do NOT model these yet** (speculative weight): routines/templates/supersets, iCloud/multi-device sync fields, a generic "any input type" engine. The session-as-container model extends to them later without cornering us.
-- **Noted future consideration (not v1):** make load *type* explicit (e.g. external / added / assisted / banded / stack) instead of an overloaded signed Double. For v1 the single signed `externalLoadKg` is sufficient; record this flag so it isn't forgotten.
+- **Do NOT model these yet** (speculative weight): supersets, iCloud/multi-device sync fields, a generic "any input type" engine. The session-as-container model extends to them later without cornering us. (Amended 2026-10-04, operator-approved; original in docs/decisions.md.)
 
 ## Code style
 
@@ -60,7 +59,6 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 - **Separator** is the middle dot `·` (U+00B7) with surrounding spaces everywhere (`BW × 8 · +25 × 5`, `Bench, Deadlift · Wed`). Not a hyphen, comma, or period.
 - **Two separators, two jobs (codified 2026-09-30).** The middle dot `·` (U+00B7) separates ELEMENTS within a line — a set's fields, a variation's parts (`Pull-up · Wide · Overhand`, `BW × 7 · warmup · RIR 0`). The spaced em-dash ` — ` (U+2014) separates CLAUSES — a confirmed row's verb from its summary, and a summary's internal clauses (`Logged — Dip: BW × 7 · warmup`, `Copy of Mon · Sep 20 — 3 × Dip warmup`). Both are locked; never use one in the other's job (an em-dash between set fields, or a middle dot between a verb and its summary, which would read as one more field). See docs/decisions.md 2026-09-25 (confirmed-row em-dash) and 2026-09-30.
 - **Bodyweight-notation minus:** the `−` in `BW / +N / −N` is the real minus sign `−` (U+2212), NOT a hyphen-minus `-` (U+002D). (`0` → `BW`, `> 0` → `+N`, `< 0` → `−N`.)
-- Smart defaults are derived from history AT QUERY TIME — never cached in UserDefaults (see Architecture #5).
 - Icons: never use an SF Symbol that implies a feature the app lacks; max two visual elements per icon.
 - Asset catalog: an icon is only registered when mapped in its `Contents.json` — adding the file alone does NOT register it.
 - **Terminology:** User-facing count word = "exercise"/"exercises" (never "lift"). ("lift" as an internal variable/type name — `LiftOverviewRow`, `lift.name` — is fine; the rule is about displayed text only.)
@@ -115,7 +113,7 @@ Reports and explanations to the user: clear, concise, plain language. No jargon,
 
 When building a NEW capability (HealthKit, notifications, routines, voice notes, agent layer, ...): create `docs/features/<name>.md` from `_template.md` IN THE SAME session as the first build work, add a row to the routing table, and update the file at every session close. A feature without a docs file is not done.
 
-## Session Working Pattern (IMPORTANT — enforce this)
+## Session Working Pattern
 - Development proceeds in PHASES. Each phase = its own fresh chat session (both the Claude web design session AND the Claude Code session).
 - Fresh session per phase is the default. Suggest wrapping up mid-phase ONLY on real degradation signs: vague answers, forgotten decisions, or needing things re-explained. Do not push session splits on length alone (1M-token context on both environments).
 - At session close, update the relevant `docs/features` files, `docs/decisions.md` (including reverted decisions), and `docs/roadmap.md`; update CLAUDE.md ONLY if a universal rule or the routing table changed; and write a short handoff note for the next session.

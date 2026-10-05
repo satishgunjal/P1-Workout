@@ -29,7 +29,7 @@ a human or another agent can act on it.
 - Pick a destination from an available simulator. Default:
   `platform=iOS Simulator,name=iPhone 17`. If that name is gone, run
   `xcrun simctl list devices available | grep -i iphone` and use any available
-  iPhone (iOS 18+).
+  iPhone (iOS 26.4+, the deployment target).
 - Run all `xcodebuild` from inside `FitLog/` (where the `.xcodeproj` lives).
 - Default run = steps 1–4 (fast, ~a few minutes). Add UI smoke (step 5) only
   when invoked with `--full` — it boots a simulator and is slow.
@@ -145,9 +145,8 @@ else
   echo "OK: unit count $unit_tests >= last green gate's $prev"
 fi
 ```
-PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, the test count **not lower than the last
-green gate's**, **and test-target SOURCE warnings == 0** (or an explicit ⏭️ when nothing recompiled —
-report which, never a bare "0 warnings" for a run that compiled nothing). Report the measured numbers — including the script's `source=` and
+PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, and the test count **not lower than the last
+green gate's**. Test-target warnings are step 1's job (its clean build compiles every target). Report the measured numbers — including the script's `source=` and
 `crosscheck=` lines, so a log-derived or disagreeing figure is visible rather than implied. A
 failure = report the failing test names. `tests=UNKNOWN` or `tests=0` is NEVER a pass: it means the
 suite did not run.
@@ -157,7 +156,7 @@ suite did not run.
 fire. The baseline now comes from `.claude/.gate-passed` (`unitTests` + `countMethod`), written by
 `gate-pass.sh` from the count the previous gate MEASURED, so it maintains itself. A MISSING value
 means "no baseline", never zero — do not treat an absent field as a passing comparison.
-Do NOT count a "Executed N tests" line — Xcode 26 no longer prints one.
+Do NOT count an "Executed N tests" line — current Xcode does not print one.
 
 **Two things the OLD count did that this one must not do again** (both measured 2026-08-20):
 report a stale number as an authority, and let noise look like a regression. A single failing test
@@ -463,8 +462,8 @@ the verdict BROKEN. Report its printed `file:line` hits and the self-test counts
 
 ### 5. Key-flow smoke (ONLY with `--full`)
 
-**This step NO LONGER FITS a foreground Bash call — run it as a BACKGROUND job and poll.**
-Measured 2026-08-20: a clean UI-test build plus 43 tests on 2 workers needs **~12.5 minutes**.
+**Run this step as a BACKGROUND job and poll — it does not fit a foreground Bash call.**
+A clean UI-test build plus the full UI suite on 2 workers takes about **12 minutes**.
 `600000` ms (10 min) is the Bash tool's MAXIMUM timeout, and the run is killed mid-suite at exactly
 that mark with `** BUILD INTERRUPTED **` and 0/0 counts. Raising the timeout is not available.
 
@@ -557,21 +556,20 @@ else
   echo "OK: UI count $ui_tests >= last green gate's $prev"
 fi
 ```
-PASS = `** TEST SUCCEEDED **`, **`' failed on '` == 0**, **and UI-target SOURCE warnings == 0** (or an
-explicit ⏭️ when nothing recompiled). Report the measured counts — and the script's
+PASS = `** TEST SUCCEEDED **`, **`' failed on '` == 0**, and a **non-zero test count**. UI-target warnings
+are step 1's job. Report the measured counts — and the script's
 `source=`/`crosscheck=` lines with them. A DECREASE against the last green gate's
 `uiTests` in `.claude/.gate-passed` means UI tests were removed — same self-maintaining baseline as
 step 2; a missing value, or a `countMethod` that is not `dedup-v2`, means "no baseline", never zero.
-These screenshot suites double as smoke tests for the four screens
-(Logger/History/Progress/Settings). Deep UI-consistency review is a separate job — hand that to
+These screenshot suites double as smoke tests for every screen they capture (the
+`screenshots/<feature>/` areas — Logger, History, Progress, Settings, Analytics, Routines, Coach and more). Deep UI-consistency review is a separate job — hand that to
 the **ui-reviewer** agent.
 
-**`-skip-testing` tests are absent, not skipped.** `testRecaptureLogger` does not appear in the
-count at all (the bundle reports `skippedTests=0`), so the expected figure is source methods minus
-the skip list — measured 39 source − 1 skipped = **38**. The old method's 40 was 38 tests plus 3
-extra `testLaunch` executions minus 1 line destroyed by an interleave: three errors that happened
-to land near the right answer. Do not reconcile a count against source methods without subtracting
-the skip list.
+**`-skip-testing` tests are absent, not skipped.** A skip-listed test does not appear in the count
+at all (the bundle does not report it as skipped), so the expected figure is source test methods minus
+the skip list. The skip list today (the `-skip-testing` lines in the command above):
+`LoggerScreenshotTests/testRecaptureLogger` and `LoggerScreenshotTests/testAllExerciseStates`. Do not
+reconcile a count against source methods without subtracting the skip list.
 
 **An XCTest assertion's MESSAGE never reaches this log** — only "test case … failed" plus the
 summary; the message lives in the `.xcresult`. Never grep stdout for assertion text.

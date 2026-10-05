@@ -32,14 +32,15 @@ verdicts. Use this instead of running the two agents by hand.
   verdict, then **always** spawns `ui-reviewer` (as a subagent), then merges.
   Sequential — never two simulator runs at once.
 - **Manual-only:** `disable-model-invocation: true` — it never auto-fires; you
-  type `/gate` (optionally `/gate --full` to include verify-fitlog's UI smoke).
+  type `/gate`. Every gate runs all of verify-fitlog's steps, including UI smoke
+  (operator decision 2026-10-05).
 - **Scope:** ui-reviewer reviews **all** screens every run. Diff-scoping was
   deliberately not implemented — shared code (WorkoutRepository / SetFormatting /
   models) can't be cleanly mapped to one screen, and under-reviewing would defeat
   the gate. `--all` is accepted as a **no-op** (all screens is already the default).
 - **Screenshots:** ui-reviewer reads the **committed** PNGs in
   `screenshots/<feature>/` — it does not boot a simulator. A missing shot is
-  reported as a finding, not regenerated.
+  reported as a ⚠️ coverage note (it does not change the verdict), not regenerated.
 - **Merged verdict rule:**
   - **FAIL** if `verify-fitlog = BROKEN` **or** `ui-reviewer = VIOLATIONS FOUND`.
   - **PASS (with warnings)** if neither hard-fails and (`HEALTHY-WITH-WARNINGS`
@@ -55,28 +56,25 @@ a check is not validation — that reasoning is what let step 4b run inert for i
 
 | Check | Guarantee | Validated by plant |
 |---|---|---|
-| 1 build verdict | `** BUILD SUCCEEDED **` | ✅ |
-| 1b source-warning count | **0 source warnings across ALL THREE TARGETS** — app (step 1), unit tests (step 2), UI tests (step 5). Only the toolchain's AppIntents notice is excluded | ✅ planted an unused-value warning in each of the app, unit-test and UI-test targets |
-| 2 unit tests | `TEST SUCCEEDED`, 0 failures, the count of **distinct tests** (not result lines) **not lower** than the last green gate's `unitTests` (and only when `countMethod` matches), and **0 unit-test-target source warnings** | ✅ planted a failing test; count method re-validated 2026-08-21 by six log plants + a live planted failure; warning count validated 2026-08-22 by plant |
+| 1 build verdict | `** TEST BUILD SUCCEEDED **` | ✅ |
+| 1b source-warning count | **0 source warnings across ALL THREE TARGETS** (app, unit tests, UI tests), all counted by step 1's CLEAN `build-for-testing`, which recompiles every file; also FAILS on `compiled == 0` (an empty compile is not a pass). Only the toolchain's per-target AppIntents notice is excluded | ✅ planted an unused-variable warning in an app source file (2026-08-30): SOURCE=1 → FAIL; removed → PASS. The test targets are covered because the same clean build compiles them (not separately planted) |
+| 2 unit tests | `TEST SUCCEEDED`, 0 failures, the count of **distinct tests** (not result lines) **not lower** than the last green gate's `unitTests` (and only when `countMethod` matches). Counts no warnings — step 1 owns them | ✅ planted a failing test; count method re-validated 2026-08-21 by six log plants + a live planted failure |
 | 3.1 discard-test present | fails distinctly on "test missing" (rc 1) vs "path unreadable" (rc 2) | ✅ both planted |
 | 3.2 `"discarded"` grep | **PARTIAL — judgement only.** Prints hits; asserts nothing | ✅ surfaces a planted write, but a human must weigh it |
 | 3.3 export filter | asserts the `status == "finished"` predicate itself | ✅ planted its removal |
 | 4a force-unwraps | catches trailing / chained / bracket / paren forms; ignores `!=`, `!Bool`, `!` in strings, comments | ✅ 7 must-catch + 7 must-not |
 | 4b user-facing "lift" | scoped to `Views` + `Agent`; tool RESULTS covered, DESCRIPTIONS excluded | ✅ |
 | 4c `externalLoadKg` | fails distinctly on "symbol absent" vs "file unreadable" | ✅ both planted |
-| 5 UI smoke | `TEST SUCCEEDED`, 0 failures, **non-zero tests ran**, same distinct-test count as step 2, and **0 UI-target source warnings** | ✅ planted a failing UI test; ✅ planted a UI-target warning |
+| 5 UI smoke | `TEST SUCCEEDED`, 0 failures, **non-zero tests ran**, same distinct-test count as step 2. Counts no warnings — step 1 owns them | ✅ planted a failing UI test |
 
-**The 0-warning rule covers all three targets — since 2026-08-22, and NOT before** (Build 6a). Step 1
-runs `xcodebuild build`, which compiles the APP target ONLY, so for the whole life of the gate a warning
-in any test file was invisible: a main-actor warning sat in `AgentSpendTests.swift` for two builds while
-every gate reported "0 source warnings". Steps 2 and 5 now count warnings from their own logs, where the
-unit and UI test targets compile.
-**KNOWN LIMIT, stated rather than implied:** a warning is emitted only by a file that actually COMPILES,
-so an incremental run measures only what it rebuilt. Each count therefore checks for compile activity
-first and reports **⏭️ NOT MEASURED** when nothing recompiled, rather than a "0" that only means the
-cache was warm — the same false-green class as a stale result bundle reporting 0/0 tests. A complete
-count needs a clean build, which the gate does not do for time reasons; treat a ⏭️ as "unknown", not
-"clean".
+**The 0-warning rule covers all three targets, and step 1 alone enforces it (since 2026-08-30).** Step 1
+runs a CLEAN `build-for-testing` into a dedicated DerivedData folder, so every file in the app, unit-test
+and UI-test targets recompiles and every warning re-emits; it FAILS on any source warning and on
+`compiled == 0`. Steps 2 and 5 do NOT count warnings: a warm count sees only the files it rebuilt, so its
+"0" can mean the cache was warm rather than the code clean. WHY: until 2026-08-22 the gate counted the app
+target only (a main-actor warning sat in `AgentSpendTests.swift` for two builds while every gate reported
+0); the warm per-step counts that followed reported ⏭️ NOT MEASURED when nothing recompiled, so a gate
+could pass without having checked — retired 2026-08-30 (`docs/decisions.md` 2026-08-30).
 
 **Test counts measure DISTINCT TESTS, not result lines** (2026-08-21). Both counts were measured off
 interleavable `xcodebuild` stdout, which made the unit count ±1 unreliable (a gate read 485 where 486
@@ -103,8 +101,9 @@ made 4b inert.
 
 **Long-running subagent steps MUST set an explicit Bash timeout.** A subagent's Bash tool
 inherits the DEFAULT 120000ms cap. Any `xcodebuild` that can run longer — the clean build, the
-unit build+run, and especially the `--full` UI-smoke suite (~100–150s, straddling the cap) — must
-be run with an explicit generous timeout (verify-fitlog uses **600000ms / 10 min**). WHY: when a
+unit build+run — must be run with an explicit generous timeout (verify-fitlog uses **600000ms / 10
+min**). The UI-smoke suite takes about 12 minutes, beyond even that maximum, so verify-fitlog runs it
+as a background job it polls to completion. WHY: when a
 foreground command exceeds the cap the harness backgrounds it and the completion notification
 re-invokes the MAIN session, not the ephemeral subagent — so the subagent can never observe it
 finish and STALLS. This trap forced inline `verify-fitlog` on four builds (a `gate.md` violation);
@@ -220,10 +219,11 @@ Claude Code session on this Mac.
 
 **Periodic health check while you work** (fixed interval):
 ```
-/loop 30m Run the verify-fitlog agent. Report ONLY regressions from the last
-run (new build warnings, test failures, invariant hits). If everything is
-green, reply "still healthy" in one line. If something breaks, describe the
-failure and stop the loop.
+/loop 30m Run the verify-fitlog agent with no extra instructions. Then compare
+its full checklist with the previous run's and tell me only what changed (new
+build warnings, test failures, invariant hits). If nothing changed, reply
+"still healthy" in one line. If something breaks, describe the failure and
+stop the loop.
 ```
 
 **Guard a refactor session** (self-paced — model decides cadence):
@@ -234,8 +234,9 @@ breaks or a test fails, tell me immediately and pause.
 
 **UI drift sweep after a batch of view edits:**
 ```
-/loop 1h Run the ui-reviewer agent across all four screens. Only surface NEW
-violations of the Locked Decisions; stay quiet when consistent.
+/loop 1h Run the ui-reviewer agent on all screens with no extra instructions.
+Then compare its findings with the previous run's and tell me only the new
+ones; stay quiet when nothing changed.
 ```
 
 ### Notes

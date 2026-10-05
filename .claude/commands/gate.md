@@ -2,7 +2,7 @@
 description: FitLog verification gate — spawns the verify-fitlog and ui-reviewer subagents (in that order) and merges their verdicts into one pass/fail report. Manual-only, single-shot.
 disable-model-invocation: true
 user-invocable: true
-argument-hint: "[--full] [--all]"
+argument-hint: "[--all]"
 ---
 
 # /gate — FitLog verification gate
@@ -14,8 +14,10 @@ other, and merge their verdicts. Do NOT run the checklists yourself inline, and
 do NOT fork this command into a single subagent — the whole point is that
 `verify-fitlog` and `ui-reviewer` each execute in their own subagent context.
 
+**Every /gate runs in FULL** — all of verify-fitlog's steps, including UI smoke (operator decision
+2026-10-05). There is no lighter gate and no `--full` argument.
+
 Arguments (`$ARGUMENTS`):
-- `--full` — pass through to verify-fitlog so it runs the UI-smoke step (step 5).
 - `--all` — **no-op**: ui-reviewer reviews every screen on every run regardless
   (diff-scoping was deliberately not implemented because shared code —
   WorkoutRepository / SetFormatting / models — can't be cleanly mapped to one
@@ -43,15 +45,17 @@ marker. **Do NOT silently substitute inline execution of the subagent's shell st
 bypasses the independent-context guarantee the gate exists to provide, and a `verify-fitlog` step
 run inline can NEVER be reported as a clean `HEALTHY`. Inline execution is permitted ONLY as a
 LOUD, explicit emergency fallback the operator has accepted, and it MUST be reported as a
-**DEVIATION** (the gate ran degraded, not as designed) — never as a normal PASS. (verify-fitlog's
-long steps now carry an explicit 600000ms timeout to prevent the auto-background→stall trap that
-forced inline runs on four prior builds; if a stall recurs anyway, it is INCOMPLETE, not PASS.)
+**DEVIATION** (the gate ran degraded, not as designed) — never as a normal PASS. (verify-fitlog
+runs its build steps in the foreground with an explicit 600000ms timeout, and its UI-smoke step —
+too long for that cap — as a background job it polls to completion itself; if it stalls anyway, the
+gate is INCOMPLETE, not PASS.)
 
 ## Step 2 — spawn `ui-reviewer` (real subagent)
 
 After verify-fitlog returns, call the **Agent tool** with
 `subagent_type: "ui-reviewer"`. Prompt it to review **all** FitLog screens —
-Home (Today), Logger, History, Progress, Settings, **and Analytics** — against
+every view under `FitLog/FitLog/Views/` (Today, Logger, History, Progress, Settings,
+Analytics, Routines, Custom Exercises, Coach and the rest) — against
 its checklist (sections A–H), reading the **committed** screenshots in
 `screenshots/<feature>/` (it must NOT boot a simulator or regenerate them). Ask
 it to end with its one-line **Verdict**: **CONSISTENT**, **MINOR DRIFT**, or
@@ -87,17 +91,17 @@ Below that block, surface:
 After printing the verdict block, record the result for the commit guard
 (`.claude/hooks/gate-commit-guard.sh`, which refuses a commit unless its staged
 content was cleared by a green gate). Run — with the exact merged verdict string,
-and `GATE_FULL=true` when this was a `--full` run:
+and `GATE_FULL=true` (every gate is full):
 
 ```bash
-GATE_FULL=<true|false> GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \
+GATE_FULL=true GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \
   GATE_COUNT_METHOD=<the countMethod verify-fitlog reported, e.g. dedup-v2> \
   ./.claude/hooks/gate-pass.sh "<PASS | PASS (with warnings) | FAIL>"
 ```
 
-Pass the counts **verify-fitlog actually measured this run** (omit a variable if the step did not
-run — e.g. `GATE_UI_TESTS` on a non-`--full` gate). They are recorded in the marker so the NEXT
-run can detect a DECREASE in test count. Never substitute a remembered or estimated number: the
+Pass the counts **verify-fitlog actually measured this run** — every gate measures both. They are
+recorded in the marker so the NEXT run can
+detect a DECREASE in test count. Never substitute a remembered or estimated number: the
 previous hardcoded baseline drifted from 145 to an actual 484 without the tripwire ever firing.
 
 `GATE_COUNT_METHOD` is the `countMethod=` line `scripts/count-tests.sh` printed (today

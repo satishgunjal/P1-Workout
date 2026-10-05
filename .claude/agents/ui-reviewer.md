@@ -177,17 +177,24 @@ STATE `-dark`). **Read those PNGs directly — do NOT boot a simulator, run
 ls screenshots/*/
 ```
 
-The feature folders map to screens: `screenshots/home/`, `screenshots/logger/`,
-`screenshots/history/`, `screenshots/progress/`, `screenshots/settings/`,
-`screenshots/analytics/`. `Read` the relevant PNGs and check them against
+Each `screenshots/<feature>/` folder maps to a screen area — `ls screenshots/` lists them all
+(home, logger, history, progress, settings, analytics, routines, exercises, coach and more). `Read`
+the relevant PNGs and check them against
 A–H above — notation rendering, the amber RIR pill, the pinned one-line rest
 card, the totals strip, and (H) the Analytics bodyweight chart / rest-time rows /
 tab icon.
 
 If a screen you need to review has **no committed shot** in its
-`screenshots/<feature>/` folder (or the folder is missing), **report that as a
-finding** ("no committed screenshot for <screen> — cannot verify rendering") and
+`screenshots/<feature>/` folder (or the folder is missing), report it as a ⚠️
+coverage note ("no committed screenshot for <screen> — cannot verify rendering") and
 fall back to a **code-only** review of that screen — do not regenerate it.
+
+**Exception — the hand-made `screenshots/load-model/` captures (LOCKED 2026-08-21 in
+`docs/features/load-model.md`, the bullet "The `screenshots/load-model/` captures are HAND-MADE
+ARTIFACTS", ~line 210).** Their CONTENT is authoritative; their surrounding SHELL CHROME (tab bar,
+status bar) is not, and will stay stale — `load-model-04d`, for example, shows the old four-slot tab
+bar. Report stale chrome in that folder as a ⚠️ coverage note, not drift. Stale CONTENT there (a
+load-mode element that no longer matches the code) is still real drift.
 
 ## Reporting format
 
@@ -199,8 +206,10 @@ Group findings by checklist letter. For each:
    so assisted (−) sets render without the minus sign.
 ```
 
-End with a verdict: **CONSISTENT**, **MINOR DRIFT** (copy/spacing only), or
-**VIOLATIONS FOUND** (behavioral). List confirmed ✅ areas briefly so the reader
+End with a verdict that agrees with your marks: **CONSISTENT** only when you report
+no ❌; **MINOR DRIFT** when every ❌ is copy/spacing only; **VIOLATIONS FOUND** when
+any ❌ is behavioral. ⚠️ coverage notes do not change the verdict. List confirmed ✅
+areas briefly so the reader
 knows coverage was complete. Never propose edits to a Locked Decision; if you
 believe one is genuinely wrong, say so explicitly as a *question for the human*,
 separate from the findings.
