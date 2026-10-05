@@ -6,8 +6,10 @@
 #   * TIGHT key = per-committed-blob. For every staged path, its blob must equal
 #     the blob captured by /gate (gate-pass.sh) in refs/gate/last-tested. So an
 #     edit to a file you then commit forces a re-gate. Whole-tree keying is NOT
-#     used — .claude/settings.local.json is tracked-and-dirty every session and
-#     deliberately excluded from commits, which would false-block a whole-tree key.
+#     used — a commit may carry only part of the tested tree (two concerns split
+#     into separate commits), which would false-block a whole-tree key. (Until
+#     2026-10-05 a second reason was .claude/settings.local.json, then tracked and
+#     dirty every session; it is now untracked and listed in .gitignore.)
 #   * ANTI-FORGETTING interlock with a LOUD override (GATE_OVERRIDE=1), not a hard
 #     boundary. The marker is model-written by /gate; a skipped write fails SAFE
 #     (no marker → block).

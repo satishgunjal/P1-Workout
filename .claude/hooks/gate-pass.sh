@@ -24,8 +24,6 @@ HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HOOK_DIR/../.." && pwd)"
 MARKER="$HOOK_DIR/../.gate-passed"
 REF="refs/gate/last-tested"
-# "full" = whether this was a --full gate. Recorded only, NOT enforced.
-FULL="${GATE_FULL:-false}"
 # Test counts MEASURED by verify-fitlog this run, recorded so the NEXT run can detect a
 # DECREASE (tests silently removed). Empty = not supplied; the consumer must treat a missing
 # value as "no baseline", never as "zero". A hardcoded baseline was tried and went stale by
@@ -83,6 +81,6 @@ case "$ui_json"   in ''|*[!0-9]*) ui_json=null ;; esac
 # Method is a JSON string when supplied, else `null` (absent = no comparable baseline).
 if [ -n "$METHOD" ]; then method_json="\"$METHOD\""; else method_json=null; fi
 cat > "$MARKER" <<EOF
-{ "verdict": "$VERDICT", "headSha": "$head_sha", "testedTree": "$tested_tree", "gatedAt": $now, "full": $FULL, "unitTests": $unit_json, "uiTests": $ui_json, "countMethod": $method_json }
+{ "verdict": "$VERDICT", "headSha": "$head_sha", "testedTree": "$tested_tree", "gatedAt": $now, "unitTests": $unit_json, "uiTests": $ui_json, "countMethod": $method_json }
 EOF
-echo "[gate-pass] wrote $MARKER (verdict '$VERDICT', tested-tree ${tested_tree:0:12}, full=$FULL, unit=$unit_json, ui=$ui_json, method=$method_json)."
+echo "[gate-pass] wrote $MARKER (verdict '$VERDICT', tested-tree ${tested_tree:0:12}, unit=$unit_json, ui=$ui_json, method=$method_json)."

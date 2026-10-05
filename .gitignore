@@ -41,3 +41,7 @@ tools/agent-report/.build/
 # future test fixture can still be added. The exported container is `fitlog-backup-<date>` (BackupService).
 /backup/
 fitlog-backup-*.zip
+
+# This machine's own Claude Code permissions — LOCAL only, never commit (untracked 2026-10-05; it was
+# tracked-and-dirty every session, so a blanket add could sweep it into a commit).
+.claude/settings.local.json

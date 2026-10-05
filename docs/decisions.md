@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Gate tidy: the gate's own instructions and scripts now tell the truth, and the schema safety check covers every migration](#2026-10-05--gate-tidy-the-gates-own-instructions-and-scripts-now-tell-the-truth-and-the-schema-safety-check-covers-every-migration)
 - [2026-10-05 — The design session's procedures move into versioned repo commands](#2026-10-05--the-design-sessions-procedures-move-into-versioned-repo-commands)
 - [2026-10-05 — Docs restructure R1: Claude Code's instruction files now tell the truth](#2026-10-05--docs-restructure-r1-claude-codes-instruction-files-now-tell-the-truth)
 - [2026-10-05 — Every UI-test launch argument works only in Debug simulator builds](#2026-10-05--every-ui-test-launch-argument-works-only-in-debug-simulator-builds)
@@ -296,7 +297,21 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 279 entries -->
+<!-- index: 280 entries -->
+
+---
+
+## 2026-10-05 — Gate tidy: the gate's own instructions and scripts now tell the truth, and the schema safety check covers every migration
+FROM THE THIRD /doctor prompt-audit ROUND (H1–H13, each verified against the repo before it was written): ui-reviewer now looks for the tab icons in Views/AppShell.swift, where Analytics is labelled 'Stats'; verify-fitlog's weight-unit comment names both conversion layers (views and the agent tool layer); verify-fitlog's description no longer invites running it mid-build — it runs only through /gate or when the operator asks; a drifted history.md line reference now cites the section by name; ui-reviewer's checklist learned the stack and band load modes (their notation, no e1RM, no volume, the 'N sets not counted' note); duplicated rules were merged in the agents, the README and /stage; commit ids and build names were trimmed from verify-fitlog's check comments, keeping each rule and its reason. Skipped: S1, S2 and L6 (the user-level PowerPoint skill, out of scope); L3 (the operator's own status labels); L4 goes to the /brief fix in R4.
+LOCKED, operator-approved 2026-10-05: the history clause 'Getting this backwards has now cost two builds;' was removed from CLAUDE.md's agent-tool-strings rule; the rule and its pointer to check 4b are unchanged. ORIGINAL, verbatim (from `git show 8aa0993:CLAUDE.md`): "Getting this backwards has now cost two builds; `verify-fitlog` step 4b encodes the split."
+THE 'LIFT' CHECK: a filter in verify-fitlog check 4b exempted 'barbell lift' for a Settings label that no longer exists. It hid nothing today, but could hide a real violation. /plant proved it: a planted user-facing 'barbell lifts' string was CAUGHT by the current check, and MISSED with the old filter restored. Removed.
+THE SIMULATOR BY ITS ID, FROM ONE SOURCE: the gate picked its simulator by name, and two simulators share the name 'iPhone 17'. Every pick now uses the udid from one file, .claude/pinned-simulator.sh, which the gate steps and scripts source; README's shared facts cite it. A local permission matching the old name-based command was updated in the same build, so the gate would not stall on a permission prompt. Proven by this gate: every xcodebuild, including the two-worker parallel UI run, reached the pinned simulator by udid.
+WORDING: ui-reviewer now reviews the screenshots in the WORKING TREE — committed, or captured by /capture for the slice — rather than 'committed' screenshots.
+DEAD SETTING REMOVED: gate-pass.sh's GATE_FULL field — nothing read it, and every gate is now full.
+DATA SAFETY — THE SCHEMA SAFETY CHECK SKIPPED FOUR MIGRATIONS: schema-guard-clear.sh, the interlock that keeps a schema change off the device until its migration has been tested, ran only the v5–v8 migration tests. The tests for v9–v12 (load modes, custom exercises, Coach turns, Coach memory) existed, but the interlock never ran them. It now discovers every *MigrationTests class automatically — eight today — so a future migration test cannot be left out, and it aborts if it finds none. What a pass or a fail means is unchanged. /plant proved it: a planted failure in the v12 AgentMemoryMigrationTests made the check abort, with all eight classes run and nothing cleared. INTEGRITY NOTE: to confirm the check passes again, the script asks for confirmation that a JSON backup was exported. Claude answered NOT-CONFIRMED-BY-CLAUDE rather than typing EXPORTED, because no backup had been made — only the operator may confirm a backup, and Claude must never type that confirmation on the operator's behalf.
+README: the /loop recipes that ran verify-fitlog during work, and the hourly ui-reviewer recipe, were removed — verify-fitlog builds and runs tests, so it runs only through /gate. The test-switch list is labelled as examples and points to where the full set is defined; check 4d gained its table row.
+UNTRACKED (next commit): .claude/settings.local.json — tracked by accident since 2026-04-12 — holds this machine's permissions and no secrets. Operator-approved: it is now listed in .gitignore and removed from the index; the local file stays.
+NOTED, NOT CHANGED: ui-reviewer cited load-model-03c and 03d as correct stack/band notation examples, while follow-up (z) says their content is stale. Both can be true — the notation can be right while the newer 'N sets not counted' line is missing — and the load-model screenshot suite settles it. schema-guard-clear.sh lacks -collect-test-diagnostics never, so a failing run stalls in Xcode's after-failure diagnostics; queued for the gate-speed slice. 'name=iPhone 17' still appears in docs/testing-the-agent.md, docs/roadmap.md and a GoldenHarnessTests comment — for R2–R4.
 
 ---
 

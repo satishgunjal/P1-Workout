@@ -56,8 +56,9 @@ After verify-fitlog returns, call the **Agent tool** with
 `subagent_type: "ui-reviewer"`. Prompt it to review **all** FitLog screens —
 every view under `FitLog/FitLog/Views/` (Today, Logger, History, Progress, Settings,
 Analytics, Routines, Custom Exercises, Coach and the rest) — against
-its checklist (sections A–H), reading the **committed** screenshots in
-`screenshots/<feature>/` (it must NOT boot a simulator or regenerate them). Ask
+its checklist (sections A–H), reading the screenshots in `screenshots/<feature>/`
+as they are in the **working tree** — committed, or captured by `/capture` for this
+slice (it must NOT boot a simulator or regenerate them). Ask
 it to end with its one-line **Verdict**: **CONSISTENT**, **MINOR DRIFT**, or
 **VIOLATIONS FOUND**, and to include every `file:line` finding it reports.
 
@@ -90,11 +91,10 @@ Below that block, surface:
 
 After printing the verdict block, record the result for the commit guard
 (`.claude/hooks/gate-commit-guard.sh`, which refuses a commit unless its staged
-content was cleared by a green gate). Run — with the exact merged verdict string,
-and `GATE_FULL=true` (every gate is full):
+content was cleared by a green gate). Run — with the exact merged verdict string:
 
 ```bash
-GATE_FULL=true GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \
+GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \
   GATE_COUNT_METHOD=<the countMethod verify-fitlog reported, e.g. dedup-v2> \
   ./.claude/hooks/gate-pass.sh "<PASS | PASS (with warnings) | FAIL>"
 ```

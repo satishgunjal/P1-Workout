@@ -11,18 +11,18 @@ prompt, so a prompt author writes only the change-specific parts and appends
 **"Follow /stage."** Expanding `/stage` pastes the fixed steps below and you
 execute them in order around the prompt's own BUILD work.
 
-## The split (self-documenting guardrail — do NOT collapse it)
+## The split
 
 - **In here (the RITUAL):** read-first routing, the GENERIC data-safety defaults,
   docs-in-the-build, `/gate`, commit+push, and the HANDBACK block. These never change
   prompt to prompt, so they live in one place.
 - **Inline in EVERY prompt (NOT here):** the **SCOPE FENCES** and any
-  **change-specific SAFETY constraints**. These are written fresh every time and
-  must NOT be folded into this command — see the CRITICAL fence at the bottom.
+  **change-specific SAFETY constraints**, written fresh every time.
 
-`/stage` is the constant; the prompt supplies the variables. If you ever feel
-the urge to add a scope fence or a change-specific safety line to this file,
-STOP — it belongs inline in the prompt, not here.
+`/stage` is the constant; the prompt supplies the variables. A scope fence or a
+change-specific safety line (for example, a schema change's migration sim + JSON
+backup before any device build) belongs inline in the prompt, never in this file,
+because `/stage` cannot know a given prompt's scope.
 
 ## Usage (one line, inside a build prompt)
 
@@ -85,8 +85,9 @@ Shared facts — the tree-hash comparison and where scratch output goes — are 
    `docs/roadmap.md`, a feature doc, a README), committed under `GATE_OVERRIDE=1`. `GATE_OVERRIDE` must NEVER
    carry a source, test or screenshot change. Before committing, verify every staged blob that is not one of
    those docs is byte-identical to `refs/gate/last-tested`.
-3. **Explicit paths only** — never `git add -A` or `git add .`. Never stage `.claude/settings.local.json`
-   (it is local and not git-ignored, so a blanket add would pick it up).
+3. **Explicit paths only** — never `git add -A` or `git add .`. Never stage `.claude/settings.local.json`:
+   it holds this machine's own permissions, so it is untracked and listed in `.gitignore`, and only a
+   forced add (`git add -f`) could stage it.
 4. **`docs/decisions.md` is append-only.** Add the entry newest-first, per precedent; add its index line;
    update the stated count (the `<!-- index: N entries -->` line); verify index lines = dated headings =
    stated count, and that every index anchor resolves to a heading. Quote any original wording from git
@@ -115,17 +116,3 @@ Findings:
 Deviations from the prompt:
 <one deviation per line, or none>
 ```
-
----
-
-## CRITICAL — what `/stage` must NEVER contain
-
-These STAY inline in each build prompt, written fresh every time. The command
-file names them here so no one is tempted to fold them in:
-
-- **SCOPE FENCES** — "only this stage; do NOT build X." Per-prompt, always
-  written fresh. `/stage` has no idea what this prompt's scope is.
-- **PROMPT-SPECIFIC SAFETY CONSTRAINTS** — e.g. "this touches schema → run the
-  migration simulation + export a JSON backup BEFORE any device build."
-  `/stage` carries only the GENERIC data-safety defaults (step 2); the concrete
-  constraints for the change at hand are inline every time.

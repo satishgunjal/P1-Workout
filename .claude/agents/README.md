@@ -9,7 +9,7 @@ rest of v2 leans on. Nothing here changes app behavior — they **verify** and
 | Agent | File | What it does | Edits code? |
 |-------|------|--------------|-------------|
 | `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean (+ source-warning count) → unit tests (count compared to the last green gate) → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
-| `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + the committed `screenshots/` against the LOCKED decisions in CLAUDE.md + docs/** (notation, ordering, set numbering, RIR, logger layout, terminology, Analytics). Reports violations with `file:line`. | No |
+| `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + the `screenshots/` in the working tree against the LOCKED decisions in CLAUDE.md + docs/** (notation, ordering, set numbering, RIR, logger layout, terminology, Analytics). Reports violations with `file:line`. | No |
 
 Both are read-only reviewers. Fixing anything they find is a separate, explicit
 step done by you or the main session — never by these agents.
@@ -38,9 +38,10 @@ verdicts. Use this instead of running the two agents by hand.
   deliberately not implemented — shared code (WorkoutRepository / SetFormatting /
   models) can't be cleanly mapped to one screen, and under-reviewing would defeat
   the gate. `--all` is accepted as a **no-op** (all screens is already the default).
-- **Screenshots:** ui-reviewer reads the **committed** PNGs in
-  `screenshots/<feature>/` — it does not boot a simulator. A missing shot is
-  reported as a ⚠️ coverage note (it does not change the verdict), not regenerated.
+- **Screenshots:** ui-reviewer reads the PNGs in `screenshots/<feature>/` in the
+  **working tree** — committed, or captured by `/capture` for this slice — and does
+  not boot a simulator. A missing shot is reported as a ⚠️ coverage note (it does not
+  change the verdict), not regenerated.
 - **Merged verdict rule:**
   - **FAIL** if `verify-fitlog = BROKEN` **or** `ui-reviewer = VIOLATIONS FOUND`.
   - **PASS (with warnings)** if neither hard-fails and (`HEALTHY-WITH-WARNINGS`
@@ -65,6 +66,7 @@ a check is not validation — that reasoning is what let step 4b run inert for i
 | 4a force-unwraps | catches trailing / chained / bracket / paren forms; ignores `!=`, `!Bool`, `!` in strings, comments | ✅ 7 must-catch + 7 must-not |
 | 4b user-facing "lift" | scoped to `Views` + `Agent`; tool RESULTS covered, DESCRIPTIONS excluded | ✅ |
 | 4c `externalLoadKg` | fails distinctly on "symbol absent" vs "file unreadable" | ✅ both planted |
+| 4d logger single-representation | in `Views/ActiveWorkoutView.swift`, `selectedAttributes` changes ONLY inside `setChoices(_:)` and only by assigning `LoggerVariationChoices.completed(…)`; any hit is a FAIL (verdict BROKEN), not a warning; also fails on a missing file, an awk error or a failed matcher self-test (16 known mutations must fire, 15 legitimate lines must not) | ✅ three violations planted in the real file (2026-10-01), all caught; the restored file passed |
 | 5 UI smoke | `TEST SUCCEEDED`, 0 failures, **non-zero tests ran**, same distinct-test count as step 2. Counts no warnings — step 1 owns them | ✅ planted a failing UI test |
 
 **The 0-warning rule covers all three targets, and step 1 alone enforces it (since 2026-08-30).** Step 1
@@ -109,12 +111,7 @@ re-invokes the MAIN session, not the ephemeral subagent — so the subagent can 
 finish and STALLS. This trap forced inline `verify-fitlog` on four builds (a `gate.md` violation);
 the explicit timeout prevents it. Do NOT reintroduce a bare (un-timed) long `xcodebuild` in any
 future agent step. If a subagent stalls anyway, `/gate` treats it as **INCOMPLETE** (not PASS) —
-see `gate.md`.
-
-**Step 5 has now outgrown even the maximum timeout.** Measured 2026-08-20: ~12.5 minutes for a
-clean UI-test build plus 43 tests on 2 workers, against a 600000 ms (10 min) ceiling that is the
-Bash tool's maximum. It must be run as a BACKGROUND job and polled to completion inside the
-subagent's turn. A truncated run is ⏭️ NOT RUN — never a pass.
+see `gate.md`. A truncated UI-smoke run is ⏭️ NOT RUN — never a pass.
 
 Note: `/gate`, not `/loop` — `/loop` is a bundled Claude Code skill (recurring
 interval runner) and is intentionally left untouched.
@@ -156,12 +153,16 @@ specifics after it (`$ARGUMENTS`). All of them are manual-only (`disable-model-i
 
 These facts are stated ONCE, here, so the commands cannot drift apart.
 
-- **The pinned simulator: iPhone 17, udid `367684D9-7055-4022-A45E-D60547E3662C`.** Destination:
-  `-destination 'platform=iOS Simulator,id=367684D9-7055-4022-A45E-D60547E3662C'`. WHY a udid: two
-  simulators share the name "iPhone 17", so a name-based destination can pick either one.
-  - Boot it once and wait until it is ready: `xcrun simctl boot 367684D9-7055-4022-A45E-D60547E3662C`
-    (an "already booted" error is fine), then `xcrun simctl bootstatus 367684D9-7055-4022-A45E-D60547E3662C -b`.
-  - Clean app install / leave it clean: `xcrun simctl uninstall 367684D9-7055-4022-A45E-D60547E3662C com.satish.FitLog`
+- **The pinned simulator: iPhone 17, chosen by udid. The udid is written in ONE file,
+  `.claude/pinned-simulator.sh`** — the gate's `verify-fitlog`, `schema-guard-clear.sh` and
+  `regen-screenshots.sh` all read it, so a recreated simulator is a one-line change there. Source it in
+  the same shell command as the tool that needs it (`. .claude/pinned-simulator.sh` from the repo root,
+  `. ../.claude/pinned-simulator.sh` from `FitLog/`); it sets `FITLOG_SIM_UDID` and
+  `FITLOG_SIM_DEST`. Destination: `-destination "$FITLOG_SIM_DEST"`. WHY a udid: two simulators share
+  the name "iPhone 17", so a name-based destination can pick either one.
+  - Boot it once and wait until it is ready: `xcrun simctl boot "$FITLOG_SIM_UDID"`
+    (an "already booted" error is fine), then `xcrun simctl bootstatus "$FITLOG_SIM_UDID" -b`.
+  - Clean app install / leave it clean: `xcrun simctl uninstall "$FITLOG_SIM_UDID" com.satish.FitLog`
     (and `com.satish.FitLogUITests.xctrunner` for the UI-test runner). WHY: a run that leaves app data behind
     can leak into the next run, and the gate's parallel simulator copies can inherit it.
 - **Compare the working tree with the tested tree** — hash it exactly the way `.claude/hooks/gate-pass.sh` does
@@ -199,17 +200,19 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
 
 ### Confirmed-working commands (baseline)
 
-From `FitLog/` (where `FitLog.xcodeproj` lives), destination = any available
-iPhone sim (`xcrun simctl list devices available | grep -i iphone`):
+From `FitLog/` (where `FitLog.xcodeproj` lives), destination = the pinned simulator
+(see "Shared procedure facts" above):
 
 ```bash
+. ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST
+
 # Unit tests — currently green (TEST SUCCEEDED). No baseline is written here on purpose:
 # the live figure lives in .claude/.gate-passed, written by the last green gate.
-xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' \
+xcodebuild -scheme FitLog -destination "$FITLOG_SIM_DEST" \
   -only-testing:FitLogTests test
 
 # UI screenshot suites (slow — boots a sim)
-xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' \
+xcodebuild -scheme FitLog -destination "$FITLOG_SIM_DEST" \
   -only-testing:FitLogUITests test -resultBundlePath "$TMPDIR/fitlog-ui.xcresult"
 
 # Export screenshots (attachments live inside the .xcresult, not on disk)
@@ -235,9 +238,12 @@ files only, never creates new). Simulator via `REGEN_DEST`. See
   (they were captured by hand at Phase 4 Build 3d). Passing `load-model` aborts with that
   explanation rather than silently reporting the files missing.
 
-UI-test seed launch args (DEBUG simulator builds only, see `Utilities/UITestSeed.swift`):
+UI-test launch args (DEBUG simulator builds only) — a few EXAMPLES, not the full set:
 `-uitestSeedBench`, `-uitestSeedProgress`, `-uitestSeedHistory`,
-`-uitestSeedActiveHome`, `-uitestSeedStaleHome`, `-uitestClean`.
+`-uitestSeedActiveHome`, `-uitestSeedStaleHome`, `-uitestClean`. The full set is defined in
+`Utilities/UITestSeed.swift` (the seeds and composing flags) and `CoachUITestState` in
+`Agent/CoachModel.swift` (the `-uitestCoach…` states), plus `-uitestNoLock` (`Utilities/AppLock.swift`)
+and `-uitestGoldenSet` (`GoldenSetComposition`, `Views/GoldenSetView.swift`).
 
 **Simulator-only rule (data safety, 2026-10-04): every `-uitest…` launch argument has effect ONLY in DEBUG
 SIMULATOR builds.** Everything that reads one is compiled under `#if DEBUG && targetEnvironment(simulator)`:
@@ -276,37 +282,17 @@ iOS builds need local Xcode + a simulator, so the loop runs **locally** via the
 `/loop` keeps a prompt running on an interval, or self-paced, within an active
 Claude Code session on this Mac.
 
-### Recipes
-
-**Periodic health check while you work** (fixed interval):
-```
-/loop 30m Run the verify-fitlog agent with no extra instructions. Then compare
-its full checklist with the previous run's and tell me only what changed (new
-build warnings, test failures, invariant hits). If nothing changed, reply
-"still healthy" in one line. If something breaks, describe the failure and
-stop the loop.
-```
-
-**Guard a refactor session** (self-paced — model decides cadence):
-```
-/loop Use verify-fitlog after each meaningful change I make; if the build
-breaks or a test fails, tell me immediately and pause.
-```
-
-**UI drift sweep after a batch of view edits:**
-```
-/loop 1h Run the ui-reviewer agent on all screens with no extra instructions.
-Then compare its findings with the previous run's and tell me only the new
-ones; stay quiet when nothing changed.
-```
+There are no standing `/loop` recipes for the two agents. A loop on an interval could run them in the
+middle of a build — `verify-fitlog` building and testing a half-finished tree, or `ui-reviewer` reviewing
+half-written code — so reviews and health checks run through `/gate`.
 
 ### Notes
 
 - The loop only runs while a session is open on this machine — it is a
   developer aid, not unattended CI. Stop it with the loop's stop control (or
   ask to end the loop) when you're done.
-- Keep loop intervals sensible: a full `--full` verify boots a simulator and
-  takes minutes; don't schedule it tighter than the run takes.
+- `verify-fitlog` is NOT a loop target. It builds and runs tests, so it runs only through `/gate`
+  or when the operator asks for it directly (its own description); a build slice never runs tests.
 - These agents **report**; they never commit. Committing the *fixes* they
   prompt follows the normal project git flow (add/commit/push after a change).
 

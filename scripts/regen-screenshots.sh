@@ -95,13 +95,16 @@ SHOTS_DIR="$REPO_ROOT/screenshots"
 # defaulted. Eight iPhone simulators spanning several resolutions are installed here; 64 of the
 # 70 committed shots were 1206x2622 only by coincidence of which one ran last, and 9 files were
 # found at 1320x2868 (iPhone 17 Pro Max) until a regen normalised them.
-#   PINNED DEVICE:     iPhone 17
+#   PINNED DEVICE:     iPhone 17, chosen by UDID from .claude/pinned-simulator.sh (its one source —
+#                      two simulators share the name "iPhone 17", so a name can pick either)
 #   EXPECTED CAPTURE:  1206 x 2622 px
 # REGEN_DEST still overrides, deliberately — but an override changes every regenerated PNG's
 # dimensions, so use it only when you intend exactly that.
-PINNED_DEVICE="iPhone 17"
+# shellcheck source=../.claude/pinned-simulator.sh
+. "$REPO_ROOT/.claude/pinned-simulator.sh"
+PINNED_DEVICE="$FITLOG_SIM_NAME ($FITLOG_SIM_UDID)"
 EXPECTED_CAPTURE="1206x2622"
-DEST="${REGEN_DEST:-platform=iOS Simulator,name=$PINNED_DEVICE}"
+DEST="${REGEN_DEST:-$FITLOG_SIM_DEST}"
 [ -n "${REGEN_DEST:-}" ] && echo "NOTE: REGEN_DEST overrides the pinned $PINNED_DEVICE — captured sizes may differ from $EXPECTED_CAPTURE." >&2
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/fitlog-regen.XXXXXX")"
 XCRESULT="$WORK/ui.xcresult"

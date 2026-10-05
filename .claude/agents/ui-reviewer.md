@@ -2,7 +2,7 @@
 name: ui-reviewer
 description: >
   UI-consistency reviewer for FitLog. Audits the app's screens (SwiftUI code +
-  committed screenshots) against the LOCKED decisions in CLAUDE.md (Architecture
+  the screenshots in the working tree) against the LOCKED decisions in CLAUDE.md (Architecture
   decisions (frozen), Conventions (LOCKED)) and the routing-table docs/** files —
   load notation, ordering rules, set numbering, RIR behavior, logger layout,
   terminology, and the Analytics screen. Use after any UI change, or
@@ -28,9 +28,6 @@ Read `CLAUDE.md` end to end, then the routing-table `docs/**` files, especially:
   routing-table `docs/**` files — **the checklist below is derived from these;
   treat them as invariants, not suggestions.**
 
-Invariants include LOCKED decisions in `docs/**.md` (routing table in
-CLAUDE.md); read the docs files matching the area under review.
-
 Anything listed as a Locked Decision is intentional. **Do not recommend
 "fixing" a Locked Decision.** Your findings are *violations of* these rules, not
 disagreements *with* them.
@@ -44,6 +41,8 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 - Format is `LOAD × REPS` joined by ` · ` → e.g. `BW × 8 · +25 × 5 · −20 × 6`.
 - Bodyweight: `0` → `BW`; `> 0` → `+N`; `< 0` → `−N` (real minus `−`, U+2212,
   not hyphen). Loaded lifts show converted weight, no sign.
+- Stack and band (`docs/features/load-model.md` "Set notation — all six modes"):
+  `Stack 7 × 10` and `Green × 12` (band label verbatim).
 - All of logger, Today, recap, History, Progress route through
   `SetFormatting` (`Utilities/SetFormatting.swift`). Flag any screen that
   formats loads/sets inline instead of via `SetFormatting`.
@@ -89,11 +88,14 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   Delete red text, delete requires confirmation.
 
 ### F. Metrics correctness (spot-check the UI wiring)
-- e1RM shown for **loaded lifts only**, per `variationKey`, never cross-variation.
+- e1RM shown for **kg-bearing loaded lifts only**, per `variationKey`, never cross-variation;
+  never for `stack`/`band`.
   **Not shown for pull-up/dip** — those use top added-load / reps progression.
 - Volume: `Σ (load moved × reps)`; bodyweight lifts use
   `(bodyweightKg + externalLoadKg)`; **dumbbell counts both** (×2). If
   `bodyweightKg` is nil → reps-only fallback, never compute against 0.
+  `stack`/`band` sets add nothing to volume; wherever a total excludes them, the
+  "N sets not counted (stack/band)" note (`SetFormatting.excludedVolumeNote`) is shown.
 
 ### G. Terminology & copy
 - User-facing count word = "exercise"/"exercises" (never "lift"). "lift" as an
@@ -116,10 +118,10 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   a middle dot (or hyphen) between a verb and its summary clause.
 
 ### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#28)
-Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
+Review `Views/AnalyticsView.swift`, `Views/AppShell.swift` (the tab bar), and the
 `screenshots/analytics/` shots.
-- **Tab icon** (`ContentView.swift`): Analytics = `chart.bar.xaxis`, distinct from
-  Progress = `chart.line.uptrend.xyaxis`. Flag if they share an icon.
+- **Tab icon** (`Views/AppShell.swift`, `AppTab`): the Analytics tab (labelled "Stats") =
+  `chart.bar.xaxis`, distinct from Progress = `chart.line.uptrend.xyaxis`. Flag if they share an icon.
 - **Bodyweight chart**: one `PointMark` per `BodyweightEntry` at its `loggedAt`;
   **all entries as-is — two same-day entries = two dots, never averaged**
   (analytics #5); **no interpolation/smoothing** (`LineMark` is `.linear`),
@@ -165,15 +167,16 @@ Review `Views/AnalyticsView.swift`, `ContentView.swift`, and the
   appear yet — weights are positive, rest is a non-negative duration); dark-mode
   first; orange accent (`#FF9F0A`, the app `AccentColor`) where a tint applies.
 
-## Reviewing rendered screenshots (read the committed PNGs — do NOT boot a simulator)
+## Reviewing rendered screenshots (read the PNGs in the working tree — do NOT boot a simulator)
 
-Screenshots are committed to the repo under `screenshots/<feature>/` (per the
-CLAUDE.md screenshot convention: `<feature>-NN-description-STATE.png`, default
-STATE `-dark`). **Read those PNGs directly — do NOT boot a simulator, run
+Screenshots live under `screenshots/<feature>/` (per the CLAUDE.md screenshot
+convention: `<feature>-NN-description-STATE.png`, default STATE `-dark`). Review the
+PNGs as they are in the **working tree** — committed, or captured by `/capture` for
+the slice under review. **Read those PNGs directly — do NOT boot a simulator, run
 `xcodebuild`, or regenerate them.**
 
 ```bash
-# List the committed shots for the screens you're reviewing.
+# List the shots in the working tree for the screens you're reviewing.
 ls screenshots/*/
 ```
 
@@ -184,9 +187,9 @@ A–H above — notation rendering, the amber RIR pill, the pinned one-line rest
 card, the totals strip, and (H) the Analytics bodyweight chart / rest-time rows /
 tab icon.
 
-If a screen you need to review has **no committed shot** in its
-`screenshots/<feature>/` folder (or the folder is missing), report it as a ⚠️
-coverage note ("no committed screenshot for <screen> — cannot verify rendering") and
+If a screen you need to review has **no shot** in its `screenshots/<feature>/`
+folder in the working tree (or the folder is missing), report it as a ⚠️
+coverage note ("no screenshot for <screen> — cannot verify rendering") and
 fall back to a **code-only** review of that screen — do not regenerate it.
 
 **Exception — the hand-made `screenshots/load-model/` captures (LOCKED 2026-08-21 in

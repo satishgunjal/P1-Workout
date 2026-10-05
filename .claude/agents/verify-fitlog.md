@@ -3,8 +3,9 @@ name: verify-fitlog
 description: >
   Health-check agent for FitLog. Verifies the app is in a shippable state:
   builds clean, unit tests green, no ghost-data regressions, CLAUDE.md
-  invariants intact, and (optionally) key UI flows smoke-tested. Use before
-  committing nontrivial changes, at the end of a work session, or on a loop.
+  invariants intact, and (optionally) key UI flows smoke-tested. Spawned by
+  /gate, or when the operator asks for it directly. It builds and runs tests,
+  so it is not for use during a build slice (CLAUDE.md: /gate is the only verdict).
   Reports a concise pass/fail checklist — it does NOT fix anything.
 tools: Bash, Read, Grep, Glob
 model: sonnet
@@ -21,15 +22,17 @@ a human or another agent can act on it.
 - Read `CLAUDE.md` first — it is the authoritative spec. The LOCKED decisions in
   CLAUDE.md (Architecture, Conventions, Data-safety) plus the `docs/**` files
   named in CLAUDE.md's routing table list things that look like bugs but are
-  deliberate. **Never flag a Locked Decision as a failure.**
-- Invariants include LOCKED decisions in `docs/**.md` (routing table in
-  CLAUDE.md); read the docs files matching the area under review.
+  deliberate — read the docs files matching the area under review. **Never flag a
+  Locked Decision as a failure.**
 - Working dir: repo root `/Users/me/Code/FitLog`. Xcode project:
   `FitLog/FitLog.xcodeproj`, scheme `FitLog`.
-- Pick a destination from an available simulator. Default:
-  `platform=iOS Simulator,name=iPhone 17`. If that name is gone, run
-  `xcrun simctl list devices available | grep -i iphone` and use any available
-  iPhone (iOS 26.4+, the deployment target).
+- Destination: the pinned simulator, whose udid is written in ONE file,
+  `.claude/pinned-simulator.sh` (see `.claude/agents/README.md`, "Shared procedure
+  facts"). Every `xcodebuild` block below sources it (`. ../.claude/pinned-simulator.sh`)
+  and passes `-destination "$FITLOG_SIM_DEST"`. Two simulators are named "iPhone 17",
+  so a name-based destination can pick either one. If that udid is gone, run
+  `xcrun simctl list devices available | grep -i iphone`, use any available iPhone
+  (iOS 26.4+), and report which udid you used.
 - Run all `xcodebuild` from inside `FitLog/` (where the `.xcodeproj` lives).
 - Default run = steps 1–4 (fast, ~a few minutes). Add UI smoke (step 5) only
   when invoked with `--full` — it boots a simulator and is slow.
@@ -43,20 +46,19 @@ Run each step, capture the result, continue even if one fails (report all).
 **Run with an explicit Bash timeout of `600000` (10 min).** A clean build can exceed the default
 120000ms cap; keep it foreground to completion.
 
-**WHY CLEAN, and why a DEDICATED path.** Swift emits warnings only for files it COMPILES; a warm /
-incremental build skips unchanged files, so their warnings never re-emit. Not theoretical — two real
-warnings hid in committed code from `02689a9` to Build 7e-fix 2 while every gate reported "0 warnings",
-because the gate built warm. A CLEAN `build-for-testing` recompiles EVERY file in ALL targets (FitLog +
-FitLogTests + FitLogUITests), so every warning re-surfaces. Measured ~17s (~1.4% of a full gate), so it
-runs every gate. It builds with NO test run, so it does NOT force the ~12.5-min UI RUN cold. It uses a
-DEDICATED `derivedDataPath` and deletes it after — the operator's default DerivedData is never touched,
-and its warmth can never mask this check.
+**Why clean, and why a dedicated path.** Swift emits warnings only for files it compiles, so a warm
+build hides warnings in unchanged files (this once let real warnings sit in committed code while every
+gate reported 0). A clean `build-for-testing` recompiles every file in all three targets (FitLog,
+FitLogTests, FitLogUITests), so every warning re-emits. It takes seconds and runs no tests. It uses a
+dedicated `derivedDataPath` and deletes it afterwards, so the operator's default DerivedData is never
+touched and its warmth can never mask this check.
 ```bash
 cd FitLog
+. ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
 DD="$TMPDIR/fitlog-gate-warncheck-dd"   # DEDICATED — never the default DerivedData
 rm -rf "$DD"                            # CLEAN: force a full recompile so ALL warnings re-emit
 xcodebuild -scheme FitLog \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -destination "$FITLOG_SIM_DEST" \
   -derivedDataPath "$DD" \
   build-for-testing 2>&1 | tee "$TMPDIR/fitlog-warncheck.log" | tail -30
 
@@ -95,11 +97,12 @@ suite, which can exceed the default 120000ms cap on a cold build; the same auto-
 trap applies. Set the timeout generously.
 ```bash
 cd FitLog
+. ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
 # ⚠️ DELETE THE STALE BUNDLE FIRST — xcodebuild REFUSES to overwrite a -resultBundlePath and
 # exits in ~2s (the same load-bearing rm as step 5, proven by plant 2026-08-20).
 rm -rf "$TMPDIR/fitlog-unit.xcresult"
 xcodebuild -scheme FitLog \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -destination "$FITLOG_SIM_DEST" \
   -only-testing:FitLogTests test \
   -resultBundlePath "$TMPDIR/fitlog-unit.xcresult" 2>&1 | tee "$TMPDIR/fitlog-unit.log" | tail -40
 
@@ -164,7 +167,7 @@ used to drop the passed count by one, so one failure fired the "tests removed" t
 two red signals for one defect. The count now answers only "how many distinct tests ran".
 
 ### 3. No ghost-data regression
-`docs/features/history.md` §"Delete & Discard" (L15–19) requires: discard
+`docs/features/history.md` §"Delete & Discard" requires: discard
 **hard-deletes** (session + sets + notes, no retained `"discarded"` status), and
 export filters to `status == "finished"`. Verify the guards still exist:
 ```bash
@@ -277,8 +280,7 @@ else
   fi
 fi
 
-# 4b. User-facing count word is "exercise", not "lift" (except the Settings
-# "barbell lifts" domain term, intentional). Only DISPLAYED string literals count —
+# 4b. User-facing count word is "exercise", not "lift". Only DISPLAYED string literals count —
 # `lift` as a variable/type name (LiftOverviewRow, lift.name, lift.id) is fine.
 #
 # SCOPE = Views/ AND Agent/ (widened 2026-08-20). Displayed copy is no longer confined to
@@ -297,12 +299,9 @@ fi
 # stops being a single line, this exclusion needs revisiting — it is a heuristic for a real rule,
 # not the rule itself.
 #
-# ⚠️ PATTERN FIX (2026-08-20) — THIS CHECK WAS INERT. It ran WITHOUT `-E`, so `lifts?` was a
-# BASIC regex in which `?` is a LITERAL question mark, not a quantifier: `\blifts?\b` could never
-# match the word "lifts" (or "lift"), and 4b therefore printed its OK line unconditionally from the
-# day it was written. Scope was never the real problem — the pattern was. `-E` is now mandatory
-# here; do NOT drop it. Verify any future edit to this line by asserting it still matches a known
-# planted string, rather than trusting a green result.
+# `-E` is required: without it `lifts?` is a basic regex where `?` is a literal question mark, so the
+# check can never match and always prints OK. After any edit to this line, confirm it still matches a
+# known planted string rather than trusting a green result.
 #
 # The `\(lift` exclusion drops SWIFT INTERPOLATIONS of an identifier — `"\(lifts) exercises"` is
 # the allowed identifier case, not displayed copy. Also a heuristic: it excludes the whole line, so
@@ -315,7 +314,7 @@ raw=$($G -rEn -i '"[^"]*\blifts?\b[^"]*"' Views Agent); rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4b did not run cleanly; do NOT mark OK"
 else
-  hits=$(printf '%s\n' "$raw" | $G -vi 'barbell lift' | $G -v 'description: "' | $G -v '\\(lift' | $G -vE '^[^:]*:[0-9]+:[[:space:]]*//')
+  hits=$(printf '%s\n' "$raw" | $G -v 'description: "' | $G -v '\\(lift' | $G -vE '^[^:]*:[0-9]+:[[:space:]]*//')
   if [ -n "$hits" ]; then
     echo "⚠️ STEP 4b — user-facing 'lift' literals (review):"
     printf '%s\n' "$hits"
@@ -324,7 +323,8 @@ else
   fi
 fi
 
-# 4c. Internal unit is kg; displays convert at the view layer only. MUST be present.
+# 4c. Internal STORAGE unit is kg (display conversion happens at the view layer and the agent tool
+# layer — CLAUDE.md rule #4). The kg field MUST be present.
 $G -rn 'externalLoadKg' Models/WorkoutSet.swift; rc=$?
 if [ "$rc" -gt 1 ]; then
   echo "❌ STEP 4 GREP ERROR (exit $rc) — 4c did not run cleanly"
@@ -468,13 +468,15 @@ A clean UI-test build plus the full UI suite on 2 workers takes about **12 minut
 that mark with `** BUILD INTERRUPTED **` and 0/0 counts. Raising the timeout is not available.
 
 So: start the command with `nohup … &` (or the tool's background mode) writing to
-`$TMPDIR/fitlog-ui.log`, then poll that log until the run terminates, and only then read the
+`$TMPDIR/fitlog-ui.log` — in the same shell command as the `. ../.claude/pinned-simulator.sh` line, so
+`$FITLOG_SIM_DEST` is set — then poll that log until the run terminates, and only then read the
 counts. **Do NOT end your turn while polling** — the completion notification re-invokes the MAIN
 session, not this ephemeral subagent, so you would never observe the result and would STALL. If you
 cannot observe completion, report step 5 as ⏭️ NOT RUN; never infer a pass from a truncated log.
 Do NOT change the scheme/destination/skip-list/worker-count.
 ```bash
 cd FitLog
+. ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
 # ⚠️ DELETE THE STALE RESULT BUNDLE FIRST. `xcodebuild` REFUSES to overwrite an existing
 # -resultBundlePath and exits in ~2s with `error: Existing file at -resultBundlePath`. The counts
 # below then read 0 passed / 0 failed and no `** TEST FAILED **` line — i.e. the step reports NO
@@ -497,7 +499,7 @@ rm -rf "$TMPDIR/fitlog-verify.xcresult"
 # stalls/starves the workers (parallel stays). Flag spelling verified against `xcodebuild -help` on
 # Xcode 27.0 (27A266a): `-collect-test-diagnostics on-failure|never`.
 xcodebuild -scheme FitLog \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -destination "$FITLOG_SIM_DEST" \
   -only-testing:FitLogUITests \
   -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
   -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates \
@@ -579,8 +581,9 @@ the full logger screenshot set and flakes under parallel load). To run it on
 demand — NOT part of the health check — invoke it alone:
 ```bash
 cd FitLog
+. ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
 xcodebuild -scheme FitLog \
-  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -destination "$FITLOG_SIM_DEST" \
   -only-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger test
 ```
 

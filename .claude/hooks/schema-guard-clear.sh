@@ -2,12 +2,15 @@
 # schema-guard-clear.sh — clears the FitLog schema-edit interlock for 24h.
 #
 # What it does (ANTI-FORGETTING interlock, NOT proof-of-work — see schema-guard.sh):
-#   1. Runs the migration-simulation tests HEADLESSLY on a simulator — the v5 test
-#      (BodyweightMigrationTests), the v6 test (VoiceNoteMigrationTests), the v7
-#      test (SessionVoiceNoteMigrationTests), AND the v8 test (RoutineMigrationTests).
-#      Real, but only proves migrations that HAVE a test — author a per-change test for
-#      every NEW migration and add it to this run (each field-add needs its own captured
-#      store fixture; the exclude-a-model trick does not generalize).
+#   1. Runs EVERY migration-simulation test HEADLESSLY on a simulator. The tests are
+#      DISCOVERED, not listed: every XCTest class in FitLog/FitLogTests whose name ends in
+#      `MigrationTests` (e.g. BodyweightMigrationTests … AgentMemoryMigrationTests). A new
+#      migration test named that way is included with no edit here. WHY: a hand-kept list
+#      stopped at v8 while the v9–v12 tests existed, so four migrations were never checked.
+#      Finding NONE is a FAILURE, never a pass with nothing tested. Real, but only proves
+#      migrations that HAVE a test — author a per-change test for every NEW migration, named
+#      `<Something>MigrationTests` (each field-add needs its own captured store fixture; the
+#      exclude-a-model trick does not generalize).
 #   2. Requires the operator to TYPE confirmation that they exported a fresh JSON
 #      backup from the app (Settings -> Export). Export is UI-only; this script
 #      cannot do it and does not pretend to.
@@ -22,27 +25,44 @@ set -euo pipefail
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HOOK_DIR/../.." && pwd)"
 TOKEN="$HOOK_DIR/../.migration-cleared"
-# Override the simulator with SCHEMA_GUARD_DEST if the default name is gone.
-DEST="${SCHEMA_GUARD_DEST:-platform=iOS Simulator,name=iPhone 17}"
+# The pinned simulator, by udid, from its one source (.claude/pinned-simulator.sh — two simulators
+# share the name "iPhone 17"). Override with SCHEMA_GUARD_DEST if that simulator is gone.
+# shellcheck source=../pinned-simulator.sh
+. "$HOOK_DIR/../pinned-simulator.sh"
+DEST="${SCHEMA_GUARD_DEST:-$FITLOG_SIM_DEST}"
 
 echo "== FitLog schema-guard clear =="
 echo "Anti-forgetting interlock, not proof-of-work. Reads/tests only; no data changed."
 echo
 
-# --- 1. migration-sim tests (headless, simulator, read-only) — v5, v6 AND v7 ---
-echo "[1/3] Running migration-sim tests (v5 Bodyweight + v6 VoiceNote + v7 SessionVoiceNote + v8 Routine)"
+# --- 1. migration-sim tests (headless, simulator, read-only) — EVERY *MigrationTests class ---
+# DISCOVERY RULE: every `class <Name>MigrationTests` declared in a .swift file under FitLog/FitLogTests
+# (any `final`/access modifier; one class per line). grep exit 1 (none found) and >1 (path missing or
+# unreadable) BOTH abort — an empty list must never read as "all migrations passed".
+TEST_DIR="$REPO_ROOT/FitLog/FitLogTests"
+rc=0
+classes="$(/usr/bin/grep -rhoE --include='*.swift' \
+  '(^|[^A-Za-z0-9_])class[[:space:]]+[A-Za-z0-9_]+MigrationTests([[:space:]]|:)' "$TEST_DIR" \
+  | /usr/bin/sed -E 's/^.*class[[:space:]]+([A-Za-z0-9_]+MigrationTests).*$/\1/' | sort -u)" || rc=$?
+if [ "$rc" -ne 0 ] || [ -z "$classes" ]; then
+  echo >&2
+  echo "ABORT: found NO migration-sim tests (no 'class …MigrationTests' in $TEST_DIR; exit $rc)." >&2
+  echo "       Nothing tested, so nothing is cleared. Nothing written." >&2
+  exit 1
+fi
+only_testing=()
+for c in $classes; do only_testing+=("-only-testing:FitLogTests/$c"); done
+echo "[1/3] Running ${#only_testing[@]} migration-sim test classes:"
+for c in $classes; do echo "      - $c"; done
 echo "      destination: $DEST"
 if ! ( cd "$REPO_ROOT/FitLog" && xcodebuild -scheme FitLog \
         -destination "$DEST" \
-        -only-testing:FitLogTests/BodyweightMigrationTests \
-        -only-testing:FitLogTests/VoiceNoteMigrationTests \
-        -only-testing:FitLogTests/SessionVoiceNoteMigrationTests \
-        -only-testing:FitLogTests/RoutineMigrationTests test ); then
+        "${only_testing[@]}" test ); then
   echo >&2
   echo "ABORT: a migration-sim test FAILED. Nothing written. Fix the migration first." >&2
   exit 1
 fi
-echo "[1/3] migration-sim (v5 + v6 + v7 + v8) PASSED."
+echo "[1/3] migration-sim (all ${#only_testing[@]} classes) PASSED."
 echo
 
 # --- 2. operator confirms a real backup was exported from the app ---
