@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Coach's set writes target only the active workout](#2026-10-05--coachs-set-writes-target-only-the-active-workout)
 - [2026-10-05 — Docs restructure R2b: agent-layer.md holds current truth only, with its locked decisions numbered A1–A48](#2026-10-05--docs-restructure-r2b-agent-layermd-holds-current-truth-only-with-its-locked-decisions-numbered-a1a48)
 - [2026-10-05 — Docs restructure R2a: every feature doc takes one shape, holding current truth only](#2026-10-05--docs-restructure-r2a-every-feature-doc-takes-one-shape-holding-current-truth-only)
 - [2026-10-05 — Gate speed: the two checkers run side by side, and the text checks run during the UI tests](#2026-10-05--gate-speed-the-two-checkers-run-side-by-side-and-the-text-checks-run-during-the-ui-tests)
@@ -300,7 +301,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 283 entries -->
+<!-- index: 284 entries -->
+
+---
+
+## 2026-10-05 — Coach's set writes target only the active workout
+WHY: the R2b restructure, written from the code, found that Coach could add a set to a FINISHED workout. log_set took a finished workout's id from the read tools (get_training_summary, get_noted_sessions), nothing checked that the workout was active, and the card named no workout or date — so a natural request like 'add a set to yesterday's workout' could silently change a past workout's volume, PRs and history with one tap. The set tools (change_set_rir, edit_set, delete_set) could likewise change a set in a finished workout. This broke agent-layer A34 (symmetry: no screen can edit a finished workout) and A39.
+OPERATOR DECISION (2026-10-05): close the gap now, and build 'Edit finished workouts' later as ONE feature for both History and Coach, through one shared write path, with a card naming the workout and its date, once its open questions are designed — the code's assumption that a finished workout never changes, PRs and analytics for past dates, and a workout already sent to Apple Health.
+THE FIX: ConfirmedAgentWrite.resolve refuses a workout that isn't active, and resolveSet throws for a set whose workout isn't active. Proposing and confirming share each check, so they cannot drift apart. At propose, Coach gets no card and is told the workout has finished. At confirm, a workout that finished — or vanished — since the card appeared yields a rejected card with the operator-approved wording: 'That workout has finished, so nothing was changed.' / 'That workout no longer exists, so nothing was changed.' This also fixes a log_set card that stayed pending forever when its workout was deleted first. A set that is gone keeps its existing 'gone' path. No legitimate path writes a set into a non-active workout, and no existing test had to change.
+PROOF: ten new tests in AgentFinishedWorkoutGuardTests, including regressions that active-workout writes behave exactly as before. /plant: P1 (log_set's active check) turned the propose and confirm tests RED together, since both share the one check; P3 (the stuck-card mapping) left the card pending; P4 (the set tools' active check) let a finished workout's set be changed; P5 (swapping the two approved lines) failed both exact-wording tests.
+REMAINING: a log_set card whose CUSTOM EXERCISE is deleted before confirm still sticks — fixing it needs its own approved wording.
 
 ---
 
