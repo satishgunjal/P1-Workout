@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Docs restructure R2b: agent-layer.md holds current truth only, with its locked decisions numbered A1–A48](#2026-10-05--docs-restructure-r2b-agent-layermd-holds-current-truth-only-with-its-locked-decisions-numbered-a1a48)
 - [2026-10-05 — Docs restructure R2a: every feature doc takes one shape, holding current truth only](#2026-10-05--docs-restructure-r2a-every-feature-doc-takes-one-shape-holding-current-truth-only)
 - [2026-10-05 — Gate speed: the two checkers run side by side, and the text checks run during the UI tests](#2026-10-05--gate-speed-the-two-checkers-run-side-by-side-and-the-text-checks-run-during-the-ui-tests)
 - [2026-10-05 — Gate tidy: the gate's own instructions and scripts now tell the truth, and the schema safety check covers every migration](#2026-10-05--gate-tidy-the-gates-own-instructions-and-scripts-now-tell-the-truth-and-the-schema-safety-check-covers-every-migration)
@@ -299,7 +300,21 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 282 entries -->
+<!-- index: 283 entries -->
+
+---
+
+## 2026-10-05 — Docs restructure R2b: agent-layer.md holds current truth only, with its locked decisions numbered A1–A48
+WHAT: the doc went from 2,950 lines to 827 — about 72% smaller. Its entire original is archived verbatim at docs/archive/features/agent-layer-2026-10-05.md (sha256 bb54093…), which is also where the original wording of every amended agent-layer lock lives. The new doc follows the template: scope, 48 locked decisions (A1–A48), current behaviour, rules for changing it, known issues, and history with a mapping table, so every old label — the twenty component numbers, #1–#7, R1–R6, S1–S10, P1–P3, L1–L20, W1–W6, CU1–CU4, CL1–CL4, the Build A trio and the variation-choice D1–D5 — still leads somewhere.
+HOW IT WAS MADE SAFE: (1) a Reader inventory first, so every lock got its home and number by design; (2) the build archived the original before editing, and wrote current behaviour FROM THE CODE — most write-tool behaviour existed only in the old changelog — resolving 34 doc/code disagreements in the code's favour; (3) an independent Reader check compared the archive with the new doc line by line. It found about 20 current rules the old narrative stated but never labelled locked, which the rewrite had dropped, plus two wrong statements about refusals. All were restored or corrected before this commit.
+OPERATOR DECISIONS (2026-10-05): RETIRED as fulfilled one-time decisions — S9, S10, L6, L20, CU4, L7's first half, and the 'hardening-scheduling half still OPEN' note. WORDING FIXED, rule unchanged — S5 (superseded by the Build 10b health rule), S3 (labelling only, answer-first), #5, S8, R3, #3. AMENDED because untrue — #7 (an action log, if built, extends the turn log; not built), CL4 (the write-tool list and its dispatch must never drift; no guard yet — a parity test is queued), W5 (trimmed to writes with an agent tool today). S7 is SUPERSEDED by CLAUDE.md's locked 'AGENT GUIDANCE IS LAYERED', its one home. NEWLY LOCKED — the consent gate, and 'a continuation only proposes, and never fires another'. OWNERSHIP — agent-layer.md owns the system prompt and all its scope rules, the thread's storage and the copy flow's machinery; coach.md owns what the user sees, so L13, L14, CU1, CU3, faithful-only copying and L7's last clause wait in a holding section until R3 moves them.
+ANALYTICS LOCK #25 AMENDED (operator-approved 2026-10-05): its last sentence said the LLM note analysis would supersede the manual pairing — out of date, since that card was removed from Analytics and agent analysis lives only in Coach. It is now the home of the old agent-layer #3's pairing rule. ORIGINAL, verbatim (from `git show efb4ed3:docs/features/analytics.md`):
+> 25. **LOCKED — simple pairing, NO sentiment.** The list pairs each noted session with
+>     its volume and lets the USER spot patterns. **No computer judgment** of good/bad,
+>     no keyword tagging, no sentiment/theme analysis. The real LLM-based note analysis
+>     is deferred to the **Phase 5 agent layer** (see docs/roadmap.md) and supersedes
+>     this interim.
+FOUND IN THE CODE while writing from it — each now a known issue with a roadmap follow-up: (aj) HIGH — Coach can add a set to a FINISHED workout: log_set takes a finished workout's id from the read tools, nothing checks the workout is active, and the card names no workout or date; the set tools can likewise edit or delete a set in one. The operator decided to close this gap NOW, and to build 'Edit finished workouts' later as one feature for both History and Coach. Also: (ak) a blocked write's redirect never reaches the model; a log_set whose workout vanished before confirm leaves a permanently stuck card; Coach's finish and discard don't cancel notifications as the screens do; edit_set accepts load modes its schema forbids.
 
 ---
 

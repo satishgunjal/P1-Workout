@@ -11,7 +11,7 @@ not a feature doc).
 > + table) is 11c-report, NOT yet built.** The harness is `FitLog/FitLogTests/GoldenHarnessTests.swift`
 > (`#if DEBUG` XCTest, key-gated so the gate runs it skipped) — see "The harness — AS BUILT (Build 11c)" in §6.
 > Also present: the golden set asset (`Resources/golden-set.json`), the committed fixture (`store-v12.sqlite`),
-> the `#if DEBUG` on-device runner (agent-layer #19, Build 11), and the throwaway `tools/agent-benchmark/`
+> the `#if DEBUG` on-device runner (agent-layer.md "Evaluation"), and the throwaway `tools/agent-benchmark/`
 > (prior art — see the last section).
 
 ## 1. What the golden set is
@@ -116,7 +116,7 @@ This is the design that lived only in a design chat. Written down:
   against a REAL copy of the data — not a mock.** That is what makes an off-device comparison faithful, and it is the
   key upgrade over `tools/agent-benchmark/`, which answered every tool call from a hand-authored
   `fixture.json` (synthetic tool outputs, not the real tools).
-- **The on-device runner STAYS** (agent-layer #19). It proves the whole stack end-to-end against the live
+- **The on-device runner STAYS** (agent-layer.md "Evaluation"). It proves the whole stack end-to-end against the live
   store on a real device. The harness answers a DIFFERENT question — how does a MODEL behave — and needs no
   app build, no App Store, and no key on the phone.
 - **What the harness CANNOT prove:** it runs against a data SNAPSHOT and the same tool code for both models,

@@ -27,7 +27,7 @@ bodyweight-added/stack/band; stack heaviest is the `stackPosition` ordinal; band
 volume/e1RM for stack/band), and — critically — **e1RM is never aggregated across variations** (there is
 no "best overall"). It reports PR VALUES only, not the achieving session (that attribution is fetch-order
 dependent on ties in the shared method). Owner doc for the tool: `docs/features/agent-layer.md`
-("personal records + settings"); scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c).
+("Read tools"); scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c).
 
 ## Analytics substrate (already captured — no schema work needed for v2 analytics)
 - Per-set loggedAt (inter-set rest), session startedAt/finishedAt (duration), status (filter "finished" to exclude abandoned), plus captured-but-unused: rir, setKind, bodyweightKg, session note.

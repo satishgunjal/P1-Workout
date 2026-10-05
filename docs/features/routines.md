@@ -180,7 +180,7 @@ label (the id lets the agent target an entry for `remove_entry` / `reorder_entri
 is read-only and honours the locks here: **LOCKED #6** (a routine is a template → the tool returns no volume,
 counts, PRs, or any performance figure) and **LOCKED #9** (the start-queue is transient → nothing records
 which routine a past session came from, so the tool exposes no session→routine link and the agent must not
-infer one). Owner doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
+infer one). Owner doc for the tool: `docs/features/agent-layer.md` ("Read tools").
 
 **Routine WRITES arrived in Phase 5.4 Family 4 B1** — `create_routine`, `rename_routine`, `delete_routine`,
 and `reorder_routines`, each a confirmable agent write (the agent proposes; the user taps Confirm before
@@ -208,7 +208,7 @@ because the user sees and can change them. Honours **LOCKED #4** (duplicate entr
 rejected) and **LOCKED #6** (a routine is a template — an entry write creates no logged set or performance
 data). `remove_entry` requires the entry to belong to the named routine (cross-routine scoping); `reorder_entries`
 requires an EXACT permutation of THAT routine's own entry ids (missing / extra / duplicate / foreign → rejected).
-Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
+Owner doc: `docs/features/agent-layer.md` (A34–A39 and "Write tools and the command layer"; the 2026-09-19 changelog entries are in `docs/archive/features/agent-layer-2026-10-05.md`).
 
 ## Changelog
 
@@ -233,13 +233,13 @@ Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + 
   from the accessibility tree, so a covered message is caught by the message-EXISTS check — that protection is PROVEN
   (two layout plants, both RED there). The test's keyboard-clearance assertion (`message.frame.maxY <=
   keyboard.frame.minY`; fails loudly if no software keyboard is shown) could not be made to fire: it is an UNEXERCISED
-  backstop and guards nothing proven. See docs/features/agent-layer.md + docs/decisions.md 2026-10-02.
+  backstop and guards nothing proven. See docs/features/agent-layer.md ("Write tools and the command layer") + docs/decisions.md 2026-10-02.
 - 2026-09-30 — `add_entry` refuses a missing dimension (no default-fill) and a dip's stray attribute, via the shared
   `VariationKeyValidator` (`RoutineEntryKeyBuilder` is now a thin adapter); its tool description says every
   dimension must be chosen. The routines screen's default seeding is unchanged (a visible choice). See
-  docs/features/agent-layer.md + docs/decisions.md 2026-09-30.
+  docs/features/agent-layer.md ("Write tools and the command layer") + docs/decisions.md 2026-09-30.
 - 2026-08-22 — Agent read access added: `list_routines` tool (read-only), honouring LOCKED #6/#9. No
-  routine code changed. See docs/features/agent-layer.md (Build 7b) + docs/decisions.md 2026-08-22.
+  routine code changed. See docs/features/agent-layer.md ("Read tools") + docs/decisions.md 2026-08-22.
 - 2026-08-05 — RoutinesView CRUD now surfaces failures via the app-wide error toast (CRUD-UX gate,
   Build 1 proof site). See docs/features/settings-export.md + docs/decisions.md 2026-08-05.
 

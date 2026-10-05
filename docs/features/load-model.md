@@ -79,7 +79,7 @@ without being a "load type" change). The ONLY genuine cross-TYPE change is a mov
 (`external` ↔ `externalAdded` ↔ `stack` ↔ `band`). This is what the UI edit path does (re-derive the mode
 from the exercise `loadKind` + the new signed kg) and, as of 2026-09-14, what the agent `edit_set` tool does
 too — a Dip/Pull-up added-weight edit is same-family, never a cross-mode reject. See docs/features/agent-layer.md
-(`edit_set`) and docs/decisions.md 2026-09-14.
+("Write tools and the command layer", `edit_set`) and docs/decisions.md 2026-09-14.
 
 ### `resolveLoadMode` — ONE function, THREE call sites
 

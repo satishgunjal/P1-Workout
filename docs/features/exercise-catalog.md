@@ -236,7 +236,7 @@ The agent can now READ the full exercise library via the `list_exercise_library`
 (no `registerCustomProvider` dependency). It exists to solve the ABSENCE problem: `list_exercises`
 shows only exercises with logged sets, so a created-but-never-trained exercise was invisible and the
 agent could not tell "does not exist" from "never logged". `loadKind` only (never `loadType` — the
-STANDING RULE above). Owner doc for the tool: `docs/features/agent-layer.md` ("Two library tools").
+STANDING RULE above). Owner doc for the tool: `docs/features/agent-layer.md` ("Read tools").
 
 **Custom-exercise WRITES arrived in Phase 5.4 Family 4 B3** — `create_custom_exercise`, `rename_custom_exercise`,
 and `set_custom_exercise_defaults`, each a confirmable agent write (these are the "free" edits, with NO
@@ -263,7 +263,7 @@ happens only at 0 refs. `set_custom_exercise_loadKind` updates the DERIVED `load
 via `LoadKindOption`) so `loadType` never goes stale. `archive_custom_exercise` / `unarchive_custom_exercise` are NOT
 reference-count-gated — they always succeed (they only flip `archivedAt`), so an exercise WITH history can still be
 archived (the way to "remove" a referenced exercise). All five target the exercise by id (via `resolve_exercise`); a
-bundled id resolves to nil → gone. Owner doc: `docs/features/agent-layer.md` ("Write-tool safety classification" + the 2026-09-19 changelog entries).
+bundled id resolves to nil → gone. Owner doc: `docs/features/agent-layer.md` (A34–A39 and "Write tools and the command layer"; the 2026-09-19 changelog entries are in `docs/archive/features/agent-layer-2026-10-05.md`).
 
 ## Exercise NAMES are matchable (Phase 5.2 Build 7e — LOCKED #6)
 
@@ -281,7 +281,7 @@ pure/deterministic); the `resolve_exercise` tool exposes it. Two things this pin
   Overhead Press AND a custom "Leg Press"; "pull" is in Pull-up AND a custom "Pull-up Assist Band". A bare
   such token resolves AMBIGUOUS (the matcher returns the candidates and the model asks); a correct FULL
   name ("leg press", "pull-up") resolves to itself via the exact-name gate. Owner doc: `docs/features/agent-layer.md`
-  ("Exercise name matching (#6)").
+  (A28 and "Exercise matching").
 
 ## Exercise names are unique (operator decision 2026-10-02)
 

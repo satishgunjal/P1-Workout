@@ -110,8 +110,8 @@ inputTokens: Int; outputTokens: Int; reasoningTokens: Int   // per-turn token ac
 durationMs: Int                 // wall-clock turn duration
 rating: Int?                    // +1 | -1 | nil (unrated) — drives retention
 ```
-The agent turn/action log (Phase 5.1 Build A) — one record per agent response; component #16 in
-`docs/features/agent-layer.md`, and the action log (LOCKED #7) once write tools exist. **STANDALONE:
+The agent turn/action log (Phase 5.1 Build A) — one record per agent response; see "Turn log, retention and
+delete-all" in `docs/features/agent-layer.md`; an action log, if built, extends it (agent-layer A45 — not built). **STANDALONE:
 no relationships to any model.** Three build decisions: **cost is NOT stored** (computed from tokens at
 read time); **tool calls are ONE JSON string** (`toolCallsJSON`, the `dimensionsJSON` pattern — no child
 model); and it is **EXCLUDED from backup** (diagnostic log, not user data — no `AgentTurn` DTO, not in the
@@ -124,8 +124,8 @@ id: UUID; text: String
 createdAt: Date
 provenance: String              // AgentMemoryProvenance.rawValue: userStated | confirmedProposal (read via provenanceKind)
 ```
-Durable user-stated facts/preferences injected into `CoachSystemPrompt` on EVERY request (agent-layer
-component #17, Phase 5.2 Build 8). **STANDALONE: no relationships to any model.** Opposite lifecycle to
+Durable user-stated facts/preferences injected into `CoachSystemPrompt` on EVERY request (agent-layer.md
+"Memory", Phase 5.2 Build 8). **STANDALONE: no relationships to any model.** Opposite lifecycle to
 `AgentTurn` — small, hand-edited, deleted individually, read on every request — and, unlike the turn log,
 it is **USER DATA, so it is INCLUDED in backup** (`AgentMemoryBackup`, additive-optional `memories` array
 in the 4.0 payload; `clearAllData` deletes it on restore-replace; `BackupCouplingGuardTests` pins both the

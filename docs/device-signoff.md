@@ -527,7 +527,7 @@ _(HealthKit Stage 2 had no device sign-off — reads/baseline, no UI to see; ver
 ## Phase 5.2 (Agent layer — Coach)
 
 > Coach runs real turns on device (the Phase 5.1 shipped surface was device-signed; see
-> `docs/features/agent-layer.md`). These items cover Coach-specific behaviour the gate/simulator cannot
+> `docs/archive/features/agent-layer-2026-10-05.md`). These items cover Coach-specific behaviour the gate/simulator cannot
 > prove. **The gate and the simulator CANNOT prove the input-field fix** — tool-injected typing goes
 > through the hardware keyboard and clears the field correctly, so the reported symptom only appears with
 > the on-screen keyboard on a real device.

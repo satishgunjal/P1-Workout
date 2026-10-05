@@ -168,9 +168,9 @@ time, duration & density, RIR trend, and note↔performance.
 ### Note ↔ performance (LOCKED decisions)
 25. **LOCKED — simple pairing, NO sentiment.** The list pairs each noted session with
     its volume and lets the USER spot patterns. **No computer judgment** of good/bad,
-    no keyword tagging, no sentiment/theme analysis. The real LLM-based note analysis
-    is deferred to the **Phase 5 agent layer** (see docs/roadmap.md) and supersedes
-    this interim.
+    no keyword tagging, no sentiment/theme analysis. Metric #5's manual note-versus-volume
+    pairing stays. Coach can analyse notes too, but never replaces it. (Amended 2026-10-05,
+    operator-approved; original in docs/decisions.md.)
 26. **LOCKED — finished + noted only; note-centric.** A row appears iff
     `status == "finished"` AND the note is non-empty (nil / empty / whitespace-only
     are excluded, trimmed). Un-noted sessions are simply absent — this is a
@@ -207,7 +207,7 @@ are positive, durations/RIR non-negative, density non-negative).
   record of that decision; the card no longer exists.
 - **LLM note analysis (ALONGSIDE metric #5, not superseding) — and MOVING OFF this tab in 5.2.**
   The real analysis shipped as the on-demand **AI note analysis card** (Phase 5.1 Build G) at the
-  bottom of the tab. Per LOCKED #3 in [[agent-layer]] it sits BESIDE the simple pairing (metric
+  bottom of the tab. Per the offline principle (agent-layer A7) and the pairing rule (#25 above) it sits BESIDE the simple pairing (metric
   #5), which stays whole and offline — the card does NOT replace it. (The earlier note
   here that the LLM version would "supersede" #5 is retracted: offline-first requires #5
   to remain.) **The 2026-08-19 agent-first shell design gate (LOCK L7) decided the card's fate:
@@ -216,7 +216,7 @@ are positive, durations/RIR non-negative, density non-negative).
   after (no window where two agent surfaces run different prompt versions). **Metric #5 STAYS on
   this tab, unchanged** — LOCKED #3 is unaffected; it is the offline baseline, and once the card
   leaves, no agent functionality remains here. The same gate also renames this tab **Analytics →
-  Stats**. See [[decisions]] 2026-08-19 + [[agent-layer]] ("Agent surface (#10) — AS DESIGNED").
+  Stats**. See [[decisions]] 2026-08-19 + `docs/archive/features/agent-layer-2026-10-05.md` ("Agent surface (#10) — AS DESIGNED").
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
@@ -231,13 +231,13 @@ are positive, durations/RIR non-negative, density non-negative).
 - 2026-08-19 — **Agent-first shell design gate (docs-only, nothing built): the AI note-analysis card
   will MOVE off this tab.** LOCK L7 — the card relocates into **Coach** (the new full-screen agent
   surface, a cover from a fifth tab slot) in the SAME build that ships Coach's answered state; the
-  simple note↔volume pairing (metric #5) STAYS here unchanged per LOCKED #3 in [[agent-layer]], so the
+  simple note↔volume pairing (metric #5) STAYS here unchanged per the pairing rule (#25 above) and the offline principle (agent-layer A7), so the
   tab keeps working with no network. The gate also renames this tab **Analytics → Stats**. No code,
   layout, or metric change in this commit. Full lock: [[decisions]] 2026-08-19.
 - 2026-08-18 — **Scoped the AI note analysis card** (Phase 5.1 Build J): added an exercise Picker
   (no default; run disabled until a pick), a shorter promptVersion-v2 answer (≤3 findings, each citing a
   tool figure), and markdown rendering of the answer (was raw markdown on screen). Metric #5 unchanged.
-  Screenshots recaptured in `screenshots/agent-layer/`. Details in [[agent-layer]].
+  Screenshots recaptured in `screenshots/agent-layer/`. Details in `docs/archive/features/agent-layer-2026-10-05.md`.
 - 2026-08-17 — Added the **AI note analysis card** (Phase 5.1 Build G) at the bottom of
   the tab, directly below metric #5 (unchanged — LOCKED #3). On-demand (a Run button;
   never on appearance); fixed question stamped promptVersion "v1"; consent prompt for the
@@ -246,7 +246,7 @@ are positive, durations/RIR non-negative, density non-negative).
   streamed text via a provider tap (LOCKED #2); no token/cost display. New files
   `Agent/NoteAnalysisModel.swift`, `Agent/NoteAnalysisComposition.swift`,
   `Agent/StreamingTapProvider.swift`, `Views/NoteAnalysisCard.swift`; `AnalyticsView`
-  gains one trailing section. Details in [[agent-layer]]. Screenshots in
+  gains one trailing section. Details in `docs/archive/features/agent-layer-2026-10-05.md`. Screenshots in
   `screenshots/agent-layer/`.
 - 2026-07-25 — Added **note ↔ performance (simple pairing)** — the LAST Phase 1
   metric (read-only over note/status/startedAt + existing `sessionVolume`; no schema

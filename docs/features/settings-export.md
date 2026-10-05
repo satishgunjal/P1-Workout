@@ -22,7 +22,7 @@ units.
   → pushes `CustomExercisesView` (custom-exercise CRUD). Subtitle mirrors the ROUTINES count
   convention. Owner doc: docs/features/exercise-catalog.md.
 - **App Lock toggle** (v2 Phase 3, shipped): a **Security** card with a single "App Lock" toggle (`@AppStorage(UserDefaultsKeys.lockEnabled)`, default off) that turns on the opt-in Face ID / passcode app-lock. The toggle NEVER writes the flag directly — it routes through `AppLock.setEnabled`, which requires a successful auth (and, when enabling, an enrolled passcode; otherwise a "Passcode Required" warning and the toggle stays off). See docs/features/app-lock.md.
-- **Coach Usage card (v2 Phase 5.2 Build 4, shipped) — the agent's spend allowance (agent-layer #14).**
+- **Coach Usage card (v2 Phase 5.2 Build 4, shipped) — the agent's spend allowance (agent-layer "Consent and spend").**
   A release-visible card BELOW the Data area: a plain-language headline ("About $0.19 of $10 used this
   month"), a progress bar, a one-line detail ("3 questions · $9.81 left"), a **Stepper** that sets the
   operator's monthly ceiling ($0–$200 in $5 steps), and the honest-framing caption. When the ceiling is
@@ -38,22 +38,22 @@ units.
     the server proxy at release-readiness. `$0` is a legitimate setting and means Coach is paused.
   - The Stepper writes `UserDefaultsKeys.agentMonthlyCapUSD` through `@AppStorage` — the SAME key
     `UserDefaultsAgentSpendCapStore` reads, so there is one source of truth. Owner doc for the mechanism:
-    `docs/features/agent-layer.md` (#14).
-- **Coach Memory card (v2 Phase 5.2 Build 9a, shipped) — the agent's durable memory (agent-layer #17).**
+    `docs/features/agent-layer.md` ("Consent and spend").
+- **Coach Memory card (v2 Phase 5.2 Build 9a, shipped) — the agent's durable memory (agent-layer "Memory").**
   A grouped card placed right AFTER Coach Usage (release card order below), pushing `AgentMemoryView`
   (view/add/edit/delete stored facts). Subtitle mirrors the Routines/Exercises count convention ("N stored
   facts" / "Facts Coach uses on every question"). **WHY visible + deletable:** a stored fact reaches every
   prompt, so a wrong one must have an escape (#17). Adding from Settings is an EXPLICIT user statement
   (`.userStated`); provenance is NOT shown in 9a (uniform until the 9b proposal card). The list follows the
   rating-control write-then-UI discipline (a failed write toasts and leaves the list unchanged), NOT a
-  `@Query`. Owner doc: `docs/features/agent-layer.md` (#17 UI half).
+  `@Query`. Owner doc: `docs/features/agent-layer.md` ("Memory").
 - **Coach Conversation card (v2 Phase 5.2 Build 9a, shipped) — Clear Conversation (L14).** A single
   destructive **Clear Conversation** button + honest caption, below Coach Memory. It records a CUTOFF
   timestamp (`ConversationCutoffStore`, key `agentConversationCutoff`) that hides older turns from BOTH the
   Coach thread and the prompt window — it **deletes nothing** (LOCKED #4). A confirmation says the
   conversation is hidden, not deleted, and can't be un-cleared here. Lives in Settings, not Coach (L14).
-  Owner doc: `docs/features/agent-layer.md` (#17 UI half — the cutoff).
-- **Coach Data card (v2 Phase 5.2 Build 9d; scope revised 9d-fix) — Delete All Coach Data (agent-layer #17).**
+  Owner doc: `docs/features/agent-layer.md` ("Conversation history and the cutoff").
+- **Coach Data card (v2 Phase 5.2 Build 9d; scope revised 9d-fix) — Delete All Coach Data (agent-layer "Turn log, retention and delete-all").**
   A destructive **Delete All Coach Data** button placed right AFTER Coach Conversation, with a
   deliberate-action confirm (the restore pattern) whose copy NAMES what goes: the Coach **conversation
   history** and any saved **diagnostic (golden-run) files** (plus the L14 cutoff). **It KEEPS the stored
@@ -64,7 +64,7 @@ units.
   (9d-fix 2 — usage is calculated from the deleted turns; the design session accepted the reset and chose to
   DISCLOSE it rather than store a period total). Plain language, one line, dialog only — the card caption
   does not mention usage. A failed wipe is USER DATA (toast + log, no success reported), via `CoachDataModel`.
-  Owner doc: `docs/features/agent-layer.md` (#17 / LOCKED #4).
+  Owner doc: `docs/features/agent-layer.md` ("Turn log, retention and delete-all"; A44).
 - **Coach Spend · DEBUG (v2 Phase 5.2 Build 4) — `#if DEBUG` ONLY.** The per-turn estimate: last turn's
   cost plus its input/output/**reasoning** token split, and the month's token total. **WHY per-turn:** a
   monthly total says an expensive question happened sometime in the last four weeks; this says it was the
@@ -72,7 +72,7 @@ units.
   and are included — a figure that drops them is not a spend figure.
 - **Coach Feedback · DEBUG (v2 Phase 5.2 Build 10) — `#if DEBUG` ONLY, compiled out of release.** A
   card in the DEBUG agent group (after Coach Spend and Golden Set, before the API-key card) that exports
-  the Coach turn log (agent-layer #18) as a readable markdown file via the SAME share-sheet path as the
+  the Coach turn log (agent-layer "Evaluation") as a readable markdown file via the SAME share-sheet path as the
   backup export. Shows a summary line ("N turns logged · N unrated · N made no tool call"), a rating
   filter (All / Rated / Thumbs up / Thumbs down / Unrated — **default All**), a date filter (All time /
   30 days / 7 days), an optional prompt-version filter, and an **Export feedback…** button. **WHY DEBUG,
@@ -80,7 +80,7 @@ units.
   the export dumps raw tool-call JSON / token counts / model ids — a developer / design-session artifact
   (#18's purpose is closing the learning loop into the next build), not an end-user feature. It is the
   ONLY path off the device for the turn log, and 11b (golden-set population) consumes it. Owner doc:
-  `docs/features/agent-layer.md` (#18).
+  `docs/features/agent-layer.md` ("Evaluation").
 - **Agent API Key · DEBUG (v2 Phase 5.1 Build H) — `#if DEBUG` ONLY, compiled out of release.** A
   card at the BOTTOM of Settings for putting the OpenAI API key on the device during development. A
   `SecureField` to paste, a **Save** (replaces any existing key), a **Clear** (removes it), and a
@@ -92,7 +92,7 @@ units.
   ONLY, never iCloud-synced). Implemented in `Agent/AgentKeyDebugStore.swift` (all `#if DEBUG`:
   `AgentKeyStore` / `KeychainAgentKeyStore` / `AgentKeyDebugModel`). **Release uses a server proxy, not
   this** — the debug entry is a developer convenience only. Owner doc for the agent layer:
-  docs/features/agent-layer.md.
+  docs/features/agent-layer.md ("Provider" — the key).
 - **Data area = TWO grouped cards (Phase 3 cleanup, wording-only).** The former single "Data" card is split into two section-headers so LOCAL vs iCLOUD is unambiguous (a user could not tell "Restore from a File" from "Restore from iCloud" when both sat unlabeled in one card):
   - **"On This Device"** — *Export Workout Data*, *Import Workout Data*, *Restore from a File* (the renamed local restore), the *Include voice recordings in backup* toggle (governs what ANY backup this app writes contains, so it lives with the local backup controls), and the read-only *Last pre-restore backup* line (a LOCAL on-device snapshot).
   - **"iCloud"** — *Back up to iCloud*, *Restore from iCloud* (both availability-gated).
@@ -105,7 +105,7 @@ The agent can READ a DELIBERATELY NARROW slice of settings via the `get_settings
 reports. It reads them through injectable seams (`DisplayUnitProviding` + `BarWeightProviding`), never
 `UserDefaults` directly. **Everything security-adjacent or irrelevant is excluded** — app-lock state,
 backup/iCloud toggles, appearance, and (never, not even its presence) the `#if DEBUG` API-key. Owner doc
-for the tool: `docs/features/agent-layer.md`; scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c).
+for the tool: `docs/features/agent-layer.md` ("Read tools"); scope reasoning: `docs/decisions.md` 2026-08-22 (Build 7c).
 
 ## Error surfacing — two surfaces (app-wide convention)
 
