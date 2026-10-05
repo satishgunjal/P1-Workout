@@ -58,7 +58,10 @@ written inline in the prompt — `/stage` does not carry it.
 
 Update the relevant `docs/features/*` file(s) for the area touched DURING the build, before asking for
 the gate, so the gate reviews them together with the code. The same goes for CLAUDE.md — change it ONLY
-if a universal rule or the routing table changed, and then in the build. After the gate, the only docs
+if a universal rule or the routing table changed, and then in the build. A feature-doc update edits the
+current-rules sections (locked decisions, current behaviour, rules for changing it, known issues) — never
+a changelog entry; the why goes in `docs/decisions.md` at commit time (CLAUDE.md "Feature-doc
+lifecycle"). After the gate, the only docs
 that change are the ones the commit prompt names — usually `docs/decisions.md` (log any decision,
 **adopted OR reverted**, newest-first) and `docs/roadmap.md` (if phase status moved) — under step 5's
 post-gate rule. WHY: an edit made after the gate is one the gate never saw.

@@ -95,8 +95,8 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | HealthKit, readiness, HealthKitManager, Health primer, readiness card/detail | docs/features/healthkit.md |
 | Notifications, NotificationService, rest-done/stale alerts, willPresent, rest-timer scheduling seams | docs/features/notifications.md |
 | App lock / Face ID / lock gate / LocalAuthentication, AppLock, LockScreenView, privacy cover, root scenePhase seam | docs/features/app-lock.md |
-| Agent layer, LLM provider/loop/tools, agent memory, turn log, note analysis, command layer, rollups (Phase 5) | docs/features/agent-layer.md |
-| Coach surface, the agent tab slot/cover, CoachView, CoachModel, starters, AppShellModel/AppTab (Phase 5.2) | docs/features/coach.md |
+| Agent layer — owns HOW COACH WORKS UNDERNEATH (conversation loop, AI provider, tools + schemas, write safety + validation, evaluation; a LOCKED decision lives here or in coach.md, never both): LLM provider/loop/tools, agent memory, turn log, note analysis, command layer, rollups (Phase 5) | docs/features/agent-layer.md |
+| Coach surface — owns WHAT THE USER SEES AND DOES (Coach screen, conversation, cards + buttons, the copy flow from the user's side, error messages; a LOCKED decision lives here or in agent-layer.md, never both): the agent tab slot/cover, CoachView, CoachModel, starters, AppShellModel/AppTab (Phase 5.2) | docs/features/coach.md |
 | Golden set, evaluating/comparing the agent's model, the off-device harness, adding a golden case, the data-refresh procedure | docs/testing-the-agent.md |
 | Any architectural proposal | docs/decisions.md (check Rejected/Reverted first) |
 | Device sign-off, phase-close verification, gate-can't-prove items | docs/device-signoff.md |
@@ -112,6 +112,13 @@ Reports and explanations to the user: clear, concise, plain language. No jargon,
 ## Feature-doc lifecycle (MANDATORY)
 
 When building a NEW capability (HealthKit, notifications, routines, voice notes, agent layer, ...): create `docs/features/<name>.md` from `_template.md` IN THE SAME session as the first build work, add a row to the routing table, and update the file IN THE BUILD whenever the feature changes, so the gate checks it. A feature without a docs file is not done.
+
+**Feature docs hold CURRENT TRUTH only (operator decisions, 2026-10-05).** Every feature doc takes `_template.md`'s shape: scope, locked decisions, current behaviour, rules for changing it, known issues, history.
+- **No changelog and no as-built narrative, ever.** Never add a changelog entry or a build-by-build ("AS BUILT (Build N)") section. The why behind a change goes in `docs/decisions.md`, written at commit time.
+- **A change updates the current-rules sections, IN THE BUILD.** When a feature changes, edit what the doc says is true now (locked decisions, current behaviour, rules for changing it, known issues) during the build, so the gate checks it.
+- **This applies NOW, to every feature doc** — including docs not yet restructured into the template's shape: no new changelog entries anywhere.
+- **Restructuring archives first.** Before a feature doc is restructured, its ENTIRE original is copied VERBATIM to `docs/archive/features/<name>-<YYYY-MM-DD>.md`. `docs/archive/` is historical only, so nothing there can be mistaken for a current rule; the current version is always `docs/features/<name>.md`.
+- **One LOCKED numbering per doc.** A doc's locked decisions are numbered with a short prefix plus a sequence — A1, A2… in agent-layer.md; C1, C2… in coach.md; other docs get their prefix when they are restructured. A renumbered entry notes its OLD label ("formerly L15", "formerly #12"), so old references in decisions.md still lead somewhere. A number is never reused: a retired decision stays, marked superseded, with a pointer to what replaced it.
 
 ## Session Working Pattern
 - Development proceeds in PHASES. Each phase = its own fresh chat session (both the Claude web design session AND the Claude Code session).

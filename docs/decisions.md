@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Docs restructure R2a: every feature doc takes one shape, holding current truth only](#2026-10-05--docs-restructure-r2a-every-feature-doc-takes-one-shape-holding-current-truth-only)
 - [2026-10-05 — Gate speed: the two checkers run side by side, and the text checks run during the UI tests](#2026-10-05--gate-speed-the-two-checkers-run-side-by-side-and-the-text-checks-run-during-the-ui-tests)
 - [2026-10-05 — Gate tidy: the gate's own instructions and scripts now tell the truth, and the schema safety check covers every migration](#2026-10-05--gate-tidy-the-gates-own-instructions-and-scripts-now-tell-the-truth-and-the-schema-safety-check-covers-every-migration)
 - [2026-10-05 — The design session's procedures move into versioned repo commands](#2026-10-05--the-design-sessions-procedures-move-into-versioned-repo-commands)
@@ -298,7 +299,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 281 entries -->
+<!-- index: 282 entries -->
+
+---
+
+## 2026-10-05 — Docs restructure R2a: every feature doc takes one shape, holding current truth only
+WHY: the 2026-10-04 measurement found the two Coach owner docs at about 4,000 lines, only ~6% of them current rules — the rest changelog and build-by-build narrative, with locked decisions scattered through it. Anthropic's guidance on instruction files (short, current, no contradictions) and OpenAI's Codex experience (a short map plus docs as the system of record, checked against drift) both point the same way. This slice sets the target; the splits follow.
+THE SHAPE (docs/features/_template.md): scope (what the doc owns, and what it doesn't); locked decisions, gathered at the top; current behaviour; rules for changing it, each with the check that guards it; known issues, each pointing to its roadmap follow-up; and history, as a pointer only.
+THE CONVENTIONS (CLAUDE.md 'Feature-doc lifecycle', and /stage step 3): feature docs hold CURRENT TRUTH only — no changelog entries and no as-built narrative, ever; the why goes in decisions.md, written at commit time; a change edits the current-rules sections IN THE BUILD. This applies NOW, to every feature doc, including those not yet restructured.
+OPERATOR DECISIONS (2026-10-05): (1) a restructured doc's ENTIRE original is first copied verbatim to docs/archive/features/<name>-<YYYY-MM-DD>.md — historical only, not authoritative; (2) agent-layer.md owns how Coach works underneath (the conversation loop, the AI provider, the tools and schemas, write safety and validation, evaluation), and coach.md owns what the user sees and does (the screen, the conversation, cards and buttons, the copy flow from the user's side, error messages) — each locked decision lives in exactly one of them; (3) one locked-decision numbering per doc — A1… in agent-layer.md, C1… in coach.md — each renumbered entry noting its old label, no number ever reused, and a retired decision kept, marked superseded, with a pointer to its replacement.
 
 ---
 
