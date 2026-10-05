@@ -28,9 +28,21 @@ In a Claude Code session, launch via the Agent tool / subagent, e.g.:
 gate that actually spawns both agents as **real subagents** and merges their
 verdicts. Use this instead of running the two agents by hand.
 
-- **What it does:** spawns `verify-fitlog` first (as a subagent), waits for its
-  verdict, then **always** spawns `ui-reviewer` (as a subagent), then merges.
-  Sequential — never two simulator runs at once.
+- **What it does:** spawns `verify-fitlog` and `ui-reviewer` **side by side** — two
+  real subagents started in the same turn — waits for **both**, then merges with the same
+  rules as before. A stall in EITHER one makes the gate INCOMPLETE, never PASS. There are
+  still never two simulator runs at once: `ui-reviewer` boots no simulator and runs no
+  `xcodebuild`, and it reads nothing `verify-fitlog` writes during the run (that writes only
+  to `$TMPDIR`; the marker is written after both return). Side by side since 2026-10-05.
+- **Inside `verify-fitlog`, the UI suite runs in the background while the text checks run:**
+  steps 1 → 2 → 5a (start the UI suite) → 3 → 4 → 5b (wait for it, then count). Steps 3–4
+  are text checks that need no simulator and no test output; steps 2 and 5 both use the
+  simulator, so 5a starts only after step 2 has finished. The report still lists the steps
+  in numbered order.
+- **Timing line:** every gate report ends with one `⏱` line — the gate's start, each
+  checker's start–end, each `verify-fitlog` step's start–end (from the times it records in
+  `$TMPDIR/fitlog-gate-times.txt`), the marker time and the total — so speed work has
+  measured numbers. Timings change no verdict.
 - **Manual-only:** `disable-model-invocation: true` — it never auto-fires; you
   type `/gate`. Every gate runs all of verify-fitlog's steps, including UI smoke
   (operator decision 2026-10-05).

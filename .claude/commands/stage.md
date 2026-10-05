@@ -67,8 +67,8 @@ post-gate rule. WHY: an edit made after the gate is one the gate never saw.
 
 At the end of the build work, STOP and ask the operator to run **`/gate`**. It is
 operator-only (`disable-model-invocation: true` in `.claude/commands/gate.md`), so Claude
-cannot start it. It spawns `verify-fitlog` then `ui-reviewer` and merges them into one
-verdict. Do not hand-run the checklists inline.
+cannot start it. It spawns `verify-fitlog` and `ui-reviewer` side by side and, once both have
+returned, merges them into one verdict. Do not hand-run the checklists inline.
 
 Steps 5–6 happen AFTER the gate is green, when the operator's commit prompt arrives.
 

@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Gate speed: the two checkers run side by side, and the text checks run during the UI tests](#2026-10-05--gate-speed-the-two-checkers-run-side-by-side-and-the-text-checks-run-during-the-ui-tests)
 - [2026-10-05 — Gate tidy: the gate's own instructions and scripts now tell the truth, and the schema safety check covers every migration](#2026-10-05--gate-tidy-the-gates-own-instructions-and-scripts-now-tell-the-truth-and-the-schema-safety-check-covers-every-migration)
 - [2026-10-05 — The design session's procedures move into versioned repo commands](#2026-10-05--the-design-sessions-procedures-move-into-versioned-repo-commands)
 - [2026-10-05 — Docs restructure R1: Claude Code's instruction files now tell the truth](#2026-10-05--docs-restructure-r1-claude-codes-instruction-files-now-tell-the-truth)
@@ -297,7 +298,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 280 entries -->
+<!-- index: 281 entries -->
+
+---
+
+## 2026-10-05 — Gate speed: the two checkers run side by side, and the text checks run during the UI tests
+MEASURED FIRST (a Reader read-only investigation of the last gate's surviving logs): about 23 min 15 s from step 1 to the marker — build ~18 s, unit tests 2 min 57 s, text checks 1 min 35 s, UI smoke 12 min 40 s, and up to 5 min 30 s spent running ui-reviewer AFTER verify-fitlog had finished.
+THE CHANGES: (A) /gate now spawns verify-fitlog and ui-reviewer side by side, in one turn, and merges only once BOTH have returned. No reason had ever been recorded for running them in order; the one related rule — never two simulator runs at once — still holds, because ui-reviewer runs no simulator and reads nothing verify-fitlog writes. (B) verify-fitlog now starts the UI smoke run in the background right after the unit tests, and does the text checks (ghost data, invariants) while it runs; the unit and UI runs never overlap, and the report still lists the steps in their numbered order. (C) schema-guard-clear.sh gained -collect-test-diagnostics never, so a failing run cannot stall in Xcode's after-failure diagnostics. (D) Every gate report now carries a ⏱ timing line — the gate's start, each checker's, and each step's — so future speed work has numbers. The verdict rules are unchanged: a stall in EITHER checker makes the gate INCOMPLETE; each checker still receives only neutral facts.
+DELIBERATELY DEFERRED, each needing its own trial: MORE SIMULATOR WORKERS (maybe 2.5–3 min) — four workers were flaky in July 2026 and the frozen-safe-area failure appears under heavy load, so a trial of three must be proven over several runs at that exact count; ANIMATIONS OFF in UI tests — unmeasured, and it could change how tests behave; PARALLEL UNIT TESTS — unmeasured. NOT WORTH DOING: building once and testing without rebuilding (~5 s, since steps 2 and 5 already compile nothing), and balancing UI test classes across workers (the two workers already finish within seconds of each other).
+PROCESS: changed gate instructions take effect only in a fresh session, so this slice was committed BEFORE its proof. The proof is the first gate run in a fresh Writer session: it must PASS, show the timing line, and come in under the 23-minute baseline.
 
 ---
 

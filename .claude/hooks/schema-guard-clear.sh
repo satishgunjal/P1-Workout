@@ -55,8 +55,12 @@ for c in $classes; do only_testing+=("-only-testing:FitLogTests/$c"); done
 echo "[1/3] Running ${#only_testing[@]} migration-sim test classes:"
 for c in $classes; do echo "      - $c"; done
 echo "      destination: $DEST"
+# `-collect-test-diagnostics never`: after ANY test failure Xcode 27 otherwise collects simulator
+# diagnostics (a sysdiagnose with a 600s timeout), so a failing run stalled ~10 minutes before it could
+# abort (seen at the 2026-10-05 plant). It changes no result — a failing test still fails the run.
 if ! ( cd "$REPO_ROOT/FitLog" && xcodebuild -scheme FitLog \
         -destination "$DEST" \
+        -collect-test-diagnostics never \
         "${only_testing[@]}" test ); then
   echo >&2
   echo "ABORT: a migration-sim test FAILED. Nothing written. Fix the migration first." >&2

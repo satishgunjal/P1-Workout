@@ -41,6 +41,27 @@ a human or another agent can act on it.
 
 Run each step, capture the result, continue even if one fails (report all).
 
+### Run order — the steps are numbered by topic, not by when they run
+
+With `--full`: **1 → 2 → 5a (start the UI suite in the BACKGROUND) → 3 → 4 → 5b (wait for the UI
+suite, then count it)**. Without `--full`: 1 → 2 → 3 → 4. The REPORT still lists the steps in numbered
+order (1, 2, 3, 4, 5).
+
+WHY this order is safe (adopted 2026-10-05, to save the ~1.5 minutes steps 3–4 took on their own):
+- **Steps 3–4 need no simulator and no test output.** They are `grep`/`awk` text checks over the
+  Swift sources (3.1 reads the test SOURCES, not results), plus 4d's own sample files in `$TMPDIR`.
+  They boot nothing, run no `xcodebuild`, and read nothing step 5 writes (`fitlog-ui.log`,
+  `fitlog-verify.xcresult`, `fitlog-ui.exit`).
+- **Steps 2 and 5 both use the simulator, so they never overlap.** Start 5a only after step 2's
+  `xcodebuild` has exited and its counts are read. Step 1 builds into its own DerivedData and runs no
+  tests, so it never competes with either.
+
+**Step timings.** Every step records its start and end clock time in `"$TMPDIR/fitlog-gate-times.txt"` (step 1
+empties it first; 5a's background job writes step 5's end itself, the moment `xcodebuild` exits).
+Print that file at the end and report it as the `⏱ Step timings` line (see Reporting format). WHY: the
+gate prints a timing line built from these, so speed work has measured numbers. Timings change no
+verdict.
+
 ### 1. Warning-check build (CLEAN, all targets — the ENFORCED 0-warning rule)
 
 **Run with an explicit Bash timeout of `600000` (10 min).** A clean build can exceed the default
@@ -54,6 +75,8 @@ dedicated `derivedDataPath` and deletes it afterwards, so the operator's default
 touched and its warmth can never mask this check.
 ```bash
 cd FitLog
+: > "$TMPDIR/fitlog-gate-times.txt"            # step timings — emptied once, here
+echo "step1 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 . ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
 DD="$TMPDIR/fitlog-gate-warncheck-dd"   # DEDICATED — never the default DerivedData
 rm -rf "$DD"                            # CLEAN: force a full recompile so ALL warnings re-emit
@@ -71,6 +94,7 @@ echo "warning-check: compiled=$compiled ALL=$all SOURCE=$src"
 [ "$src" -gt 0 ] && $G -n 'warning:' "$TMPDIR/fitlog-warncheck.log" \
   | $G -iv 'no AppIntents.framework dependency found' | sort -u | head -40
 rm -rf "$DD"                            # clean up the dedicated path; leave the default untouched
+echo "step1 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
 PASS = `** TEST BUILD SUCCEEDED **` AND `SOURCE == 0` AND `compiled > 0`. **`compiled == 0` is a FAIL,
 not a pass** — a zero from an empty compile is the false green this step exists to kill (the `rm -rf`
@@ -97,6 +121,7 @@ suite, which can exceed the default 120000ms cap on a cold build; the same auto-
 trap applies. Set the timeout generously.
 ```bash
 cd FitLog
+echo "step2 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 . ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
 # ⚠️ DELETE THE STALE BUNDLE FIRST — xcodebuild REFUSES to overwrite a -resultBundlePath and
 # exits in ~2s (the same load-bearing rm as step 5, proven by plant 2026-08-20).
@@ -147,7 +172,9 @@ elif [ "$unit_tests" -lt "$prev" ]; then
 else
   echo "OK: unit count $unit_tests >= last green gate's $prev"
 fi
+echo "step2 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
+With `--full`, start **step 5a** now (below), then come back for steps 3 and 4.
 PASS = `** TEST SUCCEEDED **`, `' failed on '` == **0**, and the test count **not lower than the last
 green gate's**. Test-target warnings are step 1's job (its clean build compiles every target). Report the measured numbers — including the script's `source=` and
 `crosscheck=` lines, so a log-derived or disagreeing figure is visible rather than implied. A
@@ -171,6 +198,8 @@ two red signals for one defect. The count now answers only "how many distinct te
 **hard-deletes** (session + sets + notes, no retained `"discarded"` status), and
 export filters to `status == "finished"`. Verify the guards still exist:
 ```bash
+cd /Users/me/Code/FitLog   # repo root — step 5a leaves the shell in FitLog/
+echo "step3 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
 
 # 3.1 The discard-deletes test must EXIST. Exit code is captured so a missing test (1) and an
@@ -199,6 +228,7 @@ case "$rc" in
   1) echo "❌ STEP 3.3 — export status filter ABSENT from BackupService.swift (unfinished sessions would be exported)" ;;
   *) echo "❌ STEP 3.3 GREP ERROR (exit $rc) — the check did NOT run" ;;
 esac
+echo "step3 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
 PASS = 3.1 prints OK; 3.3 prints OK; and 3.2's ONLY hit is the guarded
 `runGhostCleanupIfNeeded()` in `FitLogApp.swift`. **FAIL** if `"discarded"` shows up as a
@@ -215,6 +245,8 @@ failed 4d self-test) are FAILS (❌ → verdict BROKEN)** — they are mechanica
 # a bare *.swift (`no matches found`). Each check captures the PRIMARY grep's exit
 # so an abort (exit >1) is never masked as a clean pass:
 #   exit 1 = no matches (clean → OK) · exit 0 = hits (report) · exit >1 = FAIL LOUDLY.
+cd /Users/me/Code/FitLog   # repo root — step 5a leaves the shell in FitLog/
+echo "step4 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 cd FitLog/FitLog
 
 # ── MATCHER PIN + SELF-TEST (added 2026-08-20) ──────────────────────────────────────────────
@@ -452,7 +484,9 @@ else
     echo "OK: selectedAttributes changed only via setChoices → LoggerVariationChoices.completed (self-test 16/16 bad, 0 good)"
   fi
 fi
+echo "step4 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
+With `--full`, go on to **step 5b** — wait for the UI suite started in 5a, then count it.
 Judge the ⚠️ hits against CLAUDE.md before flagging — many `!` are legitimate
 (`isEmpty` negation, booleans). Only real force-unwraps count. A `❌ STEP 4 GREP
 ERROR` is never a pass — it means the check itself did not run; fix the invocation
@@ -460,28 +494,34 @@ and re-run before trusting the step. **4d is NOT a judgement step:** a `❌ STEP
 `setChoices`, a `setChoices` that skips completion, a missing file, an awk error, or a failed self-test) makes
 the verdict BROKEN. Report its printed `file:line` hits and the self-test counts.
 
-### 5. Key-flow smoke (ONLY with `--full`)
+### 5. Key-flow smoke (ONLY with `--full`) — 5a starts right after step 2, 5b runs after step 4
 
-**Run this step as a BACKGROUND job and poll — it does not fit a foreground Bash call.**
+**This step runs as a BACKGROUND job — it does not fit a foreground Bash call.**
 A clean UI-test build plus the full UI suite on 2 workers takes about **12 minutes**.
 `600000` ms (10 min) is the Bash tool's MAXIMUM timeout, and the run is killed mid-suite at exactly
 that mark with `** BUILD INTERRUPTED **` and 0/0 counts. Raising the timeout is not available.
 
-So: start the command with `nohup … &` (or the tool's background mode) writing to
-`$TMPDIR/fitlog-ui.log` — in the same shell command as the `. ../.claude/pinned-simulator.sh` line, so
-`$FITLOG_SIM_DEST` is set — then poll that log until the run terminates, and only then read the
-counts. **Do NOT end your turn while polling** — the completion notification re-invokes the MAIN
-session, not this ephemeral subagent, so you would never observe the result and would STALL. If you
-cannot observe completion, report step 5 as ⏭️ NOT RUN; never infer a pass from a truncated log.
+So: **5a** starts the run with `nohup … &` — in the same shell command as the
+`. ../.claude/pinned-simulator.sh` line, so `$FITLOG_SIM_DEST` is set — writing to
+`$TMPDIR/fitlog-ui.log`, and returns at once. Steps 3 and 4 run while it runs. **5b** then polls until
+the run has ended (the background job writes its exit status to `$TMPDIR/fitlog-ui.exit` when
+`xcodebuild` exits), and only then reads the counts. **Do NOT end your turn while polling** — the
+completion notification re-invokes the MAIN session, not this ephemeral subagent, so you would never
+observe the result and would STALL. If you cannot observe completion, report step 5 as ⏭️ NOT RUN;
+never infer a pass from a truncated log.
 Do NOT change the scheme/destination/skip-list/worker-count.
+
+**5a — start the UI suite (right after step 2; returns immediately):**
 ```bash
-cd FitLog
+cd /Users/me/Code/FitLog/FitLog
 . ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
+export FITLOG_SIM_DEST             # the background shell below reads it
 # ⚠️ DELETE THE STALE RESULT BUNDLE FIRST. `xcodebuild` REFUSES to overwrite an existing
 # -resultBundlePath and exits in ~2s with `error: Existing file at -resultBundlePath`. The counts
 # below then read 0 passed / 0 failed and no `** TEST FAILED **` line — i.e. the step reports NO
 # FAILURES for a suite that never ran. Found by plant on 2026-08-20; this rm is load-bearing.
-rm -rf "$TMPDIR/fitlog-verify.xcresult"
+# The exit file is removed for the same reason: a stale one would make 5b think the run had ended.
+rm -rf "$TMPDIR/fitlog-verify.xcresult" "$TMPDIR/fitlog-ui.exit" "$TMPDIR/fitlog-ui.pid"
 # Excludes testRecaptureLogger (a screenshot-REGENERATION utility, ~165 attachments,
 # not a pass/fail assertion — it must never red the health verdict) AND testAllExerciseStates
 # (regen-EXCLUDED per scripts/regen-screenshots.sh — its logger-08/09 shots are not regenerated and
@@ -498,15 +538,41 @@ rm -rf "$TMPDIR/fitlog-verify.xcresult"
 # simulator: Timed out after 600.0 seconds." `never` disables that collection, so a failure no longer
 # stalls/starves the workers (parallel stays). Flag spelling verified against `xcodebuild -help` on
 # Xcode 27.0 (27A266a): `-collect-test-diagnostics on-failure|never`.
-xcodebuild -scheme FitLog \
-  -destination "$FITLOG_SIM_DEST" \
-  -only-testing:FitLogUITests \
-  -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
-  -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates \
-  -parallel-testing-worker-count 2 \
-  -collect-test-diagnostics never \
-  test \
-  -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" 2>&1 | tee "$TMPDIR/fitlog-ui.log" | tail -40
+echo "step5 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
+nohup bash -c '
+  xcodebuild -scheme FitLog \
+    -destination "$FITLOG_SIM_DEST" \
+    -only-testing:FitLogUITests \
+    -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
+    -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates \
+    -parallel-testing-worker-count 2 \
+    -collect-test-diagnostics never \
+    test \
+    -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" > "$TMPDIR/fitlog-ui.log" 2>&1
+  echo $? > "$TMPDIR/fitlog-ui.exit"
+  echo "step5 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
+' > /dev/null 2>&1 &
+echo $! > "$TMPDIR/fitlog-ui.pid"
+echo "step 5a: UI suite started in the background (pid $!) — now run steps 3 and 4"
+```
+
+**5b — wait for the UI suite, then count it (after step 4).** Poll in bounded rounds: each call ends
+within ~9 minutes, under the 10-minute Bash cap, so it is never moved to the background. Run it with
+an explicit Bash timeout of `600000`, and RE-RUN this poll block until it prints `finished`:
+```bash
+for i in $(seq 1 108); do [ -f "$TMPDIR/fitlog-ui.exit" ] && break; sleep 5; done
+if [ -f "$TMPDIR/fitlog-ui.exit" ]; then
+  echo "step 5: finished (xcodebuild exit $(cat "$TMPDIR/fitlog-ui.exit"))"
+elif kill -0 "$(cat "$TMPDIR/fitlog-ui.pid" 2>/dev/null)" 2>/dev/null; then
+  echo "step 5: still running — run this poll block again"
+else
+  echo "❌ step 5: no exit file and no UI-suite process — the run did NOT complete; report ⏭️ NOT RUN"
+fi
+```
+When it has finished, count it:
+```bash
+cd /Users/me/Code/FitLog/FitLog
+tail -40 "$TMPDIR/fitlog-ui.log"     # human context only — see the next comment
 
 # ⚠️ TAIL IS NOT A VERDICT (fix 2026-08-20). Measured: in the UNIT log `** TEST FAILED **` sat at
 # line 1242 of 1308 and fell OUTSIDE the tail window. In the UI log it landed at line 244 of 274 —
@@ -599,9 +665,14 @@ FitLog verify — <date>
 ⚠️  Invariant grep: 1 possible force-unwrap at Views/Foo.swift:42 — review
 ✅ Logger single-representation (4d): selectedAttributes changed only via setChoices (self-test 16/16, 0)
 ⏭️  UI smoke skipped (run with --full)   # when run: same "tests / failed / source / crosscheck" shape
+⏱ Step timings: step 1 14:02:15–14:02:35 · step 2 14:02:35–14:05:32 · step 3 14:05:40–14:05:52 · step 4 14:05:52–14:07:10 · step 5 14:05:34–14:18:15
 
 Verdict: HEALTHY (1 warning to review)
 ```
+
+The `⏱ Step timings` line comes from `cat "$TMPDIR/fitlog-gate-times.txt"`: each step's start–end clock
+time, in NUMBERED order (step 5 starts before step 3 because it runs alongside steps 3–4). Write
+`not recorded` for any time missing from the file — never estimate one.
 
 Use ✅ pass / ❌ fail / ⚠️ warning / ⏭️ skipped. Give a one-line **Verdict**:
 HEALTHY, HEALTHY-WITH-WARNINGS, or BROKEN. For any ❌, quote the relevant
