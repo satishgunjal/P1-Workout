@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — The design session's procedures move into versioned repo commands](#2026-10-05--the-design-sessions-procedures-move-into-versioned-repo-commands)
 - [2026-10-05 — Docs restructure R1: Claude Code's instruction files now tell the truth](#2026-10-05--docs-restructure-r1-claude-codes-instruction-files-now-tell-the-truth)
 - [2026-10-05 — Every UI-test launch argument works only in Debug simulator builds](#2026-10-05--every-ui-test-launch-argument-works-only-in-debug-simulator-builds)
 - [2026-10-04 — Coach always knows where a copy stands (Slice 3)](#2026-10-04--coach-always-knows-where-a-copy-stands-slice-3)
@@ -295,7 +296,17 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 278 entries -->
+<!-- index: 279 entries -->
+
+---
+
+## 2026-10-05 — The design session's procedures move into versioned repo commands
+WHY: the design session's instructions carried the full Claude Code procedures — plant-and-catch, screenshot capture, the commit procedure, the post-compaction check and the two-concerns stash — and every prompt repeated them, so prompts were long and the rules could drift between versions. Anthropic's Claude Code guidance puts multi-step procedures in skills or commands, loaded only when used. They now live once, in the repo, versioned in git, and a prompt supplies only the specifics.
+RESEARCH (2026-10-05): custom commands and skills are now one system — a file in .claude/commands/ and a skill in .claude/skills/ both create the same /name, and existing command files keep working. `disable-model-invocation: true` makes a command manual-only, recommended for anything with side effects, and keeps it out of context until used. `$ARGUMENTS` carries everything after the command name. The commands stay in .claude/commands/, beside /gate and /stage.
+THE COMMANDS: /plant (plant-and-catch, inline in the main session); /capture (Tier-1 screenshot capture, before the single gate — the one place a test runs before the gate); /context-check (the post-compaction read-back, memory first and then git); /split-concerns (two concerns sharing files); and /stage, extended with the full commit procedure. All are manual-only except /stage, which build prompts reference inline as 'Follow /stage.' The operator decided they stay manual: each follows a checkpoint — the gate's verdict, the design session's plant list, or a review — and those pauses are where problems get caught. Shared facts (the pinned simulator, the tree-hash comparison, the restore-and-verify step, scratch output) are stated once, in .claude/agents/README.md.
+CONTRADICTIONS FIXED ON THE WAY: /stage, CLAUDE.md's Session Working Pattern and CLAUDE.md's feature-doc lifecycle all told Claude to update feature docs AFTER the gate, at session close. All three now say the feature docs are updated IN THE BUILD, so the gate checks them; after the gate, only the docs the commit prompt names change. CLAUDE.md's compile-check rule ('never run tests' before the gate) now names /capture as the one exception. The README's tree-hash snippet differed from gate-pass.sh; it is now gate-pass.sh's own lines, verbatim, and was run to confirm it works and leaves the real index untouched.
+TWO FACTS LEARNED: (1) commands load when a session starts — the Writer could not see /plant because it was created mid-session, so after this commit the Writer moves to a fresh session; (2) a list must follow a TYPED command — a slash inside pasted text is not recognised as one. A multi-line list was confirmed to arrive intact in a fresh session.
+QUEUED, FROM THE THIRD AUDIT ROUND: every remaining finding is in the gate's own files — ui-reviewer looks for the tab icons in the wrong file (they moved to AppShell.swift, where Analytics is labelled 'Stats'); verify-fitlog's description invites running it mid-build; the gate still picks its simulator by name; outdated comments and drifted line references in verify-fitlog; ui-reviewer's checklist predates the stack and band load modes; repeated rules in the agents, the README and stage.md. These join the queued 'gate tidy' slice, which gets a gate run.
 
 ---
 

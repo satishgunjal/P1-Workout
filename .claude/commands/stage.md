@@ -1,5 +1,5 @@
 ---
-description: FitLog build-prompt ritual — expands the fixed boilerplate every build prompt repeats (read-first routing docs, generic data-safety defaults, /gate, update-after, commit+push, HANDBACK). Referenced inline in a build prompt as "Follow /stage."
+description: FitLog build-prompt ritual — expands the fixed boilerplate every build prompt repeats (read-first routing docs, generic data-safety defaults, docs in the build, /gate, the full commit procedure, HANDBACK). Referenced inline in a build prompt as "Follow /stage."
 user-invocable: true
 argument-hint: "(referenced inside a build prompt: \"Follow /stage. Scope: … Safety: … BUILD: …\")"
 ---
@@ -14,7 +14,7 @@ execute them in order around the prompt's own BUILD work.
 ## The split (self-documenting guardrail — do NOT collapse it)
 
 - **In here (the RITUAL):** read-first routing, the GENERIC data-safety defaults,
-  `/gate`, update-after, commit+push, and the HANDBACK block. These never change
+  docs-in-the-build, `/gate`, commit+push, and the HANDBACK block. These never change
   prompt to prompt, so they live in one place.
 - **Inline in EVERY prompt (NOT here):** the **SCOPE FENCES** and any
   **change-specific SAFETY constraints**. These are written fresh every time and
@@ -54,41 +54,66 @@ These are the GENERIC defaults only. Anything specific to THIS change (e.g. the
 concrete migration-sim + backup steps for the exact schema being touched) is
 written inline in the prompt — `/stage` does not carry it.
 
-### 3. GATE — ask the operator to run `/gate`
+### 3. DOCS — in the build, so the gate checks them
+
+Update the relevant `docs/features/*` file(s) for the area touched DURING the build, before asking for
+the gate, so the gate reviews them together with the code. The same goes for CLAUDE.md — change it ONLY
+if a universal rule or the routing table changed, and then in the build. After the gate, the only docs
+that change are the ones the commit prompt names — usually `docs/decisions.md` (log any decision,
+**adopted OR reverted**, newest-first) and `docs/roadmap.md` (if phase status moved) — under step 5's
+post-gate rule. WHY: an edit made after the gate is one the gate never saw.
+
+### 4. GATE — ask the operator to run `/gate`
 
 At the end of the build work, STOP and ask the operator to run **`/gate`**. It is
 operator-only (`disable-model-invocation: true` in `.claude/commands/gate.md`), so Claude
 cannot start it. It spawns `verify-fitlog` then `ui-reviewer` and merges them into one
 verdict. Do not hand-run the checklists inline.
 
-### 4. UPDATE-AFTER
-
-Per CLAUDE.md's **Session Working Pattern**: update the relevant
-`docs/features/*` file(s) for the area touched, and log any decision — **adopted
-OR reverted** — in `docs/decisions.md` (newest-first). Update `docs/roadmap.md`
-if phase status moved; update CLAUDE.md ONLY if a universal rule or the routing
-table changed.
+Steps 5–6 happen AFTER the gate is green, when the operator's commit prompt arrives.
 
 ### 5. COMMIT + PUSH
 
-Commit the change and push; report the commit hash. (End commit messages with
-the `Co-Authored-By` trailer naming the model ACTUALLY running the session —
-`Co-Authored-By: Claude <model name> <noreply@anthropic.com>`. Take the exact line
-from the harness's commit-attribution reminder for the current session; NEVER
-hardcode or copy a model version from an earlier commit or prompt — the session
-model changes over time.)
+The commit must contain exactly what the gate tested, plus only the doc edits the commit prompt names.
+Shared facts — the tree-hash comparison and where scratch output goes — are stated once in
+`.claude/agents/README.md` ("Shared procedure facts").
+
+1. **Precondition.** Hash the working tree the way `gate-pass.sh` does and compare it with
+   `refs/gate/last-tested`. On any mismatch, STOP — except for the post-gate doc edits the commit prompt
+   names. WHY: the commit guard trusts the marker, so a changed file would ship untested.
+2. **Post-gate edits.** Only the doc files the commit prompt names (for example `docs/decisions.md`,
+   `docs/roadmap.md`, a feature doc, a README), committed under `GATE_OVERRIDE=1`. `GATE_OVERRIDE` must NEVER
+   carry a source, test or screenshot change. Before committing, verify every staged blob that is not one of
+   those docs is byte-identical to `refs/gate/last-tested`.
+3. **Explicit paths only** — never `git add -A` or `git add .`. Never stage `.claude/settings.local.json`
+   (it is local and not git-ignored, so a blanket add would pick it up).
+4. **`docs/decisions.md` is append-only.** Add the entry newest-first, per precedent; add its index line;
+   update the stated count (the `<!-- index: N entries -->` line); verify index lines = dated headings =
+   stated count, and that every index anchor resolves to a heading. Quote any original wording from git
+   (`git show <commit>:<file>`), never from memory.
+5. **Commit trailer.** End the message with the `Co-Authored-By` trailer naming the model ACTUALLY running
+   the session — `Co-Authored-By: Claude <model name> <noreply@anthropic.com>`. Take the exact line from the
+   harness's commit-attribution reminder for the current session; NEVER hardcode or copy a model version
+   from an earlier commit or prompt — the session model changes over time.
+6. **Two or more concerns in one gated tree** → separate commits by explicit paths, in the order the prompt
+   gives, re-verifying each commit's files against the tested tree before staging it. (Concerns that share
+   a file are `/split-concerns`' job, not this step's.)
+7. **Push**, then report the full and short hash, and confirm local `main` = `origin/main` and a clean tree.
 
 ### 6. HANDBACK — the LAST action
 
 Emit the HANDBACK block as your final output. It is the RESULT, not the process
 — no build narration, no file-by-file list:
 
-```
-Gate verdict: <PASS | PASS (with warnings) | FAIL>
-Tests: <N/N>
-Commit hash: <short hash>
-Findings: <one line each, or "none">
-Deviations from this prompt: <one line each, or "none">
+```text
+HANDBACK
+Gate verdict: <actual verdict, or NOT RUN with the reason>
+Tests: <runner-reported count and result, or NOT MEASURED with the owning tool named>
+Commit hash: <git-reported hash; current HEAD versus a new commit>
+Findings:
+<one finding per line, or none>
+Deviations from the prompt:
+<one deviation per line, or none>
 ```
 
 ---

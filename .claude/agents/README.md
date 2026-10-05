@@ -136,6 +136,67 @@ phase** instead of hand-pasting a briefing prompt.
 - **Manual-only** (`disable-model-invocation: true`) and **read-only** — it never
   edits, builds, or tests; it only reads and pastes.
 
+### The procedure commands (operator-invoked)
+
+The design session's Claude Code procedures live in `.claude/commands/`, beside `/gate` and `/brief`, so a
+prompt invokes them instead of restating them. The operator starts a message with the command and puts the
+specifics after it (`$ARGUMENTS`). All of them are manual-only (`disable-model-invocation: true`) except
+`/stage`, which a build prompt references inline ("Follow /stage.").
+
+- **`/plant`** — plant-and-catch: plant each listed defect, prove its test goes RED for the intended reason,
+  restore byte-identical. Runs inline, after a green gate.
+- **`/capture`** — Tier-1 screenshot capture: run the named UI test(s) one at a time, save only the named
+  pictures, hand them to `ui-reviewer`. Runs before the single gate.
+- **`/stage`** — the build-prompt ritual plus the full COMMIT procedure.
+- **`/context-check`** — the post-compaction read-back: memory first, then git.
+- **`/split-concerns`** — two concerns that share files: stash, build and commit the second, restore the
+  first region by region.
+
+### Shared procedure facts (used by `/plant`, `/capture`, `/stage`, `/split-concerns`)
+
+These facts are stated ONCE, here, so the commands cannot drift apart.
+
+- **The pinned simulator: iPhone 17, udid `367684D9-7055-4022-A45E-D60547E3662C`.** Destination:
+  `-destination 'platform=iOS Simulator,id=367684D9-7055-4022-A45E-D60547E3662C'`. WHY a udid: two
+  simulators share the name "iPhone 17", so a name-based destination can pick either one.
+  - Boot it once and wait until it is ready: `xcrun simctl boot 367684D9-7055-4022-A45E-D60547E3662C`
+    (an "already booted" error is fine), then `xcrun simctl bootstatus 367684D9-7055-4022-A45E-D60547E3662C -b`.
+  - Clean app install / leave it clean: `xcrun simctl uninstall 367684D9-7055-4022-A45E-D60547E3662C com.satish.FitLog`
+    (and `com.satish.FitLogUITests.xctrunner` for the UI-test runner). WHY: a run that leaves app data behind
+    can leak into the next run, and the gate's parallel simulator copies can inherit it.
+- **Compare the working tree with the tested tree** — hash it exactly the way `.claude/hooks/gate-pass.sh` does
+  (a temporary index, so the real index is untouched). The first ten lines are gate-pass.sh's own code
+  (lines 58–67), verbatim; the last line prints the comparison. Run it as ONE shell command (a script or `bash -c`), so the
+  `trap` removes the temporary index when it ends:
+  ```bash
+  tmp_index="$(mktemp "${TMPDIR:-/tmp}/fitlog-gate-index.XXXXXX")"
+  trap 'rm -f "$tmp_index"' EXIT
+  export GIT_INDEX_FILE="$tmp_index"
+  if ! git read-tree HEAD 2>/dev/null; then
+    # No HEAD yet (unborn branch) — start from an empty index.
+    : > "$tmp_index"
+  fi
+  git add -A
+  tested_tree="$(git write-tree)"
+  unset GIT_INDEX_FILE
+  echo "working=$tested_tree tested=$(git rev-parse 'refs/gate/last-tested^{tree}')"
+  ```
+  Equal hashes = the tree is exactly what the last green gate tested.
+- **Restore one file from the tested tree and prove it** (never `git checkout --`, which can bring back the
+  pre-slice HEAD blob):
+  ```bash
+  git restore --source=refs/gate/last-tested --worktree -- <path>
+  [ "$(git hash-object <path>)" = "$(git rev-parse refs/gate/last-tested:<path>)" ] && echo byte-identical
+  ```
+- **Scratch output** (logs, result bundles, DerivedData, exported attachments) goes OUTSIDE the repo — the
+  session scratchpad or `$TMPDIR` — so nothing a procedure produces can be staged by accident.
+- **Commands load when a session starts** (confirmed 2026-10-05). A command added or changed during a session is
+  NOT visible to that session — the operator's /plant reached it only as plain text. After a commit that adds or
+  changes a command, start fresh Writer and Reader sessions before using it.
+- **How to pass a list** (confirmed 2026-10-05): the operator TYPES the command from the menu as the first word of
+  the message, then pastes the list on the following lines. A slash that arrives inside pasted text is not
+  recognised as a command. Multi-line `$ARGUMENTS` was confirmed in a fresh session: all lines arrived intact.
+
 ### Confirmed-working commands (baseline)
 
 From `FitLog/` (where `FitLog.xcodeproj` lives), destination = any available
