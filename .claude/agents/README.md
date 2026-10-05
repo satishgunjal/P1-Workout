@@ -175,9 +175,24 @@ files only, never creates new). Simulator via `REGEN_DEST`. See
   (they were captured by hand at Phase 4 Build 3d). Passing `load-model` aborts with that
   explanation rather than silently reporting the files missing.
 
-UI-test seed launch args (DEBUG-only, see `Utilities/UITestSeed.swift`):
+UI-test seed launch args (DEBUG simulator builds only, see `Utilities/UITestSeed.swift`):
 `-uitestSeedBench`, `-uitestSeedProgress`, `-uitestSeedHistory`,
 `-uitestSeedActiveHome`, `-uitestSeedStaleHome`, `-uitestClean`.
+
+**Simulator-only rule (data safety, 2026-10-04): every `-uitest…` launch argument has effect ONLY in DEBUG
+SIMULATOR builds.** Everything that reads one is compiled under `#if DEBUG && targetEnvironment(simulator)`:
+`UITestSeed` (the central reset, the purge and every seed) and its call in `FitLogApp`; the Coach test
+states (`CoachUITestState`, compiled out entirely, and its call in `CoachComposition`); the Face ID force-off
+`-uitestNoLock` (`AppLock.lockEnabledAtLaunch`); and `-uitestGoldenSet` (`GoldenSetComposition`). On a
+physical device, or in Release, all of it is compiled out, so test data can never touch real data and the
+Face ID lock always applies. WHY: the builds Xcode installs on the operator's phone for device testing are
+DEBUG builds, and that phone holds real training data — every UI-test launch empties the store, several flags
+delete on their own, and `-uitestCoachCopyPaused` offers a copy card that starts a real workout. A device DEBUG
+build launched with a `-uitest…` argument logs one warning line (`UI-test launch arguments are ignored on
+devices`) and does nothing else — that prefix check is the ONLY `-uitest` string a device build keeps; a
+Release build has none. Unit tests that reference these types (`UITestLaunchIsolationTests`, one test each in
+`CoachShellTests` and `CoachProposalTests`) are wrapped in the same condition. A new `-uitest…` argument goes
+under the same condition. Never pass `-uitest…` arguments to a physical device expecting them to work.
 
 **UI-test isolation rule (2026-10-04): every UI-test launch starts from an EMPTY store; seeds add to it.**
 Any launch with a `-uitest…` argument first purges every model in `fitLogModels`

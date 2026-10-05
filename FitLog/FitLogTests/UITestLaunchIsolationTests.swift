@@ -1,3 +1,6 @@
+// Same condition as `UITestSeed` itself (simulator-only guard, 2026-10-04): the type does not exist in a
+// physical-device build, so these tests compile only where it does.
+#if DEBUG && targetEnvironment(simulator)
 import XCTest
 import SwiftData
 @testable import FitLog
@@ -125,3 +128,4 @@ final class UITestLaunchIsolationTests: XCTestCase {
         XCTAssertFalse(UITestSeed.isUITestLaunch(["/path/to/FitLog"]))
     }
 }
+#endif

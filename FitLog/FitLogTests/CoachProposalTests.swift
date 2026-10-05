@@ -153,7 +153,9 @@ final class CoachProposalTests: XCTestCase {
     /// The screenshot path in miniature: a real turn through `AgentLoop.live` with the SAME scripted
     /// provider the `-uitestCoachProposal` launch state uses. Proves the marker survives the loop (a
     /// word-split stream, the system prompt, the tool schemas) and settles into a proposal — the gap the
-    /// injected-path tests above do not cover.
+    /// injected-path tests above do not cover. Compiles only where `CoachUITestState` exists (DEBUG simulator
+    /// builds, 2026-10-04).
+    #if DEBUG && targetEnvironment(simulator)
     func testLiveScriptedTurn_withMarker_producesProposal() async throws {
         let ctx = try makeContext()
         let provider = ScriptedAgentProvider(.text(CoachUITestState.fixtureProposalAnswerDoNotCopy))
@@ -173,6 +175,7 @@ final class CoachProposalTests: XCTestCase {
         XCTAssertFalse(m.thread.last?.answer.contains("REMEMBER") ?? true,
                        "the displayed answer has no marker text")
     }
+    #endif
 
     // MARK: - 6. Regression — an answer with no marker is unchanged
 

@@ -108,9 +108,13 @@ struct GoldenSetView: View {
 enum GoldenSetComposition {
     @MainActor
     static func makeRunner(context: ModelContext) -> GoldenRunner {
+        // Every `-uitest…` argument has effect only in DEBUG SIMULATOR builds (2026-10-04); this file is already
+        // DEBUG-only, so on a physical device the golden runner always gets the real provider.
+        #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-uitestGoldenSet") {
             return GoldenRunner(context: context, makeProvider: { ScriptedAgentProvider(.fail) })
         }
+        #endif
         return GoldenRunner(context: context, makeProvider: {
             OpenAIResponsesProvider(configuration: AgentConfiguration(), keyProvider: KeychainKeyProvider())
         })

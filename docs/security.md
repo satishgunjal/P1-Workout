@@ -13,6 +13,11 @@ pointer and roadmap.md carries any deferred hardening items.
   audio, and the iCloud backup off-device data flow (below).
 - **Out of scope:** inter-app leakage (iOS sandbox); network MITM against a CUSTOM endpoint (there is none —
   the only off-device flow is Apple-managed iCloud, which handles its own transport security).
+- **UI-test launch arguments are simulator-only (2026-10-04).** Every `-uitest…` argument — the UI-test seeding
+  (`UITestSeed`: it empties the store on every `-uitest…` launch, and some seeds delete on their own), the Coach
+  test states, and the `-uitestNoLock` Face ID force-off — has effect only under
+  `#if DEBUG && targetEnvironment(simulator)`, so a DEBUG build installed on a real phone cannot run test
+  machinery against real training data or skip the lock. See `.claude/agents/README.md` (UI-test seeds).
 
 **iCloud backup — first off-device data flow (Backup gate iCloud Build A, 2026-08-07).** This SUPERSEDES the
 former "no network until Phase 3 / off-device flow out of scope" note. "Back up to iCloud" writes the 4.0

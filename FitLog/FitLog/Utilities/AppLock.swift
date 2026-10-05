@@ -85,9 +85,10 @@ final class AppLock {
     }
 
     /// The persisted opt-in flag, honoring the DEBUG UITest force-off arg so the 24 UI smoke
-    /// tests (which launch into the TabView) are never gated by a lock.
+    /// tests (which launch into the TabView) are never gated by a lock. The force-off exists only in DEBUG
+    /// SIMULATOR builds (data safety, 2026-10-04): on a physical device the Face ID lock always applies.
     static var lockEnabledAtLaunch: Bool {
-        #if DEBUG
+        #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-uitestNoLock") { return false }
         #endif
         return UserDefaults.standard.bool(forKey: UserDefaultsKeys.lockEnabled)

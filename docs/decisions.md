@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Every UI-test launch argument works only in Debug simulator builds](#2026-10-05--every-ui-test-launch-argument-works-only-in-debug-simulator-builds)
 - [2026-10-04 — Coach always knows where a copy stands (Slice 3)](#2026-10-04--coach-always-knows-where-a-copy-stands-slice-3)
 - [2026-10-04 — Every UI-test launch starts from an empty store](#2026-10-04--every-ui-test-launch-starts-from-an-empty-store)
 - [2026-10-04 — A paused copy resumes with a button and can never skip its target (Slice 2)](#2026-10-04--a-paused-copy-resumes-with-a-button-and-can-never-skip-its-target-slice-2)
@@ -293,7 +294,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 276 entries -->
+<!-- index: 277 entries -->
+
+---
+
+## 2026-10-05 — Every UI-test launch argument works only in Debug simulator builds
+WHY: UI-test seeding was Debug-only, but the builds Xcode installs on the operator's phone for device testing ARE Debug builds, and that phone holds real training data. Several switches are destructive — every UI-test launch now empties the store (2026-10-04), the bench seed deletes sessions and sets, the routines seed deletes routines, and -uitestClearAgentKey clears the Keychain key. A UI test run against the phone, or a stray argument in a scheme, could have wiped it.
+THE RULE: every '-uitest…' launch argument has effect ONLY under DEBUG && targetEnvironment(simulator). On a physical device the seeding code, the purge and their call are compiled out entirely; a Debug device build that receives a '-uitest' argument logs one warning — 'UI-test launch arguments are ignored on devices — nothing was seeded or changed' — and touches nothing.
+WIDENED MID-BUILD (operator-approved): the build found test machinery the first guard did not cover. CoachUITestState — about 30 '-uitestCoach…' scenes — was compiled into EVERY build, including Release, and '-uitestCoachCopyPaused' offered a copy card that would start a real workout if confirmed. It is now compiled out of every non-simulator build, which uses the production wiring (consent, the OpenAI provider, the Keychain key). '-uitestNoLock', which disabled the Face ID lock on a device Debug build, and '-uitestGoldenSet' are under the same condition. An audit found 61 sites in the app target that read or name a test argument; 60 sit inside the guard, and the one deliberate exception is the device warning's own prefix check. Unit tests that reference the guarded code are wrapped in the same condition.
+PROOF IS MECHANICAL, not a test run: the app was built for a physical device (Debug) and for Release, and every Mach-O in each bundle was inspected — Debug code lives in FitLog.debug.dylib, not the main FitLog binary, so checking only the main binary would have passed inertly. Release was checked by symbols as well as strings, and with long literals, because optimised code can fold short literals into instructions. Baseline: the device build holds exactly one '-uitest' string (the warning's check) and no seeding or Coach-test symbols; Release holds none; the simulator build holds all of them. Each of four plants turned its check red — removing the device warning also removed that single string, proving nothing else hides behind it. All three builds compile.
+GATE WARNINGS (pre-existing, not from this slice): load-model-04d is covered by its LOCKED exception, which ui-reviewer does not know yet (fixed in R1); routines-01-list was flagged as possibly stale, but shows no tab bar.
 
 ---
 

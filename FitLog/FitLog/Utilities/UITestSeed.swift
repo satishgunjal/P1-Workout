@@ -1,9 +1,13 @@
-#if DEBUG
+// SIMULATOR-ONLY (data safety, 2026-10-04): requires BOTH `DEBUG` and the simulator. Xcode installs DEBUG builds on
+// the operator's phone for device testing, and that phone holds real training data — every UI-test launch empties the
+// store (the central reset below) and several seeds delete on their own. On a physical-device build this whole file,
+// the purge included, is compiled out; `FitLogApp` logs a one-line warning instead and touches nothing.
+#if DEBUG && targetEnvironment(simulator)
 import Foundation
 import SwiftData
 
-/// DEBUG-only deterministic data seeding for UI-test screenshot runs.
-/// Triggered by launch argument `-uitestSeedBench`. Never compiled into release.
+/// DEBUG simulator-only deterministic data seeding for UI-test screenshot runs.
+/// Triggered by `-uitest…` launch arguments. Never compiled into release or into a physical-device build.
 enum UITestSeed {
     /// The explicit opt-out from the central reset: a UI test that RELAUNCHES the app within one test and needs the
     /// data from its first launch to survive passes this on the relaunch (and only there).

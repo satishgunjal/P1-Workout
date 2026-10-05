@@ -5,7 +5,7 @@ import SwiftData
 /// the retired note-analysis card's composition root. In production it wires the real OpenAI provider + Keychain key + the
 /// UserDefaults consent store. Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
 /// a chosen consent state instead, so screenshots and the gate never hit the live API (LOCKED #5). The
-/// scripted path is INERT unless its argument is present.
+/// scripted path is INERT unless its argument is present, and exists only in DEBUG simulator builds.
 ///
 /// Note what this does NOT do: it does not build an `AgentLoop`. The loop is created per-turn inside
 /// `CoachModel` via `AgentLoop.live(...)`, the single composition point that attaches
@@ -14,6 +14,9 @@ enum CoachComposition {
 
     @MainActor
     static func makeModel(context: ModelContext) -> CoachModel {
+        // The scripted path exists only in DEBUG SIMULATOR builds (data safety, 2026-10-04): on a physical device
+        // or in Release, `CoachUITestState` is compiled out and Coach always gets the production wiring below.
+        #if DEBUG && targetEnvironment(simulator)
         if let script = CoachUITestState.fromLaunchArguments() {
             let consent = InMemoryAgentConsentStore()
             if script.granted { consent.setDecision(granted: true, scope: .workout) }
@@ -41,6 +44,7 @@ enum CoachComposition {
                               question: script.question,
                               pendingWrites: pendingWrites)
         }
+        #endif
         return CoachModel(
             context: context,
             consent: UserDefaultsAgentConsentStore(),

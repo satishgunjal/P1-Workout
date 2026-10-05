@@ -131,6 +131,8 @@ final class CoachShellTests: XCTestCase {
 
     // MARK: - UI-test injection is INERT without its launch argument
 
+    // `CoachUITestState` exists only in DEBUG simulator builds (2026-10-04), so this test compiles only there.
+    #if DEBUG && targetEnvironment(simulator)
     func testUITestState_isNilWithoutALaunchArgument() throws {
         // The test runner is not launched with any -uitestCoach… argument, so production wiring applies.
         XCTAssertNil(CoachUITestState.fromLaunchArguments(),
@@ -139,4 +141,5 @@ final class CoachShellTests: XCTestCase {
         // what a plain model gets: idle, nothing asked.
         XCTAssertEqual(try makeModel().phase, .idle)
     }
+    #endif
 }

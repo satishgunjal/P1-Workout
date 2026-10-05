@@ -1336,6 +1336,11 @@ enum CoachStarters {
     }
 }
 
+// SIMULATOR-ONLY (data safety, 2026-10-04): every `-uitest…` launch argument has effect only in DEBUG simulator
+// builds. This type existed in EVERY build, Release included, and `-uitestCoachCopyPaused` offers a copy card that
+// starts a REAL workout if confirmed — so on a physical device, or in Release, the type is compiled out and
+// `CoachComposition` always wires production. Nothing in the app depends on it outside that one launch path.
+#if DEBUG && targetEnvironment(simulator)
 /// A UI-test wiring for the Coach surface: a launch argument selects a starting phase, its text, and a
 /// scripted provider, so each state can be screenshotted deterministically. INERT unless its argument is
 /// present (mirrors `UITestSeed`). No live network (LOCKED #5).
@@ -1668,3 +1673,4 @@ struct CoachUITestState {
         return nil
     }
 }
+#endif

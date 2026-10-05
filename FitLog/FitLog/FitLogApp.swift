@@ -46,8 +46,18 @@ struct FitLogApp: App {
             }
         }
 
-        #if DEBUG
+        // Every `-uitest…` launch argument has effect ONLY in DEBUG SIMULATOR builds (data safety, 2026-10-04): a DEBUG
+        // build on a physical device is the operator's phone, with real training data, so `UITestSeed`, the Coach test
+        // states and the lock / golden-set overrides are all compiled out there. A `-uitest…` argument on a device gets
+        // a one-line warning and nothing else. (The `-uitest` prefix test is repeated here because
+        // `UITestSeed.isUITestLaunch` does not exist in a device build. This is the ONE `-uitest` literal a device
+        // build keeps.)
+        #if DEBUG && targetEnvironment(simulator)
         UITestSeed.seedIfRequested(into: container)
+        #elseif DEBUG
+        if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-uitest") }) {
+            print("[FitLog] ⚠️ UI-test launch arguments are ignored on devices — nothing was seeded or changed.")
+        }
         #endif
         return container
     }()
