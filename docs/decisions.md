@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-06 — Docs restructure R4, part 3: /brief hands over a short current-state brief, and /stage writes down the two-commit pattern](#2026-10-06--docs-restructure-r4-part-3-brief-hands-over-a-short-current-state-brief-and-stage-writes-down-the-two-commit-pattern)
 - [2026-10-06 — Docs restructure R4, part 2: the roadmap and the device sign-off records hold current state only](#2026-10-06--docs-restructure-r4-part-2-the-roadmap-and-the-device-sign-off-records-hold-current-state-only)
 - [2026-10-05 — Docs restructure R4, part 1: stale lines corrected across the docs](#2026-10-05--docs-restructure-r4-part-1-stale-lines-corrected-across-the-docs)
 - [2026-10-05 — Docs restructure R3: coach.md holds current truth only, with its locked decisions numbered C1–C19](#2026-10-05--docs-restructure-r3-coachmd-holds-current-truth-only-with-its-locked-decisions-numbered-c1c19)
@@ -304,7 +305,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 287 entries -->
+<!-- index: 288 entries -->
+
+---
+
+## 2026-10-06 — Docs restructure R4, part 3: /brief hands over a short current-state brief, and /stage writes down the two-commit pattern
+/BRIEF, REWRITTEN: it used to paste whole docs — about 500 KB — into a new design chat. Now it produces a short brief, about 13 KB today, taking every figure from the tool that owns it: the git state (the local HEAD; clean or dirty; and whether local main equals origin/main, checked with git ls-remote, so nothing is fetched — this fixes audit L4, where the command read HEAD but claimed origin/HEAD); the last gate, from its marker, and whether the current tree matches the tested tree; the current phase and the NEXT list, verbatim; every open follow-up in one line, HIGH ones first; the pending device checks per phase; a docs map giving each feature doc's lock prefix, lock count and length; and the last five commits. '/brief <feature>' appends that doc's Locked decisions, verbatim; with no argument, no doc content is included. It reads the roadmap's headings by their exact current names, and reports a missing heading plainly rather than guessing.
+/STAGE: GATE_OVERRIDE=1 disables the WHOLE commit guard, not only for the docs. So a gated slice commits TWICE — first the gated files, through the guard without the override, so the guard checks each against the tested tree; then the post-gate docs the commit prompt names, under the override. A slice with no gate — docs-only, or instruction files only — commits ONCE, under the override. Either way, an override commit never carries a source, test or screenshot change. The pattern has been in use since b29dc63 and 35b4815 (2026-10-05). The old byte-identical check on override commits was dropped: an override commit now holds only the named docs, and the guard checks the gated commit itself.
+ALSO: CLAUDE.md's description of the roadmap now matches what it holds, and the agents README describes the new /brief and the commit procedure.
+PROOF: a dry run of the brief's script — 13,124 bytes, every section populated, no MISSING lines; with feature arguments, a named doc's locks are appended and a missing doc or section is reported. After this commit, the first /brief in a fresh session is the final proof, since commands load when a session starts.
 
 ---
 

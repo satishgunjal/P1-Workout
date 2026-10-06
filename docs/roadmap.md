@@ -14,37 +14,37 @@ follow-up is `(bi)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phases 5.1–5.3c are closed (5.3c on 2026-09-24); the work since then runs as the operator's sequence below (set 2026-09-30; R4 part 2 ✅ DONE (2026-10-06)), and Phase 5.4 (Apple Health tools) follows it, with a fresh design + Claude Code session pair.**
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phases 5.1–5.3c are closed (5.3c on 2026-09-24); the work since then runs as the operator's sequence below (set 2026-09-30; R4 parts 2 and 3 ✅ DONE (2026-10-06)), and Phase 5.4 (Apple Health tools) follows it, with a fresh design + Claude Code session pair.**
 
 ### NEXT — in order
 
-1. **R4 part 3** — fix `/brief` (including audit L4), and write the two-commit pattern into `/stage`: gated
-   files go through the commit guard WITHOUT `GATE_OVERRIDE`, then the post-gate docs in a second commit
-   under it.
-2. **A batch of user-visible bugs** — operator-approved 2026-10-05: R4 parts 1–3 first, then a batch of
+Just done: **R4 part 3** — `/brief` rewritten as a short current-state brief, and the two-commit pattern
+written into `/stage` — ✅ DONE (2026-10-06).
+
+1. **A batch of user-visible bugs** — operator-approved 2026-10-05: R4 parts 1–3 first, then a batch of
    user-visible bugs — (bg), (bh), (aw), and (y), the HIGH stale-copy-card fix, pulled forward from 'before
    release'.
-3. **A dedicated device sign-off session** — the operator ticks what has been seen working on the phone, and
+2. **A dedicated device sign-off session** — the operator ticks what has been seen working on the phone, and
    every remaining check is decided case by case (`docs/device-signoff.md`; Phases 2, 2b and 3 are built with
    their device sign-off open — 31, 37 and 11 checks). Operator decision 2026-10-06.
-4. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate.
-5. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
+3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate.
+4. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
    incident (the Slice 3 duplicate set, after the duplicate "Push Day" routine). Needs its own design, since
    confirmations happen after Coach's turn ends. Related: (ba).
-6. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
+5. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
    Codable-defaulted catalog field plus matcher support, no migration (`docs/decisions.md` 2026-09-16).
-7. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
+6. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
    the shared accent styling (owner: `docs/features/coach.md` Known issues); the HistoryView RIR placeholder
    is omitted (`docs/decisions.md` 2026-08-31, "Two pre-existing UI drifts logged").
-8. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
+7. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
    Needs a `.cancelled` state, `cancelWrite` changed to set-not-remove, and the two removal-semantics tests
    reconciled (including `testConfirmByID_survivesSiblingRemovalCompaction`) — investigate that invariant
    first. Owner: `docs/features/coach.md`.
-9. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
-10. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
-11. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
+8. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
+9. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
+10. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
     under the LOCKED exception in `docs/features/load-model.md`.
-12. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
+11. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
     read path today; a bad weigh-in is deleted by swipe in the UI).
 
 THEN Phase 5.4 (Apple Health tools).
@@ -82,13 +82,13 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (n) A failed turn's partial text stays in history and is re-sent. Owner: `docs/features/agent-layer.md`.
 - (p) An API-key server proxy — required before App Store release; today the key is a DEBUG-only Settings
   entry. Owner: `docs/features/agent-layer.md`.
-- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 5.
+- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 4.
 - (t) Investigate state outside the store that can leak between UI tests — UserDefaults, the Keychain agent
   key, files (voice-note audio, pre-restore snapshots); nothing fails because of it today.
 - (u) `SettingsScreenshotTests.testDarkModePersistence` — decide whether its relaunch needs `-uitestKeepStore`,
   and give it a store-data assertion if it does.
 - (v) PROMOTE the load-model screenshot suite — `load-model-03c` / `03d` show stale CONTENT (no "N sets not
-  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 11.
+  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 10.
 - (w) Pin the simulator's status-bar clock during screenshot tests, so a shot changes only when something
   real changes.
 
@@ -114,7 +114,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (ah) A write-tool parity test — every write descriptor has a dispatch case and vice versa, and the offered
   write tools exclude memory, settings and the blocked commands (A42).
 - (ai) Writes the UI exposes that Coach has no tool for — memory add/update/delete, settings, enabling App
-  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 12).
+  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 11).
 - (ak) No production path delivers a blocked command's redirect string to the model (A37).
 - (al) The note-volume cap (former component #12) is not built.
 - (am) The prompt's content is unguarded (`docs/decisions.md` 2026-08-31).
@@ -146,7 +146,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (av) Rename `testTransientError…` / `testPermanentError…` in `AgentLoopTests` (cosmetic).
 - (aw) Coach's finish and discard do not cancel notifications the way Today's do (`cancelStaleWorkoutAlert` +
   `cancelRestDoneAlert`), so a stale-workout or rest-done alert can fire after Coach ends the workout. In NEXT
-  item 2.
+  item 1.
 - (ax) `edit_set` accepts a different `loadMode` of the same family, and ignores an unknown string, against
   its schema.
 - (ay) A `log_set` card whose CUSTOM exercise was deleted before confirm stays pending behind the generic
@@ -178,9 +178,9 @@ One line or two each; the owner doc, where there is one, holds the detail.
   rep-range answer leads with the general answer; the hospital answer declines first). Owner:
   `docs/testing-the-agent.md`.
 - (bg) The custom-exercise defaults card always says "kg" (`ConfirmedAgentWrite.summaryForCustomExerciseDefaults`),
-  breaking CLAUDE.md Architecture #4. In NEXT item 2.
+  breaking CLAUDE.md Architecture #4. In NEXT item 1.
 - (bh) The "A workout is already active (started <time>)." card shows a raw ISO 8601 time
-  (`ConfirmedAgentWrite.alreadyActiveMessage`). In NEXT item 2.
+  (`ConfirmedAgentWrite.alreadyActiveMessage`). In NEXT item 1.
 
 ## Known limitations, features, deferred work and candidates
 
@@ -293,7 +293,8 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
   - **5.3b — Routines + custom-exercise agent writes (Family 4)** — ✅ DONE 2026-09-19 (device-signed).
   - **5.3c — Coach multi-step continuation + faithful copy + orchestration (Issue A)** — ✅ CLOSED 2026-09-24
     (device-signed).
-  - **Since the 5.3c close** — IN PROGRESS: the operator's sequence (NEXT, above); its finished items are in
+  - **Since the 5.3c close** — IN PROGRESS: the operator's sequence (NEXT, above; latest done: R4 part 3,
+    2026-10-06); its finished items are in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
   - **5.4 — Apple Health tools** — PLANNED, after NEXT: read-only health tools and a per-day aligned
     training-plus-health series; no schema change (health is never stored).

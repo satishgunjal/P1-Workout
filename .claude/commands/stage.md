@@ -73,21 +73,33 @@ operator-only (`disable-model-invocation: true` in `.claude/commands/gate.md`), 
 cannot start it. It spawns `verify-fitlog` and `ui-reviewer` side by side and, once both have
 returned, merges them into one verdict. Do not hand-run the checklists inline.
 
-Steps 5–6 happen AFTER the gate is green, when the operator's commit prompt arrives.
+Steps 5–6 happen AFTER the gate is green, when the operator's commit prompt arrives. A slice with NO gate
+(docs-only, or instruction files only) skips this step; its commit prompt goes straight to step 5's
+one-commit case.
 
 ### 5. COMMIT + PUSH
 
-The commit must contain exactly what the gate tested, plus only the doc edits the commit prompt names.
+The commits must contain exactly what the gate tested, plus only the doc edits the commit prompt names —
+in one commit or two, per item 2.
 Shared facts — the tree-hash comparison and where scratch output goes — are stated once in
 `.claude/agents/README.md` ("Shared procedure facts").
 
 1. **Precondition.** Hash the working tree the way `gate-pass.sh` does and compare it with
    `refs/gate/last-tested`. On any mismatch, STOP — except for the post-gate doc edits the commit prompt
-   names. WHY: the commit guard trusts the marker, so a changed file would ship untested.
-2. **Post-gate edits.** Only the doc files the commit prompt names (for example `docs/decisions.md`,
-   `docs/roadmap.md`, a feature doc, a README), committed under `GATE_OVERRIDE=1`. `GATE_OVERRIDE` must NEVER
-   carry a source, test or screenshot change. Before committing, verify every staged blob that is not one of
-   those docs is byte-identical to `refs/gate/last-tested`.
+   names. WHY: the commit guard trusts the marker, so a changed file would ship untested. A slice with NO
+   gate has no tested tree: confirm instead that no source, test or screenshot file differs from HEAD, plus
+   whatever the commit prompt's precondition states.
+2. **One commit or two — `GATE_OVERRIDE`.** `GATE_OVERRIDE=1` disables the WHOLE commit guard, for every
+   staged path — not only for the docs. So:
+   - A **GATED** slice commits **TWICE**. First the gated files, through the guard **WITHOUT** the override,
+     so the guard checks each staged blob against `refs/gate/last-tested`. Then the post-gate doc edits the
+     commit prompt names (for example `docs/decisions.md`, `docs/roadmap.md`, a feature doc, a README), in a
+     second commit under `GATE_OVERRIDE=1`; before it, verify the staged list holds ONLY those docs.
+   - A slice with **NO** gate (docs-only, or instruction files only) commits **ONCE**, under
+     `GATE_OVERRIDE=1`.
+   - Either way, a commit under `GATE_OVERRIDE=1` must NEVER carry a source, test or screenshot change.
+   In use since b29dc63 and 35b4815 (2026-10-05). The guard also exempts, on its own, a commit whose staged
+   paths are ALL under `docs/`; that does not change this pattern.
 3. **Explicit paths only** — never `git add -A` or `git add .`. Never stage `.claude/settings.local.json`:
    it holds this machine's own permissions, so it is untracked and listed in `.gitignore`, and only a
    forced add (`git add -f`) could stage it.
@@ -100,8 +112,9 @@ Shared facts — the tree-hash comparison and where scratch output goes — are 
    harness's commit-attribution reminder for the current session; NEVER hardcode or copy a model version
    from an earlier commit or prompt — the session model changes over time.
 6. **Two or more concerns in one gated tree** → separate commits by explicit paths, in the order the prompt
-   gives, re-verifying each commit's files against the tested tree before staging it. (Concerns that share
-   a file are `/split-concerns`' job, not this step's.)
+   gives, re-verifying each commit's files against the tested tree before staging it — each through the
+   guard, without the override; the post-gate docs still come last, under item 2. (Concerns that share a
+   file are `/split-concerns`' job, not this step's.)
 7. **Push**, then report the full and short hash, and confirm local `main` = `origin/main` and a clean tree.
 
 ### 6. HANDBACK — the LAST action

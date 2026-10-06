@@ -20,7 +20,7 @@
 
 ## CURRENT PHASE
 
-See `docs/roadmap.md` for the current phase, v1 build status, scope, and the v2 phase sequence.
+See `docs/roadmap.md` for the current phase, the NEXT list, open follow-ups, deferred and feature entries, release readiness, and a one-line-per-phase history; the full history is in `docs/archive/`.
 
 ## Project overview
 

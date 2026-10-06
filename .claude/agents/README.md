@@ -128,22 +128,22 @@ see `gate.md`. A truncated UI-smoke run is ⏭️ NOT RUN — never a pass.
 Note: `/gate`, not `/loop` — `/loop` is a bundled Claude Code skill (recurring
 interval runner) and is intentionally left untouched.
 
-### The `/brief` command (phase-start briefing pack)
+### The `/brief` command (current-state brief)
 
-`.claude/commands/brief.md` defines **`/brief`** — run it at the **start of a
-phase** instead of hand-pasting a briefing prompt.
+`.claude/commands/brief.md` defines **`/brief`** — run it at the **start of a new phase or a new design
+chat** and paste its output into the design session, which has no repo access.
 
-- **What it does:** outputs a READ-ONLY briefing pack for a phase — pastes,
-  verbatim, the docs that phase needs (always `docs/data-model.md` +
-  `docs/metrics.md`, plus the `docs/features/*.md` for the phase's area per
-  CLAUDE.md's routing table), the roadmap's CURRENT-PHASE block + that phase's
-  status + the full phase sequence, and the last 5 `docs/decisions.md` entries.
-  It ends with two one-line confirmations: git HEAD + clean/dirty, and whether
-  the phase's needed schema signals already exist (flagging any new field).
-- **Usage:** `/brief 2` briefs Phase 2; bare `/brief` defaults to the CURRENT
-  PHASE from `docs/roadmap.md`.
-- **Manual-only** (`disable-model-invocation: true`) and **read-only** — it never
-  edits, builds, or tests; it only reads and pastes.
+- **What it does:** prints a SHORT brief of current state only (a few screens; about 20 KB at most), every
+  figure taken from the tool that owns it: git (local HEAD, clean or dirty, local `main` against
+  `origin/main` by `ls-remote`); the last gate from `.claude/.gate-passed`, and whether the current tree
+  matches the tested tree; the CURRENT PHASE and NEXT list from `docs/roadmap.md`, verbatim; the open
+  follow-ups, one line each, HIGH first; pending device checks per phase from `docs/device-signoff.md`; a
+  one-line-per-doc map of `docs/features/`; and the last five commits. A heading it needs that is missing is
+  reported as MISSING, never guessed.
+- **Usage:** bare `/brief` includes no doc content; `/brief coach agent-layer` also appends each named
+  feature doc's "Locked decisions" section, verbatim.
+- **Manual-only** (`disable-model-invocation: true`) and **read-only** — it never edits, builds, tests,
+  fetches or commits.
 
 ### The procedure commands (operator-invoked)
 
@@ -306,7 +306,7 @@ half-written code — so reviews and health checks run through `/gate`.
 - `verify-fitlog` is NOT a loop target. It builds and runs tests, so it runs only through `/gate`
   or when the operator asks for it directly (its own description); a build slice never runs tests.
 - These agents **report**; they never commit. Committing the *fixes* they
-  prompt follows the normal project git flow (add/commit/push after a change).
+  prompt follows `/stage`'s commit procedure (step 5), including its one-commit-or-two rule.
 
 ## Relationship to CLAUDE.md
 
