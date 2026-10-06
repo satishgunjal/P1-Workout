@@ -7,9 +7,9 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(bh)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(bj)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves. The next new
-follow-up is `(bi)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(bk)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -18,12 +18,12 @@ follow-up is `(bi)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **R4 part 3** — `/brief` rewritten as a short current-state brief, and the two-commit pattern
-written into `/stage` — ✅ DONE (2026-10-06).
+Just done: **(y)** — every copy card is tied to its source set, so a stale copy card can no longer log a set
+twice — ✅ DONE (2026-10-06, 5642db9); its Tier-2 device check is pending (follow-up (y)).
 
 1. **A batch of user-visible bugs** — operator-approved 2026-10-05: R4 parts 1–3 first, then a batch of
-   user-visible bugs — (bg), (bh), (aw), and (y), the HIGH stale-copy-card fix, pulled forward from 'before
-   release'.
+   user-visible bugs, pulled forward from 'before release'. (y), the HIGH stale-copy-card fix — ✅ DONE
+   (2026-10-06); (aw) next; then (bg) and (bh) together.
 2. **A dedicated device sign-off session** — the operator ticks what has been seen working on the phone, and
    every remaining check is decided case by case (`docs/device-signoff.md`; Phases 2, 2b and 3 are built with
    their device sign-off open — 31, 37 and 11 checks). Operator decision 2026-10-06.
@@ -96,10 +96,14 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (x) Consider a periodic device-and-Release binary check (for example at each phase close): rebuild for a
   physical device and for Release and inspect every Mach-O, so test machinery cannot creep into a shipping
   build.
-- (y) **HIGH, BEFORE RELEASE — a stale copy card can double a set.** An older copy card stays confirmable
-  after the copy re-offers the same set. Fix: show "Set N of M" on copy cards, make a superseded or
-  already-logged copy card unconfirmable, refuse to log a copy set already done. Workaround: cancel any copy
-  card for a set already logged. Owners: `docs/features/coach.md`, `docs/features/agent-layer.md`.
+- (y) ✅ DONE (2026-10-06, 5642db9) — a stale copy card could double a set. Every copy card is now tied to its
+  source set and shows "Set N of M"; an older card for a set reads "This card is out of date — nothing was
+  changed." (`docs/decisions.md` 2026-10-06). **Device check PENDING (Tier 2)**, for the phone: (1) the
+  original repro — mid-copy, type an extra while a copy card waits, then confirm everything: no set is logged
+  twice, and the stale card reads "This card is out of date — nothing was changed."; (2) every copy card shows
+  "Set N of M"; (3) a typed "continue" while an old card waits retires the old card; (4) a copy whose source
+  has identical consecutive sets completes with the right count. Owners: `docs/features/coach.md`,
+  `docs/features/agent-layer.md`.
 - (z) Check that `ui-reviewer` does not over-apply the load-model exception (it did not report 03c/03d);
   resolved by (v).
 - (ab) Gate speed trial: three simulator workers — prove it over several gate runs at exactly that count
@@ -167,7 +171,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
   ("RETENTION IS UNIMPLEMENTED … not yet built"). From R3: `CoachModel.swift:23–24` (six states, consent
   unreachable), `:98–101` and `:135–137` (paused line "as reason/reasonFollowUp"), `StreamingTapProvider.swift:10`
   ("the card"), `CoachView.swift`'s input-focus comment (mechanism "unverified" — device-verified
-  2026-09-18), `CoachScreenshotTests.swift:29–36, 379–382` (the old test name). Every `-uitest…` launch now
+  2026-09-18), `CoachScreenshotTests.swift:29–36, 397–400` (the old test name). Every `-uitest…` launch now
   empties the store, so `-uitestClearAgentTurns` is redundant. From R4 part 2, weak pointers into the slimmed
   docs: `FitLogUITests/CoachInputFieldUITests.swift:16` and `FitLogTests/VoiceNoteStoreTests.swift:68` (their
   device-signoff sections are now archive-only), `Repository/WorkoutRepository.swift:674` (a bare
@@ -181,6 +185,14 @@ One line or two each; the owner doc, where there is one, holds the detail.
   breaking CLAUDE.md Architecture #4. In NEXT item 1.
 - (bh) The "A workout is already active (started <time>)." card shows a raw ISO 8601 time
   (`ConfirmedAgentWrite.alreadyActiveMessage`). In NEXT item 1.
+
+**Found 2026-10-06, the (y) fix**
+- (bi) A copy continuation's `log_set` proposed at an UN-COPYABLE set is still rewritten to that target's
+  values (`CoachModel.validatedCopyProposals`) — for example a stack set's missing kg load, or a variation the
+  exercise no longer has — and, being untied, is saved as an extra (or refused at confirm by the variation
+  check). Owner: `docs/features/agent-layer.md`.
+- (bj) Coach screenshot gaps: no shot of a copy with a skip in progress (the "Skip this set" button), and none
+  of a refused card outside a copy. Owner: `docs/features/coach.md`.
 
 ## Known limitations, features, deferred work and candidates
 
@@ -251,7 +263,8 @@ One line or two each; the owner doc, where there is one, holds the detail.
 
 Before an App Store release:
 - (p) the API-key server proxy, and (ar) the server-side controls and quota identity.
-- (y) the stale copy card that can double a set.
+- (y) the stale copy card that could double a set — ✅ fixed 2026-10-06; its Tier-2 device check is pending
+  (follow-up (y)).
 - **Release-entitlement reconcile** (Phase 3/4 carry (b)): the Release config lacks the iCloud keys the Debug
   config has; confirm a Release/TestFlight build backs up to iCloud — an operator Xcode-GUI task
   (`docs/decisions.md` 2026-08-07; the check is pending in `docs/device-signoff.md` → iCloud Build A).

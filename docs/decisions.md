@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-06 — Every copy card is tied to its source set, so a stale copy card can no longer log a set twice ((y), HIGH)](#2026-10-06--every-copy-card-is-tied-to-its-source-set-so-a-stale-copy-card-can-no-longer-log-a-set-twice-y-high)
 - [2026-10-06 — Docs restructure R4, part 3: /brief hands over a short current-state brief, and /stage writes down the two-commit pattern](#2026-10-06--docs-restructure-r4-part-3-brief-hands-over-a-short-current-state-brief-and-stage-writes-down-the-two-commit-pattern)
 - [2026-10-06 — Docs restructure R4, part 2: the roadmap and the device sign-off records hold current state only](#2026-10-06--docs-restructure-r4-part-2-the-roadmap-and-the-device-sign-off-records-hold-current-state-only)
 - [2026-10-05 — Docs restructure R4, part 1: stale lines corrected across the docs](#2026-10-05--docs-restructure-r4-part-1-stale-lines-corrected-across-the-docs)
@@ -305,7 +306,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 288 entries -->
+<!-- index: 289 entries -->
+
+---
+
+## 2026-10-06 — Every copy card is tied to its source set, so a stale copy card can no longer log a set twice ((y), HIGH)
+WHY: found on the device on 2026-10-05 — during a copy, an older card for a set stayed confirmable after the copy re-offered that same set, and confirming both logged it twice. A Reader trace on 2026-10-06 found the root cause: the copy matched cards by their VALUES, and nothing tied a card to the source set it was made for. It also found two more effects of the same flaw: with identical consecutive source sets, an old card counted as the NEXT set, so the copy drifted by one; and a card confirmed while a turn was running moved the pointer, so the new card was validated against the wrong set. A typed 'continue' could also re-offer a set whose card was still waiting.
+THE FIX: each copy card carries a tie — the copy's identity and the source set's index. Continuation cards are validated and tied against the target captured when the run started. Typed-turn cards are never corrected: the first exact match to the captured target is tied, and everything else stays an untied extra. Only a tied card advances the copy, and only at its own set; an untied card never does. An older tied card is retired when a newer card for its set appears, when its set is logged or skipped, and when the copy ends or a new one starts — never through Cancel. A tied card confirmed for a set that is no longer current is refused, and nothing is written. Each tied card shows 'Set N of M'.
+OPERATOR DECISIONS (2026-10-06): the card line 'Set N of M', on its own line and not sent to Coach; the retired card's line 'This card is out of date — nothing was changed.'; LOCKED C18 amended to 'A copy advances only when the card for its next set is confirmed.' ORIGINAL, verbatim: "**C18 — A copy advances only on its target; a paused copy resumes through "Continue copy".** The copy moves on only when a confirmed set matches its next target; any other confirmed set is saved and the copy stays put. A paused copy shows "Copy paused." with a Continue copy button, which hands Coach the exact next target (or the finish step). When the next set can't be copied, "Skip this set" moves past it — the only way the copy advances without a matching confirm. While a copy is active, every typed message carries a copy status note (never saved), and "Copy paused." and both buttons are derived from state, so they survive a typed message; only Skip this set shows when the next set can't be copied. WHY: a typed "continue" once let a copy log a wrong set and skip the right one. (formerly #13 and its Slice 3 amendment) · decisions.md: 2026-10-04 — A paused copy resumes with a button and can never skip its target (Slice 2); 2026-10-04 — Coach always knows where a copy stands (Slice 3)"; and an accepted residual — a typed request for an extra identical to the next copy set is tied, and counted as that set.
+ALSO FOUND: the old workaround, 'cancel the stale card', actually ended the whole copy, because cancelling any card during a copy clears the ledger. Retirement therefore never goes through Cancel.
+PROOF: 16 new tests in AgentCopyTieTests, plus one restated test — the stale-card button test's premise reversed, and its real point, that an older pending card never hides the buttons, is kept in a new test using an untied extra. A new screenshot, coach-16-copy-set-card-dark. Gate PASS, 1,124 unit / 65 UI. /plant P1–P6 all RED for their intended reasons; P3 reproduced the identical-consecutive drift exactly.
 
 ---
 
