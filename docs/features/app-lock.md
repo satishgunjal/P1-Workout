@@ -139,7 +139,7 @@ Three options were considered for "cover the whole app while locked":
 - **Enable/disable takes effect at the next lock point.** Turning the lock on in Settings does not
   immediately lock the current session (you're actively using the app); it applies on the next
   cold launch / background-return. Consistent with decision 3.
-- **UI tests.** Lock defaults OFF, so the 24 UI smoke tests (which launch into the TabView) are
+- **UI tests.** Lock defaults OFF, so the UI smoke tests (which launch into the TabView) are
   unaffected. A DEBUG-only `-uitestNoLock` launch arg force-disables the lock for any future test
   that needs a guaranteed-unlocked launch (matches the `-uitest*` arg style).
 

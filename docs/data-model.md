@@ -130,10 +130,11 @@ Durable user-stated facts/preferences injected into `CoachSystemPrompt` on EVERY
 it is **USER DATA, so it is INCLUDED in backup** (`AgentMemoryBackup`, additive-optional `memories` array
 in the 4.0 payload; `clearAllData` deletes it on restore-replace; `BackupCouplingGuardTests` pins both the
 shape and the round-trip). **Written ONLY on an explicit user statement or a user-confirmed proposal**
-(never silently); `provenance` records which. The write path is `WorkoutRepository.addMemory` (for Build 9's
-UI, uncalled here); reading for injection is `StoreAgentMemory`. Text is delimited as DATA in the prompt
-(R6). `AgentMemoryProvenance` is a String-backed enum. NO UI in Build 8 (proposal card + Settings list +
-clear-conversation are Build 9). Owner doc: `docs/features/agent-layer.md`.
+(never silently); `provenance` records which. The write path is `WorkoutRepository.addMemory`, reached through
+`WriteCommandExecutor.addMemory` by the Settings memory list (`AgentMemoryListModel`, `userStated`) and the
+"Remember this?" card (`CoachModel`, `confirmedProposal`); reading for injection is `StoreAgentMemory`. Text is
+delimited as DATA in the prompt (R6). `AgentMemoryProvenance` is a String-backed enum. Owner doc:
+`docs/features/agent-layer.md`.
 
 ## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
 

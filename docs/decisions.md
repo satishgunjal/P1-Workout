@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Docs restructure R4, part 1: stale lines corrected across the docs](#2026-10-05--docs-restructure-r4-part-1-stale-lines-corrected-across-the-docs)
 - [2026-10-05 — Docs restructure R3: coach.md holds current truth only, with its locked decisions numbered C1–C19](#2026-10-05--docs-restructure-r3-coachmd-holds-current-truth-only-with-its-locked-decisions-numbered-c1c19)
 - [2026-10-05 — Coach's set writes target only the active workout](#2026-10-05--coachs-set-writes-target-only-the-active-workout)
 - [2026-10-05 — Docs restructure R2b: agent-layer.md holds current truth only, with its locked decisions numbered A1–A48](#2026-10-05--docs-restructure-r2b-agent-layermd-holds-current-truth-only-with-its-locked-decisions-numbered-a1a48)
@@ -302,7 +303,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 285 entries -->
+<!-- index: 286 entries -->
+
+---
+
+## 2026-10-05 — Docs restructure R4, part 1: stale lines corrected across the docs
+A sweep of docs/ for known kinds of stale fact — old iOS and Xcode versions, name-based simulator destinations, fixed test counts presented as current, old prompt versions, 'uncalled' or 'not yet built' for things that now exist, the removed note-analysis card, dated model names — corrected every hit that was untrue today, each checked against the code first: data-model.md now names the memory write path's real callers (the Settings memory list and the 'Remember this?' card); testing-the-agent.md takes the pinned simulator from its one source, .claude/pinned-simulator.sh, rather than by name; and app-lock.md and healthkit.md no longer state test counts that had gone stale. Statements clearly marked as history were left alone. Roadmap follow-up (ae) was found already resolved by R2b. The hits in roadmap.md and device-signoff.md go to part 2, which rewrites both; the hits in code and test comments go to the code-comment follow-ups, since they need a gate.
 
 ---
 

@@ -254,7 +254,7 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   argument, a BUILD SETTING) — the simulator child never inherits it, so the test SKIPS despite the key being
   on the command line.
 - **⚠️ The `SIMCTL_CHILD_` passthrough DOES NOT WORK on Xcode 26.6.** The formerly-documented one-liner
-  (`SIMCTL_CHILD_OPENAI_API_KEY="$OPENAI_API_KEY" xcodebuild … -destination 'platform=iOS Simulator,name=iPhone 17'`)
+  (`SIMCTL_CHILD_OPENAI_API_KEY="$OPENAI_API_KEY" xcodebuild … -destination <a by-name iPhone 17 destination>`)
   was verified NOT to deliver the key on Xcode 26.6 (Build 17F113) on 2026-08-31: the sim child never saw
   `OPENAI_API_KEY`, so the test hit the LOCKED #5 no-key SKIP (a run that finishes in ~15 ms with "Test
   skipped — OPENAI_API_KEY not set", NOT a live run). It is kept here only as a NEGATIVE result so no future
@@ -267,8 +267,9 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   dir):
 
   ```
-  # 1. Pick an installed iPhone 17 and boot it (any udid from `xcrun simctl list devices available | grep 'iPhone 17'`).
-  UDID=$(xcrun simctl list devices available | grep -m1 'iPhone 17 (' | grep -oE '[0-9A-F-]{36}')
+  # 1. Use the pinned simulator — its udid has ONE source, .claude/pinned-simulator.sh (two simulators share the
+  #    name "iPhone 17", so never pick one by name). From the inner FitLog/ dir:
+  . ../.claude/pinned-simulator.sh && UDID="$FITLOG_SIM_UDID"
   xcrun simctl boot "$UDID"
 
   # 2. Inject the key + run knobs into the device's launchd env (the test host inherits these).
@@ -286,8 +287,8 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
 
   (Set `GOLDEN_OUT` / `GOLDEN_MODEL` / `GOLDEN_EFFORT` via the same `launchctl setenv` line if overriding.)
 - **Run from the INNER `FitLog/` dir** — the `.xcodeproj` lives there, not the repo root (a repo-root run
-  fails with "does not contain an Xcode project"). Use an installed simulator (`iPhone 17` here; `iPhone 16
-  Pro Max` is not installed on this Mac).
+  fails with "does not contain an Xcode project"). Use the pinned simulator, by udid, from its one source
+  `.claude/pinned-simulator.sh` — never a name-based destination, because two simulators share the name "iPhone 17".
 - **Success signs:** NO "skipped" line; the run takes ~1 min+; a `[[11c]] wrote N results to
   …/fitlog-golden-runs/<model>-<effort>-<runId>.json` line appears; and the JSON exists at that **Mac** path
   (the default `<host home>/fitlog-golden-runs` via `SIMULATOR_HOST_HOME`, outside the repo — the sim writes host absolute

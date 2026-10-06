@@ -36,7 +36,7 @@ signals — never replacing them.
 - `Utilities/HealthKitManager.swift` — the **FETCH layer** (`@Observable`): read-set,
   authorization, thin device-only queries, and `refresh()` which reduces raw samples
   and calls into `ReadinessLogic`. Observed state: `signals`, `lastRefreshed`.
-- `FitLogTests/ReadinessLogicTests.swift` — 17 tests over the pure logic (median,
+- `FitLogTests/ReadinessLogicTests.swift` — tests over the pure logic (median,
   14-day floor, four states incl. nil-vs-zero, midnight sleep window).
 - `Views/ReadinessCardView.swift` — the Today **readiness card** (Stage 3): the
   front-triad card + access-state handling + tap-intent resolution.
