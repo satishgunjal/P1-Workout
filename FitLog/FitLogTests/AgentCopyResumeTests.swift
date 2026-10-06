@@ -4,9 +4,10 @@ import SwiftData
 
 /// Slice 2 (2026-10-04, coach.md LOCKED #13) — the copy "continue" path.
 ///
-/// PART 1 — the copy advances ONLY on its target: a confirmed `log_set` moves `copyPointer` only when it MATCHES
-/// `copyLedger[copyPointer]` (the same comparison copy-target validation uses). Any other set confirmed during a copy
-/// is SAVED as asked, but the pointer stays — so the copy can never skip a source set.
+/// PART 1 — the copy advances ONLY on its target: since follow-up (y) a confirmed `log_set` moves `copyPointer` only
+/// when it is the card TIED to that set (a typed card is tied when it MATCHES the target captured for its turn — the
+/// same comparison copy-target validation uses). Any other set confirmed during a copy is SAVED as asked, but the
+/// pointer stays — so the copy can never skip a source set. The tie itself is covered by `AgentCopyTieTests`.
 /// PART 2 — the "Continue copy" button: a paused copy resumes through a REAL continuation whose signal hands Coach the
 /// exact next target (or the finish step), shown only while a copy is active + paused, idle, with no card pending.
 ///
@@ -229,8 +230,8 @@ final class AgentCopyResumeTests: XCTestCase {
     }
 
     /// A VALIDATED continuation set (the model diverged; settle corrected it to the ledger) still advances on
-    /// confirm — the copy flows as before. PLANT: match on the model's EMITTED args instead of the corrected payload
-    /// → RED.
+    /// confirm — the copy flows as before. PLANT: drop the copy tie from the rebuilt (corrected) proposal → RED
+    /// (since follow-up y the copy advances because of the tie, so a correction that lost it would stall the copy).
     func testConfirm_correctedContinuationSet_stillAdvances() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, exID, cardID, active) = try await copyWithSetOneCard(ctx, provider)
@@ -327,29 +328,70 @@ final class AgentCopyResumeTests: XCTestCase {
         m.cancel()
     }
 
-    /// RECONCILED + RENAMED (Slice 3, D4) from `testButton_hiddenWhileACardIsPending`, whose premise REVERSED: the
-    /// buttons used to scan the WHOLE thread, so this stale card from an earlier exchange hid them forever. Now the
-    /// buttons and the continuation share ONE rule — only a card pending in the LATEST exchange counts — so the stale
-    /// card neither blocks the continuation nor hides the buttons. PLANT: scan the whole thread again → RED.
-    func testButtons_aStaleCardOnAnOlderExchange_doesNotHideThem() async throws {
+    /// RECONCILED + RENAMED (follow-up y, 2026-10-06) from `testButtons_aStaleCardOnAnOlderExchange_doesNotHideThem`,
+    /// whose premise REVERSED: it asserted that card A — an older card for set 1, superseded when set 1 was re-offered
+    /// as card B — was still PENDING after B was confirmed. That pending card was the HIGH bug: confirming it logged
+    /// set 1 a second time. Card A is now retired with the out-of-date line the moment B attaches, and the buttons
+    /// still show. The original coverage — a pending card on an OLDER exchange never hides the buttons — is kept,
+    /// unweakened, by `testButtons_aStaleExtraCardOnAnOlderExchange_doesNotHideThem` below.
+    func testButtons_aReOfferedSetRetiresTheOlderCard_andTheButtonsShow() async throws {
         let ctx = try makeContext(); let provider = QueueProvider()
-        let (m, exA, _, active) = try await copyWithSetOneCard(ctx, provider)   // card A for set 1: left pending
-        // A second user turn proposes set 1 again → card B; confirming B (a match) advances and fires a
-        // continuation that produces nothing → paused, while card A is still pending.
+        let (m, exA, cardA, active) = try await copyWithSetOneCard(ctx, provider)   // card A for set 1
+        // A second user turn proposes set 1 again → card B, which retires card A; confirming B advances and fires a
+        // continuation that produces nothing → paused.
         provider.scripts = [[target(m.copyLedger[0], session: active), .completed], [.textDelta("again"), .completed]]
         m.input = "log set one again"; m.sendTapped()
         await wait { (m.thread.last?.id != exA) && (m.thread.last?.proposals.contains { $0.state == .pending } ?? false) }
         let exB = try XCTUnwrap(m.thread.last)
         let cardB = try XCTUnwrap(exB.proposals.first { $0.command == .logSet })
+        XCTAssertTrue(m.thread.contains { $0.id == exA && $0.proposals.contains {
+            $0.id == cardA && $0.state == .rejected(CoachModel.copyCardOutOfDateLine) } },
+                      "card A is retired with the out-of-date line as soon as B is offered for the same set")
         provider.scripts = [[.completed]]
         let sent = provider.sendCount
         m.confirmWrite(exB.id, cardB.id)
         await wait { m.showsCopyPausedLine }
-        XCTAssertEqual(provider.sendCount, sent + 1, "the stale card did not block the continuation")
-        XCTAssertTrue(m.thread.contains { $0.id == exA && $0.proposals.contains { $0.state == .pending } },
-                      "precondition: card A is still pending on the OLDER exchange")
+        XCTAssertEqual(provider.sendCount, sent + 1, "the continuation fired")
+        XCTAssertEqual(m.copyPointer, 1)
         XCTAssertFalse(m.hasPendingCardInLatestExchange, "the latest exchange has no pending card")
-        XCTAssertTrue(m.showsContinueCopyButton, "the stale card no longer hides the button")
+        XCTAssertTrue(m.showsContinueCopyButton, "the buttons show")
+    }
+
+    /// The ONE pending-card rule (Slice 3, D4), its original premise kept: a card left PENDING on an OLDER exchange — here
+    /// an extra the user asked for and never actioned — neither blocks the continuation nor hides the buttons. PLANT:
+    /// scan the whole thread again → RED.
+    func testButtons_aStaleExtraCardOnAnOlderExchange_doesNotHideThem() async throws {
+        let ctx = try makeContext(); let provider = QueueProvider()
+        let source = try seedTwoSetSource(ctx)
+        let start = startProposal(source: source)
+        let m = CoachModel(context: ctx, consent: granted(), makeProvider: { provider },
+                           phase: .completed, answer: "ok", question: "copy my last workout", pendingWrites: [start])
+        m.confirmWrite(m.thread.last!.id, start.id)
+        await wait { m.phase == .completed }
+        let active = try activeSessionID(ctx)
+        // Card X: an extra bench set the user asked for — untied, and left pending.
+        provider.scripts = [[logSetJSON(session: active, exerciseID: "bench_press",
+                                        variationKey: "bench_press|angle=flat|equipment=barbell",
+                                        reps: 8, setKind: "working", loadKg: 60, rir: nil), .completed],
+                            [.textDelta("extra"), .completed]]
+        m.input = "and an extra bench set of 60 x 8"; m.sendTapped()
+        await wait { m.phase != .running && (m.thread.last?.proposals.contains { $0.state == .pending } ?? false) }
+        let exX = try XCTUnwrap(m.thread.last)
+        // Then set 1 on a newer exchange; confirming it fires a continuation that produces nothing → paused.
+        provider.scripts = [[target(m.copyLedger[0], session: active), .completed], [.textDelta("set one"), .completed]]
+        m.input = "log set one"; m.sendTapped()
+        await wait { m.thread.last?.id != exX.id && (m.thread.last?.proposals.contains { $0.state == .pending } ?? false) }
+        let exA = try XCTUnwrap(m.thread.last)
+        let cardA = try XCTUnwrap(exA.proposals.first { $0.command == .logSet })
+        provider.scripts = [[.completed]]
+        let sent = provider.sendCount
+        m.confirmWrite(exA.id, cardA.id)
+        await wait { m.showsCopyPausedLine }
+        XCTAssertEqual(provider.sendCount, sent + 1, "the stale card did not block the continuation")
+        XCTAssertTrue(m.thread.contains { $0.id == exX.id && $0.proposals.contains { $0.state == .pending } },
+                      "precondition: card X is still pending on the OLDER exchange")
+        XCTAssertFalse(m.hasPendingCardInLatestExchange, "the latest exchange has no pending card")
+        XCTAssertTrue(m.showsContinueCopyButton, "the stale card does not hide the button")
     }
 
     /// A double tap starts exactly ONE continuation. PLANT: drop the visibility re-check at the top of

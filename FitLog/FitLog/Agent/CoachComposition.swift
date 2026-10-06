@@ -35,14 +35,17 @@ enum CoachComposition {
                         summary: ConfirmedAgentWrite.summaryForCopyStart(sourceID: id, in: context)))
                 }
             }
-            return CoachModel(context: context,
-                              consent: consent,
-                              makeProvider: { script.provider },
-                              phase: script.phase,
-                              answer: script.answer,
-                              reason: script.reason,
-                              question: script.question,
-                              pendingWrites: pendingWrites)
+            let model = CoachModel(context: context,
+                                   consent: consent,
+                                   makeProvider: { script.provider },
+                                   phase: script.phase,
+                                   answer: script.answer,
+                                   reason: script.reason,
+                                   question: script.question,
+                                   pendingWrites: pendingWrites)
+            // Follow-up (y) capture seam: a copy mid-way with a retired card and the "Set 2 of 7" card.
+            if script.copySetCardScene { model.seedCopySetCardScene() }
+            return model
         }
         #endif
         return CoachModel(

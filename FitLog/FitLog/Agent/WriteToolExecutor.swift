@@ -55,10 +55,21 @@ struct WriteProposal: Equatable, Identifiable {
     /// and docs/features/coach.md.
     var correctionNote: String? = nil
 
+    /// Which copy, and which of its source sets, a `log_set` card stands for (follow-up y). Set ONLY by `CoachModel`
+    /// at settle, from the copy target it captured when the turn began: a copy continuation's card, or a typed-turn
+    /// card that exactly matches that target. `nil` = an untied card — every non-copy card, and an extra the user
+    /// asked for — which is written as asked and never moves the copy. Never part of `LogSetArgs`: it is copy
+    /// bookkeeping, not what gets written. See `CoachModel` "Copy ties" and docs/features/agent-layer.md.
+    struct CopyTie: Equatable {
+        let copyID: UUID   // the copy's identity, minted when its ledger is built
+        let index: Int     // the source set's 0-based position in that ledger
+    }
+    var copyTie: CopyTie? = nil
+
     init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending,
-         correctionNote: String? = nil) {
+         correctionNote: String? = nil, copyTie: CopyTie? = nil) {
         self.id = id; self.command = command; self.payload = payload; self.summary = summary; self.state = state
-        self.correctionNote = correctionNote
+        self.correctionNote = correctionNote; self.copyTie = copyTie
     }
 }
 

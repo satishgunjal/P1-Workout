@@ -325,6 +325,14 @@ struct CoachView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("coachWriteSummary")
+            // Follow-up (y): a card tied to the copy names its place — "Set N of M" — on its own line. Built in
+            // CoachModel (unit-tested); absent on every untied card.
+            if let setLine = model.copySetLine(for: proposal) {
+                Text(setLine)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("coachWriteCopySetLine")
+            }
             // Copy-target correction (follow-up c, continuation): a corrected copy set now renders SILENTLY —
             // a faithful copy is what should appear, and the internal "RIR corrected to none" plumbing should not
             // reach the user. `WriteProposal.correctionNote` is KEPT as a diagnostic/test surface but is no longer

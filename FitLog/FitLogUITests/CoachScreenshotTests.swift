@@ -175,6 +175,24 @@ final class CoachScreenshotTests: XCTestCase {
         shot("coach-15-copy-paused-dark")
     }
 
+    // 3e-3) A copy card tied to its set (follow-up y, 2026-10-06) — a seven-set copy with set 1 logged: an older card
+    //       for set 2 is retired as out of date (no buttons), and the newer card for the same set shows "Set 2 of 7"
+    //       on its own line. The scene goes through the production settle-time retire; Confirm is not tapped.
+    @MainActor func testCopySetCard_retiredCardAndSetNumber() throws {
+        openCoach("-uitestCoachCopySetCard")
+        let retired = app.staticTexts["coachWriteRejected"]
+        XCTAssertTrue(retired.waitForExistence(timeout: UITestWait.element), "the older card is retired")
+        XCTAssertEqual(retired.label, "This card is out of date — nothing was changed.")
+        let setLine = app.staticTexts["coachWriteCopySetLine"]
+        XCTAssertTrue(setLine.waitForExistence(timeout: UITestWait.element), "the newer card names its place")
+        XCTAssertEqual(setLine.label, "Set 2 of 7")
+        XCTAssertEqual(app.buttons.matching(identifier: "coachWriteConfirm").count, 1,
+                       "only the newer card can be confirmed")
+        let confirm = app.buttons["coachWriteConfirm"]
+        scrollUntilFullyVisible(confirm, in: app)
+        shot("coach-16-copy-set-card-dark")
+    }
+
     // 3f) Cancelled — partial text the user stopped. Previously uncapturable (no launch argument).
     @MainActor func testCancelled() throws {
         openCoach("-uitestCoachCancelled")

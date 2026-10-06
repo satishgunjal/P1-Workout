@@ -106,8 +106,8 @@ entry's decisions.md pointer is its heading's date and title.
 
 ### The copy flow
 
-- **C18 — A copy advances only on its target; a paused copy resumes through "Continue copy".** The copy moves on
-  only when a confirmed set matches its next target; any other confirmed set is saved and the copy stays put. A
+- **C18 — A copy advances only on its target; a paused copy resumes through "Continue copy".** A copy advances only
+  when the card for its next set is confirmed; any other confirmed set is saved and the copy stays put. A
   paused copy shows "Copy paused." with a Continue copy button, which hands Coach the exact next target (or the
   finish step). When the next set can't be copied, "Skip this set" moves past it — the only way the copy advances
   without a matching confirm. While a copy is active, every typed message carries a copy status note (never
@@ -115,7 +115,7 @@ entry's decisions.md pointer is its heading's date and title.
   this set shows when the next set can't be copied. WHY: a typed "continue" once let a copy log a wrong set and
   skip the right one. (formerly #13 and its Slice 3 amendment) · decisions.md: 2026-10-04 — A paused copy resumes
   with a button and can never skip its target (Slice 2); 2026-10-04 — Coach always knows where a copy stands
-  (Slice 3)
+  (Slice 3) (Amended 2026-10-06, operator-approved; original in docs/decisions.md.)
 - **C19 — Copies are faithful.** A copy reproduces each source set exactly; changing a source set as it is copied
   is not supported; an extra set the user asks for is logged as an extra, outside the copy. Coach says plainly
   that a copy is exact, and never agrees to a change, claims one was made, or offers to make it after the copy
@@ -313,6 +313,11 @@ routines?" · "Add this exercise?" · "Remove this exercise?" · "Reorder entrie
   deletes “<name>”. No sets use it, so no history is affected." · "Hides “<name>” from the picker; your history is
   kept." · "“<name>” will appear in the picker again."
 
+**A copy card's place:** a pending `log_set` card tied to the active copy (see "The copy flow from the user's
+side") shows its place as its own line under the summary — "Set <N> of <M>", where N is its source set's 1-based
+position and M the source's own set count, un-copyable and skipped sets included (`CoachModel.copySetLine`). The
+line is not part of the summary, the confirmed line or anything sent to Coach; an untied card has none.
+
 **After the tap:**
 - written → a confirmed line, "<verb> — <summary>", joined by the spaced em dash, with a duplicated leading
   imperative stripped ("Logged — Dip: BW × 7 · warmup", not "Logged — Log …"). The line has no line limit; it wraps
@@ -328,6 +333,8 @@ routines?" · "Add this exercise?" · "Remove this exercise?" · "Reorder entrie
   - notes: "That workout is no longer available." · "There is no note to clear." · "You have more than one <name>
     variation logged in this workout — which one? <label>, <label>" · "No <name> is logged in this workout yet —
     log a set first, then I can add the note."
+  - copy: "This card is out of date — nothing was changed." (a copy card whose set the copy has passed, or whose
+    copy has ended or been replaced — retired in the thread, or refused at the tap).
   - weigh-in: "That isn't a weight I can log."
   - routines: "That routine is no longer available." · "That routine entry is no longer available." · "A routine
     needs a name." · "I can only reorder the routines you already have — the new order must list each routine
@@ -380,8 +387,16 @@ Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentW
 
 - To copy, the user asks in plain language; Coach reads the source and proposes a copy-start card naming what it
   will reproduce. After it is confirmed, Coach proposes one set at a time, each its own card.
-- The copy moves on only when a confirmed set matches its target (C18); an extra the user asks for is saved
+- The copy moves on only when the card for its next set is confirmed (C18); an extra the user asks for is saved
   outside the copy (C19).
+- Each copy card stands for one source set and says which — "Set 2 of 7". A card Coach proposes on its own during
+  the copy is that set's card; on a typed turn, a set that exactly matches the copy's next set is its card, and
+  anything else is an extra (with no "Set N of M" line).
+- A source set has one live card at a time. When Coach offers the same set again (a typed "continue", Continue
+  copy, or the continuation after an extra), the older card stays in the thread but reads "This card is out of
+  date — nothing was changed." with no buttons. The same happens to a waiting card once its set is logged or
+  skipped, or once the copy ends or a new copy starts; a card offered for a set that was logged while Coach was
+  still answering arrives already out of date. A source set is therefore logged at most once by the copy.
 - When the copy is paused (active, nothing running, no card pending in the latest exchange), "Copy paused." shows
   with **Continue copy** — or, when the next set can't be copied (a stack or band load, an exercise gone, a
   variation no longer valid), **Skip this set** alone. A tap re-checks its visibility, so a double tap starts one
@@ -444,10 +459,29 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `CoachTurnTests` (the raw-message regression).
 - **A failed question is restored, never over typed text.** → `CoachTurnTests.testFailedUserTurn_*`.
 - **A failed copy continuation shows the error, then the paused line.** → `AgentCopyContinuationTests.testCopy_failedContinuation_*`.
-- **The copy advances only on a match; Skip moves one; the buttons are derived; a double tap is one run** (C18). →
-  `AgentCopyResumeTests` (`testButton_doubleTap_startsOnlyOneContinuation`, `testSkip_doubleTap_skipsOnlyOneSet`,
-  `testContinueCopy_hiddenAtAnUncopyableSet_skipShowsAlone`, `testOnePendingRule_*`, `testStatusNote_*`); UI
+- **The copy advances only when the card for its next set is confirmed; Skip moves one; the buttons are derived; a
+  double tap is one run** (C18). → `AgentCopyResumeTests` (`testButton_doubleTap_startsOnlyOneContinuation`,
+  `testSkip_doubleTap_skipsOnlyOneSet`, `testContinueCopy_hiddenAtAnUncopyableSet_skipShowsAlone`,
+  `testOnePendingRule_*`, `testStatusNote_*`, `testButtons_aStaleExtraCardOnAnOlderExchange_doesNotHideThem`); UI
   `testCopyPaused_showsLineAndContinueCopyButton`. The Skip button in the UI → NO GUARD.
+- **A source set is logged at most once by the copy: one live card per set; an older card for it is retired with
+  the out-of-date line, never cancelled** (C18). → `AgentCopyTieTests`
+  (`testDuplicate_extraFirst_theSetIsLoggedOnce_theOldCardIsOutOfDate`, `testDuplicate_oldCardFirst_*`,
+  `testTypedContinue_reOfferingAWaitingSet_retiresTheOlderCard`,
+  `testIdenticalConsecutiveSets_staleCardRefused_theCopyNeverDrifts`, `testMidRun_*`,
+  `testConfirm_aTiedCardOfACopyThatIsNotCurrent_isRefused_noWrite`); `AgentCopyResumeTests`
+  `testButtons_aReOfferedSetRetiresTheOlderCard_andTheButtonsShow`; UI `testCopySetCard_retiredCardAndSetNumber`.
+- **A copy card's waiting cards are retired when the copy ends or is replaced** (cancel, a confirmed finish or
+  discard, a new copy). → `AgentCopyTieTests` `testCancel_retiresPendingTiedCards`,
+  `testConfirmedFinish_retiresPendingTiedCards`, `testConfirmedDiscard_retiresPendingTiedCards`,
+  `testNewCopy_retiresTheOldCopysPendingCards`.
+- **An untied card (an extra) is saved but never advances the copy.** → `AgentCopyTieTests`
+  `testUntiedCard_neverAdvancesThePointer`; `AgentCopyResumeTests`
+  `testConfirm_nonMatchingUserTurnSet_isSaved_pointerStays_andTheSameTargetIsReProposed`.
+- **Typed-turn cards are never corrected** (C19). → `AgentCopyValidationTests.testUserDrivenLogDuringCopy_untouched`.
+- **"Set N of M": 1-based N, M = the source's set count (un-copyable and skipped included), only on a pending tied
+  card.** → `AgentCopyTieTests` `testSetLine_tiedCard_namesItsPlace_countingUncopyableSets`,
+  `testSetLine_absentOnAnUntiedExtra`; UI `testCopySetCard_retiredCardAndSetNumber` (coach-16).
 - **Copies are faithful** (C19). → the ledger takes no override input (`AgentCopyLedgerTests`); the honesty wording
   is string-level only (`AgentCopyContinuationTests` `testStartSessionDescription_*`) — model behaviour is proven on
   device.
@@ -474,7 +508,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - Discard and delete cards have no destructive styling. → roadmap: "the destructive-red discard card"
 - A live one-tap ACT starter is deferred. → roadmap: (bb)
 - The model's narration prose around a card is not suppressed. → roadmap: (bc)
-- An older copy card stays confirmable after the copy re-offers the same set. → roadmap: (y) HIGH
+- Accepted residual, not an issue (operator decision, 2026-10-06): on a typed turn during a copy, a request for an
+  "extra" set that exactly matches the copy's next set is tied to that set and counted as it — the copy moves on,
+  and the copy's own card for that set would then read out of date. Pinned by
+  `AgentCopyTieTests.testAcceptedResidual_aTypedExactMatchIsTied_andCountedAsTheNextSet`.
 - Copy-time overrides, and editing finished workouts. → roadmap: "DEFERRED — Copy-time overrides (Fix 2)";
   "FEATURE — Edit finished workouts"
 - Coach's finish and discard don't cancel the stale-workout and rest-done notifications. → roadmap: (aw)
@@ -484,7 +521,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - The custom-exercise defaults card always says "kg", while the Settings screen shows the increment in the user's
   unit (CLAUDE.md Architecture #4). → roadmap: (bg)
 - Stale code and test comments (`CoachModel.swift:23–24, 98–101, 135–137`; `StreamingTapProvider.swift:10`;
-  `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 379–382`) and the redundant
+  `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 397–400`) and the redundant
   `-uitestClearAgentTurns`. → roadmap: (bd)
 - Missing tests: the markdown switch on settle, scroll anchoring, a cancel's partial text, input focus, the "Saved
   to Coach Memory" line, the Skip button in the UI. → roadmap: (be)

@@ -193,7 +193,7 @@ final class CoachModel {
 
     /// The user tapped **Skip this set** (D9 skip). Advances `copyPointer` by EXACTLY ONE — past the unresolvable
     /// set, which is NOT logged — then starts a real continuation for the next target, or the finish step if that was
-    /// the last set. **This is the ONLY way the pointer moves without a matching confirm** (coach.md LOCKED #13).
+    /// the last set. **This is the ONLY way the pointer moves without confirming the card for that set** (coach.md C18).
     /// Same guards as Continue copy: the visibility re-check + `beginRun`'s synchronous `.running` make a double tap
     /// skip one set; the tap is a human action, so it resets the continuation depth (D5) before counting one.
     func skipSetTapped() {
@@ -201,16 +201,20 @@ final class CoachModel {
         let skipped = copyPointer + 1                // 1-based, for the signal
         copyPointer += 1
         copySkippedCount += 1
+        // Follow-up (y): the skipped set is done with, so any card still waiting for it is out of date. (A tie is
+        // only made to a copyable set, so none should exist here — the call keeps the rule in one place.)
+        if let copyID { retireStaleCopyCards(copyID: copyID, through: skipped - 1) }
         continuationDepth = 0
         continuationDepth += 1
         beginRun(.continuation(copySkipSignal(skippedSetNumber: skipped)))
     }
 
-    /// PART 1 (Slice 2): does a CONFIRMED `log_set` fulfil the copy's current target? Uses the SAME comparison
-    /// copy-target validation uses (`correctedCopyArgs` returns nil only when exercise, variationKey, setKind,
-    /// reps, RIR — nil vs 0 exact — and load — trimmed kg, nil == 0 — all agree), plus: an UNRESOLVABLE target is
-    /// never fulfilled (D9 — a set that matches its fields would be a substitute, e.g. bodyweight for a stack load).
-    /// Only a match advances `copyPointer`; any other set is saved as asked but leaves the pointer on its target.
+    /// PART 1 (Slice 2): does a `log_set` fulfil a copy target? Uses the SAME comparison copy-target validation uses
+    /// (`correctedCopyArgs` returns nil only when exercise, variationKey, setKind, reps, RIR — nil vs 0 exact — and
+    /// load — trimmed kg, nil == 0 — all agree), plus: an UNRESOLVABLE target is never fulfilled (D9 — a set that
+    /// matches its fields would be a substitute, e.g. bodyweight for a stack load).
+    /// Since follow-up (y) it no longer moves the pointer at confirm: it decides, at SETTLE, whether a typed-turn card
+    /// is tied to the copy target captured when its turn began. Only a tied card advances the copy.
     static func confirmedSetFulfils(_ args: LogSetArgs, _ target: CopyTarget) -> Bool {
         target.resolvable && correctedCopyArgs(emitted: args, against: target) == nil
     }
@@ -234,18 +238,62 @@ final class CoachModel {
     }
 
     /// The ordered copy plan for the active copy task + the pointer to the next UNLOGGED target. In-memory,
-    /// task-scoped, NEVER persisted (D2): built on a start-with-source confirm (D7), advanced on each
-    /// set-write confirm (D3), and cleared on finish (D5) or a user cancel (D10).
+    /// task-scoped, NEVER persisted (D2): built on a start-with-source confirm (D7), advanced when the
+    /// card tied to its next set is confirmed (D3, follow-up y), and cleared on finish (D5) or a user cancel (D10).
     private(set) var copyLedger: [CopyTarget] = []
     private(set) var copyPointer = 0
+    /// The active copy's identity (follow-up y): minted when its ledger is built, nil when none is. A card is tied to
+    /// a copy through this id, so a card from an earlier copy can never advance a later one.
+    private(set) var copyID: UUID?
     /// True while a copy task is in flight (a ledger exists).
     var isCopyActive: Bool { !copyLedger.isEmpty }
+
+    // MARK: - Copy ties (follow-up y — a stale copy card can never log a set twice)
+
+    /// The line a copy card shows once it is out of date. DISPLAYED COPY (operator-approved 2026-10-06).
+    static let copyCardOutOfDateLine = "This card is out of date — nothing was changed."
+
+    /// Where the copy stood when a turn BEGAN: its identity, the pointer, and the target there (nil past the last set).
+    /// Settle ties and validates against THIS, never against the pointer at settle — a card confirmed while the turn
+    /// ran may have moved the pointer, and the new card must not be matched to a set it was never offered.
+    private struct CopyCapture {
+        let copyID: UUID
+        let index: Int
+        let target: CopyTarget?
+    }
+    /// The capture for the in-flight turn; set in `beginRun` beside `pendingSink`, read and cleared on settle.
+    private var pendingCopyCapture: CopyCapture?
+
+    /// RETIRE: every PENDING card tied to `copyID` at a source index ≤ `index` — except the ids in `keep` — becomes
+    /// `.rejected(copyCardOutOfDateLine)`. The card stays in the thread with that line; nothing is written. Called when
+    /// a newer card for the same set attaches (settle), when the pointer passes a set (confirm, Skip), and when the
+    /// copy ends or is replaced (`clearCopyLedger`, `buildCopyLedger`). Never routed through `cancelWrite`, which
+    /// removes a card and ends the whole copy.
+    private func retireStaleCopyCards(copyID: UUID, through index: Int, except keep: Set<UUID> = []) {
+        for ei in thread.indices {
+            for pi in thread[ei].proposals.indices {
+                let p = thread[ei].proposals[pi]
+                guard p.state == .pending, let tie = p.copyTie, tie.copyID == copyID, tie.index <= index,
+                      !keep.contains(p.id) else { continue }
+                thread[ei].proposals[pi].state = .rejected(Self.copyCardOutOfDateLine)
+            }
+        }
+    }
+
+    /// The "Set N of M" line on a PENDING card tied to the CURRENT copy: N is its source set's 1-based place, M the
+    /// source's own set count (un-copyable and skipped sets included). nil for every other card — an untied extra, a
+    /// non-copy card, a resolved card. DISPLAYED COPY, never in the summary, the confirmed line or the model's input.
+    func copySetLine(for proposal: WriteProposal) -> String? {
+        guard proposal.state == .pending, let tie = proposal.copyTie, tie.copyID == copyID,
+              tie.index < copyLedger.count else { return nil }
+        return "Set \(tie.index + 1) of \(copyLedger.count)"
+    }
     /// How many write proposals were DROPPED by the one-per-turn cap on the last copy continuation (0 = none).
     /// Set at settle; read by `continuationSignal` so the NEXT continuation tells the model it over-proposed.
     /// A behaving turn (≤1 proposal) sets it back to 0, so the notice appears once per offence, not forever.
     private(set) var copyDroppedLastTurn = 0
     /// How many source sets the user SKIPPED with "Skip this set" during the active copy (Slice 2, D9 skip). Read by
-    /// the finish step so Coach states the true counts; every other target was logged by a matching confirm (the only
+    /// the finish step so Coach states the true counts; every other target was logged by confirming its tied card (the only
     /// other way the pointer moves). Reset when a ledger is built or cleared.
     private(set) var copySkippedCount = 0
     /// The SOURCE workout's date label (`SessionFormatting.dateLabel`, e.g. "Tue · Sep 29") for the copy status note
@@ -257,6 +305,10 @@ final class CoachModel {
     /// Called once, on a successful `start_session`-WITH-source confirm.
     private func buildCopyLedger(fromSourceID sourceID: String) {
         guard let uuid = UUID(uuidString: sourceID) else { return }
+        // Follow-up (y): a new copy replaces any earlier one, so a card still waiting for the old copy is out of date.
+        if let old = copyID { retireStaleCopyCards(copyID: old, through: .max) }
+        copyID = UUID()
+        copyDroppedLastTurn = 0
         let source = (try? context.fetch(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.id == uuid })))?.first
         copySourceDateLabel = source.map { SessionFormatting.dateLabel($0.startedAt) }
@@ -296,7 +348,10 @@ final class CoachModel {
     }
 
     private func clearCopyLedger() {
+        // Follow-up (y): the copy is over, so every card still waiting for one of its sets is out of date.
+        if let old = copyID { retireStaleCopyCards(copyID: old, through: .max) }
         copyLedger = []; copyPointer = 0; copyDroppedLastTurn = 0; copySkippedCount = 0; copySourceDateLabel = nil
+        copyID = nil
     }
 
     /// One-proposal-per-copy-turn CAP (enforces the "propose ONLY this one set" contract in CODE, not just the
@@ -321,29 +376,71 @@ final class CoachModel {
     /// Copy-target validation (follow-up c, continuation). During an active copy the LEDGER is ground truth
     /// (built in code from the immutable source) and the model's emitted `log_set` args are ADVISORY: the model
     /// can diverge from what it was handed (device: `rir:0` where the target is `nil`). Compare the emitted args
-    /// against `copyLedger[copyPointer]` and, on any divergence, rebuild the proposal with the LEDGER's values +
+    /// against the target captured when the turn began and, on any divergence, rebuild the proposal with the LEDGER's values +
     /// a `correctionNote` so the card shows the right set and names the fix BEFORE the user confirms.
     ///
     /// SCOPE — only the single-`log_set` continuation shape the copy signal actually requests is validated. If a
     /// turn carries anything other than exactly one `log_set` proposal (several `log_set`s, or a `log_set` plus
     /// another write), there is no unambiguous 1:1 mapping to the single current target, so the array is returned
-    /// UNCHANGED (documented exclusion). The caller gates this on `isCopyActive && turn.userText.isEmpty`, so a
+    /// UNCHANGED (documented exclusion). The caller gates this on a copy capture and `turn.userText.isEmpty`, so a
     /// normal log and a user-driven log during a copy never reach here.
-    private func validatedCopyProposals(_ proposals: [WriteProposal]) -> [WriteProposal] {
+    ///
+    /// Follow-up (y): the target is the one CAPTURED when the turn began (`capture.target`), never the pointer at
+    /// settle. A surviving `log_set` aimed at a COPYABLE target is also TIED to it (`copyTie`), which the rebuild
+    /// carries; at an un-copyable target it is validated as before but left untied.
+    private func validatedCopyProposals(_ proposals: [WriteProposal], against capture: CopyCapture) -> [WriteProposal] {
         // The one-per-turn cap runs FIRST, so a copy continuation reaches here with at most one write. Validate
-        // that single survivor against the current target — the old `proposals.count == 1` EXCLUSION is removed:
+        // that single survivor against the captured target — the old `proposals.count == 1` EXCLUSION is removed:
         // it was what routed the device's six-card batch AROUND validation. Now the survivor is always validated.
         guard let first = proposals.first, first.command == .logSet,
-              copyPointer < copyLedger.count,
-              case .logSet(let args) = first.payload,
-              let (corrected, note) = Self.correctedCopyArgs(emitted: args, against: copyLedger[copyPointer])
+              let target = capture.target,
+              case .logSet(let args) = first.payload
         else { return proposals }
+        let tie = target.resolvable ? WriteProposal.CopyTie(copyID: capture.copyID, index: capture.index) : nil
         var fixed = proposals
-        fixed[0] = WriteProposal(
-            id: first.id, command: .logSet, payload: .logSet(corrected),
-            summary: ConfirmedAgentWrite.summary(for: corrected, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit),
-            state: first.state, correctionNote: note)
+        if let (corrected, note) = Self.correctedCopyArgs(emitted: args, against: target) {
+            fixed[0] = WriteProposal(
+                id: first.id, command: .logSet, payload: .logSet(corrected),
+                summary: ConfirmedAgentWrite.summary(for: corrected, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit),
+                state: first.state, correctionNote: note, copyTie: tie)
+        } else {
+            fixed[0].copyTie = tie
+        }
         return fixed
+    }
+
+    /// A TYPED turn during a copy (follow-up y): its cards are NEVER corrected. The first `log_set` that EXACTLY
+    /// matches the captured target (`confirmedSetFulfils`) is tied to it and counts as that source set; every other
+    /// card — including a second identical one — stays an untied extra. Accepted residual (operator decision
+    /// 2026-10-06): an extra the user asks for that exactly matches the next copy set is counted as that set.
+    private func tiedTypedTurnProposals(_ proposals: [WriteProposal], against capture: CopyCapture) -> [WriteProposal] {
+        guard let target = capture.target else { return proposals }
+        var tied = proposals
+        if let i = tied.firstIndex(where: {
+            guard $0.command == .logSet, case .logSet(let args) = $0.payload else { return false }
+            return Self.confirmedSetFulfils(args, target)
+        }) {
+            tied[i].copyTie = WriteProposal.CopyTie(copyID: capture.copyID, index: capture.index)
+        }
+        return tied
+    }
+
+    /// After a settled exchange is attached (follow-up y): each new PENDING tied card is either BORN DONE — its copy
+    /// is no longer the current one, or the pointer already passed its set (a card confirmed while the turn ran) — and
+    /// is retired at once, or it is now the card for its set, and every OLDER pending card tied to that set (or an
+    /// earlier one) is retired.
+    private func settleCopyTies(inExchange exchangeID: UUID) {
+        guard let ei = thread.firstIndex(where: { $0.id == exchangeID }) else { return }
+        let newIDs = Set(thread[ei].proposals.map(\.id))
+        for pi in thread[ei].proposals.indices {
+            let p = thread[ei].proposals[pi]
+            guard p.state == .pending, let tie = p.copyTie else { continue }
+            if tie.copyID != copyID || copyPointer > tie.index {
+                thread[ei].proposals[pi].state = .rejected(Self.copyCardOutOfDateLine)
+            } else {
+                retireStaleCopyCards(copyID: tie.copyID, through: tie.index, except: newIDs)
+            }
+        }
     }
 
     /// PURE compare (testable in isolation): the emitted copy `log_set` args vs the ledger target. Returns the
@@ -602,6 +699,13 @@ final class CoachModel {
               let pi = thread[ei].proposals.firstIndex(where: { $0.id == proposalID }),
               thread[ei].proposals[pi].state == .pending else { return }
         let proposal = thread[ei].proposals[pi]
+        // Follow-up (y): a card TIED to a copy writes only while it is the card for the copy's next set. One whose copy
+        // has ended or been replaced, or whose set the copy has already passed, is refused with the out-of-date line —
+        // no write, no continuation — so a source set can never be logged twice.
+        if let tie = proposal.copyTie, tie.copyID != copyID || tie.index != copyPointer {
+            thread[ei].proposals[pi].state = .rejected(Self.copyCardOutOfDateLine)
+            return
+        }
         do {
             let executor = WriteCommandExecutor(context: context)
             switch proposal.payload {
@@ -776,19 +880,21 @@ final class CoachModel {
             // resolved-no-write branch (.gone/.rejected) returned earlier, so a non-write never continues
             // (D6). It runs one more turn; it never auto-executes a write.
             continuationDepth = 0
-            // Phase 5.3c copy-ledger bookkeeping (D3/D5): a confirmed log_set that FULFILS the current target →
-            // advance the pointer; a confirmed finish/discard ends the copy task → clear the ledger.
+            // Phase 5.3c copy-ledger bookkeeping (D3/D5): a confirmed log_set that is the card for the copy's next
+            // set → advance the pointer; a confirmed finish/discard ends the copy task → clear the ledger.
             //
-            // Slice 2 (coach.md LOCKED #13): advance ONLY on a match. A different set confirmed during a copy — the
-            // user asked for it on their own turn, which is never validated or corrected — is SAVED, but the pointer
-            // stays on its target, so the continuation below re-proposes that same target and the copy can never
-            // skip a source set.
+            // Follow-up (y), C18 as amended 2026-10-06: the copy advances ONLY because of the TIE — the card was offered
+            // for this exact set (the check above already refused a stale one). An UNTIED card — an extra the user asked
+            // for, never validated or corrected — is SAVED but never moves the pointer, even when its values happen to
+            // equal the next set; so the continuation below re-proposes that same target and the copy can never skip
+            // or double a source set. Once the pointer passes the set, every other card still waiting for it is retired
+            // BEFORE the continuation runs.
             if isCopyActive {
                 switch proposal.command {
-                case .logSet where copyPointer < copyLedger.count:
-                    if case .logSet(let args) = proposal.payload,
-                       Self.confirmedSetFulfils(args, copyLedger[copyPointer]) {
+                case .logSet:
+                    if let tie = proposal.copyTie, tie.copyID == copyID, tie.index == copyPointer {
                         copyPointer += 1
+                        retireStaleCopyCards(copyID: tie.copyID, through: tie.index)
                     }
                 case .finishSession, .deleteSession:
                     clearCopyLedger()
@@ -1101,6 +1207,12 @@ final class CoachModel {
         // A continuation gets its own sink too — the writes IT proposes still bail to confirm cards.
         let sink = WriteProposalSink()
         pendingSink = sink
+        // Follow-up (y): where the copy stands NOW, as this turn begins — settle ties and validates its cards against
+        // this, not against wherever the pointer is when the turn ends (a card confirmed mid-run may have moved it).
+        pendingCopyCapture = copyID.map { id in
+            CopyCapture(copyID: id, index: copyPointer,
+                        target: copyPointer < copyLedger.count ? copyLedger[copyPointer] : nil)
+        }
 
         // Detached from any view: the task is owned by THIS model, which `AppShellModel` retains, so
         // dismissing the cover cannot cancel it (L17).
@@ -1139,6 +1251,9 @@ final class CoachModel {
 
     private func settle(_ outcome: AgentRunOutcome, failure: AgentFailure? = nil) {
         reasonFollowUp = nil
+        // Follow-up (y): this turn's copy capture, read once and cleared on every outcome.
+        let copyCapture = pendingCopyCapture
+        pendingCopyCapture = nil
         switch outcome {
         case .ran(let turn):
             // The proposals are read FIRST (Slice 1): the failed branch below needs to know whether this turn
@@ -1148,13 +1263,21 @@ final class CoachModel {
             // (the ledger, read from the immutable source) but the MODEL emits its own log_set args and can
             // diverge (device: it sent rir:0 where the target is nil — a warmup logged "to failure"). Correct a
             // continuation-driven copy set to the ledger BEFORE it is attached/rendered, so the user approves the
-            // right set. Gated to a CONTINUATION (empty userText) during an active copy — a normal log and a
-            // user-driven log during a copy are untouched.
-            if isCopyActive, turn.userText.isEmpty {
-                // CAP then VALIDATE: at most one write survives a copy continuation (keep first, drop rest), and
-                // the survivor is validated against copyLedger[copyPointer]. A normal log and a user-driven log
-                // during a copy never reach here (the gate), so multi-card carry on non-copy turns is untouched.
-                settledProposals = validatedCopyProposals(cappedCopyProposals(settledProposals))
+            // right set. Gated to a CONTINUATION (empty userText) that began during a copy — a normal log and a
+            // user-driven log during a copy are never corrected.
+            //
+            // Follow-up (y): both branches read the copy target CAPTURED when the turn began, never the settle-time
+            // pointer, and TIE the card that stands for that target (see `WriteProposal.copyTie`).
+            if let copyCapture {
+                if turn.userText.isEmpty {
+                    // CAP then VALIDATE: at most one write survives a copy continuation (keep first, drop rest), and
+                    // the survivor is validated against the captured target. A normal log and a user-driven log
+                    // during a copy never reach here (the gate), so multi-card carry on non-copy turns is untouched.
+                    settledProposals = validatedCopyProposals(cappedCopyProposals(settledProposals), against: copyCapture)
+                } else {
+                    // A TYPED turn: nothing is corrected; only an exact match of the captured target is tied.
+                    settledProposals = tiedTypedTurnProposals(settledProposals, against: copyCapture)
+                }
             }
             // `AgentTurnStatus` (the stored log status) and `Phase` (this surface's render state) are
             // DISTINCT types — Phase also carries the two consent steps, which no turn can be in. Map
@@ -1197,6 +1320,8 @@ final class CoachModel {
                                        rating: turn.rating,
                                        proposedMemory: AgentMemoryProposal.firstFact(in: turn.responseText),
                                        proposals: settledProposals))
+                // Follow-up (y): a new copy card is born done, or retires the older cards for its set.
+                settleCopyTies(inExchange: turn.id)
             }
             // Fired-but-produced-NOTHING: a COPY continuation that yielded NEITHER text NOR a proposal would
             // render as a blank stall. Surface a plain resume line instead so the user is never left staring
@@ -1356,6 +1481,10 @@ struct CoachUITestState {
     /// The question the injected state is an answer TO — needed because a settled state renders as a
     /// question-and-answer pair in the thread, not as a bare answer.
     let question: String
+    /// Follow-up (y) (`-uitestCoachCopySetCard`): seed a copy mid-way, with an older card for set 2 retired as out of
+    /// date and the newer card for the same set showing "Set 2 of 7" (`CoachModel.seedCopySetCardScene`). False for
+    /// every other state.
+    var copySetCardScene = false
     /// Write proposals to seed onto the settled exchange (capture seams; N-per-turn since 3b-1c). Non-empty
     /// ONLY for the `-uitestCoach…Proposal` seams; every other state leaves it empty (the default), so no card
     /// appears. `var` (not `let`) so the synthesized memberwise init exposes a defaulted `pendingWrites:`
@@ -1436,6 +1565,13 @@ struct CoachUITestState {
             var s = state(.completed, "Copying your last workout — confirm to start.", nil, .silent,
                           question: "Copy my last workout")
             s.copySourceFromStore = true
+            return s
+        }
+        if args.contains("-uitestCoachCopySetCard") {
+            // Follow-up (y): idle with an empty thread; the composition then seeds the copy scene on the model, through
+            // the REAL settle-time retire (`seedCopySetCardScene`). Confirm is not tapped in the capture.
+            var s = state(.idle, "", nil, .silent, question: "continue")
+            s.copySetCardScene = true
             return s
         }
         if args.contains("-uitestCoachCancelled") {
@@ -1674,6 +1810,44 @@ struct CoachUITestState {
                                     question: "Log my weight, 900", pendingWrites: [proposal])
         }
         return nil
+    }
+}
+
+extension CoachModel {
+    /// ⚠️ FIXTURE ONLY (follow-up y, `-uitestCoachCopySetCard`). A seven-set copy with set 1 logged (pointer 1). An
+    /// older continuation card for set 2 waits; the user then typed "continue" and Coach re-offered set 2. The newer
+    /// card is attached through the SAME settle-time step production uses (`settleCopyTies`), which retires the older
+    /// one — so the capture shows the real out-of-date line beside the real "Set 2 of 7" line. The ledger is built
+    /// here rather than read from a source session; Confirm is never tapped, so the placeholder session id is inert.
+    func seedCopySetCardScene() {
+        let flat = "bench_press|angle=flat|equipment=barbell"
+        func target(_ ex: String, _ key: String, _ kind: String, _ reps: Int, _ rir: Int?, _ kg: Double) -> CopyTarget {
+            CopyTarget(exerciseID: ex, variationKey: key, setKind: kind, reps: reps, rir: rir, loadKg: kg,
+                       resolvable: true, unresolvableReason: nil)
+        }
+        copyLedger = [
+            target("bench_press", flat, "working", 5, 2, 60), target("bench_press", flat, "working", 5, 2, 60),
+            target("bench_press", flat, "working", 5, 1, 60), target("dip", "dip", "warmup", 7, nil, 0),
+            target("dip", "dip", "working", 8, 2, 0), target("dip", "dip", "working", 8, 1, 0),
+            target("dip", "dip", "working", 6, 0, 0),
+        ]
+        copyPointer = 1
+        let id = UUID()
+        copyID = id
+        let next = copyLedger[1]
+        let args = LogSetArgs(sessionID: UUID().uuidString, exerciseID: next.exerciseID, variationKey: next.variationKey,
+                              reps: next.reps, rir: next.rir, setKind: next.setKind, loadKg: next.loadKg)
+        let summary = ConfirmedAgentWrite.summary(for: args, displayUnit: UserDefaultsDisplayUnitProvider().displayUnit)
+        let tie = WriteProposal.CopyTie(copyID: id, index: 1)
+        let older = WriteProposal(command: .logSet, payload: .logSet(args), summary: summary, copyTie: tie)
+        let newer = WriteProposal(command: .logSet, payload: .logSet(args), summary: summary, copyTie: tie)
+        thread.append(Exchange(id: UUID(), userText: "", answer: "Set 1 is logged. Here's set 2 — confirm below.",
+                               rating: nil, proposals: [older]))
+        let latest = Exchange(id: UUID(), userText: "continue", answer: "Here's set 2 again — confirm below.",
+                              rating: nil, proposals: [newer])
+        thread.append(latest)
+        settleCopyTies(inExchange: latest.id)
+        phase = .completed
     }
 }
 #endif

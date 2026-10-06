@@ -507,18 +507,40 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
 - **The ledger.** On confirming `start_session` with a source, `buildCopyLedger` reads the source's sets
   (`WorkoutRepository.orderedSets(forSessionID:)`) into `CopyTarget`s: exercise, `variationKey` (tidied by the same
   validator), set kind, reps, RIR, kg load. A target is unresolvable when its exercise is gone, its load is stack
-  or band, or its key is meaning-invalid. In memory only.
-- **The pointer** advances by one only when a confirmed `log_set` matches the current target
-  (`confirmedSetFulfils`: same exercise, key, kind, reps, RIR — nil versus 0 exact — and load, nil == 0). Skip
-  this set advances it by one without logging. Any other confirmed set is saved and the pointer stays. A
-  confirmed finish or discard clears the ledger; cancelling any card while a copy is active clears it too.
+  or band, or its key is meaning-invalid. Building it mints the copy's identity (`copyID`). In memory only.
+- **The captured target.** `beginRun` records where the copy stands as each turn begins — `copyID`, the pointer and
+  the target there (none past the last set) — beside `pendingSink`. Settle ties and validates that turn's cards
+  against this capture, never against the pointer at settle, which a card confirmed while the turn ran may have
+  moved.
+- **The tie.** A `log_set` card carries `WriteProposal.copyTie` (`copyID` + the source set's 0-based index) when it
+  stands for the captured target: a copy continuation's surviving card whose captured target is copyable, or — on
+  a typed turn — the first `log_set` that exactly matches the captured target (`confirmedSetFulfils`: same
+  exercise, key, kind, reps, RIR — nil versus 0 exact — and load, nil == 0). A typed turn's cards are never
+  corrected; every other card is untied. The tie is copy bookkeeping only: never in `LogSetArgs`, the summary, the
+  confirmed line or the model's input.
+- **The pointer** advances by one only when the card TIED to its current set is confirmed. An untied card is saved
+  as asked and never advances it, even when its values equal the next set. Skip this set advances it by one
+  without logging. A confirmed finish or discard clears the ledger; cancelling any card while a copy is active
+  clears it too.
+- **The confirm refusal.** A tied card whose copy is no longer the current one, or whose index is not the pointer,
+  resolves at the tap to `.rejected("This card is out of date — nothing was changed.")`: no write, no
+  continuation.
+- **Retirement.** `retireStaleCopyCards` turns every PENDING card tied to a copy at an index ≤ i (except the card
+  just attached) into that same rejected line; the card stays in the thread and never goes through `cancelWrite`,
+  which removes a card and clears the ledger. It runs in four places: at settle, when a newer tied card for index i
+  attaches (`settleCopyTies`); in `confirmWrite`, once the pointer passes i, before `maybeStartContinuation`; in
+  `skipSetTapped`, for the skipped index; and in `clearCopyLedger` and `buildCopyLedger`, for every pending card
+  of the old copy. At settle a new tied card is also BORN DONE — retired at once — when its copy has changed or the
+  pointer has already passed its index.
 - **Signals.** The copy block (`copySignalBody`) gives the exact next target ("set N of M" with every value), the
   un-copyable set with its reason, or the finish step. It forbids consulting the active-session block for the
   next step, states the faithful-only rule, and carries a notice when the last turn's extras were dropped. The
   confirm, Continue copy and Skip this set paths each open with their own line and share this block.
-- **At settle, for a continuation during a copy:** `cappedCopyProposals` keeps one proposal (a `finish_session`
-  over a set, else the first) and records how many were dropped; then `validatedCopyProposals` overwrites a
-  diverging `log_set` with the ledger's values. The `correctionNote` is kept but not shown.
+- **At settle, for a continuation that began during a copy:** `cappedCopyProposals` keeps one proposal (a
+  `finish_session` over a set, else the first) and records how many were dropped; then `validatedCopyProposals`
+  overwrites a diverging `log_set` with the CAPTURED target's values, and ties it when that target is copyable — the
+  rebuild carries both the `correctionNote` (kept but not shown) and the tie. A `log_set` proposed at an un-copyable
+  target is still rewritten to that target's values but left untied, so it is saved as an extra.
 - **The status note.** While a copy is active, each typed message carries `copyStatusNote()` after it: progress,
   the next set (or the un-copyable set, or the finish step), and the rules for this message. It is never stored.
 - **Derived state.** `isCopyPausedState` = copy active, no run, no pending card in the latest exchange. Continue
@@ -664,7 +686,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Copy: one proposal per copy turn, finish preferred; validation corrects; the note is never stored.** →
   `AgentCopyValidationTests.testCap_survivorIsTheFirst`; `AgentCopyContinuationTests.testCap_keepsFinishSession_overAStraySet`;
   `AgentCopyResumeTests.testStatusNote_isNeverSavedToHistory`. The ledger clearing on cancel →
-  `AgentCopyLedgerTests.testCancel_clearsTheLedger`; on a confirmed finish or discard → NO GUARD.
+  `AgentCopyLedgerTests.testCancel_clearsTheLedger`; on a confirmed finish or discard → NO GUARD (the retirement of
+  its waiting cards on finish and discard is guarded — below).
+- **Copy ties: the captured target, the tie, untied cards never advancing, the confirm refusal and the four
+  retirement sites.** → `AgentCopyTieTests` (captured target: `testMidRun_*`; refusal:
+  `testConfirm_aTiedCardOfACopyThatIsNotCurrent_isRefused_noWrite`; retirement at attach:
+  `testTypedContinue_reOfferingAWaitingSet_retiresTheOlderCard`; at clear and build: `testCancel_*`,
+  `testConfirmedFinish_*`, `testConfirmedDiscard_*`, `testNewCopy_*`; untied: `testUntiedCard_neverAdvancesThePointer`,
+  `testIdenticalConsecutiveSets_staleCardRefused_theCopyNeverDrifts`). Typed-turn cards never corrected →
+  `AgentCopyValidationTests.testUserDrivenLogDuringCopy_untouched`.
 - **The memory marker is the end-position one** (A6). →
   `AgentMemoryProposalTests.testFirstFact_endPositionMarkerWins_notMidText`.
 - **Golden runs never reach the thread.** → `GoldenRunnerTests.testRun_recordsAnswersAndMemory_andDeletesGoldenTurns`.
@@ -710,7 +740,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - A failed turn's partial text stays in history and is re-sent. → roadmap: (n)
 - An API-key server proxy is required before release. → roadmap: (p)
 - Confirmed writes are not visible to Coach on later turns. → roadmap: NEXT (investigate)
-- An older copy card stays confirmable after the copy re-offers the same set. → roadmap: (y)
 - `write_exercise_note`'s snap maps a valid but different key onto the sole logged variation. → roadmap:
   "LOW-PRIORITY follow-up — tighten write_exercise_note's resolve-and-snap"
 - Stale code comments, code comments citing old section names of this doc, and "agent-layer #N" / "LOCKED #N"
