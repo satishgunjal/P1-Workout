@@ -27,8 +27,8 @@ time, duration & density, RIR trend, and note↔performance.
   axis-inverted); nil rir is excluded, never treated as 0.
 - **Note ↔ performance (simple pairing):** a recent-first list of finished sessions
   that have a note, each paired with that session's total volume. Deliberately a
-  plain pairing — NO sentiment/theme analysis (that's the Phase 5 LLM version; see
-  docs/roadmap.md). The user reads the note next to the number and spots patterns.
+  plain pairing — NO sentiment/theme analysis (that's the Phase 5 LLM version, which
+  Coach now answers — docs/features/coach.md C6). The user reads the note next to the number and spots patterns.
 - **AI note analysis — ✅ REMOVED from this tab (Phase 5.2 Build 2c, shell-gate L7 — now retired; its last clause is coach.md C6).** The on-demand
   card that used to sit at the bottom of Analytics is gone: `NoteAnalysisCard`, `NoteAnalysisModel`,
   `NoteAnalysisComposition`, the `-uitestAgent…` launch arguments, its tests, and its

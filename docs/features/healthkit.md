@@ -504,7 +504,7 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
   stale committed screenshots~~ (✅ 2026-07-27 for the 5 testable screens
   logger/history/progress/analytics/settings). **Residual:** the HealthKit CONNECTED-state
   shots (`home` readiness card + a `readiness/` folder) need real Health data → deferred to a
-  device+human pass; indexed in [[roadmap]] "Phase 2 carried-forward / open items" (item a).
+  device+human pass; indexed in [[roadmap]] "Carried from earlier phases" (Phase 2 item a).
 
 ## Changelog
 

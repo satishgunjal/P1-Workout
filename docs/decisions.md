@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-06 — Docs restructure R4, part 2: the roadmap and the device sign-off records hold current state only](#2026-10-06--docs-restructure-r4-part-2-the-roadmap-and-the-device-sign-off-records-hold-current-state-only)
 - [2026-10-05 — Docs restructure R4, part 1: stale lines corrected across the docs](#2026-10-05--docs-restructure-r4-part-1-stale-lines-corrected-across-the-docs)
 - [2026-10-05 — Docs restructure R3: coach.md holds current truth only, with its locked decisions numbered C1–C19](#2026-10-05--docs-restructure-r3-coachmd-holds-current-truth-only-with-its-locked-decisions-numbered-c1c19)
 - [2026-10-05 — Coach's set writes target only the active workout](#2026-10-05--coachs-set-writes-target-only-the-active-workout)
@@ -303,7 +304,14 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 286 entries -->
+<!-- index: 287 entries -->
+
+---
+
+## 2026-10-06 — Docs restructure R4, part 2: the roadmap and the device sign-off records hold current state only
+WHAT: docs/roadmap.md went from 889 lines to 307, and docs/device-signoff.md from 728 to 289. Both originals are archived verbatim in docs/archive/. The roadmap keeps the current phase, the NEXT list, every open follow-up with its label unchanged, the open deferred, candidate and feature entries, release readiness, one line per phase, and one line listing every closed label — so a reference to a closed label still resolves, and no letter is reused. The sign-off records keep the two-tier rule, every pending check word for word, and one summary row per phase; 16 device verifications from recent weeks, previously noted only in the roadmap, are now recorded there with their dates.
+HOW IT WAS MADE SAFE: archives first, checked by hash; a scripted check that every open label survives and every referenced label resolves; and an independent Reader check. It found nothing open or pending lost, but caught the rewrite weakening the LOCKED phase-close rule from 'fully ticked' to 'complete' — restored — and found five carried items already fixed in the code, now closed.
+OPERATOR DECISIONS (2026-10-06): (1) CLAUDE.md's LOCKED two-tier rule now lists model behaviour under Tier 2 — how Coach acts on a real phone against real data — matching long-standing practice, since a test of a prompt string proves only the string. ORIGINAL, verbatim: "Sign-off is TWO-TIER (adopted 2026-08-06): Tier 1 (visual/layout/modal-layering/window-levels/navigation/screenshots) is simulator-clearable by Claude Code; Tier 2 (real biometrics, file-protection class, app-switcher snapshot, HealthKit/Watch values, haptics, push delivery) requires a real device and still blocks phase close — see the two-tier model in `docs/device-signoff.md`." (2) Phases 2, 2b and 3 were marked done with 31, 37 and 11 device checks never ticked, contradicting the LOCKED phase-close rule — an old conflict the rewrite made visible. Their status is now 'built; device sign-off open', and a dedicated sign-off session follows the bug batch, where the operator ticks what has been seen working and every remaining check is decided case by case. (3) The order approved on 2026-10-05: R4 parts 1–3 first, then a batch of user-visible bugs — (bg), (bh), (aw), and (y), the HIGH stale-copy-card fix, pulled forward from 'before release'.
 
 ---
 

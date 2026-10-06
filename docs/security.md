@@ -120,7 +120,7 @@ store is held OPEN continuously by SwiftData, and background/locked writes (e.g.
 device is locked) would fail under `.complete` — this needs its own investigation of every
 write-while-locked path (rest-timer persistence, notification-driven updates) plus likely
 `.completeUnlessOpen` rather than `.complete`, and possibly a Data Protection entitlement. It is
-tracked as a Phase 3 item (`docs/roadmap.md` → Phase 3) to schedule deliberately, NOT bolted onto
+tracked as a Phase 3 item (`docs/roadmap.md` → "DEFERRED — SwiftData store-file protection class") to schedule deliberately, NOT bolted onto
 the audio-file change.
 
 ---
@@ -139,5 +139,5 @@ snapshot could show the modal's content rather than the cover.
 "classic pattern" fix called for here — which DOES sit above a presented `.fullScreenCover`/`.sheet`,
 so the app-switcher snapshot is covered even during the 60s grace with a modal open. This closes the
 `ContentView`-ZStack limitation. (Code-resolved; the on-device app-switcher-snapshot-over-modal proof
-is the Tier-2 item in `docs/device-signoff.md` → "C1".) See `docs/features/app-lock.md` → Open items
+is the Tier-2 item in `docs/archive/device-signoff-2026-10-06.md` → "C1", signed off 2026-08-08.) See `docs/features/app-lock.md` → Open items
 (marked RESOLVED) + `docs/decisions.md` 2026-08-07 (C1).

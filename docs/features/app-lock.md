@@ -151,7 +151,7 @@ Three options were considered for "cover the whole app while locked":
   the grace window (the gap the old `ContentView`-ZStack cover could not close). This closes the
   deferred privacy-cover→`UIWindow` migration. **The opaque-window snapshot guarantee is Tier-2
   device-only** — it cannot be simulator-proven and MUST be re-verified on device (see
-  `docs/device-signoff.md` → C1: background with a modal open → app-switcher shows the opaque cover,
+  `docs/archive/device-signoff-2026-10-06.md` → C1, signed off 2026-08-08: background with a modal open → app-switcher shows the opaque cover,
   not app content).
 - **Auth reason strings** are English-only (no localization pass yet).
 

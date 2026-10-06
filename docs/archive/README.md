@@ -8,6 +8,8 @@ authoritative design lives in the rest of `docs/` and in `CLAUDE.md`.
 (CLAUDE.md "Feature-doc lifecycle"). The current version of a feature doc is always
 `docs/features/<name>.md`.
 
+**Roadmap and device sign-off snapshots:** [`roadmap-2026-10-06.md`](roadmap-2026-10-06.md) and [`device-signoff-2026-10-06.md`](device-signoff-2026-10-06.md) — verbatim copies taken 2026-10-06, before both docs were slimmed to current state.
+
 At the time this docs system was adopted (2026-07-23) there were no existing
 `docs/` files to archive — the former `docs/SYSTEM_DESIGN.md` (stale v2.0,
 pre-redesign 5-column schema) had already been removed in Phase 0.1 and is

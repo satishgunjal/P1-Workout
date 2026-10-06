@@ -802,7 +802,7 @@ behind every decision above is in `docs/decisions.md`. No changelog and no build
 | Q3 voice input | not scheduled (Coach has no microphone — coach.md C10) |
 | Q4 | A8 (`AgentConfiguration`) |
 | Q5, Q6, Q8, Q12, Q13, Q14 | A28; A34–A39; A44; A7; A9; A43 |
-| Q7 iOS floor | `docs/roadmap.md` (unchanged; its premise — "docs say iOS 18+" — was removed by R1) |
+| Q7 iOS floor | closed 2026-10-06 — `docs/roadmap.md` "Closed follow-up labels" (its premise, "docs say iOS 18+", was removed by R1) |
 | Q10 | manual comparison — `docs/testing-the-agent.md` |
 | Q11 quota identity | Known issues (roadmap (ar)) |
 | "R7" | dropped — a broken reference with no decision behind it (R1 is meant) |
