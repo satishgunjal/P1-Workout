@@ -220,34 +220,6 @@ entry's decisions.md pointer is its heading's date and title.
 - **A48 — `AgentTurn` is excluded from backup.** WHY: a diagnostic log, not user data. (formerly Build A
   decision 3) · decisions.md: 2026-08-15 — Phase 5.1 Build A: AgentTurn model + schema v11
 
-### Locks moving to coach.md (R3)
-
-Held here with their full rule text so none is lost before R3. R3 moves each into coach.md's C-list and deletes
-this section.
-
-- **L13 — The agent may only PROPOSE a memory; the user confirms.** An inline "Remember this?" card with Remember
-  and No thanks; a memory is never written silently, and an explicit user statement still writes directly. This
-  is the mechanism that replaces summarising. · decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN
-  GATE: LOCKED; 2026-08-24 — Phase 5.2 Build 9b: the memory proposal card (L13) — a model marker, Swift renders
-  the card
-- **L14 — Clear Conversation.** Settings has a "Clear conversation" row; it sets a cutoff timestamp in
-  UserDefaults and Coach renders only turns after it. Rows are NOT deleted (A44 keeps rated-negative turns as
-  the feedback corpus). It lives in Settings, not in Coach, so nothing in the chat surface implies threads are
-  objects to go looking for. · decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED;
-  2026-08-24 — Phase 5.2 Build 9a: the memory list + clear-conversation, both in Settings
-- **CU1 — Confirmable writes are confirmed by tap buttons in the Coach chat** ([Confirm] / [Cancel]), not a typed
-  yes/no. · decisions.md: 2026-08-31 — Confirm UX LOCKED: in-chat tap buttons
-- **CU3 — Blocked-write redirects stay plain text**, with no buttons; only confirmable writes get the
-  Confirm/Cancel pair. · decisions.md: 2026-08-31 — Confirm UX LOCKED: in-chat tap buttons
-- **Faithful-only copying.** A copy reproduces each source set exactly; changing a source set as it is copied is
-  not supported; an extra set the user asks for is logged as an extra, outside the copy. Coach says plainly that a copy is
-  exact, and never agrees to a change, claims one was made, or offers to make it after the copy finishes. ·
-  decisions.md: 2026-09-24 — Copy-override trust guard, and the finished-session immutability limitation it exposed;
-  2026-10-04 — Coach always knows where a copy stands (Slice 3)
-- **L7, last clause — "No agent functionality lives anywhere else in the app."** Coach is the only place the
-  agent answers; Settings hosts Coach's controls (usage, memory, clear conversation, data), not an agent surface.
-  · decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED
-
 ## Current behaviour
 
 All code paths are under `FitLog/FitLog/` unless stated.
@@ -446,22 +418,23 @@ both written in `ActiveWorkoutView`.
 **Propose, then confirm.** A write tool never writes. It records a `WriteProposal` (stable id, command, payload,
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.
 The user's Confirm runs `CoachModel.confirmWrite`, which re-resolves through the matching `confirm…` function and
-writes through the executor — no model round. `.gone` ("That set no longer exists") is used only by the three
+writes through the executor — no model round. `.gone` is used only by the three
 set-target tools (`change_set_rir`, `edit_set`, `delete_set`); for every other tool a target gone or failing its
 re-check at confirm → `.rejected(message)`. Neither writes anything. A `WriteResolveError` thrown at confirm
 (before any write) resolves the card to `.rejected` with its line: a refused key → the validator's reason; a
-workout that has finished → "That workout has finished, so nothing was changed."; a `log_set` whose workout no
-longer exists → "That workout no longer exists, so nothing was changed." The one exception is a `log_set` whose
+workout that has finished → the approved finished-workout line; a `log_set` whose workout no longer exists → the
+approved workout-gone line (both lines: coach.md "Confirmation cards"). The one exception is a `log_set` whose
 exercise vanished (`unknownExercise`), which has no approved line and falls to the general catch. Any other
-thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending. Several proposals in one turn are separate cards, each confirmed on its own.
+thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending. Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
+summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmation cards").
 
 **Refusals.** A tool refuses in one of two ways. Back to the model with NO card:
 - missing or malformed arguments → `status: "error"` (every tool);
 - `log_set` with an unknown session or exercise → `"unavailable"`; with a workout that is not active →
-  `"unavailable"`, "That workout has finished, so nothing was changed."; its key refused by the validator →
+  `"unavailable"` with the approved finished-workout line; its key refused by the validator →
   `"rejected"` with every dimension and its options;
 - `change_set_rir` / `edit_set` / `delete_set` on a set that does not exist → `"unavailable"`; on a set whose
-  workout is not active → `"unavailable"`, "That workout has finished, so nothing was changed.";
+  workout is not active → `"unavailable"` with the approved finished-workout line;
 - `edit_set` with an explicit load mode from another family, or a kg load on a stack or band set → `"error"`;
 - `log_bodyweight` with a non-numeric weight → `"error"`;
 - a taken routine or custom-exercise name (create, rename, unarchive) → `"rejected"`, naming the holder.
@@ -488,8 +461,8 @@ History and Coach together (`docs/roadmap.md`, "FEATURE — Edit finished workou
   differs from the set's, or an unknown mode string, is not refused (known issue). The delete card names exercise,
   load × reps and position.
 - **`start_session(sourceSessionId?)`** — one active session at most, checked at propose and confirm; built by
-  `SessionFactory`, as the UI does. With no source it is a plain fresh start (card "Start workout for today
-  (<date>)", no ledger); with a source it is a copy: the card summarises the source's sets.
+  `SessionFactory`, as the UI does. With no source it is a plain fresh start (no ledger); with a source it is
+  a copy, and the card summarises the source's sets.
 - **`finish_session(sessionId, note?)`** — active only; the card names date and set count, and the note verbatim.
   The note is text only (no recording) and is added only when the user asks for one. An empty workout gets two
   cards, finish anyway and discard; the empty check is the shared `WorkoutRepository.isSessionEmpty`, which the
@@ -499,7 +472,7 @@ History and Coach together (`docs/roadmap.md`, "FEATURE — Edit finished workou
 - **`write_exercise_note(sessionId, exerciseId, variationKey, text)`** — active session only. The key is snapped
   to the session's logged variations: an exact match is used; with one logged variation any other key snaps to
   it; with several it refuses; with none it refuses (a note needs a logged set). Empty text clears; empty text
-  with no existing note is refused (a `.rejected` card: "There is no note to clear."); clearing a note with a
+  with no existing note is refused (a `.rejected` card); clearing a note with a
   recording keeps the recording. The card shows the text verbatim.
 - **`log_bodyweight(weight)`** — weight in the display unit, stored in kg, dated now; only a non-positive or
   non-finite value is refused; below 20 kg or above 120 kg the card adds a caution line.
@@ -714,7 +687,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   delete") for weigh-ins; (ai) for the rest
 - A `log_set` whose EXERCISE vanished before confirm (a custom exercise deleted while the card waited) throws
   `unknownExercise`, which has no approved line, so the card stays pending behind a generic "Couldn't save" toast.
-  → roadmap: none yet (reported for the commit prompt)
+  → roadmap: (ay)
 - Coach's finish and discard do not cancel the stale-workout and rest-done notifications the Today screen
   cancels. → roadmap: (aw)
 - `edit_set` accepts a same-family load mode that differs from the set's, and ignores an unknown one, although
@@ -732,7 +705,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - The server-side controls beyond the key proxy — per-device quota, a global ceiling, a kill switch, prefix-cache
   ordering — and quota identity (former Q11). → roadmap: (p) for the proxy; (ar) for the rest
 - A clear taken while Coach is cached leaves the on-screen thread stale until relaunch (the prompt window is
-  correct). Owned by coach.md from R3. → roadmap: (as)
+  correct). Owned by coach.md (its Known issues). → roadmap: (as)
 - `response.incomplete` is counted as completed. → roadmap: (l)
 - A failed turn's partial text stays in history and is re-sent. → roadmap: (n)
 - An API-key server proxy is required before release. → roadmap: (p)
@@ -775,7 +748,7 @@ behind every decision above is in `docs/decisions.md`. No changelog and no build
 | Component #14 cost and quota | CB "Consent and spend"; the server half → Known issues |
 | Component #15 rollup store | not built — `docs/roadmap.md` 5.5 |
 | Component #16 turn log | CB "Turn log, retention and delete-all" |
-| Component #17 agent memory | CB "Memory"; the proposal card → holding section (L13) |
+| Component #17 agent memory | CB "Memory"; the proposal card → coach.md C16 |
 | Component #18 feedback export | CB "Evaluation" |
 | Component #19 golden set | CB "Evaluation"; `docs/testing-the-agent.md` |
 | Component #20 provider capabilities | CB "Provider" |
@@ -799,33 +772,34 @@ behind every decision above is in `docs/decisions.md`. No changelog and no build
 | S10 | retired — moot (the primer was measured, don't build) |
 | Build 10b health rule | A22 |
 | P1, P2, P3 | A23, A24, A25 |
-| L1, L2, L3, L8, L15, L16, L17, L18, L19 | `docs/features/coach.md` (its L-labels) |
-| L4, L5 | `docs/features/coach.md` (this doc's pointers dropped) |
+| L1, L2, L3, L8, L15, L16, L17, L18, L19 | coach.md C1, C2, C3, C7, C12, C8, C9, C10, C11 |
+| L4, L5 | coach.md C4, C5 (this doc's pointers dropped) |
 | L6 | retired — fulfilled (the other tabs were unchanged through 5.2) |
-| L7 | first half retired — fulfilled (the card moved into Coach, Build 2c); "metric #5 stays" → analytics.md lock #25; last clause → holding section |
+| L7 | first half retired — fulfilled (the card moved into Coach, Build 2c); "metric #5 stays" → analytics.md lock #25; last clause → coach.md C6 |
 | L9 | A12 |
 | L10 | A13 |
 | L11 | A14 |
 | L12 | A15 |
-| L13 | holding section → coach.md (R3) |
-| L14 | holding section → coach.md (R3) |
+| L13 | coach.md C16 |
+| L14 | coach.md C13 |
 | L20 | retired — fulfilled (the window and result cap shipped in 5.2 Build 1; now A13 and CB "The loop") |
 | "Hardening-scheduling half still OPEN" | retired — fulfilled (decisions.md 2026-08-22 — Phase 5.2 build order recorded) |
 | W1–W4 | A34–A37 |
 | W5 | A38 |
 | W6 | A39 |
-| CU1 | holding section → coach.md (R3) |
+| CU1 | coach.md C14 |
 | CU2 | A40 |
-| CU3 | holding section → coach.md (R3) |
+| CU3 | coach.md C15 |
 | CU4 | retired — fulfilled (the buttons were built with the write tools) |
 | CL1–CL3 | A41 |
 | CL4 | A42 |
 | Build A decisions 1, 2, 3 | A46, A47, A48 |
 | D1–D5 (variation choices, LOCKED) | A29–A33 |
-| D1–D10 (5.3c copy and continuation design labels, never locks) | CB "Continuations and copy machinery" (D1, D6: the trigger; D2: routed through the loop; D3: the signal and no user turn; D5: the cap and the finish step; D7: the ledger; D9: the un-copyable set; D10: cancel clears the ledger; D4 and D8 are not used in the original doc) |
-| Faithful-only copying | holding section → coach.md (R3) |
-| Q1, Q2, Q9 | coach.md; A12; holding section (L13) |
-| Q3 voice input | not scheduled (Coach has no microphone — coach.md L18) |
+| D1–D10 (the 5.3c continuation and copy design labels, never locks; D3, D5 and D6 were each used for two things) | D1: the trigger (a successful confirm, nothing pending) · D2: routed through the loop · D3: the outcome signal with no fabricated user turn (D3b–D3d), AND the copy pointer advancing on a confirmed set · D5: the continuation cap, AND the finish step after the last set (the ledger clears on finish) · D6: the confirm-only trigger, AND the exact next target · D7: the ledger built on the copy-start confirm · D9: the un-copyable set and its Skip · D10: a cancel clears the ledger · D4, D8: unused. Mechanics → CB "Continuations and copy machinery"; what the user sees → coach.md C18 and its "Continuations as the user sees them" / "The copy flow from the user's side" |
+| D1, D2, D4 (the Slice 3 labels) | D1: the copy status note · D2: extras logged outside the copy · D4: one pending-card rule. → coach.md C18, C19; CB "Continuations and copy machinery" |
+| Faithful-only copying | coach.md C19 |
+| Q1, Q2, Q9 | coach.md C1; A12; coach.md C16 |
+| Q3 voice input | not scheduled (Coach has no microphone — coach.md C10) |
 | Q4 | A8 (`AgentConfiguration`) |
 | Q5, Q6, Q8, Q12, Q13, Q14 | A28; A34–A39; A44; A7; A9; A43 |
 | Q7 iOS floor | `docs/roadmap.md` (unchanged; its premise — "docs say iOS 18+" — was removed by R1) |

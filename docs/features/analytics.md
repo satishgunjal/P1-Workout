@@ -29,7 +29,7 @@ time, duration & density, RIR trend, and note↔performance.
   that have a note, each paired with that session's total volume. Deliberately a
   plain pairing — NO sentiment/theme analysis (that's the Phase 5 LLM version; see
   docs/roadmap.md). The user reads the note next to the number and spots patterns.
-- **AI note analysis — ✅ REMOVED from this tab (Phase 5.2 Build 2c, shell-gate L7).** The on-demand
+- **AI note analysis — ✅ REMOVED from this tab (Phase 5.2 Build 2c, shell-gate L7 — now retired; its last clause is coach.md C6).** The on-demand
   card that used to sit at the bottom of Analytics is gone: `NoteAnalysisCard`, `NoteAnalysisModel`,
   `NoteAnalysisComposition`, the `-uitestAgent…` launch arguments, its tests, and its
   `screenshots/agent-layer/` set were all deleted. The **Coach** surface replaced it — same job, over a
@@ -210,7 +210,7 @@ are positive, durations/RIR non-negative, density non-negative).
   bottom of the tab. Per the offline principle (agent-layer A7) and the pairing rule (#25 above) it sits BESIDE the simple pairing (metric
   #5), which stays whole and offline — the card does NOT replace it. (The earlier note
   here that the LLM version would "supersede" #5 is retracted: offline-first requires #5
-  to remain.) **The 2026-08-19 agent-first shell design gate (LOCK L7) decided the card's fate:
+  to remain.) **The 2026-08-19 agent-first shell design gate (LOCK L7, now retired — its last clause is coach.md C6) decided the card's fate:
   it MOVES off this tab into the new full-screen agent surface, Coach, in the SAME build that
   ships Coach's answered state** — not before (no gap where a working feature is lost) and not
   after (no window where two agent surfaces run different prompt versions). **Metric #5 STAYS on
@@ -220,7 +220,7 @@ are positive, durations/RIR non-negative, density non-negative).
 - Retire the `defaultBodyweightKg` constant entirely in a later cleanup pass.
 
 ## Changelog
-- 2026-08-20 — **The AI note-analysis card was REMOVED from this tab** (Phase 5.2 Build 2c, L7): Coach
+- 2026-08-20 — **The AI note-analysis card was REMOVED from this tab** (Phase 5.2 Build 2c, L7 — now retired): Coach
   replaced it. Deleted `Views/NoteAnalysisCard.swift`, `Agent/NoteAnalysisModel.swift`,
   `Agent/NoteAnalysisComposition.swift`, `NoteAnalysisModelTests`, `NoteAnalysisScreenshotTests`, the
   `-uitestAgent…` arguments, and `screenshots/agent-layer/`. **Metric #5 — the simple note↔volume
@@ -229,7 +229,7 @@ are positive, durations/RIR non-negative, density non-negative).
   broken offline. `StreamingTapProvider` and `MarkdownText` were KEPT — Coach uses both. Analytics
   screenshots were regenerated to reflect the card's absence. See [[coach]] and [[decisions]] 2026-08-20.
 - 2026-08-19 — **Agent-first shell design gate (docs-only, nothing built): the AI note-analysis card
-  will MOVE off this tab.** LOCK L7 — the card relocates into **Coach** (the new full-screen agent
+  will MOVE off this tab.** LOCK L7 (now retired; its last clause is coach.md C6) — the card relocates into **Coach** (the new full-screen agent
   surface, a cover from a fifth tab slot) in the SAME build that ships Coach's answered state; the
   simple note↔volume pairing (metric #5) STAYS here unchanged per the pairing rule (#25 above) and the offline principle (agent-layer A7), so the
   tab keeps working with no network. The gate also renames this tab **Analytics → Stats**. No code,

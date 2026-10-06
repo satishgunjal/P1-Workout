@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-05 — Docs restructure R3: coach.md holds current truth only, with its locked decisions numbered C1–C19](#2026-10-05--docs-restructure-r3-coachmd-holds-current-truth-only-with-its-locked-decisions-numbered-c1c19)
 - [2026-10-05 — Coach's set writes target only the active workout](#2026-10-05--coachs-set-writes-target-only-the-active-workout)
 - [2026-10-05 — Docs restructure R2b: agent-layer.md holds current truth only, with its locked decisions numbered A1–A48](#2026-10-05--docs-restructure-r2b-agent-layermd-holds-current-truth-only-with-its-locked-decisions-numbered-a1a48)
 - [2026-10-05 — Docs restructure R2a: every feature doc takes one shape, holding current truth only](#2026-10-05--docs-restructure-r2a-every-feature-doc-takes-one-shape-holding-current-truth-only)
@@ -301,7 +302,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 284 entries -->
+<!-- index: 285 entries -->
+
+---
+
+## 2026-10-05 — Docs restructure R3: coach.md holds current truth only, with its locked decisions numbered C1–C19
+WHAT: coach.md went from 1,187 lines to 541. Its entire original is archived verbatim at docs/archive/features/coach-2026-10-05.md (sha256 3019116…), which is also where the original wording of every amended coach lock lives. It now has 19 locks, C1–C19. The six decisions held in agent-layer.md's holding section are now C6, C13, C14, C15, C16 and C19, and the holding section is gone. A mapping table maps every old label — position numbers #1–#13, L1–L20, CU1 and CU3, faithful-only copying, L7's last clause, the scope labels and the copy design labels — to its new home.
+HOW IT WAS MADE SAFE: the same method as R2b — a Reader inventory first; the archive made first and checked by hash; current behaviour written from the code, with 15 doc/code disagreements resolved in the code's favour; and an independent Reader check. That check found two real issues — a reason added to C14 that no record supports, and a pointer to the wrong agent-layer section — plus polish: card wording listed only as examples in its new owner doc, five small user-side rules dropped, and design-label rows that disagreed between the two docs. All were fixed before this commit. Listing every card line against the code also found two user-visible bugs, now on the roadmap: the custom-exercise defaults card always says 'kg', and the 'already active' card shows a raw ISO time.
+OPERATOR DECISIONS (2026-10-05): C16 (formerly L13) amended to the truth — Coach may only propose a memory, confirmed on the 'Remember this?' card, and only the Settings memory list writes one directly; C12 (formerly L15) and C9 (formerly L17) are stated as their current rule only; C15 (formerly CU3) is kept, noting it holds today only because blocked refusals never reach Coach (agent-layer (ak)); no new locks — ten rule-shaped behaviours stay as current behaviour, with their guards. OWNERSHIP: coach.md owns the wording on every confirmation card, the consent prompt's wording and buttons, the settle rule, the streaming wiring and Clear Conversation; the machinery underneath is now pointers to agent-layer.md.
+ALSO RECORDED: the finished-workout gap fix (b29dc63) was DEVICE-VERIFIED on 2026-10-05 — Coach refused to add a set to yesterday's workout, normal logging was unaffected, and a waiting card whose workout had finished showed the approved line. And a safer commit pattern, first used for b29dc63 and 35b4815: GATE_OVERRIDE=1 disables the WHOLE commit guard, so gated files are committed through the guard WITHOUT the override, and the post-gate docs follow in a second commit under it. It is written into /stage in R4.
 
 ---
 

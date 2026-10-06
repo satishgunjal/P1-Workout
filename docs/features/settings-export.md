@@ -10,7 +10,7 @@ units.
 - **Analytics is DISPLAYED as "Stats"** — a tab-label string only. The view, its file name, its
   screenshots, and `docs/features/analytics.md` all keep the Analytics name.
 - **The Coach slot is NOT a tab destination.** Selecting it presents a full-screen COVER and the selected
-  tab never changes, so closing returns the user to the tab they came from (shell-gate L1). Only four
+  tab never changes, so closing returns the user to the tab they came from (coach.md C1). Only four
   slots are real destinations. Owner doc: `docs/features/coach.md`.
 
 ## Settings items
@@ -27,7 +27,7 @@ units.
   month"), a progress bar, a one-line detail ("3 questions · $9.81 left"), a **Stepper** that sets the
   operator's monthly ceiling ($0–$200 in $5 steps), and the honest-framing caption. When the ceiling is
   reached the card adds a line saying so.
-  - **WHY IT LIVES HERE AND NOT IN COACH.** Coach has exactly two controls (L8) and its conversation
+  - **WHY IT LIVES HERE AND NOT IN COACH.** Coach has exactly two controls (coach.md C7) and its conversation
     area must not compete with the answer; an allowance is a standing fact checked occasionally, which is
     what Settings is for. Coach mentions spend on exactly one path: the send the cap blocked.
   - **PLAIN LANGUAGE, NOT RAW TOKENS.** Money and question counts here; token counts live in the
@@ -47,16 +47,17 @@ units.
   (`.userStated`); provenance is NOT shown in 9a (uniform until the 9b proposal card). The list follows the
   rating-control write-then-UI discipline (a failed write toasts and leaves the list unchanged), NOT a
   `@Query`. Owner doc: `docs/features/agent-layer.md` ("Memory").
-- **Coach Conversation card (v2 Phase 5.2 Build 9a, shipped) — Clear Conversation (L14).** A single
+- **Coach Conversation card (v2 Phase 5.2 Build 9a, shipped) — Clear Conversation (coach.md C13).** A single
   destructive **Clear Conversation** button + honest caption, below Coach Memory. It records a CUTOFF
   timestamp (`ConversationCutoffStore`, key `agentConversationCutoff`) that hides older turns from BOTH the
   Coach thread and the prompt window — it **deletes nothing** (LOCKED #4). A confirmation says the
-  conversation is hidden, not deleted, and can't be un-cleared here. Lives in Settings, not Coach (L14).
-  Owner doc: `docs/features/agent-layer.md` ("Conversation history and the cutoff").
+  conversation is hidden, not deleted, and can't be un-cleared here. Lives in Settings, not Coach (coach.md C13).
+  Owner doc: `docs/features/coach.md` (C13, "Clear Conversation"); the shared visibility predicate is
+  `docs/features/agent-layer.md` ("Conversation history and the cutoff").
 - **Coach Data card (v2 Phase 5.2 Build 9d; scope revised 9d-fix) — Delete All Coach Data (agent-layer "Turn log, retention and delete-all").**
   A destructive **Delete All Coach Data** button placed right AFTER Coach Conversation, with a
   deliberate-action confirm (the restore pattern) whose copy NAMES what goes: the Coach **conversation
-  history** and any saved **diagnostic (golden-run) files** (plus the L14 cutoff). **It KEEPS the stored
+  history** and any saved **diagnostic (golden-run) files** (plus the Clear Conversation cutoff, coach.md C13). **It KEEPS the stored
   memory facts** (delete those individually in Coach Memory — the 9d-fix reversal, so "clear my chat history"
   doesn't wipe training preferences), consent, the spend cap, and the debug API key. Unlike Clear
   Conversation (which only HIDES), this REMOVES — the promise that made delete-all required. Irreversible.
