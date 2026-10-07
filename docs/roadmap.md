@@ -8,7 +8,8 @@ record, superseded plan and dated gate result — is archived verbatim at
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
 **Labels.** A follow-up keeps its label for life: `(a)`…`(bm)` is one running series, and a letter is never
-renumbered or reused. Closed labels are listed at the end, so an old reference still resolves. The next new
+renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
+moves to that closed line once it is done and, where a device check applies, device-verified. The next new
 follow-up is `(bn)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
@@ -18,14 +19,14 @@ follow-up is `(bn)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(aw)** — every notification side effect of a workout write runs in one shared place, so the
-screens and Coach behave identically — ✅ DONE (2026-10-06, 145d5c3); its Tier-2 device check is pending
-(follow-up (aw)). Before it, (y) — ✅ DONE and device-verified (2026-10-06).
+Just done: **(bk)** — a Coach copy ends when its workout ends anywhere, so it can never carry into a new
+workout — ✅ DONE (2026-10-06, 57e96f5); its Tier-2 device check is pending (follow-up (bk)). Before it, (y) and
+(aw) — both done and device-verified (2026-10-06), now on the closed line.
 
 1. **A batch of user-visible bugs** — operator-approved 2026-10-05: R4 parts 1–3 first, then a batch of
-   user-visible bugs, pulled forward from 'before release'. (y), the HIGH stale-copy-card fix, and (aw), the
-   notification side effects — both ✅ DONE (2026-10-06); next, follow-up (bk), as its own slice; then (bg)
-   and (bh) together.
+   user-visible bugs, pulled forward from 'before release'. (y), the HIGH stale-copy-card fix, (aw), the
+   notification side effects, and (bk), a copy ending with its workout — all ✅ DONE (2026-10-06); next, (bg)
+   and (bh) together — which also clears the ❌ ui-reviewer reported on the "kg" card.
 2. **A dedicated device sign-off session** — the operator ticks what has been seen working on the phone, and
    every remaining check is decided case by case (`docs/device-signoff.md`; Phases 2, 2b and 3 are built with
    their device sign-off open — 31, 37 and 11 checks). Operator decision 2026-10-06.
@@ -98,11 +99,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (x) Consider a periodic device-and-Release binary check (for example at each phase close): rebuild for a
   physical device and for Release and inspect every Mach-O, so test machinery cannot creep into a shipping
   build.
-- (y) ✅ DONE (2026-10-06, 5642db9) — a stale copy card could double a set. Every copy card is now tied to its
-  source set and shows "Set N of M"; an older card for a set reads "This card is out of date — nothing was
-  changed." (`docs/decisions.md` 2026-10-06). **Device check ✅ DONE (2026-10-06)**: the operator confirmed
-  on the phone that the fix works (`docs/device-signoff.md`). Owners: `docs/features/coach.md`,
-  `docs/features/agent-layer.md`.
 - (z) Check that `ui-reviewer` does not over-apply the load-model exception (it did not report 03c/03d);
   resolved by (v).
 - (ab) Gate speed trial: three simulator workers — prove it over several gate runs at exactly that count
@@ -147,13 +143,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (au) Missing tests — the launch prune and its 24-hour guard, the debug key surviving delete-all, the ledger
   clearing on a confirmed finish or discard, the one-active check at propose, a non-finite bodyweight.
 - (av) Rename `testTransientError…` / `testPermanentError…` in `AgentLoopTests` (cosmetic).
-- (aw) ✅ DONE (2026-10-06, 145d5c3) — Coach's finish and discard did not cancel the workout alerts. Every
-  notification side effect of a workout write now runs in `WriteCommandExecutor`, after a successful save, for
-  the screens and Coach alike (`docs/decisions.md` 2026-10-06). **Device check PENDING (Tier 2)**, for the
-  phone: (1) in the logger, log a working set so the rest timer starts; close the logger; finish the workout
-  through Coach; send the app to the background → no "Rest complete" arrives; (2) the same, discarding
-  through Coach; (3) the same with Today's own finish → still no "Rest complete". Owner:
-  `docs/features/notifications.md`.
 - (ax) `edit_set` accepts a different `loadMode` of the same family, and ignores an unknown string, against
   its schema.
 - (ay) A `log_set` card whose CUSTOM exercise was deleted before confirm stays pending behind the generic
@@ -198,15 +187,26 @@ One line or two each; the owner doc, where there is one, holds the detail.
   of a refused card outside a copy. Owner: `docs/features/coach.md`.
 
 **Found 2026-10-06, the (aw) fix**
-- (bk) Coach's copy state survives a SCREEN finish or discard: "Copy paused." and Continue copy stay on screen,
-  and a Continue tap could carry the old copy into a new workout (the carry-over is inferred, not traced end to
-  end). In NEXT item 1, as its own slice. Owners: `docs/features/coach.md`, `docs/features/agent-layer.md`.
+- (bk) ✅ DONE (2026-10-06, 57e96f5) — Coach's copy state survived a SCREEN finish or discard, and a Continue tap
+  could carry the old copy into a new workout. The copy now records its workout and ends when that workout ends
+  anywhere (`docs/decisions.md` 2026-10-06). **Device check PENDING (Tier 2)**, for the phone: (1) start a copy
+  through Coach and confirm one set; close Coach; finish the workout in the logger; start a new workout on
+  Today; open Coach → no "Copy paused.", no Continue copy, and nothing from the old copy is offered; (2) the
+  same, discarding the workout instead of finishing it. Owners: `docs/features/coach.md`,
+  `docs/features/agent-layer.md`.
 - (bl) One shared screenshot capture helper with the no-system-alert check, used by all 18 screenshot test
   files — only `CoachScreenshotTests` has the check today. Owner: `docs/features/notifications.md` (the
   check's reason) and the UI-test suites.
 - (bm) `docs/features/load-model.md` (~:241–243) describes a stack/band Progress deep-view, but Progress
   excludes stack/band exercises entirely (`docs/decisions.md` 2026-08-10, Build 3e) — doc drift, for R4 part 4.
   Owner: `docs/features/load-model.md`.
+
+**Reopened 2026-10-06, the (bk) gate**
+- (k) MITIGATED (reopened 2026-10-06; was recorded as fixed 2026-10-05, 7e256af) — ui-reviewer's verdict must
+  agree with its marks. R1 put the rule in `ui-reviewer.md`, but at the (bk) gate it marked a ❌ (the known (bg)
+  "kg" card) and still returned CONSISTENT (`docs/decisions.md` 2026-10-06). Next step: when `/gate` merges the
+  two verdicts, it counts ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist. Owners:
+  `.claude/commands/gate.md`, `.claude/agents/ui-reviewer.md`.
 
 ## Known limitations, features, deferred work and candidates
 
@@ -277,7 +277,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
 
 Before an App Store release:
 - (p) the API-key server proxy, and (ar) the server-side controls and quota identity.
-- (y) the stale copy card that could double a set — ✅ fixed and device-verified 2026-10-06.
 - **Release-entitlement reconcile** (Phase 3/4 carry (b)): the Release config lacks the iCloud keys the Debug
   config has; confirm a Release/TestFlight build backs up to iCloud — an operator Xcode-GUI task
   (`docs/decisions.md` 2026-08-07; the check is pending in `docs/device-signoff.md` → iCloud Build A).
@@ -331,4 +330,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (k) (fixed 2026-10-05, 7e256af — R1: ui-reviewer's verdict must agree with its marks) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

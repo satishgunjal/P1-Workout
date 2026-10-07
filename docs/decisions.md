@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-06 — A Coach copy ends when its workout ends anywhere, so it can never carry into a new workout ((bk))](#2026-10-06--a-coach-copy-ends-when-its-workout-ends-anywhere-so-it-can-never-carry-into-a-new-workout-bk)
+- [2026-10-06 — Follow-up (k) reopened: an instruction alone did not make ui-reviewer's verdict agree with its marks](#2026-10-06--follow-up-k-reopened-an-instruction-alone-did-not-make-ui-reviewers-verdict-agree-with-its-marks)
 - [2026-10-06 — Every notification side effect of a workout write runs in one shared place, so the screens and Coach behave identically ((aw))](#2026-10-06--every-notification-side-effect-of-a-workout-write-runs-in-one-shared-place-so-the-screens-and-coach-behave-identically-aw)
 - [2026-10-06 — Every copy card is tied to its source set, so a stale copy card can no longer log a set twice ((y), HIGH)](#2026-10-06--every-copy-card-is-tied-to-its-source-set-so-a-stale-copy-card-can-no-longer-log-a-set-twice-y-high)
 - [2026-10-06 — Docs restructure R4, part 3: /brief hands over a short current-state brief, and /stage writes down the two-commit pattern](#2026-10-06--docs-restructure-r4-part-3-brief-hands-over-a-short-current-state-brief-and-stage-writes-down-the-two-commit-pattern)
@@ -307,7 +309,20 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 290 entries -->
+<!-- index: 292 entries -->
+
+---
+
+## 2026-10-06 — A Coach copy ends when its workout ends anywhere, so it can never carry into a new workout ((bk))
+WHY: a Reader trace found that nothing recorded which workout a copy writes into — every check compared the copy's identity, the set number and the values, never the workout. So after a workout ended on the screens, Coach still showed 'Copy paused.' and Continue copy, and every tap was a paid turn that could never succeed. Worse, if the user then started a new workout — whose id was the only one Coach could see — the old copy's sets were proposed, tied, validated and WRITTEN into the new workout, and the finish step would offer to finish it.
+THE FIX: the copy records its workout (copySessionID, set right after the copy's start card is confirmed). One check — end the copy if its workout is missing or no longer active — runs when the Coach tab is tapped, before the cover renders; before Continue copy and Skip this set act; before a continuation's signal is built; before a typed message's status note; and at settle. It ends the copy only through the existing clearCopyLedger, which retires any pending tied card with the approved out-of-date line; the paused line, the buttons and the status note follow by derivation, and the properties that render them stay pure. A failed database read changes nothing, so an active copy is never ended by mistake.
+OPERATOR DECISION (2026-10-06): the copy ends quietly, with no new message — as it already does after Coach's own finish.
+PROOF: 9 tests in AgentCopyEndsWithWorkoutTests, which end the workout through the real WriteCommandExecutor with origin .userUI, plus a regression test that the check ends nothing at any call site while the workout is still active. Gate PASS, 1,151 unit / 65 UI. /plant P1–P6 all RED for their intended reasons; P2 reproduced the carry-over itself — with that check removed, the old copy's signal was sent into the new workout.
+
+---
+
+## 2026-10-06 — Follow-up (k) reopened: an instruction alone did not make ui-reviewer's verdict agree with its marks
+R1 (2026-10-05) wrote into ui-reviewer.md that its verdict must agree with its marks — CONSISTENT only when it reports no ❌ — and (k) was closed on that basis. At the 2026-10-06 gate for (bk), ui-reviewer marked a ❌ (the known (bg) 'kg' card) and still returned CONSISTENT. The rule is still in place, so the recorded status was wrong: (k) is reclassified from fixed to MITIGATED. A rule in a model's instructions can still be broken. The next step is mechanical: when /gate merges the two verdicts, it counts ui-reviewer's ❌ marks itself, and never reports CONSISTENT while any exist.
 
 ---
 
