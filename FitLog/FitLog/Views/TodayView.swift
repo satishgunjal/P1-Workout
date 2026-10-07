@@ -600,10 +600,8 @@ struct TodayView: View {
             print("[FitLog] ⚠️ Start-session save failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
         }
-        // Ask for notification permission at WORKOUT START (not cold launch). iOS shows
-        // the system prompt only once; repeat calls are safe no-ops.
-        NotificationService.requestPermission()
-        NotificationService.scheduleStaleWorkoutAlert()
+        // Notification permission (at WORKOUT START) and the stale-workout alert are now side effects of the
+        // executor's startSession, run only after a successful save — the same for Today and Coach (follow-up aw).
         showActiveWorkout = true
     }
 
@@ -628,8 +626,7 @@ struct TodayView: View {
             print("[FitLog] ⚠️ Finish-session save failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
         }
-        NotificationService.cancelStaleWorkoutAlert()
-        NotificationService.cancelRestDoneAlert()
+        // Both alerts are cancelled by the executor's finishSession after a successful save (follow-up aw).
     }
 
     private func discardSession() {
@@ -640,8 +637,7 @@ struct TodayView: View {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't discard — please try again")
         }
-        NotificationService.cancelStaleWorkoutAlert()
-        NotificationService.cancelRestDoneAlert()
+        // Both alerts are cancelled by the executor's deleteSession after a successful save (follow-up aw).
     }
 }
 

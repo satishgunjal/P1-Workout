@@ -415,7 +415,18 @@ final class CoachScreenshotTests: XCTestCase {
     // showing the wrong thing. Use `ScreenshotVisibility`'s helpers, which test full containment in the
     // safe content area and FAIL the test when they cannot get there.
 
+    /// Every Coach screenshot fails its test if a SYSTEM alert is showing (2026-10-06). WHY: `app.screenshot()` captures
+    /// whatever covers the app, and a test that only checks elements exist passes straight through an alert — the
+    /// copy-paused test once passed while its picture was entirely the notification-permission prompt. System alerts
+    /// belong to SpringBoard, so the app's own alerts and dialogs are not affected.
+    @MainActor private func assertNoSystemAlert(before name: String) {
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertFalse(alert.exists,
+                       "a system alert is on screen, so '\(name)' would show it instead of the app: \(alert.exists ? alert.label : "")")
+    }
+
     @MainActor private func shot(_ name: String) {
+        assertNoSystemAlert(before: name)
         let s = XCTAttachment(screenshot: app.screenshot())
         s.name = name
         s.lifetime = .keepAlways

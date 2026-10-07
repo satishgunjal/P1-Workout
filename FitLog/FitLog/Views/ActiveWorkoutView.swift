@@ -1232,7 +1232,7 @@ struct ActiveWorkoutView: View {
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
             }
-            NotificationService.scheduleStaleWorkoutAlert()
+            // The stale-workout alert is rescheduled by the executor's updateSet after a successful save (aw).
             cancelEditing()
         } else {
             // Write-path normalizer keeps only the field for this mode (kg → position/label nil;
@@ -1261,7 +1261,7 @@ struct ActiveWorkoutView: View {
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
             }
-            NotificationService.scheduleStaleWorkoutAlert()
+            // The stale-workout alert is rescheduled by the executor's logSet after a successful save (aw).
             inputRIR = nil
             startRest(for: set)
         }

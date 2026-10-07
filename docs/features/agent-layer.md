@@ -447,6 +447,14 @@ and again at confirm (a `.rejected` card), with the two lines above. WHY: symmet
 finished workout, and the card names no workout. Editing finished workouts is a separate future feature, for
 History and Coach together (`docs/roadmap.md`, "FEATURE — Edit finished workouts").
 
+**Notification side effects come with the write.** A confirmed `start_session`, `finish_session`,
+`discard_session`, `log_set` or `edit_set` goes through the same `WriteCommandExecutor` method the screens
+use, and that method carries the screens' notification side effects: a start asks for notification
+permission (as Today's start does) and schedules the stale-workout alert; a finish or discard of the active
+workout cancels the stale-workout and rest-done alerts; a set logged or edited in the active workout
+reschedules the stale-workout alert. Each runs only after the save succeeds. The rules are owned by
+`docs/features/notifications.md`.
+
 **The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 24 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
   exercise exist and that the session is active, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
@@ -667,6 +675,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   confirm gives a `.rejected` card with its approved line, never a pending one.** →
   `AgentFinishedWorkoutGuardTests` (log_set and each set tool, propose and confirm, plus the active-workout
   regression).
+- **Coach's start, finish, discard, log_set and edit_set carry the screens' notification side effects, after
+  the save, through the executor.** → `WorkoutNotificationSideEffectsTests` (every case for `.userUI` and
+  `.agent`). Delivery → device only.
 - **Re-resolve at confirm (gone, already active, name taken ⇒ no write).** → the per-tool suites, e.g.
   `AgentStartSessionTests.testConfirm_whenAlreadyActive_writesNothing_reportsAlreadyActive`,
   `AgentSetEditDeleteTests`, `AgentDiscardSessionTests`, `AgentRoutineUniqueNameTests`,
@@ -718,8 +729,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - A `log_set` whose EXERCISE vanished before confirm (a custom exercise deleted while the card waited) throws
   `unknownExercise`, which has no approved line, so the card stays pending behind a generic "Couldn't save" toast.
   → roadmap: (ay)
-- Coach's finish and discard do not cancel the stale-workout and rest-done notifications the Today screen
-  cancels. → roadmap: (aw)
 - `edit_set` accepts a same-family load mode that differs from the set's, and ignores an unknown one, although
   its schema says a given mode must equal the current one. → roadmap: (ax)
 - No production path delivers a blocked command's redirect string to the model; Coach's refusal of a blocked

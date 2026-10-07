@@ -261,7 +261,9 @@ and `-uitestGoldenSet` (`GoldenSetComposition`, `Views/GoldenSetView.swift`).
 SIMULATOR builds.** Everything that reads one is compiled under `#if DEBUG && targetEnvironment(simulator)`:
 `UITestSeed` (the central reset, the purge and every seed) and its call in `FitLogApp`; the Coach test
 states (`CoachUITestState`, compiled out entirely, and its call in `CoachComposition`); the Face ID force-off
-`-uitestNoLock` (`AppLock.lockEnabledAtLaunch`); and `-uitestGoldenSet` (`GoldenSetComposition`). On a
+`-uitestNoLock` (`AppLock.lockEnabledAtLaunch`); `-uitestGoldenSet` (`GoldenSetComposition`); and the workout
+notifier's test-run guard (`LiveWorkoutNotifier`, `Utilities/NotificationService.swift`), which makes it do nothing in
+a `-uitest…` launch or a unit-test host, so no test raises the real notification-permission prompt. On a
 physical device, or in Release, all of it is compiled out, so test data can never touch real data and the
 Face ID lock always applies. WHY: the builds Xcode installs on the operator's phone for device testing are
 DEBUG builds, and that phone holds real training data — every UI-test launch empties the store, several flags

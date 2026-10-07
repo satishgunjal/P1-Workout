@@ -1,3 +1,4 @@
+import Foundation
 import UserNotifications
 
 enum NotificationService {
@@ -76,4 +77,45 @@ enum NotificationService {
     static func cancelRestDoneAlert() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [restDoneID])
     }
+}
+
+/// The notification side effects of a WORKOUT write (follow-up aw): the four calls `WriteCommandExecutor` makes
+/// after a successful start, finish, discard, set log or set edit — so Today, the finish sheet, the logger and
+/// Coach all get them from one place. Injectable so a test can record the calls; production uses
+/// `LiveWorkoutNotifier`. The rest timer's own schedule/cancel calls are NOT here — they stay in the logger.
+protocol WorkoutNotifying {
+    func requestPermission()
+    func scheduleStaleWorkoutAlert()
+    func cancelStaleWorkoutAlert()
+    func cancelRestDoneAlert()
+}
+
+/// The production notifier: each call goes straight to `NotificationService`, unchanged.
+///
+/// INERT IN TEST RUNS (DEBUG simulator builds only, 2026-10-06): when the process is a UI-test launch or a unit-test
+/// host, every call does nothing — no permission request, no schedule, no cancel. WHY: a Coach start card confirmed in
+/// a UI test raised the real iOS permission prompt, and the screenshot captured only that prompt while the test still
+/// passed; unit tests that confirm start cards reached the real notification centre too. Tests that check WHICH calls
+/// a write makes inject their own recording notifier, so they are unaffected. A Release or device build has no guard.
+struct LiveWorkoutNotifier: WorkoutNotifying {
+    func requestPermission() { if Self.isActive { NotificationService.requestPermission() } }
+    func scheduleStaleWorkoutAlert() { if Self.isActive { NotificationService.scheduleStaleWorkoutAlert() } }
+    func cancelStaleWorkoutAlert() { if Self.isActive { NotificationService.cancelStaleWorkoutAlert() } }
+    func cancelRestDoneAlert() { if Self.isActive { NotificationService.cancelRestDoneAlert() } }
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// Decided once per process; logs one line when inert. A UI-test launch is any `-uitest…` argument (the same rule
+    /// as `UITestSeed`). A unit-test host is detected by the XCTest runtime being loaded into the app process — the
+    /// test bundle is injected into its host, so `XCTestCase` resolves there and nowhere else; this does not depend on
+    /// the environment-variable names Xcode sets, which have changed between versions.
+    private static let isActive: Bool = {
+        let uiTestLaunch = UITestSeed.isUITestLaunch(ProcessInfo.processInfo.arguments)
+        let unitTestHost = NSClassFromString("XCTestCase") != nil
+        guard uiTestLaunch || unitTestHost else { return true }
+        print("[FitLog] Notifications are off in this test run (\(uiTestLaunch ? "UI test" : "unit test")) — no permission request, schedule or cancel.")
+        return false
+    }()
+    #else
+    private static let isActive = true
+    #endif
 }

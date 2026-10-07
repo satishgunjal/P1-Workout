@@ -14,8 +14,14 @@ import SwiftData
 ///   1:1 to `WorkoutRepository` (which stays the SwiftData boundary, unchanged).
 /// - **Inline (Slice 2):** set / session / note / bodyweight writes that used to live inline in views — the
 ///   command performs the IDENTICAL `ModelContext` operation the view did (same insert/delete/property-set +
-///   `save`, same order). View-side concerns (input reading, unit conversion, notification scheduling, the
-///   error toast, view-dictionary bookkeeping, and voice-note file I/O) stay in the view.
+///   `save`, same order). View-side concerns (input reading, unit conversion, the rest timer, the error toast,
+///   view-dictionary bookkeeping, and voice-note file I/O) stay in the view.
+///
+/// **Workout notifications live here (follow-up aw, 2026-10-06).** A start, finish, discard, set log and set edit
+/// carry their notification side effects with them — permission + the stale-workout alert on start; both alerts
+/// cancelled when an ACTIVE workout ends; the stale-workout alert rescheduled on a set write in an active workout —
+/// so every caller (Today, the finish sheet, the logger, Coach) gets them, and only after the save succeeded. See
+/// docs/features/notifications.md.
 ///
 /// **`origin` is REQUIRED with NO DEFAULT** (`WriteOrigin`): every call site states who originated the write.
 /// A missing origin must fail to compile, never silently default to `.userUI` and skip a future agent-write
@@ -28,9 +34,24 @@ import SwiftData
 /// called from `@MainActor` view contexts, exactly as the repository is today.
 struct WriteCommandExecutor {
     private let context: ModelContext
+    private let notifier: WorkoutNotifying
     private var repository: WorkoutRepository { WorkoutRepository(context: context) }
 
-    init(context: ModelContext) { self.context = context }
+    /// `notifier` defaults to the live `NotificationService` calls; only a test passes another.
+    init(context: ModelContext, notifier: WorkoutNotifying = LiveWorkoutNotifier()) {
+        self.context = context
+        self.notifier = notifier
+    }
+
+    /// Follow-up (aw): an ACTIVE workout ended (finish or discard) → cancel both of its alerts. Called only after
+    /// the write returned, so a failed save cancels nothing; and only when the workout WAS active before the write,
+    /// so deleting a finished workout (History) or a ghost row (launch cleanup) never cancels the current workout's
+    /// alerts.
+    private func cancelWorkoutAlerts(ifWasActive wasActive: Bool) {
+        guard wasActive else { return }
+        notifier.cancelStaleWorkoutAlert()
+        notifier.cancelRestDoneAlert()
+    }
 
     /// The single funnel every write passes through, keyed by its `WriteCommand`, tagged with `origin`, and —
     /// for the `.agent` path — gated on confirm-class + an unforgeable `ConfirmedAgentWrite` (write-tools Slice 1).
@@ -198,7 +219,9 @@ struct WriteCommandExecutor {
     /// (discard_session, Family 2); `.userUI` callers (the UI discard) omit it (default nil) and are unchanged.
     func deleteSession(_ session: WorkoutSession, origin: WriteOrigin,
                        confirmed: ConfirmedAgentWrite? = nil) throws {
+        let wasActive = session.status == "active"   // read BEFORE the row is deleted
         try run(.deleteSession, origin: origin, confirmed: confirmed) { try repository.deleteSession(session) }
+        cancelWorkoutAlerts(ifWasActive: wasActive)
     }
 
     @discardableResult
@@ -209,7 +232,8 @@ struct WriteCommandExecutor {
     // MARK: - Sets (Slice 2 — inline view-writes)
 
     /// Log a newly-built set. Identical to the view's original: insert, stamp the session's interaction time,
-    /// save. The view still builds the `WorkoutSet` from its inputs and runs its own rest-timer/notification.
+    /// save. The view still builds the `WorkoutSet` from its inputs and runs its own rest timer. After the save, a
+    /// set in an ACTIVE workout reschedules the stale-workout alert (follow-up aw).
     /// `confirmed` is honored ONLY on the `.agent` path (see `run`). `.userUI` callers omit it (default nil)
     /// and are unaffected — the logger tap is unchanged.
     func logSet(_ set: WorkoutSet, in session: WorkoutSession, origin: WriteOrigin,
@@ -219,10 +243,12 @@ struct WriteCommandExecutor {
             session.lastInteractionAt = Date()
             try context.save()
         }
+        if session.status == "active" { notifier.scheduleStaleWorkoutAlert() }
     }
 
     /// Apply an edit to an existing set. Mirrors the view's field assignments verbatim (the values are
     /// computed by the view from its inputs), then stamps `loggedAt`, the session interaction time, and saves.
+    /// After the save, an edit in an ACTIVE workout reschedules the stale-workout alert (follow-up aw).
     func updateSet(_ set: WorkoutSet, loadMode: String, externalLoadKg: Double?, stackPosition: Int?,
                    bandLabel: String?, reps: Int, setKind: String, rir: Int?,
                    in session: WorkoutSession, origin: WriteOrigin,
@@ -239,6 +265,7 @@ struct WriteCommandExecutor {
             session.lastInteractionAt = Date()
             try context.save()
         }
+        if session.status == "active" { notifier.scheduleStaleWorkoutAlert() }
     }
 
     func deleteSet(_ set: WorkoutSet, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
@@ -261,12 +288,16 @@ struct WriteCommandExecutor {
 
     // MARK: - Session lifecycle (Slice 2 — inline view-writes)
 
+    /// Start a session. After the save (follow-up aw): ask for notification permission — at WORKOUT START, from
+    /// Today or Coach alike (iOS prompts once; repeat calls are no-ops) — and schedule the stale-workout alert.
     func startSession(_ session: WorkoutSession, origin: WriteOrigin,
                       confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.startSession, origin: origin, confirmed: confirmed) {
             context.insert(session)
             try context.save()
         }
+        notifier.requestPermission()
+        notifier.scheduleStaleWorkoutAlert()
     }
 
     /// Finish a session (the Today "Finish" button): mark finished + stamp `finishedAt`, then save. `confirmed`
@@ -274,11 +305,13 @@ struct WriteCommandExecutor {
     /// unchanged. The note/audio sheet overload below is NOT the agent path (Family 3).
     func finishSession(_ session: WorkoutSession, origin: WriteOrigin,
                        confirmed: ConfirmedAgentWrite? = nil) throws {
+        let wasActive = session.status == "active"
         try run(.finishSession, origin: origin, confirmed: confirmed) {
             session.status = "finished"
             session.finishedAt = Date()
             try context.save()
         }
+        cancelWorkoutAlerts(ifWasActive: wasActive)
     }
 
     /// Finish a session from the finish sheet, persisting the session note + session voice-note fields the
@@ -287,6 +320,7 @@ struct WriteCommandExecutor {
     /// nil) and is unchanged.
     func finishSession(_ session: WorkoutSession, note: String?, audioPath: String?, durationSec: Double?,
                        origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
+        let wasActive = session.status == "active"
         try run(.finishSession, origin: origin, confirmed: confirmed) {
             session.finishedAt = Date()
             session.status = "finished"
@@ -295,6 +329,7 @@ struct WriteCommandExecutor {
             session.durationSec = durationSec
             try context.save()
         }
+        cancelWorkoutAlerts(ifWasActive: wasActive)
     }
 
     // MARK: - Notes — written text (Slice 2 — inline view-writes)

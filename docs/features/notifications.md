@@ -13,8 +13,9 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
   set."). If the app is **foregrounded**, there is **no banner** — the in-app rest card
   already carries it.
 - **Stale-session (EXISTING, unchanged):** a 2h non-repeating reminder that the workout is
-  still in progress; scheduled on session start and each log, cancelled on finish/discard.
-- **Permission** is requested at **workout start**, not at cold launch.
+  still in progress; scheduled on session start and on each set logged or edited, cancelled on
+  finish/discard — whether the user does it on a screen or through Coach.
+- **Permission** is requested at **workout start** (from Today or Coach), not at cold launch.
 
 ## Key files
 
@@ -28,9 +29,12 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
   and `didReceive` (tap routing) handlers; cold-launch permission call REMOVED.
 - `Views/ActiveWorkoutView.swift` — the rest-timer seams: `startRest` (schedule),
   `adjustRest` (reschedule), `endRest` (cancel), and `logSet` (cancel-first).
-- `Views/TodayView.swift` — session start (permission + stale schedule), finish/discard
-  (cancel both alerts).
-- `Views/FinishWorkoutSheet.swift` — save/discard (cancel both alerts).
+- `Agent/WriteCommandExecutor.swift` — the workout side effects, for every caller (Today, the
+  finish sheet, the logger, Coach): `startSession` (permission + stale schedule), `finishSession`
+  (both overloads) and `deleteSession` (cancel both alerts when the workout was active),
+  `logSet` / `updateSet` (stale reschedule in an active workout). Each runs after a successful save.
+- `Utilities/NotificationService.swift` also holds `WorkoutNotifying` — the four calls the executor
+  makes — and `LiveWorkoutNotifier`, its production implementation; a test injects a recorder.
 - `FitLogTests/NotificationSchedulingTests.swift` — the pure `restDoneInterval` tests.
 
 ## How it works
@@ -45,7 +49,24 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
 - **Foreground suppression** is in `AppDelegate.willPresent` (which fires only when
   foregrounded): rest-done id → `completionHandler([])` (no banner); everything else →
   `[.banner, .sound]`. So rest-done reaches the user only when the app is backgrounded.
-- **Delivery is device-only** and cannot be unit-tested; only the interval decision is.
+- **Workout side effects (one place).** `WriteCommandExecutor` makes the stale-alert and permission
+  calls itself, AFTER the write returns — a write that throws, including a failed save, makes none.
+  Start → `requestPermission()`, then `scheduleStaleWorkoutAlert()`. Finish (either overload) or
+  delete → `cancelStaleWorkoutAlert()` + `cancelRestDoneAlert()`, but ONLY when the session was
+  `active` before the write: deleting a finished workout (History) or a ghost row (the launch
+  cleanup, `.system`) leaves the current workout's alerts alone. `logSet` / `updateSet` in an active
+  session → `scheduleStaleWorkoutAlert()` (replacing the pending one). The rest-done schedule/cancel
+  calls are NOT here — they stay in the logger's rest-timer seams.
+- **Inert in test runs (DEBUG simulator builds only).** `LiveWorkoutNotifier` does nothing — no
+  permission request, no schedule, no cancel — when the process is a UI-test launch (any `-uitest…`
+  argument) or a unit-test host (the XCTest runtime is loaded), and logs one line saying so. WHY: a
+  Coach start card confirmed in a UI test raised the real permission prompt, and the copy-paused
+  screenshot captured only the prompt while the test passed. Tests that check which calls a write makes
+  inject a recording notifier, so they are unaffected; a Release or device build has no guard. As a
+  backstop, every Coach screenshot (`CoachScreenshotTests.shot`) fails its test if a system alert is
+  showing. The rest-timer calls in the logger go to `NotificationService` directly and are not covered.
+- **Delivery is device-only** and cannot be unit-tested; only the interval decision and which calls
+  each write makes (`WorkoutNotificationSideEffectsTests`) are.
 
 ## LOCKED decisions
 
@@ -58,11 +79,14 @@ AppDelegate `willPresent` handler, or the workout-start permission request.
    (2) reschedule on `adjustRest(±)` (cancel + schedule for the new `restEndsAt`);
    (3) cancel on `endRest`; (4) cancel when the next set is logged before rest ends
    (`logSet` cancels FIRST; a new *working* set then reschedules via `startRest`);
-   (5) cancel on finish/discard (TodayView + FinishWorkoutSheet).
+   (5) cancel on finish/discard (`WriteCommandExecutor.finishSession` / `deleteSession` — every
+   caller: Today, the finish sheet and Coach). (Amended 2026-10-06, operator-approved; original in
+   docs/decisions.md.)
 3. **LOCKED — default sound.** Rest-done uses `.sound = .default` (drives the haptic).
 4. **LOCKED — permission at WORKOUT START, no primer (Option B).** `requestPermission()`
-   is called from `TodayView.startSession` (alongside the stale schedule), NOT at cold
-   launch. iOS shows the system prompt only once; repeat calls are safe no-ops. WHY: asking
+   is called from `WriteCommandExecutor.startSession` (alongside the stale schedule) — every
+   workout start, from Today or Coach — NOT at cold launch. (Amended 2026-10-06, operator-approved;
+   original in docs/decisions.md.) iOS shows the system prompt only once; repeat calls are safe no-ops. WHY: asking
    in context (when notifications first become useful) beats a cold-launch prompt; a custom
    primer was judged unnecessary for these two utility alerts.
 5. **LOCKED — distinct ids.** `com.fitlog.rest_done` vs `com.fitlog.stale_workout` — the

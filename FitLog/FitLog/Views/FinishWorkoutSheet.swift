@@ -267,8 +267,7 @@ struct FinishWorkoutSheet: View {
             print("[FitLog] ⚠️ Finish-workout save failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
         }
-        NotificationService.cancelStaleWorkoutAlert()
-        NotificationService.cancelRestDoneAlert()
+        // Both alerts are cancelled by the executor's finishSession after a successful save (follow-up aw).
         onEnded()
         dismiss()
     }
@@ -284,8 +283,7 @@ struct FinishWorkoutSheet: View {
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't discard — please try again")
         }
-        NotificationService.cancelStaleWorkoutAlert()
-        NotificationService.cancelRestDoneAlert()
+        // Both alerts are cancelled by the executor's deleteSession after a successful save (follow-up aw).
         dismiss()
     }
 

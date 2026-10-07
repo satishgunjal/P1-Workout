@@ -514,7 +514,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentCopyTieTests.testAcceptedResidual_aTypedExactMatchIsTied_andCountedAsTheNextSet`.
 - Copy-time overrides, and editing finished workouts. → roadmap: "DEFERRED — Copy-time overrides (Fix 2)";
   "FEATURE — Edit finished workouts"
-- Coach's finish and discard don't cancel the stale-workout and rest-done notifications. → roadmap: (aw)
 - A `log_set` card whose custom exercise was deleted before confirm stays pending behind the generic toast. →
   roadmap: (ay)
 - The "A workout is already active" card shows a raw ISO 8601 time, not the app's date label. → roadmap: (bh)
