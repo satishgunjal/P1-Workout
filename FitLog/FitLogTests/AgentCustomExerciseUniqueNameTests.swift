@@ -122,7 +122,7 @@ final class AgentCustomExerciseUniqueNameTests: XCTestCase {
     func testConfirm_createNameTakenMeanwhile_rejected_noWrite() throws {
         let ctx = try makeContext()
         let args = CreateCustomExerciseArgs(name: "Cable Row", loadKind: "external", dimensions: [],
-                                            incrementKg: nil, restSeconds: nil)
+                                            increment: nil, restSeconds: nil, displayUnit: "kg")
         let meanwhile = try create(ctx, "cable-row")
         XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(args, context: ctx,
                                                                            executor: WriteCommandExecutor(context: ctx)),

@@ -8,7 +8,8 @@ import Foundation
 /// same validators (never hand-rolling): it trims the name, validates `loadKind` against the vocabulary,
 /// DERIVES `loadType` from `loadKind`, builds the ordered `[Dimension]` via
 /// `CustomExerciseInput.resolveDimensions` (which does the label→key slug + first-option-default +
-/// label-without-options reject), and guards the optional defaults. The result is byte-identical to a
+/// label-without-options reject), and guards the optional defaults — given in the user's display unit, checked against
+/// the screen's ranges, and converted to kg the way the screen converts them. The result is byte-identical to a
 /// UI-created exercise (same dimensionsJSON, same dimension keys) so its future variationKeys match what
 /// the picker builds. Pure + deterministic; no store, no I/O; separately unit-testable.
 enum CustomExerciseCreateValidator {
@@ -37,8 +38,35 @@ enum CustomExerciseCreateValidator {
 
     static let emptyNameMessage = "An exercise needs a name."
 
+    // MARK: - Defaults: the screen's ranges, in the user's display unit (follow-up bg, 2026-10-06)
+
+    /// Refusal lines (DISPLAYED COPY, operator-approved 2026-10-06). They state the custom-exercise screen's own
+    /// stepper ranges (`CustomExerciseEditView`: 1–100 lb in steps of 1, or 0.5–45 kg in steps of 0.5; rest 30–600 s in
+    /// steps of 15), so Coach can save only what the screen allows.
+    static let lbsIncrementRangeMessage = "The weight increment must be a whole number from 1 to 100 lbs."
+    static let kgIncrementRangeMessage = "The weight increment must be from 0.5 to 45 kg, in steps of 0.5."
+    static let restRangeMessage = "The rest timer must be 30 to 600 seconds, in steps of 15."
+
+    /// The refusal line for an increment given in `displayUnit` ("lbs" or "kg", as `UnitConversion` reads it), or nil
+    /// when the screen would allow it.
+    static func incrementRefusal(_ value: Double, displayUnit: String) -> String? {
+        if displayUnit == "lbs" {
+            return (1...100).contains(value) && value == value.rounded() ? nil : lbsIncrementRangeMessage
+        }
+        let halves = value * 2
+        return (0.5...45).contains(value) && halves == halves.rounded() ? nil : kgIncrementRangeMessage
+    }
+
+    /// The refusal line for a rest in seconds, or nil when the screen would allow it.
+    static func restRefusal(_ seconds: Int) -> String? {
+        (30...600).contains(seconds) && seconds % 15 == 0 ? nil : restRangeMessage
+    }
+
+    /// `increment` is in the user's DISPLAY unit (`displayUnit`) and is converted to the stored kg with
+    /// `UnitConversion.fromDisplay` — the same function the custom-exercise screen uses — so Coach and the screen store
+    /// the same value. Omitted defaults fall back to the repository's (2.5 kg, 120 s).
     static func validate(name rawName: String, loadKind: String, dimensions rows: [DimRow],
-                         incrementKg: Double?, restSeconds: Int?) -> Outcome {
+                         increment: Double?, restSeconds: Int?, displayUnit: String) -> Outcome {
         // a. name
         guard let name = CustomExerciseInput.trimmedName(rawName) else { return .rejected(emptyNameMessage) }
         // b. loadKind — the repo's .invalidLoadKind only fires on the FROZEN setter, which create never calls.
@@ -55,19 +83,20 @@ enum CustomExerciseCreateValidator {
         case .failure(.labelWithoutOptions(let row)):
             return .rejected("Variation \(row + 1) has a name but no options — give it at least one option, or remove it.")
         }
-        // d. defaults — omitted → repo defaults (2.5 / 120); supplied → must be > 0.
-        let increment: Double
-        if let inc = incrementKg {
-            guard inc > 0 else { return .rejected("The weight increment must be greater than 0.") }
-            increment = inc
-        } else { increment = 2.5 }
+        // d. defaults — omitted → repo defaults (2.5 kg / 120 s); supplied → within the screen's ranges, in the display
+        //    unit, then converted to kg exactly as the screen converts it.
+        let incrementKg: Double
+        if let inc = increment {
+            if let refusal = incrementRefusal(inc, displayUnit: displayUnit) { return .rejected(refusal) }
+            incrementKg = UnitConversion.fromDisplay(inc, unit: displayUnit)
+        } else { incrementKg = 2.5 }
         let rest: Int
         if let r = restSeconds {
-            guard r > 0 else { return .rejected("The rest timer must be greater than 0 seconds.") }
+            if let refusal = restRefusal(r) { return .rejected(refusal) }
             rest = r
         } else { rest = 120 }
 
         return .valid(ValidatedCreate(name: name, loadKind: loadKind, loadType: loadType,
-                                      dimensions: dimensions, incrementKg: increment, restSeconds: rest))
+                                      dimensions: dimensions, incrementKg: incrementKg, restSeconds: rest))
     }
 }

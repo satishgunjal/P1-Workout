@@ -129,8 +129,9 @@ struct CreateCustomExerciseArgs: Codable, Equatable {
     let name: String
     let loadKind: String        // enum rawValue: external | externalAdded | stack | band
     let dimensions: [CustomExerciseCreateValidator.DimRow]
-    let incrementKg: Double?    // omitted → repo default 2.5
+    let increment: Double?      // in `displayUnit` (follow-up bg); omitted → repo default 2.5 kg
     let restSeconds: Int?       // omitted → repo default 120
+    let displayUnit: String     // the user's display unit at propose — the unit `increment` is in
 }
 struct RenameCustomExerciseArgs: Codable, Equatable {
     let exerciseID: String      // CustomExercise.id ("custom_<uuid>"); a bundled id resolves to nil → gone
@@ -138,8 +139,9 @@ struct RenameCustomExerciseArgs: Codable, Equatable {
 }
 struct SetCustomExerciseDefaultsArgs: Codable, Equatable {
     let exerciseID: String
-    let incrementKg: Double
-    let restSeconds: Int
+    let increment: Double?      // in `displayUnit` (follow-up bg); nil = keep the stored increment
+    let restSeconds: Int?       // nil = keep the stored rest
+    let displayUnit: String     // the user's display unit at propose — the unit `increment` is in
 }
 
 /// Durable args for the custom-exercise FROZEN agent writes (Family 4, B4). All target a RESOLVED custom id
@@ -1120,27 +1122,54 @@ struct ConfirmedAgentWrite {
 
     /// No-write card text: the target custom exercise no longer exists (or the id was a built-in).
     static let customExerciseGoneMessage = "That custom exercise is no longer available."
-    /// No-write card text: non-positive default(s).
-    static let customExerciseBadDefaultsMessage = "The weight increment and rest must both be greater than 0."
 
     // Summaries (display copy) ------------------------------------------------
 
-    static func summaryForCreateCustomExercise(_ v: CustomExerciseCreateValidator.ValidatedCreate) -> String {
+    /// `defaultsIn`: the user's display unit when an increment or a rest was GIVEN — the card then appends both
+    /// resulting values (" · +<increment>, <n> s rest"); nil when neither was given, so no defaults are shown.
+    static func summaryForCreateCustomExercise(_ v: CustomExerciseCreateValidator.ValidatedCreate,
+                                               defaultsIn displayUnit: String?) -> String {
         let kindLabel = LoadKindOption(rawValue: v.loadKind)?.label ?? v.loadKind
         var s = "Create exercise “\(v.name)” (\(kindLabel))"
         if !v.dimensions.isEmpty {
             let vs = v.dimensions.map { "\($0.label) (\($0.options.joined(separator: "/")))" }.joined(separator: ", ")
             s += " · Variations: \(vs)"
         }
+        if let unit = displayUnit {
+            s += " · " + defaultsPhrase(incrementKg: v.incrementKg, restSeconds: v.restSeconds, displayUnit: unit)
+        }
         return s
+    }
+    /// "+<increment>, <n> s rest" — the increment in the user's unit, formatted as the custom-exercise screen shows it.
+    private static func defaultsPhrase(incrementKg: Double, restSeconds: Int, displayUnit: String) -> String {
+        "+\(UnitConversion.formatWeight(incrementKg, unit: displayUnit)), \(restSeconds) s rest"
     }
     static func summaryForRenameCustomExercise(oldName: String, newName: String) -> String {
         "Rename “\(oldName)” → “\(newName)”"
     }
-    static func summaryForCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int) -> String {
-        let inc = incrementKg == incrementKg.rounded() ? String(Int(incrementKg)) : String(incrementKg)
-        return "Set “\(ex.name)” defaults: +\(inc) kg, \(restSeconds)s rest"
+    /// The defaults card ALWAYS shows both RESULTING values — the new one and the one kept — so it confirms what is
+    /// left untouched (follow-up bg): "Set “Cable Row” defaults: +5 lbs, 90 s rest".
+    static func summaryForCustomExerciseDefaults(_ ex: CustomExercise, incrementKg: Double, restSeconds: Int,
+                                                 displayUnit: String) -> String {
+        "Set “\(ex.name)” defaults: " + defaultsPhrase(incrementKg: incrementKg, restSeconds: restSeconds, displayUnit: displayUnit)
     }
+
+    /// The defaults a set_custom_exercise_defaults write RESULTS in: a given field converted (increment, from the display
+    /// unit to kg with `UnitConversion.fromDisplay`), an omitted one KEPT at its stored value — never a default, never a
+    /// guess. nil + the refusal line when a given value is outside the screen's range.
+    static func resultingDefaults(_ args: SetCustomExerciseDefaultsArgs, keeping ex: CustomExercise)
+        -> Result<(incrementKg: Double, restSeconds: Int), DefaultsRefusal> {
+        if let inc = args.increment,
+           let refusal = CustomExerciseCreateValidator.incrementRefusal(inc, displayUnit: args.displayUnit) {
+            return .failure(DefaultsRefusal(message: refusal))
+        }
+        if let rest = args.restSeconds, let refusal = CustomExerciseCreateValidator.restRefusal(rest) {
+            return .failure(DefaultsRefusal(message: refusal))
+        }
+        let kg = args.increment.map { UnitConversion.fromDisplay($0, unit: args.displayUnit) } ?? ex.defaultIncrementKg
+        return .success((kg, args.restSeconds ?? ex.defaultRestSeconds))
+    }
+    struct DefaultsRefusal: Error { let message: String }
 
     /// SOLE mint site — create_custom_exercise. Validates + assembles via the pure `CustomExerciseCreateValidator`
     /// (name / loadKind / dimensions / defaults; loadType DERIVED), rejecting on any invalid input; RE-CHECKS the
@@ -1152,8 +1181,8 @@ struct ConfirmedAgentWrite {
     static func confirmCreateCustomExercise(_ args: CreateCustomExerciseArgs, context: ModelContext,
                                             executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
         switch CustomExerciseCreateValidator.validate(name: args.name, loadKind: args.loadKind,
-                                                      dimensions: args.dimensions,
-                                                      incrementKg: args.incrementKg, restSeconds: args.restSeconds) {
+                                                      dimensions: args.dimensions, increment: args.increment,
+                                                      restSeconds: args.restSeconds, displayUnit: args.displayUnit) {
         case .rejected(let message):
             return .rejected(message)
         case .valid(let v):
@@ -1188,17 +1217,22 @@ struct ConfirmedAgentWrite {
         return .done
     }
 
-    /// SOLE mint site — set_custom_exercise_defaults. Re-resolves (gone / bundled id → no write), guards both
-    /// defaults > 0 (the repo does NOT sanity-check), mints, delegates.
+    /// SOLE mint site — set_custom_exercise_defaults. Re-resolves (gone / bundled id → no write), RE-CHECKS the screen's
+    /// ranges (the repo does NOT sanity-check — an out-of-range value → `.rejected`, no write), keeps each omitted field
+    /// at its CURRENT stored value, converts a given increment from the display unit to kg, mints, delegates.
     @discardableResult
     static func confirmSetCustomExerciseDefaults(_ args: SetCustomExerciseDefaultsArgs, context: ModelContext,
                                                  executor: WriteCommandExecutor) throws -> RoutineWriteOutcome {
         guard let ex = resolveCustomExercise(args.exerciseID, in: context) else { return .gone(customExerciseGoneMessage) }
-        guard args.incrementKg > 0, args.restSeconds > 0 else { return .rejected(customExerciseBadDefaultsMessage) }
-        let token = ConfirmedAgentWrite()   // ← private init reachable only here
-        try executor.setCustomExerciseDefaults(ex, incrementKg: args.incrementKg, restSeconds: args.restSeconds,
-                                               origin: .agent, confirmed: token)
-        return .done
+        switch resultingDefaults(args, keeping: ex) {
+        case .failure(let refusal):
+            return .rejected(refusal.message)
+        case .success(let result):
+            let token = ConfirmedAgentWrite()   // ← private init reachable only here
+            try executor.setCustomExerciseDefaults(ex, incrementKg: result.incrementKg, restSeconds: result.restSeconds,
+                                                   origin: .agent, confirmed: token)
+            return .done
+        }
     }
 
     // MARK: - Custom exercises — FROZEN edits (Family 4, B4)

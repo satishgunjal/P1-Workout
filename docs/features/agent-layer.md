@@ -491,13 +491,22 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   `delete_routine` card states the entry count and that it cannot be undone.
 - **Custom exercises:** `create_custom_exercise` (validated by `CustomExerciseCreateValidator`; the load type is
   derived from the load kind; the model never authors the id or dimension keys), `rename_custom_exercise`,
-  `set_custom_exercise_defaults` (both > 0), `set_custom_exercise_dimensions` and `set_custom_exercise_loadKind`
+  `set_custom_exercise_defaults`, `set_custom_exercise_dimensions` and `set_custom_exercise_loadKind`
   (refused once any set uses the exercise; the load-kind change also updates the derived load type, in the same
   save), `delete_custom_exercise` (refused once used, naming archive),
   `archive_custom_exercise`, `unarchive_custom_exercise` (refused when its name is now taken). Names follow
   `CustomExerciseNameRule`; built-in ids resolve to nothing. "Used" means `WorkoutRepository.referenceCount`, which
   counts `WorkoutSet` rows only: a custom exercise used only in a routine is deletable, and its routine entries
   keep the id (their label falls back to the raw id).
+- **Custom-exercise defaults** (`create_custom_exercise`, `set_custom_exercise_defaults`): `increment` is given in
+  the user's DISPLAY unit, exactly as `log_bodyweight` takes its weight, and Swift converts it to the stored kg with
+  `UnitConversion.fromDisplay` — the custom-exercise screen's own conversion — so the model does no unit arithmetic;
+  `restSeconds` is in seconds. On `set_custom_exercise_defaults` both are optional, at least one required (neither →
+  `"error"`, no card), and an omitted field keeps its STORED value, read again at confirm — never a default, never a
+  guess. Both tools accept only the screen's ranges, checked in the display unit at propose and again at confirm: an
+  increment of 1–100 lb in whole pounds or 0.5–45 kg in steps of 0.5, a rest of 30–600 s in steps of 15 (a
+  fractional rest is refused, never truncated). Outside them → a `.rejected` card with the exact line, returned to the
+  model as `"rejected"`. The cards' wording is owned by coach.md.
 
 Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/WriteToolExecutor.swift`,
 `Agent/ConfirmedAgentWrite.swift`, `Agent/VariationKeyValidator.swift`, `Agent/RoutineEntryKeyBuilder.swift`,
@@ -687,6 +696,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Coach's start, finish, discard, log_set and edit_set carry the screens' notification side effects, after
   the save, through the executor.** → `WorkoutNotificationSideEffectsTests` (every case for `.userUI` and
   `.agent`). Delivery → device only.
+- **Custom-exercise defaults: the increment in the user's unit, converted as the screen converts it; an omitted field
+  kept; only the screen's ranges, at propose and at confirm.** → `AgentCustomExerciseDefaultsUnitTests`;
+  `AgentCustomExerciseWritesB3Tests.testSetDefaults_changesBoth_incrementStoredInKgFromTheDisplayUnit`.
 - **Re-resolve at confirm (gone, already active, name taken ⇒ no write).** → the per-tool suites, e.g.
   `AgentStartSessionTests.testConfirm_whenAlreadyActive_writesNothing_reportsAlreadyActive`,
   `AgentSetEditDeleteTests`, `AgentDiscardSessionTests`, `AgentRoutineUniqueNameTests`,

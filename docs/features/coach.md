@@ -307,8 +307,11 @@ routines?" · "Add this exercise?" · "Remove this exercise?" · "Reorder entrie
 - routines: "Create routine “<name>”" · "Rename “<old>” → “<new>”" · "Delete routine “<name>” and its <n>
   entr(y/ies). This cannot be undone." · "New order: 1. <name>  2. <name> …" · "Add to “<routine>”: <label>" ·
   "Remove <label> from “<routine>”" · "New order: 1. <label>  2. <label> …".
-- custom exercises: "Create exercise “<name>” (<load kind>)", plus " · Variations: <Label> (<a>/<b>), …" · "Rename
-  “<old>” → “<new>”" · "Set “<name>” defaults: +<n> kg, <s>s rest" · "Set “<name>” variations: <Label> (<a>/<b>),
+- custom exercises: "Create exercise “<name>” (<load kind>)", plus " · Variations: <Label> (<a>/<b>), …", plus — only
+  when an increment or a rest was given — " · +<increment>, <n> s rest" with both resulting values · "Rename
+  “<old>” → “<new>”" · "Set “<name>” defaults: +<increment>, <n> s rest" — ALWAYS both resulting values, the new one
+  and the one kept (e.g. "Set “Cable Row” defaults: +5 lbs, 90 s rest"); `<increment>` is the user's unit, formatted
+  as the custom-exercise screen shows it (`UnitConversion.formatWeight`) · "Set “<name>” variations: <Label> (<a>/<b>),
   …", or "Clear all variations on “<name>”" · "Change “<name>” load type: <old> → <new>" · "This permanently
   deletes “<name>”. No sets use it, so no history is affected." · "Hides “<name>” from the picker; your history is
   kept." · "“<name>” will appear in the picker again."
@@ -345,8 +348,9 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
   - custom exercises: "That custom exercise is no longer available." · "An exercise needs a name." · "“<kind>” isn't
     a valid load type — use one of: external, externalAdded, stack, band." · "That isn't a valid load type — use one
     of: external, externalAdded, stack, band." · "Variation <n> has a name but no options — give it at least one
-    option, or remove it." · "The weight increment must be greater than 0." · "The rest timer must be greater than
-    0 seconds." · "The weight increment and rest must both be greater than 0." · "“<name>” is used in <n> set(s) —
+    option, or remove it." · the defaults, outside the custom-exercise screen's ranges: "The weight increment must be
+    a whole number from 1 to 100 lbs." (lbs) / "The weight increment must be from 0.5 to 45 kg, in steps of 0.5."
+    (kg) · "The rest timer must be 30 to 600 seconds, in steps of 15." · "“<name>” is used in <n> set(s) —
     its variations can't be changed." · "“<name>” is used in <n> set(s) — its load type can't be changed." ·
     "“<name>” is used in <n> set(s) and can't be deleted — archive it instead to keep the history." · a name line:
     "“<name>” is a built-in exercise." / "An exercise called “<name>” already exists." / "An archived exercise is
@@ -525,8 +529,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - A `log_set` card whose custom exercise was deleted before confirm stays pending behind the generic toast. →
   roadmap: (ay)
 - The "A workout is already active" card shows a raw ISO 8601 time, not the app's date label. → roadmap: (bh)
-- The custom-exercise defaults card always says "kg", while the Settings screen shows the increment in the user's
-  unit (CLAUDE.md Architecture #4). → roadmap: (bg)
 - Stale code and test comments (`CoachModel.swift:23–24, 98–101, 135–137`; `StreamingTapProvider.swift:10`;
   `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 397–400`) and the redundant
   `-uitestClearAgentTurns`. → roadmap: (bd)

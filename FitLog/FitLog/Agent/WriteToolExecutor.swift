@@ -228,8 +228,8 @@ struct WriteProposal: Equatable, Identifiable {
             name: "create_custom_exercise",
             schema: LLMToolSchema(
                 name: "create_custom_exercise",
-                description: "Prepare to CREATE a new custom exercise (a user-defined exercise the logger can then use). This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass: name; loadKind (how load is expressed — one of: external = barbell/plate weight you log as a total; externalAdded = a bodyweight exercise you can add or assist weight on; stack = a pin-selected machine stack; band = a resistance band); optional dimensions (up to 2 variation axes, each an object with a `label` and an `options` array — the FIRST option is the default; omit dimensions entirely for an exercise with no variations); optional incrementKg (weight step, kg) and restSeconds. Names must be UNIQUE (compared ignoring letter case, spaces and punctuation, so \"Pullup\" = \"Pull-up\"): a name already used by another custom exercise — INCLUDING an archived one — or by a built-in exercise (Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip) is refused and the reply names that exercise; use the existing exercise instead (unarchive it if it is archived) rather than creating another. A name that only contains a built-in word (e.g. \"Pull-up Assist Band\") is fine. The app validates the loadKind and options and builds the exercise on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"name":{"type":"string"},"loadKind":{"type":"string","enum":["external","externalAdded","stack","band"],"description":"external = barbell/plate (log total); externalAdded = bodyweight, can add/assist; stack = machine stack; band = resistance band."},"dimensions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["label","options"],"additionalProperties":false},"description":"Up to 2 variation axes; first option is the default. Omit for an exercise with no variations."},"incrementKg":{"type":"number","description":"Optional weight increment in kg (default 2.5)."},"restSeconds":{"type":"integer","description":"Optional rest timer in seconds (default 120)."}},"required":["name","loadKind"],"additionalProperties":false}"#)),
+                description: "Prepare to CREATE a new custom exercise (a user-defined exercise the logger can then use). This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass: name; loadKind (how load is expressed — one of: external = barbell/plate weight you log as a total; externalAdded = a bodyweight exercise you can add or assist weight on; stack = a pin-selected machine stack; band = a resistance band); optional dimensions (up to 2 variation axes, each an object with a `label` and an `options` array — the FIRST option is the default; omit dimensions entirely for an exercise with no variations); optional `increment` (the weight step) as the number in the USER'S OWN unit (their display unit — kg or lb per Settings; call get_settings if unsure which) — the app converts it; and optional restSeconds (seconds). The app accepts only what the custom-exercise screen allows: an increment of 1 to 100 lb in whole pounds, or 0.5 to 45 kg in steps of 0.5; a rest of 30 to 600 seconds in steps of 15 — anything else is refused. Names must be UNIQUE (compared ignoring letter case, spaces and punctuation, so \"Pullup\" = \"Pull-up\"): a name already used by another custom exercise — INCLUDING an archived one — or by a built-in exercise (Bench Press, Squat, Deadlift, Overhead Press, Pull-up, Dip) is refused and the reply names that exercise; use the existing exercise instead (unarchive it if it is archived) rather than creating another. A name that only contains a built-in word (e.g. \"Pull-up Assist Band\") is fine. The app validates the loadKind and options and builds the exercise on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"name":{"type":"string"},"loadKind":{"type":"string","enum":["external","externalAdded","stack","band"],"description":"external = barbell/plate (log total); externalAdded = bodyweight, can add/assist; stack = machine stack; band = resistance band."},"dimensions":{"type":"array","items":{"type":"object","properties":{"label":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}},"required":["label","options"],"additionalProperties":false},"description":"Up to 2 variation axes; first option is the default. Omit for an exercise with no variations."},"increment":{"type":"number","description":"Optional weight increment in the user's display unit (kg or lb per Settings)."},"restSeconds":{"type":"integer","description":"Optional rest timer in seconds."}},"required":["name","loadKind"],"additionalProperties":false}"#)),
         Descriptor(
             command: .renameCustomExercise,
             name: "rename_custom_exercise",
@@ -242,8 +242,8 @@ struct WriteProposal: Equatable, Identifiable {
             name: "set_custom_exercise_defaults",
             schema: LLMToolSchema(
                 name: "set_custom_exercise_defaults",
-                description: "Prepare to change a custom exercise's default weight increment and rest timer. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise first), incrementKg (kg, > 0) and restSeconds (> 0). Only custom exercises can be changed. The app re-reads the exercise on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"incrementKg":{"type":"number","description":"Weight increment in kg (> 0)."},"restSeconds":{"type":"integer","description":"Rest timer in seconds (> 0)."}},"required":["exerciseId","incrementKg","restSeconds"],"additionalProperties":false}"#)),
+                description: "Prepare to change a custom exercise's default weight increment and/or rest timer. This does NOT write — it shows the user a confirmation card, which they must tap to apply. Pass the exercise's id (resolve the name with resolve_exercise first) and ONLY the field(s) the user asked to change: `increment` as the number in the USER'S OWN unit (their display unit — kg or lb per Settings; call get_settings if unsure which) — the app converts it — and/or restSeconds (seconds). A field you omit keeps its current value; pass at least one. The app accepts only what the custom-exercise screen allows: an increment of 1 to 100 lb in whole pounds, or 0.5 to 45 kg in steps of 0.5; a rest of 30 to 600 seconds in steps of 15 — anything else is refused. Only custom exercises can be changed. The app re-reads the exercise on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string","description":"The custom exercise id (use resolve_exercise first)."},"increment":{"type":"number","description":"Optional weight increment in the user's display unit (kg or lb per Settings). Omit to keep the current one."},"restSeconds":{"type":"integer","description":"Optional rest timer in seconds. Omit to keep the current one."}},"required":["exerciseId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .setCustomExerciseDimensions,
             name: "set_custom_exercise_dimensions",
@@ -669,12 +669,18 @@ struct WriteProposal: Equatable, Identifiable {
                 dimRows.append(CustomExerciseCreateValidator.DimRow(label: label, options: options))
             }
         }
-        let incrementKg: Double? = (args["incrementKg"] as? Double) ?? (args["incrementKg"] as? Int).map(Double.init)
-        let restSeconds: Int? = (args["restSeconds"] as? Int) ?? (args["restSeconds"] as? Double).map(Int.init)
+        let unit = displayUnitProvider.displayUnit
+        let increment = Self.number(args["increment"])
+        let rest = Self.seconds(args["restSeconds"])
         let createArgs = CreateCustomExerciseArgs(name: name, loadKind: loadKind, dimensions: dimRows,
-                                                  incrementKg: incrementKg, restSeconds: restSeconds)
+                                                  increment: increment, restSeconds: rest.whole, displayUnit: unit)
+        if rest.fractional {
+            let msg = CustomExerciseCreateValidator.restRangeMessage
+            sink.record(WriteProposal(command: .createCustomExercise, payload: .createCustomExercise(createArgs), summary: msg, state: .rejected(msg)))
+            return Self.json(["status": "rejected", "message": msg])
+        }
         switch CustomExerciseCreateValidator.validate(name: name, loadKind: loadKind, dimensions: dimRows,
-                                                      incrementKg: incrementKg, restSeconds: restSeconds) {
+                                                      increment: increment, restSeconds: rest.whole, displayUnit: unit) {
         case .rejected(let msg):
             sink.record(WriteProposal(command: .createCustomExercise, payload: .createCustomExercise(createArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
@@ -685,7 +691,9 @@ struct WriteProposal: Equatable, Identifiable {
                                                          customs: ConfirmedAgentWrite.allCustomExercises(in: context)) {
                 return Self.nameTakenRefusal(CustomExerciseNameRule.agentCreateTakenMessage(holder), holder)
             }
-            let summary = ConfirmedAgentWrite.summaryForCreateCustomExercise(v)
+            // The card shows the defaults only when the user gave one (both resulting values, in their unit).
+            let summary = ConfirmedAgentWrite.summaryForCreateCustomExercise(
+                v, defaultsIn: (increment != nil || rest.whole != nil) ? unit : nil)
             sink.record(WriteProposal(command: .createCustomExercise, payload: .createCustomExercise(createArgs), summary: summary))
             return Self.json(["status": "awaiting_confirmation", "summary": summary])
         }
@@ -719,31 +727,61 @@ struct WriteProposal: Equatable, Identifiable {
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
-    /// set_custom_exercise_defaults (B3) — re-resolve (gone / bundled id → `.rejected`), guard both > 0
-    /// (`.rejected`); else a pending card. Re-checked on confirm.
+    /// set_custom_exercise_defaults (B3; follow-up bg) — `increment` (in the user's display unit) and `restSeconds` are
+    /// each optional, at least one required (neither → an error, no card). Re-resolve (gone / bundled id → `.rejected`),
+    /// check the screen's ranges in the display unit (`.rejected` with the exact line), keep an omitted field at its
+    /// STORED value; else a pending card showing both resulting values. Re-checked on confirm.
     private func setCustomExerciseDefaults(_ args: [String: Any]) -> String {
         guard let exerciseID = args["exerciseId"] as? String, !exerciseID.isEmpty else {
             return Self.json(["status": "error", "message": "set_custom_exercise_defaults needs exerciseId"])
         }
-        let incrementKg: Double? = (args["incrementKg"] as? Double) ?? (args["incrementKg"] as? Int).map(Double.init)
-        let restSeconds: Int? = (args["restSeconds"] as? Int) ?? (args["restSeconds"] as? Double).map(Int.init)
-        guard let inc = incrementKg, let rest = restSeconds else {
-            return Self.json(["status": "error", "message": "set_custom_exercise_defaults needs incrementKg and restSeconds"])
+        let increment = Self.number(args["increment"])
+        let rest = Self.seconds(args["restSeconds"])
+        guard increment != nil || rest.given else {
+            return Self.json(["status": "error",
+                              "message": "set_custom_exercise_defaults needs increment or restSeconds — pass the one the user asked to change"])
         }
-        let defArgs = SetCustomExerciseDefaultsArgs(exerciseID: exerciseID, incrementKg: inc, restSeconds: rest)
+        let unit = displayUnitProvider.displayUnit
+        let defArgs = SetCustomExerciseDefaultsArgs(exerciseID: exerciseID, increment: increment,
+                                                    restSeconds: rest.whole, displayUnit: unit)
         guard let ex = ConfirmedAgentWrite.resolveCustomExercise(exerciseID, in: context) else {
             let msg = ConfirmedAgentWrite.customExerciseGoneMessage
             sink.record(WriteProposal(command: .setCustomExerciseDefaults, payload: .setCustomExerciseDefaults(defArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "unavailable", "message": msg])
         }
-        guard inc > 0, rest > 0 else {
-            let msg = ConfirmedAgentWrite.customExerciseBadDefaultsMessage
+        // A fractional rest (e.g. 90.5) is refused with the rest line, never truncated into range.
+        let outcome: Result<(incrementKg: Double, restSeconds: Int), ConfirmedAgentWrite.DefaultsRefusal> = rest.fractional
+            ? .failure(ConfirmedAgentWrite.DefaultsRefusal(message: CustomExerciseCreateValidator.restRangeMessage))
+            : ConfirmedAgentWrite.resultingDefaults(defArgs, keeping: ex)
+        let resulting: (incrementKg: Double, restSeconds: Int)
+        switch outcome {
+        case .failure(let refusal):
+            let msg = refusal.message
             sink.record(WriteProposal(command: .setCustomExerciseDefaults, payload: .setCustomExerciseDefaults(defArgs), summary: msg, state: .rejected(msg)))
             return Self.json(["status": "rejected", "message": msg])
+        case .success(let r):
+            resulting = r
         }
-        let summary = ConfirmedAgentWrite.summaryForCustomExerciseDefaults(ex, incrementKg: inc, restSeconds: rest)
+        let summary = ConfirmedAgentWrite.summaryForCustomExerciseDefaults(
+            ex, incrementKg: resulting.incrementKg, restSeconds: resulting.restSeconds, displayUnit: unit)
         sink.record(WriteProposal(command: .setCustomExerciseDefaults, payload: .setCustomExerciseDefaults(defArgs), summary: summary))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
+    }
+
+    /// A JSON number argument as a Double (an integer or a decimal), or nil when absent or not a number.
+    private static func number(_ value: Any?) -> Double? {
+        if let d = value as? Double { return d }
+        if let i = value as? Int { return Double(i) }
+        return nil
+    }
+
+    /// A seconds argument: a whole number, or a FRACTIONAL one (e.g. 90.5), which is refused rather than truncated.
+    private static func seconds(_ value: Any?) -> (whole: Int?, fractional: Bool, given: Bool) {
+        if let i = value as? Int { return (i, false, true) }
+        if let d = value as? Double {
+            return d == d.rounded() && abs(d) < Double(Int.max) ? (Int(d), false, true) : (nil, true, true)
+        }
+        return (nil, false, false)
     }
 
     // MARK: - Custom exercises — FROZEN edits (Family 4, B4)

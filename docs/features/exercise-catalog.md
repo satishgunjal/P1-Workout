@@ -249,7 +249,11 @@ is byte-identical to a UI-created exercise (same `dimensionsJSON` + keys). loadK
 names are allowed (the `custom_<uuid>` id is the collision-proof key)~~ **REVERSED 2026-10-02 (operator decision):
 custom-exercise names are UNIQUE** — see "Exercise names are unique" below; the B3 sentence only recorded that the screen
 never checked, and its reason (the id is collision-proof) is about ids, not names. rename/defaults target the exercise by id
-(via `resolve_exercise`); a bundled id resolves to nil, so a built-in can't be renamed or re-defaulted.
+(via `resolve_exercise`); a bundled id resolves to nil, so a built-in can't be renamed or re-defaulted. **Defaults
+through Coach follow the screen (2026-10-06):** the increment is given in the user's display unit and stored in kg
+through `UnitConversion.fromDisplay`, as the screen stores it; only the screen's stepper ranges are accepted (1–100 lb
+whole, or 0.5–45 kg in 0.5s; rest 30–600 s in 15s); and `set_custom_exercise_defaults` changes only the field the user
+names — the other keeps its stored value. Owner of the tool rules: `docs/features/agent-layer.md`.
 
 **The FROZEN custom-exercise writes arrived in Phase 5.4 Family 4 B4** — `set_custom_exercise_dimensions`,
 `set_custom_exercise_loadKind`, `delete_custom_exercise`, `archive_custom_exercise`, and `unarchive_custom_exercise`,

@@ -43,7 +43,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "Barbell Row", loadKind: "external",
                                      dimensions: [dimRow("Grip", ["Overhand", "Underhand"])],
-                                     incrementKg: 5, restSeconds: 90),
+                                     increment: 5, restSeconds: 90, displayUnit: "kg"),
             context: ctx, executor: executor), .done)
         let all = try customs(ctx)
         XCTAssertEqual(all.count, 1, "PLANT-AFTER: created (RED if create no-ops)")
@@ -62,7 +62,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         for kind in ["externalAdded", "stack", "band"] {
             XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(
                 CreateCustomExerciseArgs(name: "Ex-\(kind)", loadKind: kind, dimensions: [],
-                                         incrementKg: nil, restSeconds: nil),
+                                         increment: nil, restSeconds: nil, displayUnit: "kg"),
                 context: ctx, executor: executor), .done)
         }
         let byName = Dictionary(uniqueKeysWithValues: try customs(ctx).map { ($0.name, $0) })
@@ -80,7 +80,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "Hack Squat", loadKind: "external",
                                      dimensions: [dimRow("Bar Position", ["Low bar", "High bar"])],
-                                     incrementKg: nil, restSeconds: nil),
+                                     increment: nil, restSeconds: nil, displayUnit: "kg"),
             context: ctx, executor: executor), .done)
         let dims = try XCTUnwrap(try customs(ctx).first).dimensions
         // Load-bearing: a wrong slug would orphan future variationKeys.
@@ -93,7 +93,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let executor = WriteCommandExecutor(context: ctx)
         XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "Plank", loadKind: "externalAdded", dimensions: [],
-                                     incrementKg: nil, restSeconds: nil),
+                                     increment: nil, restSeconds: nil, displayUnit: "kg"),
             context: ctx, executor: executor), .done)
         let ex = try XCTUnwrap(try customs(ctx).first)
         XCTAssertEqual(ex.dimensionsJSON, "[]")
@@ -105,7 +105,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let executor = WriteCommandExecutor(context: ctx)
         assertRejected(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "X", loadKind: "cable", dimensions: [],
-                                     incrementKg: nil, restSeconds: nil),
+                                     increment: nil, restSeconds: nil, displayUnit: "kg"),
             context: ctx, executor: executor), "illegal loadKind")
         XCTAssertEqual(try customs(ctx).count, 0, "no write on illegal loadKind")
     }
@@ -115,7 +115,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let executor = WriteCommandExecutor(context: ctx)
         assertRejected(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "X", loadKind: "external",
-                                     dimensions: [dimRow("Angle", [])], incrementKg: nil, restSeconds: nil),
+                                     dimensions: [dimRow("Angle", [])], increment: nil, restSeconds: nil, displayUnit: "kg"),
             context: ctx, executor: executor), "label without options")
         XCTAssertEqual(try customs(ctx).count, 0, "no write")
     }
@@ -125,7 +125,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let executor = WriteCommandExecutor(context: ctx)
         assertRejected(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "   ", loadKind: "external", dimensions: [],
-                                     incrementKg: nil, restSeconds: nil),
+                                     increment: nil, restSeconds: nil, displayUnit: "kg"),
             context: ctx, executor: executor), "empty name")
         XCTAssertEqual(try customs(ctx).count, 0, "no write")
     }
@@ -135,11 +135,11 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let executor = WriteCommandExecutor(context: ctx)
         assertRejected(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "X", loadKind: "external", dimensions: [],
-                                     incrementKg: 0, restSeconds: nil),
+                                     increment: 0, restSeconds: nil, displayUnit: "kg"),
             context: ctx, executor: executor), "zero increment")
         assertRejected(try ConfirmedAgentWrite.confirmCreateCustomExercise(
             CreateCustomExerciseArgs(name: "X", loadKind: "external", dimensions: [],
-                                     incrementKg: nil, restSeconds: 0),
+                                     increment: nil, restSeconds: 0, displayUnit: "kg"),
             context: ctx, executor: executor), "zero rest")
         XCTAssertEqual(try customs(ctx).count, 0, "no write on non-positive defaults")
     }
@@ -152,7 +152,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let ctx = try freshStore()
         let executor = WriteCommandExecutor(context: ctx)
         let args = CreateCustomExerciseArgs(name: "Row", loadKind: "external", dimensions: [],
-                                            incrementKg: nil, restSeconds: nil)
+                                            increment: nil, restSeconds: nil, displayUnit: "kg")
         XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(args, context: ctx, executor: executor), .done)
         let first = try XCTUnwrap(try customs(ctx).first)
         XCTAssertEqual(try ConfirmedAgentWrite.confirmCreateCustomExercise(args, context: ctx, executor: executor),
@@ -207,18 +207,28 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
 
     // MARK: - set defaults
 
-    func testSetDefaults_changesBoth() throws {
+    /// RECONCILED + RENAMED (follow-up bg, 2026-10-06) from `testSetDefaults_changesBoth`, which pinned an increment
+    /// "stored exactly as passed" in kg. The premise reversed: the increment is now passed in the user's DISPLAY unit
+    /// and the app converts it with `UnitConversion.fromDisplay` (the screen's own conversion). Both fields still change,
+    /// asserted for a kg user (10 → 10 kg) AND a lbs user (22 lbs → fromDisplay(22, "lbs") kg) — never weaker.
+    func testSetDefaults_changesBoth_incrementStoredInKgFromTheDisplayUnit() throws {
         let ctx = try freshStore()
         let repo = WorkoutRepository(context: ctx)
         let executor = WriteCommandExecutor(context: ctx)
         let ex = try repo.createCustomExercise(name: "Ex", dimensions: [], loadType: "barbell", loadKind: "external")
         XCTAssertEqual(ex.defaultIncrementKg, 2.5); XCTAssertEqual(ex.defaultRestSeconds, 120)
         XCTAssertEqual(try ConfirmedAgentWrite.confirmSetCustomExerciseDefaults(
-            SetCustomExerciseDefaultsArgs(exerciseID: ex.id, incrementKg: 10, restSeconds: 180),
+            SetCustomExerciseDefaultsArgs(exerciseID: ex.id, increment: 10, restSeconds: 180, displayUnit: "kg"),
             context: ctx, executor: executor), .done)
         let after = try XCTUnwrap(try customs(ctx).first)
-        XCTAssertEqual(after.defaultIncrementKg, 10, "PLANT-AFTER (RED if no-op)")
+        XCTAssertEqual(after.defaultIncrementKg, 10, "PLANT-AFTER (RED if no-op): a kg user's 10 is 10 kg")
         XCTAssertEqual(after.defaultRestSeconds, 180)
+        XCTAssertEqual(try ConfirmedAgentWrite.confirmSetCustomExerciseDefaults(
+            SetCustomExerciseDefaultsArgs(exerciseID: ex.id, increment: 22, restSeconds: 150, displayUnit: "lbs"),
+            context: ctx, executor: executor), .done)
+        XCTAssertEqual(after.defaultIncrementKg, UnitConversion.fromDisplay(22, unit: "lbs"),
+                       "a lbs user's 22 is converted to kg, exactly as the screen converts it")
+        XCTAssertEqual(after.defaultRestSeconds, 150)
     }
 
     func testSetDefaults_nonPositive_noWrite() throws {
@@ -227,10 +237,10 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let executor = WriteCommandExecutor(context: ctx)
         let ex = try repo.createCustomExercise(name: "Ex", dimensions: [], loadType: "barbell", loadKind: "external")
         assertRejected(try ConfirmedAgentWrite.confirmSetCustomExerciseDefaults(
-            SetCustomExerciseDefaultsArgs(exerciseID: ex.id, incrementKg: 0, restSeconds: 180),
+            SetCustomExerciseDefaultsArgs(exerciseID: ex.id, increment: 0, restSeconds: 180, displayUnit: "kg"),
             context: ctx, executor: executor), "zero increment")
         assertRejected(try ConfirmedAgentWrite.confirmSetCustomExerciseDefaults(
-            SetCustomExerciseDefaultsArgs(exerciseID: ex.id, incrementKg: 5, restSeconds: -1),
+            SetCustomExerciseDefaultsArgs(exerciseID: ex.id, increment: 5, restSeconds: -1, displayUnit: "kg"),
             context: ctx, executor: executor), "negative rest")
         XCTAssertEqual(ex.defaultIncrementKg, 2.5, "unchanged"); XCTAssertEqual(ex.defaultRestSeconds, 120)
     }
@@ -239,7 +249,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let ctx = try freshStore()
         let executor = WriteCommandExecutor(context: ctx)
         assertGone(try ConfirmedAgentWrite.confirmSetCustomExerciseDefaults(
-            SetCustomExerciseDefaultsArgs(exerciseID: "squat", incrementKg: 5, restSeconds: 90),
+            SetCustomExerciseDefaultsArgs(exerciseID: "squat", increment: 5, restSeconds: 90, displayUnit: "kg"),
             context: ctx, executor: executor), "bundled id defaults")
     }
 
@@ -251,7 +261,7 @@ final class AgentCustomExerciseWritesB3Tests: XCTestCase {
         let staleID = ex.id
         try repo.deleteCustomExercise(ex)
         assertGone(try ConfirmedAgentWrite.confirmSetCustomExerciseDefaults(
-            SetCustomExerciseDefaultsArgs(exerciseID: staleID, incrementKg: 5, restSeconds: 90),
+            SetCustomExerciseDefaultsArgs(exerciseID: staleID, increment: 5, restSeconds: 90, displayUnit: "kg"),
             context: ctx, executor: executor), "gone defaults")
     }
 
