@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(bm)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(bo)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(bn)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(bp)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,14 +19,16 @@ follow-up is `(bn)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(bk)** — a Coach copy ends when its workout ends anywhere, so it can never carry into a new
-workout — ✅ DONE (2026-10-06, 57e96f5); its Tier-2 device check is pending (follow-up (bk)). Before it, (y) and
-(aw) — both done and device-verified (2026-10-06), now on the closed line.
+Just done: **(bg)** — custom-exercise defaults through Coach use the user's unit, change only what the user
+mentions, and stay within the screen's ranges — ✅ DONE (2026-10-06, e8a3dca); its Tier-2 device check is pending
+(follow-up (bg)). Before it, (y), (aw) and (bk) — all done and device-verified (2026-10-06), now on the closed line.
 
 1. **A batch of user-visible bugs** — operator-approved 2026-10-05: R4 parts 1–3 first, then a batch of
    user-visible bugs, pulled forward from 'before release'. (y), the HIGH stale-copy-card fix, (aw), the
-   notification side effects, and (bk), a copy ending with its workout — all ✅ DONE (2026-10-06); next, (bg)
-   and (bh) together — which also clears the ❌ ui-reviewer reported on the "kg" card.
+   notification side effects, (bk), a copy ending with its workout, and (bg), custom-exercise defaults in the
+   user's unit — all ✅ DONE (2026-10-06); next, (bh) as its own slice — the raw start time on the "already
+   active" card, together with the same raw UTC start time in Coach's active-workout block, which Coach could
+   repeat to the user.
 2. **A dedicated device sign-off session** — the operator ticks what has been seen working on the phone, and
    every remaining check is decided case by case (`docs/device-signoff.md`; Phases 2, 2b and 3 are built with
    their device sign-off open — 31, 37 and 11 checks). Operator decision 2026-10-06.
@@ -173,8 +175,13 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bf) Pin three golden-set expectations no case's `knownGood` holds (a grounded first-turn answer; the
   rep-range answer leads with the general answer; the hospital answer declines first). Owner:
   `docs/testing-the-agent.md`.
-- (bg) The custom-exercise defaults card always says "kg" (`ConfirmedAgentWrite.summaryForCustomExerciseDefaults`),
-  breaking CLAUDE.md Architecture #4. In NEXT item 1.
+- (bg) ✅ DONE (2026-10-06, e8a3dca) — the custom-exercise defaults card always said "kg", and a lbs user's value
+  could be saved as kg. Both tools now take the increment in the user's unit (converted by the app), change only
+  what the user mentions, and accept only the screen's ranges (`docs/decisions.md` 2026-10-06). **Device check
+  PENDING (Tier 2)**, with the app set to lbs: (1) ask Coach to set a custom exercise's increment to 5 pounds →
+  the card reads "+5 lbs" with the CURRENT rest unchanged; confirm; the custom-exercise screen shows "Weight
+  increment: 5 lbs"; (2) ask for a 100-second rest → refused with the rest line. Owners:
+  `docs/features/coach.md`, `docs/features/agent-layer.md`.
 - (bh) The "A workout is already active (started <time>)." card shows a raw ISO 8601 time
   (`ConfirmedAgentWrite.alreadyActiveMessage`). In NEXT item 1.
 
@@ -187,19 +194,20 @@ One line or two each; the owner doc, where there is one, holds the detail.
   of a refused card outside a copy. Owner: `docs/features/coach.md`.
 
 **Found 2026-10-06, the (aw) fix**
-- (bk) ✅ DONE (2026-10-06, 57e96f5) — Coach's copy state survived a SCREEN finish or discard, and a Continue tap
-  could carry the old copy into a new workout. The copy now records its workout and ends when that workout ends
-  anywhere (`docs/decisions.md` 2026-10-06). **Device check PENDING (Tier 2)**, for the phone: (1) start a copy
-  through Coach and confirm one set; close Coach; finish the workout in the logger; start a new workout on
-  Today; open Coach → no "Copy paused.", no Continue copy, and nothing from the old copy is offered; (2) the
-  same, discarding the workout instead of finishing it. Owners: `docs/features/coach.md`,
-  `docs/features/agent-layer.md`.
 - (bl) One shared screenshot capture helper with the no-system-alert check, used by all 18 screenshot test
   files — only `CoachScreenshotTests` has the check today. Owner: `docs/features/notifications.md` (the
   check's reason) and the UI-test suites.
 - (bm) `docs/features/load-model.md` (~:241–243) describes a stack/band Progress deep-view, but Progress
   excludes stack/band exercises entirely (`docs/decisions.md` 2026-08-10, Build 3e) — doc drift, for R4 part 4.
   Owner: `docs/features/load-model.md`.
+
+**Found 2026-10-06, the (bg) fix**
+- (bn) `UnitConversion.formatWeight` / `formatValue` print one decimal place after `toDisplay` rounds kg to quarter
+  steps, so 2.25 kg shows as "2.2" and 1.25 kg as "1.2". Investigate every place it formats a kg value —
+  especially logged loads in the logger and History for a kg user. Owner: `docs/features/logger.md` (display)
+  and the formatter's callers.
+- (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
+  stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
 **Reopened 2026-10-06, the (bk) gate**
 - (k) MITIGATED (reopened 2026-10-06; was recorded as fixed 2026-10-05, 7e256af) — ui-reviewer's verdict must
@@ -330,4 +338,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

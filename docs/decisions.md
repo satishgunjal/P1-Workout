@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-06 — Custom-exercise defaults through Coach: given and shown in the user's unit and converted by the app; only what the user mentions changes; only values the screen allows ((bg))](#2026-10-06--custom-exercise-defaults-through-coach-given-and-shown-in-the-users-unit-and-converted-by-the-app-only-what-the-user-mentions-changes-only-values-the-screen-allows-bg)
 - [2026-10-06 — A Coach copy ends when its workout ends anywhere, so it can never carry into a new workout ((bk))](#2026-10-06--a-coach-copy-ends-when-its-workout-ends-anywhere-so-it-can-never-carry-into-a-new-workout-bk)
 - [2026-10-06 — Follow-up (k) reopened: an instruction alone did not make ui-reviewer's verdict agree with its marks](#2026-10-06--follow-up-k-reopened-an-instruction-alone-did-not-make-ui-reviewers-verdict-agree-with-its-marks)
 - [2026-10-06 — Every notification side effect of a workout write runs in one shared place, so the screens and Coach behave identically ((aw))](#2026-10-06--every-notification-side-effect-of-a-workout-write-runs-in-one-shared-place-so-the-screens-and-coach-behave-identically-aw)
@@ -309,7 +310,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 292 entries -->
+<!-- index: 293 entries -->
+
+---
+
+## 2026-10-06 — Custom-exercise defaults through Coach: given and shown in the user's unit and converted by the app; only what the user mentions changes; only values the screen allows ((bg))
+WHY: the defaults card always said 'kg', breaking CLAUDE.md Architecture #4 — and the investigation found the saved VALUE was at risk too. The tools took kg only, so a lbs user's '5 pounds' was stored correctly only if the model did the arithmetic itself; otherwise 5 kg was saved, the card showed a normal-looking '+5 kg', and the screen later showed 11 lbs. Changing one default forced Coach to guess the other, because no read tool exposes them — so a guessed rest could overwrite the user's, and the rest drives the logger's timer. The tools also accepted any value above zero, beyond what the screen allows.
+THE FIX: both tools take the increment in the user's display unit, as log_bodyweight does, and the app converts it with UnitConversion.fromDisplay — the screen's own function. The card carries the user's value and unit, and converts at confirm. set_custom_exercise_defaults' fields are optional, with at least one required, and an omitted field keeps its stored value. Values are checked against the screen's ranges, in the display unit, at propose and again at confirm; a fractional rest is refused, never rounded. The cards use the screen's format.
+OPERATOR DECISIONS (2026-10-06): display-unit input, converted by the app; change only what the user mentions; the cards read 'Set “<name>” defaults: +<increment>, <n> s rest' — always showing both resulting values — and the create card adds ' · +<increment>, <n> s rest' when defaults are given; and values outside the screen's ranges are refused with 'The weight increment must be a whole number from 1 to 100 lbs.', 'The weight increment must be from 0.5 to 45 kg, in steps of 0.5.' or 'The rest timer must be 30 to 600 seconds, in steps of 15.'
+PROOF: 13 new tests in AgentCustomExerciseDefaultsUnitTests, plus one test restated and renamed, since its 'stored exactly as passed' premise reversed. Gate PASS, 1,164 unit / 65 UI, with ui-reviewer's earlier ❌ on this card gone. /plant P1–P5 all RED for their intended reasons; P1 reproduced the original bug exactly — 5 stored as 5 kg, with the screen showing 11 lbs.
 
 ---
 
