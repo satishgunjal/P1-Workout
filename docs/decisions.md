@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-06 — A workout's start time reads in local time, on the 'already active' card and in Coach's view of the active workout ((bh))](#2026-10-06--a-workouts-start-time-reads-in-local-time-on-the-already-active-card-and-in-coachs-view-of-the-active-workout-bh)
 - [2026-10-06 — Custom-exercise defaults through Coach: given and shown in the user's unit and converted by the app; only what the user mentions changes; only values the screen allows ((bg))](#2026-10-06--custom-exercise-defaults-through-coach-given-and-shown-in-the-users-unit-and-converted-by-the-app-only-what-the-user-mentions-changes-only-values-the-screen-allows-bg)
 - [2026-10-06 — A Coach copy ends when its workout ends anywhere, so it can never carry into a new workout ((bk))](#2026-10-06--a-coach-copy-ends-when-its-workout-ends-anywhere-so-it-can-never-carry-into-a-new-workout-bk)
 - [2026-10-06 — Follow-up (k) reopened: an instruction alone did not make ui-reviewer's verdict agree with its marks](#2026-10-06--follow-up-k-reopened-an-instruction-alone-did-not-make-ui-reviewers-verdict-agree-with-its-marks)
@@ -310,7 +311,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 293 entries -->
+<!-- index: 294 entries -->
+
+---
+
+## 2026-10-06 — A workout's start time reads in local time, on the 'already active' card and in Coach's view of the active workout ((bh))
+WHY: the card read like 'A workout is already active (started <an ISO time in UTC>)' — a raw ISO time, in UTC, so even the hour was wrong for the user. That text also goes back to Coach as a tool result, which CLAUDE.md treats as displayed copy. Coach's active-workout block gave the same raw UTC time, so Coach could repeat it in an answer.
+THE FIX: one shared helper beside SessionFormatting.dateLabel formats a start time against a 'now' from an injectable clock, in the device's time zone and 12/24-hour setting. The card and the block both use it.
+OPERATOR DECISION (2026-10-06): the time of day when the workout started today — 'started 6:42 PM' — and the date in dateLabel's style when it started on an earlier day — 'started Mon · Oct 5 · 6:42 PM'.
+PROOF: 7 tests in StartTimeLabelTests, with a fixed clock, time zone and locale, including a start just before midnight; ActiveSessionContextTests' exact-block test restated for the new form. Gate PASS, 1,171 unit / 65 UI. /plant P1–P4 all RED for their intended reasons — P1 brought back the original raw ISO time, and P2 showed the UTC hour, and the wrong day, in a New York time zone.
+THE BUG BATCH IS COMPLETE: (y), (aw), (bk), (bg) and (bh), approved on 2026-10-05.
 
 ---
 

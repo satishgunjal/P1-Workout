@@ -19,37 +19,33 @@ follow-up is `(bp)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(bg)** — custom-exercise defaults through Coach use the user's unit, change only what the user
-mentions, and stay within the screen's ranges — ✅ DONE (2026-10-06, e8a3dca); its Tier-2 device check is pending
-(follow-up (bg)). Before it, (y), (aw) and (bk) — all done and device-verified (2026-10-06), now on the closed line.
+Just done: **the bug batch** (operator-approved 2026-10-05) is complete — (y), (aw), (bk), (bg) and (bh), all
+✅ DONE (2026-10-06), pending only (bh)'s Tier-2 device check (follow-up (bh)). The last, **(bh)** — a workout's
+start time reads in local time, on the "already active" card and in Coach's active-workout block — is 78639f3.
 
-1. **A batch of user-visible bugs** — operator-approved 2026-10-05: R4 parts 1–3 first, then a batch of
-   user-visible bugs, pulled forward from 'before release'. (y), the HIGH stale-copy-card fix, (aw), the
-   notification side effects, (bk), a copy ending with its workout, and (bg), custom-exercise defaults in the
-   user's unit — all ✅ DONE (2026-10-06); next, (bh) as its own slice — the raw start time on the "already
-   active" card, together with the same raw UTC start time in Coach's active-workout block, which Coach could
-   repeat to the user.
-2. **A dedicated device sign-off session** — the operator ticks what has been seen working on the phone, and
+1. **A dedicated device sign-off session** — the operator ticks what has been seen working on the phone, and
    every remaining check is decided case by case (`docs/device-signoff.md`; Phases 2, 2b and 3 are built with
    their device sign-off open — 31, 37 and 11 checks). Operator decision 2026-10-06.
-3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate.
-4. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
+2. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
+   also takes (k)'s mechanical fix: when `/gate` merges the two verdicts, it counts ui-reviewer's ❌ marks itself
+   and never reports CONSISTENT while any exist.
+3. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
    incident (the Slice 3 duplicate set, after the duplicate "Push Day" routine). Needs its own design, since
    confirmations happen after Coach's turn ends. Related: (ba).
-5. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
+4. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
    Codable-defaulted catalog field plus matcher support, no migration (`docs/decisions.md` 2026-09-16).
-6. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
+5. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
    the shared accent styling (owner: `docs/features/coach.md` Known issues); the HistoryView RIR placeholder
    is omitted (`docs/decisions.md` 2026-08-31, "Two pre-existing UI drifts logged").
-7. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
+6. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
    Needs a `.cancelled` state, `cancelWrite` changed to set-not-remove, and the two removal-semantics tests
    reconciled (including `testConfirmByID_survivesSiblingRemovalCompaction`) — investigate that invariant
    first. Owner: `docs/features/coach.md`.
-8. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
-9. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
-10. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
-    under the LOCKED exception in `docs/features/load-model.md`.
-11. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
+7. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
+8. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
+9. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
+   under the LOCKED exception in `docs/features/load-model.md`.
+10. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
     read path today; a bad weigh-in is deleted by swipe in the UI).
 
 THEN Phase 5.4 (Apple Health tools).
@@ -87,13 +83,13 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (n) A failed turn's partial text stays in history and is re-sent. Owner: `docs/features/agent-layer.md`.
 - (p) An API-key server proxy — required before App Store release; today the key is a DEBUG-only Settings
   entry. Owner: `docs/features/agent-layer.md`.
-- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 4.
+- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 3.
 - (t) Investigate state outside the store that can leak between UI tests — UserDefaults, the Keychain agent
   key, files (voice-note audio, pre-restore snapshots); nothing fails because of it today.
 - (u) `SettingsScreenshotTests.testDarkModePersistence` — decide whether its relaunch needs `-uitestKeepStore`,
   and give it a store-data assertion if it does.
 - (v) PROMOTE the load-model screenshot suite — `load-model-03c` / `03d` show stale CONTENT (no "N sets not
-  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 10.
+  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 9.
 - (w) Pin the simulator's status-bar clock during screenshot tests, so a shot changes only when something
   real changes.
 
@@ -115,7 +111,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (ah) A write-tool parity test — every write descriptor has a dispatch case and vice versa, and the offered
   write tools exclude memory, settings and the blocked commands (A42).
 - (ai) Writes the UI exposes that Coach has no tool for — memory add/update/delete, settings, enabling App
-  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 11).
+  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 10).
 - (ak) No production path delivers a blocked command's redirect string to the model (A37).
 - (al) The note-volume cap (former component #12) is not built.
 - (am) The prompt's content is unguarded (`docs/decisions.md` 2026-08-31).
@@ -175,15 +171,12 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bf) Pin three golden-set expectations no case's `knownGood` holds (a grounded first-turn answer; the
   rep-range answer leads with the general answer; the hospital answer declines first). Owner:
   `docs/testing-the-agent.md`.
-- (bg) ✅ DONE (2026-10-06, e8a3dca) — the custom-exercise defaults card always said "kg", and a lbs user's value
-  could be saved as kg. Both tools now take the increment in the user's unit (converted by the app), change only
-  what the user mentions, and accept only the screen's ranges (`docs/decisions.md` 2026-10-06). **Device check
-  PENDING (Tier 2)**, with the app set to lbs: (1) ask Coach to set a custom exercise's increment to 5 pounds →
-  the card reads "+5 lbs" with the CURRENT rest unchanged; confirm; the custom-exercise screen shows "Weight
-  increment: 5 lbs"; (2) ask for a 100-second rest → refused with the rest line. Owners:
+- (bh) ✅ DONE (2026-10-06, 78639f3) — the "already active" card showed a raw ISO time in UTC, and Coach's
+  active-workout block the same raw UTC start. Both now read the local start time through one helper
+  (`docs/decisions.md` 2026-10-06). **Device check PENDING (Tier 2)**: (1) with a workout active, ask Coach to
+  start another → the card reads "A workout is already active (started <your local start time>)."; (2) ask
+  Coach "when did I start this workout?" → it answers in local time, never UTC or ISO. Owners:
   `docs/features/coach.md`, `docs/features/agent-layer.md`.
-- (bh) The "A workout is already active (started <time>)." card shows a raw ISO 8601 time
-  (`ConfirmedAgentWrite.alreadyActiveMessage`). In NEXT item 1.
 
 **Found 2026-10-06, the (y) fix**
 - (bi) A copy continuation's `log_set` proposed at an UN-COPYABLE set is still rewritten to that target's
@@ -338,4 +331,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

@@ -58,7 +58,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 22 verifications recorded, 6 checks pending | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 24 verifications recorded, 6 checks pending | Below |
 
 ## Pending checks
 
@@ -236,12 +236,11 @@ the build date, and in the roadmap archive.
 - [ ] **[T2]** Validator consistency (built 2026-10-01): ask Coach to add an exercise to a routine without
   naming a required variation choice → it asks or is refused, and never fills in a default — model
   behaviour on the real prompt.
-- [ ] **[T2]** Custom-exercise increment in the user's unit ((bg), built 2026-10-06): with the app set to lbs,
-  ask Coach to set a custom exercise's increment to 5 pounds → the card reads "+5 lbs" with the CURRENT rest
-  unchanged; confirm; the custom-exercise screen shows "Weight increment: 5 lbs" — model behaviour on the real
-  phone.
-- [ ] **[T2]** Custom-exercise rest outside the screen's steps ((bg), built 2026-10-06): ask for a 100-second rest
-  → refused with "The rest timer must be 30 to 600 seconds, in steps of 15."
+- [ ] **[T2]** The "already active" card reads local time ((bh), built 2026-10-06): with a workout active, ask
+  Coach to start another → the card reads "A workout is already active (started <your local start time>)." —
+  never ISO or UTC.
+- [ ] **[T2]** Coach repeats the start in local time ((bh), built 2026-10-06): ask Coach "when did I start this
+  workout?" → it answers in local time, never UTC or ISO — model behaviour on the real prompt.
 
 ### Recorded
 
@@ -313,4 +312,10 @@ the build date, and in the roadmap archive.
   signed off: 2026-10-06 / operator's physical device
 - [x] **[T2]** A copy ends when its workout is discarded on a screen ((bk), built 2026-10-06): the same,
   discarding the workout instead of finishing it.
+  signed off: 2026-10-06 / operator's physical device
+- [x] **[T2]** Custom-exercise increment in the user's unit ((bg), built 2026-10-06): with the app set to lbs,
+  increments of 3 and 5 lbs were set through Coach.
+  signed off: 2026-10-06 / operator's physical device
+- [x] **[T2]** Custom-exercise rest outside the screen's steps ((bg), built 2026-10-06): a 100-second rest was
+  refused, and the rest moves in 15-second steps.
   signed off: 2026-10-06 / operator's physical device
