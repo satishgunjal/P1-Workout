@@ -35,10 +35,13 @@ final class ActiveSessionContextTests: XCTestCase {
                       sets: [.init(id: a, label: "60 kg × 5"), .init(id: b, label: "62.5 kg × 5")]),
                 .init(variation: "Squat", variationKey: "squat|bar=high|stance=medium",
                       sets: [.init(id: c, label: "100 kg × 5")])])
+        // RECONCILED (follow-up bh, 2026-10-06): "Started:" was the raw UTC instant ("1970-01-01T00:00:00Z"); it is now
+        // the user's local start time, through SessionFormatting.startTimeLabel — here a start "today" (fixed clock, UTC,
+        // en_US) reads as the time of day. Exact text kept; the system's narrow no-break space before "AM" is normalised.
         let expected = """
         ACTIVE WORKOUT SESSION
         Session id: 11111111-1111-1111-1111-111111111111
-        Started: 1970-01-01T00:00:00Z
+        Started: 12:00 AM
         Logged so far:
         To change/edit/delete a set below, pass its `id:` as the setId for change_set_rir / edit_set / delete_set.
         To write a note on an exercise below, pass its bracketed [variationKey] as the variationKey for write_exercise_note.
@@ -48,7 +51,9 @@ final class ActiveSessionContextTests: XCTestCase {
           Squat [squat|bar=high|stance=medium]: 1 set
             1) 100 kg × 5  id: CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC
         """
-        XCTAssertEqual(ActiveSessionContext.block(for: ctx), expected)
+        let block = ActiveSessionContext.block(for: ctx, now: Date(timeIntervalSince1970: 3600),
+                                               timeZone: TimeZone(identifier: "UTC")!, locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(block.replacingOccurrences(of: "\u{202F}", with: " "), expected)
     }
 
     /// The block is SELF-DESCRIBING: it NAMES the set-write tools as the consumer of the per-set ids, so the

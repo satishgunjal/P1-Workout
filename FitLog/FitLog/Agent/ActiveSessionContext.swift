@@ -45,14 +45,18 @@ struct ActiveSessionContext: Equatable {
     /// "No active workout session."; otherwise the multi-line ACTIVE WORKOUT SESSION block. This is the
     /// ONLY place the block text is authored. Each variation lists its sets IN ORDER, each set's id present
     /// with a load×reps hint, so the model can target change_set_rir/edit_set/delete_set by a real id.
-    static func block(for context: ActiveSessionContext?) -> String {
+    ///
+    /// "Started:" is the user's LOCAL start time, through the same helper as the "already active" card
+    /// (`SessionFormatting.startTimeLabel`, follow-up bh): the model copies this line into answers the user reads, so it
+    /// is displayed copy — a raw UTC instant was the wrong hour for the user. `now`, `timeZone` and `locale` are
+    /// injectable for tests; production passes none.
+    static func block(for context: ActiveSessionContext?, now: Date = Date(),
+                      timeZone: TimeZone = .autoupdatingCurrent, locale: Locale = .autoupdatingCurrent) -> String {
         guard let ctx = context else { return "No active workout session." }
-        // ISO-8601 in UTC (`Date.ISO8601Format()` is a value FormatStyle — no shared mutable formatter,
-        // no locale drift): a stable, machine-parseable instant, e.g. "2026-09-03T14:22:01Z".
         let header = """
         ACTIVE WORKOUT SESSION
         Session id: \(ctx.sessionID.uuidString)
-        Started: \(ctx.startedAt.ISO8601Format())
+        Started: \(SessionFormatting.startTimeLabel(ctx.startedAt, now: now, timeZone: timeZone, locale: locale))
         """
         guard !ctx.entries.isEmpty else { return header + "\nLogged so far: nothing logged yet" }
         var lines = [header, "Logged so far:",

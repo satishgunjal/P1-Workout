@@ -1699,7 +1699,8 @@ struct CoachUITestState {
         }
         if args.contains("-uitestCoachAlreadyActive") {
             // Family 2, Build 2a: seed the RESOLVED no-write "already active" card (state .rejected, no buttons).
-            let msg = "A workout is already active (started 2026-09-03T18:12:00Z)."
+            // The new form (follow-up bh): the start time of day, local — what `alreadyActiveMessage` gives for a start today.
+            let msg = "A workout is already active (started 6:12 PM)."
             let proposal = WriteProposal(command: .startSession, payload: .startSession(StartSessionArgs()), summary: msg, state: .rejected(msg))
             return CoachUITestState(phase: .completed, answer: "You already have a workout going.",
                                     reason: nil, provider: ScriptedAgentProvider(.text("")), granted: true,

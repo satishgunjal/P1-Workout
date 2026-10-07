@@ -484,9 +484,14 @@ struct ConfirmedAgentWrite {
             predicate: #Predicate { $0.status == "active" })))?.first
     }
 
-    /// The no-write card text when a session is already active — names the existing session by its start time.
-    static func alreadyActiveMessage(_ session: WorkoutSession) -> String {
-        "A workout is already active (started \(session.startedAt.ISO8601Format()))."
+    /// The no-write card text when a session is already active — names the existing session by its start time, in the
+    /// user's local time (follow-up bh): "A workout is already active (started 6:42 PM)." today, or "(started Mon · Oct 5
+    /// · 6:42 PM)." for an earlier day. DISPLAYED COPY — also returned to the model as the tool result. `now`,
+    /// `timeZone` and `locale` are injectable for tests; production passes none.
+    static func alreadyActiveMessage(_ session: WorkoutSession, now: Date = Date(),
+                                     timeZone: TimeZone = .autoupdatingCurrent,
+                                     locale: Locale = .autoupdatingCurrent) -> String {
+        "A workout is already active (started \(SessionFormatting.startTimeLabel(session.startedAt, now: now, timeZone: timeZone, locale: locale)))."
     }
 
     /// The outcome of a start_session confirm: it STARTED a new session, or one was ALREADY active (no write,

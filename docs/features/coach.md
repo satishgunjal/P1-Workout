@@ -331,7 +331,10 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
     workout no longer exists, so nothing was changed." (a `log_set` whose workout vanished) · "This set is
     <mode>; I can't change its load type here." · "This set has no kilogram load; I can't set a weight on it here."
     · a variation line (below).
-  - sessions: "A workout is already active (started <ISO 8601 time>)." · "That workout is no longer available." ·
+  - sessions: "A workout is already active (started <start time>)." — `<start time>` is the user's LOCAL start time
+    (`SessionFormatting.startTimeLabel`): the time of day when it was today ("started 6:42 PM"), or the date in
+    `<date>`'s style plus the time for an earlier day ("started Mon · Oct 5 · 6:42 PM"), following the device's
+    12/24-hour setting · "That workout is no longer available." ·
     "That workout is already finished."
   - notes: "That workout is no longer available." · "There is no note to clear." · "You have more than one <name>
     variation logged in this workout — which one? <label>, <label>" · "No <name> is logged in this workout yet —
@@ -500,6 +503,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Confirm/Cancel per card; Cancel removes only its card** (C14). →
   `AgentMultiCardCarryTests.testTwoCards_cancelA_removesA_leavesB`, `testMixedOutcomes_oneConfirmedOneGone`.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
+- **A workout's start time reads local and readable — on the "already active" card and in Coach's active-workout
+  block, through one helper.** → `StartTimeLabelTests`; `ActiveSessionContextTests.testFormatter_activeSession_exactBlock`.
 - **A finished or deleted workout gives a rejected card, never a pending one.** → `AgentFinishedWorkoutGuardTests`.
 - **Focus resigns on send and re-focuses on a cap block.** → NO GUARD (device-verified 2026-09-18).
 - **Starter copy is displayed copy (no unit).** → NO GUARD (ui-reviewer checks it).
@@ -528,7 +533,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   "FEATURE — Edit finished workouts"
 - A `log_set` card whose custom exercise was deleted before confirm stays pending behind the generic toast. →
   roadmap: (ay)
-- The "A workout is already active" card shows a raw ISO 8601 time, not the app's date label. → roadmap: (bh)
 - Stale code and test comments (`CoachModel.swift:23–24, 98–101, 135–137`; `StreamingTapProvider.swift:10`;
   `CoachView.swift`'s input-focus comment; `CoachScreenshotTests.swift:29–36, 397–400`) and the redundant
   `-uitestClearAgentTurns`. → roadmap: (bd)

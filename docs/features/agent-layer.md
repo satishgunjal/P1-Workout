@@ -305,7 +305,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
    Nothing that changes from turn to turn goes into index 0; per-turn content (the block, the date, the copy
    note) rides in later messages.
 2. **The active-session block** (live loop only) — a system message: `No active workout session.`, or the
-   session's id, its start (ISO 8601, UTC) and, per variation in first-appearance order, the catalog name, the
+   session's id, its start — the user's LOCAL start time through `SessionFormatting.startTimeLabel` (the time of day
+   when it was today, or `dateLabel` plus the time for an earlier day; the same text as the "already active" card,
+   since the model can repeat it to the user) — and, per variation in first-appearance order, the catalog name, the
    bracketed `[variationKey]`, the set count and each set's line (`SetFormatting.agentSetLine`: load × reps in
    the display unit, `· warmup`, `· RIR n`) with its id. Two header lines name `change_set_rir`, `edit_set` and
    `delete_set` as the consumers of set ids, and `write_exercise_note` as the consumer of `[variationKey]`. It is
