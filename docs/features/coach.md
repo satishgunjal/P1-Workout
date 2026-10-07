@@ -404,7 +404,11 @@ Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentW
 - A typed "continue" is an ordinary message; the status note it carries tells Coach exactly where the copy stands.
 - At an un-copyable set, Coach says plainly that the set can't be copied and points to Skip this set; it proposes
   finishing only if the user asks to stop.
-- The copy ends when a finish or discard card is confirmed, or any card is cancelled. After the last set Coach
+- The copy ends when a finish or discard card is confirmed, or any card is cancelled — and, quietly, when its
+  workout is finished or discarded anywhere else, including on the screens: the next time Coach opens (or the
+  user sends, taps Continue copy or Skip this set, or a turn settles), "Copy paused." and the buttons are gone,
+  any card still waiting for the copy reads out of date, and nothing from the old copy can reach a later
+  workout. No message is shown (operator decision 2026-10-06). After the last set Coach
   proposes the finish, stating how many sets were logged and skipped.
 - The ledger, signals and validation are agent-layer "Continuations and copy machinery".
 - Files: `Agent/CoachModel.swift`, `Views/CoachView.swift`.
@@ -475,6 +479,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   discard, a new copy). → `AgentCopyTieTests` `testCancel_retiresPendingTiedCards`,
   `testConfirmedFinish_retiresPendingTiedCards`, `testConfirmedDiscard_retiresPendingTiedCards`,
   `testNewCopy_retiresTheOldCopysPendingCards`.
+- **A copy ends when its workout ends anywhere — on the screens too — and an active workout's copy is never
+  ended.** → `AgentCopyEndsWithWorkoutTests` (a screen finish or discard, a new workout on Today or through Coach,
+  a waiting card, a typed message, a non-copy confirm, a straddling run, and the active-workout regression at every
+  call site).
 - **An untied card (an extra) is saved but never advances the copy.** → `AgentCopyTieTests`
   `testUntiedCard_neverAdvancesThePointer`; `AgentCopyResumeTests`
   `testConfirm_nonMatchingUserTurnSet_isSaved_pointerStays_andTheSameTargetIsReProposed`.

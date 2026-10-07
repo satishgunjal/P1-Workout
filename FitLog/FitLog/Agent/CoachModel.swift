@@ -178,6 +178,7 @@ final class CoachModel {
     /// a typed message, so it RESETS `continuationDepth` to 0 before counting this continuation as 1 — no check
     /// against `maxConsecutiveContinuations` runs on this path.
     func continueCopyTapped() {
+        endCopyIfItsWorkoutEnded()   // follow-up (bk): a copy whose workout ended elsewhere never resumes
         guard showsContinueCopyButton else { return }
         continuationDepth = 0        // a human action, like a confirm or a message (D5)
         continuationDepth += 1       // …and this continuation counts as one, as on the confirm path
@@ -197,6 +198,7 @@ final class CoachModel {
     /// Same guards as Continue copy: the visibility re-check + `beginRun`'s synchronous `.running` make a double tap
     /// skip one set; the tap is a human action, so it resets the continuation depth (D5) before counting one.
     func skipSetTapped() {
+        endCopyIfItsWorkoutEnded()   // follow-up (bk)
         guard showsSkipSetButton else { return }
         let skipped = copyPointer + 1                // 1-based, for the signal
         copyPointer += 1
@@ -245,6 +247,10 @@ final class CoachModel {
     /// The active copy's identity (follow-up y): minted when its ledger is built, nil when none is. A card is tied to
     /// a copy through this id, so a card from an earlier copy can never advance a later one.
     private(set) var copyID: UUID?
+    /// The workout the copy writes into (follow-up bk): the session the copy-start confirm just created. Set in the
+    /// copy-start branch of `confirmWrite`, cleared with the ledger. The copy ends when this workout ends ANYWHERE
+    /// (`endCopyIfItsWorkoutEnded`), so it can never carry into a later workout.
+    private(set) var copySessionID: UUID?
     /// True while a copy task is in flight (a ledger exists).
     var isCopyActive: Bool { !copyLedger.isEmpty }
 
@@ -352,6 +358,28 @@ final class CoachModel {
         if let old = copyID { retireStaleCopyCards(copyID: old, through: .max) }
         copyLedger = []; copyPointer = 0; copyDroppedLastTurn = 0; copySkippedCount = 0; copySourceDateLabel = nil
         copyID = nil
+        copySessionID = nil
+    }
+
+    /// END THE COPY IF ITS WORKOUT ENDED (follow-up bk). A copy ends quietly when its workout is finished or discarded
+    /// ANYWHERE — on the screens as well as through Coach, whose own finish, discard and cancel already clear it. When
+    /// a copy is active and its workout is MISSING (discarded) or no longer "active" (finished), this calls the one
+    /// way a copy ends, `clearCopyLedger`, which also retires its pending tied cards with the out-of-date line. A
+    /// workout that is still active is never touched, and a failed read changes nothing. No wording is added (operator
+    /// decision 2026-10-06). The computed copy-state properties stay pure: this is called at the five entry points —
+    /// the cover opening, Continue copy and Skip this set, the auto-continuation, a typed message, and settle.
+    func endCopyIfItsWorkoutEnded() {
+        guard isCopyActive, let sid = copySessionID else { return }
+        let session: WorkoutSession?
+        do {
+            session = try context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == sid })).first
+        } catch {
+            // TRANSIENT: an unreadable store is not proof the workout ended — leave the copy as it is.
+            print("[FitLog] ⚠️ Copy workout check failed: \(error)")
+            return
+        }
+        if let session, session.status == "active" { return }
+        clearCopyLedger()
     }
 
     /// One-proposal-per-copy-turn CAP (enforces the "propose ONLY this one set" contract in CODE, not just the
@@ -739,7 +767,12 @@ final class CoachModel {
                 // Phase 5.3c: a start WITH a source id is a COPY — CODE builds the per-set ledger from the
                 // source now (D7), so each continuation hands the model the exact next set. A start with NO
                 // source is a normal fresh workout — no ledger, behaviour unchanged.
-                if let source = startArgs.sourceSessionID { buildCopyLedger(fromSourceID: source) }
+                if let source = startArgs.sourceSessionID {
+                    buildCopyLedger(fromSourceID: source)
+                    // Follow-up (bk): the one-active guard was just re-checked, so the active session IS the one this
+                    // confirm created — the workout the copy writes into.
+                    copySessionID = ConfirmedAgentWrite.activeSession(in: context)?.id
+                }
             case .finishSession(let target):
                 // Family 2 (2b): re-resolve + re-check on confirm. gone / already-finished → .rejected, NO write.
                 switch try ConfirmedAgentWrite.confirmFinishSession(target, context: context, executor: executor) {
@@ -932,6 +965,8 @@ final class CoachModel {
         // Scanning the whole thread (the pre-fix behaviour) let one ignored card halt every future continuation (the
         // device stall). `exchangeID` is kept for the call site's readability; the rule reads the thread.
         _ = exchangeID
+        // Follow-up (bk): before any signal is built, so a copy whose workout ended on a screen sends no copy block.
+        endCopyIfItsWorkoutEnded()
         guard !hasPendingCardInLatestExchange else { return }
         // Defensive: never stack onto a turn already in flight (a confirm card shows only on a settled turn).
         guard phase != .running else { return }
@@ -1169,6 +1204,8 @@ final class CoachModel {
         // A fresh user message is a human action — reset the continuation chain (D5): whatever runs next
         // is user-initiated, not an auto-continuation.
         continuationDepth = 0
+        // Follow-up (bk): before beginRun builds the status note and the copy capture.
+        endCopyIfItsWorkoutEnded()
         beginRun(.user(question))
     }
 
@@ -1323,6 +1360,9 @@ final class CoachModel {
                 // Follow-up (y): a new copy card is born done, or retires the older cards for its set.
                 settleCopyTies(inExchange: turn.id)
             }
+            // Follow-up (bk): a run that began before its copy's workout ended on a screen, and settles after, must not
+            // leave a live card for that copy — ending it here retires the new tied card too.
+            endCopyIfItsWorkoutEnded()
             // Fired-but-produced-NOTHING: a COPY continuation that yielded NEITHER text NOR a proposal would
             // render as a blank stall. Surface a plain resume line instead so the user is never left staring
             // at nothing mid-copy. Only the no-text-AND-no-proposal case reaches here — a proposal-bearing

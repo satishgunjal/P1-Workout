@@ -56,16 +56,20 @@ final class AppShellModel {
     /// destroyed with the cover and the turn cancelled — which is exactly what Build 2a had, and why
     /// L17 was left recorded-but-unsatisfied until now.
     private var coachModel: CoachModel?
+    /// How the Coach model is built. nil = the production composition (`CoachComposition.makeModel`), resolved in
+    /// `coach(context:)` rather than as a default argument (the main-actor default-argument rule). Tests only.
+    private let makeCoach: ((ModelContext) -> CoachModel)?
 
-    init(selectedTab: AppTab = .today) {
+    init(selectedTab: AppTab = .today, makeCoach: ((ModelContext) -> CoachModel)? = nil) {
         self.selectedTab = selectedTab
+        self.makeCoach = makeCoach
     }
 
     /// The Coach model for this session. Repeated calls return the SAME instance, so re-presenting the
     /// cover re-attaches to a turn already in flight rather than starting a fresh, empty surface.
     func coach(context: ModelContext) -> CoachModel {
         if let existing = coachModel { return existing }
-        let created = CoachComposition.makeModel(context: context)
+        let created = makeCoach?(context) ?? CoachComposition.makeModel(context: context)
         coachModel = created
         return created
     }
@@ -74,8 +78,13 @@ final class AppShellModel {
     /// writing `.coach` into `selectedTab`, so the tab bar re-renders with the tab the user was already
     /// on. Closing the cover therefore lands them back where they came from with no extra bookkeeping —
     /// there is no "previous tab" to store, because the selection never moved.
+    ///
+    /// Opening the cover is also where a copy whose workout ended elsewhere is ended (follow-up bk): every Coach
+    /// tap passes through here, BEFORE the cover renders, so stale "Copy paused." state never shows, even for a frame.
+    /// Before the first open there is no model, so there is no copy either.
     func select(_ tab: AppTab) {
         guard tab != .coach else {
+            coachModel?.endCopyIfItsWorkoutEnded()
             isCoachPresented = true
             return
         }

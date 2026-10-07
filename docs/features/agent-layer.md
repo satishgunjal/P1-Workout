@@ -530,6 +530,15 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   as asked and never advances it, even when its values equal the next set. Skip this set advances it by one
   without logging. A confirmed finish or discard clears the ledger; cancelling any card while a copy is active
   clears it too.
+- **The copy's workout.** `copySessionID` records the workout the copy writes into — the active session right
+  after the copy-start confirm, whose one-active guard was just re-checked — and is cleared with the ledger.
+  `endCopyIfItsWorkoutEnded` ends the copy, through `clearCopyLedger` (so its pending tied cards are retired), when
+  that workout is missing (discarded) or no longer `active` (finished) — wherever it ended, screens included. A
+  workout that is still active is never touched, and a failed read changes nothing. It runs at five entry points:
+  the cover opening (`AppShellModel.select(.coach)`, before the cover renders); the top of `continueCopyTapped`
+  and `skipSetTapped`, before their guards; `maybeStartContinuation`, before the signal is built; `startTurn`,
+  before `beginRun` builds the status note and the capture; and `settle`, after the exchange attaches. Every
+  computed copy-state property stays pure.
 - **The confirm refusal.** A tied card whose copy is no longer the current one, or whose index is not the pointer,
   resolves at the tap to `.rejected("This card is out of date — nothing was changed.")`: no write, no
   continuation.
@@ -699,6 +708,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentCopyResumeTests.testStatusNote_isNeverSavedToHistory`. The ledger clearing on cancel →
   `AgentCopyLedgerTests.testCancel_clearsTheLedger`; on a confirmed finish or discard → NO GUARD (the retirement of
   its waiting cards on finish and discard is guarded — below).
+- **A copy ends when its workout ends anywhere, at all five entry points; an active workout's copy is never
+  ended.** → `AgentCopyEndsWithWorkoutTests`.
 - **Copy ties: the captured target, the tie, untied cards never advancing, the confirm refusal and the four
   retirement sites.** → `AgentCopyTieTests` (captured target: `testMidRun_*`; refusal:
   `testConfirm_aTiedCardOfACopyThatIsNotCurrent_isRefused_noWrite`; retirement at attach:
