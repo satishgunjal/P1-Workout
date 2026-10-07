@@ -58,7 +58,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 16 verifications recorded, 4 checks pending | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 17 verifications recorded, 7 checks pending | Below |
 
 ## Pending checks
 
@@ -236,6 +236,13 @@ the build date, and in the roadmap archive.
 - [ ] **[T2]** Validator consistency (built 2026-10-01): ask Coach to add an exercise to a routine without
   naming a required variation choice → it asks or is refused, and never fills in a default — model
   behaviour on the real prompt.
+- [ ] **[T2]** Coach's finish cancels the rest-done alert ((aw), built 2026-10-06): in the logger, log a working
+  set so the rest timer starts; close the logger; finish the workout through Coach; send the app to the
+  background → no "Rest complete" arrives — notification delivery is device-only.
+- [ ] **[T2]** Coach's discard cancels the rest-done alert ((aw), built 2026-10-06): the same, discarding
+  through Coach → no "Rest complete" arrives.
+- [ ] **[T2]** Today's own finish still cancels it ((aw), built 2026-10-06): the same with Today's finish →
+  still no "Rest complete" (unchanged behaviour, now through the shared executor).
 
 ### Recorded
 
@@ -287,3 +294,7 @@ the build date, and in the roadmap archive.
   workout; normal logging was unaffected; a waiting card whose workout had finished showed "That workout has
   finished, so nothing was changed."
   signed off: 2026-10-05 / operator's physical device
+- [x] **[T2]** The copy-card tie fix (follow-up (y), built 2026-10-06): no set logged twice during a copy;
+  every copy card shows "Set N of M"; an older card for a set reads "This card is out of date — nothing was
+  changed." — the operator confirmed on the phone that the fix works.
+  signed off: 2026-10-06 / operator's physical device
