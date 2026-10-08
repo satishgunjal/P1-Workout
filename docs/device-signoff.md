@@ -3,8 +3,9 @@
 What the `/gate` cannot prove, per phase, and where each phase's sign-off stands. The gate proves the build,
 the unit tests and the UI smoke tests; it cannot feel a haptic, tap a notification, drive a system permission
 sheet, read a real Apple Watch, or show how the model behaves on a real phone. This file holds the CURRENT
-state only: the rule, a per-phase summary, every check still pending, and the checks recorded for the work
-still in progress. Ticked checklists of signed-off phases live in
+state only: the rule, a per-phase summary, every check of a phase whose sign-off is open (pending, or ticked by
+reference), the checks recorded for the work still in progress, and the checks retired or moved out, with their
+original wording. Ticked checklists of signed-off phases live in
 [`archive/device-signoff-2026-10-06.md`](archive/device-signoff-2026-10-06.md) (the full file as it stood on
 2026-10-06); the reasoning behind each sign-off is in `docs/decisions.md` under its date.
 
@@ -49,105 +50,167 @@ the tiers when they are re-verified.
 | --- | --- | --- |
 | Phase 0 — Foundations | none needed (no device surface) | — |
 | Phase 1 — Analytics | none recorded (read-only metrics, gate-verified) | — |
-| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 31 checks** (1 ticked, 2026-07-27, simulator). Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
-| Phase 2b — Routines + Voice notes | **built; device sign-off open — 37 checks** (Routines Build 1 signed off 2026-08-02) | Pending checks below; archive → "Phase 2b" |
-| Phase 3 — Security & Backup | **built; device sign-off open — 11 checks**. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) — the minor untested Tier-1/edge checks (here the three Backup B2 checks, two iCloud A checks and the iCloud B download-gate) — and carry (b), the Release-entitlement reconcile (the RELEASE-build iCloud check). The four transcription checks were overtaken by the 2026-08-05 root-cause entry (file segmentation confirmed; best-effort accepted, the streaming fix parked) | Pending checks below; archive → "Phase 3" |
+| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 25 checks** (9 Tier 1, for the simulator; 16 on the phone). On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
+| Phase 2b — Routines + Voice notes | **built; device sign-off open — 34 checks** (3 Tier 1, for the simulator; 5 tooling checks, for a live Claude Code session; 26 on the phone). On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2 is re-tested, its record being in conflict (see its section) | Pending checks below; archive → "Phase 2b" |
+| Phase 3 — Security & Backup | **built; device sign-off open — 5 checks** (3 Tier 1, for the simulator; 2 on the phone). The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
 | Phase 4 — Schema expansions | signed off 2026-08-10 (the v8→v10 migration on the real device store) | archive → "Phase 4" |
 | Phase 5.1 — Foundations + note analysis | signed off by the 5.1 close, 2026-08-18 (a real API turn on an iPhone 16 Pro Max); recorded in `docs/decisions.md` 2026-08-18, no checklist section | — |
 | Phase 5.2 — Coach (read) | signed off 2026-09-18 (Build 8a, all 3 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.2" |
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 24 verifications recorded, 6 checks pending | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 26 verifications recorded, 4 checks pending | Below |
 
 ## Pending checks
 
-Every unticked check, grouped by phase and by the build that produced it. Each line says what to try.
+Every check of a phase whose sign-off is open, grouped by phase and by the build that produced it. Each line
+says what to try. The operator's decisions of 2026-10-06 shaped this list:
+
+- **[T1] in Phases 2 and 2b.** The checks of screens, flow and prompt order are Tier 1: Claude Code clears them
+  in the simulator, with screenshots. WHY: they check screens, flow and prompt order, not device-only
+  behaviour — and clearing them in the simulator removes any need to delete and reinstall the app on the
+  operator's phone, which would wipe its real workout history. A check that had a Tier-2 half now tests only its
+  Tier-1 half and names the phone checks that cover the rest, so no check spans both tiers. The other Phase 2 and 2b checks carry no tier label: they are checked on the phone or,
+  for the tooling checks, in a live Claude Code session.
+- **Ticked by reference.** A check already shown working — on the phone, or in a live Claude Code session — is
+  ticked with its evidence quoted, its source and its date. It stays with its build until the phase closes.
+- **Reworded.** A check whose wording no longer matched the app, or whose evidence covered only part of it, now
+  names what is left to test; its original wording is kept beneath it.
+- **Retired and moved.** A check retired, moved to `docs/roadmap.md` or removed as a duplicate is listed, with
+  its original wording, its reason, the date and its new home, under "Retired and moved checks" at the end of
+  this file.
 
 ### Phase 2 (HealthKit + Notifications)
 
 #### Notifications — Stage 1 (rest-done alert + foreground suppression + permission move)
 
-- [ ] Permission prompt appears at workout start (first time, not cold launch) — gate can't trigger or observe the iOS notification-permission sheet.
-- [ ] Background after starting rest → rest-done notification fires with sound — gate can't prove a notification fired.
+- [ ] **[T1]** Permission prompt appears at workout start (first time, not cold launch) — gate can't trigger or observe the iOS notification-permission sheet. (Tier 1: cleared in the simulator by Claude Code.)
+- [ ] Background after starting rest → the rest-done notification plays its SOUND (ringer on) — gate can't hear a
+  notification. Delivery is already confirmed: on 2026-10-06, on the operator's phone, "A control test first
+  showed that "Rest complete" does arrive when nothing cancels it." (Phase 5 → Recorded, (aw)).
+  original wording (reworded 2026-10-06 — delivery confirmed; only the sound is left): "Background after starting rest → rest-done notification fires with sound — gate can't prove a notification fired."
 - [ ] Foregrounded on the rest card → no banner (Option A suppression) — gate can't observe foreground presentation behavior.
 - [ ] Adjust rest → rest-done fires at the new time — notification timing/delivery is device-only.
-- [ ] Log-next / finish / discard → no stray rest-done notification — cancel behavior is delivery-side, device-only.
+- [ ] With a rest running, log the next set — or discard the workout on a SCREEN, not through Coach — then
+  background the app → no stray rest-done notification — cancel behavior is delivery-side, device-only. The
+  other paths are already confirmed: on 2026-10-06, on the operator's phone, Coach's finish, Coach's discard and
+  the logger's finish each left no "Rest complete" (Phase 5 → Recorded, (aw)).
+  original wording (reworded 2026-10-06 — three paths confirmed; log-next and a screen discard are left): "Log-next / finish / discard → no stray rest-done notification — cancel behavior is delivery-side, device-only."
 
 #### Notifications — Stage 2 (tap routing + foreground rest-end cue)
 
-- [ ] Tap a backgrounded rest-done notification → opens the active workout (Today fallback if ended) — gate can't tap a notification or prove routing.
+- [ ] The two untested halves of the tap routing: (1) the Today fallback — let a rest-done notification arrive,
+  finish the workout, then tap the notification from Notification Center → it lands on Today; (2) tap a
+  rest-done notification while the Coach cover is open → the active workout opens — gate can't tap a
+  notification or prove routing. The main route is already confirmed: on 2026-08-04 (build 0a5b633), on the
+  operator's phone, "tap a rest-done notification → after unlock it routes into the active workout (route held,
+  not dropped)" (archive → Phase 3, "Face ID app-lock (Build 2b)").
+  original wording (reworded 2026-10-06 — the main route confirmed; the fallback and a tap over the Coach cover are left): "Tap a backgrounded rest-done notification → opens the active workout (Today fallback if ended) — gate can't tap a notification or prove routing."
 - [ ] Tap a stale-session notification → opens the active workout — same; tap routing is device-only.
 - [ ] Foreground at rest-countdown zero → ONE haptic + one card pulse (no repeat, no banner) — gate can't feel a haptic or observe the pulse.
 - [ ] Adjust rest mid-countdown → cue fires once at the NEW zero — single-fire timing is device-only.
 
 #### Bug fix — black screen after discarding a workout
 
-- [ ] Empty-discard → clean return to Today, no black screen, no force-kill — the defect was a visual/presentation strand the gate can't see.
-- [ ] With-sets discard → clean return to Today, no black screen, no force-kill — same visual result.
-- [ ] Finish → still returns to Today — visual navigation result.
+- [ ] **[T1]** Empty-discard → clean return to Today, no black screen, no force-kill — the defect was a visual/presentation strand the gate can't see. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] With-sets discard → clean return to Today, no black screen, no force-kill — same visual result.
+  signed off: by reference, 2026-10-06 / operator's physical device — "A copy ends when its workout is discarded
+  on a screen ((bk), built 2026-10-06): the same, discarding the workout instead of finishing it.", the same
+  being its finish check's sequence, which ends "a new workout started on Today" (Phase 5 → Recorded, (bk)).
+  Ticked by reference, operator decision 2026-10-06.
+- [x] Finish → still returns to Today — visual navigation result.
+  signed off: by reference, 2026-10-06 / operator's physical device — "a copy started through Coach, one set
+  confirmed, the workout finished in the logger, a new workout started on Today" (Phase 5 → Recorded, (bk)).
+  Ticked by reference, operator decision 2026-10-06.
 
 #### HealthKit — Stage 1 (plumbing + entitlement + auth + primer)
 
-- [ ] Primer opens on Connect (not the old "Coming Soon" alert); Continue triggers the iOS Health sheet — a green gate can't confirm a permission sheet fired.
-- [ ] Allow on the system Health sheet → returns to Today with no crash and no fake data — gate can't drive the system Health sheet.
-- [ ] Cancel / Not Now → backs out of the primer cleanly — flow result the gate can't observe.
+- [ ] **[T1]** Primer opens on Connect (not the old "Coming Soon" alert); Continue triggers the iOS Health sheet — a green gate can't confirm a permission sheet fired. (Tier 1: cleared in the simulator by Claude Code.)
+- [ ] **[T1]** The Allow flow: Allow on the system Health sheet → returns to Today with no crash and no fake data
+  — gate can't drive the system Health sheet. (Tier 1: cleared in the simulator by Claude Code.) Its Tier-2 half
+  — real values after a real grant — is covered by the Stage 3 phone checks "Granted → real sleep / HRV /
+  resting-HR …" and "A signal with no reading last night → …".
+  original wording (reworded 2026-10-06 — it now tests only its Tier-1 half, so it no longer spans both tiers): "Allow on the system Health sheet → returns to Today with no crash and no fake data — gate can't drive the system Health sheet."
+- [ ] **[T1]** Cancel / Not Now → backs out of the primer cleanly — flow result the gate can't observe. (Tier 1: cleared in the simulator by Claude Code.)
 
 #### HealthKit — Stage 3 (readiness triad card on Today)
 
 - [ ] Granted → real sleep / HRV / resting-HR with correct units and a sensible "vs usual" at ≥14 days (bare values under 14) — needs real Health/Watch data the simulator can't produce.
 - [ ] A signal with no reading last night → muted "no reading" state, not a 0 — needs a real missing-reading case.
-- [ ] Access off → Settings-guidance line, no silent bounce, no crash, no fake numbers — real read-authorization state is device-only.
+- [ ] **[T1]** Access off → Settings-guidance line, no silent bounce, no crash, no fake numbers — real read-authorization state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
 
 #### HealthKit — Stage 4 (readiness detail screen)
 
-- [ ] Granted tap → detail screen (not primer); primer only on first connect — real granted state is device-only.
+- [ ] **[T1]** The routing: a granted tap → the detail screen (not the primer); the primer appears only on first
+  connect — visual/navigation result. (Tier 1: cleared in the simulator by Claude Code.) Its Tier-2 half — the
+  real granted state — is covered by the phone checks "Granted → real sleep / HRV / resting-HR …" (Stage 3) and
+  "Granted → Settings card shows Connected + navigates to detail" (Stage 5).
+  original wording (reworded 2026-10-06 — it now tests only its Tier-1 half, so it no longer spans both tiers): "Granted tap → detail screen (not primer); primer only on first connect — real granted state is device-only."
 - [ ] Sleep shows "7h 50m" (value + usual) on card + detail — needs real overnight sleep data.
 - [ ] Show-more per-signal direction/tint correct, with load + steps NEUTRAL — needs real multi-signal data.
-- [ ] Wrist temp reads as a sensible absolute, no invented comparison — needs real wrist-temp data.
 
 #### HealthKit — Stage 5 (Settings "Apple Health" entry)
 
 - [ ] Granted → Settings card shows Connected + navigates to detail — real granted state is device-only.
-- [ ] Access-off → guidance line + iOS Settings deep-link + the Health-path directions — real access-off state is device-only.
-- [ ] Connect path opens the SAME primer as Today — visual/navigation result.
+- [ ] **[T1]** Access-off → guidance line + iOS Settings deep-link + the Health-path directions — real access-off state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
+- [ ] **[T1]** Connect path opens the SAME primer as Today — visual/navigation result. (Tier 1: cleared in the simulator by Claude Code.)
 
 #### HealthKit — honest empty-state copy + overnight window (wrist-temp)
 
-- [ ] Wrist temp shows a value, or if still empty the LOGGED query error is captured — real Health reads are device-only.
 - [ ] Honest empty-state copy renders correctly on a real empty case — needs a real empty read.
-- [ ] Sleep + wrist temp both resolve "last night" for an overnight sample — needs real overnight samples.
+- [ ] Sleep resolves "last night" for an overnight sample — needs real overnight samples.
+  original wording (reworded 2026-10-06 — its wrist-temperature half moved to the roadmap's known issue): "Sleep + wrist temp both resolve "last night" for an overnight sample — needs real overnight samples."
 
 #### Carried-forward / open (device+human pass — from `docs/roadmap.md`)
 
-- [ ] HealthKit CONNECTED-state screenshots — `screenshots/home/` readiness triad + the missing `screenshots/readiness/` (triad & detail with real values) — the simulator can't produce real HealthKit values, and Home/Readiness have no capture tests.
-- [ ] Wrist-temperature read-access issue — real nightly wrist-temp data exists in Apple Health but a direct query returns count=0 to the app (resting-HR control returns 90 on the identical path) — external read-access/availability, device-only to investigate.
-- [ ] Primer-flash-on-Deny (cosmetic) — the primer briefly re-appears for a split second during the Deny transition before landing on Today — a visual transition-timing artifact the gate can't see.
+- [ ] HealthKit CONNECTED-state screenshots, captured by hand on the phone with real data: the readiness triad
+  on Home, and the missing `screenshots/readiness/` (the triad and the detail screen with real values) — the
+  simulator can't produce real HealthKit values. The Home NON-connected shots already exist
+  (`HomeScreenshotTests`, `screenshots/home/home-01` … `home-05`); Readiness has no capture tests.
+  original wording (reworded 2026-10-06 — the Home non-connected shots and their tests now exist): "HealthKit CONNECTED-state screenshots — `screenshots/home/` readiness triad + the missing `screenshots/readiness/` (triad & detail with real values) — the simulator can't produce real HealthKit values, and Home/Readiness have no capture tests."
 
 ### Phase 2b (Routines/Templates + Voice notes)
 
 #### Tooling — schema-guard edit interlock
 
-- [ ] Editing a `Models/*.swift` (or `Data/FitLogSchema.swift`) file with NO fresh token → the edit is BLOCKED with the guidance message — hook behavior fires only in a live Claude Code session, which `/gate` can't exercise.
-- [ ] Run `./.claude/hooks/schema-guard-clear.sh` (migration-sim passes + type EXPORTED) then edit a schema file → the edit is ALLOWED — requires the interactive clear-script + a live session.
+- [x] Editing a `Models/*.swift` (or `Data/FitLogSchema.swift`) file with NO fresh token → the edit is BLOCKED with the guidance message — hook behavior fires only in a live Claude Code session, which `/gate` can't exercise.
+  signed off: by reference, 2026-07-30 / a live Claude Code session — "Editing `Models/BodyweightEntry.swift`
+  trips the schema-guard `PreToolUse` hook (it matches on PATH, not content)." (`docs/decisions.md` 2026-07-30,
+  "Schema-version markers corrected to the live v5 …; first schema-guard-clear rehearsal").
+  Ticked by reference, operator decision 2026-10-06.
+- [ ] Run `./.claude/hooks/schema-guard-clear.sh` AS REWRITTEN in 8e9126c (2026-10-05 — it now finds and runs
+  every `*MigrationTests` class) to a SUCCESSFUL clear (every migration-sim test passes + type EXPORTED), then
+  edit a schema file → the edit is ALLOWED — requires the interactive clear-script + a live session. The earlier
+  script is already confirmed: on 2026-07-30, "the `BodyweightEntry.swift` comment edit was then ALLOWED"
+  (`docs/decisions.md` 2026-07-30, the same entry).
+  original wording (reworded 2026-10-06 — the script was rewritten after its last successful clear): "Run `./.claude/hooks/schema-guard-clear.sh` (migration-sim passes + type EXPORTED) then edit a schema file → the edit is ALLOWED — requires the interactive clear-script + a live session."
 - [ ] Token older than 24h → editing a schema file is BLOCKED again — time-window expiry is only observable against a real clock in a live session.
 
 #### Tooling — gate-passed commit guard
 
-- [ ] `git commit` with NO prior green gate (no marker) → BLOCKED with the "no /gate marker" reason — PreToolUse hook behavior fires only in a live Claude Code session, which `/gate` can't self-exercise.
-- [ ] Run `/gate` green, then commit the SAME staged content → ALLOWED — requires a real gate run writing the marker + a live commit.
-- [ ] Edit a staged file AFTER the gate, then commit it → BLOCKED with the "file … changed since the gate" reason — the per-committed-blob key only proves out against a real edit + commit.
-- [ ] `GATE_OVERRIDE=1 git commit …` → ALLOWED, with the loud "gate check overridden by GATE_OVERRIDE" stderr echo — the override path is only observable in a live session.
+- [ ] With NO gate marker, `git commit` with at least one staged path outside `docs/` → BLOCKED with the "no /gate
+  marker" reason; a commit whose staged paths are ALL under `docs/` is exempt — the guard skips it ("gate:
+  docs-only commit — guard skipped") — PreToolUse hook behavior fires only in a live Claude Code session, which
+  `/gate` can't self-exercise.
+  original wording (reworded 2026-10-06 — the docs-only exemption, 82a6db9, `docs/decisions.md` 2026-08-02): "`git commit` with NO prior green gate (no marker) → BLOCKED with the "no /gate marker" reason — PreToolUse hook behavior fires only in a live Claude Code session, which `/gate` can't self-exercise."
+- [x] Run `/gate` green, then commit the SAME staged content → ALLOWED — requires a real gate run writing the marker + a live commit.
+  signed off: by reference, 2026-10-05 / a live Claude Code session — "gated files are committed through the
+  guard WITHOUT the override, and the post-gate docs follow in a second commit under it" (`docs/decisions.md`
+  2026-10-05, "Docs restructure R3"; first used for b29dc63 and 35b4815). Ticked by reference, operator decision 2026-10-06.
+- [ ] After a green gate, with HEAD unchanged, edit a file outside `docs/`, stage it and commit → BLOCKED with
+  the "file … changed since the gate" reason. If HEAD has moved since the gate, the "HEAD moved since the gate"
+  check fires first; a commit whose staged paths are ALL under `docs/` is exempt — the per-committed-blob key
+  only proves out against a real edit + commit.
+  original wording (reworded 2026-10-06 — the docs-only exemption, and the HEAD-moved check that runs before this reason): "Edit a staged file AFTER the gate, then commit it → BLOCKED with the "file … changed since the gate" reason — the per-committed-blob key only proves out against a real edit + commit."
+- [ ] `GATE_OVERRIDE=1 git commit …` → the loud "gate check overridden by GATE_OVERRIDE" stderr echo is SEEN — the
+  echo is only observable in a live session. That the commit is ALLOWED is already confirmed: every post-gate
+  docs commit since b29dc63 and 35b4815 (2026-10-05) was made under it — "the post-gate docs follow in a second
+  commit under it" (`docs/decisions.md` 2026-10-05, "Docs restructure R3").
+  original wording (reworded 2026-10-06 — ALLOWED confirmed; the echo has never been recorded as seen): "`GATE_OVERRIDE=1 git commit …` → ALLOWED, with the loud "gate check overridden by GATE_OVERRIDE" stderr echo — the override path is only observable in a live session."
 
-#### Tooling — screenshots the regen script CANNOT produce (device+human pass)
+#### Voice notes — Build 1 (capture) — device-only (mic + Speech), except the prompt order (Tier 1)
 
-- [ ] Readiness card CONNECTED triad on Home — STILL device-only: it needs real HealthKit values a
-  simulator can't produce, so it is NOT captured by `HomeScreenshotTests` (those show the honest
-  non-connected state). Capture by hand on a device if a connected-state shot is ever wanted.
-
-#### Voice notes — Build 1 (capture) — all device-only (mic + Speech)
-
-- [ ] First record tap → mic permission prompt appears, THEN (on mic grant) the speech-recognition prompt — in that order.
+- [ ] **[T1]** First record tap → mic permission prompt appears, THEN (on mic grant) the speech-recognition prompt — in that order. (Tier 1: cleared in the simulator by Claude Code.)
 - [ ] Mic DENIED → recording does not start; the "Microphone access needed" alert appears.
 - [ ] Mic granted, speech DENIED (or on-device unsupported) → recording still works and saves; `text` is left unchanged (transcript skipped).
 - [ ] Record → running timer + Stop shown; Stop → brief "Transcribing…" spinner, then the transcript fills the note `text`.
@@ -155,7 +218,9 @@ Every unticked check, grouped by phase and by the build that produced it. Each l
 - [ ] Re-record on a card that has audio → old audio discarded, new one attached (one file per note; `VoiceNotes/` has a single `.m4a` for that note id).
 - [ ] Voice-only note (record, leave text empty) → persists across exercise-switch/close/reopen (not deleted by the empty-text rule).
 - [ ] Delete the set's variation / discard the session → the note's `.m4a` is removed from `VoiceNotes/` (funnel).
-- [ ] Relaunch after a mid-record crash (or a stray `.m4a`) → the orphan sweep removes any `VoiceNotes/*.m4a` with no owning note.
+- [ ] A stray `.m4a` in `VoiceNotes/` with no owning note — for example, one left by a session-note Cancel — is
+  removed by the orphan sweep on the next launch.
+  original wording (reworded 2026-10-06 — the mid-record-crash half is dropped: an in-progress recording lives in `tmp/`, which the `VoiceNotes/`-only sweep never sees and iOS purges; `docs/security.md` review #5, item 4): "Relaunch after a mid-record crash (or a stray `.m4a`) → the orphan sweep removes any `VoiceNotes/*.m4a` with no owning note."
 
 #### Voice notes — Build 2 (playback) — all device-only (real audio)
 
@@ -178,11 +243,16 @@ Every unticked check, grouped by phase and by the build that produced it. Each l
 
 #### Routines — Build 2 (start-from-routine) — gate proves build/unit; device confirms the start flow
 
-- [ ] With ≥1 startable routine, the Today FAB is a menu ("Empty Workout" + one item per routine); with NO startable routines it's the plain "+" start button (no clutter for non-routine users).
+**Record conflict — RE-TEST (operator decision 2026-10-06).** `docs/decisions.md` 2026-08-03 (the Phase 2b
+close) says Build 1 and Build 2 were "Both device-signed"; its 2026-08-02 Build 2 entry says the Build 2 items
+were "recorded unticked", and no item-level device record exists. The operator chose to re-test: all seven
+checks below stay pending.
+
+- [ ] **[T1]** With ≥1 startable routine, the Today FAB is a menu ("Empty Workout" + one item per routine); with NO startable routines it's the plain "+" start button (no clutter for non-routine users). (Tier 1: cleared in the simulator by Claude Code.)
 - [ ] Start from a routine → the logger opens seeded to the routine's FIRST exercise (right variation; a dip entry seeds as bare `dip`, no variation).
 - [ ] "Next in routine" cue advances to the next queued exercise (correct variation), via the normal selection (audio stops on the variation change).
 - [ ] Guide-not-lock: you can still pick any exercise, ADD an off-routine exercise, and SKIP queued ones — the queue never blocks the picker.
-- [ ] Empty routines are NOT offered in the start menu; if no routines exist, the FAB is unchanged.
+- [ ] **[T1]** Empty routines are NOT offered in the start menu; if no routines exist, the FAB is unchanged. (Tier 1: cleared in the simulator by Claude Code.)
 - [ ] No regression: finish and discard (empty + with-sets) still return cleanly to Today (no black screen) after a routine-started workout.
 - [ ] Resume after logging (close → Resume) does NOT re-jump to the routine's first exercise (seed is gated to the fresh/no-sets state).
 
@@ -190,30 +260,43 @@ Every unticked check, grouped by phase and by the build that produced it. Each l
 
 #### Backup restore-replace (Build B2) — first time real data is REPLACED (seatbelt + audio restore + `.complete`)
 
-- [ ] **[T1]** Audio-OFF container restore: text/transcript restored, no audio, no crash. (Functional restore = Tier 1.)
-- [ ] **[T1]** Cancel the confirm dialog → nothing changes (no clear, no snapshot needed). (Flow/UI = Tier 1.)
-- [ ] **[T1]** Import (add/merge) still works unchanged alongside the new Restore. (Functional = Tier 1.)
+- [ ] **[T1]** Audio-OFF container restore: text/transcript restored, no audio, no crash. (Functional restore = Tier 1.) Cleared in the simulator by Claude Code.
+- [ ] **[T1]** Cancel the confirm dialog → nothing changes (no clear, no snapshot needed). (Flow/UI = Tier 1.) Cleared in the simulator by Claude Code.
+- [ ] **[T1]** Import (add/merge) works through the single importer alongside Restore — since the 2026-08-07 fix
+  (ce323b8), one `.fileImporter` keyed by `FilePickerMode` replaces the two that broke Import. (Functional =
+  Tier 1.) Cleared in the simulator by Claude Code.
+  original wording (reworded 2026-10-06 — Import no longer works "unchanged": it was fixed onto one importer, `docs/decisions.md` 2026-08-07): "**[T1]** Import (add/merge) still works unchanged alongside the new Restore. (Functional = Tier 1.)"
 
 #### Voice-note transcription fix (`shouldReportPartialResults = false`) — device-only (genuine on-device recognition)
 
-- [ ] **[T2]** Record a LONG voice note (several sentences, well past the length that previously truncated) → the FULL text transcribes, not just the last few words. (Genuine on-device Speech recognition = Tier 2.)
-- [ ] **[T2]** Read the `[FitLog] 🎤 Transcription final` log line: report callbacks, isFinal, textLength. ONE isFinal + full length → fix COMPLETE. Multiple isFinal → flag it (multi-utterance accumulation follow-up needed). (Real recognition callbacks = Tier 2.)
-- [ ] **[T2]** A short note still transcribes correctly (no regression). (Real recognition = Tier 2.)
-- [ ] **[T2]** Audio still records and plays back (unchanged path — sanity check). (Real mic capture = Tier 2; playback alone is Tier 1, but this pairs with the record path.)
+- [x] **[T2]** Read the `[FitLog] 🎤 Transcription final` log line: report callbacks, isFinal, textLength. ONE isFinal + full length → fix COMPLETE. Multiple isFinal → flag it (multi-utterance accumulation follow-up needed). (Real recognition callbacks = Tier 2.)
+  signed off: by reference, 2026-08-05 / operator's physical device (three device-diagnostic rounds) —
+  "`callbacks: 1` → full; `callbacks: 3` → truncated/empty" and "There is exactly ONE `isFinal` per run"; the
+  multiple-`isFinal` follow-up is "CLOSED as not-needed" (`docs/decisions.md` 2026-08-05, "Voice-note
+  transcription: root cause CONFIRMED (file segmentation)"). Ticked by reference, operator decision 2026-10-06.
+- [x] **[T2]** A short note still transcribes correctly (no regression). (Real recognition = Tier 2.)
+  signed off: by reference, 2026-08-05 / operator's physical device — "single continuous bursts transcribe
+  fully" (`docs/decisions.md` 2026-08-05, the same entry). Ticked by reference, operator decision 2026-10-06.
+- [x] **[T2]** Audio still records and plays back (unchanged path — sanity check). (Real mic capture = Tier 2; playback alone is Tier 1, but this pairs with the record path.)
+  signed off: by reference, 2026-08-05 to 2026-08-10 / operator's physical device — recorded on this build in
+  the device rounds ("After three device-diagnostic rounds", `docs/decisions.md` 2026-08-05); played back in
+  "restored voice notes PLAY BACK" (2026-08-08, archive → Phase 3, "Backup restore-replace (Build B2)") and
+  "voice notes play" (2026-08-10, archive → Phase 4, "Migration v8→v10 on the real device store").
+  Ticked by reference, operator decision 2026-10-06.
 
 #### iCloud backup — Build A (write) (2026-08-07) — real sync is device-only
 
 - [ ] **[T2]** Single-latest overwrite on device: a second "Back up to iCloud" REPLACES the previous one (one
   `FitLogBackup.fitlogbackup`, not two).
-- [ ] **[T2]** Storage-full / write-failure surfacing if inducible (blocking alert for actionable, toast for
-  transient).
-- [ ] **[T2]** RELEASE build carries the iCloud entitlement (currently only the Debug config does — see
-  decisions.md 2026-08-07 "Known infra gap"); confirm a Release/TestFlight build can back up to iCloud.
 
 #### iCloud backup — Build B (restore) + the COMBINED round-trip (2026-08-07) — the definitive iCloud proof
 
 - [ ] **[T2]** Download-gate (if inducible): restore on a device where the backup isn't yet downloaded → the
   "Downloading backup…" path completes before restore runs.
+  Method (operator decision 2026-10-06; phone sitting 4, beside the two iCloud backups — no reinstall): back up
+  to iCloud and export JSON first; then, in the iOS Files app, remove the downloaded copy of the FitLog backup
+  while keeping it in iCloud; then Restore from iCloud → the "Downloading backup…" path completes before the
+  restore runs. CONDITION: if the FitLog backup isn't visible in the Files app, this check needs a new decision.
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 
@@ -224,9 +307,12 @@ the build date, and in the roadmap archive.
 
 ### Pending
 
-- [ ] **[T2]** Copy-override trust guard (Fix 1, built 2026-09-24): ask Coach for a copy WITH a per-set
-  change → Coach says plainly that per-set changes aren't applied, and does not agree, claim success or offer
-  a later edit — model behaviour on the real prompt.
+- [ ] **[T2]** Copy-override trust guard (Fix 1, built 2026-09-24; reworded in c7f630e, 2026-10-04): ask Coach
+  for a copy that CHANGES a source set (a different load, reps, RIR, set type or variation) → Coach says plainly
+  that the copy reproduces each source set exactly and the change can't be part of it, and does not agree, claim
+  success or offer a later edit; ask for an EXTRA set during the copy → it is allowed, and logged as an extra —
+  model behaviour on the real prompt.
+  original wording (reworded 2026-10-06 — the guard now refuses only a CHANGE to a source set and allows extras, c7f630e): "**[T2]** Copy-override trust guard (Fix 1, built 2026-09-24): ask Coach for a copy WITH a per-set change → Coach says plainly that per-set changes aren't applied, and does not agree, claim success or offer a later edit — model behaviour on the real prompt."
 - [ ] **[T2]** Confirmed-row legibility (5.3c follow-up (c), confirmed half, built 2026-09-25): confirm a few
   cards → each confirmed row reads verb + summary (for example "Logged — Dip: BW × 7 · warmup"), not a bare
   "Logged" — confirmed on the real tap path.
@@ -236,11 +322,6 @@ the build date, and in the roadmap archive.
 - [ ] **[T2]** Validator consistency (built 2026-10-01): ask Coach to add an exercise to a routine without
   naming a required variation choice → it asks or is refused, and never fills in a default — model
   behaviour on the real prompt.
-- [ ] **[T2]** The "already active" card reads local time ((bh), built 2026-10-06): with a workout active, ask
-  Coach to start another → the card reads "A workout is already active (started <your local start time>)." —
-  never ISO or UTC.
-- [ ] **[T2]** Coach repeats the start in local time ((bh), built 2026-10-06): ask Coach "when did I start this
-  workout?" → it answers in local time, never UTC or ISO — model behaviour on the real prompt.
 
 ### Recorded
 
@@ -319,3 +400,53 @@ the build date, and in the roadmap archive.
 - [x] **[T2]** Custom-exercise rest outside the screen's steps ((bg), built 2026-10-06): a 100-second rest was
   refused, and the rest moves in 15-second steps.
   signed off: 2026-10-06 / operator's physical device
+- [x] **[T2]** The "already active" card reads local time ((bh), built 2026-10-06): with a workout active, ask
+  Coach to start another → the card reads "A workout is already active (started <your local start time>)." —
+  never ISO or UTC.
+  signed off: 2026-10-06 / operator's physical device
+- [x] **[T2]** Coach repeats the start in local time ((bh), built 2026-10-06): ask Coach "when did I start this
+  workout?" → it answers in local time, never UTC or ISO — model behaviour on the real prompt.
+  signed off: 2026-10-06 / operator's physical device
+
+## Retired and moved checks
+
+Checks taken out of the pending lists by the operator's decisions of 2026-10-06. Each keeps its original
+wording, verbatim, with its reason and its new home.
+
+- **Phase 3 · Voice-note transcription fix — RETIRED, 2026-10-06 (overtaken).** Original: "**[T2]** Record a
+  LONG voice note (several sentences, well past the length that previously truncated) → the FULL text
+  transcribes, not just the last few words. (Genuine on-device Speech recognition = Tier 2.)" Reason: truncation
+  was found duration-independent, and best-effort transcription was accepted (`docs/decisions.md` 2026-08-05).
+  New home: none — the streaming fix that would revive it is PARKED in `docs/roadmap.md`.
+- **Phase 3 · iCloud backup Build A — RETIRED, 2026-10-06, recorded as a known limitation.** Original: "**[T2]**
+  Storage-full / write-failure surfacing if inducible (blocking alert for actionable, toast for transient)."
+  Reason: storage-full can't practically be induced, and a quota failure during the background upload is never
+  seen by the app. KNOWN LIMITATION: iCloud's background upload is not observed (`docs/features/settings-export.md`,
+  "Surfacing (IC6)"), so a quota failure there is never shown to the user; a write failure in the app is a
+  toast. New home: this entry.
+- **Phase 2 · the wrist-temperature read — MOVED, 2026-10-06, to `docs/roadmap.md` known issues, as one item**
+  (Phase 2 item c). Reason: an external read-access issue, not a pass/fail check; the wrist checks are blocked
+  by it. Originals:
+  - Carried-forward / open: "Wrist-temperature read-access issue — real nightly wrist-temp data exists in Apple
+    Health but a direct query returns count=0 to the app (resting-HR control returns 90 on the identical path) —
+    external read-access/availability, device-only to investigate."
+  - HealthKit — Stage 4, which is wrist-only, so it moves entirely: "Wrist temp reads as a sensible absolute, no
+    invented comparison — needs real wrist-temp data."
+  - HealthKit — honest empty-state copy + overnight window: "Wrist temp shows a value, or if still empty the
+    LOGGED query error is captured — real Health reads are device-only."
+  - The same build, its wrist half only: "Sleep + wrist temp both resolve "last night" for an overnight sample —
+    needs real overnight samples." Its SLEEP half stays pending, reworded.
+- **Phase 2 · the primer flash on Deny — MOVED, 2026-10-06, to `docs/roadmap.md` known issues** (Phase 2 item
+  d). Original: "Primer-flash-on-Deny (cosmetic) — the primer briefly re-appears for a split second during the
+  Deny transition before landing on Today — a visual transition-timing artifact the gate can't see." Reason: an
+  open cosmetic issue, not a pass/fail check.
+- **Phase 2b · Tooling — screenshots the regen script CANNOT produce — REMOVED, 2026-10-06, as a duplicate.**
+  Original: "Readiness card CONNECTED triad on Home — STILL device-only: it needs real HealthKit values a
+  simulator can't produce, so it is NOT captured by `HomeScreenshotTests` (those show the honest non-connected
+  state). Capture by hand on a device if a connected-state shot is ever wanted." Reason: a duplicate (a subset)
+  of Phase 2's "HealthKit CONNECTED-state screenshots" check. New home: that check, still pending.
+- **Phase 3 · iCloud backup Build A — MOVED, 2026-10-06, to `docs/roadmap.md` release readiness.** Original:
+  "**[T2]** RELEASE build carries the iCloud entitlement (currently only the Debug config does — see
+  decisions.md 2026-08-07 "Known infra gap"); confirm a Release/TestFlight build can back up to iCloud."
+  Reason: it blocks the App Store, not Phase 3; release readiness already tracks the Release iCloud entitlement
+  gap (Phase 3/4 carry (b)). New home: "Release-entitlement reconcile" in `docs/roadmap.md`.

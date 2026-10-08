@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-06 — The device sign-off is decided: what to test, what to tick by reference, and what to retire](#2026-10-06--the-device-sign-off-is-decided-what-to-test-what-to-tick-by-reference-and-what-to-retire)
 - [2026-10-06 — A workout's start time reads in local time, on the 'already active' card and in Coach's view of the active workout ((bh))](#2026-10-06--a-workouts-start-time-reads-in-local-time-on-the-already-active-card-and-in-coachs-view-of-the-active-workout-bh)
 - [2026-10-06 — Custom-exercise defaults through Coach: given and shown in the user's unit and converted by the app; only what the user mentions changes; only values the screen allows ((bg))](#2026-10-06--custom-exercise-defaults-through-coach-given-and-shown-in-the-users-unit-and-converted-by-the-app-only-what-the-user-mentions-changes-only-values-the-screen-allows-bg)
 - [2026-10-06 — A Coach copy ends when its workout ends anywhere, so it can never carry into a new workout ((bk))](#2026-10-06--a-coach-copy-ends-when-its-workout-ends-anywhere-so-it-can-never-carry-into-a-new-workout-bk)
@@ -311,7 +312,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 294 entries -->
+<!-- index: 295 entries -->
+
+---
+
+## 2026-10-06 — The device sign-off is decided: what to test, what to tick by reference, and what to retire
+WHY: Phases 2, 2b and 3 were marked done with 79 device checks never ticked, contradicting the LOCKED phase-close rule. A Reader inventory found many were written months ago, and some had been overtaken by later changes. Its first proposed step was deleting and reinstalling the app on the operator's phone — wiping real workout history — just to see first-time prompts again.
+OPERATOR DECISIONS (2026-10-06): (1) checks of screens, flow and prompt order are Tier 1, cleared by Claude Code in the simulator — which removes any need to reinstall on the phone; (2) checks with complete device evidence are ticked by reference, quoting that evidence, and checks with partial evidence are reworded to test only the missing half; (3) retired: the long-voice-note transcription check (overtaken, decisions.md 2026-08-05) and storage-full surfacing (not practically inducible; recorded as a known limitation); moved to roadmap known issues: the wrist-temperature read and the primer's flash on Deny; moved to release readiness: the Release build's iCloud entitlement; one duplicate removed — every one kept, with its original wording and reason, in a 'Retired and moved checks' list; (4) six checks reworded where the code has outgrown them, each keeping its original wording; (5) Routines Build 2 is re-tested, because the records disagree on whether it was signed off. P2-14 and P2-19 each test only their Tier-1 half, with their Tier-2 halves covered by named phone checks, so the LOCKED strictest-tier rule holds unchanged. The iCloud download-gate check is tested without reinstalling, by removing the backup's downloaded copy in the Files app.
+RESULT: open checks — Phase 2: 25, Phase 2b: 34, Phase 3: 5; since the 5.3c close: 4. (bh)'s two checks are ticked. The plan: Claude Code clears the Tier-1 checks in the simulator, and the tooling checks in a live session; then four phone sittings; and one passive two-hour wait for the stale-workout alert.
+ALSO DECIDED: Coach must be available to ALL users, so Sign in with ChatGPT — plan usage only for Plus and Pro subscribers, and currently gated for paid closed-source apps — is not Coach's path. The API-key server proxy (p) stays the release path, and Sign in with ChatGPT is a candidate optional extra for subscribers.
 
 ---
 
