@@ -50,9 +50,9 @@ the tiers when they are re-verified.
 | --- | --- | --- |
 | Phase 0 — Foundations | none needed (no device surface) | — |
 | Phase 1 — Analytics | none recorded (read-only metrics, gate-verified) | — |
-| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 25 checks** (9 Tier 1, for the simulator; 16 on the phone). On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
-| Phase 2b — Routines + Voice notes | **built; device sign-off open — 34 checks** (3 Tier 1, for the simulator; 5 tooling checks, for a live Claude Code session; 26 on the phone). On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2 is re-tested, its record being in conflict (see its section) | Pending checks below; archive → "Phase 2b" |
-| Phase 3 — Security & Backup | **built; device sign-off open — 5 checks** (3 Tier 1, for the simulator; 2 on the phone). The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
+| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 17 checks** (16 on the phone, plus the Stage 4 routing check, whose granted half moved to phone sitting 3). On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
+| Phase 2b — Routines + Voice notes | **built; device sign-off open — 31 checks** (5 tooling checks, for a live Claude Code session; 26 on the phone). On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2 is re-tested, its record being in conflict (see its section) | Pending checks below; archive → "Phase 2b" |
+| Phase 3 — Security & Backup | **built; device sign-off open — 2 checks** (on the phone). On 2026-10-08, its 3 Tier-1 checks (Backup B2) were cleared in the simulator by Claude Code. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
 | Phase 4 — Schema expansions | signed off 2026-08-10 (the v8→v10 migration on the real device store) | archive → "Phase 4" |
 | Phase 5.1 — Foundations + note analysis | signed off by the 5.1 close, 2026-08-18 (a real API turn on an iPhone 16 Pro Max); recorded in `docs/decisions.md` 2026-08-18, no checklist section | — |
 | Phase 5.2 — Coach (read) | signed off 2026-09-18 (Build 8a, all 3 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.2" |
@@ -67,7 +67,8 @@ Every check of a phase whose sign-off is open, grouped by phase and by the build
 says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 - **[T1] in Phases 2 and 2b.** The checks of screens, flow and prompt order are Tier 1: Claude Code clears them
-  in the simulator, with screenshots. WHY: they check screens, flow and prompt order, not device-only
+  in the simulator, with screenshots — done 2026-10-08 for 14 of the 15 (the Stage 4 routing check's granted half
+  needs real Health data, so it moved to phone sitting 3). WHY: they check screens, flow and prompt order, not device-only
   behaviour — and clearing them in the simulator removes any need to delete and reinstall the app on the
   operator's phone, which would wipe its real workout history. A check that had a Tier-2 half now tests only its
   Tier-1 half and names the phone checks that cover the rest, so no check spans both tiers. The other Phase 2 and 2b checks carry no tier label: they are checked on the phone or,
@@ -84,7 +85,8 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 #### Notifications — Stage 1 (rest-done alert + foreground suppression + permission move)
 
-- [ ] **[T1]** Permission prompt appears at workout start (first time, not cold launch) — gate can't trigger or observe the iOS notification-permission sheet. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** Permission prompt appears at workout start (first time, not cold launch) — gate can't trigger or observe the iOS notification-permission sheet. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: no alert at cold launch; the prompt appeared on the first Start Workout only.
 - [ ] Background after starting rest → the rest-done notification plays its SOUND (ringer on) — gate can't hear a
   notification. Delivery is already confirmed: on 2026-10-06, on the operator's phone, "A control test first
   showed that "Rest complete" does arrive when nothing cancels it." (Phase 5 → Recorded, (aw)).
@@ -112,7 +114,8 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 #### Bug fix — black screen after discarding a workout
 
-- [ ] **[T1]** Empty-discard → clean return to Today, no black screen, no force-kill — the defect was a visual/presentation strand the gate can't see. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** Empty-discard → clean return to Today, no black screen, no force-kill — the defect was a visual/presentation strand the gate can't see. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: back to Today, no logger, no black screen.
 - [x] With-sets discard → clean return to Today, no black screen, no force-kill — same visual result.
   signed off: by reference, 2026-10-06 / operator's physical device — "A copy ends when its workout is discarded
   on a screen ((bk), built 2026-10-06): the same, discarding the workout instead of finishing it.", the same
@@ -125,19 +128,23 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 #### HealthKit — Stage 1 (plumbing + entitlement + auth + primer)
 
-- [ ] **[T1]** Primer opens on Connect (not the old "Coming Soon" alert); Continue triggers the iOS Health sheet — a green gate can't confirm a permission sheet fired. (Tier 1: cleared in the simulator by Claude Code.)
-- [ ] **[T1]** The Allow flow: Allow on the system Health sheet → returns to Today with no crash and no fake data
+- [x] **[T1]** Primer opens on Connect (not the old "Coming Soon" alert); Continue triggers the iOS Health sheet — a green gate can't confirm a permission sheet fired. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: the primer opened, and Continue raised the system Health Access sheet.
+- [x] **[T1]** The Allow flow: Allow on the system Health sheet → returns to Today with no crash and no fake data
   — gate can't drive the system Health sheet. (Tier 1: cleared in the simulator by Claude Code.) Its Tier-2 half
   — real values after a real grant — is covered by the Stage 3 phone checks "Granted → real sleep / HRV /
   resting-HR …" and "A signal with no reading last night → …".
   original wording (reworded 2026-10-06 — it now tests only its Tier-1 half, so it no longer spans both tiers): "Allow on the system Health sheet → returns to Today with no crash and no fake data — gate can't drive the system Health sheet."
-- [ ] **[T1]** Cancel / Not Now → backs out of the primer cleanly — flow result the gate can't observe. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: Turn On All → Allow → Today, showing only the access-off guidance, with no values (the simulator has no Health data).
+- [x] **[T1]** Cancel / Not Now → backs out of the primer cleanly — flow result the gate can't observe. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: each returned to Today with the card unchanged.
 
 #### HealthKit — Stage 3 (readiness triad card on Today)
 
 - [ ] Granted → real sleep / HRV / resting-HR with correct units and a sensible "vs usual" at ≥14 days (bare values under 14) — needs real Health/Watch data the simulator can't produce.
 - [ ] A signal with no reading last night → muted "no reading" state, not a 0 — needs a real missing-reading case.
-- [ ] **[T1]** Access off → Settings-guidance line, no silent bounce, no crash, no fake numbers — real read-authorization state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** Access off → Settings-guidance line, no silent bounce, no crash, no fake numbers — real read-authorization state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: the guidance line showed, and the card opened iOS Settings, with no bounce, crash or fake numbers; see the deep-link finding under Stage 5.
 
 #### HealthKit — Stage 4 (readiness detail screen)
 
@@ -146,14 +153,23 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
   real granted state — is covered by the phone checks "Granted → real sleep / HRV / resting-HR …" (Stage 3) and
   "Granted → Settings card shows Connected + navigates to detail" (Stage 5).
   original wording (reworded 2026-10-06 — it now tests only its Tier-1 half, so it no longer spans both tiers): "Granted tap → detail screen (not primer); primer only on first connect — real granted state is device-only."
+  Its "primer only on first connect" half was cleared in the simulator on 2026-10-08 by Claude Code: after the first
+  connect, every tap of the card opened iOS Settings, never the primer. Its "a granted tap opens the detail
+  screen" half was NOT automatable, because the simulator has no Health data — so this check STAYS PENDING and
+  moves to phone sitting 3, where real Watch data makes the card connected.
 - [ ] Sleep shows "7h 50m" (value + usual) on card + detail — needs real overnight sleep data.
 - [ ] Show-more per-signal direction/tint correct, with load + steps NEUTRAL — needs real multi-signal data.
 
 #### HealthKit — Stage 5 (Settings "Apple Health" entry)
 
 - [ ] Granted → Settings card shows Connected + navigates to detail — real granted state is device-only.
-- [ ] **[T1]** Access-off → guidance line + iOS Settings deep-link + the Health-path directions — real access-off state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
-- [ ] **[T1]** Connect path opens the SAME primer as Today — visual/navigation result. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** Access-off → guidance line + iOS Settings deep-link + the Health-path directions — real access-off state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: the guidance, "Open Settings" and the Health path all showed; see the deep-link finding.
+  FINDING (2026-10-08): the "Open Settings" deep-links — the Today card and this Settings row — landed on iOS
+  Settings' TOP page in the simulator, not FitLog's own page as `docs/features/healthkit.md` describes; to be
+  checked on the phone in sitting 3.
+- [x] **[T1]** Connect path opens the SAME primer as Today — visual/navigation result. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: the same primer as Today — same title, body and buttons.
 
 #### HealthKit — honest empty-state copy + overnight window (wrist-temp)
 
@@ -210,7 +226,8 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 #### Voice notes — Build 1 (capture) — device-only (mic + Speech), except the prompt order (Tier 1)
 
-- [ ] **[T1]** First record tap → mic permission prompt appears, THEN (on mic grant) the speech-recognition prompt — in that order. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** First record tap → mic permission prompt appears, THEN (on mic grant) the speech-recognition prompt — in that order. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: both appeared, in that order, and recording then started.
 - [ ] Mic DENIED → recording does not start; the "Microphone access needed" alert appears.
 - [ ] Mic granted, speech DENIED (or on-device unsupported) → recording still works and saves; `text` is left unchanged (transcript skipped).
 - [ ] Record → running timer + Stop shown; Stop → brief "Transcribing…" spinner, then the transcript fills the note `text`.
@@ -248,11 +265,13 @@ close) says Build 1 and Build 2 were "Both device-signed"; its 2026-08-02 Build 
 were "recorded unticked", and no item-level device record exists. The operator chose to re-test: all seven
 checks below stay pending.
 
-- [ ] **[T1]** With ≥1 startable routine, the Today FAB is a menu ("Empty Workout" + one item per routine); with NO startable routines it's the plain "+" start button (no clutter for non-routine users). (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** With ≥1 startable routine, the Today FAB is a menu ("Empty Workout" + one item per routine); with NO startable routines it's the plain "+" start button (no clutter for non-routine users). (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: a menu with the seeded routines and "Empty Workout"; with no routines, or only an empty one, a direct start.
 - [ ] Start from a routine → the logger opens seeded to the routine's FIRST exercise (right variation; a dip entry seeds as bare `dip`, no variation).
 - [ ] "Next in routine" cue advances to the next queued exercise (correct variation), via the normal selection (audio stops on the variation change).
 - [ ] Guide-not-lock: you can still pick any exercise, ADD an off-routine exercise, and SKIP queued ones — the queue never blocks the picker.
-- [ ] **[T1]** Empty routines are NOT offered in the start menu; if no routines exist, the FAB is unchanged. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** Empty routines are NOT offered in the start menu; if no routines exist, the FAB is unchanged. (Tier 1: cleared in the simulator by Claude Code.)
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: an empty routine was not offered in the menu.
 - [ ] No regression: finish and discard (empty + with-sets) still return cleanly to Today (no black screen) after a routine-started workout.
 - [ ] Resume after logging (close → Resume) does NOT re-jump to the routine's first exercise (seed is gated to the fresh/no-sets state).
 
@@ -260,12 +279,17 @@ checks below stay pending.
 
 #### Backup restore-replace (Build B2) — first time real data is REPLACED (seatbelt + audio restore + `.complete`)
 
-- [ ] **[T1]** Audio-OFF container restore: text/transcript restored, no audio, no crash. (Functional restore = Tier 1.) Cleared in the simulator by Claude Code.
-- [ ] **[T1]** Cancel the confirm dialog → nothing changes (no clear, no snapshot needed). (Flow/UI = Tier 1.) Cleared in the simulator by Claude Code.
-- [ ] **[T1]** Import (add/merge) works through the single importer alongside Restore — since the 2026-08-07 fix
+- [x] **[T1]** Audio-OFF container restore: text/transcript restored, no audio, no crash. (Functional restore = Tier 1.) Cleared in the simulator by Claude Code.
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: "Restore Complete"; the text, note and transcript came back, with no Play control and no crash.
+- [x] **[T1]** Cancel the confirm dialog → nothing changes (no clear, no snapshot needed). (Flow/UI = Tier 1.) Cleared in the simulator by Claude Code.
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: nothing changed — see the Cancel finding.
+  FINDING (2026-10-08): on iOS 26, the restore confirmation is a popover showing ONLY "Continue"; it is
+  cancelled by tapping outside it (roadmap follow-up (bp)).
+- [x] **[T1]** Import (add/merge) works through the single importer alongside Restore — since the 2026-08-07 fix
   (ce323b8), one `.fileImporter` keyed by `FilePickerMode` replaces the two that broke Import. (Functional =
   Tier 1.) Cleared in the simulator by Claude Code.
   original wording (reworded 2026-10-06 — Import no longer works "unchanged": it was fixed onto one importer, `docs/decisions.md` 2026-08-07): "**[T1]** Import (add/merge) still works unchanged alongside the new Restore. (Functional = Tier 1.)"
+  signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: "Import Successful"; every existing session kept, and the imported one added.
 
 #### Voice-note transcription fix (`shouldReportPartialResults = false`) — device-only (genuine on-device recognition)
 

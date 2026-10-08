@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-08 — The Tier-1 device sign-off checks are cleared in the simulator: 14 of 15](#2026-10-08--the-tier-1-device-sign-off-checks-are-cleared-in-the-simulator-14-of-15)
 - [2026-10-06 — The device sign-off is decided: what to test, what to tick by reference, and what to retire](#2026-10-06--the-device-sign-off-is-decided-what-to-test-what-to-tick-by-reference-and-what-to-retire)
 - [2026-10-06 — A workout's start time reads in local time, on the 'already active' card and in Coach's view of the active workout ((bh))](#2026-10-06--a-workouts-start-time-reads-in-local-time-on-the-already-active-card-and-in-coachs-view-of-the-active-workout-bh)
 - [2026-10-06 — Custom-exercise defaults through Coach: given and shown in the user's unit and converted by the app; only what the user mentions changes; only values the screen allows ((bg))](#2026-10-06--custom-exercise-defaults-through-coach-given-and-shown-in-the-users-unit-and-converted-by-the-app-only-what-the-user-mentions-changes-only-values-the-screen-allows-bg)
@@ -312,7 +313,14 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 295 entries -->
+<!-- index: 296 entries -->
+
+---
+
+## 2026-10-08 — The Tier-1 device sign-off checks are cleared in the simulator: 14 of 15
+HOW: per the operator's 2026-10-06 decision, Claude Code verified each Tier-1 check on the pinned simulator, with a temporary UI-test file that was deleted afterwards — the tree ended exactly as it started. Checks needing first-time state ran from fresh installs, which is safe on a simulator with no real data, and without -uitest launch arguments, so the real permission prompts appeared. Every screenshot was reviewed.
+RESULT: 14 cleared — the notification prompt at workout start; the empty discard; the Health primer, the Allow flow, Cancel and Not Now, and access-off guidance on Today and in Settings, with the same primer from both; the microphone-then-Speech prompt order; the routine menu, and empty routines left out of it; the audio-OFF restore; cancelling the restore confirm; and Import through the single importer. P2-19's 'a granted tap opens the detail screen' half could not be shown, since the simulator has no Health data; it moves to phone sitting 3, with real Watch data.
+FINDINGS: the 'Open Settings' deep-links land on iOS Settings' top page in the simulator, not FitLog's own page as healthkit.md says — to be checked on the phone; and on iOS 26 the restore confirmation for a data-replacing restore shows only 'Continue', cancelled by tapping outside it — recorded as a follow-up for a design decision.
 
 ---
 
