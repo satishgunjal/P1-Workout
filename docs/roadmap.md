@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(bp)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(bq)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(bq)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(br)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -21,15 +21,19 @@ follow-up is `(bq)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 Just done: **the bug batch** (operator-approved 2026-10-05) is complete — (y), (aw), (bk), (bg) and (bh), all
 ✅ DONE (2026-10-06) and device-verified. The last, **(bh)** — a workout's start time reads in local time, on
-the "already active" card and in Coach's active-workout block — is 78639f3.
+the "already active" card and in Coach's active-workout block — is 78639f3. Also done: **the guards in git's
+pre-commit hook** ✅ DONE (2026-10-09, b750f5d) — the commit guard and the schema guard run in
+`.githooks/pre-commit` on every commit, whatever app makes it (the Claude Code hooks had never fired in the
+desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md` 2026-10-09).
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
    decisions, `docs/device-signoff.md`): Tier-1 labels, ticks by reference, rewordings, and checks retired or
-   moved. Phases 2, 2b and 3 now have 17, 31 and 2 open checks. The plan:
+   moved. Phases 2, 2b and 3 now have 17, 27 and 2 open checks. The plan:
    - **Claude Code first, no phone:** the Tier-1 simulator pass is ✅ DONE (2026-10-08): 14 of 15 cleared, and
-     the routing check's granted half (a granted tap → the detail screen) moves to sitting 3. Still to do: the
-     tooling checks, in a dedicated live session.
-   - **Then four phone sittings:** (1) the logger, the rest timer, notifications and routines; (2) voice
+     the routing check's granted half (a granted tap → the detail screen) moves to sitting 3. The tooling
+     checks are ✅ DONE (2026-10-09), verified live through the git pre-commit hook — except the schema-guard
+     clear, which needs the operator to confirm a real JSON backup.
+   - **Then the four phone sittings, which remain:** (1) the logger, the rest timer, notifications and routines; (2) voice
      notes, with one container download through Xcode; (3) HealthKit with real Watch data — including the
      routing check's granted tap → the detail screen, and where the "Open Settings" deep-link lands on the phone
      (if it also lands on Settings' top page, correct `docs/features/healthkit.md`, and consider the right link);
@@ -209,6 +213,11 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-09, the git-hooks slice**
+- (bq) Consider making the schema token check its CONTENTS as well as its age — that the migration simulation
+  passed and the backup was confirmed — so a token written by hand can't pass. Today only
+  `schema-guard-clear.sh` writes it, and only after both. Owner: `.claude/hooks/guard-core.sh`.
+
 **Found 2026-10-08, the Tier-1 simulator pass**
 - (bp) On iOS 26, the confirmation for "Restore from a File" — which REPLACES all data — is a popover with only
   "Continue", cancelled by tapping outside it. Decide whether a data-replacing restore should use an alert with a
@@ -329,7 +338,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 - **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — built 2026-07-28; device sign-off open — 17 checks
   (`docs/device-signoff.md`).
 - **"FitLog v2 — Phase 2b (Routines/Templates + Voice notes)"** — built 2026-08-03 (schema v6–v8); device
-  sign-off open — 31 checks.
+  sign-off open — 27 checks.
 - **"FitLog v2 — Phase 3 (Security & Backup)"** — built 2026-08-08 (Face ID, local + iCloud backup, CRUD
   toast; its Tier-2 checks signed off); device sign-off open — 2 checks.
 - **"FitLog v2 — Phase 4 (Schema expansions)"** — ✅ DONE 2026-08-10 (load mode v9, custom exercises v10, JSON

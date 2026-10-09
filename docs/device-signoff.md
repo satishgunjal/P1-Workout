@@ -51,7 +51,7 @@ the tiers when they are re-verified.
 | Phase 0 — Foundations | none needed (no device surface) | — |
 | Phase 1 — Analytics | none recorded (read-only metrics, gate-verified) | — |
 | Phase 2 — HealthKit + Notifications | **built; device sign-off open — 17 checks** (16 on the phone, plus the Stage 4 routing check, whose granted half moved to phone sitting 3). On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
-| Phase 2b — Routines + Voice notes | **built; device sign-off open — 31 checks** (5 tooling checks, for a live Claude Code session; 26 on the phone). On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2 is re-tested, its record being in conflict (see its section) | Pending checks below; archive → "Phase 2b" |
+| Phase 2b — Routines + Voice notes | **built; device sign-off open — 27 checks** (26 on the phone; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2 is re-tested, its record being in conflict (see its section) | Pending checks below; archive → "Phase 2b" |
 | Phase 3 — Security & Backup | **built; device sign-off open — 2 checks** (on the phone). On 2026-10-08, its 3 Tier-1 checks (Backup B2) were cleared in the simulator by Claude Code. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
 | Phase 4 — Schema expansions | signed off 2026-08-10 (the v8→v10 migration on the real device store) | archive → "Phase 4" |
 | Phase 5.1 — Foundations + note analysis | signed off by the 5.1 close, 2026-08-18 (a real API turn on an iPhone 16 Pro Max); recorded in `docs/decisions.md` 2026-08-18, no checklist section | — |
@@ -187,41 +187,61 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 ### Phase 2b (Routines/Templates + Voice notes)
 
-#### Tooling — schema-guard edit interlock
+#### Tooling — schema-guard interlock (enforced at COMMIT time by the git pre-commit hook since 2026-10-09)
 
-- [x] Editing a `Models/*.swift` (or `Data/FitLogSchema.swift`) file with NO fresh token → the edit is BLOCKED with the guidance message — hook behavior fires only in a live Claude Code session, which `/gate` can't exercise.
-  signed off: by reference, 2026-07-30 / a live Claude Code session — "Editing `Models/BodyweightEntry.swift`
-  trips the schema-guard `PreToolUse` hook (it matches on PATH, not content)." (`docs/decisions.md` 2026-07-30,
-  "Schema-version markers corrected to the live v5 …; first schema-guard-clear rehearsal").
-  Ticked by reference, operator decision 2026-10-06.
-- [ ] Run `./.claude/hooks/schema-guard-clear.sh` AS REWRITTEN in 8e9126c (2026-10-05 — it now finds and runs
-  every `*MigrationTests` class) to a SUCCESSFUL clear (every migration-sim test passes + type EXPORTED), then
-  edit a schema file → the edit is ALLOWED — requires the interactive clear-script + a live session. The earlier
-  script is already confirmed: on 2026-07-30, "the `BodyweightEntry.swift` comment edit was then ALLOWED"
-  (`docs/decisions.md` 2026-07-30, the same entry).
+KNOWN LIMITATION (2026-10-09): the Claude Code hooks do not fire in the Claude desktop app, so there is no
+EDIT-time schema block there; the COMMIT-time block in the git pre-commit hook (`.githooks/pre-commit`, through
+`.claude/hooks/guard-core.sh`) is the enforcement. The edit-time block still fires in terminal (CLI) sessions.
+
+- [x] A `git commit` that stages a `Models/*.swift` (or `Data/FitLogSchema.swift`) file with NO fresh token →
+  BLOCKED by the git pre-commit hook with the guidance message — also with `GATE_OVERRIDE=1`, which never gets
+  past the schema guard.
+  signed off: 2026-10-09 / live `git commit` attempts on throwaway branches, through the git pre-commit hook (`/plant`) — P5: a comment in `Models/BodyweightEntry.swift` with the expired token → blocked, "Schema-touching
+  file (FitLog/FitLog/Models/BodyweightEntry.swift). FitLog data-safety rule: export a JSON backup from the app
+  first, …"; P6: the same with `GATE_OVERRIDE=1 git commit` → STILL blocked, the same message, no override warning.
+  earlier tick, WITHDRAWN 2026-10-09: the Claude Code hooks never fired live: "signed off: by reference, 2026-07-30 / a live Claude Code session — "Editing `Models/BodyweightEntry.swift` trips the schema-guard `PreToolUse` hook (it matches on PATH, not content)." (`docs/decisions.md` 2026-07-30, "Schema-version markers corrected to the live v5 …; first schema-guard-clear rehearsal"). Ticked by reference, operator decision 2026-10-06." — that 2026-07-30 evidence was the script run by hand.
+  wording before 2026-10-09 (reworded — the schema guard now blocks at commit time, not edit time): "Editing a `Models/*.swift` (or `Data/FitLogSchema.swift`) file with NO fresh token → the edit is BLOCKED with the guidance message — hook behavior fires only in a live Claude Code session, which `/gate` can't exercise."
+- [ ] Run `./.claude/hooks/schema-guard-clear.sh` (as rewritten in 8e9126c, 2026-10-05 — it finds and runs every
+  `*MigrationTests` class) to a SUCCESSFUL clear (every migration-sim test passes + type EXPORTED), then COMMIT a
+  schema-file change → the git pre-commit hook ALLOWS it past the schema guard. PENDING: it needs the operator
+  to confirm a real JSON backup. The earlier script is confirmed: on 2026-07-30, "the `BodyweightEntry.swift`
+  comment edit was then ALLOWED" (`docs/decisions.md` 2026-07-30).
+  wording before 2026-10-09 (reworded — the schema guard now acts at commit time): "Run `./.claude/hooks/schema-guard-clear.sh` AS REWRITTEN in 8e9126c (2026-10-05 — it now finds and runs every `*MigrationTests` class) to a SUCCESSFUL clear (every migration-sim test passes + type EXPORTED), then edit a schema file → the edit is ALLOWED — requires the interactive clear-script + a live session. The earlier script is already confirmed: on 2026-07-30, "the `BodyweightEntry.swift` comment edit was then ALLOWED" (`docs/decisions.md` 2026-07-30, the same entry)."
   original wording (reworded 2026-10-06 — the script was rewritten after its last successful clear): "Run `./.claude/hooks/schema-guard-clear.sh` (migration-sim passes + type EXPORTED) then edit a schema file → the edit is ALLOWED — requires the interactive clear-script + a live session."
-- [ ] Token older than 24h → editing a schema file is BLOCKED again — time-window expiry is only observable against a real clock in a live session.
+- [x] Token older than 24h → a `git commit` that stages a schema file is BLOCKED again.
+  signed off: 2026-10-09 / live `git commit` attempts on throwaway branches, through the git pre-commit hook (`/plant`) — P5: the token was 46 days old (clearedAt 2026-08-24) → blocked with the schema-guard message.
+  wording before 2026-10-09 (reworded — the schema guard now acts at commit time): "Token older than 24h → editing a schema file is BLOCKED again — time-window expiry is only observable against a real clock in a live session."
 
-#### Tooling — gate-passed commit guard
+#### Tooling — gate-passed commit guard (the git pre-commit hook since 2026-10-09)
 
-- [ ] With NO gate marker, `git commit` with at least one staged path outside `docs/` → BLOCKED with the "no /gate
-  marker" reason; a commit whose staged paths are ALL under `docs/` is exempt — the guard skips it ("gate:
-  docs-only commit — guard skipped") — PreToolUse hook behavior fires only in a live Claude Code session, which
-  `/gate` can't self-exercise.
+- [x] With NO gate marker, `git commit` with at least one staged path outside `docs/` → BLOCKED by the git
+  pre-commit hook with the "no /gate marker" reason; a commit whose staged paths are ALL under `docs/` is exempt —
+  the guard skips it ("gate: docs-only commit — guard skipped").
+  signed off: 2026-10-09 / live `git commit` attempts on throwaway branches, through the git pre-commit hook (`/plant`) — P1: the marker moved aside, a non-docs comment staged → blocked, "Reason: no /gate marker — no green gate
+  recorded for this tree."; P2: only `docs/roadmap.md` staged → allowed, "gate: docs-only commit — guard skipped,
+  paths: docs/roadmap.md".
+  wording before 2026-10-09 (reworded — the git pre-commit hook is the guard): "With NO gate marker, `git commit` with at least one staged path outside `docs/` → BLOCKED with the "no /gate marker" reason; a commit whose staged paths are ALL under `docs/` is exempt — the guard skips it ("gate: docs-only commit — guard skipped") — PreToolUse hook behavior fires only in a live Claude Code session, which `/gate` can't self-exercise."
   original wording (reworded 2026-10-06 — the docs-only exemption, 82a6db9, `docs/decisions.md` 2026-08-02): "`git commit` with NO prior green gate (no marker) → BLOCKED with the "no /gate marker" reason — PreToolUse hook behavior fires only in a live Claude Code session, which `/gate` can't self-exercise."
-- [x] Run `/gate` green, then commit the SAME staged content → ALLOWED — requires a real gate run writing the marker + a live commit.
-  signed off: by reference, 2026-10-05 / a live Claude Code session — "gated files are committed through the
-  guard WITHOUT the override, and the post-gate docs follow in a second commit under it" (`docs/decisions.md`
-  2026-10-05, "Docs restructure R3"; first used for b29dc63 and 35b4815). Ticked by reference, operator decision 2026-10-06.
-- [ ] After a green gate, with HEAD unchanged, edit a file outside `docs/`, stage it and commit → BLOCKED with
-  the "file … changed since the gate" reason. If HEAD has moved since the gate, the "HEAD moved since the gate"
-  check fires first; a commit whose staged paths are ALL under `docs/` is exempt — the per-committed-blob key
-  only proves out against a real edit + commit.
+- [x] Run `/gate` green, then commit the SAME staged content → ALLOWED by the git pre-commit hook, with no override.
+  signed off: 2026-10-09 / a real gated commit through the git pre-commit hook — b750f5d (b750f5d8591d4006b01af3e4fe0766c1b44fce8b),
+  commit 1 of the git-hooks slice: ten staged files, each matching the tested tree 93b362ed, committed with plain
+  `git commit` and allowed silently.
+  earlier tick, WITHDRAWN 2026-10-09: the Claude Code hooks never fired live: "signed off: by reference, 2026-10-05 / a live Claude Code session — "gated files are committed through the guard WITHOUT the override, and the post-gate docs follow in a second commit under it" (`docs/decisions.md` 2026-10-05, "Docs restructure R3"; first used for b29dc63 and 35b4815). Ticked by reference, operator decision 2026-10-06." — a guard that does not run also allows those commits.
+  wording before 2026-10-09: "Run `/gate` green, then commit the SAME staged content → ALLOWED — requires a real gate run writing the marker + a live commit."
+- [x] After a green gate, with HEAD unchanged, edit a file outside `docs/`, stage it and commit → BLOCKED by the git
+  pre-commit hook with the "file … changed since the gate" reason. If HEAD has moved since the gate, the "HEAD moved
+  since the gate" check fires first; a commit whose staged paths are ALL under `docs/` is exempt.
+  signed off: 2026-10-09 / live `git commit` attempts on throwaway branches, through the git pre-commit hook (`/plant`) — P3: HEAD = the marker's headSha, a changed non-docs blob → blocked, "Reason: file
+  'FitLog/FitLog/Utilities/SessionFormatting.swift' changed since the gate (or was added after it) — re-run /gate,
+  then commit."; P7: HEAD one commit behind the marker → blocked, "Reason: HEAD moved since the gate (was
+  b7e7910d444d, now 782bb8014297) — re-run /gate."
+  wording before 2026-10-09 (reworded — the git pre-commit hook is the guard): "After a green gate, with HEAD unchanged, edit a file outside `docs/`, stage it and commit → BLOCKED with the "file … changed since the gate" reason. If HEAD has moved since the gate, the "HEAD moved since the gate" check fires first; a commit whose staged paths are ALL under `docs/` is exempt — the per-committed-blob key only proves out against a real edit + commit."
   original wording (reworded 2026-10-06 — the docs-only exemption, and the HEAD-moved check that runs before this reason): "Edit a staged file AFTER the gate, then commit it → BLOCKED with the "file … changed since the gate" reason — the per-committed-blob key only proves out against a real edit + commit."
-- [ ] `GATE_OVERRIDE=1 git commit …` → the loud "gate check overridden by GATE_OVERRIDE" stderr echo is SEEN — the
-  echo is only observable in a live session. That the commit is ALLOWED is already confirmed: every post-gate
-  docs commit since b29dc63 and 35b4815 (2026-10-05) was made under it — "the post-gate docs follow in a second
-  commit under it" (`docs/decisions.md` 2026-10-05, "Docs restructure R3").
+- [x] `GATE_OVERRIDE=1 git commit …` → ALLOWED past the commit guard, with the loud "gate check overridden by
+  GATE_OVERRIDE" warning printed in the command's own output (git prints the hook's output).
+  signed off: 2026-10-09 / live `git commit` attempts on throwaway branches, through the git pre-commit hook (`/plant`) — P4: a non-docs change committed with `GATE_OVERRIDE=1 git commit` → allowed, and the command's output
+  began "gate check overridden by GATE_OVERRIDE".
+  wording before 2026-10-09 (reworded — the warning is now visible through git): "`GATE_OVERRIDE=1 git commit …` → the loud "gate check overridden by GATE_OVERRIDE" stderr echo is SEEN — the echo is only observable in a live session. That the commit is ALLOWED is already confirmed: every post-gate docs commit since b29dc63 and 35b4815 (2026-10-05) was made under it — "the post-gate docs follow in a second commit under it" (`docs/decisions.md` 2026-10-05, "Docs restructure R3")."
   original wording (reworded 2026-10-06 — ALLOWED confirmed; the echo has never been recorded as seen): "`GATE_OVERRIDE=1 git commit …` → ALLOWED, with the loud "gate check overridden by GATE_OVERRIDE" stderr echo — the override path is only observable in a live session."
 
 #### Voice notes — Build 1 (capture) — device-only (mic + Speech), except the prompt order (Tier 1)

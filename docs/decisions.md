@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-09 — The commit guard and the schema guard now run in git's own pre-commit hook, on every commit, whatever app makes it](#2026-10-09--the-commit-guard-and-the-schema-guard-now-run-in-gits-own-pre-commit-hook-on-every-commit-whatever-app-makes-it)
 - [2026-10-08 — The Tier-1 device sign-off checks are cleared in the simulator: 14 of 15](#2026-10-08--the-tier-1-device-sign-off-checks-are-cleared-in-the-simulator-14-of-15)
 - [2026-10-06 — The device sign-off is decided: what to test, what to tick by reference, and what to retire](#2026-10-06--the-device-sign-off-is-decided-what-to-test-what-to-tick-by-reference-and-what-to-retire)
 - [2026-10-06 — A workout's start time reads in local time, on the 'already active' card and in Coach's view of the active workout ((bh))](#2026-10-06--a-workouts-start-time-reads-in-local-time-on-the-already-active-card-and-in-coachs-view-of-the-active-workout-bh)
@@ -313,7 +314,17 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 296 entries -->
+<!-- index: 297 entries -->
+
+---
+
+## 2026-10-09 — The commit guard and the schema guard now run in git's own pre-commit hook, on every commit, whatever app makes it
+WHY: testing the tooling checks found that the project's Claude Code hooks had probably NEVER fired live. Every FitLog session since 2026-07-26 has run in the Claude desktop app, which did not run them, and the hooks were created on 2026-07-30 in such a session; the 2026-07-30 'block' on record was the script run by hand. So for over two months the guards' protection came only from the process: the clear script was still run for that period's schema changes (its token is dated 2026-08-24), and recent commit prompts had Claude Code check each staged file against the tested tree by hand.
+THE FIX: one shared guard core (.claude/hooks/guard-core.sh) holds both guards' rules and messages, and git's pre-commit hook (.githooks/pre-commit, switched on with `git config core.hooksPath .githooks`) and the Claude Code hooks both call it. The schema guard now blocks at COMMIT time, and GATE_OVERRIDE never gets past it. The git hook blocks if the core is missing. verify-fitlog's new step 4e fails the gate if core.hooksPath isn't .githooks or the hook isn't executable — so the guards can never quietly be off again. The Claude Code hooks stay as a second layer, active only in terminal sessions.
+OPERATOR DECISIONS (2026-10-08): move both guards to git's hook, with their rules unchanged; GATE_OVERRIDE never past the schema guard; the gate checks the hooks are on; keep the Claude Code hooks as a second layer.
+THE RULES ARE UNCHANGED: a differential test ran the old and the new code side by side on 46 cases, comparing exit codes and messages byte for byte — all identical. The differences are all stricter or neutral: git checks exactly what is being committed, so `commit -a` is covered; the schema check sees both sides of a rename, and deletions; a missing core blocks rather than allows. Two gaps became written rules in CLAUDE.md: never export GATE_OVERRIDE — an exported value would apply to every later commit in that shell — and never use --no-verify, which skips git's hooks. The schema token keeps today's age-only rule.
+PROOF: gate PASS, 1,171 unit / 65 UI, with step 4e passing. /plant P1–P8, each a REAL commit attempt on a throwaway branch: no marker → blocked; docs-only → allowed, with its skip message; a changed file → blocked; the override → allowed, with its warning now visible; a schema file with an expired token → blocked, even with the override; HEAD moved → blocked; the hooks switched off → step 4e failed. Commit 1 of this slice is the first commit ever checked by a guard that actually ran.
+CORRECTION TO THE RECORD: two device-signoff ticks rested on blocks that never happened — the schema-edit block, and 'gate green, same content → allowed'. Both were withdrawn, and re-verified live through the git hook.
 
 ---
 
