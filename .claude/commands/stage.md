@@ -84,6 +84,11 @@ in one commit or two, per item 2.
 Shared facts — the tree-hash comparison and where scratch output goes — are stated once in
 `.claude/agents/README.md` ("Shared procedure facts").
 
+**The guard is git's pre-commit hook** (`.githooks/pre-commit`, rules in `.claude/hooks/guard-core.sh`;
+switched on per clone by `git config core.hooksPath .githooks`). It runs on every `git commit`: first the
+schema guard, then the commit guard. "Through the guard" below means through that hook. The Claude Code
+hook in `.claude/settings.json` is only a second layer, active in CLI sessions.
+
 1. **Precondition.** Hash the working tree the way `gate-pass.sh` does and compare it with
    `refs/gate/last-tested`. On any mismatch, STOP — except for the post-gate doc edits the commit prompt
    names. WHY: the commit guard trusts the marker, so a changed file would ship untested. A slice with NO
@@ -100,6 +105,10 @@ Shared facts — the tree-hash comparison and where scratch output goes — are 
    - Either way, a commit under `GATE_OVERRIDE=1` must NEVER carry a source, test or screenshot change.
    In use since b29dc63 and 35b4815 (2026-10-05). The guard also exempts, on its own, a commit whose staged
    paths are ALL under `docs/`; that does not change this pattern.
+   - **`GATE_OVERRIDE` never gets past the schema guard.** A commit that stages a schema file
+     (`Data/FitLogSchema.swift`, `Models/*.swift`) is blocked unless `schema-guard-clear.sh` ran in the last
+     24 hours — with or without the override. The override's warning, "gate check overridden by
+     GATE_OVERRIDE", now appears in the commit command's output.
 3. **Explicit paths only** — never `git add -A` or `git add .`. Never stage `.claude/settings.local.json`:
    it holds this machine's own permissions, so it is untracked and listed in `.gitignore`, and only a
    forced add (`git add -f`) could stage it.

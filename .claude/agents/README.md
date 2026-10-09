@@ -8,7 +8,7 @@ rest of v2 leans on. Nothing here changes app behavior — they **verify** and
 
 | Agent | File | What it does | Edits code? |
 |-------|------|--------------|-------------|
-| `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean (+ source-warning count) → unit tests (count compared to the last green gate) → ghost-data guards → invariant grep → (opt) UI smoke. Reports a pass/fail checklist. | No |
+| `verify-fitlog` | `verify-fitlog.md` | Runs the health check: build clean (+ source-warning count) → unit tests (count compared to the last green gate) → ghost-data guards → invariant grep (incl. 4e: the git hooks are switched on) → (opt) UI smoke. Reports a pass/fail checklist. | No |
 | `ui-reviewer` | `ui-reviewer.md` | Audits SwiftUI code + the `screenshots/` in the working tree against the LOCKED decisions in CLAUDE.md + docs/** (notation, ordering, set numbering, RIR, logger layout, terminology, Analytics). Reports violations with `file:line`. | No |
 
 Both are read-only reviewers. Fixing anything they find is a separate, explicit
@@ -177,6 +177,15 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
   - Clean app install / leave it clean: `xcrun simctl uninstall "$FITLOG_SIM_UDID" com.satish.FitLog`
     (and `com.satish.FitLogUITests.xctrunner` for the UI-test runner). WHY: a run that leaves app data behind
     can leak into the next run, and the gate's parallel simulator copies can inherit it.
+- **The guards: git's pre-commit hook is the enforcement (2026-10-08).** `.githooks/pre-commit` runs the schema
+  guard, then the commit guard, on every `git commit`, whatever app makes it; both guards' rules and messages
+  live in `.claude/hooks/guard-core.sh`. **One-time setup in every fresh clone:** `git config core.hooksPath
+  .githooks` (git does not version it) — until then no guard runs, and `verify-fitlog` step 4e FAILS the gate.
+  `GATE_OVERRIDE=1` gets a commit past the commit guard, with the loud warning "gate check overridden by
+  GATE_OVERRIDE" (git prints it into the command's output), but NEVER past the schema guard. The Claude Code
+  `PreToolUse` hooks in `.claude/settings.json` (`schema-guard.sh`, `gate-commit-guard.sh`) are a SECOND layer,
+  active only in terminal (CLI) sessions — they never fired in the Claude desktop app (`docs/decisions.md`
+  2026-10-08). Not gated: `git commit --no-verify`, and the commits rebase / merge / cherry-pick create.
 - **Compare the working tree with the tested tree** — hash it exactly the way `.claude/hooks/gate-pass.sh` does
   (a temporary index, so the real index is untouched). The first ten lines are gate-pass.sh's own code
   (lines 58–67), verbatim; the last line prints the comparison. Run it as ONE shell command (a script or `bash -c`), so the

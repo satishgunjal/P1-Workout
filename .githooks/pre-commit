@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# .githooks/pre-commit — FitLog's ENFORCEMENT of the schema guard and the commit guard (2026-10-08).
+#
+# Git runs this on every `git commit`, whatever app makes it — terminal, the Claude desktop app, Xcode.
+# It replaced the Claude Code PreToolUse hooks as the enforcement because those never fired in the
+# desktop app; they stay as a second layer (CLI sessions only). The rules and messages live in ONE
+# place, .claude/hooks/guard-core.sh, shared with those Claude Code wrappers.
+#
+# ONE-TIME SETUP per clone (git does not version this setting):   git config core.hooksPath .githooks
+# The gate's verify-fitlog step 4e FAILS while it is not set.
+#
+# Order:
+#   1. The SCHEMA guard — blocks a commit that stages any schema file (Data/FitLogSchema.swift,
+#      Models/*.swift — added, modified, renamed from or to, or deleted) unless the clearance token
+#      from schema-guard-clear.sh is fresh (<24h). GATE_OVERRIDE does NOT get past this check.
+#   2. The COMMIT guard — the staged content must be what the last green /gate tested, unless every
+#      staged path is under docs/, or the commit is made with GATE_OVERRIDE=1 (allowed, with a loud
+#      warning, which git prints into the command's output).
+#
+# The staged paths come from the index git is about to commit, so `git commit -a` and
+# `git commit <paths>` are checked as committed. Not gated (documented gaps): `git commit --no-verify`,
+# and the commits rebase / merge / cherry-pick create without running this hook.
+
+set -u
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || REPO_ROOT=""
+CORE="$REPO_ROOT/.claude/hooks/guard-core.sh"
+if [ -z "$REPO_ROOT" ] || [ ! -x "$CORE" ]; then
+  # Fail CLOSED: a commit must never pass because the guard itself is missing.
+  echo "Commit blocked: the FitLog guard core is missing or not executable (${CORE}). Restore .claude/hooks/guard-core.sh, then commit." >&2
+  exit 1
+fi
+
+# 1. Schema guard — every path, with renames split into their two sides, so a rename away from or a
+#    deletion of a schema file still counts. No override is passed.
+git diff --cached --name-only --no-renames 2>/dev/null | env -u GATE_OVERRIDE "$CORE" schema-commit || exit $?
+
+# 2. Commit guard — the same staged list the Claude Code wrapper has always read.
+git diff --cached --name-only 2>/dev/null | GATE_OVERRIDE="${GATE_OVERRIDE:-}" "$CORE" commit || exit $?
+
+exit 0

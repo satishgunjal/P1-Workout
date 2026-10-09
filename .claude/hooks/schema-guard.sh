@@ -13,6 +13,12 @@
 #     edits made via Bash (sed/echo/redirection) skip the Edit-tool matcher; the
 #     Xcode device build is invisible here; the token is spoofable by hand.
 #
+# LAYER (2026-10-08): this Claude Code hook is the SECOND layer. It fires only in
+# terminal (CLI) sessions — it never fired in the Claude desktop app. The ENFORCEMENT
+# is git's pre-commit hook (.githooks/pre-commit), which blocks a COMMIT that stages
+# a schema file without a fresh token. Both call .claude/hooks/guard-core.sh, which
+# holds the rule and the message.
+#
 # Contract: wired as PreToolUse, matcher "Edit|Write|MultiEdit". Reads the
 # tool-call JSON on stdin. Allows (exit 0) everything EXCEPT edits to the CORE
 # schema set:
@@ -25,9 +31,6 @@
 
 set -u
 
-TOKEN="$(dirname "$0")/../.migration-cleared"
-MAX_AGE=86400   # 24h in seconds
-
 # --- extract the target file path from the tool-call JSON on stdin ---
 input="$(cat)"
 file_path=""
@@ -37,26 +40,5 @@ fi
 # Fail OPEN if we could not read a path.
 [ -z "$file_path" ] && exit 0
 
-# --- is this one of the CORE schema files? otherwise allow immediately ---
-case "$file_path" in
-  *FitLog/FitLog/Data/FitLogSchema.swift|*FitLog/FitLog/Models/*.swift) ;;
-  *) exit 0 ;;
-esac
-
-# --- schema file: require a fresh clearance token ---
-if [ -f "$TOKEN" ]; then
-  cleared_at="$(sed -n 's/.*"clearedAt"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$TOKEN" | head -1)"
-  if [ -n "${cleared_at:-}" ]; then
-    now="$(date +%s)"
-    age=$(( now - cleared_at ))
-    if [ "$age" -ge 0 ] && [ "$age" -lt "$MAX_AGE" ]; then
-      exit 0   # fresh clearance — allow the edit
-    fi
-  fi
-fi
-
-# --- no fresh token: BLOCK ---
-cat >&2 <<EOF
-Schema-touching file ($file_path). FitLog data-safety rule: export a JSON backup from the app first, and run the migration simulation before you build this change to a device. Run ./.claude/hooks/schema-guard-clear.sh, then retry. NOTE: building to a device in Xcode is not gated here — that step is on you. Author a per-change migration test; the sim only proves migrations that have one.
-EOF
-exit 2
+# --- the decision: the shared core (the same rules the git pre-commit hook applies at commit) ---
+exec "$(dirname "$0")/guard-core.sh" schema-edit "$file_path"

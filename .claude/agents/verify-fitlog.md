@@ -237,8 +237,9 @@ instead of deleted). 3.1 and 3.3 now fail loudly; **3.2 remains a judgement call
 assertion and depends on you reading its output.
 
 ### 4. Invariant grep (CLAUDE.md + docs/ invariants)
-Report any 4a/4b hit as a WARNING (a human decides), not an automatic fail. **4c (absent) and 4d (any hit, or a
-failed 4d self-test) are FAILS (❌ → verdict BROKEN)** — they are mechanical rules with no judgement call:
+Report any 4a/4b hit as a WARNING (a human decides), not an automatic fail. **4c (absent), 4d (any hit, or a
+failed 4d self-test) and 4e (the git hooks not switched on) are FAILS (❌ → verdict BROKEN)** — they are mechanical
+rules with no judgement call:
 ```bash
 # NOTE: these greps assume you START FROM REPO ROOT — this relative `cd` lands in
 # the app source dir (…/FitLog/FitLog). Globs are QUOTED so zsh does not abort on
@@ -484,6 +485,21 @@ else
     echo "OK: selectedAttributes changed only via setChoices → LoggerVariationChoices.completed (self-test 16/16 bad, 0 good)"
   fi
 fi
+
+# 4e. THE GIT HOOKS ARE SWITCHED ON (added 2026-10-08 — CLAUDE.md "Data safety", "Guard enforcement").
+# The commit guard and the schema guard are ENFORCED by git's pre-commit hook (.githooks/pre-commit);
+# the Claude Code hooks are only a second layer that fires in CLI sessions. Git does not version
+# core.hooksPath, so a fresh clone runs NO guard until it is set — this check makes that loud.
+# FAIL (❌, verdict BROKEN), not a warning: either the guards run on every commit or they do not.
+ROOT=/Users/me/Code/FitLog
+hp="$(git -C "$ROOT" config --get core.hooksPath)"
+if [ "$hp" != ".githooks" ]; then
+  echo "❌ STEP 4e — git config core.hooksPath is '${hp:-<unset>}', not '.githooks' — the commit and schema guards do NOT run on commits (fix: git config core.hooksPath .githooks)"
+elif [ ! -f "$ROOT/.githooks/pre-commit" ] || [ ! -x "$ROOT/.githooks/pre-commit" ]; then
+  echo "❌ STEP 4e — .githooks/pre-commit is missing or not executable — the commit and schema guards do NOT run on commits (fix: chmod +x .githooks/pre-commit)"
+else
+  echo "OK: git hooks on — core.hooksPath=.githooks, .githooks/pre-commit executable"
+fi
 echo "step4 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
 With `--full`, go on to **step 5b** — wait for the UI suite started in 5a, then count it.
@@ -492,7 +508,9 @@ Judge the ⚠️ hits against CLAUDE.md before flagging — many `!` are legitim
 ERROR` is never a pass — it means the check itself did not run; fix the invocation
 and re-run before trusting the step. **4d is NOT a judgement step:** a `❌ STEP 4d` (a mutation outside
 `setChoices`, a `setChoices` that skips completion, a missing file, an awk error, or a failed self-test) makes
-the verdict BROKEN. Report its printed `file:line` hits and the self-test counts.
+the verdict BROKEN. Report its printed `file:line` hits and the self-test counts. **4e is NOT a judgement
+step either:** a `❌ STEP 4e` (core.hooksPath not `.githooks`, or `.githooks/pre-commit` missing or not
+executable) makes the verdict BROKEN — report the printed line.
 
 ### 5. Key-flow smoke (ONLY with `--full`) — 5a starts right after step 2, 5b runs after step 4
 
@@ -664,6 +682,7 @@ FitLog verify — <date>
 ✅ Ghost-data guards intact (discard-deletes, no "discarded", export filtered)
 ⚠️  Invariant grep: 1 possible force-unwrap at Views/Foo.swift:42 — review
 ✅ Logger single-representation (4d): selectedAttributes changed only via setChoices (self-test 16/16, 0)
+✅ Git hooks on (4e): core.hooksPath=.githooks, .githooks/pre-commit executable
 ⏭️  UI smoke skipped (run with --full)   # when run: same "tests / failed / source / crosscheck" shape
 ⏱ Step timings: step 1 14:02:15–14:02:35 · step 2 14:02:35–14:05:32 · step 3 14:05:40–14:05:52 · step 4 14:05:52–14:07:10 · step 5 14:05:34–14:18:15
 

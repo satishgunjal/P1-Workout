@@ -118,9 +118,11 @@ Below that block, surface:
 
 ### Step 3b — write the gate marker (ADDITIVE — for the commit guard)
 
-After printing the verdict block, record the result for the commit guard
-(`.claude/hooks/gate-commit-guard.sh`, which refuses a commit unless its staged
-content was cleared by a green gate). Run — with the exact merged verdict string:
+After printing the verdict block, record the result for the commit guard — git's
+pre-commit hook (`.githooks/pre-commit`, through `.claude/hooks/guard-core.sh`), which
+refuses a commit unless its staged content was cleared by a green gate; the Claude Code
+hook (`.claude/hooks/gate-commit-guard.sh`) is a second layer, active only in CLI
+sessions. Run — with the exact merged verdict string:
 
 ```bash
 GATE_UNIT_TESTS=<measured unit count> GATE_UI_TESTS=<measured UI count> \

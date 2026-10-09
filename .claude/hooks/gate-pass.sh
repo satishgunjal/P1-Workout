@@ -9,7 +9,9 @@
 # On a green verdict it snapshots the FULL working tree to a git tree object via a
 # temp index (includes untracked non-ignored files, respects .gitignore), pins it
 # against gc with refs/gate/last-tested, and records it in .claude/.gate-passed.
-# The commit guard (gate-commit-guard.sh) later compares each staged blob against
+# The commit guard — git's pre-commit hook (.githooks/pre-commit, through
+# .claude/hooks/guard-core.sh; the Claude Code hook gate-commit-guard.sh is a second
+# layer, active only in CLI sessions) — later compares each staged blob against
 # that tree, so "you commit what was tested" holds per-file.
 #
 # HONEST SCOPE: this is an ANTI-FORGETTING interlock with a LOUD override, not a

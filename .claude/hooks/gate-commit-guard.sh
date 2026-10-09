@@ -25,6 +25,13 @@
 #     commits WITHOUT a `git commit` token and are NOT gated; a command we cannot
 #     parse fails OPEN (blocking all Bash on parse failure would brick the session).
 #
+# LAYER (2026-10-08): this Claude Code hook is the SECOND layer. It fires only in
+# terminal (CLI) sessions — it never fired in the Claude desktop app. The ENFORCEMENT
+# is git's pre-commit hook (.githooks/pre-commit), which runs the same rules on every
+# `git commit`. Both call .claude/hooks/guard-core.sh, which holds the rules and the
+# messages; this wrapper only decides WHETHER a Bash command is a commit, and whether
+# it carries the GATE_OVERRIDE=1 prefix.
+#
 # Contract: wired as PreToolUse, matcher "Bash". Reads the tool-call JSON on stdin.
 # Blocks via exit 2 + stderr (Claude Code feeds PreToolUse stderr back to the model).
 
@@ -32,7 +39,6 @@ set -u
 
 HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$HOOK_DIR/../.." && pwd)"
-MARKER="$HOOK_DIR/../.gate-passed"
 
 # --- extract the command string from stdin ---
 input="$(cat)"
@@ -52,77 +58,19 @@ if ! printf '%s' "$cmd" | grep -Eq '(^|[;&|[:space:]])git([[:space:]]+-[Cc][[:sp
   exit 0   # not a commit → correct scoping, allow
 fi
 
-# --- LOUD override escape hatch ---
+# --- the override is read from the COMMAND STRING here (unchanged): an exported GATE_OVERRIDE in
+# Claude Code's own environment does not count — only a `GATE_OVERRIDE=1` prefix on this command. ---
+override=""
 if printf '%s' "$cmd" | grep -Eq '(^|[[:space:]])GATE_OVERRIDE=1([[:space:]]|$)'; then
-  echo "gate check overridden by GATE_OVERRIDE" >&2
-  exit 0
+  override=1
 fi
 
+# --- the decision: the shared core (the same rules the git pre-commit hook applies) ---
+CORE="$HOOK_DIR/guard-core.sh"
+if [ -n "$override" ]; then
+  printf '' | GATE_OVERRIDE=1 "$CORE" commit
+  exit $?
+fi
 cd "$REPO_ROOT" || exit 0   # can't reason about the tree → don't brick (unlikely)
-
-# --- docs-only auto-exemption (fail-closed) ---
-# Exempt ONLY when the staged list is non-empty AND every path is under docs/.
-# Empty list / unreadable diff / ANY off-allowlist path → fall through to the gate.
-staged="$(git diff --cached --name-only 2>/dev/null)"
-if [ -n "$staged" ]; then
-  all_docs=1
-  while IFS= read -r p; do
-    [ -z "$p" ] && continue
-    case "$p" in
-      docs/*) : ;;            # on-allowlist (anchored on the slash)
-      *) all_docs=0; break ;; # any off-allowlist path → not exempt
-    esac
-  done <<EOF
-$staged
-EOF
-  if [ "$all_docs" -eq 1 ]; then
-    echo "gate: docs-only commit — guard skipped, paths: $(printf '%s' "$staged" | tr '\n' ' ')" >&2
-    exit 0
-  fi
-fi
-# empty / unreadable / any off-allowlist path → fall through to the full gate below
-
-block() {
-  cat >&2 <<EOF
-Commit blocked: this staged content was not cleared by a green /gate.
-Reason: $1
-Fix: run /gate until it is green (PASS or PASS with warnings), then commit the SAME staged content.
-Escape (loud, deliberate): prefix the command with GATE_OVERRIDE=1 (e.g. GATE_OVERRIDE=1 git commit -m "…").
-NOTE: rebase / merge / cherry-pick commit paths are NOT gated by this hook.
-EOF
-  exit 2
-}
-
-# a. marker exists and parses
-[ -f "$MARKER" ] || block "no /gate marker — no green gate recorded for this tree."
-marker="$(cat "$MARKER" 2>/dev/null)"
-get() { printf '%s' "$marker" | jq -r "$1" 2>/dev/null; }
-verdict="$(get '.verdict')"
-head_sha="$(get '.headSha')"
-tested_tree="$(get '.testedTree')"
-[ -n "$tested_tree" ] && [ "$tested_tree" != "null" ] || block "gate marker is unreadable — re-run /gate."
-
-# b. verdict is not FAIL
-[ "$verdict" = "FAIL" ] && block "the last /gate FAILED — re-run /gate green."
-
-# c. HEAD has not moved since the gate
-cur_head="$(git rev-parse HEAD 2>/dev/null || echo "")"
-[ "$head_sha" = "$cur_head" ] || block "HEAD moved since the gate (was ${head_sha:0:12}, now ${cur_head:0:12}) — re-run /gate."
-
-# d. every staged path's blob matches the tested tree
-staged="$(git diff --cached --name-only 2>/dev/null)"
-if [ -n "$staged" ]; then
-  while IFS= read -r path; do
-    [ -z "$path" ] && continue
-    staged_blob="$(git rev-parse ":$path" 2>/dev/null || echo "")"
-    tested_blob="$(git rev-parse "$tested_tree:$path" 2>/dev/null || echo "")"
-    if [ -z "$staged_blob" ] || [ "$staged_blob" != "$tested_blob" ]; then
-      block "file '$path' changed since the gate (or was added after it) — re-run /gate, then commit."
-    fi
-  done <<EOF
-$staged
-EOF
-fi
-
-# All checks pass — the staged content is exactly what the gate tested.
-exit 0
+git diff --cached --name-only 2>/dev/null | GATE_OVERRIDE= "$CORE" commit
+exit $?
