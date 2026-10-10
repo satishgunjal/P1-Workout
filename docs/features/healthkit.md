@@ -233,7 +233,9 @@ a persisted "have we asked?" bit and whether any data comes back.
 - **Access denied / off** → **do not silently bounce.** The card shows the shared
   guidance line `HealthCopy.accessOffGuidance` (see Stage 5 — same string in Settings):
   *"Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."*
-- **Granted** → the triad (values or the per-signal missing states above).
+- **Granted** → the triad (values or the per-signal missing states above). Screenshot, hand-captured on the
+  operator's phone with real data (the simulator can't produce it):
+  `screenshots/home/home-06-readiness-connected-dark.png`.
 
 **Denied-access heuristic (LOCKED — confirmed):** since read grants are invisible, the
 card treats *"asked, refreshed, and EVERY triad signal is `signalUnavailable` across the
@@ -268,6 +270,9 @@ Layout, top → bottom (the layered principle: future layers ABOVE the raw signa
 
 Placeholders use a neutral `hourglass` + a "Coming later" tag — no metric/AI glyph and
 no number, so they don't imply a shipped feature (CLAUDE.md Icons rule).
+
+Screenshot, hand-captured on the operator's phone with real data (the simulator can't produce it; see
+`screenshots/readiness/README.md`): `screenshots/readiness/readiness-01-detail-connected-dark.png`.
 
 ### Per-signal direction (PRESENTATION — `ReadinessPresentation.swift`)
 
@@ -502,9 +507,10 @@ cross-cutting items) lives in `docs/decisions.md` (2026-07-26 cleanup-gate entry
 - Also in the same cleanup gate (tracked in decisions.md, now CLOSED): ~~route the logger's
   live input echo through `SetFormatting`~~ (✅ 2026-07-27, see [[logger]]); ~~refresh the
   stale committed screenshots~~ (✅ 2026-07-27 for the 5 testable screens
-  logger/history/progress/analytics/settings). **Residual:** the HealthKit CONNECTED-state
-  shots (`home` readiness card + a `readiness/` folder) need real Health data → deferred to a
-  device+human pass; indexed in [[roadmap]] "Carried from earlier phases" (Phase 2 item a).
+  logger/history/progress/analytics/settings). ~~**Residual:** the HealthKit CONNECTED-state
+  shots (`home` readiness card + a `readiness/` folder) need real Health data~~ (✅ 2026-10-10 — captured
+  by hand on the operator's phone: `screenshots/home/home-06-readiness-connected-dark.png` and
+  `screenshots/readiness/readiness-01-detail-connected-dark.png`).
 
 ## Changelog
 
