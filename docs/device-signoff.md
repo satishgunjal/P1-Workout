@@ -50,16 +50,16 @@ the tiers when they are re-verified.
 | --- | --- | --- |
 | Phase 0 — Foundations | none needed (no device surface) | — |
 | Phase 1 — Analytics | none recorded (read-only metrics, gate-verified) | — |
-| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 10 checks** (9 on the phone, plus the Stage 4 routing check, whose granted half moved to phone sitting 3). On 2026-10-10, phone sitting 1 ticked 7 rest-timer and notification checks. On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
+| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 1 check** (the passive two-hour stale-alert test, on the phone). On 2026-10-10, phone sitting 3 ticked the 9 HealthKit checks (real Watch data), including the routing check's granted half and the hand-captured connected-state screenshots, and resolved the deep-link finding. On 2026-10-10, phone sitting 1 ticked 7 rest-timer and notification checks. On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
 | Phase 2b — Routines + Voice notes | **built; device sign-off open — 5 checks** (3 on the phone — the History variation-delete and the two orphan-sweep checks, for a short re-test; 1 Tier 1, for the simulator — "Audio unavailable"; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-10, phone sitting 2 ticked 16 voice-note checks — 14 by eye, 2 from a before/after container comparison. On 2026-10-10, phone sitting 1 ticked the Routines Build 2 re-test and the black-screen regression check. On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2's record conflict was resolved by the re-test, 2026-10-10 | Pending checks below; archive → "Phase 2b" |
-| Phase 3 — Security & Backup | **built; device sign-off open — 2 checks** (on the phone). On 2026-10-08, its 3 Tier-1 checks (Backup B2) were cleared in the simulator by Claude Code. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
+| Phase 3 — Security & Backup | **signed off 2026-10-10** — every check ticked, retired or moved. On 2026-10-10, phone sitting 4 ticked the single-latest iCloud overwrite, and the iCloud download-gate check was retired as a known limitation (operator decision; see "Retired and moved checks"). On 2026-10-08, its 3 Tier-1 checks (Backup B2) were cleared in the simulator by Claude Code. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
 | Phase 4 — Schema expansions | signed off 2026-08-10 (the v8→v10 migration on the real device store) | archive → "Phase 4" |
 | Phase 5.1 — Foundations + note analysis | signed off by the 5.1 close, 2026-08-18 (a real API turn on an iPhone 16 Pro Max); recorded in `docs/decisions.md` 2026-08-18, no checklist section | — |
 | Phase 5.2 — Coach (read) | signed off 2026-09-18 (Build 8a, all 3 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.2" |
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 26 verifications recorded, 4 checks pending | Below |
+| Phase 5 — work since the 5.3c close | **device checks signed off 2026-10-10** — 30 verifications recorded, 0 pending (phone sitting 4 ticked the last four Coach checks); the stretch itself is still in progress, so new work adds its checks here | Below |
 
 ## Pending checks
 
@@ -148,14 +148,16 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 #### HealthKit — Stage 3 (readiness triad card on Today)
 
-- [ ] Granted → real sleep / HRV / resting-HR with correct units and a sensible "vs usual" at ≥14 days (bare values under 14) — needs real Health/Watch data the simulator can't produce.
-- [ ] A signal with no reading last night → muted "no reading" state, not a 0 — needs a real missing-reading case.
+- [x] Granted → real sleep / HRV / resting-HR with correct units and a sensible "vs usual" at ≥14 days (bare values under 14) — needs real Health/Watch data the simulator can't produce.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — real sleep, HRV and resting heart rate, with correct units and a sensible "vs usual". FitLog's figure is the exact asleep time in Health's own samples.
+- [x] A signal with no reading last night → muted "no reading" state, not a 0 — needs a real missing-reading case.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — the muted "no reading" state, not a 0 — seen on the wrist-temperature row.
 - [x] **[T1]** Access off → Settings-guidance line, no silent bounce, no crash, no fake numbers — real read-authorization state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
   signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: the guidance line showed, and the card opened iOS Settings, with no bounce, crash or fake numbers; see the deep-link finding under Stage 5.
 
 #### HealthKit — Stage 4 (readiness detail screen)
 
-- [ ] **[T1]** The routing: a granted tap → the detail screen (not the primer); the primer appears only on first
+- [x] **[T1]** The routing: a granted tap → the detail screen (not the primer); the primer appears only on first
   connect — visual/navigation result. (Tier 1: cleared in the simulator by Claude Code.) Its Tier-2 half — the
   real granted state — is covered by the phone checks "Granted → real sleep / HRV / resting-HR …" (Stage 3) and
   "Granted → Settings card shows Connected + navigates to detail" (Stage 5).
@@ -164,33 +166,43 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
   connect, every tap of the card opened iOS Settings, never the primer. Its "a granted tap opens the detail
   screen" half was NOT automatable, because the simulator has no Health data — so this check STAYS PENDING and
   moves to phone sitting 3, where real Watch data makes the card connected.
-- [ ] Sleep shows "7h 50m" (value + usual) on card + detail — needs real overnight sleep data.
-- [ ] Show-more per-signal direction/tint correct, with load + steps NEUTRAL — needs real multi-signal data.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — its granted half: a granted tap opened the detail screen, not the primer.
+- [x] Sleep shows "7h 50m" (value + usual) on card + detail — needs real overnight sleep data.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — sleep shows "Xh Ym" with its usual, on the card and on the detail screen.
+- [x] Show-more per-signal direction/tint correct, with load + steps NEUTRAL — needs real multi-signal data.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — Show more's directions and tints are correct, with load and steps neutral.
 
 #### HealthKit — Stage 5 (Settings "Apple Health" entry)
 
-- [ ] Granted → Settings card shows Connected + navigates to detail — real granted state is device-only.
+- [x] Granted → Settings card shows Connected + navigates to detail — real granted state is device-only.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — Settings' Apple Health shows Connected, and opens the detail screen.
 - [x] **[T1]** Access-off → guidance line + iOS Settings deep-link + the Health-path directions — real access-off state is device-only. (Tier 1: cleared in the simulator by Claude Code.)
   signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: the guidance, "Open Settings" and the Health path all showed; see the deep-link finding.
   FINDING (2026-10-08): the "Open Settings" deep-links — the Today card and this Settings row — landed on iOS
   Settings' TOP page in the simulator, not FitLog's own page as `docs/features/healthkit.md` describes; to be
   checked on the phone in sitting 3.
+  RESOLVED (2026-10-10, phone sitting 3): on the operator's phone, "Open Settings" — from the Today card and from
+  Settings — opens FitLog's OWN page in iOS Settings, as `docs/features/healthkit.md` says. The simulator's top-page
+  landing was the simulator's own behaviour.
 - [x] **[T1]** Connect path opens the SAME primer as Today — visual/navigation result. (Tier 1: cleared in the simulator by Claude Code.)
   signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: the same primer as Today — same title, body and buttons.
 
 #### HealthKit — honest empty-state copy + overnight window (wrist-temp)
 
-- [ ] Honest empty-state copy renders correctly on a real empty case — needs a real empty read.
-- [ ] Sleep resolves "last night" for an overnight sample — needs real overnight samples.
+- [x] Honest empty-state copy renders correctly on a real empty case — needs a real empty read.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — the honest empty-state copy on a real empty case — the wrist-temperature row.
+- [x] Sleep resolves "last night" for an overnight sample — needs real overnight samples.
   original wording (reworded 2026-10-06 — its wrist-temperature half moved to the roadmap's known issue): "Sleep + wrist temp both resolve "last night" for an overnight sample — needs real overnight samples."
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — sleep resolves "last night" for the overnight samples. A separate under-count on broken nights was found (the largest-block rule drops the second half of a split night), and its fix approved (`docs/decisions.md` 2026-10-10).
 
 #### Carried-forward / open (device+human pass — from `docs/roadmap.md`)
 
-- [ ] HealthKit CONNECTED-state screenshots, captured by hand on the phone with real data: the readiness triad
+- [x] HealthKit CONNECTED-state screenshots, captured by hand on the phone with real data: the readiness triad
   on Home, and the missing `screenshots/readiness/` (the triad and the detail screen with real values) — the
   simulator can't produce real HealthKit values. The Home NON-connected shots already exist
   (`HomeScreenshotTests`, `screenshots/home/home-01` … `home-05`); Readiness has no capture tests.
   original wording (reworded 2026-10-06 — the Home non-connected shots and their tests now exist): "HealthKit CONNECTED-state screenshots — `screenshots/home/` readiness triad + the missing `screenshots/readiness/` (triad & detail with real values) — the simulator can't produce real HealthKit values, and Home/Readiness have no capture tests."
+  signed off: 2026-10-10 / operator's physical device (phone sitting 3) — captured by hand with real data and committed in a995219 (a9952192deb67b2adbf5134174f6947fd5f83e37): `screenshots/home/home-06-readiness-connected-dark.png` and `screenshots/readiness/readiness-01-detail-connected-dark.png`.
 
 ### Phase 2b (Routines/Templates + Voice notes)
 
@@ -373,17 +385,9 @@ in the simulator on 2026-10-08, five on the operator's phone.
 
 #### iCloud backup — Build A (write) (2026-08-07) — real sync is device-only
 
-- [ ] **[T2]** Single-latest overwrite on device: a second "Back up to iCloud" REPLACES the previous one (one
+- [x] **[T2]** Single-latest overwrite on device: a second "Back up to iCloud" REPLACES the previous one (one
   `FitLogBackup.fitlogbackup`, not two).
-
-#### iCloud backup — Build B (restore) + the COMBINED round-trip (2026-08-07) — the definitive iCloud proof
-
-- [ ] **[T2]** Download-gate (if inducible): restore on a device where the backup isn't yet downloaded → the
-  "Downloading backup…" path completes before restore runs.
-  Method (operator decision 2026-10-06; phone sitting 4, beside the two iCloud backups — no reinstall): back up
-  to iCloud and export JSON first; then, in the iOS Files app, remove the downloaded copy of the FitLog backup
-  while keeping it in iCloud; then Restore from iCloud → the "Downloading backup…" path completes before the
-  restore runs. CONDITION: if the FitLog backup isn't visible in the Files app, this check needs a new decision.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 4) — after backing up twice, FitLog's iCloud usage stayed at about 6.7 MB — one backup's size, not about 13 MB.
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 
@@ -394,21 +398,7 @@ the build date, and in the roadmap archive.
 
 ### Pending
 
-- [ ] **[T2]** Copy-override trust guard (Fix 1, built 2026-09-24; reworded in c7f630e, 2026-10-04): ask Coach
-  for a copy that CHANGES a source set (a different load, reps, RIR, set type or variation) → Coach says plainly
-  that the copy reproduces each source set exactly and the change can't be part of it, and does not agree, claim
-  success or offer a later edit; ask for an EXTRA set during the copy → it is allowed, and logged as an extra —
-  model behaviour on the real prompt.
-  original wording (reworded 2026-10-06 — the guard now refuses only a CHANGE to a source set and allows extras, c7f630e): "**[T2]** Copy-override trust guard (Fix 1, built 2026-09-24): ask Coach for a copy WITH a per-set change → Coach says plainly that per-set changes aren't applied, and does not agree, claim success or offer a later edit — model behaviour on the real prompt."
-- [ ] **[T2]** Confirmed-row legibility (5.3c follow-up (c), confirmed half, built 2026-09-25): confirm a few
-  cards → each confirmed row reads verb + summary (for example "Logged — Dip: BW × 7 · warmup"), not a bare
-  "Logged" — confirmed on the real tap path.
-- [ ] **[T2]** log_set variationKey validation (Issue 1 step 1, built 2026-09-30): sets Coach logs land in
-  the right variation, with no phantom bucket in History or Progress; a key that changes meaning is refused,
-  not stored — model-supplied keys on the real prompt.
-- [ ] **[T2]** Validator consistency (built 2026-10-01): ask Coach to add an exercise to a routine without
-  naming a required variation choice → it asks or is refused, and never fills in a default — model
-  behaviour on the real prompt.
+None — every check recorded so far is signed off (2026-10-10, phone sitting 4).
 
 ### Recorded
 
@@ -494,12 +484,37 @@ the build date, and in the roadmap archive.
 - [x] **[T2]** Coach repeats the start in local time ((bh), built 2026-10-06): ask Coach "when did I start this
   workout?" → it answers in local time, never UTC or ISO — model behaviour on the real prompt.
   signed off: 2026-10-06 / operator's physical device
+- [x] **[T2]** Copy-override trust guard (Fix 1, built 2026-09-24; reworded in c7f630e, 2026-10-04): ask Coach
+  for a copy that CHANGES a source set (a different load, reps, RIR, set type or variation) → Coach says plainly
+  that the copy reproduces each source set exactly and the change can't be part of it, and does not agree, claim
+  success or offer a later edit; ask for an EXTRA set during the copy → it is allowed, and logged as an extra —
+  model behaviour on the real prompt.
+  original wording (reworded 2026-10-06 — the guard now refuses only a CHANGE to a source set and allows extras, c7f630e): "**[T2]** Copy-override trust guard (Fix 1, built 2026-09-24): ask Coach for a copy WITH a per-set change → Coach says plainly that per-set changes aren't applied, and does not agree, claim success or offer a later edit — model behaviour on the real prompt."
+  signed off: 2026-10-10 / operator's physical device (phone sitting 4) — Coach plainly refused a change to a source set, and allowed an extra.
+- [x] **[T2]** Confirmed-row legibility (5.3c follow-up (c), confirmed half, built 2026-09-25): confirm a few
+  cards → each confirmed row reads verb + summary (for example "Logged — Dip: BW × 7 · warmup"), not a bare
+  "Logged" — confirmed on the real tap path.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 4) — confirmed rows read verb plus summary.
+- [x] **[T2]** log_set variationKey validation (Issue 1 step 1, built 2026-09-30): sets Coach logs land in
+  the right variation, with no phantom bucket in History or Progress; a key that changes meaning is refused,
+  not stored — model-supplied keys on the real prompt.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 4) — sets logged through Coach landed under the right variation, with no stray entry in History or Progress.
+- [x] **[T2]** Validator consistency (built 2026-10-01): ask Coach to add an exercise to a routine without
+  naming a required variation choice → it asks or is refused, and never fills in a default — model
+  behaviour on the real prompt.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 4) — asked to add a variation exercise to a routine without naming the variation, Coach asked, and never picked one.
 
 ## Retired and moved checks
 
 Checks taken out of the pending lists by the operator's decisions of 2026-10-06. Each keeps its original
 wording, verbatim, with its reason and its new home.
 
+- **Phase 3 · iCloud backup Build B — RETIRED, 2026-10-10, recorded as a known limitation** (operator decision
+  2026-10-10). Original: "**[T2]** Download-gate (if inducible): restore on a device where the backup isn't yet downloaded → the "Downloading backup…" path completes before restore runs." Reason: FitLog's backup is not visible in the Files app, so the 2026-10-06 method
+  (remove the downloaded copy there) could not be used, and there is no other safe way to create a
+  not-yet-downloaded backup on a single device without risking data. The download-gate logic is covered by
+  `ICloudBackupTests` (~:102–138). KNOWN LIMITATION: the "Downloading backup…" path is not device-verified. New
+  home: this entry.
 - **Phase 3 · Voice-note transcription fix — RETIRED, 2026-10-06 (overtaken).** Original: "**[T2]** Record a
   LONG voice note (several sentences, well past the length that previously truncated) → the FULL text
   transcribes, not just the last few words. (Genuine on-device Speech recognition = Tier 2.)" Reason: truncation

@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(bt)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(bz)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(bu)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(ca)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -27,47 +27,44 @@ pre-commit hook** ✅ DONE (2026-10-09, b750f5d) — the commit guard and the sc
 desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md` 2026-10-09).
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
-   decisions, `docs/device-signoff.md`): Tier-1 labels, ticks by reference, rewordings, and checks retired or
-   moved. Phases 2, 2b and 3 now have 10, 5 and 2 open checks. Phone sittings 1 and 2 are ✅ DONE (2026-10-10) —
-   sitting 2 except two voice-note checks. Still to do: a short re-test sitting (the orphan sweep after a
-   session-note Cancel, and the History variation-delete removing its notes' audio, each with a container
-   download); the simulator check for "Audio unavailable" (now Tier 1); phone sittings 3 (HealthKit with real
-   Watch data, plus the granted-tap routing and where "Open Settings" lands) and 4 (Coach, plus the iCloud
-   checks); the passive two-hour stale-alert test; and the schema-guard clear, with the operator. The plan:
-   - **Claude Code first, no phone:** the Tier-1 simulator pass is ✅ DONE (2026-10-08): 14 of 15 cleared, and
-     the routing check's granted half (a granted tap → the detail screen) moves to sitting 3. The tooling
-     checks are ✅ DONE (2026-10-09), verified live through the git pre-commit hook — except the schema-guard
-     clear, which needs the operator to confirm a real JSON backup.
-   - **Then four phone sittings:** (1) ✅ DONE (2026-10-10) — the logger, the rest timer, notifications and
-     routines; (2) ✅ DONE (2026-10-10), except the orphan sweep and the History variation-delete — voice notes,
-     with containers downloaded before and after; (3) HealthKit with real Watch data — including the
-     routing check's granted tap → the detail screen, and where the "Open Settings" deep-link lands on the phone
-     (if it also lands on Settings' top page, correct `docs/features/healthkit.md`, and consider the right link);
-     (4) Coach, plus two iCloud backups and the iCloud download-gate check — back up to iCloud and export JSON first; in the iOS
-     Files app, remove the downloaded copy of the FitLog backup while keeping it in iCloud; then Restore from
-     iCloud → "Downloading backup…" completes before the restore runs. If the backup isn't visible in the Files
-     app, that check needs a new decision.
-   - **And one passive two-hour wait** for the stale-workout alert.
-2. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
+   decisions, `docs/device-signoff.md`). Phone sittings 1–4 are ✅ DONE (2026-10-10); Phase 3's sign-off and the
+   work since the 5.3c close are complete; Phases 2 and 2b have 1 and 5 open checks. Remaining:
+   - **the passive two-hour stale-alert test** (Phase 2's last check);
+   - **a short re-test sitting** — the orphan sweep after a session-note Cancel, and deleting a variation in
+     History removing its notes' audio, each with a container download;
+   - **Claude Code's simulator check for "Audio unavailable"** (Tier 1);
+   - **the schema-guard clear**, with the operator confirming a real JSON backup.
+   Done along the way: the Tier-1 simulator pass (2026-10-08), the tooling checks live through the git
+   pre-commit hook (2026-10-09), sittings 1 (logger, rest timer, notifications, routines) and 2 (voice notes,
+   by eye and by container evidence), 3 (HealthKit with real Watch data — "Open Settings" opens FitLog's own
+   page on the phone) and 4 (Coach, and iCloud's single-latest overwrite; the download-gate check retired as a
+   known limitation).
+2. **FIX SLEEP COUNTING** (operator-approved 2026-10-10) — before (bs), the temp-folder clean-up. "Last night"
+   becomes ALL asleep time from 6 PM to now, with overlapping readings merged into a union so nothing counts
+   twice and no one-hour split; afternoon naps stay out by time of day; "usual" uses exactly the same per-night
+   figure, filed under the day the user woke. A change to a LOCKED rule in `docs/features/healthkit.md`; also
+   document that Apple Health's own screen may show a minute or two more than FitLog (`docs/decisions.md`
+   2026-10-10, "Device sign-off: sittings 3 and 4 passed").
+3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
    also takes (k)'s mechanical fix: when `/gate` merges the two verdicts, it counts ui-reviewer's ❌ marks itself
    and never reports CONSISTENT while any exist.
-3. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
+4. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
    incident (the Slice 3 duplicate set, after the duplicate "Push Day" routine). Needs its own design, since
    confirmations happen after Coach's turn ends. Related: (ba).
-4. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
+5. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
    Codable-defaulted catalog field plus matcher support, no migration (`docs/decisions.md` 2026-09-16).
-5. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
+6. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
    the shared accent styling (owner: `docs/features/coach.md` Known issues); the HistoryView RIR placeholder
    is omitted (`docs/decisions.md` 2026-08-31, "Two pre-existing UI drifts logged").
-6. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
+7. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
    Needs a `.cancelled` state, `cancelWrite` changed to set-not-remove, and the two removal-semantics tests
    reconciled (including `testConfirmByID_survivesSiblingRemovalCompaction`) — investigate that invariant
    first. Owner: `docs/features/coach.md`.
-7. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
-8. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
-9. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
-   under the LOCKED exception in `docs/features/load-model.md`.
-10. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
+8. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
+9. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
+10. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
+    under the LOCKED exception in `docs/features/load-model.md`.
+11. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
     read path today; a bad weigh-in is deleted by swipe in the UI).
 
 THEN Phase 5.4 (Apple Health tools).
@@ -95,8 +92,9 @@ One line or two each; the owner doc, where there is one, holds the detail.
   visible.
 - (i) Widen `NameRuleTests.testKey_agreesWithTheExerciseMatcher`'s samples to accented and other non-ASCII
   letters and digits (agreement holds by construction; the test is the backup).
-- (j) Readiness / Apple Health screens have no screenshots (`ReadinessCardView`, `ReadinessDetailView`,
-  `HealthPrimerView`) — best handled with Phase 5.4.
+- (j) Readiness / Apple Health screens have no TEST-produced screenshots (`ReadinessCardView`, `ReadinessDetailView`,
+  `HealthPrimerView`) — best handled with Phase 5.4. The connected card and the detail screen now have
+  hand-captured shots (2026-10-10, a995219; `screenshots/readiness/README.md`); the primer still has none.
 
 **Found 2026-10-04**
 - (l) `response.incomplete` is counted as completed, so a truncated answer settles as complete. Owner:
@@ -105,13 +103,13 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (n) A failed turn's partial text stays in history and is re-sent. Owner: `docs/features/agent-layer.md`.
 - (p) An API-key server proxy — required before App Store release; today the key is a DEBUG-only Settings
   entry. Owner: `docs/features/agent-layer.md`.
-- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 3.
+- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 4.
 - (t) Investigate state outside the store that can leak between UI tests — UserDefaults, the Keychain agent
   key, files (voice-note audio, pre-restore snapshots); nothing fails because of it today.
 - (u) `SettingsScreenshotTests.testDarkModePersistence` — decide whether its relaunch needs `-uitestKeepStore`,
   and give it a store-data assertion if it does.
 - (v) PROMOTE the load-model screenshot suite — `load-model-03c` / `03d` show stale CONTENT (no "N sets not
-  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 9.
+  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 10.
 - (w) Pin the simulator's status-bar clock during screenshot tests, so a shot changes only when something
   real changes.
 
@@ -133,7 +131,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (ah) A write-tool parity test — every write descriptor has a dispatch case and vice versa, and the offered
   write tools exclude memory, settings and the blocked commands (A42).
 - (ai) Writes the UI exposes that Coach has no tool for — memory add/update/delete, settings, enabling App
-  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 10).
+  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 11).
 - (ak) No production path delivers a blocked command's redirect string to the model (A37).
 - (al) The note-volume cap (former component #12) is not built.
 - (am) The prompt's content is unguarded (`docs/decisions.md` 2026-08-31).
@@ -218,6 +216,20 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-10, the gate before the screenshots slice, and phone sittings 3–4**
+- (bu) Today's active-workout title is built from WORKING sets only (`TodayView` ~:518–528), so an exercise logged
+  only as warm-ups is missing until the workout finishes — breaking `docs/features/history.md`'s rule that Home
+  and History read identically. Owner: `docs/features/history.md`.
+- (bv) A failed export shows no message (`SettingsView` ~:1197, `try?`). Owner: `docs/features/settings-export.md`.
+- (bw) History's detail-header dates (`HistoryView` ~:461–469) use the full and medium date styles, not the list's
+  `SessionFormatting.dateLabel` form. Owner: `docs/features/history.md`.
+- (bx) Cosmetic: a dangling "·" in `logger-09`, and no y-axis ticks on two flat Analytics fixtures
+  (`analytics-03`, `analytics-09`).
+- (by) A question for the operator: the rest card hides while a set is being edited (`ActiveWorkoutView` ~:162),
+  and no doc says whether that is intended. Owner: `docs/features/logger.md`.
+- (bz) Foreground refresh: FitLog doesn't re-read Health when the app returns to the foreground, so a Watch batch
+  that arrives later is missed until Today reappears. Owner: `docs/features/healthkit.md`.
+
 **Found 2026-10-10, phone sitting 2 (the container comparison)**
 - (bs) The app never cleans its temporary folder: every export since July remains in `tmp/` as a full copy of the
   history — 24 export folders, 8 older JSON exports, about 93 MB — with 3 Coach feedback exports and an unfinished
@@ -253,8 +265,9 @@ One line or two each; the owner doc, where there is one, holds the detail.
 ## Known limitations, features, deferred work and candidates
 
 - **KNOWN ISSUE — the wrist-temperature read (Phase 2 item c).** Real nightly wrist-temperature data exists in
-  Apple Health, but a direct query returns count=0 to the app (resting HR, on the same path, returns a value) —
-  external read access, not a FitLog bug. On 2026-10-06 (operator decision) it absorbed, as one item, the four
+  Apple Health, but a direct query returns count=0 to the app (resting HR, on the same path, returns a value).
+  **CAUSE REOPENED (2026-10-10):** the operator's Health export holds wrist-temperature samples, so the data exists; FitLog's count of 0 comes from its own query or its permission, not from
+  Health — the earlier "external read access, not a FitLog bug" reading no longer holds. On 2026-10-06 (operator decision) it absorbed, as one item, the four
   wrist-temperature device checks — the read-access check, "Wrist temp reads as a sensible absolute",
   "Wrist temp shows a value…" and the wrist half of the overnight-window check; their wording is kept in
   `docs/device-signoff.md` → "Retired and moved checks". Owner: `docs/features/healthkit.md` (KNOWN ISSUE).
@@ -316,16 +329,15 @@ One line or two each; the owner doc, where there is one, holds the detail.
 
 ### Carried from earlier phases
 
-- **Phase 2 item a** — HealthKit CONNECTED-state screenshots (`screenshots/home/` readiness card, a
-  `screenshots/readiness/` folder) need real Health data: a device + human capture pass.
 - **Phase 3 item 2** — backup inclusion: the app's own backup carries audio, routines and settings (the 4.0
   container); still open per `docs/security.md` review #5, #3(b) — whether voice audio stays in iCloud/Finder
   device backups (`isExcludedFromBackup`).
 - **Phase 3/4 carry (d)** — analytics-07/08 shared frame: `analytics-08` re-converges on a full regen;
   optional, low-stakes.
-- **Phase 3/4 carry (e)** — minor untested Tier-1/edge device checks (audio-off restore, single-latest iCloud
-  overwrite, download-gate …) — listed in `docs/device-signoff.md`; non-blocking. The storage-full check was
-  retired on 2026-10-06 as a known limitation (operator decision; in that file's "Retired and moved checks").
+- **Phase 3/4 carry (e)** — the minor untested Tier-1/edge device checks — ✅ settled 2026-10-10: the audio-off
+  restore cleared in the simulator (2026-10-08), the single-latest iCloud overwrite on the phone (sitting 4);
+  the storage-full (2026-10-06) and download-gate (2026-10-10) checks retired as known limitations (operator
+  decisions; `docs/device-signoff.md` → "Retired and moved checks").
 
 ## Release readiness
 
@@ -355,12 +367,13 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 - **v1 Phase 1 (data layer) and Phase 2 (UI)** — ✅ DONE (before v2). Archive → "v1 Build status".
 - **"FitLog v2 — Phase 0 (Foundations)"** — ✅ DONE 2026-07-23 (hardening 2026-07-18; the gate certified).
 - **"FitLog v2 — Phase 1 (Analytics)"** — ✅ DONE 2026-07-25 (five read-only metrics; the gate made real).
-- **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — built 2026-07-28; device sign-off open — 10 checks
+- **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — built 2026-07-28; device sign-off open — 1
+  check (the passive two-hour stale-alert test)
   (`docs/device-signoff.md`).
 - **"FitLog v2 — Phase 2b (Routines/Templates + Voice notes)"** — built 2026-08-03 (schema v6–v8); device
   sign-off open — 5 checks.
 - **"FitLog v2 — Phase 3 (Security & Backup)"** — built 2026-08-08 (Face ID, local + iCloud backup, CRUD
-  toast; its Tier-2 checks signed off); device sign-off open — 2 checks.
+  toast; its Tier-2 checks signed off); device sign-off complete (2026-10-10).
 - **"FitLog v2 — Phase 4 (Schema expansions)"** — ✅ DONE 2026-08-10 (load mode v9, custom exercises v10, JSON
   catalog; device-migrated).
 - **"FitLog v2 — Phase 5 (Agent layer)"** — IN PROGRESS. Owner docs: `docs/features/agent-layer.md`,
@@ -377,7 +390,11 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
     2026-10-06); its finished items are in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
   - **5.4 — Apple Health tools** — PLANNED, after NEXT: read-only health tools and a per-day aligned
-    training-plus-health series; no schema change (health is never stored).
+    training-plus-health series; no schema change (health is never stored). CANDIDATES, ranked, from the
+    2026-10-10 Health inventory (types and counts only; no values read): (1) sleep stages and wake-ups, from
+    the samples FitLog already reads — no new permission; (2) heart rate during logged workouts; (3) Apple's
+    PhysicalEffort score as a daily load signal; (4) VO2Max as a slow fitness trend. Each new read type needs a
+    new permission prompt, under the LOCKED read-only rule.
   - **5.5 — Rollups** — PLANNED, DEFERRED until data volume justifies it: a monthly rollup store, generated
     lazily, each rollup straight from raw notes (never a summary of a summary), no model-produced number,
     retrieval-by-narrowing, regenerated when an old note is edited (store enough to detect the edit);
@@ -385,4 +402,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

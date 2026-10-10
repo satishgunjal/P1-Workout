@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-10 — Device sign-off: sittings 3 and 4 passed; the sleep investigation, and an approved fix](#2026-10-10--device-sign-off-sittings-3-and-4-passed-the-sleep-investigation-and-an-approved-fix)
 - [2026-10-10 — Device sign-off: phone sitting 2 (voice notes)](#2026-10-10--device-sign-off-phone-sitting-2-voice-notes)
 - [2026-10-10 — Device sign-off: phone sitting 1 passed, closing the rest-timer and notification checks and the Routines Build 2 re-test](#2026-10-10--device-sign-off-phone-sitting-1-passed-closing-the-rest-timer-and-notification-checks-and-the-routines-build-2-re-test)
 - [2026-10-09 — The commit guard and the schema guard now run in git's own pre-commit hook, on every commit, whatever app makes it](#2026-10-09--the-commit-guard-and-the-schema-guard-now-run-in-gits-own-pre-commit-hook-on-every-commit-whatever-app-makes-it)
@@ -316,7 +317,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 299 entries -->
+<!-- index: 300 entries -->
+
+---
+
+## 2026-10-10 — Device sign-off: sittings 3 and 4 passed; the sleep investigation, and an approved fix
+SITTING 3 (HealthKit, real Watch data): every check passed — the real values with their usuals, the muted no-reading state, the routing to the detail screen, Show more, Settings' Connected state, and sleep's format. The connected-state screenshots were captured by hand and committed. 'Open Settings' opens FitLog's own iOS Settings page on the phone; the simulator's top-page landing was the simulator's behaviour.
+SITTING 4: the Coach checks passed — the copy-override trust guard, confirmed rows, variation keys, and routines asking for a variation. iCloud's single-latest overwrite passed, shown by the usage staying at one backup's size after two backups. The download-gate check is retired as a known limitation: it can't be created safely on a single device, and unit tests cover its logic.
+With these, Phase 3's device sign-off and the work since the 5.3c close are complete; Phase 2 has only the passive two-hour test left.
+THE SLEEP INVESTIGATION: Apple Health showed a minute or two more than FitLog. Checked against exported samples, FitLog is right: the samples add up to FitLog's figure by every method, and twelve rounding schemes failed to reproduce Health's display, which goes through processing Apple does not publish. But the investigation found a REAL defect: FitLog's LOCKED rule keeps only the largest block of sleep, splitting at gaps over an hour, so on a broken night the second half vanished — broken nights were under-counted. The 'usual' figure files sleep under the day it ENDS, shifting time between neighbouring days, and uses a different rule from 'last night'.
+OPERATOR DECISION (2026-10-10): change the LOCKED sleep rule — 'last night' becomes ALL asleep time from 6 PM to now, with overlapping readings merged into a union so nothing counts twice, and no one-hour split; afternoon naps stay out by time of day; and 'usual' uses exactly the same per-night figure, filed under the day the user woke. Also document that Apple Health's own screen may show a minute or two more than FitLog, through its unpublished processing. Built next, before the temp-folder clean-up.
 
 ---
 
