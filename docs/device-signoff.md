@@ -59,7 +59,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 30 verifications recorded, 2 checks pending (the sleep fix and the sleep info icon, 2026-10-10). Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 30 verifications recorded, 3 checks pending (the sleep fix and the sleep info icon, 2026-10-10; FitLog's own temp-file clean-up, (bs), 2026-10-10). Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
 
 ## Pending checks
 
@@ -404,6 +404,14 @@ the build date, and in the roadmap archive.
 - [ ] **[T2]** The sleep info icon (built 2026-10-10, 2700405): on the phone, tap the ⓘ beside "Sleep" on the
   Readiness detail screen → the explanation reads exactly as approved ("How FitLog counts sleep", the three
   paragraphs), legible in dark mode.
+- [ ] **[T2]** FitLog cleans up its own temporary files ((bs), built 2026-10-10, a9640e9) — real files in the
+  app's container, which the simulator can't stand in for. Every download is read-only (devicectl):
+  (1) BEFORE the new build is installed, Claude Code downloads the app-data container; (2) the operator installs
+  the build and launches FitLog once; (3) Claude Code downloads it again → `tmp/` holds none of the old export
+  copies (`fitlog-backup-<date>/`, `fitlog-backup-<date>.json`), the Coach feedback exports or the 2026-08-01
+  recording temp; `VoiceNotes/` and the pre-restore snapshots are byte-identical to step 1's, and the store's row
+  counts are unchanged; (4) the operator exports a backup and finishes the share; (5) a third download → that
+  export's copy is gone.
 
 ### Recorded
 

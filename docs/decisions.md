@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-10 — FitLog cleans up its own temporary files ((bs), (bt))](#2026-10-10--fitlog-cleans-up-its-own-temporary-files-bs-bt)
 - [2026-10-10 — The sleep explanation: an ⓘ on the Readiness detail screen](#2026-10-10--the-sleep-explanation-an--on-the-readiness-detail-screen)
 - [2026-10-10 — Every total that leaves out stack and band sets says so — including Progress — and every set count reads '1 set'](#2026-10-10--every-total-that-leaves-out-stack-and-band-sets-says-so--including-progress--and-every-set-count-reads-1-set)
 - [2026-10-10 — Sleep counting: all asleep time in a 6 PM-to-6 PM sleep day, and 'usual' counted the same way](#2026-10-10--sleep-counting-all-asleep-time-in-a-6-pm-to-6-pm-sleep-day-and-usual-counted-the-same-way)
@@ -320,7 +321,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 303 entries -->
+<!-- index: 304 entries -->
+
+---
+
+## 2026-10-10 — FitLog cleans up its own temporary files ((bs), (bt))
+WHY: a container download from the operator's phone found tmp/ holding every export since July — 24 export containers, each with its own copy of the voice notes, and 8 older JSON exports — plus 3 Coach feedback exports and an unfinished recording from 2026-08-01: about 93 MB of personal data the app never removed. BackupService.exportContainer deleted only a same-day container. docs/security.md claimed iOS auto-purges tmp/, making it 'self-healing'; on the phone, nothing had been purged in about 10 weeks.
+THE FIX: one sweep, TempFileSweeper, deletes ONLY entries directly in the app's temporary folder that match FitLog's own exact names — export containers and JSON exports with an exact year-month-day date, Coach feedback exports, and a root-level <UUID>.m4a recording temp — and never follows a symlink, never touches VoiceNotes/, Documents/, the store, the pre-restore snapshots or iOS's own items, and never lets a failed delete block anything. It runs at every launch, off the main thread, and only on entries older than the launch, so a live recording or a fresh file is never touched; before each new export; and, through a small testable wrapper around the share sheet, after a share FINISHES. A chosen destination that didn't complete keeps its copy, since the sheet may stay open for another choice; the sheet's final close, or a backstop sweep, removes it. security.md's claim is corrected.
+OPERATOR DECISION (2026-10-10): FitLog removes these leftovers itself — refined so that a copy is deleted only once its share has finished, never mid-transfer.
+PROOF: 14 new tests, including that NOTHING else is deleted — a near-miss name, iOS's TemporaryItems/, a .m4a in a subfolder, and a symlink's real target all survive. Gate PASS, 1,203 unit / 66 UI. /plant P1–P4 all RED: a widened pattern deleted near-miss files; following a symlink deleted the real targets; without the pre-export sweep, earlier copies survived; without the completion clean-up, the copy stayed. Test gap: SettingsView reverting to a bare share sheet would not be caught by a unit test.
 
 ---
 

@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(cf)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(ck)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(cg)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(cl)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -31,7 +31,15 @@ sleep day, merged into a union, and "usual" uses the same per-sleep-day figure (
 Apple Health's — expect a match within a minute or two; on a broken night, FitLog shows the full night; "usual"
 looks plausible. And **the sleep info icon** ✅ DONE (2026-10-10, 2700405) — an ⓘ beside "Sleep" on the Readiness
 detail screen opens "How FitLog counts sleep" (`docs/decisions.md` 2026-10-10). **Device check PENDING:** tap the ⓘ
-on the phone → the explanation reads exactly as approved, legible in dark mode.
+on the phone → the explanation reads exactly as approved, legible in dark mode. And **(bs), FitLog cleans up its own
+temporary files** ✅ DONE (2026-10-10, a9640e9), with **(bt)** ✅ DONE (`docs/security.md`'s "self-healing" claim
+corrected) — `TempFileSweeper` deletes only FitLog's exact temp names directly in `tmp/`, at every launch, before
+each export, and after a share finishes (`docs/decisions.md` 2026-10-10). **Device check PENDING (Tier 2 — real
+files):** Claude Code downloads the app-data container (read-only) BEFORE the new build is installed; the operator
+installs the build and launches FitLog once; Claude Code downloads it again → `tmp/` holds none of the old export
+copies, feedback exports or the 2026-08-01 recording temp; `VoiceNotes/` and the pre-restore snapshots are
+byte-identical to before, and the store's row counts are unchanged. Then the operator exports a backup and finishes
+the share; a third download → that copy is gone.
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
    decisions, `docs/device-signoff.md`). Phone sittings 1–4 are ✅ DONE (2026-10-10); Phase 3's sign-off and the
@@ -46,8 +54,8 @@ on the phone → the explanation reads exactly as approved, legible in dark mode
    by eye and by container evidence), 3 (HealthKit with real Watch data — "Open Settings" opens FitLog's own
    page on the phone) and 4 (Coach, and iCloud's single-latest overwrite; the download-gate check retired as a
    known limitation).
-2. **(bs), the temp-folder clean-up** — the app never cleans `tmp/`, so every export since July remains there as
-   a full copy of the history (see (bs) below).
+2. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device check pending — see "Just done"
+   above).
 3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
    also takes (k)'s mechanical fix: when `/gate` merges the two verdicts, it counts ui-reviewer's ❌ marks itself
    and never reports CONSISTENT while any exist.
@@ -219,6 +227,19 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-10, the temp clean-up gate ((bs))**
+- (cg) An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup` behind
+  (`ICloudBackup.backUp`); the temp sweep deliberately doesn't match that name. Owner:
+  `docs/features/settings-export.md`.
+- (ch) The Progress detail readout for pull-ups and dips (`ProgressChartView` ~:411) uses
+  `UnitConversion.formatWeight` instead of `SetFormatting` — "30 lbs" where every other screen shows "+30 × 5",
+  "0 lbs" instead of "BW", and a hyphen instead of the real minus sign — breaking the LOCKED notation. Owner:
+  `docs/metrics.md` (Progress) and `SetFormatting`.
+- (ci) On Today, the Resume button covers the end of the Last Workout line (`home-01`, `home-03`).
+- (cj) `home-05` is stale: it lacks the Last Workout card's volume figure (`TodayView` ~:535).
+- (ck) Test gap: `SettingsView` reverting to a bare share sheet (without `ExportShareSheet`) would not be caught by a
+  unit test.
+
 **Found 2026-10-10, the combined gate (the sleep icon + the display fixes)**
 - (cd) Teach the git hook's commit guard to accept a HEAD that moved ONLY through commits whose files all match
   the tested tree, so two concerns gated together can be committed separately — and align /stage step 5.6, whose
@@ -251,12 +272,12 @@ One line or two each; the owner doc, where there is one, holds the detail.
   that arrives later is missed until Today reappears. Owner: `docs/features/healthkit.md`.
 
 **Found 2026-10-10, phone sitting 2 (the container comparison)**
-- (bs) The app never cleans its temporary folder: every export since July remains in `tmp/` as a full copy of the
+- (bs) ✅ DONE (2026-10-10, a9640e9; device check pending — see NEXT) The app never cleans its temporary folder: every export since July remains in `tmp/` as a full copy of the
   history — 24 export folders, 8 older JSON exports, about 93 MB — with 3 Coach feedback exports and an unfinished
   recording from 2026-08-01. That is personal data, which should be removed after sharing; today
   `BackupService.exportContainer` (~:209–215) deletes only a same-day container. Owners:
   `docs/features/settings-export.md`, `docs/security.md`.
-- (bt) `docs/security.md` (~:79–82) says iOS auto-purges `tmp/` and calls the stray-temp risk self-healing; on the
+- (bt) ✅ DONE (2026-10-10, a9640e9 — `docs/security.md` corrected; checked with (bs)'s device check) `docs/security.md` (~:79–82) says iOS auto-purges `tmp/` and calls the stray-temp risk self-healing; on the
   operator's phone a recording temp has stayed in `tmp/` for about 10 weeks, so the claim is wrong. Owner:
   `docs/security.md`.
 
