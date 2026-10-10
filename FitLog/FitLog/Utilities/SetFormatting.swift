@@ -75,6 +75,12 @@ enum SetFormatting {
         return line
     }
 
+    /// A set count with its singular/plural form: "1 set", "3 sets"; with `working`, "1 working set", "3 working
+    /// sets". ONE helper for every displayed set count (2026-10-10), so no screen says "1 sets".
+    static func setCountLabel(_ count: Int, working: Bool = false) -> String {
+        "\(count) \(working ? "working " : "")\(count == 1 ? "set" : "sets")"
+    }
+
     /// Plain-language note for a session whose volume total OMITS stack/band sets (Build 3d — the
     /// `sessionVolume.excludedNonKgSetCount` finally surfaces so a mixed total is never silently
     /// incomplete). nil when nothing was excluded. Shown wherever a session volume total appears.

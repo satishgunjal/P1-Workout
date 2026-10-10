@@ -920,4 +920,39 @@ enum UITestSeed {
         UserDefaults.standard.set(80.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
     }
 }
+// MARK: - Readiness fixture (`-uitestReadinessFixture`) — the Readiness detail screen's screenshots (2026-10-10)
+
+extension UITestSeed {
+    /// Shows the readiness screens CONNECTED, with fixed values, so the detail screen (and its Sleep ⓘ) can be
+    /// captured: the simulator has no real HealthKit data. Read in memory by `HealthKitManager` (its "have we
+    /// asked?" bit and `refresh()`); nothing is written to UserDefaults or HealthKit. SYNTHETIC figures, not the
+    /// operator's.
+    static let readinessFixtureArgument = "-uitestReadinessFixture"
+
+    static var readinessFixtureActive: Bool {
+        ProcessInfo.processInfo.arguments.contains(readinessFixtureArgument)
+    }
+
+    /// Plausible display states for every signal: the triad and five More signals with usuals, and wrist
+    /// temperature as the one "no reading".
+    static func readinessFixtureSignals(asOf: Date) -> [SignalDisplayState] {
+        func value(_ signal: ReadinessSignal, _ value: Double, usual: Double) -> SignalDisplayState {
+            SignalDisplayState(signal: signal, value: value, unit: signal.unit, baseline: usual,
+                               sampleDays: 30, state: .valueWithBaseline, lastReadingDate: asOf)
+        }
+        return [
+            value(.sleep, 7.2, usual: 6.9),
+            value(.hrv, 64, usual: 58),
+            value(.restingHeartRate, 54, usual: 56),
+            value(.respiratoryRate, 14.2, usual: 14.6),
+            SignalDisplayState(signal: .wristTemperature, value: nil, unit: ReadinessSignal.wristTemperature.unit,
+                               baseline: nil, sampleDays: 12, state: .noReadingLastNight,
+                               lastReadingDate: asOf.addingTimeInterval(-3 * 86_400)),
+            value(.activeEnergy, 612, usual: 540),
+            value(.exerciseTime, 34, usual: 28),
+            value(.bloodOxygen, 97, usual: 96),
+            value(.steps, 8420, usual: 7600)
+        ]
+    }
+}
 #endif

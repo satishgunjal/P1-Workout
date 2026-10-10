@@ -505,7 +505,7 @@ struct ActiveWorkoutView: View {
 
     private var exerciseTotalsStrip: some View {
         let t = exerciseTotals
-        let setLabel = t.setCount == 1 ? "1 working set" : "\(t.setCount) working sets"
+        let setLabel = SetFormatting.setCountLabel(t.setCount, working: true)
         return VStack(alignment: .leading, spacing: 2) {
             Text("\(currentExercise?.name ?? "Exercise") · \(setLabel) · \(t.volumeLabel)")
                 .font(.subheadline)

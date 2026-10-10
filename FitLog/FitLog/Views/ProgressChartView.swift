@@ -155,11 +155,23 @@ struct ProgressChartView: View {
         }
         let workouts = (try? repo.finishedSessionCount(range: interval)) ?? 0
         let prs = (try? repo.newPRCount(range: interval)) ?? 0
+        // The excluded-volume note (operator decision 2026-10-10: EVERY total that omits stack/band sets) — the
+        // count comes from the SAME `totalVolume` pass as the figure, and the text and style match the session
+        // screens (`SetFormatting.excludedVolumeNote`, `.caption2` / `.tertiary`).
+        let note = SetFormatting.excludedVolumeNote(vol?.excludedNonKgSetCount ?? 0)
 
-        return HStack(spacing: 12) {
-            summaryCell(value: volText, label: "Volume")
-            summaryCell(value: "\(workouts)", label: workouts == 1 ? "Workout" : "Workouts")
-            summaryCell(value: "\(prs)", label: prs == 1 ? "New PR" : "New PRs")
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                summaryCell(value: volText, label: "Volume")
+                summaryCell(value: "\(workouts)", label: workouts == 1 ? "Workout" : "Workouts")
+                summaryCell(value: "\(prs)", label: prs == 1 ? "New PR" : "New PRs")
+            }
+            if let note {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityIdentifier("progressExcludedVolumeNote")
+            }
         }
         .padding(.horizontal)
     }

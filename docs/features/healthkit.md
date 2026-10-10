@@ -296,6 +296,17 @@ no number, so they don't imply a shipped feature (CLAUDE.md Icons rule).
 Screenshot, hand-captured on the operator's phone with real data (the simulator can't produce it; see
 `screenshots/readiness/README.md`): `screenshots/readiness/readiness-01-detail-connected-dark.png`.
 
+**The Sleep ⓘ (2026-10-10, operator-approved).** The detail screen's Sleep row carries an ⓘ beside its label
+(accessibility label "How FitLog counts sleep"; a 44 × 44 pt tap target; the row itself has no action). Today's
+card has none — the whole card is already one tap target. The ⓘ opens a short sheet (the `.medium` detent, a
+Done button) titled **"How FitLog counts sleep"**, whose three paragraphs explain the LOCKED sleep rule above,
+in the operator-approved words, verbatim (`docs/decisions.md` 2026-10-10, "Sleep counting: all asleep time in a 6
+PM-to-6 PM sleep day"): what counts as asleep, from 6 PM yesterday to 6 PM today; that "usual" is the middle
+value of recent nights, counted the same way; and that Apple's Health app may differ by a minute or two. Change
+the rule and the text together. Screenshots, from `ReadinessScreenshotTests` with the simulator-only
+`-uitestReadinessFixture` (fixed, synthetic values): `readiness-02-detail-sleep-info-icon-dark.png`,
+`readiness-03-sleep-info-explanation-dark.png`.
+
 ### Per-signal direction (PRESENTATION — `ReadinessPresentation.swift`)
 
 Direction lives in the view layer (`ReadinessSignal.direction`), never in the data layer.

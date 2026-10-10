@@ -109,15 +109,41 @@ enum ReadinessFormat {
 /// computed here from the per-signal `direction`. Shared by card and detail.
 struct ReadinessRow: View {
     let state: SignalDisplayState
+    /// An optional ⓘ beside the label (the Readiness detail screen's Sleep row, 2026-10-10). nil everywhere else —
+    /// the Today card passes nothing, so its rows are unchanged.
+    var onInfo: (() -> Void)? = nil
+    var infoAccessibilityLabel: String = ""
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(state.signal.displayName)
                 .font(.subheadline)
+            if let onInfo {
+                infoButton(onInfo)
+            }
             Spacer()
             trailing
         }
-        .accessibilityElement(children: .combine)
+        // With an ⓘ the row's parts stay separate, so the button remains its own accessible, tappable element;
+        // without one (every Today row) the row reads as ONE element, as before.
+        .accessibilityElement(children: onInfo == nil ? .combine : .contain)
+    }
+
+    /// The ⓘ: a 44 × 44 pt tap target whose layout footprint stays glyph-sized (the negative padding), so the row
+    /// keeps the same height as its neighbours.
+    private func infoButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "info.circle")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -14)
+        .padding(.horizontal, -12)
+        .accessibilityLabel(infoAccessibilityLabel)
+        .accessibilityIdentifier("readinessInfoButton-\(state.signal.id)")
     }
 
     @ViewBuilder

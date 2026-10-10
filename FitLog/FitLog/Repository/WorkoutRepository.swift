@@ -455,7 +455,12 @@ struct WorkoutRepository {
     /// Total working-set volume across all variations within the window: Σ movedLoad×reps.
     /// `usedRepsOnlyFallback` true if any set couldn't be weighted (bodyweight lift with
     /// no session bodyweight) — excluded, never counted against 0.
-    func totalVolume(range: DateInterval? = nil) throws -> (volumeKg: Double, usedRepsOnlyFallback: Bool) {
+    /// `excludedNonKgSetCount` (2026-10-10) is how many of the window's working sets are stack/band — the SAME
+    /// `!resolvedLoadMode.isKgBearing` rule as `sessionVolume`, counted in the same pass that sums the total, so the
+    /// Progress strip's "N sets not counted (stack/band)" note can never disagree with its Volume figure. Adding it
+    /// changes neither `volumeKg` nor `usedRepsOnlyFallback` (a stack/band set still sets the fallback here, as before).
+    func totalVolume(range: DateInterval? = nil) throws
+        -> (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int) {
         let map = try finishedSessionsMap()
         let finishedIDs = Set(map.keys)
         var sets = try context.fetch(
@@ -465,14 +470,16 @@ struct WorkoutRepository {
 
         var volume = 0.0
         var fallback = false
+        var excludedNonKg = 0
         for set in sets {
+            if !set.resolvedLoadMode.isKgBearing { excludedNonKg += 1 }   // stack/band: counted for the note
             if let moved = movedLoadKg(for: set, bodyweightKg: map[set.sessionID]?.bodyweightKg) {
                 volume += moved * Double(set.reps)
             } else {
                 fallback = true
             }
         }
-        return (volume, fallback)
+        return (volume, fallback, excludedNonKg)
     }
 
     /// Count of finished sessions whose `startedAt` falls within the window.

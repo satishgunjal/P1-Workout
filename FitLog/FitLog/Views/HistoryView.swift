@@ -357,8 +357,8 @@ struct SessionDetailView: View {
                 } else {
                     let label = group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? ""
                     Text(label.isEmpty
-                         ? "This removes \(group.sets.count) sets."
-                         : "Delete \(label)? This removes its \(group.sets.count) sets.")
+                         ? "This removes \(SetFormatting.setCountLabel(group.sets.count))."
+                         : "Delete \(label)? This removes its \(SetFormatting.setCountLabel(group.sets.count)).")
                 }
             }
         }
@@ -412,7 +412,7 @@ struct SessionDetailView: View {
         }
         let workingCount = sets.filter { $0.setKind == "working" }.count
         let lifts = Set(sets.map { $0.exerciseID }).count
-        var parts = [volText, "\(workingCount) sets", "\(lifts) \(lifts == 1 ? "exercise" : "exercises")"]
+        var parts = [volText, SetFormatting.setCountLabel(workingCount), "\(lifts) \(lifts == 1 ? "exercise" : "exercises")"]
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
         let note = SetFormatting.excludedVolumeNote(vol?.excludedNonKgSetCount ?? 0)
         return VStack(alignment: .leading, spacing: 2) {

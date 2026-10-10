@@ -46,8 +46,16 @@ final class HealthKitManager {
     /// (not a Health reading) — it decides whether the Today card shows the "Connect"
     /// prompt or the readiness triad. Persisted because iOS does not expose read-auth
     /// status. Observed so the card updates when the primer completes.
-    private(set) var hasRequestedAuthorization: Bool =
-        UserDefaults.standard.bool(forKey: UserDefaultsKeys.hasRequestedHealthAuth)
+    private(set) var hasRequestedAuthorization: Bool = HealthKitManager.initialHasRequestedAuthorization()
+
+    private static func initialHasRequestedAuthorization() -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        // UI-test fixture (`-uitestReadinessFixture`, simulator-only): behave as connected, IN MEMORY only — nothing is
+        // written to UserDefaults, so no later test launch inherits it.
+        if UITestSeed.readinessFixtureActive { return true }
+        #endif
+        return UserDefaults.standard.bool(forKey: UserDefaultsKeys.hasRequestedHealthAuth)
+    }
 
     // MARK: - Availability & read-set
 
@@ -152,6 +160,15 @@ final class HealthKitManager {
     /// samples are reduced here, then `ReadinessLogic.displayState(...)` (pure)
     /// selects the baseline and state. Nothing is persisted.
     func refresh(asOf: Date = Date(), calendar: Calendar = .current) async {
+        #if DEBUG && targetEnvironment(simulator)
+        // UI-test fixture (`-uitestReadinessFixture`, simulator-only): fixed, plausible display states instead of a
+        // HealthKit read, so the Readiness detail screen can be captured. No HealthKit call is made.
+        if UITestSeed.readinessFixtureActive {
+            signals = UITestSeed.readinessFixtureSignals(asOf: asOf)
+            lastRefreshed = asOf
+            return
+        }
+        #endif
         guard isHealthDataAvailable else {
             signals = []
             lastRefreshed = asOf

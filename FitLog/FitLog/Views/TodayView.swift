@@ -177,7 +177,7 @@ struct TodayView: View {
                     Text("Workout in Progress")
                         .font(.headline)
                     Spacer()
-                    Text("\(activeSetCount(session: session)) sets")
+                    Text(SetFormatting.setCountLabel(activeSetCount(session: session)))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -277,7 +277,7 @@ struct TodayView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text("\(sets) working \(sets == 1 ? "set" : "sets") · \(workouts) \(workouts == 1 ? "workout" : "workouts") this week")
+                Text("\(SetFormatting.setCountLabel(sets, working: true)) · \(workouts) \(workouts == 1 ? "workout" : "workouts") this week")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -534,7 +534,7 @@ struct TodayView: View {
 
     private func lastWorkoutStatLine(session: WorkoutSession) -> String {
         let count = allWorkingSets.filter { $0.sessionID == session.id }.count
-        var parts = ["\(count) \(count == 1 ? "set" : "sets")"]
+        var parts = [SetFormatting.setCountLabel(count)]
         // Volume — same source + reps-only fallback as SessionRow (count · volume · minutes · Top:).
         let vol = try? repo.sessionVolume(sessionID: session.id)
         if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {

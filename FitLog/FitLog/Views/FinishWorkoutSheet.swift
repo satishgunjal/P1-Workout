@@ -196,7 +196,7 @@ struct FinishWorkoutSheet: View {
                             Text(summary.name)
                                 .font(.subheadline)
                                 .fontWeight(.medium)
-                            Text("\(summary.setCount) sets")
+                            Text(SetFormatting.setCountLabel(summary.setCount))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

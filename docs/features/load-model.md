@@ -163,11 +163,13 @@ History, Progress): `70 × 5` (external) · `BW × 8` / `+25 × 5` / `−20 × 6
 
 ### Excluded-volume note (Build 3d)
 
-`sessionVolume.excludedNonKgSetCount` (added Build 1) now SURFACES: wherever a session volume total is
-shown, when the count is > 0 a plain-language note appears — `SetFormatting.excludedVolumeNote(_:)` →
-"N sets not counted (stack/band)". Sites: `SessionRow` (Today "Earlier" + History list), History
-session-detail totals strip, and the Analytics noted-sessions list. So a mixed kg+stack/band session
-never reports a silently-incomplete total.
+`sessionVolume.excludedNonKgSetCount` (added Build 1) SURFACES: wherever a volume total that omits stack/band
+sets is shown, when the count is > 0 a plain-language note appears — `SetFormatting.excludedVolumeNote(_:)` →
+"N sets not counted (stack/band)". Sites: `SessionRow` (Today "Earlier" + History list), the Today hero card,
+History session-detail totals strip, the logger's totals strip and variation cards, the Analytics
+noted-sessions list, and (2026-10-10, operator decision) the Progress screen's range total — its summary
+strip's Volume cell, fed by `totalVolume(range:).excludedNonKgSetCount`, counted in the same pass as the figure.
+So no total — session or range — reports a silently-incomplete figure.
 
 ### Write path
 
@@ -199,9 +201,11 @@ a restored assisted set comes back as `.assisted`, never as external+negative-kg
   neutral choice — does not fabricate a bodyweight/added/assisted meaning; falls out of kg math as nil).
 - **Metrics per mode:**
   - **Volume** = kg-bearing sets only (`Σ movedLoad × reps`). `stack`/`band` contribute NOTHING.
-    `sessionVolume` returns `excludedNonKgSetCount`, and (Build 3d) a plain-language note
-    ("N sets not counted (stack/band)", `SetFormatting.excludedVolumeNote`) is shown wherever a
-    session volume total appears, so a mixed session never reports a silently incomplete total.
+    `sessionVolume` (and `totalVolume(range:)`) return `excludedNonKgSetCount`, and (Build 3d) a
+    plain-language note ("N sets not counted (stack/band)", `SetFormatting.excludedVolumeNote`) is shown
+    wherever a volume total that omits stack/band sets appears — every session total and the Progress
+    range total — so no total reports a silently incomplete figure. (Amended 2026-10-10, operator-approved:
+    every total, including Progress; original in docs/decisions.md.)
   - **e1RM** — unchanged; kg-bearing loaded lifts only; NEVER for `stack`/`band`.
   - **PRs** — `stack` gets **heaviest** (ordered by `stackPosition`, WITHIN its own variation/exercise
     only, never across exercises) and **most reps**. `band` gets **most reps ONLY** — band labels have

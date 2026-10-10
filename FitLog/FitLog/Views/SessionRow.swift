@@ -55,7 +55,7 @@ struct SessionRow: View {
         } else {
             volText = "—"
         }
-        var parts = ["\(count) \(count == 1 ? "set" : "sets")", volText]
+        var parts = [SetFormatting.setCountLabel(count), volText]
         if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
         return parts.joined(separator: " · ")
     }
