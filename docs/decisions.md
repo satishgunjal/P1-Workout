@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-10 — Device sign-off: phone sitting 1 passed, closing the rest-timer and notification checks and the Routines Build 2 re-test](#2026-10-10--device-sign-off-phone-sitting-1-passed-closing-the-rest-timer-and-notification-checks-and-the-routines-build-2-re-test)
 - [2026-10-09 — The commit guard and the schema guard now run in git's own pre-commit hook, on every commit, whatever app makes it](#2026-10-09--the-commit-guard-and-the-schema-guard-now-run-in-gits-own-pre-commit-hook-on-every-commit-whatever-app-makes-it)
 - [2026-10-08 — The Tier-1 device sign-off checks are cleared in the simulator: 14 of 15](#2026-10-08--the-tier-1-device-sign-off-checks-are-cleared-in-the-simulator-14-of-15)
 - [2026-10-06 — The device sign-off is decided: what to test, what to tick by reference, and what to retire](#2026-10-06--the-device-sign-off-is-decided-what-to-test-what-to-tick-by-reference-and-what-to-retire)
@@ -314,7 +315,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 297 entries -->
+<!-- index: 298 entries -->
+
+---
+
+## 2026-10-10 — Device sign-off: phone sitting 1 passed, closing the rest-timer and notification checks and the Routines Build 2 re-test
+On the operator's phone, every check in the sitting passed: the rest-done alert's sound; no banner while watching the rest card, with a single haptic and pulse at zero; the alert and the in-app cue both moving to a new time after the rest was adjusted; no stray alert after logging the next set early or discarding on a screen; an old alert tapped after finishing landing on Today, and an alert tapped while Coach was open opening the workout; and the Routines Build 2 re-test — which the operator chose because the records disagreed — starting on the routine's first exercise, advancing with the right variation, never locking the picker, not jumping back on resume, and returning cleanly to Today after finish and discard. Remaining in the sign-off: phone sittings 2–4, the passive two-hour stale-alert test, and the schema-guard clear.
 
 ---
 

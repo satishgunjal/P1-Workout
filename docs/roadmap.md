@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(bq)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(br)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(br)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(bs)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -28,17 +28,19 @@ desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md`
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
    decisions, `docs/device-signoff.md`): Tier-1 labels, ticks by reference, rewordings, and checks retired or
-   moved. Phases 2, 2b and 3 now have 17, 27 and 2 open checks. The plan:
+   moved. Phases 2, 2b and 3 now have 10, 21 and 2 open checks. Phone sitting 1 is ✅ DONE (2026-10-10). Still
+   to do: phone sittings 2 (voice notes, with one Xcode container download), 3 (HealthKit with real Watch data,
+   plus the granted-tap routing and where "Open Settings" lands) and 4 (Coach, plus the iCloud checks); the
+   passive two-hour stale-alert test; and the schema-guard clear, with the operator. The plan:
    - **Claude Code first, no phone:** the Tier-1 simulator pass is ✅ DONE (2026-10-08): 14 of 15 cleared, and
      the routing check's granted half (a granted tap → the detail screen) moves to sitting 3. The tooling
      checks are ✅ DONE (2026-10-09), verified live through the git pre-commit hook — except the schema-guard
      clear, which needs the operator to confirm a real JSON backup.
-   - **Then the four phone sittings, which remain:** (1) the logger, the rest timer, notifications and routines; (2) voice
-     notes, with one container download through Xcode; (3) HealthKit with real Watch data — including the
+   - **Then four phone sittings:** (1) ✅ DONE (2026-10-10) — the logger, the rest timer, notifications and
+     routines; (2) voice notes, with one container download through Xcode; (3) HealthKit with real Watch data — including the
      routing check's granted tap → the detail screen, and where the "Open Settings" deep-link lands on the phone
      (if it also lands on Settings' top page, correct `docs/features/healthkit.md`, and consider the right link);
-     (4) Coach, plus two
-     iCloud backups and the iCloud download-gate check — back up to iCloud and export JSON first; in the iOS
+     (4) Coach, plus two iCloud backups and the iCloud download-gate check — back up to iCloud and export JSON first; in the iOS
      Files app, remove the downloaded copy of the FitLog backup while keeping it in iCloud; then Restore from
      iCloud → "Downloading backup…" completes before the restore runs. If the backup isn't visible in the Files
      app, that check needs a new decision.
@@ -213,6 +215,11 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-10, phone sitting 1**
+- (br) `.claude/agents/verify-fitlog.md` hard-codes `/Users/me/Code/FitLog` in several places — derive
+  the path from the repo root instead (for example `git rev-parse --show-toplevel`), so the gate doesn't depend on
+  one Mac's home folder. Owner: `.claude/agents/verify-fitlog.md`.
+
 **Found 2026-10-09, the git-hooks slice**
 - (bq) Consider making the schema token check its CONTENTS as well as its age — that the migration simulation
   passed and the backup was confirmed — so a token written by hand can't pass. Today only
@@ -335,10 +342,10 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 - **v1 Phase 1 (data layer) and Phase 2 (UI)** — ✅ DONE (before v2). Archive → "v1 Build status".
 - **"FitLog v2 — Phase 0 (Foundations)"** — ✅ DONE 2026-07-23 (hardening 2026-07-18; the gate certified).
 - **"FitLog v2 — Phase 1 (Analytics)"** — ✅ DONE 2026-07-25 (five read-only metrics; the gate made real).
-- **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — built 2026-07-28; device sign-off open — 17 checks
+- **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — built 2026-07-28; device sign-off open — 10 checks
   (`docs/device-signoff.md`).
 - **"FitLog v2 — Phase 2b (Routines/Templates + Voice notes)"** — built 2026-08-03 (schema v6–v8); device
-  sign-off open — 27 checks.
+  sign-off open — 21 checks.
 - **"FitLog v2 — Phase 3 (Security & Backup)"** — built 2026-08-08 (Face ID, local + iCloud backup, CRUD
   toast; its Tier-2 checks signed off); device sign-off open — 2 checks.
 - **"FitLog v2 — Phase 4 (Schema expansions)"** — ✅ DONE 2026-08-10 (load mode v9, custom exercises v10, JSON

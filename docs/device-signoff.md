@@ -50,8 +50,8 @@ the tiers when they are re-verified.
 | --- | --- | --- |
 | Phase 0 — Foundations | none needed (no device surface) | — |
 | Phase 1 — Analytics | none recorded (read-only metrics, gate-verified) | — |
-| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 17 checks** (16 on the phone, plus the Stage 4 routing check, whose granted half moved to phone sitting 3). On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
-| Phase 2b — Routines + Voice notes | **built; device sign-off open — 27 checks** (26 on the phone; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2 is re-tested, its record being in conflict (see its section) | Pending checks below; archive → "Phase 2b" |
+| Phase 2 — HealthKit + Notifications | **built; device sign-off open — 10 checks** (9 on the phone, plus the Stage 4 routing check, whose granted half moved to phone sitting 3). On 2026-10-10, phone sitting 1 ticked 7 rest-timer and notification checks. On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
+| Phase 2b — Routines + Voice notes | **built; device sign-off open — 21 checks** (20 on the phone; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-10, phone sitting 1 ticked the Routines Build 2 re-test and the black-screen regression check. On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2's record conflict was resolved by the re-test, 2026-10-10 | Pending checks below; archive → "Phase 2b" |
 | Phase 3 — Security & Backup | **built; device sign-off open — 2 checks** (on the phone). On 2026-10-08, its 3 Tier-1 checks (Backup B2) were cleared in the simulator by Claude Code. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
 | Phase 4 — Schema expansions | signed off 2026-08-10 (the v8→v10 migration on the real device store) | archive → "Phase 4" |
 | Phase 5.1 — Foundations + note analysis | signed off by the 5.1 close, 2026-08-18 (a real API turn on an iPhone 16 Pro Max); recorded in `docs/decisions.md` 2026-08-18, no checklist section | — |
@@ -87,30 +87,37 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 - [x] **[T1]** Permission prompt appears at workout start (first time, not cold launch) — gate can't trigger or observe the iOS notification-permission sheet. (Tier 1: cleared in the simulator by Claude Code.)
   signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: no alert at cold launch; the prompt appeared on the first Start Workout only.
-- [ ] Background after starting rest → the rest-done notification plays its SOUND (ringer on) — gate can't hear a
+- [x] Background after starting rest → the rest-done notification plays its SOUND (ringer on) — gate can't hear a
   notification. Delivery is already confirmed: on 2026-10-06, on the operator's phone, "A control test first
   showed that "Rest complete" does arrive when nothing cancels it." (Phase 5 → Recorded, (aw)).
   original wording (reworded 2026-10-06 — delivery confirmed; only the sound is left): "Background after starting rest → rest-done notification fires with sound — gate can't prove a notification fired."
-- [ ] Foregrounded on the rest card → no banner (Option A suppression) — gate can't observe foreground presentation behavior.
-- [ ] Adjust rest → rest-done fires at the new time — notification timing/delivery is device-only.
-- [ ] With a rest running, log the next set — or discard the workout on a SCREEN, not through Coach — then
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — "Rest complete" arrived with its sound after locking the phone.
+- [x] Foregrounded on the rest card → no banner (Option A suppression) — gate can't observe foreground presentation behavior.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — foregrounded on the rest card: no banner.
+- [x] Adjust rest → rest-done fires at the new time — notification timing/delivery is device-only.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — adjust rest, then background: the alert arrived at the NEW time.
+- [x] With a rest running, log the next set — or discard the workout on a SCREEN, not through Coach — then
   background the app → no stray rest-done notification — cancel behavior is delivery-side, device-only. The
   other paths are already confirmed: on 2026-10-06, on the operator's phone, Coach's finish, Coach's discard and
   the logger's finish each left no "Rest complete" (Phase 5 → Recorded, (aw)).
   original wording (reworded 2026-10-06 — three paths confirmed; log-next and a screen discard are left): "Log-next / finish / discard → no stray rest-done notification — cancel behavior is delivery-side, device-only."
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — logging the next set early, and discarding on a SCREEN, each left no stray "Rest complete".
 
 #### Notifications — Stage 2 (tap routing + foreground rest-end cue)
 
-- [ ] The two untested halves of the tap routing: (1) the Today fallback — let a rest-done notification arrive,
+- [x] The two untested halves of the tap routing: (1) the Today fallback — let a rest-done notification arrive,
   finish the workout, then tap the notification from Notification Center → it lands on Today; (2) tap a
   rest-done notification while the Coach cover is open → the active workout opens — gate can't tap a
   notification or prove routing. The main route is already confirmed: on 2026-08-04 (build 0a5b633), on the
   operator's phone, "tap a rest-done notification → after unlock it routes into the active workout (route held,
   not dropped)" (archive → Phase 3, "Face ID app-lock (Build 2b)").
   original wording (reworded 2026-10-06 — the main route confirmed; the fallback and a tap over the Coach cover are left): "Tap a backgrounded rest-done notification → opens the active workout (Today fallback if ended) — gate can't tap a notification or prove routing."
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — (1) an alert tapped from Notification Center after the workout finished landed on Today; (2) an alert tapped while the Coach cover was open opened the active workout.
 - [ ] Tap a stale-session notification → opens the active workout — same; tap routing is device-only.
-- [ ] Foreground at rest-countdown zero → ONE haptic + one card pulse (no repeat, no banner) — gate can't feel a haptic or observe the pulse.
-- [ ] Adjust rest mid-countdown → cue fires once at the NEW zero — single-fire timing is device-only.
+- [x] Foreground at rest-countdown zero → ONE haptic + one card pulse (no repeat, no banner) — gate can't feel a haptic or observe the pulse.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — at countdown zero in the foreground: ONE haptic and one card pulse, no repeat.
+- [x] Adjust rest mid-countdown → cue fires once at the NEW zero — single-fire timing is device-only.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — adjust rest mid-countdown in the foreground: the cue fired once, at the NEW zero.
 
 #### Bug fix — black screen after discarding a workout
 
@@ -276,24 +283,31 @@ EDIT-time schema block there; the COMMIT-time block in the git pre-commit hook (
 - [ ] Record a session note, tap **Cancel** (not save/discard) → returns to the active workout; the stray `.m4a` is removed by the orphan sweep on next launch (session-note file not wrongly kept OR a live saved one wrongly deleted).
 - [ ] Recording a session note with existing note text → "Replace note text?" confirm; Replace overwrites, Keep current leaves text; audio kept either way.
 - [ ] Background the app while recording/playing in the finish sheet → audio STOPS.
-- [ ] Regression: empty-discard, with-set-discard, and finish all still return cleanly to Today (the 2026-07-27 black-screen fix is intact with the new sheet `.onDisappear`).
+- [x] Regression: empty-discard, with-set-discard, and finish all still return cleanly to Today (the 2026-07-27 black-screen fix is intact with the new sheet `.onDisappear`).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — device-verified in the same sitting, after routine-started workouts: empty-discard, with-set-discard and finish each returned cleanly to Today.
 
 #### Routines — Build 2 (start-from-routine) — gate proves build/unit; device confirms the start flow
 
 **Record conflict — RE-TEST (operator decision 2026-10-06).** `docs/decisions.md` 2026-08-03 (the Phase 2b
 close) says Build 1 and Build 2 were "Both device-signed"; its 2026-08-02 Build 2 entry says the Build 2 items
 were "recorded unticked", and no item-level device record exists. The operator chose to re-test: all seven
-checks below stay pending.
+checks below stay pending. RESOLVED by the re-test, 2026-10-10 (phone sitting 1): all seven are now ticked — two
+in the simulator on 2026-10-08, five on the operator's phone.
 
 - [x] **[T1]** With ≥1 startable routine, the Today FAB is a menu ("Empty Workout" + one item per routine); with NO startable routines it's the plain "+" start button (no clutter for non-routine users). (Tier 1: cleared in the simulator by Claude Code.)
   signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: a menu with the seeded routines and "Empty Workout"; with no routines, or only an empty one, a direct start.
-- [ ] Start from a routine → the logger opens seeded to the routine's FIRST exercise (right variation; a dip entry seeds as bare `dip`, no variation).
-- [ ] "Next in routine" cue advances to the next queued exercise (correct variation), via the normal selection (audio stops on the variation change).
-- [ ] Guide-not-lock: you can still pick any exercise, ADD an off-routine exercise, and SKIP queued ones — the queue never blocks the picker.
+- [x] Start from a routine → the logger opens seeded to the routine's FIRST exercise (right variation; a dip entry seeds as bare `dip`, no variation).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — start from a routine → the logger opened on the routine's first exercise, with the right variation, and a dip as a plain dip.
+- [x] "Next in routine" cue advances to the next queued exercise (correct variation), via the normal selection (audio stops on the variation change).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — "Next in routine" advanced to the next exercise with the right variation. Its "audio stops on the variation change" half is covered by the voice-note check "Switch the variation/exercise chip while playing → audio STOPS", still pending in sitting 2.
+- [x] Guide-not-lock: you can still pick any exercise, ADD an off-routine exercise, and SKIP queued ones — the queue never blocks the picker.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — any exercise could be picked, an off-routine one added, and queued ones skipped.
 - [x] **[T1]** Empty routines are NOT offered in the start menu; if no routines exist, the FAB is unchanged. (Tier 1: cleared in the simulator by Claude Code.)
   signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: an empty routine was not offered in the menu.
-- [ ] No regression: finish and discard (empty + with-sets) still return cleanly to Today (no black screen) after a routine-started workout.
-- [ ] Resume after logging (close → Resume) does NOT re-jump to the routine's first exercise (seed is gated to the fresh/no-sets state).
+- [x] No regression: finish and discard (empty + with-sets) still return cleanly to Today (no black screen) after a routine-started workout.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — finish and discard — empty and with sets — after a routine-started workout each returned cleanly to Today.
+- [x] Resume after logging (close → Resume) does NOT re-jump to the routine's first exercise (seed is gated to the fresh/no-sets state).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 1) — Resume after logging did not jump back to the first exercise.
 
 ### Phase 3 (Security & Backup)
 
