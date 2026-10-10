@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(br)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(bt)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(bs)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(bu)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -28,16 +28,19 @@ desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md`
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
    decisions, `docs/device-signoff.md`): Tier-1 labels, ticks by reference, rewordings, and checks retired or
-   moved. Phases 2, 2b and 3 now have 10, 21 and 2 open checks. Phone sitting 1 is ✅ DONE (2026-10-10). Still
-   to do: phone sittings 2 (voice notes, with one Xcode container download), 3 (HealthKit with real Watch data,
-   plus the granted-tap routing and where "Open Settings" lands) and 4 (Coach, plus the iCloud checks); the
-   passive two-hour stale-alert test; and the schema-guard clear, with the operator. The plan:
+   moved. Phases 2, 2b and 3 now have 10, 5 and 2 open checks. Phone sittings 1 and 2 are ✅ DONE (2026-10-10) —
+   sitting 2 except two voice-note checks. Still to do: a short re-test sitting (the orphan sweep after a
+   session-note Cancel, and the History variation-delete removing its notes' audio, each with a container
+   download); the simulator check for "Audio unavailable" (now Tier 1); phone sittings 3 (HealthKit with real
+   Watch data, plus the granted-tap routing and where "Open Settings" lands) and 4 (Coach, plus the iCloud
+   checks); the passive two-hour stale-alert test; and the schema-guard clear, with the operator. The plan:
    - **Claude Code first, no phone:** the Tier-1 simulator pass is ✅ DONE (2026-10-08): 14 of 15 cleared, and
      the routing check's granted half (a granted tap → the detail screen) moves to sitting 3. The tooling
      checks are ✅ DONE (2026-10-09), verified live through the git pre-commit hook — except the schema-guard
      clear, which needs the operator to confirm a real JSON backup.
    - **Then four phone sittings:** (1) ✅ DONE (2026-10-10) — the logger, the rest timer, notifications and
-     routines; (2) voice notes, with one container download through Xcode; (3) HealthKit with real Watch data — including the
+     routines; (2) ✅ DONE (2026-10-10), except the orphan sweep and the History variation-delete — voice notes,
+     with containers downloaded before and after; (3) HealthKit with real Watch data — including the
      routing check's granted tap → the detail screen, and where the "Open Settings" deep-link lands on the phone
      (if it also lands on Settings' top page, correct `docs/features/healthkit.md`, and consider the right link);
      (4) Coach, plus two iCloud backups and the iCloud download-gate check — back up to iCloud and export JSON first; in the iOS
@@ -215,6 +218,16 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-10, phone sitting 2 (the container comparison)**
+- (bs) The app never cleans its temporary folder: every export since July remains in `tmp/` as a full copy of the
+  history — 24 export folders, 8 older JSON exports, about 93 MB — with 3 Coach feedback exports and an unfinished
+  recording from 2026-08-01. That is personal data, which should be removed after sharing; today
+  `BackupService.exportContainer` (~:209–215) deletes only a same-day container. Owners:
+  `docs/features/settings-export.md`, `docs/security.md`.
+- (bt) `docs/security.md` (~:79–82) says iOS auto-purges `tmp/` and calls the stray-temp risk self-healing; on the
+  operator's phone a recording temp has stayed in `tmp/` for about 10 weeks, so the claim is wrong. Owner:
+  `docs/security.md`.
+
 **Found 2026-10-10, phone sitting 1**
 - (br) `.claude/agents/verify-fitlog.md` hard-codes `/Users/me/Code/FitLog` in several places — derive
   the path from the repo root instead (for example `git rev-parse --show-toplevel`), so the gate doesn't depend on
@@ -345,7 +358,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 - **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — built 2026-07-28; device sign-off open — 10 checks
   (`docs/device-signoff.md`).
 - **"FitLog v2 — Phase 2b (Routines/Templates + Voice notes)"** — built 2026-08-03 (schema v6–v8); device
-  sign-off open — 21 checks.
+  sign-off open — 5 checks.
 - **"FitLog v2 — Phase 3 (Security & Backup)"** — built 2026-08-08 (Face ID, local + iCloud backup, CRUD
   toast; its Tier-2 checks signed off); device sign-off open — 2 checks.
 - **"FitLog v2 — Phase 4 (Schema expansions)"** — ✅ DONE 2026-08-10 (load mode v9, custom exercises v10, JSON

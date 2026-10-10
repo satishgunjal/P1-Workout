@@ -51,7 +51,7 @@ the tiers when they are re-verified.
 | Phase 0 — Foundations | none needed (no device surface) | — |
 | Phase 1 — Analytics | none recorded (read-only metrics, gate-verified) | — |
 | Phase 2 — HealthKit + Notifications | **built; device sign-off open — 10 checks** (9 on the phone, plus the Stage 4 routing check, whose granted half moved to phone sitting 3). On 2026-10-10, phone sitting 1 ticked 7 rest-timer and notification checks. On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
-| Phase 2b — Routines + Voice notes | **built; device sign-off open — 21 checks** (20 on the phone; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-10, phone sitting 1 ticked the Routines Build 2 re-test and the black-screen regression check. On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2's record conflict was resolved by the re-test, 2026-10-10 | Pending checks below; archive → "Phase 2b" |
+| Phase 2b — Routines + Voice notes | **built; device sign-off open — 5 checks** (3 on the phone — the History variation-delete and the two orphan-sweep checks, for a short re-test; 1 Tier 1, for the simulator — "Audio unavailable"; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-10, phone sitting 2 ticked 16 voice-note checks — 14 by eye, 2 from a before/after container comparison. On 2026-10-10, phone sitting 1 ticked the Routines Build 2 re-test and the black-screen regression check. On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2's record conflict was resolved by the re-test, 2026-10-10 | Pending checks below; archive → "Phase 2b" |
 | Phase 3 — Security & Backup | **built; device sign-off open — 2 checks** (on the phone). On 2026-10-08, its 3 Tier-1 checks (Backup B2) were cleared in the simulator by Claude Code. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
 | Phase 4 — Schema expansions | signed off 2026-08-10 (the v8→v10 migration on the real device store) | archive → "Phase 4" |
 | Phase 5.1 — Foundations + note analysis | signed off by the 5.1 close, 2026-08-18 (a real API turn on an iPhone 16 Pro Max); recorded in `docs/decisions.md` 2026-08-18, no checklist section | — |
@@ -255,34 +255,63 @@ EDIT-time schema block there; the COMMIT-time block in the git pre-commit hook (
 
 - [x] **[T1]** First record tap → mic permission prompt appears, THEN (on mic grant) the speech-recognition prompt — in that order. (Tier 1: cleared in the simulator by Claude Code.)
   signed off: 2026-10-08 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-08 by Claude Code — a one-off UI-test run on the pinned simulator, from fresh installs where first-time state mattered; screenshots reviewed. Observed: both appeared, in that order, and recording then started.
-- [ ] Mic DENIED → recording does not start; the "Microphone access needed" alert appears.
-- [ ] Mic granted, speech DENIED (or on-device unsupported) → recording still works and saves; `text` is left unchanged (transcript skipped).
-- [ ] Record → running timer + Stop shown; Stop → brief "Transcribing…" spinner, then the transcript fills the note `text`.
-- [ ] Recording on a card with EXISTING note text → "Replace note text?" confirm; Replace overwrites, Keep current leaves text; audio kept either way.
-- [ ] Re-record on a card that has audio → old audio discarded, new one attached (one file per note; `VoiceNotes/` has a single `.m4a` for that note id).
-- [ ] Voice-only note (record, leave text empty) → persists across exercise-switch/close/reopen (not deleted by the empty-text rule).
-- [ ] Delete the set's variation / discard the session → the note's `.m4a` is removed from `VoiceNotes/` (funnel).
+- [x] Mic DENIED → recording does not start; the "Microphone access needed" alert appears.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — microphone denied → no recording, with the "Microphone access needed" alert.
+- [x] Mic granted, speech DENIED (or on-device unsupported) → recording still works and saves; `text` is left unchanged (transcript skipped).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — Speech denied → the recording saved, and the text was unchanged.
+- [x] Record → running timer + Stop shown; Stop → brief "Transcribing…" spinner, then the transcript fills the note `text`.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — record → the timer and Stop, then "Transcribing…", then the text.
+- [x] Recording on a card with EXISTING note text → "Replace note text?" confirm; Replace overwrites, Keep current leaves text; audio kept either way.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — a recording on a note with text → "Replace note text?"; Replace and Keep current both correct, with the audio kept.
+- [x] Re-record on a card that has audio → old audio discarded, new one attached (one file per note; `VoiceNotes/` has a single `.m4a` for that note id).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2), settled from the container comparison — Claude Code downloaded FitLog's app-data container from the phone before and after the test, read-only, and the Reader matched every .m4a to its owner in the store with the app's own ownership rule (2026-10-10): re-recording left ONE file per note — the newest recording, by its duration.
+- [x] Voice-only note (record, leave text empty) → persists across exercise-switch/close/reopen (not deleted by the empty-text rule).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — a voice-only note persisted across an exercise switch, a close and a reopen.
+- [ ] Delete a variation in History → its notes' `.m4a` files are removed from `VoiceNotes/` (the funnel). PENDING — for the
+  short re-test sitting. The DISCARD half is device-proven (2026-10-10, phone sitting 2, the container comparison): all three
+  of the throwaway workout's note files were removed in one save.
+  original wording (reworded 2026-10-10 — its discard half device-proven): "Delete the set's variation / discard the session → the note's `.m4a` is removed from `VoiceNotes/` (funnel)."
 - [ ] A stray `.m4a` in `VoiceNotes/` with no owning note — for example, one left by a session-note Cancel — is
   removed by the orphan sweep on the next launch.
   original wording (reworded 2026-10-06 — the mid-record-crash half is dropped: an in-progress recording lives in `tmp/`, which the `VoiceNotes/`-only sweep never sees and iOS purges; `docs/security.md` review #5, item 4): "Relaunch after a mid-record crash (or a stray `.m4a`) → the orphan sweep removes any `VoiceNotes/*.m4a` with no owning note."
+  NOT SETTLED (2026-10-10, phone sitting 2): the stray vanished, but because the discard deleted it — a session note's
+  file shares the session's filename — not because of the launch sweep. RE-TEST (the short re-test sitting): in an active
+  workout, record a session note → Cancel → do NOT record again or discard → force-quit → relaunch → download the
+  container → expect "<session id>.m4a" absent, with the session row still present.
 
-#### Voice notes — Build 2 (playback) — all device-only (real audio)
+#### Voice notes — Build 2 (playback) — device-only (real audio), except the missing-file screen (Tier 1)
 
-- [ ] Has-audio note shows play/pause + duration; tapping Play plays the recording, tapping again pauses, tapping again resumes.
-- [ ] Start playback on note B while note A is playing → A stops immediately, only B is heard (single shared player, no overlap).
-- [ ] Switch the variation/exercise chip while playing → audio STOPS (not paused).
-- [ ] Tap Finish (or Close) while playing → audio STOPS.
-- [ ] Background the app while playing → audio STOPS (does not keep playing in background).
-- [ ] A note whose `.m4a` is missing on disk → shows a disabled "Audio unavailable" state (with re-record), no dead play button, no crash.
+- [x] Has-audio note shows play/pause + duration; tapping Play plays the recording, tapping again pauses, tapping again resumes.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — play, pause and resume worked, with the duration shown.
+- [x] Start playback on note B while note A is playing → A stops immediately, only B is heard (single shared player, no overlap).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — playing a second note stopped the first.
+- [x] Switch the variation/exercise chip while playing → audio STOPS (not paused).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — the audio stopped on a chip switch.
+- [x] Tap Finish (or Close) while playing → audio STOPS.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — the audio stopped on Finish and on Close.
+- [x] Background the app while playing → audio STOPS (does not keep playing in background).
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — the audio stopped on going to the background.
+- [ ] **[T1]** A note whose `.m4a` is missing on disk → shows a disabled "Audio unavailable" state (with re-record), no dead play button, no crash. (Tier 1: cleared in the simulator by Claude Code.)
+  relabelled [T1] on 2026-10-10 (operator, under the 2026-10-06 Tier-1 rule): it checks how a screen looks, and a missing
+  file can't safely be created on the operator's phone.
 
 #### Session-level voice note (v7) — all device-only (mic + Speech + real audio)
 
-- [ ] In the finish sheet, record → stop → transcript fills the session note; play/pause + duration work; re-record replaces.
-- [ ] Record a session note, tap **Save Workout** → reopen/inspect: the session persists its audio (plays back) and note text.
-- [ ] Record a session note, tap **Discard Workout** → returns cleanly to Today (no black screen) AND the `.m4a` is gone from `VoiceNotes/`.
+- [x] In the finish sheet, record → stop → transcript fills the session note; play/pause + duration work; re-record replaces.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — the session note in the finish sheet — record, transcript, play and pause, and re-record — all correct.
+- [x] Record a session note, tap **Save Workout** → reopen/inspect: the session persists its audio (plays back) and note text.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — a saved session note persisted its text, and its audio played.
+- [x] Record a session note, tap **Discard Workout** → returns cleanly to Today (no black screen) AND the `.m4a` is gone from `VoiceNotes/`.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2), settled from the container comparison — Claude Code downloaded FitLog's app-data container from the phone before and after the test, read-only, and the Reader matched every .m4a to its owner in the store with the app's own ownership rule (2026-10-10): Discard Workout returned cleanly to Today, and the session note's .m4a was gone.
 - [ ] Record a session note, tap **Cancel** (not save/discard) → returns to the active workout; the stray `.m4a` is removed by the orphan sweep on next launch (session-note file not wrongly kept OR a live saved one wrongly deleted).
-- [ ] Recording a session note with existing note text → "Replace note text?" confirm; Replace overwrites, Keep current leaves text; audio kept either way.
-- [ ] Background the app while recording/playing in the finish sheet → audio STOPS.
+  NOT SETTLED (2026-10-10, phone sitting 2): the stray vanished, but because the later discard deleted it (it shares the
+  session's filename), not because of the launch sweep — the re-test is the one under the Build 1 stray-file check above.
+  Its "a live saved one wrongly deleted" half IS satisfied: after the relaunch no owned file was removed (61 of 61 kept
+  files have owners).
+- [x] Recording a session note with existing note text → "Replace note text?" confirm; Replace overwrites, Keep current leaves text; audio kept either way.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — a session note with existing text → "Replace note text?", both choices correct.
+- [x] Background the app while recording/playing in the finish sheet → audio STOPS.
+  signed off: 2026-10-10 / operator's physical device (phone sitting 2) — going to the background while recording or playing in the finish sheet stopped the audio.
 - [x] Regression: empty-discard, with-set-discard, and finish all still return cleanly to Today (the 2026-07-27 black-screen fix is intact with the new sheet `.onDisappear`).
   signed off: 2026-10-10 / operator's physical device (phone sitting 1) — device-verified in the same sitting, after routine-started workouts: empty-discard, with-set-discard and finish each returned cleanly to Today.
 

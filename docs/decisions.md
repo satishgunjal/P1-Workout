@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-10 — Device sign-off: phone sitting 2 (voice notes)](#2026-10-10--device-sign-off-phone-sitting-2-voice-notes)
 - [2026-10-10 — Device sign-off: phone sitting 1 passed, closing the rest-timer and notification checks and the Routines Build 2 re-test](#2026-10-10--device-sign-off-phone-sitting-1-passed-closing-the-rest-timer-and-notification-checks-and-the-routines-build-2-re-test)
 - [2026-10-09 — The commit guard and the schema guard now run in git's own pre-commit hook, on every commit, whatever app makes it](#2026-10-09--the-commit-guard-and-the-schema-guard-now-run-in-gits-own-pre-commit-hook-on-every-commit-whatever-app-makes-it)
 - [2026-10-08 — The Tier-1 device sign-off checks are cleared in the simulator: 14 of 15](#2026-10-08--the-tier-1-device-sign-off-checks-are-cleared-in-the-simulator-14-of-15)
@@ -315,7 +316,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 298 entries -->
+<!-- index: 299 entries -->
+
+---
+
+## 2026-10-10 — Device sign-off: phone sitting 2 (voice notes)
+Every phone check in Part A passed: the microphone and Speech permissions, recording and transcription, the 'Replace note text?' choice, voice-only notes, playback, audio stopping when it should, and the finish sheet's session note, including saving it. The file checks were settled by EVIDENCE rather than by eye: Claude Code downloaded FitLog's app-data container from the phone before and after the test, read-only, and the Reader matched every audio file to its owner in the store, using the app's own ownership rule. Re-recording leaves one file per note; discarding a workout removes its notes' audio in one save; and no kept file was touched — all 61 remaining files have owners. Two checks are not settled: the launch-time orphan sweep (the stray file vanished, but because the discard deleted it, since it shares the session's filename) and the History variation-delete path; a short re-test is planned. The 'Audio unavailable' check moves to the simulator, as a screen check. FOUND: the app never cleans its temporary folder — every export since July is still there as a full copy of the history — and docs/security.md's claim that iOS clears that folder is wrong on the operator's phone.
 
 ---
 
