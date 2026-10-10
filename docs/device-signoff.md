@@ -59,7 +59,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 30 verifications recorded, 1 check pending (the sleep fix, 2026-10-10). Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 30 verifications recorded, 2 checks pending (the sleep fix and the sleep info icon, 2026-10-10). Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
 
 ## Pending checks
 
@@ -401,6 +401,9 @@ the build date, and in the roadmap archive.
 - [ ] **[T2]** The sleep fix ("Fix sleep counting", built 2026-10-10, 53291da) — over a few mornings, with real
   HealthKit values: (1) FitLog's "last night" matches Apple Health's within a minute or two; (2) on a broken
   night, FitLog shows the FULL night; (3) "usual" looks plausible — real Watch data the simulator can't produce.
+- [ ] **[T2]** The sleep info icon (built 2026-10-10, 2700405): on the phone, tap the ⓘ beside "Sleep" on the
+  Readiness detail screen → the explanation reads exactly as approved ("How FitLog counts sleep", the three
+  paragraphs), legible in dark mode.
 
 ### Recorded
 

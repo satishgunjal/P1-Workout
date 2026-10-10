@@ -16,6 +16,8 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-10 — The sleep explanation: an ⓘ on the Readiness detail screen](#2026-10-10--the-sleep-explanation-an--on-the-readiness-detail-screen)
+- [2026-10-10 — Every total that leaves out stack and band sets says so — including Progress — and every set count reads '1 set'](#2026-10-10--every-total-that-leaves-out-stack-and-band-sets-says-so--including-progress--and-every-set-count-reads-1-set)
 - [2026-10-10 — Sleep counting: all asleep time in a 6 PM-to-6 PM sleep day, and 'usual' counted the same way](#2026-10-10--sleep-counting-all-asleep-time-in-a-6-pm-to-6-pm-sleep-day-and-usual-counted-the-same-way)
 - [2026-10-10 — Device sign-off: sittings 3 and 4 passed; the sleep investigation, and an approved fix](#2026-10-10--device-sign-off-sittings-3-and-4-passed-the-sleep-investigation-and-an-approved-fix)
 - [2026-10-10 — Device sign-off: phone sitting 2 (voice notes)](#2026-10-10--device-sign-off-phone-sitting-2-voice-notes)
@@ -318,7 +320,18 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 301 entries -->
+<!-- index: 303 entries -->
+
+---
+
+## 2026-10-10 — The sleep explanation: an ⓘ on the Readiness detail screen
+Next to 'Sleep' on the detail screen — not on Today's card, which is already one tap target — an ⓘ opens a short sheet, titled 'How FitLog counts sleep', with the operator-approved explanation of the 6 PM-to-6 PM rule, of 'usual', and of why Apple Health's own screen can differ by a minute or two. The SHIPPED text uses typographic curly quotes around “Usual”; this supersedes the straight quotes in the 2026-10-10 'Sleep counting' entry's record of the wording. The ⓘ has a 44-point tap target that leaves the Sleep row the same height as its neighbours, confirmed by ui-reviewer from the screenshot. Because the simulator has no Health data, a simulator-only switch, -uitestReadinessFixture, feeds the detail screen fixed values: it enters at two guarded points, makes no HealthKit call, keeps its state in memory only, and is proven absent from a device build. It lets the detail screen be captured automatically for the first time (readiness-02 and readiness-03). PROOF: gate PASS (with the display fixes), 1,189 unit / 66 UI; /plant P1 RED — with the ⓘ removed, the screenshot test's icon assertion failed. Device check pending.
+
+---
+
+## 2026-10-10 — Every total that leaves out stack and band sets says so — including Progress — and every set count reads '1 set'
+WHY: a gate's ui-reviewer found the Progress screen's range volume silently skipping stack and band sets, without the 'N sets not counted (stack/band)' note the session screens show; and 'N sets', with no singular, on three screens. OPERATOR DECISION (2026-10-10): the note applies to every total that excludes stack and band sets, including the Progress range total. THE FIX: totalVolume(range:) also returns the excluded count, from the same loop as the figure, so the note and the number can't disagree; and one shared helper, SetFormatting.setCountLabel, now writes every set count on eight screens and messages — an eighth '1 sets' was found in History's delete confirmation. LOCKED TEXT AMENDED: metrics.md's display rule and load-model.md's volume bullet now list every place the note appears. ORIGINALS, verbatim: metrics.md — "**DISPLAY RULE (Build 3d, LOCKED):** wherever a session volume total is shown (SessionRow on Today/History, History session-detail totals strip, Analytics noted-sessions list), when `excludedNonKgSetCount > 0` a plain-language note is appended — `SetFormatting.excludedVolumeNote(_:)` → "N sets not counted (stack/band)"."; load-model.md — "- **Volume** = kg-bearing sets only (`Σ movedLoad × reps`). `stack`/`band` contribute NOTHING. `sessionVolume` returns `excludedNonKgSetCount`, and (Build 3d) a plain-language note ("N sets not counted (stack/band)", `SetFormatting.excludedVolumeNote`) is shown wherever a session volume total appears, so a mixed session never reports a silently incomplete total.". PROOF: 5 new tests; gate PASS (with the sleep icon); /plant P2 and P3 RED — with the excluded count dropped, no note; with the plural forced, '1 sets'. Test gap: that each screen calls the helper is checked by review, not a unit test; and no screenshot shows the Progress note, since no test seed logs stack or band sets.
+COMMIT NOTE: both slices were gated together and committed as ONE commit, because the git hook — now actually running — blocks a second gated commit once HEAD has moved. /stage's two-commit wording predates a working guard.
 
 ---
 

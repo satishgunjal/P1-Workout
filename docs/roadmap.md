@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(cc)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(cf)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(cd)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(cg)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -29,7 +29,9 @@ COUNTING** ✅ DONE (2026-10-10, 53291da, operator-approved 2026-10-10) — "las
 sleep day, merged into a union, and "usual" uses the same per-sleep-day figure (`docs/decisions.md` 2026-10-10).
 **Device check PENDING (Tier 2 — real HealthKit values):** over a few mornings, compare FitLog's "last night" with
 Apple Health's — expect a match within a minute or two; on a broken night, FitLog shows the full night; "usual"
-looks plausible.
+looks plausible. And **the sleep info icon** ✅ DONE (2026-10-10, 2700405) — an ⓘ beside "Sleep" on the Readiness
+detail screen opens "How FitLog counts sleep" (`docs/decisions.md` 2026-10-10). **Device check PENDING:** tap the ⓘ
+on the phone → the explanation reads exactly as approved, legible in dark mode.
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
    decisions, `docs/device-signoff.md`). Phone sittings 1–4 are ✅ DONE (2026-10-10); Phase 3's sign-off and the
@@ -44,10 +46,8 @@ looks plausible.
    by eye and by container evidence), 3 (HealthKit with real Watch data — "Open Settings" opens FitLog's own
    page on the phone) and 4 (Coach, and iCloud's single-latest overwrite; the download-gate check retired as a
    known limitation).
-2. **The sleep info icon** (approved 2026-10-10) — an ⓘ next to "Sleep" on the Readiness detail screen (not on
-   Today's card, which is already one tap target), opening the approved text, verbatim, in `docs/decisions.md`
-   2026-10-10 ("Sleep counting: all asleep time in a 6 PM-to-6 PM sleep day"). Then **(bs), the temp-folder
-   clean-up**.
+2. **(bs), the temp-folder clean-up** — the app never cleans `tmp/`, so every export since July remains there as
+   a full copy of the history (see (bs) below).
 3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
    also takes (k)'s mechanical fix: when `/gate` merges the two verdicts, it counts ui-reviewer's ❌ marks itself
    and never reports CONSISTENT while any exist.
@@ -219,10 +219,18 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-10, the combined gate (the sleep icon + the display fixes)**
+- (cd) Teach the git hook's commit guard to accept a HEAD that moved ONLY through commits whose files all match
+  the tested tree, so two concerns gated together can be committed separately — and align /stage step 5.6, whose
+  two-commit wording predates a working guard (`docs/decisions.md` 2026-10-10, the commit note). Owners:
+  `.claude/hooks/guard-core.sh`, `.claude/commands/stage.md`.
+- (ce) Move the remaining set-count formatting to `SetFormatting.setCountLabel` — `CustomExerciseInput` ~:63,
+  :68–69; Coach's cards in `ConfirmedAgentWrite` ~:537, :588, :1253, :1256, :1259; and `ActiveSessionContext` ~:67.
+  Their text is correct today, but the plural logic is duplicated.
+- (cf) No test seed logs stack or band sets, so no screenshot shows the excluded-volume note on Progress (or the
+  session screens' stack/band notes outside the hand-made load-model shots).
+
 **Found 2026-10-10, the gate before the sleep fix**
-- (ca) "1 sets", with no singular, on three screens — `TodayView` ~:180 (the in-progress card), `HistoryView`
-  ~:415 (the totals strip) and `FinishWorkoutSheet` ~:199 (the chips) — while other screens say "1 set"
-  (`SessionRow` :58, `TodayView` :280 and :537, `ActiveWorkoutView` :508). Owner: `docs/features/history.md`.
 - (cb) Settings' Bar Weight field shows the kg placeholder "20.41" even in lbs (`SettingsView` ~:317), breaking the
   display-units rule (CLAUDE.md architecture #4). Owner: `docs/features/settings-export.md`.
 - (cc) The finish sheet's exercise chips sort alphabetically, and a warm-up-only exercise shows "0 sets"
@@ -414,4 +422,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
