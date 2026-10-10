@@ -76,10 +76,16 @@ import input-vector. All six dimensions with severity + code reference:
    **(b) Backup-inclusion (`isExcludedFromBackup`) — STILL OPEN**: the `.m4a` remain in iCloud/Finder
    device backups, folded into the Phase 3 backup-inclusion gate (roadmap Phase 3 item 2). A Face ID
    app-gate does not raise the FS protection class — which is why (a) was done independently.
-4. **Temp-file hygiene — Low.** Recording temp in `tmp/<UUID>.m4a`
+4. **Temp-file hygiene — Low (corrected 2026-10-10, (bt)).** Recording temp in `tmp/<UUID>.m4a`
    (`VoiceNoteRecorder.swift:52-53`), cleaned on success/failure/cancel;
-   killed-mid-record leaves a temp the sweep (`VoiceNotes/`-only) never sees, but iOS
-   auto-purges `tmp/` and it's backup-excluded. Effectively self-healing.
+   killed-mid-record leaves a temp the `VoiceNotes/` orphan sweep never sees. This review
+   originally called that "self-healing" because iOS auto-purges `tmp/` — **that was wrong**:
+   a device's `tmp/` was found unpurged after about 10 weeks, holding every export since July
+   (full copies of the history) and a recording temp from 2026-08-01. FitLog now sweeps its
+   own temp files: `TempFileSweeper` deletes exactly FitLog's temp-name patterns at every
+   launch (only entries older than the launch), deletes an export copy when its share
+   finishes, and clears earlier copies before each export. `tmp/` is still backup-excluded.
+   See docs/features/settings-export.md "Temporary files".
 5. **Deletion completeness — OK.** Single funnel `deleteAudio(forId:)` + stale-dest
    pre-clear + `sweepOrphans` leave no residue (`VoiceNoteStore.swift:40-65`); plain
    unlink acceptable — single-user offline, APFS/flash makes secure-erase unneeded and

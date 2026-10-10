@@ -1195,7 +1195,8 @@ struct SettingsView: View {
         // 4.0 container (folder) — payload.json + an optional VoiceNotes/ dir when audio is included.
         let service = BackupService(context: modelContext, includeAudio: backupIncludeAudio)
         guard let url = try? service.exportContainer() else { return }
-        let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        // Deletes this export copy from tmp/ once the share finishes (docs/features/settings-export.md).
+        let av = ExportShareSheet.activityController(sharing: url)
         guard let scene = UIApplication.shared.connectedScenes
             .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
               let root = scene.keyWindow?.rootViewController else { return }

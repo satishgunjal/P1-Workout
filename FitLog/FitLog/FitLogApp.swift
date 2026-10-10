@@ -198,7 +198,21 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        runTempFileSweep()
         return true
+    }
+
+    /// Every-launch temp sweep (roadmap (bs)): removes FitLog's own leftovers from `tmp/` — export copies,
+    /// Coach feedback exports, an orphaned recording temp — via `TempFileSweeper`. Runs ONCE per process
+    /// (this delegate method), OFF the main thread so a large folder can't slow the start, and only on
+    /// entries modified before launch, so nothing this run creates (a live recording) is ever touched.
+    private func runTempFileSweep() {
+        let launchedAt = Date()
+        let tmp = FileManager.default.temporaryDirectory
+        Task.detached(priority: .utility) {
+            let removed = TempFileSweeper.sweep(directory: tmp, modifiedBefore: launchedAt)
+            if !removed.isEmpty { print("[FitLog] Temp sweep removed \(removed.count) item(s).") }
+        }
     }
 
     // Foreground presentation (this method fires ONLY when the app is foregrounded).

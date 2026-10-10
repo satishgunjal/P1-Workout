@@ -37,7 +37,9 @@ The note text field stays visible and editable throughout.
   shared `VoiceNoteRecorder`/`VoiceNotePlayer`, the same `VoiceNoteControlRow`, on-finish persist,
   and the sheet-`.onDisappear` stop-on-leave.
 - `Models/WorkoutSession.swift` — schema v7 adds `audioPath: String?`, `durationSec: Double?`.
-- `FitLogApp.swift` — `runVoiceNoteOrphanSweep()` at launch.
+- `FitLogApp.swift` — `runVoiceNoteOrphanSweep()` at launch; `runTempFileSweep()` (removes an
+  orphaned recording temp from `tmp/`).
+- `Utilities/TempFileSweeper.swift` — the `tmp/` sweep (recording temps among FitLog's patterns).
 - `Data/FitLogSchema.swift` — v6 stamp (history comment).
 - `FitLogTests/VoiceNoteMigrationTests.swift` + `FitLogTests/Fixtures/store-v5.sqlite`
   — the v6 migration-sim test and its committed pre-migration store.
@@ -198,6 +200,13 @@ flow as per-variation notes, in `FinishWorkoutSheet` beside the existing note te
   `attachRecording` when the new recording lands; cancelling/failing a re-record keeps the old.
 - **One recording at a time:** other cards' record buttons are disabled while any card is
   capturing (`otherBusy`).
+- **Recording temp lifecycle (`tmp/<UUID>.m4a`):** created by `startRecording`; on Stop it is
+  MOVED into `VoiceNotes/` (`VoiceNoteStore.store(tempURL:as:)` from `attachRecording` /
+  `attachSessionRecording`), or deleted if that move fails; `cancel()` deletes it. So a temp left
+  in `tmp/` is an orphan ONLY if the app died mid-recording or mid-transcription. The every-launch
+  temp sweep (`TempFileSweeper`, docs/features/settings-export.md "Temporary files") deletes such
+  an orphan — and only temps modified before launch, so it never touches a live recording. The
+  `VoiceNotes/` orphan sweep is separate and unchanged.
 - **Migration test fixture:** `Fixtures/store-v5.sqlite` is a real pre-v6 store; the test
   copies it to a temp dir before opening (opening writes the migration — the committed
   fixture must stay pristine v5).

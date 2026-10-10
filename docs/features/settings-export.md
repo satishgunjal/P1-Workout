@@ -171,7 +171,8 @@ format version is DISTINCT from the store schema version, currently v8.)
   dependency-free unzip in Foundation and the app ships zero networking / zero third-party deps;
   a directory round-trips in tests and shares via the folder-capable share sheet / `.folder`
   importer. Export builds the container in a temp dir (`BackupService.exportContainer()`); the
-  Settings share sheet shares that folder; import uses `.fileImporter([.json, .folder])`.
+  Settings share sheet shares that folder; import uses `.fileImporter([.json, .folder])`. The temp
+  copy is deleted when the share finishes — see "Temporary files" below.
 - **`payload.json` (schemaVersion `"4.0"`) carries all six models + a settings whitelist:**
   - `sessions` + `sets` + `notes` — **unchanged finished-only scoping** (status=="finished"
     sessions; sets/notes scoped to those session IDs — see docs/features/history.md).
@@ -260,6 +261,44 @@ format version is DISTINCT from the store schema version, currently v8.)
     there is **never a zero-snapshot window** (`keepLatest` is floored to 1; prune runs after a newer
     one exists). Superseded older snapshots are pruned so they don't accumulate forever. This refines,
     not repeals, the seatbelt's safety stance.
+
+## Temporary files — FitLog cleans its own `tmp/` (roadmap (bs), 2026-10-10)
+
+iOS does NOT reliably purge an app's `tmp/`: a device held every export since July (24 containers, 8
+older JSON exports, 3 Coach feedback exports and an orphaned recording — about 93 MB of personal data).
+So FitLog removes its own leftovers. All deletion goes through `TempFileSweeper`
+(`Utilities/TempFileSweeper.swift`).
+
+- **What may be deleted (exact name patterns, directly inside `tmp/` only).**
+  `fitlog-backup-<yyyy-MM-dd>/` (the export container — a directory), `fitlog-backup-<yyyy-MM-dd>.json`
+  (an older JSON export), `fitlog-coach-feedback-<yyyy-MM-dd>.md` (the DEBUG Coach feedback export) and
+  `<UUID>.m4a` (a recording temp, in the recorder's uppercase `UUID().uuidString` form — see
+  docs/features/voice-notes.md). Each must be the right TYPE (a container is a directory; the rest are
+  regular files).
+- **What is never deleted.** Anything that does not match exactly (a near-miss such as
+  `fitlog-backup-notes.txt`), anything inside a subfolder (the sweep never descends to choose), any
+  symlink (never followed, never deleted — its target is untouched), iOS's own items
+  (`TemporaryItems/`), the iCloud transport's own temp (`FitLogBackup.fitlogbackup`, which `ICloudBackup`
+  manages), and everything outside `tmp/` — `VoiceNotes/`, `Documents/`, the store and the pre-restore
+  snapshots.
+- **When the export copy is deleted.**
+  1. **After the share** — the backup export is presented through `ExportShareSheet` (a
+     `UIActivityViewController` wrapper, not a SwiftUI `ShareLink`). Its `completionWithItemsHandler`
+     deletes THIS export's copy (`TempFileSweeper.removeExportCopy`) when iOS reports the share finished:
+     the chosen activity COMPLETED, or the sheet closed with no activity (cancelled). A chosen activity
+     that did NOT complete (e.g. a cancelled Mail draft) can leave the sheet open for another choice, so
+     the copy is kept until the sheet's final close. Never mid-transfer.
+  2. **Before each new export** — `BackupService.exportContainer()` first sweeps earlier export copies
+     (containers + older JSON exports only); the same-day rebuild is unchanged.
+  3. **At every launch** — `AppDelegate.runTempFileSweep()` sweeps all four patterns once per process, off
+     the main thread, and only entries last modified BEFORE launch, so nothing the running app creates (a
+     live recording, a new export) is ever touched.
+- **Failures.** A failed delete is logged (`[FitLog] ⚠️ Temp sweep …`) and skipped — TRANSIENT per the
+  CRUD convention (no toast); it never blocks a launch or an export. The next sweep retries.
+- **The Coach feedback export** (DEBUG) has no share-completion cleanup; the launch sweep removes it.
+- **Tests:** `TempFileSweeperTests` — every pattern deleted; nothing else (near-misses, `TemporaryItems/`,
+  a nested `.m4a`, symlinks and their targets); the cutoff; a failed delete; the pre-export sweep; the
+  share-completion cleanup deleting only its own copy. All run against a per-test temp folder.
 
 ## Backup coupling guard + store-schema stamp (Phase 4, Build 0 — 2026-08-08)
 

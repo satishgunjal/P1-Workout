@@ -206,9 +206,12 @@ struct BackupService {
     }
 
     /// Build the container in a fresh temp directory (for the share sheet). Returns the dir URL.
-    func exportContainer() throws -> URL {
+    /// First sweeps EARLIER export copies (containers + older JSON exports) out of `temporaryDirectory`
+    /// — a backstop for a share whose completion never reported (see `TempFileSweeper`). Injectable for tests.
+    func exportContainer(temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws -> URL {
+        TempFileSweeper.sweep(directory: temporaryDirectory, kinds: TempFileSweeper.exportKinds)
         let stamp = DateFormatter.localDayKey(from: Date())
-        let dir = FileManager.default.temporaryDirectory
+        let dir = temporaryDirectory
             .appendingPathComponent("fitlog-backup-\(stamp)", isDirectory: true)
         try? FileManager.default.removeItem(at: dir)   // clear a stale same-day container
         return try exportContainer(to: dir)
