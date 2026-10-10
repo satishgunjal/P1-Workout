@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-10 — Sleep counting: all asleep time in a 6 PM-to-6 PM sleep day, and 'usual' counted the same way](#2026-10-10--sleep-counting-all-asleep-time-in-a-6-pm-to-6-pm-sleep-day-and-usual-counted-the-same-way)
 - [2026-10-10 — Device sign-off: sittings 3 and 4 passed; the sleep investigation, and an approved fix](#2026-10-10--device-sign-off-sittings-3-and-4-passed-the-sleep-investigation-and-an-approved-fix)
 - [2026-10-10 — Device sign-off: phone sitting 2 (voice notes)](#2026-10-10--device-sign-off-phone-sitting-2-voice-notes)
 - [2026-10-10 — Device sign-off: phone sitting 1 passed, closing the rest-timer and notification checks and the Routines Build 2 re-test](#2026-10-10--device-sign-off-phone-sitting-1-passed-closing-the-rest-timer-and-notification-checks-and-the-routines-build-2-re-test)
@@ -317,7 +318,17 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 300 entries -->
+<!-- index: 301 entries -->
+
+---
+
+## 2026-10-10 — Sleep counting: all asleep time in a 6 PM-to-6 PM sleep day, and 'usual' counted the same way
+WHY: an analysis of sleep samples found FitLog's LOCKED rule kept only the largest block of sleep, splitting at gaps over an hour — so on a broken night the second half vanished, and broken nights were under-counted. 'Usual' filed sleep under the day it ENDED, shifting time between neighbouring days, with a different rule from 'last night'. The 2-minute gap that started the investigation was NOT a FitLog error: FitLog's figure is the exact asleep time in Health's own samples, and Health's comes from processing Apple does not publish.
+THE NEW RULE (operator-approved 2026-10-10): a sleep day for date D runs from 6 PM on D-1 to 6 PM on D, as wall-clock time in the device's time zone, so daylight saving can't shift it. 'Last night' is today's sleep day, up to now. Every asleep segment overlapping it is clipped to its bounds and merged into a union, so overlapping readings never count twice, with no one-hour split and no main-session selection. No asleep time gives 'no reading', never 0. 'Usual' uses the same per-sleep-day figure for each day, attributed whole to the day the user woke, skipping days without sleep; the median, as before. The per-day history moved from the fetch layer into the pure logic layer, so its attribution is unit-tested for the first time; the fetch reaches 24 hours further back, so no sample crossing a sleep day's start is missed.
+LOCKED RULE AMENDED (healthkit.md). ORIGINAL, verbatim: "- **Sleep = the main overnight session** (LOCKED window): asleep segments overlapping `[noon of the day before asOf, asOf]`; segments are grouped into sessions split by a gap > 1h; the session with the greatest total asleep duration wins (an afternoon nap loses to the night); its asleep segments are summed. Anchoring the window at **noon** keeps a night that crosses midnight in one window. `lastNightAsleepHours` is pure and is the function the midnight-boundary test exercises."
+ALSO: healthkit.md notes that Apple Health's own screen may show a minute or two more than FitLog; and the wrist-temperature issue's cause is reopened there, since Health holds wrist-temperature samples.
+PROOF: 13 new tests on synthetic data, plus two old tests restated with the same data and results; gate PASS, 1,184 unit / 65 UI; /plant P1–P7 all RED — P1 brought the bug back exactly, a broken night counting only its longest part. Test gap: that the fetch actually passes its widened bound to HealthKit is device-only code, covered by the phone check.
+APPROVED FOR THE NEXT SLICE (operator, 2026-10-10): an ⓘ info icon next to 'Sleep' on the Readiness detail screen — not on Today's card, which is already one tap target — opening exactly this text: title 'How FitLog counts sleep'; body 'FitLog adds up all the time Apple Health records as asleep — Core, Deep and REM — from 6 PM yesterday to 6 PM today. Awake time isn't counted.' / '"Usual" is the middle value of your recent nights, counted the same way.' / 'Apple's Health app processes sleep in its own way, so its total can differ from FitLog's by a minute or two.'
 
 ---
 

@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(bz)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(cc)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(ca)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(cd)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -24,7 +24,12 @@ Just done: **the bug batch** (operator-approved 2026-10-05) is complete — (y),
 the "already active" card and in Coach's active-workout block — is 78639f3. Also done: **the guards in git's
 pre-commit hook** ✅ DONE (2026-10-09, b750f5d) — the commit guard and the schema guard run in
 `.githooks/pre-commit` on every commit, whatever app makes it (the Claude Code hooks had never fired in the
-desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md` 2026-10-09).
+desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md` 2026-10-09). And **FIX SLEEP
+COUNTING** ✅ DONE (2026-10-10, 53291da, operator-approved 2026-10-10) — "last night" is all asleep time in a 6 PM-to-6 PM
+sleep day, merged into a union, and "usual" uses the same per-sleep-day figure (`docs/decisions.md` 2026-10-10).
+**Device check PENDING (Tier 2 — real HealthKit values):** over a few mornings, compare FitLog's "last night" with
+Apple Health's — expect a match within a minute or two; on a broken night, FitLog shows the full night; "usual"
+looks plausible.
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
    decisions, `docs/device-signoff.md`). Phone sittings 1–4 are ✅ DONE (2026-10-10); Phase 3's sign-off and the
@@ -39,12 +44,10 @@ desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md`
    by eye and by container evidence), 3 (HealthKit with real Watch data — "Open Settings" opens FitLog's own
    page on the phone) and 4 (Coach, and iCloud's single-latest overwrite; the download-gate check retired as a
    known limitation).
-2. **FIX SLEEP COUNTING** (operator-approved 2026-10-10) — before (bs), the temp-folder clean-up. "Last night"
-   becomes ALL asleep time from 6 PM to now, with overlapping readings merged into a union so nothing counts
-   twice and no one-hour split; afternoon naps stay out by time of day; "usual" uses exactly the same per-night
-   figure, filed under the day the user woke. A change to a LOCKED rule in `docs/features/healthkit.md`; also
-   document that Apple Health's own screen may show a minute or two more than FitLog (`docs/decisions.md`
-   2026-10-10, "Device sign-off: sittings 3 and 4 passed").
+2. **The sleep info icon** (approved 2026-10-10) — an ⓘ next to "Sleep" on the Readiness detail screen (not on
+   Today's card, which is already one tap target), opening the approved text, verbatim, in `docs/decisions.md`
+   2026-10-10 ("Sleep counting: all asleep time in a 6 PM-to-6 PM sleep day"). Then **(bs), the temp-folder
+   clean-up**.
 3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
    also takes (k)'s mechanical fix: when `/gate` merges the two verdicts, it counts ui-reviewer's ❌ marks itself
    and never reports CONSISTENT while any exist.
@@ -215,6 +218,15 @@ One line or two each; the owner doc, where there is one, holds the detail.
   and the formatter's callers.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
+
+**Found 2026-10-10, the gate before the sleep fix**
+- (ca) "1 sets", with no singular, on three screens — `TodayView` ~:180 (the in-progress card), `HistoryView`
+  ~:415 (the totals strip) and `FinishWorkoutSheet` ~:199 (the chips) — while other screens say "1 set"
+  (`SessionRow` :58, `TodayView` :280 and :537, `ActiveWorkoutView` :508). Owner: `docs/features/history.md`.
+- (cb) Settings' Bar Weight field shows the kg placeholder "20.41" even in lbs (`SettingsView` ~:317), breaking the
+  display-units rule (CLAUDE.md architecture #4). Owner: `docs/features/settings-export.md`.
+- (cc) The finish sheet's exercise chips sort alphabetically, and a warm-up-only exercise shows "0 sets"
+  (`FinishWorkoutSheet` ~:233–243). Related: (bu). Owner: `docs/features/logger.md`.
 
 **Found 2026-10-10, the gate before the screenshots slice, and phone sittings 3–4**
 - (bu) Today's active-workout title is built from WORKING sets only (`TodayView` ~:518–528), so an exercise logged
