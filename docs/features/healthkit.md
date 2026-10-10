@@ -31,13 +31,15 @@ signals — never replacing them.
 - `Utilities/Readiness.swift` — the **LOGIC layer** (no HealthKit import): the
   value types (`ReadinessSignal`, `ReadingSample`, `SleepSegment`,
   `ReadinessDataState`, `SignalDisplayState`) and the PURE functions
-  (`ReadinessLogic`: `median`, `baseline`, `displayState`, `lastNightAsleepHours`).
+  (`ReadinessLogic`: `median`, `baseline`, `displayState`, and the sleep day —
+  `sleepDayBounds`, `asleepSeconds`, `sleepDayAsleepHours`, `lastNightAsleepHours`,
+  `sleepHistory`, `sleepFetchStart`).
   This is what the unit tests hit.
 - `Utilities/HealthKitManager.swift` — the **FETCH layer** (`@Observable`): read-set,
   authorization, thin device-only queries, and `refresh()` which reduces raw samples
   and calls into `ReadinessLogic`. Observed state: `signals`, `lastRefreshed`.
 - `FitLogTests/ReadinessLogicTests.swift` — tests over the pure logic (median,
-  14-day floor, four states incl. nil-vs-zero, midnight sleep window).
+  14-day floor, four states incl. nil-vs-zero, the 6 PM-to-6 PM sleep day and its history).
 - `Views/ReadinessCardView.swift` — the Today **readiness card** (Stage 3): the
   front-triad card + access-state handling + tap-intent resolution.
 - `Views/ReadinessPresentation.swift` — shared PRESENTATION layer (Stage 4):
@@ -93,7 +95,7 @@ FETCH layer.
 
 | Signal | HK identifier | Read unit | Aggregation | Window |
 | --- | --- | --- | --- | --- |
-| Sleep | `HKCategoryTypeIdentifier.sleepAnalysis` (asleep* values) | hours (asleep) | main-session sum | last night |
+| Sleep | `HKCategoryTypeIdentifier.sleepAnalysis` (asleep* values) | hours (asleep) | union of asleep time in the 6 PM sleep day | last night |
 | HRV | `HKQuantityTypeIdentifier.heartRateVariabilitySDNN` | ms (`.secondUnit(with: .milli)`) | daily average | last night |
 | Resting HR | `.restingHeartRate` | bpm (`count/min`) | daily average | last night |
 | Respiratory rate | `.respiratoryRate` | br/min (`count/min`) | daily average | last night |
@@ -121,12 +123,26 @@ FETCH layer.
 - **Load / activity signals** (active energy, exercise time, steps) → **yesterday**:
   `ReadinessLogic.latest(.yesterday)` returns the previous full calendar day's total.
 - Both are PURE (`ReadinessLogic.latest`, unit-tested), not in the fetch layer.
-- **Sleep = the main overnight session** (LOCKED window): asleep segments overlapping
-  `[noon of the day before asOf, asOf]`; segments are grouped into sessions split by a
-  gap > 1h; the session with the greatest total asleep duration wins (an afternoon nap
-  loses to the night); its asleep segments are summed. Anchoring the window at **noon**
-  keeps a night that crosses midnight in one window. `lastNightAsleepHours` is pure and
-  is the function the midnight-boundary test exercises.
+- **Sleep = all asleep time in the SLEEP DAY** (LOCKED rule): the sleep day for date D runs
+  from **6 PM on D-1 to 6 PM on D**, in the device's time zone (wall-clock 6 PM, so a
+  daylight-saving change cannot shift it); "last night" is TODAY's sleep day, up to now.
+  Every asleep segment (`asleepUnspecified`, Core, Deep, REM) overlapping the sleep day is
+  **clipped** to its bounds and to now, and the clipped intervals are **merged into a
+  union**, so overlapping readings (two sources, or overlapping samples) never count twice;
+  the total is the union's length. There is **no one-hour session split and no
+  main-session selection** — a broken night counts in full; a nap yesterday afternoon (before
+  6 PM) and sleep that starts after 6 PM today fall outside; a nap today before 6 PM counts.
+  No asleep time in the sleep day → **nil** ("no reading"), never 0. The functions are pure
+  (`ReadinessLogic.sleepDayAsleepHours` / `lastNightAsleepHours`); every date decision takes
+  the injected clock (`asOf`) and calendar (and so its time zone). (Amended 2026-10-10,
+  operator-approved; original in docs/decisions.md.)
+- **Apple Health's own screen may differ by a minute or two.** Apple's Health app processes
+  sleep in a way Apple does not publish, so its displayed total can differ from FitLog's by a
+  minute or two. FitLog's figure is
+  the exact asleep time in the samples Health shares.
+- **The sleep fetch** reaches **24 hours** (`ReadinessLogic.sleepFetchMargin`) before the first
+  history sleep day's 6 PM start: the query filters on START date, so a sample that starts
+  before that 6 PM but runs into it is not missed.
 
 ### Baseline (pure)
 
@@ -135,6 +151,12 @@ of `asOf`, requires **≥ 14 DISTINCT calendar days** of data (the floor), and r
 **median** of the in-window values (even count → mean of the two middle values). Under
 the floor → baseline is **nil** (the value is still returned; there is just no
 comparison). Samples outside the 60-day window are excluded.
+
+**Sleep's history ("usual") uses exactly the "last night" figure** (`ReadinessLogic.sleepHistory`):
+one point per sleep day across the window, dated at the start of the day the user WOKE (the
+sleep day's own date D), so a night that crosses midnight is never split across two days.
+Days with no asleep time are skipped (no 0 points). Today's sleep day, counted up to now, is
+part of its own history — and so of today's "usual" — as it was before 2026-10-10.
 
 ### Four missing-data states (pure) — `ReadinessDataState`
 
@@ -451,9 +473,13 @@ Settings refreshes readiness on appear and after the primer dismisses (reusing
   Health data, so the Phase 5 agent layer can consume readings through it rather
   than requiring a retrofit.
 
-### KNOWN ISSUE — wrist temperature reads empty (DEFERRED)
+### KNOWN ISSUE — wrist temperature reads empty (DEFERRED; cause REOPENED 2026-10-10)
 
 - **Symptom:** the readiness card/detail shows no wrist-temperature value.
+- **Current status — cause REOPENED (2026-10-10):** the operator's Apple Health export holds **wrist-temperature samples**, so the data exists; FitLog's count of 0
+  therefore comes from **its own query or its permission**, not from Health. The 2026-07-27
+  conclusion below ("external to FitLog's code") no longer holds. Tracked in
+  `docs/roadmap.md` (Phase 2 item c).
 - **Confirmed via a DEBUG probe (commit `ac11c55`) on a real iPhone + Apple Watch:**
   - A direct `HKSampleQuery` over 90 days returned **COUNT = 0** for
     `appleSleepingWristTemperature`, while the IDENTICAL query for `restingHeartRate`
@@ -464,9 +490,9 @@ Settings refreshes readiness on appear and after the primer dismisses (reusing
     working resting-HR — so it can neither confirm nor deny READ access. **Ignore it.**
   - Raw nightly wrist-temperature readings ARE present and viewable in the Apple Health
     app. So the data exists; it simply is not reaching FitLog.
-- **Narrowed conclusion:** a **READ-ACCESS / availability issue for the
-  `appleSleepingWristTemperature` type specifically, external to FitLog's code** — NOT
-  missing data and NOT a query bug.
+- **Earlier conclusion (2026-07-27; superseded 2026-10-10 — see "Current status" above):** a
+  **READ-ACCESS / availability issue for the `appleSleepingWristTemperature` type
+  specifically, external to FitLog's code** — NOT missing data and NOT a query bug.
 - **Future investigation starting points (when revisited):**
   - Verify `appleSleepingWristTemperature` was in the read set at the **FIRST**
     `requestAuthorization` call — a type added to the set *after* the initial auth may not

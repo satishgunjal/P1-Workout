@@ -113,8 +113,8 @@ struct ReadingSample: Equatable {
 }
 
 /// One asleep segment (start…end) from sleep analysis. The FETCH layer filters to
-/// asleep states only and hands the raw segments to `ReadinessLogic` for the
-/// midnight-aware "main session" selection.
+/// asleep states only and hands the raw segments to `ReadinessLogic`, which counts the
+/// asleep time in each 6 PM-to-6 PM SLEEP DAY (`ReadinessLogic.sleepDayAsleepHours`).
 struct SleepSegment: Equatable {
     let start: Date
     let end: Date
@@ -171,8 +171,12 @@ enum ReadinessLogic {
     /// Trailing window and minimum-days floor for the baseline (LOCKED).
     static let baselineWindowDays = 60
     static let baselineMinimumDays = 14
-    /// Gap that splits sleep segments into separate sessions (a nap vs. the night).
-    static let sleepSessionGap: TimeInterval = 60 * 60 // 1 hour
+    /// The hour, in the calendar's time zone, at which one SLEEP DAY ends and the next begins (LOCKED,
+    /// amended 2026-10-10): the sleep day for date D runs from 6 PM on D-1 to 6 PM on D.
+    static let sleepDayBoundaryHour = 18
+    /// How far before the first history sleep day's 6 PM start the sleep FETCH reaches, so a sample that
+    /// starts before that 6 PM but runs into it is never missed (the fetch filters on START date).
+    static let sleepFetchMargin: TimeInterval = 24 * 3600
     /// Lookback for the `.lastNight` latest-reading window. Overnight signals (e.g.
     /// wrist temperature) are written during sleep and bucket to the PRIOR calendar
     /// day, so matching only "today" misses last night's sample. 36h covers the prior
@@ -273,47 +277,102 @@ enum ReadinessLogic {
         )
     }
 
-    /// Total asleep HOURS for the main overnight session ending on `asOf`'s morning.
-    ///
-    /// Window: `[noon of the day before asOf, asOf]` — anchored at noon so a night
-    /// that crosses midnight stays in ONE window. Asleep segments are grouped into
-    /// sessions split by gaps longer than `sleepSessionGap`; the session with the
-    /// greatest total asleep duration is the "main" one (so an afternoon nap loses
-    /// to the overnight sleep). Returns nil if there is no asleep segment in-window.
+    // MARK: - Sleep (LOCKED rule, amended 2026-10-10 — docs/features/healthkit.md)
+
+    /// The SLEEP DAY named by `date`'s calendar day: from 6 PM on the day before to 6 PM on that day, in
+    /// `calendar`'s time zone (wall-clock 6 PM, so a daylight-saving change cannot shift it). A night that
+    /// crosses midnight lies inside ONE sleep day.
+    static func sleepDayBounds(forDayOf date: Date, calendar: Calendar) -> DateInterval? {
+        let day = calendar.startOfDay(for: date)
+        guard let previousDay = calendar.date(byAdding: .day, value: -1, to: day),
+              let start = calendar.date(bySettingHour: sleepDayBoundaryHour, minute: 0, second: 0, of: previousDay),
+              let end = calendar.date(bySettingHour: sleepDayBoundaryHour, minute: 0, second: 0, of: day),
+              start < end else {
+            return nil
+        }
+        return DateInterval(start: start, end: end)
+    }
+
+    /// Total asleep SECONDS inside `bounds`: every segment is CLIPPED to the bounds, then the clipped intervals
+    /// are MERGED into a union, so overlapping readings (two sources, or overlapping samples) never count
+    /// twice. Nothing is split into sessions and nothing is selected — all asleep time counts.
+    static func asleepSeconds(_ segments: [SleepSegment], within bounds: DateInterval) -> TimeInterval {
+        let clipped = segments
+            .compactMap { segment -> (start: Date, end: Date)? in
+                let start = max(segment.start, bounds.start)
+                let end = min(segment.end, bounds.end)
+                return start < end ? (start, end) : nil
+            }
+            .sorted { $0.start < $1.start }
+
+        var total: TimeInterval = 0
+        var current: (start: Date, end: Date)?
+        for interval in clipped {
+            if let open = current, interval.start <= open.end {
+                current = (open.start, max(open.end, interval.end))       // overlapping or touching → one interval
+            } else {
+                if let open = current { total += open.end.timeIntervalSince(open.start) }
+                current = interval
+            }
+        }
+        if let open = current { total += open.end.timeIntervalSince(open.start) }
+        return total
+    }
+
+    /// Asleep HOURS in the sleep day named by `day`, counted up to `asOf` (a sleep day still in progress is
+    /// clipped to now). nil when that sleep day holds no asleep time — never 0.
+    static func sleepDayAsleepHours(
+        _ segments: [SleepSegment],
+        day: Date,
+        asOf: Date,
+        calendar: Calendar
+    ) -> Double? {
+        guard let bounds = sleepDayBounds(forDayOf: day, calendar: calendar), bounds.start < asOf else { return nil }
+        let upToNow = DateInterval(start: bounds.start, end: min(bounds.end, asOf))
+        let seconds = asleepSeconds(segments, within: upToNow)
+        return seconds > 0 ? seconds / 3600.0 : nil
+    }
+
+    /// "Last night": all asleep HOURS in TODAY's sleep day (6 PM yesterday → 6 PM today, in `calendar`'s
+    /// time zone), up to `asOf`. A broken night counts in full; a nap yesterday afternoon (before 6 PM) and
+    /// sleep that starts after 6 PM today fall outside it; a nap today before 6 PM counts. nil if none.
     static func lastNightAsleepHours(
         asleepSegments: [SleepSegment],
         asOf: Date,
         calendar: Calendar
     ) -> Double? {
-        let startOfToday = calendar.startOfDay(for: asOf)
-        guard let startOfYesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday),
-              let windowStart = calendar.date(byAdding: .hour, value: 12, to: startOfYesterday) else {
+        sleepDayAsleepHours(asleepSegments, day: asOf, asOf: asOf, calendar: calendar)
+    }
+
+    /// The sleep HISTORY behind "usual": one point per sleep day across the trailing baseline window — the
+    /// SAME per-sleep-day figure as "last night" — dated at the start of the day the user WOKE (the sleep
+    /// day's own date), so a night that crosses midnight is never split across two days. Days with no
+    /// asleep time are skipped. Today's sleep day, counted up to `asOf`, is included, as before 2026-10-10.
+    static func sleepHistory(
+        asleepSegments: [SleepSegment],
+        asOf: Date,
+        calendar: Calendar
+    ) -> [ReadingSample] {
+        let today = calendar.startOfDay(for: asOf)
+        guard var day = calendar.date(byAdding: .day, value: -baselineWindowDays, to: today) else { return [] }
+        var history: [ReadingSample] = []
+        while day <= today {
+            if let hours = sleepDayAsleepHours(asleepSegments, day: day, asOf: asOf, calendar: calendar) {
+                history.append(ReadingSample(value: hours, date: day))
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return history
+    }
+
+    /// The lower bound of the sleep FETCH: the first history sleep day's 6 PM start, less `sleepFetchMargin`.
+    static func sleepFetchStart(asOf: Date, calendar: Calendar) -> Date? {
+        let today = calendar.startOfDay(for: asOf)
+        guard let firstDay = calendar.date(byAdding: .day, value: -baselineWindowDays, to: today),
+              let bounds = sleepDayBounds(forDayOf: firstDay, calendar: calendar) else {
             return nil
         }
-
-        // Segments overlapping the window, in time order.
-        let inWindow = asleepSegments
-            .filter { $0.end > windowStart && $0.start <= asOf }
-            .sorted { $0.start < $1.start }
-        guard !inWindow.isEmpty else { return nil }
-
-        // Group into sessions split by gaps > sleepSessionGap.
-        var sessions: [[SleepSegment]] = []
-        var current: [SleepSegment] = []
-        for segment in inWindow {
-            if let last = current.last, segment.start.timeIntervalSince(last.end) > sleepSessionGap {
-                sessions.append(current)
-                current = []
-            }
-            current.append(segment)
-        }
-        if !current.isEmpty { sessions.append(current) }
-
-        func totalDuration(_ session: [SleepSegment]) -> TimeInterval {
-            session.reduce(0) { $0 + $1.duration }
-        }
-
-        guard let main = sessions.max(by: { totalDuration($0) < totalDuration($1) }) else { return nil }
-        return totalDuration(main) / 3600.0
+        return bounds.start.addingTimeInterval(-sleepFetchMargin)
     }
 }

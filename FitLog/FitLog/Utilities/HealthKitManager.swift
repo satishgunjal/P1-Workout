@@ -239,15 +239,19 @@ final class HealthKitManager {
         }
     }
 
-    /// Sleep: raw asleep segments over the trailing window → (daily asleep-hours
-    /// history, last-night hours). The midnight-aware "main session" selection is
-    /// pure (`ReadinessLogic.lastNightAsleepHours`); this method only reads samples.
+    /// Sleep: raw asleep segments over the trailing window → (per-sleep-day asleep-hours
+    /// history, last-night hours). Both figures are pure (`ReadinessLogic.sleepHistory` and
+    /// `ReadinessLogic.lastNightAsleepHours` — the 6 PM-to-6 PM sleep day, merged into a
+    /// union); this method only reads samples.
     private func fetchSleep(
         asOf: Date,
         calendar: Calendar
     ) async -> (history: [ReadingSample], latest: ReadingSample?) {
+        // The lower bound reaches `ReadinessLogic.sleepFetchMargin` (24 h) before the first history sleep
+        // day's 6 PM start: the query filters on START date, so a sample that starts before that 6 PM but runs
+        // into it would otherwise be missed.
         guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis),
-              let windowStart = calendar.date(byAdding: .day, value: -ReadinessLogic.baselineWindowDays, to: asOf) else {
+              let fetchStart = ReadinessLogic.sleepFetchStart(asOf: asOf, calendar: calendar) else {
             return ([], nil)
         }
 
@@ -257,7 +261,7 @@ final class HealthKitManager {
             HKCategoryValueSleepAnalysis.asleepDeep.rawValue,
             HKCategoryValueSleepAnalysis.asleepREM.rawValue
         ]
-        let predicate = HKQuery.predicateForSamples(withStart: windowStart, end: asOf, options: .strictStartDate)
+        let predicate = HKQuery.predicateForSamples(withStart: fetchStart, end: asOf, options: .strictStartDate)
 
         let segments: [SleepSegment] = await withCheckedContinuation { continuation in
             let query = HKSampleQuery(
@@ -277,17 +281,7 @@ final class HealthKitManager {
             store.execute(query)
         }
 
-        // Daily asleep-hours history: one point per night (attributed to the morning
-        // it ended), summing asleep segments that ended that day.
-        var byDay: [Date: TimeInterval] = [:]
-        for segment in segments {
-            let day = calendar.startOfDay(for: segment.end)
-            byDay[day, default: 0] += segment.duration
-        }
-        let history = byDay
-            .map { ReadingSample(value: $0.value / 3600.0, date: $0.key) }
-            .sorted { $0.date < $1.date }
-
+        let history = ReadinessLogic.sleepHistory(asleepSegments: segments, asOf: asOf, calendar: calendar)
         let lastNightHours = ReadinessLogic.lastNightAsleepHours(
             asleepSegments: segments,
             asOf: asOf,
