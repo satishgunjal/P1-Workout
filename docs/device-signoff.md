@@ -51,7 +51,7 @@ the tiers when they are re-verified.
 | Phase 0 — Foundations | none needed (no device surface) | — |
 | Phase 1 — Analytics | none recorded (read-only metrics, gate-verified) | — |
 | Phase 2 — HealthKit + Notifications | **built; device sign-off open — 1 check** (the passive two-hour stale-alert test, on the phone). On 2026-10-10, phone sitting 3 ticked the 9 HealthKit checks (real Watch data), including the routing check's granted half and the hand-captured connected-state screenshots, and resolved the deep-link finding. On 2026-10-10, phone sitting 1 ticked 7 rest-timer and notification checks. On 2026-10-08, 8 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 4 moved to the roadmap's known issues; 1 was ticked earlier, 2026-07-27, simulator. Built 2026-07-28 and closed then on a green gate, before this checklist was seeded | Pending checks below; archive → "Phase 2" |
-| Phase 2b — Routines + Voice notes | **built; device sign-off open — 5 checks** (3 on the phone — the History variation-delete and the two orphan-sweep checks, for a short re-test; 1 Tier 1, for the simulator — "Audio unavailable"; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-10, phone sitting 2 ticked 16 voice-note checks — 14 by eye, 2 from a before/after container comparison. On 2026-10-10, phone sitting 1 ticked the Routines Build 2 re-test and the black-screen regression check. On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2's record conflict was resolved by the re-test, 2026-10-10 | Pending checks below; archive → "Phase 2b" |
+| Phase 2b — Routines + Voice notes | **built; device sign-off open — 4 checks** (3 on the phone — the History variation-delete and the two orphan-sweep checks, for a short re-test; 1 tooling check — the schema-guard clear, which needs the operator). On 2026-10-11, the "Audio unavailable" Tier-1 check was cleared in the simulator by Claude Code. On 2026-10-10, phone sitting 2 ticked 16 voice-note checks — 14 by eye, 2 from a before/after container comparison. On 2026-10-10, phone sitting 1 ticked the Routines Build 2 re-test and the black-screen regression check. On 2026-10-09, the tooling checks were verified live through the git pre-commit hook; two earlier ticks by reference rested on blocks that never happened, and were withdrawn and re-verified. On 2026-10-08, its 3 Tier-1 checks were cleared in the simulator by Claude Code. On 2026-10-06 (operator decisions), 2 were ticked by reference and 1 removed as a duplicate. Routines Build 1 signed off 2026-08-02; Routines Build 2's record conflict was resolved by the re-test, 2026-10-10 | Pending checks below; archive → "Phase 2b" |
 | Phase 3 — Security & Backup | **signed off 2026-10-10** — every check ticked, retired or moved. On 2026-10-10, phone sitting 4 ticked the single-latest iCloud overwrite, and the iCloud download-gate check was retired as a known limitation (operator decision; see "Retired and moved checks"). On 2026-10-08, its 3 Tier-1 checks (Backup B2) were cleared in the simulator by Claude Code. The Tier-2 security and backup checks were signed off 2026-08-08 (Face ID, C1, file protection, local and iCloud backup, CRUD toast, undo). The close named as non-blocking carry (e) the minor untested Tier-1/edge checks — here the three Backup B2 checks, the single-latest iCloud overwrite and the iCloud B download-gate. On 2026-10-06 (operator decisions), three transcription checks were ticked by reference from the 2026-08-05 root-cause entry; the long-note transcription and storage-full checks were retired; and the RELEASE-build iCloud check (carry (b)) moved to the roadmap's release readiness | Pending checks below; archive → "Phase 3" |
 | Phase 4 — Schema expansions | signed off 2026-08-10 (the v8→v10 migration on the real device store) | archive → "Phase 4" |
 | Phase 5.1 — Foundations + note analysis | signed off by the 5.1 close, 2026-08-18 (a real API turn on an iPhone 16 Pro Max); recorded in `docs/decisions.md` 2026-08-18, no checklist section | — |
@@ -59,7 +59,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 30 verifications recorded, 3 checks pending (the sleep fix and the sleep info icon, 2026-10-10; FitLog's own temp-file clean-up, (bs), 2026-10-10). Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 31 verifications recorded, 2 checks pending (the sleep fix and the sleep info icon, 2026-10-10). On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
 
 ## Pending checks
 
@@ -68,7 +68,8 @@ says what to try. The operator's decisions of 2026-10-06 shaped this list:
 
 - **[T1] in Phases 2 and 2b.** The checks of screens, flow and prompt order are Tier 1: Claude Code clears them
   in the simulator, with screenshots — done 2026-10-08 for 14 of the 15 (the Stage 4 routing check's granted half
-  needs real Health data, so it moved to phone sitting 3). WHY: they check screens, flow and prompt order, not device-only
+  needs real Health data, so it moved to phone sitting 3). The "Audio unavailable" check, relabelled [T1] on 2026-10-10, was
+  cleared in the simulator on 2026-10-11, so every Tier-1 check is now cleared. WHY: they check screens, flow and prompt order, not device-only
   behaviour — and clearing them in the simulator removes any need to delete and reinstall the app on the
   operator's phone, which would wipe its real workout history. A check that had a Tier-2 half now tests only its
   Tier-1 half and names the phone checks that cover the rest, so no check spans both tiers. The other Phase 2 and 2b checks carry no tier label: they are checked on the phone or,
@@ -303,9 +304,10 @@ EDIT-time schema block there; the COMMIT-time block in the git pre-commit hook (
   signed off: 2026-10-10 / operator's physical device (phone sitting 2) — the audio stopped on Finish and on Close.
 - [x] Background the app while playing → audio STOPS (does not keep playing in background).
   signed off: 2026-10-10 / operator's physical device (phone sitting 2) — the audio stopped on going to the background.
-- [ ] **[T1]** A note whose `.m4a` is missing on disk → shows a disabled "Audio unavailable" state (with re-record), no dead play button, no crash. (Tier 1: cleared in the simulator by Claude Code.)
+- [x] **[T1]** A note whose `.m4a` is missing on disk → shows a disabled "Audio unavailable" state (with re-record), no dead play button, no crash. (Tier 1: cleared in the simulator by Claude Code.)
   relabelled [T1] on 2026-10-10 (operator, under the 2026-10-06 Tier-1 rule): it checks how a screen looks, and a missing
   file can't safely be created on the operator's phone.
+  signed off: 2026-10-11 / Simulator iPhone 17 (the pinned simulator) — cleared in the simulator on 2026-10-11 by Claude Code — a note with audio was created on the pinned simulator — one through the `-uitestSeedVoiceNote` seed (History), one recorded in a live workout (the logger) — and its `.m4a` deleted from the container. The logger card showed the disabled "Audio unavailable" state with Re-record and no play button; History showed the same disabled state (History is listen-only by its LOCKED rule, so it offers no Re-record); no crash, and the state persisted across a relaunch. The repo was not modified.
 
 #### Session-level voice note (v7) — all device-only (mic + Speech + real audio)
 
@@ -404,14 +406,6 @@ the build date, and in the roadmap archive.
 - [ ] **[T2]** The sleep info icon (built 2026-10-10, 2700405): on the phone, tap the ⓘ beside "Sleep" on the
   Readiness detail screen → the explanation reads exactly as approved ("How FitLog counts sleep", the three
   paragraphs), legible in dark mode.
-- [ ] **[T2]** FitLog cleans up its own temporary files ((bs), built 2026-10-10, a9640e9) — real files in the
-  app's container, which the simulator can't stand in for. Every download is read-only (devicectl):
-  (1) BEFORE the new build is installed, Claude Code downloads the app-data container; (2) the operator installs
-  the build and launches FitLog once; (3) Claude Code downloads it again → `tmp/` holds none of the old export
-  copies (`fitlog-backup-<date>/`, `fitlog-backup-<date>.json`), the Coach feedback exports or the 2026-08-01
-  recording temp; `VoiceNotes/` and the pre-restore snapshots are byte-identical to step 1's, and the store's row
-  counts are unchanged; (4) the operator exports a backup and finishes the share; (5) a third download → that
-  export's copy is gone.
 
 ### Recorded
 
@@ -516,6 +510,15 @@ the build date, and in the roadmap archive.
   naming a required variation choice → it asks or is refused, and never fills in a default — model
   behaviour on the real prompt.
   signed off: 2026-10-10 / operator's physical device (phone sitting 4) — asked to add a variation exercise to a routine without naming the variation, Coach asked, and never picked one.
+- [x] **[T2]** FitLog cleans up its own temporary files ((bs), built 2026-10-10, a9640e9) — real files in the
+  app's container, which the simulator can't stand in for. Every download is read-only (devicectl):
+  (1) BEFORE the new build is installed, Claude Code downloads the app-data container; (2) the operator installs
+  the build and launches FitLog once; (3) Claude Code downloads it again → `tmp/` holds none of the old export
+  copies (`fitlog-backup-<date>/`, `fitlog-backup-<date>.json`), the Coach feedback exports or the 2026-08-01
+  recording temp; `VoiceNotes/` and the pre-restore snapshots are byte-identical to step 1's, and the store's row
+  counts are unchanged; (4) the operator exports a backup and finishes the share; (5) a third download → that
+  export's copy is gone.
+  signed off: 2026-10-11 / operator's physical device — three app-data container copies compared by the Reader — before the new build, after installing it and opening FitLog once, and after an export and its share. All 37 leftovers in `tmp/` — about 100 MB of export copies, Coach feedback exports and one unfinished recording — were removed on the first launch; iOS's `TemporaryItems/` was kept; `VoiceNotes/` (61 files) and the pre-restore snapshots were byte-identical, and every user-data table's rows were unchanged; after the share, no export copy remained. Note: 17 unrated Coach turns were removed in the same window by the turn-log retention prune (agent-layer A44), which was due — not by the clean-up.
 
 ## Retired and moved checks
 

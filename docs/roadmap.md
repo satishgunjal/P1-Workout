@@ -34,28 +34,24 @@ detail screen opens "How FitLog counts sleep" (`docs/decisions.md` 2026-10-10). 
 on the phone → the explanation reads exactly as approved, legible in dark mode. And **(bs), FitLog cleans up its own
 temporary files** ✅ DONE (2026-10-10, a9640e9), with **(bt)** ✅ DONE (`docs/security.md`'s "self-healing" claim
 corrected) — `TempFileSweeper` deletes only FitLog's exact temp names directly in `tmp/`, at every launch, before
-each export, and after a share finishes (`docs/decisions.md` 2026-10-10). **Device check PENDING (Tier 2 — real
-files):** Claude Code downloads the app-data container (read-only) BEFORE the new build is installed; the operator
-installs the build and launches FitLog once; Claude Code downloads it again → `tmp/` holds none of the old export
-copies, feedback exports or the 2026-08-01 recording temp; `VoiceNotes/` and the pre-restore snapshots are
-byte-identical to before, and the store's row counts are unchanged. Then the operator exports a backup and finishes
-the share; a third download → that copy is gone.
+each export, and after a share finishes (`docs/decisions.md` 2026-10-10). **Device-verified 2026-10-11** — the first
+launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy remained after an export's share
+(`docs/decisions.md` 2026-10-11).
 
 1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
    decisions, `docs/device-signoff.md`). Phone sittings 1–4 are ✅ DONE (2026-10-10); Phase 3's sign-off and the
-   work since the 5.3c close are complete; Phases 2 and 2b have 1 and 5 open checks. Remaining:
+   work since the 5.3c close are complete; Phases 2 and 2b have 1 and 4 open checks, and every Tier-1 check is now
+   cleared ("Audio unavailable" in the simulator, 2026-10-11). Remaining:
    - **the passive two-hour stale-alert test** (Phase 2's last check);
    - **a short re-test sitting** — the orphan sweep after a session-note Cancel, and deleting a variation in
      History removing its notes' audio, each with a container download;
-   - **Claude Code's simulator check for "Audio unavailable"** (Tier 1);
    - **the schema-guard clear**, with the operator confirming a real JSON backup.
    Done along the way: the Tier-1 simulator pass (2026-10-08), the tooling checks live through the git
    pre-commit hook (2026-10-09), sittings 1 (logger, rest timer, notifications, routines) and 2 (voice notes,
    by eye and by container evidence), 3 (HealthKit with real Watch data — "Open Settings" opens FitLog's own
    page on the phone) and 4 (Coach, and iCloud's single-latest overwrite; the download-gate check retired as a
    known limitation).
-2. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device check pending — see "Just done"
-   above).
+2. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
 3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
    also takes (k)'s mechanical fix: when `/gate` merges the two verdicts, it counts ui-reviewer's ❌ marks itself
    and never reports CONSISTENT while any exist.
@@ -271,16 +267,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bz) Foreground refresh: FitLog doesn't re-read Health when the app returns to the foreground, so a Watch batch
   that arrives later is missed until Today reappears. Owner: `docs/features/healthkit.md`.
 
-**Found 2026-10-10, phone sitting 2 (the container comparison)**
-- (bs) ✅ DONE (2026-10-10, a9640e9; device check pending — see NEXT) The app never cleans its temporary folder: every export since July remains in `tmp/` as a full copy of the
-  history — 24 export folders, 8 older JSON exports, about 93 MB — with 3 Coach feedback exports and an unfinished
-  recording from 2026-08-01. That is personal data, which should be removed after sharing; today
-  `BackupService.exportContainer` (~:209–215) deletes only a same-day container. Owners:
-  `docs/features/settings-export.md`, `docs/security.md`.
-- (bt) ✅ DONE (2026-10-10, a9640e9 — `docs/security.md` corrected; checked with (bs)'s device check) `docs/security.md` (~:79–82) says iOS auto-purges `tmp/` and calls the stray-temp risk self-healing; on the
-  operator's phone a recording temp has stayed in `tmp/` for about 10 weeks, so the claim is wrong. Owner:
-  `docs/security.md`.
-
 **Found 2026-10-10, phone sitting 1**
 - (br) `.claude/agents/verify-fitlog.md` hard-codes `/Users/me/Code/FitLog` in several places — derive
   the path from the repo root instead (for example `git rev-parse --show-toplevel`), so the gate doesn't depend on
@@ -412,7 +398,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
   check (the passive two-hour stale-alert test)
   (`docs/device-signoff.md`).
 - **"FitLog v2 — Phase 2b (Routines/Templates + Voice notes)"** — built 2026-08-03 (schema v6–v8); device
-  sign-off open — 5 checks.
+  sign-off open — 4 checks.
 - **"FitLog v2 — Phase 3 (Security & Backup)"** — built 2026-08-08 (Face ID, local + iCloud backup, CRUD
   toast; its Tier-2 checks signed off); device sign-off complete (2026-10-10).
 - **"FitLog v2 — Phase 4 (Schema expansions)"** — ✅ DONE 2026-08-10 (load mode v9, custom exercises v10, JSON
@@ -443,4 +429,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

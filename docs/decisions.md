@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-11 — The temp clean-up passes on the phone, every Tier-1 sign-off check is cleared, and personal data stays out of synced folders](#2026-10-11--the-temp-clean-up-passes-on-the-phone-every-tier-1-sign-off-check-is-cleared-and-personal-data-stays-out-of-synced-folders)
 - [2026-10-10 — FitLog cleans up its own temporary files ((bs), (bt))](#2026-10-10--fitlog-cleans-up-its-own-temporary-files-bs-bt)
 - [2026-10-10 — The sleep explanation: an ⓘ on the Readiness detail screen](#2026-10-10--the-sleep-explanation-an--on-the-readiness-detail-screen)
 - [2026-10-10 — Every total that leaves out stack and band sets says so — including Progress — and every set count reads '1 set'](#2026-10-10--every-total-that-leaves-out-stack-and-band-sets-says-so--including-progress--and-every-set-count-reads-1-set)
@@ -321,7 +322,14 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 304 entries -->
+<!-- index: 305 entries -->
+
+---
+
+## 2026-10-11 — The temp clean-up passes on the phone, every Tier-1 sign-off check is cleared, and personal data stays out of synced folders
+(bs) DEVICE CHECK: comparing three app-data container copies, the Reader confirmed that the first launch of the new build removed all 37 FitLog leftovers in tmp/ — about 100 MB — and touched nothing else: the voice notes, the pre-restore snapshots and every user-data table were unchanged, and after an export's share no copy remained. 17 unrated Coach turns removed in the same window came from the turn-log retention prune, which was due.
+'AUDIO UNAVAILABLE': cleared in the simulator by driving the app directly, without changing the repo — a note whose audio file is missing shows a disabled state with no play button and no crash, with Re-record on the logger card.
+STORAGE RULE: a Desktop can be synced to the cloud, and app-data copies must never go there. Personal data is now never saved to the Desktop, Documents or any synced folder; README's shared facts and CLAUDE.md say so.
 
 ---
 

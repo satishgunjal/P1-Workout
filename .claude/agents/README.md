@@ -212,6 +212,10 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
   ```
 - **Scratch output** (logs, result bundles, DerivedData, exported attachments) goes OUTSIDE the repo — the
   session scratchpad or `$TMPDIR` — so nothing a procedure produces can be staged by accident.
+- **Personal data never goes to a synced folder (2026-10-11).** App-container copies, Health exports and backups
+  are NEVER saved to `~/Desktop` or `~/Documents`, nor anywhere synced to the cloud. Use a folder directly in the home folder — for example `~/FitLog-Private/` — and confirm it
+  isn't synced (not a link into `~/Library/CloudStorage/`). Scratch output still goes to the session scratchpad or
+  `$TMPDIR`.
 - **Commands load when a session starts** (confirmed 2026-10-05). A command added or changed during a session is
   NOT visible to that session — the operator's /plant reached it only as plain text. After a commit that adds or
   changes a command, start fresh Writer and Reader sessions before using it.
