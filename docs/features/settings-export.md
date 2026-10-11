@@ -14,7 +14,7 @@ units.
   slots are real destinations. Owner doc: `docs/features/coach.md`.
 
 ## Settings items
-- **Bar weight** (`barWeightKg`, US default 45 lb ≈ 20.41 kg): stored setting whose value appears in the logger's STATIC "enter total incl. bar" reminder — there is NO per-side calculation (see docs/features/logger.md §"UI notes (logger)"). Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.
+- **Bar weight** (`barWeightKg`, US default 45 lb ≈ 20.41 kg): stored setting whose value appears in the logger's STATIC "enter total incl. bar" reminder — there is NO per-side calculation (see docs/features/logger.md LG17). Bar weight is never auto-added to what the user enters; user logs the **total** for barbell lifts.
 - **Units:** internal unit is kg (see Architecture decision #4 in CLAUDE.md); display converts to lbs at the view layer only.
 - **Apple Health card** (v2 Phase 2, shipped): a per-access-state entry point (Connect → primer / Connected → Readiness detail / access-off → iOS Settings) inserted between the Profile and Data cards. See docs/features/healthkit.md ("Stage 5"). (Superseded the earlier v1 "Connect Apple Health" placeholder note.)
 - **Exercises card** (v2 Phase 4 Build 3c, shipped): an "Exercises" grouped card placed right AFTER
@@ -132,8 +132,9 @@ FitLog surfaces failures two ways; both are documented here as the cross-cutting
   scene-disconnect. **Lock gating moved INTO the host:** `ErrorToastHost` self-suppresses when
   `lock.isLocked || lock.showPrivacyCover`, so — even though the window is physically above everything — the
   toast never draws over the Face ID lock screen or the app-switcher privacy cover. This UIWindow overlay is
-  the app's standard TOP-LEVEL transient-surface mechanism (the privacy-cover's own UIWindow migration is a
-  logged follow-up that reuses it, with its own security re-test).
+  the app's standard TOP-LEVEL transient-surface mechanism (the privacy cover's own UIWindow migration shipped
+  in C1, 2026-08-07: the lock and the privacy cover share one opaque window above this one — see
+  `docs/features/app-lock.md` AK5, AK10).
 - **Standard call-site pattern (LOCKED convention):** a CRUD mutation is
   `do { try … } catch { print("[FitLog] ⚠️ … \(error)"); ErrorReporter.shared.report("Couldn't save — please try again") }`.
   The toast message is GENERIC and user-facing; the raw `error.localizedDescription` stays in the
@@ -175,7 +176,7 @@ format version is DISTINCT from the store schema version, currently v8.)
   copy is deleted when the share finishes — see "Temporary files" below.
 - **`payload.json` (schemaVersion `"4.0"`) carries all six models + a settings whitelist:**
   - `sessions` + `sets` + `notes` — **unchanged finished-only scoping** (status=="finished"
-    sessions; sets/notes scoped to those session IDs — see docs/features/history.md).
+    sessions; sets/notes scoped to those session IDs — see docs/features/history.md HI6).
   - `bodyweightEntries` — ALL `BodyweightEntry` rows. `routines` + `routineExercises` — ALL rows.
   - `settings: {displayUnit, appearance, barWeightKg}` ONLY. **Excludes** `lockEnabled`,
     transient/one-time flags, `lastSelectedExerciseID`, and `hasRequestedHealthAuth`.

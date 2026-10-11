@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(ck)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(cp)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(cl)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(cq)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -215,6 +215,19 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-12, docs restructure R4 part 4 (batch 1: history, logger, notifications, app-lock)**
+- (cl) Notification permission is fire-and-forget: `NotificationService.requestPermission` ignores the result and
+  stores nothing, so there is no in-app hint when notifications are denied. Owner: `docs/features/notifications.md`.
+- (cm) Notification categories and actions (for example "Log next set" from the banner) are not designed. Owner:
+  `docs/features/notifications.md`.
+- (cn) The Face ID reason strings ("Unlock FitLog", "Enable App Lock", "Disable App Lock") are English-only. Owner:
+  `docs/features/app-lock.md`.
+- (cp) Two source files point at sections the R4 batch-1 restructure renamed: `Utilities/SessionFormatting.swift` ~:6
+  (§"Session title" → `docs/features/history.md` HI7) and `FitLogTests/LoggerVariationChoicesTests.swift` ~:12
+  ("single representation" → `docs/features/logger.md` "One representation of the current variation"). Repoint them
+  in the next gated slice (a source change needs a compile). Owners: `docs/features/history.md`,
+  `docs/features/logger.md`.
+
 **Found 2026-10-10, the temp clean-up gate ((bs))**
 - (cg) An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup` behind
   (`ICloudBackup.backUp`); the temp sweep deliberately doesn't match that name. Owner:
@@ -247,7 +260,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
 
 **Found 2026-10-10, the gate before the screenshots slice, and phone sittings 3–4**
 - (bu) Today's active-workout title is built from WORKING sets only (`TodayView` ~:518–528), so an exercise logged
-  only as warm-ups is missing until the workout finishes — breaking `docs/features/history.md`'s rule that Home
+  only as warm-ups is missing until the workout finishes — breaking `docs/features/history.md`'s rule (HI7) that Home
   and History read identically. Owner: `docs/features/history.md`.
 - (bv) A failed export shows no message (`SettingsView` ~:1197, `try?`). Owner: `docs/features/settings-export.md`.
 - (bw) History's detail-header dates (`HistoryView` ~:461–469) use the full and medium date styles, not the list's
@@ -421,4 +434,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

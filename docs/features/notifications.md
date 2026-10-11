@@ -1,188 +1,157 @@
 # Notifications
 
-Local notifications (no push): the **rest-done** alert and the **stale-session** alert.
-Read this before touching `NotificationService`, the rest-timer scheduling seams, the
-AppDelegate `willPresent` handler, or the workout-start permission request.
-**Stage 1 shipped 2026-07-27** (v2 Phase 2).
+FitLog's two local notifications — the rest-done alert and the stale-workout alert — when they are scheduled and
+cancelled, how a tap routes into the active workout, and the in-app cue when rest ends with the app open.
 
-## What it does
+## Scope
 
-- **Rest-done (NEW):** when a working set starts a rest period, FitLog schedules a local
-  notification to fire at `WorkoutSession.restEndsAt`. If the app is **backgrounded** when
-  it fires, the user gets a banner **with sound** ("Rest complete" / "Time for your next
-  set."). If the app is **foregrounded**, there is **no banner** — the in-app rest card
-  already carries it.
-- **Stale-session (EXISTING, unchanged):** a 2h non-repeating reminder that the workout is
-  still in progress; scheduled on session start and on each set logged or edited, cancelled on
-  finish/discard — whether the user does it on a screen or through Coach.
-- **Permission** is requested at **workout start** (from Today or Coach), not at cold launch.
+**Owns:** the rest-done alert (schedule, reschedule, cancel, foreground suppression); the stale-workout alert; the
+notification permission request; tap routing (`AppRouter`, compare-and-consume); the foreground rest-end cue
+(haptic and card pulse); the workout-write side effects that touch notifications (`WorkoutNotifying`); and
+notifications being inert in test runs.
 
-## Key files
+**Does not own** (each is a pointer, never restated here):
+- The rest timer itself — `restEndsAt`, the rest card, −15s / +15s / Skip — → `docs/features/logger.md` (LG12);
+  this doc owns only the notification calls its seams make.
+- The active-workout cover and Today's safety reset → `docs/features/logger.md` (LG18, LG19).
+- How a route survives the Face ID lock → `docs/features/app-lock.md` (AK12); the routing mechanism it relies on is
+  NO9 here.
+- Which writes exist and who calls them (`WriteCommandExecutor`) → `docs/features/agent-layer.md` "Write tools and
+  the command layer"; the notification calls they make are owned here.
+- Today's stale-workout card and the stale check (`WorkoutRepository.isSessionStale`, `staleActiveSessionThreshold`)
+  → `docs/data-model.md` "Repository (WorkoutRepository)"; this doc owns only the alert that shares the threshold.
 
-- `Utilities/NotificationService.swift` — the local-notification service: `requestPermission`,
-  the stale-alert schedule/cancel, and the rest-done `scheduleRestDoneAlert(at:)` /
-  `cancelRestDoneAlert()` + the pure `restDoneInterval(endsAt:now:)` seam. `restDoneID` and
-  `staleWorkoutID` are internal (the AppDelegate reads them).
-- `Utilities/AppRouter.swift` — the tap→SwiftUI bridge (`@Observable`; `openActiveWorkoutToken`).
-- `Utilities/RestCue.swift` — the pure `shouldFire` decision for the foreground cue.
-- `FitLogApp.swift` — the `AppDelegate` `willPresent` (foreground suppression of rest-done)
-  and `didReceive` (tap routing) handlers; cold-launch permission call REMOVED.
-- `Views/ActiveWorkoutView.swift` — the rest-timer seams: `startRest` (schedule),
-  `adjustRest` (reschedule), `endRest` (cancel), and `logSet` (cancel-first).
-- `Agent/WriteCommandExecutor.swift` — the workout side effects, for every caller (Today, the
-  finish sheet, the logger, Coach): `startSession` (permission + stale schedule), `finishSession`
-  (both overloads) and `deleteSession` (cancel both alerts when the workout was active),
-  `logSet` / `updateSet` (stale reschedule in an active workout). Each runs after a successful save.
-- `Utilities/NotificationService.swift` also holds `WorkoutNotifying` — the four calls the executor
-  makes — and `LiveWorkoutNotifier`, its production implementation; a test injects a recorder.
-- `FitLogTests/NotificationSchedulingTests.swift` — the pure `restDoneInterval` tests.
+## Locked decisions
 
-## How it works
+No autonomous process may change these; escalate to the human. Numbered NO1, NO2…; a number is never reused. Each
+rule's text is quoted from the original doc (`docs/archive/features/notifications-2026-10-12.md`); an amended rule
+shows its new wording with the original quoted beneath it.
 
-- **Data:** no new fields. Rest-done fires at the already-persisted
-  `WorkoutSession.restEndsAt` (schema v3); stale keys off a fixed 2h interval matching
-  `WorkoutRepository.staleActiveSessionThreshold`.
-- **Scheduling:** `scheduleRestDoneAlert(at:)` removes any pending rest-done, computes
-  `restDoneInterval(endsAt:now:)` (positive seconds, or nil if already past → no-op), and
-  adds ONE non-repeating `UNTimeIntervalNotificationTrigger` with id `com.fitlog.rest_done`,
-  default sound. The stale alert uses the DISTINCT id `com.fitlog.stale_workout`.
-- **Foreground suppression** is in `AppDelegate.willPresent` (which fires only when
-  foregrounded): rest-done id → `completionHandler([])` (no banner); everything else →
-  `[.banner, .sound]`. So rest-done reaches the user only when the app is backgrounded.
-- **Workout side effects (one place).** `WriteCommandExecutor` makes the stale-alert and permission
-  calls itself, AFTER the write returns — a write that throws, including a failed save, makes none.
-  Start → `requestPermission()`, then `scheduleStaleWorkoutAlert()`. Finish (either overload) or
-  delete → `cancelStaleWorkoutAlert()` + `cancelRestDoneAlert()`, but ONLY when the session was
-  `active` before the write: deleting a finished workout (History) or a ghost row (the launch
-  cleanup, `.system`) leaves the current workout's alerts alone. `logSet` / `updateSet` in an active
-  session → `scheduleStaleWorkoutAlert()` (replacing the pending one). The rest-done schedule/cancel
-  calls are NOT here — they stay in the logger's rest-timer seams.
-- **Inert in test runs (DEBUG simulator builds only).** `LiveWorkoutNotifier` does nothing — no
-  permission request, no schedule, no cancel — when the process is a UI-test launch (any `-uitest…`
-  argument) or a unit-test host (the XCTest runtime is loaded), and logs one line saying so. WHY: a
-  Coach start card confirmed in a UI test raised the real permission prompt, and the copy-paused
-  screenshot captured only the prompt while the test passed. Tests that check which calls a write makes
-  inject a recording notifier, so they are unaffected; a Release or device build has no guard. As a
-  backstop, every Coach screenshot (`CoachScreenshotTests.shot`) fails its test if a system alert is
-  showing. The rest-timer calls in the logger go to `NotificationService` directly and are not covered.
-- **Delivery is device-only** and cannot be unit-tested; only the interval decision and which calls
-  each write makes (`WorkoutNotificationSideEffectsTests`) are.
+- **NO1** — **LOCKED — rest-done foreground behavior = Option A (per-notification suppression).** Rest-done fires ONLY when the app is backgrounded; when foregrounded, the in-app rest card carries it (no banner). Suppression is scoped to the rest-done id ONLY — the stale-session alert's foreground behavior is unchanged. WHY: a banner over the live rest card is redundant noise; the card is already the in-app signal.
+  *formerly LOCKED #1 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move*
+- **NO2** — **LOCKED — five rest-done schedule/cancel rules:** (1) schedule on `startRest`; (2) reschedule on `adjustRest(±)` (cancel + schedule for the new `restEndsAt`); (3) cancel on `endRest`; (4) cancel when the next set is logged before rest ends (`logSet` cancels FIRST; a new *working* set then reschedules via `startRest`); (5) cancel on finish/discard (`WriteCommandExecutor.finishSession` / `deleteSession` — every caller: Today, the finish sheet and Coach). (Amended 2026-10-06, operator-approved; original in docs/decisions.md.)
+  *formerly LOCKED #2 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move; 2026-10-06 — Every notification side effect of a workout write runs in one shared place, so the screens and Coach behave identically ((aw))*
+- **NO3** — **LOCKED — default sound.** Rest-done uses `.sound = .default` (drives the haptic).
+  *formerly LOCKED #3 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move*
+- **NO4** — **LOCKED — permission at WORKOUT START, no primer (Option B).** `requestPermission()` is called from `WriteCommandExecutor.startSession` (alongside the stale schedule) — every workout start, from Today or Coach — NOT at cold launch. (Amended 2026-10-06, operator-approved; original in docs/decisions.md.) iOS shows the system prompt only once; repeat calls are safe no-ops. WHY: asking in context (when notifications first become useful) beats a cold-launch prompt; a custom primer was judged unnecessary for these two utility alerts.
+  *formerly LOCKED #4 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move; 2026-10-06 — Every notification side effect of a workout write runs in one shared place, so the screens and Coach behave identically ((aw))*
+- **NO5** — **LOCKED — distinct ids.** `com.fitlog.rest_done` vs `com.fitlog.stale_workout` — the two alerts are scheduled, cancelled, and suppressed independently.
+  *formerly LOCKED #5 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move*
+- **NO6** — **LOCKED — local only, no schema.** `UNUserNotificationCenter` only; no push, no entitlement or Info.plist keys; no `@Model`/field/table; no migration.
+  *formerly LOCKED #6 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 1: rest-done alert + foreground suppression + permission move*
+- **NO7** — **LOCKED — tap routing (Stage 2).** BOTH ids route a tap to the active workout via the EXISTING cover state (`AppRouter` token → `TodayView` opens `showActiveWorkout` iff a session is active); no session → stay on Today. Do NOT add a competing navigation path.
+  *formerly LOCKED #7 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 2: tap handler + foreground rest-end cue*
+- **NO8** — **LOCKED — foreground cue fires exactly ONCE per rest period (Stage 2).** Keyed to `restEndsAt` via `RestCue.shouldFire` + `restCueFiredFor`; detected on the `remaining` zero-crossing, re-armed on start/adjust/end. It is FOREGROUND/in-app only and MUTUALLY EXCLUSIVE with the backgrounded-only OS rest-done alert — never a repeating buzz.
+  *formerly LOCKED #8 · decisions.md: 2026-07-27 — v2 Phase 2 Notifications Stage 2: tap handler + foreground rest-end cue*
+- **NO9** — **Route delivery = compare-and-consume (LOCKED, 2026-08-03), not edge-only.** `AppRouter` also tracks `lastConsumedOpenToken`; `TodayView` calls `router.consumeOpenRoute(hasActiveSession:)` on BOTH `.onChange(of: openActiveWorkoutToken)` AND `.onAppear`. A token STRICTLY greater than the last consumed is a new route → open iff a session is active, and the marker advances (regardless of session presence, so a handled tap isn't re-evaluated). WHY: the old edge-only `.onChange` dropped a tap that arrived while `TodayView` was **unmounted** — `.onChange` does not replay on re-mount, so the view read the already-bumped token as its initial value and lost the route. The marker lives on the **singleton**, not `TodayView`'s `@State`, deliberately — a view `@State` resets on exactly the unmount this fixes (the Face ID lock screen now lives in its own window and no longer unmounts the tab tree — `docs/features/app-lock.md` AK5 — so `TodayView` applies the token when it next sees it). The pure decision is `AppRouter.decideOpenRoute(...)` (unit-tested, `nonisolated`); see decisions.md 2026-08-03. *(Amended 2026-10-12, operator-approved; original kept below.)*
+  Original, verbatim: “**Route delivery = compare-and-consume (LOCKED, 2026-08-03), not edge-only.** `AppRouter` also tracks `lastConsumedOpenToken`; `TodayView` calls `router.consumeOpenRoute(hasActiveSession:)` on BOTH `.onChange(of: openActiveWorkoutToken)` AND `.onAppear`. A token STRICTLY greater than the last consumed is a new route → open iff a session is active, and the marker advances (regardless of session presence, so a handled tap isn't re-evaluated). WHY: the old edge-only `.onChange` dropped a tap that arrived while `TodayView` was **unmounted** — `.onChange` does not replay on re-mount, so the view read the already-bumped token as its initial value and lost the route. The marker lives on the **singleton**, not `TodayView`'s `@State`, deliberately — a view `@State` resets on exactly the unmount this fixes (and Build 2b's Face ID gate unmounts the tab tree while locked). The pure decision is `AppRouter.decideOpenRoute(...)` (unit-tested, `nonisolated`); see decisions.md 2026-08-03.”
+  *formerly "Route delivery = compare-and-consume (LOCKED, 2026-08-03)" · decisions.md: 2026-08-03 — v2 Phase 3 Security gate, Build 2a: notification route survives an absent consumer (compare-and-consume)*
 
-## LOCKED decisions
+## Current behaviour
 
-1. **LOCKED — rest-done foreground behavior = Option A (per-notification suppression).**
-   Rest-done fires ONLY when the app is backgrounded; when foregrounded, the in-app rest
-   card carries it (no banner). Suppression is scoped to the rest-done id ONLY — the
-   stale-session alert's foreground behavior is unchanged. WHY: a banner over the live rest
-   card is redundant noise; the card is already the in-app signal.
-2. **LOCKED — five rest-done schedule/cancel rules:** (1) schedule on `startRest`;
-   (2) reschedule on `adjustRest(±)` (cancel + schedule for the new `restEndsAt`);
-   (3) cancel on `endRest`; (4) cancel when the next set is logged before rest ends
-   (`logSet` cancels FIRST; a new *working* set then reschedules via `startRest`);
-   (5) cancel on finish/discard (`WriteCommandExecutor.finishSession` / `deleteSession` — every
-   caller: Today, the finish sheet and Coach). (Amended 2026-10-06, operator-approved; original in
-   docs/decisions.md.)
-3. **LOCKED — default sound.** Rest-done uses `.sound = .default` (drives the haptic).
-4. **LOCKED — permission at WORKOUT START, no primer (Option B).** `requestPermission()`
-   is called from `WriteCommandExecutor.startSession` (alongside the stale schedule) — every
-   workout start, from Today or Coach — NOT at cold launch. (Amended 2026-10-06, operator-approved;
-   original in docs/decisions.md.) iOS shows the system prompt only once; repeat calls are safe no-ops. WHY: asking
-   in context (when notifications first become useful) beats a cold-launch prompt; a custom
-   primer was judged unnecessary for these two utility alerts.
-5. **LOCKED — distinct ids.** `com.fitlog.rest_done` vs `com.fitlog.stale_workout` — the
-   two alerts are scheduled, cancelled, and suppressed independently.
-6. **LOCKED — local only, no schema.** `UNUserNotificationCenter` only; no push, no
-   entitlement or Info.plist keys; no `@Model`/field/table; no migration.
-7. **LOCKED — tap routing (Stage 2).** BOTH ids route a tap to the active workout via the
-   EXISTING cover state (`AppRouter` token → `TodayView` opens `showActiveWorkout` iff a
-   session is active); no session → stay on Today. Do NOT add a competing navigation path.
-8. **LOCKED — foreground cue fires exactly ONCE per rest period (Stage 2).** Keyed to
-   `restEndsAt` via `RestCue.shouldFire` + `restCueFiredFor`; detected on the `remaining`
-   zero-crossing, re-armed on start/adjust/end. It is FOREGROUND/in-app only and MUTUALLY
-   EXCLUSIVE with the backgrounded-only OS rest-done alert — never a repeating buzz.
+### The two alerts
+- **Rest-done:** "Rest complete" / "Time for your next set.", default sound, one non-repeating time-interval
+  trigger at the session's `restEndsAt`, id `com.fitlog.rest_done`. Scheduling first removes any pending rest-done,
+  then computes `restDoneInterval(endsAt:now:)` — positive seconds, or nil when the end is now or past, in which
+  case nothing is scheduled (never a zero or negative trigger).
+- **Stale workout:** "Workout Still in Progress" / "You haven't logged a set in 2 hours. Finish or save your workout
+  when you're ready.", default sound, non-repeating, after `WorkoutRepository.staleActiveSessionThreshold` (2
+  hours), id `com.fitlog.stale_workout`. Scheduling replaces any pending one.
+- **Permission:** `requestAuthorization([.alert, .sound, .badge])`, fire-and-forget — the result is ignored and
+  nothing is stored.
+Files: `Utilities/NotificationService.swift`.
 
-## Edge cases & nuances
+### When each is scheduled and cancelled
+- **Rest-done (NO2), from the logger's rest seams:** `startRest` (working sets only) schedules; `adjustRest`
+  reschedules; `endRest` cancels — and deleting the set being rested on calls `endRest`; `logSet` cancels first,
+  before its edit/new-set branch, so a warm-up or an edit leaves no stale rest-done.
+- **Workout-write side effects, in `WriteCommandExecutor`, after a successful save:** start → request permission,
+  then schedule the stale alert (NO4); a set logged or edited in an active session → reschedule the stale alert;
+  finish (either overload) or delete → cancel both alerts, but only when the session was active before the write —
+  deleting a finished workout from History, or the launch ghost cleanup, leaves the current workout's alerts alone.
+  The executor makes these calls through `WorkoutNotifying`; production uses `LiveWorkoutNotifier`; tests inject a
+  recorder.
+- A scheduled rest-done is a pending OS request: it survives Close, Resume and backgrounding.
+Files: `Views/ActiveWorkoutView.swift`, `Agent/WriteCommandExecutor.swift`, `Utilities/NotificationService.swift`.
 
-- **Cancel-first in `logSet`** runs before the edit/new-set branch, so a warmup or an edit
-  (neither starts rest) leaves NO stale pending rest-done; only a new *working* set
-  reschedules (via `startRest`, which is working-only).
-- **Past end time** (`restEndsAt` already elapsed, e.g. adjust rest downward past now):
-  `restDoneInterval` returns nil → no notification scheduled (never a zero/negative trigger).
-- **Deleting the resting set** calls `endRest` (via the existing logic) → cancels rest-done.
-- `restEndsAt` persists across Close/Resume; a scheduled rest-done is a pending OS request
-  independent of the view lifecycle (survives backgrounding — that's the point).
+### Foreground suppression
+`AppDelegate.userNotificationCenter(_:willPresent:)` — called only while the app is foregrounded — returns no
+presentation for the rest-done id (NO1) and `[.banner, .sound]` for everything else.
+Files: `FitLogApp.swift` (`AppDelegate`).
 
-## Stage 2 — shipped (2026-07-27)
+### Tap routing
+`AppDelegate.userNotificationCenter(_:didReceive:)` calls `AppRouter.shared.requestOpenActiveWorkout()` for either
+id, which bumps `openActiveWorkoutToken`. Today reconciles it with `consumeOpenRoute(hasActiveSession:)` on token
+change and on appear (NO9): a new token opens the logger's cover if a workout is active, otherwise Today stays put.
+The decision itself is the pure `AppRouter.decideOpenRoute`.
+Files: `FitLogApp.swift`, `Utilities/AppRouter.swift`, `Views/TodayView.swift`.
 
-### Tap handler (`didReceive`) — route taps to the active workout
+### The foreground rest-end cue
+When the rest countdown on screen reaches zero, the logger fires one `.success` haptic and one brief scale pulse of
+the rest card (NO8). `RestCue.shouldFire(remaining:restEndsAt:firedFor:)` is true only at zero, with a rest period,
+not yet fired for this `restEndsAt`; the logger then records `restCueFiredFor`. Start, adjust and end reset it, so an
+adjusted rest fires once at the new zero. A card that reappears already at zero does not fire.
+Files: `Views/ActiveWorkoutView.swift`, `Utilities/RestCue.swift`.
 
-`AppDelegate.userNotificationCenter(_:didReceive:withCompletionHandler:)` handles taps for
-BOTH ids (`restDoneID`, `staleWorkoutID`). It bridges to SwiftUI via `AppRouter.shared`
-(a `@MainActor @Observable` singleton): the tap bumps `openActiveWorkoutToken`; `TodayView`
-reconciles it and sets `showActiveWorkout = true` **only if `activeSessions.first != nil`**.
-If the session was already finished/discarded, it stays on Today — no jarring nav, no black
-screen. This REUSES the existing cover state (`$showActiveWorkout` + the `activeSessions`
-@Query) — no competing navigation path — and composes with the discard-fix safety reset.
+### Inert in test runs
+In DEBUG simulator builds, `LiveWorkoutNotifier` does nothing — no permission request, schedule or cancel — when
+the process is a UI-test launch (any `-uitest…` argument) or a unit-test host (the XCTest runtime is loaded), and
+logs one line saying so. WHY: a Coach start card confirmed in a UI test raised the real permission prompt, and the
+screenshot captured only the prompt while the test passed. Release and device builds have no guard. The logger's
+rest-done calls go to `NotificationService` directly and are not covered. As a backstop, every Coach screenshot
+fails if a system alert is showing.
+Files: `Utilities/NotificationService.swift`.
 
-**Route delivery = compare-and-consume (LOCKED, 2026-08-03), not edge-only.** `AppRouter` also
-tracks `lastConsumedOpenToken`; `TodayView` calls `router.consumeOpenRoute(hasActiveSession:)`
-on BOTH `.onChange(of: openActiveWorkoutToken)` AND `.onAppear`. A token STRICTLY greater than
-the last consumed is a new route → open iff a session is active, and the marker advances
-(regardless of session presence, so a handled tap isn't re-evaluated). WHY: the old edge-only
-`.onChange` dropped a tap that arrived while `TodayView` was **unmounted** — `.onChange` does
-not replay on re-mount, so the view read the already-bumped token as its initial value and lost
-the route. The marker lives on the **singleton**, not `TodayView`'s `@State`, deliberately — a
-view `@State` resets on exactly the unmount this fixes (and Build 2b's Face ID gate unmounts the
-tab tree while locked). The pure decision is `AppRouter.decideOpenRoute(...)` (unit-tested,
-`nonisolated`); see decisions.md 2026-08-03.
+## Rules for changing it
 
-### Foreground rest-end cue — haptic + card pulse at zero
+Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
-Fills the gap that foreground Option A leaves (the rest-done banner is suppressed while the
-app is open, so a user who **glances away gets no signal**). FOREGROUND / in-app only, and
-independent of the backgrounded-only OS notification.
+- **The rest-done interval is positive, or nil when past** (never a zero or negative trigger). →
+  `NotificationSchedulingTests`.
+- **Each workout write makes exactly its notification calls, after the save, and none when the write throws**
+  (NO2 rule 5, NO4). → `WorkoutNotificationSideEffectsTests` (start, finish, discard, delete of a finished
+  workout, set log and edit, for both the screens and Coach).
+- **The cue fires once per rest period and re-arms on adjust** (NO8). → `RestCueTests`.
+- **A route is applied once, survives an unmount, and opens only with an active workout** (NO7, NO9). →
+  `AppRouterTests`.
+- **The rest seams in the logger** (NO2 rules 1–4). → NO GUARD (view code).
+- **Foreground suppression scoped to the rest-done id** (NO1, NO5). → NO GUARD (device-verified, Phase 2 sign-off).
+- **Delivery, sound, haptics and tap routing on a real phone.** → NO GUARD; device-only (Phase 2 sign-off, completed
+  2026-10-12).
+- **Notifications inert in test runs.** → NO UNIT GUARD; the backstop is the system-alert check in
+  `CoachScreenshotTests.shot`.
 
-- **Haptic:** `UINotificationFeedbackGenerator().notificationOccurred(.success)` fires ONCE
-  when the in-app rest countdown crosses zero.
-- **Visual:** the rest card gives one brief scale pulse (`restPulse` → `.scaleEffect`),
-  then settles. Subtle, one-shot, not a loop.
-- **Fire-exactly-once guard:** the pure `RestCue.shouldFire(remaining:restEndsAt:firedFor:)`
-  returns true only when `remaining == 0`, there is a rest period, and we haven't fired for
-  THIS `restEndsAt`. `ActiveWorkoutView` detects the crossing via `.onChange(of: remaining)`
-  inside the rest-card `TimelineView`, then records `restCueFiredFor = restEndsAt`. The flag
-  is reset in `startRest` / `adjustRest` / `endRest`, so an adjusted rest re-arms and fires
-  once at the NEW zero. A card that re-appears already at 0 (e.g. resume from background)
-  does not re-fire — no `1 → 0` change, and the OS banner already covered the background case.
+## Known issues
 
-## Open items
+- Only `CoachScreenshotTests` checks for a system alert in its screenshots; the other screenshot suites don't. →
+  roadmap: (bl)
+- Permission is fire-and-forget: the result is ignored and there is no in-app hint when it is denied. →
+  roadmap: (cl)
+- Notification categories and actions (for example "Log next set" from the banner) are not designed. → roadmap:
+  (cm)
 
-- **Stage 2 — DONE (2026-07-27):** the tap handler (`didReceive` → active workout, fallback
-  Today) and the foreground rest-end cue (haptic + card pulse, once per zero-crossing). See
-  "Stage 2 — shipped" above.
-- Notification categories / actions (e.g. "Log next set" from the banner) — not designed.
-- Permission is still fire-and-forget (completion ignored, no stored auth state); a
-  denied-permission in-app hint could be a later polish.
+## History
 
-## Changelog
+The original doc, verbatim and not authoritative: `docs/archive/features/notifications-2026-10-12.md` — including
+its "Stage 2 — shipped" narrative and changelog. The why behind every decision above is in `docs/decisions.md`. No
+changelog and no build-by-build narrative here.
 
-- 2026-08-03 — **Route delivery is now compare-and-consume** (Phase 3 Security gate, Build 2a):
-  fixed a latent route-loss bug — a notification tap that bumped `openActiveWorkoutToken` while
-  `TodayView` was unmounted was dropped (edge-only `.onChange` doesn't replay on re-mount). Added
-  `AppRouter.lastConsumedOpenToken` + `consumeOpenRoute(hasActiveSession:)` (pure
-  `nonisolated decideOpenRoute`); `TodayView` reconciles on `.onChange` AND `.onAppear`. Marker on
-  the singleton (survives unmount), token-bump side unchanged. +5 `AppRouterTests`. No schema. Stands
-  alone but surfaced during the Phase 3 Face ID seam investigation (that gate unmounts the tab tree).
-  Tap-through-lock is a Build 2b device-signoff item.
-- 2026-07-27 — **Stage 2 shipped** (v2 Phase 2): the `didReceive` tap handler routes BOTH
-  ids to the active workout (via `AppRouter` → the existing cover state; fallback Today when
-  no active session), and the **foreground rest-end cue** — a single `.success` haptic + one
-  brief rest-card pulse at the countdown zero-crossing (pure `RestCue.shouldFire` guard, once
-  per `restEndsAt`, re-armed on start/adjust/end; foreground-only, mutually exclusive with the
-  backgrounded OS alert). New `AppRouter.swift` + `RestCue.swift`; +5 `RestCueTests` (baseline
-  171 → 176). No schema. Delivers the previously-planned Stage 2 cue note. Delivery/taps/haptics
-  are device-only (gate can't prove them).
-- 2026-07-27 — **Stage 1 shipped** (v2 Phase 2): rest-done local alert fired at
-  `restEndsAt` with the five schedule/cancel seams; foreground suppression (Option A) of
-  rest-done in `AppDelegate.willPresent`; permission moved from cold launch to workout
-  start (Option B, no primer); pure `restDoneInterval` seam + 3 tests (baseline 168 → 171).
-  Stale-session alert unchanged. Local-only, no schema. Tap handler deferred to Stage 2.
+### Mapping table — old labels to new homes
+
+| Old label or position | New home |
+| --- | --- |
+| LOCKED #1 (Option A) | NO1 |
+| LOCKED #2 (five schedule/cancel rules) | NO2 |
+| LOCKED #3 (default sound) | NO3 |
+| LOCKED #4 (permission at workout start, Option B) | NO4 |
+| LOCKED #5 (distinct ids) | NO5 |
+| LOCKED #6 (local only, no schema) | NO6 |
+| LOCKED #7 (tap routing, Stage 2) | NO7 |
+| LOCKED #8 (cue once per rest period, Stage 2) | NO8 |
+| "Route delivery = compare-and-consume (LOCKED, 2026-08-03)" | NO9 |
+| "What it does", "Key files", "How it works" | Current behaviour |
+| "Edge cases & nuances" | Current behaviour "When each is scheduled and cancelled", "The two alerts" |
+| "Stage 2 — shipped" (tap handler; foreground cue) | Current behaviour "Tap routing", "The foreground rest-end cue" |
+| "Open items" — Stage 2 done | retired — fulfilled (Stage 2 shipped 2026-07-27) |
+| "Open items" — notification categories; fire-and-forget permission | Known issues, (cm) and (cl) |
+| "Changelog" | History (the archive) |

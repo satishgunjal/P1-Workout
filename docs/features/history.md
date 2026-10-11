@@ -1,58 +1,144 @@
 # History
 
-Authoritative reference for the History views: card ordering, delete/discard
-behavior, export scoping, and session-title derivation. Read before touching
-History views, delete/discard, or export.
+The record of finished workouts: the History tab's calendar and list, the read-only session detail, how a
+workout or one of its exercises is deleted, and the derived session title that Home and History share.
 
-## Ordering (history parts — see docs/features/logger.md for logger card-order, set-order, and metrics rules)
-- History CARD order = first-appearance / chronological. Intentionally DIFFERENT from logger (live workspace vs. record).
+## Scope
 
-> The remaining Ordering rules are cross-cutting and documented in
-> docs/features/logger.md: SET order within a card = oldest-first everywhere
-> (applies here too), Metrics = WORKING sets only, everywhere, and the set-number
-> DISPLAY style (LOCKED: plain 1-based position, no "#" prefix — History's
-> `VariationCard` matches the logger).
+**Owns:** the History card order; delete and discard (what is deleted, in what order, and from where); the
+finished-only scoping of what counts as history, including the export's; the derived session title and date line
+on every screen that shows one (Today's cards, `SessionRow`, the session-detail header); and the session-detail
+screen's own layout (its header, totals strip and variation cards).
 
-## Delete & Discard
-- Discard DELETES outright (session + sets + notes via repo.deleteSession). No "discarded" status retained.
-- Whole-session delete lives ONLY in History detail via last-variation cascade. No delete control on History list rows.
-- Variation delete removes that variation's sets AND its ExerciseNote (no orphan notes).
-- No SwiftData cascade — sessions/sets/notes are flat tables linked by sessionID. Every delete must be EXPLICIT (sets, notes, then session).
-- Export (BackupService) filters to status=="finished" and scopes sets/notes to finished session IDs.
+**Does not own** (each is a pointer, never restated here):
+- Set order within a card, metrics on working sets only, and the set-number display style → `docs/features/logger.md`
+  (LG2, LG3, LG4 — they apply here too).
+- Set notation (`BW × 8 · +25 × 5`, `Stack 5 × 5`) and the excluded-volume note's wording → `SetFormatting`, owned by
+  `docs/features/load-model.md`.
+- The session-detail voice-note playback (listen-only, "Audio unavailable" when the file is missing) →
+  `docs/features/voice-notes.md` "Read-only playback in session detail".
+- The failure toast's mechanism and classification → `docs/features/settings-export.md` "Error surfacing".
+- The backup format and import/restore → `docs/features/settings-export.md`.
+- Coach's discard of the ACTIVE workout and its other writes → `docs/features/agent-layer.md`; the cards →
+  `docs/features/coach.md`.
+- Volume and e1RM formulas → `docs/metrics.md`.
 
-## Session title (derived)
-- Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts:
-  - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`.
-  - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`.
-- Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically. This includes the History **session-detail header** (`SessionDetailView.header`, `HistoryView.swift:353`) — it routes its exercise line through `SessionFormatting.exerciseTitle` (cap-at-2 + `· +N more`), NOT a full uncapped `joined(", ")`, so the detail header matches the list rows / Today card. (Resolved 2026-08-03 — was the open 2026-07-30 consistency item.)
-  - **Today active-session card title (2026-09-21, display-only):** `TodayView.activeExerciseNames` now also routes through `SessionFormatting.exerciseTitle` (cap-at-2, `A, B · +N more`) — it previously joined the full uncapped exercise list, and was the last surface not using the shared formatter. Intended visible change only for an active session with **>2** distinct exercises; ≤2 unchanged.
-  - **Today "Last Workout" hero card volume (2026-09-21, B1, display-only):** `TodayView.lastWorkoutStatLine` now shows **VOLUME** in the order `count · volume · minutes · Top:`, mirroring `SessionRow` (same `repo.sessionVolume` source as the detail header, incl. the reps-only `—` fallback), plus a separate excluded-volume note line via `SetFormatting.excludedVolumeNote`. Previously the hero card showed only `count · minutes · Top:`. Volume was ADDED, `Top:` KEPT. The prior omission was incidental, not a locked decision (decisions.md 2026-07-25 #1 governs only how the top-set is formatted); the hero-card volume equals what SessionRow / the detail header show for the same session.
+## Locked decisions
 
-## Error surfacing
-- Session delete (whole-workout) and variation delete in `SessionDetailView` now surface a failed
-  delete via the app-wide toast ("Couldn't delete — please try again", keeping the `[FitLog] ⚠️` log)
-  instead of a silent `try?` (CRUD-UX gate Build 2). Mechanism + classification: docs/features/settings-export.md.
+No autonomous process may change these; escalate to the human. Numbered HI1, HI2…; a number is never reused. Each
+rule's text is quoted from the original doc (`docs/archive/features/history-2026-10-12.md`); "…" marks an omitted
+passage, listed in that doc's mapping table. "v1" = the v1 Locked Decisions block added to CLAUDE.md on 2026-07-18
+(commit 3f3ee41), which predates the decision log; it moved into `docs/` with decisions.md 2026-07-23 — Adopt
+authoritative docs/ system; CLAUDE.md becomes lean index + rules.
 
-## Session detail — voice-note playback
-- The session-detail view (`SessionDetailView`, opened by BOTH the Today last-workout card and
-  History rows) now offers **read-only voice-note playback**: any per-variation note (v6) or the
-  session-level note (v7) with `audioPath` shows a play/pause + duration control beside its text
-  (`Views/NotePlaybackControl.swift`, reusing the shared `VoiceNotePlayer`). LISTEN-ONLY — no
-  record/re-record/delete/edit from here. Missing/invalid audio → "Audio unavailable". See
-  docs/features/voice-notes.md ("Read-only playback in session detail").
+- **HI1** — History CARD order = first-appearance / chronological. Intentionally DIFFERENT from logger (live workspace vs. record).
+  *formerly "Ordering" — History CARD order · decisions.md: none — v1*
+- **HI2** — Discard DELETES outright (session + sets + notes via repo.deleteSession). No "discarded" status retained.
+  *formerly "Delete & Discard" bullet 1 · decisions.md: none — v1*
+- **HI3** — Whole-session delete lives ONLY in History detail via last-variation cascade. No delete control on History list rows.
+  *formerly "Delete & Discard" bullet 2 · decisions.md: none — v1*
+- **HI4** — Variation delete removes that variation's sets AND its ExerciseNote (no orphan notes).
+  *formerly "Delete & Discard" bullet 3 · decisions.md: none — v1*
+- **HI5** — No SwiftData cascade — sessions/sets/notes are flat tables linked by sessionID. Every delete must be EXPLICIT (sets, notes, then session).
+  *formerly "Delete & Discard" bullet 4 · decisions.md: none — v1*
+- **HI6** — Export (BackupService) filters to status=="finished" and scopes sets/notes to finished session IDs.
+  *formerly "Delete & Discard" bullet 5 · decisions.md: none — v1*
+- **HI7** — Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.
+  *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run)*
+
+## Current behaviour
+
+### The History tab
+A month calendar (days with a finished workout are filled; today is ringed; "N workouts in <month>"), then the
+finished workouts grouped by period ("This Week", "Last Week", …), newest first. Each row is a `SessionRow`: the
+HI7 title and date, the set count, volume and duration, set notation from `SetFormatting`, and the excluded-volume
+note when a workout mixes kg with stack or band sets. Rows have no delete control (HI3). Tapping a row opens the
+session detail.
+Files: `Views/HistoryView.swift`, `Views/SessionRow.swift`, `Utilities/SessionFormatting.swift`.
+
+### Session detail
+Opened from a History row or from Today's "Last Workout" card — one shared view, `SessionDetailView`. The header
+shows the exercise line through `SessionFormatting.exerciseTitle` (HI7), the date in the system's full and
+medium styles (not HI7's date-line form — see Known issues), and a totals strip —
+volume · set count · "N exercises" (the logger's strip has no exercise count, LG10) — with the excluded-volume
+note when it applies. Below it, one `VariationCard` per variation in first-appearance order (HI1): the variation,
+its volume and e1RM, its sets as plain 1-based positions (LG4), and its note with listen-only playback (owned by
+`docs/features/voice-notes.md`). Each card has a trash button.
+Files: `Views/HistoryView.swift` (`SessionDetailView`, `VariationCard`).
+
+### Deleting
+- **One exercise:** the card's trash button → "Delete Exercise?" → `WriteCommandExecutor.deleteVariation` →
+  `WorkoutRepository.deleteVariation`, which deletes that variation's sets and its notes (and their audio files),
+  and the session too if no sets remain (HI4, HI5); the screen closes if the session is gone.
+- **The whole workout (HI3):** the trash button on the LAST remaining card asks "Delete Workout?" instead, and
+  deletes through `WriteCommandExecutor.deleteSession` → `WorkoutRepository.deleteSession`: sets, then notes (and
+  their audio), then the session's own voice note, then the session (HI5). The screen then closes.
+- **Discard (HI2):** discarding the active workout — from the logger's finish sheet, Today's empty-finish choice,
+  or Coach — goes through the same `deleteSession`. Nothing keeps a "discarded" status; `FitLogApp`'s one-time
+  ghost cleanup removes any such rows left from before this rule.
+- A failed delete shows the toast "Couldn't delete — please try again" and keeps the `[FitLog] ⚠️` log.
+Files: `Views/HistoryView.swift`, `Agent/WriteCommandExecutor.swift`, `Repository/WorkoutRepository.swift`.
+
+### Finished-only scoping (HI6)
+`BackupService` exports only `status == "finished"` sessions, with sets and notes filtered to those session IDs.
+Files: `Repository/BackupService.swift`, `Repository/WorkoutRepository.swift`.
+
+### The session title on Today
+Today's "Workout in Progress" card names its exercises through `SessionFormatting.exerciseTitle`, and its "Last
+Workout" card uses the same title with the stat line `count · volume · minutes · Top: <top set>` — the same
+volume as `SessionRow` and the detail header, with `—` when only reps-only sets contributed — plus the
+excluded-volume note on its own line when it applies.
+Files: `Views/TodayView.swift` (`activeExerciseNames`, `lastWorkoutStatLine`).
+
+## Rules for changing it
+
+Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
+
+- **Discard deletes the session and its children** (HI2). → `WorkoutRepositoryTests.testDiscard_deletesSetsAndNotes`;
+  `AgentDiscardSessionTests.testDiscard_activeSession_deletesSessionAndChildren`; UI
+  `DiscardWorkoutUITests` (a clean return to Today); verify-fitlog step 3 (ghost-data guards).
+- **No "discarded" status is read anywhere but the ghost cleanup** (HI2). → verify-fitlog step 3.
+- **Deleting a variation removes its sets and note and leaves its siblings; the last one removes the session**
+  (HI3, HI4). → `WorkoutRepositoryTests.testDeleteVariation_removesSetsAndNoteLeavesSiblings`,
+  `testDeleteLastVariation_removesSession`, `testDeleteSession_removesAllSetsAndNotes`.
+- **No delete control on History list rows** (HI3). → NO GUARD (ui-reviewer checks it).
+- **Every delete is explicit** (HI5). → NO GUARD beyond the delete tests above; a new model linked by `sessionID`
+  must be added to `deleteSession` by hand.
+- **The export is finished-only** (HI6). → `WorkoutRepositoryTests.testExport_excludesDiscardedSessions`;
+  verify-fitlog step 3 (the `status == "finished"` filter in `BackupService`).
+- **History cards are first-appearance** (HI1). → NO UNIT GUARD (ui-reviewer checks it); the repository's ordering
+  helper → `WorkoutRepositoryTests.testExerciseNames_distinctInFirstAppearanceOrder`.
+- **One title formatter on every surface** (HI7). → NO GUARD for `SessionFormatting` itself (ui-reviewer checks the
+  cap-at-2 and date forms); `SessionFormatting.dateLabel` is exercised by Coach's card tests
+  (`AgentConfirmCardDetailTests`, `AgentDiscardSessionTests`).
+- **A failed delete shows the toast.** → NO GUARD (device-verified with the CRUD-UX gate, 2026-08-08).
 
 ## Known issues
-- **Calendar flicker on momentum re-entry — PARKED (cosmetic).** Scrolling down through history then
-  pulling back to the top with momentum overlaps the calendar's day numbers for one frame. FOUR root-cause
-  theories disproven; a device probe measured the mechanism (the grid container is assigned a one-row-too-short
-  height by the parent scroll layout for one frame). Deliberately unfixed — see `docs/decisions.md` 2026-08-10
-  ("History calendar flicker: PARKED") for the measurement, front-runner cause, and reopen condition.
 
-## Changelog
-- 2026-08-09 — Build 3d: session rows + the session-detail totals strip now render stack/band set
-  notation (`Stack N × R` / `Label × R`, via the shared `SetFormatting`) and show the excluded-volume
-  note ("N sets not counted (stack/band)") when a session mixes kg with stack/band sets. Display-only;
-  no schema change. See docs/features/load-model.md.
-- 2026-08-05 — Session detail now offers read-only note playback (v6 + v7); listen-only, reuses
-  `VoiceNotePlayer`. See docs/features/voice-notes.md + docs/decisions.md 2026-08-05.
-- 2026-08-03 — Session-detail header routed through `SessionFormatting.exerciseTitle` (was a hand-formatted uncapped `exerciseNames.joined(", ")`), closing the 2026-07-30 cross-screen-consistency open item. Display-only; no behavior/schema change.
+- One-frame overlap of the calendar's day numbers when scrolling back to the top with momentum — parked as
+  cosmetic. → roadmap: "PARKED — History-tab calendar flicker"
+- Today's active-workout title is built from working sets only, so an exercise logged only as warm-ups is missing
+  until the workout finishes. → roadmap: (bu)
+- A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
+- The session-detail header's dates use the system's full and medium date styles, not the list's
+  `SessionFormatting.dateLabel` form. → roadmap: (bw)
+
+## History
+
+The original doc, verbatim and not authoritative: `docs/archive/features/history-2026-10-12.md` — including its
+changelog. The why behind every decision above is in `docs/decisions.md`. No changelog and no build-by-build
+narrative here.
+
+### Mapping table — old labels to new homes
+
+| Old label or position | New home |
+| --- | --- |
+| "Ordering" — History CARD order | HI1 |
+| "Ordering" note — set order, metrics, set-number display style (LOCKED) | `docs/features/logger.md` LG2, LG3, LG4 (one home) |
+| "Delete & Discard" bullets 1–5 | HI2, HI3, HI4, HI5, HI6 |
+| "Session title (derived)" (the LOCKED session-title rule) | HI7 |
+| "Session title" sub-bullets — the detail header, Today's active card, Today's hero volume (and the rest of the "Both Home…" bullet after "read identically.") | Current behaviour ("Session detail", "The session title on Today") |
+| "Error surfacing" | Current behaviour "Deleting"; mechanism → `docs/features/settings-export.md` |
+| "Session detail — voice-note playback" | `docs/features/voice-notes.md` (one home); a pointer in Scope |
+| "Known issues" — calendar flicker | Known issues |
+| "Changelog" | History (the archive) |

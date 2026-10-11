@@ -342,7 +342,7 @@ collision-proof) concerns ids, not names. References are by id (`WorkoutSet` / `
 
 - 2026-10-01 — Callers list: the logger now COMPLETES a seeded variation (`LoggerVariationChoices.completed`) instead
   of passing the lenient parse's partial dictionary to the generator — a screen filling a visible default, allowed
-  by the amended rule. See docs/features/logger.md.
+  by the amended rule. See docs/features/logger.md "One representation of the current variation".
 - 2026-09-30 — The amended rule's OPEN note on `add_entry` RESOLVED: `RoutineEntryKeyBuilder` now delegates to the
   shared `VariationKeyValidator` (new `validate(attributes:)` entry point), so `add_entry` refuses a missing
   dimension instead of default-filling it, and refuses a dip's stray attribute instead of ignoring it. The

@@ -194,7 +194,7 @@ used to drop the passed count by one, so one failure fired the "tests removed" t
 two red signals for one defect. The count now answers only "how many distinct tests ran".
 
 ### 3. No ghost-data regression
-`docs/features/history.md` §"Delete & Discard" requires: discard
+`docs/features/history.md` HI2–HI6 requires: discard
 **hard-deletes** (session + sets + notes, no retained `"discarded"` status), and
 export filters to `status == "finished"`. Verify the guards still exist:
 ```bash
@@ -367,7 +367,7 @@ else
   echo "OK: externalLoadKg present (kg internal unit)"
 fi
 
-# 4d. LOGGER SINGLE-REPRESENTATION (added 2026-10-01 — docs/features/logger.md "ONE representation").
+# 4d. LOGGER SINGLE-REPRESENTATION (added 2026-10-01 — docs/features/logger.md "One representation of the current variation").
 # In Views/ActiveWorkoutView.swift, `selectedAttributes` may be CHANGED ONLY inside `setChoices(_:)`, and only
 # by assigning `LoggerVariationChoices.completed(…)`. Any other change can make it partial again — the bug where
 # the pickers showed "Wide · Neutral" while the key `pull_up|grip_width=wide` was saved into a phantom bucket.

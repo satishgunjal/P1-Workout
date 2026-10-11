@@ -1,111 +1,227 @@
-# Logger (ActiveWorkoutView)
+# Logger
 
-Authoritative reference for the active-workout logger: card/set ordering, set
-numbering, RIR, layout, notes, rest timer, and plate math. Read before touching
-the logger, ActiveWorkoutView, rest timer, RIR, or notes.
+The active-workout screen (`ActiveWorkoutView`): picking an exercise and variation, entering a load and reps,
+logging sets with RIR, editing and deleting them, the rest timer, per-variation notes, and how the screen is
+dismissed when a workout ends.
 
-## Ordering (logger parts — see docs/features/history.md for the History card-order rule)
+## Scope
 
-The Ordering decision spans three independent levels (never conflate). The
-logger-side and cross-cutting bullets live here; the History card-order bullet
-lives in docs/features/history.md.
+**Owns:** the logger's card order; set order within a card and the set-number display (on every screen); metrics
+on working sets only (everywhere); RIR capture and correction; the logger's layout (input card, totals strip,
+variation cards, rest card, edit mode); per-set delete; the note lifecycle; load entry; the resume seed and the
+single representation of the current variation; the weight-entry hint; and finish, discard and the empty-finish
+choice — including how the logger and Today dismiss.
 
-- Logger CARD order = recency-first, driven by most recent set of ANY kind (working or warmup), via max(orderIndex).
-- SET order within a card = oldest-first everywhere; logging appends to bottom; never reorder.
-- Metrics (volume/e1RM) = WORKING sets only, everywhere. "Any kind" governs card ordering ONLY, never metrics.
+**Does not own** (each is a pointer, never restated here):
+- The History card order, delete/discard rules and the session title → `docs/features/history.md`.
+- The rest-done notification, the stale-workout alert, their schedule/cancel rules and the foreground rest-end cue
+  → `docs/features/notifications.md` (the logger's rest seams call it).
+- Load modes, `LoadEntryStyle`, `resolveLoadMode` and set notation → `docs/features/load-model.md`.
+- Voice-note recording, transcription, playback and the audio-aware empty-note rule →
+  `docs/features/voice-notes.md`.
+- Variation keys and the amended "a screen may fill a visible default" rule → `docs/features/exercise-catalog.md`.
+- The routine queue → `docs/features/routines.md`.
+- The failure toast's mechanism and classification → `docs/features/settings-export.md` "Error surfacing".
+- The bar-weight setting → `docs/features/settings-export.md`.
+- Volume and e1RM formulas → `docs/metrics.md`.
+- Coach's writes into the active workout and its finish/discard cards → `docs/features/agent-layer.md`,
+  `docs/features/coach.md`.
 
-## Set numbering (two-level principle)
-- DISPLAYED set number = 1-based POSITION within the variation's set list (each card restarts at 1).
-- **Display style (LOCKED): a PLAIN number — "1", "2", … — with NO "#" prefix and NEVER the raw `orderIndex`.** Same on every screen that shows set numbers (logger `LoggedSetRow`, History `VariationCard`). (Standardized 2026-07-25 — see docs/decisions.md.)
-- STORED orderIndex = stable sort key with gaps after deletion. NEVER renumber stored orderIndex.
+## Locked decisions
 
-## RIR
-- Two RIR entry paths, both LOCKED and NOT redundant:
-  (1) **pre-log chips in the input card = capture-in-the-moment** (primary — set RIR while the set is fresh), and
-  (2) **post-log inline tag on each set row / set-edit sheet = correct-after** (fix RIR, weight, or reps later).
-  WHY: in-the-moment capture and later correction are different jobs. Do NOT flag "RIR settable in two places" as redundant and do NOT collapse them.
-- After each Log Set, input RIR RESETS to nil (each new set starts blank; no carry-forward).
-- Toggle-to-clear: tapping the selected RIR chip clears to nil (nil ≠ 0; never display nil as 0).
-- Row RIR pill: amber for 0–1, neutral for 2+, dashed "+ RIR" when unset.
+No autonomous process may change these; escalate to the human. Numbered LG1, LG2…; a number is never reused. Each
+rule's text is quoted from the original doc (`docs/archive/features/logger-2026-10-12.md`); "…" marks an omitted
+passage, listed in this doc's mapping table. An amended rule shows its new wording with the original quoted beneath
+it. "v1" = the v1 Locked Decisions block added to CLAUDE.md on 2026-07-18 (commit 3f3ee41), which predates the
+decision log; it moved into `docs/` with decisions.md 2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md
+becomes lean index + rules.
 
-## Logger layout
-- Lower section = thin totals strip (exercise · N working sets · total volume; NO e1RM) + one self-contained card per variation (own sets/volume/e1RM/editable note).
-- **Excluded-volume note (2026-09-21, replaced the bare "*").** Both per-exercise volume labels (the totals strip AND the per-variation card) now render the standardized worded note `SetFormatting.excludedVolumeNote(count)` — the SAME note History/SessionRow/Analytics show — as a separate `.caption2`/`.tertiary` line, per-exercise, ONLY when count>0, instead of suffixing a bare `"*"` on the volume number. The per-exercise count is `WorkoutRepository.excludedWorkingSetCount(_:)`, using the SAME stack/band-only rule as the session-level `excludedNonKgSetCount` (`setKind == "working" && !resolvedLoadMode.isKgBearing`) — so a no-bodyweight bodyweight set (the reps-only fallback) is NOT counted and NOT labeled "(stack/band)", matching every other surface. The volume label's `"—"` fallbacks (empty working list; the reps-only `kg == 0 && any-unweighted` case) are UNCHANGED — they key off a LOCAL "any working set contributed no kg" flag, independent of the narrowed note count.
-- Logger has NO exercise-count in strip; History DOES ("N exercises"). Intentional.
-- Variation chip = pure input selector; all cards always visible.
-- Rest card = one line, pinned outside ScrollView, timestamp-derived (restEndsAt persisted). No auto-scroll after logging.
-- Edit + normal logging both wrapped in a card; edit buttons = 3 equal (Cancel · Delete · Update), Update filled blue, Delete red text, delete confirmation required (edit-mode Delete only).
-- **Per-set delete on a logged-set row (Issue 3, LOCKED — visible trash control, IMMEDIATE).** Each `LoggedSetRow` shows a trailing **trash** button (the SAME affordance History uses to delete a variation: `Image(systemName: "trash")`, `.subheadline`, `.tertiary`, `.plain`) after the RIR pill. Tapping it deletes that ONE set immediately — NO confirm dialog (a logged set is quick to re-add; a confirm on every delete is friction). It is **additive** — the row's tap-to-edit is unchanged, and the trash button's own tap does not trigger the row tap. Applies to ANY logged set of the shown exercise (all variations, warmup + working). Routes through the SAME `deleteSet(_:)` as the edit-mode Delete (rest-timer teardown if the resting set is removed, cancel-editing, `context.delete(set)` + save, failure → CRUD toast) — it just skips the `confirmationDialog` the edit-mode Delete still shows. **No repository set-delete method exists or was added:** a single set is a flat row with no dependent cleanup (notes attach to the (session, exercise, variation) triple, not a set; siblings + the note remain), and volume/e1RM/PR are live-derived off the `allSessionSets` @Query, so they recompute automatically. (History has NO per-set delete — it deletes whole variations via `repo.deleteVariation` — so there was no shared set-delete path to reuse; only the visual trash affordance is matched. Failure copy matches History's "Couldn't delete — please try again".) **D1 revision:** the design's original "swipe-to-delete" was replaced by this visible trash control because `.swipeActions` is INERT here — the rows are a `VStack`/`ForEach` card, not a `List`, so a swipe never fired. The outcome (fast in-logger set delete) is unchanged.
-- Note lifecycle (LOCKED — subtle, do NOT "simplify"; description matches `ActiveWorkoutView.swift`): per-variation note state is held in `noteTexts[variationKey]` / `noteEntities[variationKey]` dicts plus a `@FocusState focusedNoteKey`. `loadAllNotes()` overwrites both dicts from disk for the (session, exercise) pair whenever the exercise changes (`.task(id: selectedExerciseID)`). Save-on-blur is `.onChange(of: focusedNoteKey)` calling `saveNote(for: oldKey)` — it persists via the OLD focused key, never the new one. `saveNote(for:)` writes using the CARD'S OWN fixed `variationKey` (its comment: "never reads currentVariationKey"); empty text deletes the note, else update-or-insert. `flushAllNotes()` iterates all keys and is called on Finish, on Close, and on exercise switch (`selectExercise`). WHY: switching chip/exercise moves focus before the edit commits; keying saves to the fixed card key + old focus key prevents a note being written to the wrong variation.
+### Ordering and numbering
+- **LG1** — Logger CARD order = recency-first, driven by most recent set of ANY kind (working or warmup), via max(orderIndex).
+  *formerly "Ordering" bullet 1 · decisions.md: none — v1*
+- **LG2** — SET order within a card = oldest-first everywhere; logging appends to bottom; never reorder.
+  *formerly "Ordering" bullet 2 · decisions.md: none — v1*
+- **LG3** — Metrics (volume/e1RM) = WORKING sets only, everywhere. "Any kind" governs card ordering ONLY, never metrics.
+  *formerly "Ordering" bullet 3 · decisions.md: none — v1*
+- **LG4** — DISPLAYED set number = 1-based POSITION within the variation's set list (each card restarts at 1). - **Display style (LOCKED): a PLAIN number — "1", "2", … — with NO "#" prefix and NEVER the raw `orderIndex`.** Same on every screen that shows set numbers (logger `LoggedSetRow`, History `VariationCard`). (Standardized 2026-07-25 — see docs/decisions.md.)
+  *formerly "Set numbering" bullets 1–2, incl. "Display style (LOCKED)" · decisions.md: none — v1; 2026-07-25 — Set-number display standardized to plain 1-based (no "#" prefix)*
+- **LG5** — STORED orderIndex = stable sort key with gaps after deletion. NEVER renumber stored orderIndex.
+  *formerly "Set numbering" bullet 3 · decisions.md: none — v1*
 
-## UI notes (logger)
-- Rest timer auto-starts on log (`defaultRestSeconds`), adjustable.
-- **Resume/open exercise seed (Build 2, catalog-derived; revised 2026-09-14).** The logger seeds its current exercise ONCE per presentation (`.onAppear`, one-shot via `didSeedInitialExercise`), through the pure `LoggerResumeSeed.exerciseIDToSeed`: when the session has **≥ 1 logged set**, it seeds from the **most-recent set's exerciseID** (`allSessionSets.last`, `@Query` sorted by `orderIndex`) — so a set logged by ANY writer, including the agent, is shown on resume (the store is the source of truth on open, not a stale pointer). A **0-set** session falls back to `lastSelectedExerciseID`, else `ExerciseCatalog.defaultExerciseID` (the first exercise by `sortOrder`; with the current six that is bench_press). `lastSelectedExerciseID` still tracks in-logger selection AFTER open (via `selectExercise`) and remains the 0-set fallback; it no longer overrides a session that already has sets. The one-shot guard preserves a deliberate mid-session exercise switch across a re-appear. WHY: an agent-logged set was invisible on resume because the logger opened on the stale `lastSelectedExerciseID` and filtered the set out — see docs/decisions.md 2026-09-14. See docs/features/exercise-catalog.md.
-  - **Variation seed too (revised 2026-09-17).** The SAME one-shot seed now also derives the current VARIATION (`selectedAttributes`) from the seeded exercise's most-recent set, via `LoggerResumeSeed.variationAttributesToSeed` → `VariationFormatting.attributes(exerciseID:variationKey:)` applied AFTER `selectExercise` (which resets attributes to the exercise defaults). It derives from the set's **variationKey**, not `set.attributes`, so an OLD agent set (empty attributes, correct variationKey) still seeds the right variation. `nil` (no logged set for the exercise, or a zero-dimension exercise) keeps the defaults. Same one-shot guard — a mid-session variation switch is not re-seeded. WHY: without it the selector + per-variation card showed the DEFAULT variation ("Standard · Neutral"), not the agent-logged one (variation-sync Issue 3) — see docs/decisions.md 2026-09-17.
-  - **ONE representation — what the logger shows is exactly what it saves (2026-10-01).** The logger used to keep TWO views of the current variation: what it DISPLAYED (the pickers/chip/summary read `selectedAttributes[key] ?? default`) and what it WROTE (`currentVariationKey` + the set's `attributes`, both from the RAW dictionary). The seeds above fill that dictionary from the lenient `VariationFormatting.attributes`, which DROPS a missing dimension — so a stored partial key (e.g. an unchecked agent write `pull_up|grip_width=wide`, or a routine entry saved before its custom exercise gained a dimension) made the pickers show "Wide · Neutral" while `pull_up|grip_width=wide` was saved into a separate history bucket, and the recap / smart defaults / note / target-line lookups (all keyed by `currentVariationKey`) read that phantom bucket. **Now a partial selection is UNREPRESENTABLE:** every assignment goes through ONE function, `setChoices(_:)` (a plain function — SwiftUI `@State` doesn't reliably fire `didSet`), which completes the choices with the pure `LoggerVariationChoices.completed` (each dimension of the SELECTED exercise keeps a valid supplied option, else takes its default; foreign keys dropped; dip → `[:]` → bare id). The initial `@State` value is complete too (not `[:]`). The chip and summary read `LoggerVariationChoices.displayed` over the same dictionary. So the display, the written key, the written attributes, and every lookup derive from one complete set of choices. Filling a default is allowed here — the logger is a SCREEN that shows the choice (the amended LOCKED rule, docs/features/exercise-catalog.md). Assignment sites: `.onAppear` resume seed, `selectQueueEntry` (routine queue), `selectExercise` (defaults), the picker binding's setter, and the initial value — all complete. **Regression guard — a GATE CHECK, not only construction:** the view is not unit-testable, so `verify-fitlog` step **4d** text-checks `ActiveWorkoutView.swift` every gate: `selectedAttributes` may be changed ONLY inside `setChoices(_:)` and only by assigning `LoggerVariationChoices.completed(…)`. It flags plain / `self.` / subscript / compound assignment, mutating calls (`removeValue`, `merge`, `updateValue`, `removeAll`, `append` via a subscript, …), a `$selectedAttributes` binding, `&selectedAttributes` inout, and a key path; a hit is a FAIL (verdict BROKEN), and its matcher self-test (16 known mutations must fire, 15 legitimate shapes must not) must pass before the result is trusted. `LoggerVariationChoicesTests` pins the pure completion for every seed shape plus the display-equals-written-key invariant. Known gaps of the text check: a mutation split across lines, a mutation inside a helper reached by another name, and the initial value reverting to `[:]` are not caught (see verify-fitlog.md 4d). No visual change: defaults were already displayed, and every UI-test seed key is canonical. See docs/decisions.md 2026-10-01.
-- **Load ENTRY styles (Build 3d) — keyed off loadKind, not loadType.** `LoadEntryStyle.resolve(loadKind:loadType:isDumbbellSelected:)` (`Utilities/LoadMode.swift`) picks the load control: `external` → total-weight field (or per-hand when a dumbbell-capable exercise has Dumbbell selected — loadType's only entry role); `externalAdded` → the BW± control; `stack` → an ordinal stepper (min 1, no cap); `band` → a free-text field with quick-pick chips of the exercise's prior labels (`repo.distinctBandLabels`, case-insensitive dedup, not case-normalized on save). Band Log Set is disabled until a non-empty label is entered. All modes write through the shared `LoadMode.normalizedLoadFields` normalizer. This FIXED the 3c data-loss path (a stack/band exercise previously fell into the bodyweight control and its input was discarded). See docs/features/load-model.md.
-- **Smart-default carry-forward (Build 3d) covers stack/band.** `WorkoutRepository.lastWorkingSet` (the load-mode-agnostic sibling of `smartDefault`) seeds the last `stackPosition` / `bandLabel` for the exercise+variation, exactly as kg sets carry weight; the last-time recap renders the new notation (`Stack N × R` / `Label × R`).
-- **Bodyweight-load direct-edit (Issue 2, LOCKED — mode selector, sign is mode-driven).** On bodyweight lifts (pull-up, dip) the load is the SIGNED `externalLoadKg` (0 = BW, + = added, − = assisted). Besides the +/− steppers (kept, for quick nudges), tapping the **BW/+N/−N display** opens a small sheet with a **segmented mode selector (BW / Added / Assisted)** + a **positive-only magnitude** field: BW → 0, Added → +magnitude, Assisted → −magnitude. The **sign comes from the MODE, never typed** — the magnitude is positive-only (`abs`), so "forgot the sign" is structurally impossible. Opening pre-selects the mode + magnitude from the current value (e.g. −20 → Assisted / 20). It writes the resolved signed value into the SAME `inputWeightDisplay` the steppers use, so the existing log/save path (`logSet` → `externalLoadKg`, CRUD toast on failure) and all downstream volume/e1RM are reused — no new storage, no metrics change. The pure mapping is `Utilities/BodyweightLoadInput.swift` (`signedValue(mode:magnitude:)` / `decompose(signedValue:)`, unit-tested). Barbell/dumbbell load entry is UNCHANGED (plain positive field). The BW/+N/−N display formatting is unchanged (`SetFormatting`).
-- **Weight-entry hint (LOCKED).** For barbell lifts the logger shows a STATIC reminder to enter the **TOTAL weight including the bar** — e.g. "Enter total incl. 45 lb bar" — using the **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg) only as the displayed bar figure. There is **NO per-side calculation**. Bar weight is never auto-added to what the user enters; the user logs the **total** for barbell lifts. WHY (reversal — see docs/decisions.md 2026-07-25): a per-side hint `(total − bar) / 2` was specced but never built; the user enters total-incl-bar by design and prefers it, so the requirement was retired rather than built. (The `barWeightKg` setting itself is documented in docs/features/settings-export.md.)
-- Per-variation note. Each variation holds its own note; switching the variation chip loads that variation's note. Logger Logged Sets list groups BY VARIATION (matches History's cards); session volume is per-variation. **Voice notes (schema v6, Phase 2b) attach an optional recording to the note, transcribe it into `text`, and offer inline play/pause + duration in the note-area control row — see docs/features/voice-notes.md.** Note the v6 delete-rule change: a note is empty/deletable only when `text` is empty AND `audioPath == nil` (a voice-only note is kept); `saveNote`'s empty-text branch enforces this.
+### RIR
+- **LG6** — Two RIR entry paths, both LOCKED and NOT redundant: (1) **pre-log chips in the input card = capture-in-the-moment** (primary — set RIR while the set is fresh), and (2) **post-log inline row of RIR choices on the set's RIR pill, plus the edit card = correct-after** (fix RIR, weight, or reps later). WHY: in-the-moment capture and later correction are different jobs. Do NOT flag "RIR settable in two places" as redundant and do NOT collapse them. *(Amended 2026-10-12, operator-approved; original kept below.)*
+  Original, verbatim: “Two RIR entry paths, both LOCKED and NOT redundant: (1) **pre-log chips in the input card = capture-in-the-moment** (primary — set RIR while the set is fresh), and (2) **post-log inline tag on each set row / set-edit sheet = correct-after** (fix RIR, weight, or reps later). WHY: in-the-moment capture and later correction are different jobs. Do NOT flag "RIR settable in two places" as redundant and do NOT collapse them.”
+  *formerly "RIR" bullet 1 · decisions.md: none — v1*
+- **LG7** — After each Log Set, input RIR RESETS to nil (each new set starts blank; no carry-forward).
+  *formerly "RIR" bullet 2 · decisions.md: none — v1*
+- **LG8** — Toggle-to-clear: tapping the selected RIR chip clears to nil (nil ≠ 0; never display nil as 0).
+  *formerly "RIR" bullet 3 · decisions.md: none — v1*
+- **LG9** — Row RIR pill: amber for 0–1, neutral for 2+, dashed "+ RIR" when unset.
+  *formerly "RIR" bullet 4 · decisions.md: none — v1*
 
-## Session dismissal — finish/discard (LOCKED — do not regress)
+### Layout
+- **LG10** — Lower section = thin totals strip (exercise · N working sets · total volume; NO e1RM) + one self-contained card per variation (own sets/volume/e1RM/editable note). … Logger has NO exercise-count in strip; History DOES ("N exercises"). Intentional.
+  *formerly "Logger layout" bullets 1 and 3 · decisions.md: none — v1*
+- **LG11** — Variation chip = pure input selector; all cards always visible.
+  *formerly "Logger layout" bullet 4 · decisions.md: none — v1*
+- **LG12** — Rest card = one line, pinned outside ScrollView, timestamp-derived (restEndsAt persisted). No auto-scroll after logging.
+  WHY (source: the original notifications doc, "Edge cases & nuances", `docs/archive/features/notifications-2026-10-12.md`): “`restEndsAt` persists across Close/Resume; a scheduled rest-done is a pending OS request independent of the view lifecycle (survives backgrounding — that's the point).”
+  *formerly "Logger layout" bullet 5 · decisions.md: none — v1*
+- **LG13** — Edit + normal logging both wrapped in a card; edit buttons = 3 equal (Cancel · Delete · Update), Update filled blue, Delete red text, delete confirmation required (edit-mode Delete only).
+  *formerly "Logger layout" bullet 6 · decisions.md: none — v1*
+- **LG14** — **Per-set delete on a logged-set row (Issue 3, LOCKED — visible trash control, IMMEDIATE).** Each `LoggedSetRow` shows a trailing **trash** button (the SAME affordance History uses to delete a variation: `Image(systemName: "trash")`, `.subheadline`, `.tertiary`, `.plain`) after the RIR pill. Tapping it deletes that ONE set immediately — NO confirm dialog (a logged set is quick to re-add; a confirm on every delete is friction). It is **additive** — the row's tap-to-edit is unchanged, and the trash button's own tap does not trigger the row tap. Applies to ANY logged set of the shown exercise (all variations, warmup + working). …
+  *formerly "Per-set delete on a logged-set row (Issue 3, LOCKED)" · decisions.md: 2026-08-06 — Logger per-set delete (Issue 3): visible trash control, immediate (D1 revised from swipe)*
+- **LG15** — Note lifecycle (LOCKED — subtle, do NOT "simplify"; description matches `ActiveWorkoutView.swift`): per-variation note state is held in `noteTexts[variationKey]` / `noteEntities[variationKey]` dicts plus a `@FocusState focusedNoteKey`. `loadAllNotes()` overwrites both dicts from disk for the (session, exercise) pair whenever the exercise changes (`.task(id: selectedExerciseID)`). Save-on-blur is `.onChange(of: focusedNoteKey)` calling `saveNote(for: oldKey)` — it persists via the OLD focused key, never the new one. `saveNote(for:)` writes using the CARD'S OWN fixed `variationKey` (its comment: "never reads currentVariationKey"); empty text deletes the note, else update-or-insert. `flushAllNotes()` iterates all keys and is called on Finish, on Close, and on exercise switch (`selectExercise`). WHY: switching chip/exercise moves focus before the edit commits; keying saves to the fixed card key + old focus key prevents a note being written to the wrong variation.
+  *formerly "Note lifecycle (LOCKED)" · decisions.md: none found*
 
-The active workout is a `fullScreenCover` in `TodayView` (`isPresented: $showActiveWorkout`)
-whose content is `if let session = activeSessions.first { ActiveWorkoutView(...) }`. Both
-**finish** and **discard** run from `FinishWorkoutSheet` and must return to Today.
+### Load entry
+- **LG16** — **Bodyweight-load direct-edit (Issue 2, LOCKED — mode selector, sign is mode-driven).** On bodyweight lifts (pull-up, dip) the load is the SIGNED `externalLoadKg` (0 = BW, + = added, − = assisted). Besides the +/− steppers (kept, for quick nudges), tapping the **BW/+N/−N display** opens a small sheet with a **segmented mode selector (BW / Added / Assisted)** + a **positive-only magnitude** field: BW → 0, Added → +magnitude, Assisted → −magnitude. The **sign comes from the MODE, never typed** — the magnitude is positive-only (`abs`), so "forgot the sign" is structurally impossible. Opening pre-selects the mode + magnitude from the current value (e.g. −20 → Assisted / 20). It writes the resolved signed value into the SAME `inputWeightDisplay` the steppers use, so the existing log/save path (`logSet` → `externalLoadKg`, CRUD toast on failure) and all downstream volume/e1RM are reused — no new storage, no metrics change. The pure mapping is `Utilities/BodyweightLoadInput.swift` (`signedValue(mode:magnitude:)` / `decompose(signedValue:)`, unit-tested). Barbell/dumbbell load entry is UNCHANGED (plain positive field). The BW/+N/−N display formatting is unchanged (`SetFormatting`).
+  *formerly "Bodyweight-load direct-edit (Issue 2, LOCKED)" · decisions.md: 2026-08-06 — Bodyweight load direct-edit (Issue 2): mode selector + positive magnitude*
+- **LG17** — **Weight-entry hint (LOCKED).** For barbell lifts the logger shows a STATIC reminder to enter the **TOTAL weight including the bar** — e.g. "Enter total incl. 45 lbs bar" — using the **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg) only as the displayed bar figure. There is **NO per-side calculation**. Bar weight is never auto-added to what the user enters; the user logs the **total** for barbell lifts. WHY (reversal — see docs/decisions.md 2026-07-25): a per-side hint `(total − bar) / 2` was specced but never built; the user enters total-incl-bar by design and prefers it, so the requirement was retired rather than built. (The `barWeightKg` setting itself is documented in docs/features/settings-export.md.) *(Amended 2026-10-12, operator-approved; original kept below.)*
+  Original, verbatim: “**Weight-entry hint (LOCKED).** For barbell lifts the logger shows a STATIC reminder to enter the **TOTAL weight including the bar** — e.g. "Enter total incl. 45 lb bar" — using the **`barWeightKg`** setting (US default 45 lb ≈ 20.41 kg) only as the displayed bar figure. There is **NO per-side calculation**. Bar weight is never auto-added to what the user enters; the user logs the **total** for barbell lifts. WHY (reversal — see docs/decisions.md 2026-07-25): a per-side hint `(total − bar) / 2` was specced but never built; the user enters total-incl-bar by design and prefers it, so the requirement was retired rather than built. (The `barWeightKg` setting itself is documented in docs/features/settings-export.md.)”
+  *formerly "Weight-entry hint (LOCKED)" · decisions.md: 2026-07-25 — REVERTED: per-side plate-math hint requirement (Option A)*
 
-- **Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an
-  `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard,
-  **before** `deleteSession`. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded`
-  and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT**
-  gate this dismissal on `session.status` — discard deletes the session (status stays
-  "active" on the freed model), so a status read would fail and strand the cover.
-- **TodayView safety reset.** `.onChange(of: activeSessions.isEmpty)` forces
-  `showActiveWorkout = false` whenever the active session disappears — a belt-and-suspenders
-  guard so the cover can never be left presenting a nil session (covers any future
-  session-ending path). WHY (LOCKED): a 2026-07-27 bug left a **black, control-less screen**
-  after discard (force-kill required) because the cover stayed presented with
-  `activeSessions.first == nil`. See docs/decisions.md 2026-07-27.
-- Covered by `FitLogUITests/DiscardWorkoutUITests` (empty-discard, with-set-discard,
-  finish — each asserts a clean return to Today).
-- **Empty-workout-finish rule (SOFT, 2026-09-16).** An EMPTY (zero-set) finish never completes
-  silently. BOTH UI finish entries gate on the shared `WorkoutRepository.isSessionEmpty(_:)`:
-  `TodayView`'s one-tap **Finish** (`finishTapped()`) and `FinishWorkoutSheet`'s **Save**
-  (`saveTapped()`). On an empty session each opens a `confirmationDialog` **"This workout is
-  empty"** — *Nothing was logged. Finish it anyway, or discard it?* — with **Finish anyway**
-  (the existing `finishSession()`/`saveWorkout()`), **Discard** (the existing `discardSession()`/
-  `discardWorkout()`), and **Cancel**. A non-empty finish is unchanged. The rule only interposes
-  the choice — no new write. Empty-workout discard skips the second "cannot be undone" confirm
-  (nothing to lose); non-empty discard keeps its destructive confirm. The agent's `finish_session`
-  mirrors this with a two-card offer. See docs/decisions.md 2026-09-16 + docs/features/agent-layer.md ("Write tools and the command layer", `finish_session`).
+### Ending a workout
+- **LG18** — **Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard, **before** `deleteSession`. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded` and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT** gate this dismissal on `session.status` — discard deletes the session (status stays "active" on the freed model), so a status read would fail and strand the cover.
+  *formerly "Session dismissal — finish/discard (LOCKED — do not regress)", bullet 1 · decisions.md: 2026-07-27 — Bug fix: black screen after discarding a workout*
+- **LG19** — **TodayView safety reset.** `.onChange(of: activeSessions.isEmpty)` forces `showActiveWorkout = false` whenever the active session disappears — a belt-and-suspenders guard so the cover can never be left presenting a nil session (covers any future session-ending path). WHY (LOCKED): a 2026-07-27 bug left a **black, control-less screen** after discard (force-kill required) because the cover stayed presented with `activeSessions.first == nil`. See docs/decisions.md 2026-07-27.
+  *formerly "Session dismissal — finish/discard (LOCKED — do not regress)", bullet 2 · decisions.md: 2026-07-27 — Bug fix: black screen after discarding a workout*
+- **LG20** — **Empty-workout-finish rule (2026-09-16).** An EMPTY (zero-set) finish never completes silently. BOTH UI finish entries gate on the shared `WorkoutRepository.isSessionEmpty(_:)`: `TodayView`'s one-tap **Finish** (`finishTapped()`) and `FinishWorkoutSheet`'s **Save** (`saveTapped()`). On an empty session each opens a `confirmationDialog` **"This workout is empty"** — *Nothing was logged. Finish it anyway, or discard it?* — with **Finish anyway** (the existing `finishSession()`/`saveWorkout()`), **Discard** (the existing `discardSession()`/ `discardWorkout()`), and **Cancel**. A non-empty finish is unchanged. The rule only interposes the choice — no new write. Empty-workout discard skips the second "cannot be undone" confirm (nothing to lose); non-empty discard keeps its destructive confirm. The agent's `finish_session` mirrors this with a two-card offer. *(Amended 2026-10-12, operator-approved; original kept below.)*
+  Original, verbatim: “**Empty-workout-finish rule (SOFT, 2026-09-16).** An EMPTY (zero-set) finish never completes silently. BOTH UI finish entries gate on the shared `WorkoutRepository.isSessionEmpty(_:)`: `TodayView`'s one-tap **Finish** (`finishTapped()`) and `FinishWorkoutSheet`'s **Save** (`saveTapped()`). On an empty session each opens a `confirmationDialog` **"This workout is empty"** — *Nothing was logged. Finish it anyway, or discard it?* — with **Finish anyway** (the existing `finishSession()`/`saveWorkout()`), **Discard** (the existing `discardSession()`/ `discardWorkout()`), and **Cancel**. A non-empty finish is unchanged. The rule only interposes the choice — no new write. Empty-workout discard skips the second "cannot be undone" confirm (nothing to lose); non-empty discard keeps its destructive confirm. The agent's `finish_session` mirrors this with a two-card offer.”
+  *formerly "Session dismissal — Empty-workout-finish rule (SOFT, 2026-09-16)" · confirmed a full lock by the operator, 2026-10-12, which dropped the "SOFT" label · decisions.md: 2026-09-16 — Empty-workout-finish rule (SOFT): offer finish-anyway or discard, on agent + both UI finish paths*
 
-## Error surfacing (CRUD-UX gate, Build 2)
-- **USER-DATA saves toast on failure; the rest-timer stays quiet.** Set log/edit/delete, note
-  save/empty-delete, voice-note attach + transcript, and the row RIR toggle now `catch` a failed
-  `context.save()` and surface the app-wide toast (`ErrorReporter.shared.report(...)`, keeping the
-  `[FitLog] ⚠️` log). The **rest-timer `restEndsAt` persistence** (startRest/adjustRest/endRest) is
-  classified TRANSIENT — a failed persist is not lost user data and recomputes — so it logs only, NO
-  toast. See docs/features/settings-export.md "Error surfacing" for the mechanism + classification rule.
+## Current behaviour
 
-## Open items
+### Layout and order
+The active workout is a full-screen cover on Today. From the top: Close · elapsed time · Finish; the rest card when
+resting (LG12); the exercise picker; the variation summary with Change; the target line ("Set N target · …");
+Working / Warmup; the load and reps controls; the RIR chips; Log Set. Below the input card: the totals strip
+(LG10) — with the excluded-volume note `SetFormatting.excludedVolumeNote` on its own line when stack or band sets
+are left out of the volume, on the strip and on each variation card — then one card per variation in recency-first order (LG1), each with its volume, best
+e1RM (external-load exercises only), its sets oldest-first as plain positions (LG2, LG4), "Tap a set to edit it",
+the note field and the voice-note control row. The volume label shows "—" when nothing contributed kg.
+Files: `Views/ActiveWorkoutView.swift`, `Utilities/SetFormatting.swift`, `Repository/WorkoutRepository.swift`
+(`excludedWorkingSetCount`).
 
-- **SetFormatting routing — live input echo — ✅ RESOLVED (2026-07-27).**
-  `ActiveWorkoutView.bodyweightInputLabel` (the live pre-log input echo) now routes the
-  BW / +N / −N notation through the shared `SetFormatting.loadLabel(kg:isBodyweight:displayUnit:)`
-  — the SAME single path every other set display uses — instead of hand-rolling the sign
-  logic. It converts the display input back to kg, calls `loadLabel`, and keeps the input
-  echo's unit suffix for the signed case ("BW" stands alone). The U+2212 minus now comes
-  from `SetFormatting` (no second copy). Behavior-preserving: BW / +N / −N render exactly
-  as before for barbell and bodyweight lifts. (Was deferred to the Phase 2 cleanup gate;
-  done in a cleanup pass — see `docs/decisions.md` 2026-07-27.)
+### Logging, RIR and rest
+Log Set writes the set through `WriteCommandExecutor.logSet`, resets the input RIR to nil (LG7) and, for a WORKING
+set only, starts the rest timer: `restEndsAt` = now + the exercise's `defaultRestSeconds` (120 s if none), persisted
+on the session. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
+(LG8). Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
+(LG6, path 2).
+Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `endRest`, `LoggedSetRow`).
 
-## Changelog
+### Editing and deleting a set
+Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
+Update. The row's trash button deletes that set at once (LG14). Both deletes go through
+`WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest; deleting the set being edited
+cancels the edit. Volume, e1RM and the target line recompute from the live set query.
+Files: `Views/ActiveWorkoutView.swift` (`deleteSet`), `Agent/WriteCommandExecutor.swift`.
 
-- 2026-10-01 — **The logger writes what it displays (resume-seed fix).** A partial seeded variation (lenient parse
-  drops a missing dimension) made the pickers show the default while the partial key was written into a separate
-  bucket. `selectedAttributes` is now complete by construction: every assignment goes through `setChoices(_:)` →
-  `LoggerVariationChoices.completed` (pure, `LoggerVariationChoicesTests`), and its initial value is complete. The
-  regression guard is a GATE CHECK — `verify-fitlog` step 4d fails the gate if `selectedAttributes` is changed
-  anywhere but `setChoices` (with a matcher self-test). No visual change. Volume's dumbbell check (reads stored attributes), custom-dimension freeze rules, backup restore,
-  and stored data are untouched (separate follow-ups). See the "ONE representation" note under UI notes.
+### Load entry
+`LoadEntryStyle.resolve` picks the control from the exercise's `loadKind` (owned by `docs/features/load-model.md`):
+a total-weight field (per hand when a dumbbell-capable exercise has Dumbbell selected), the BW± control with the
+LG16 sheet, a stack stepper, or a band label field with quick-pick chips of the exercise's earlier labels (Log Set
+stays disabled until a band label is entered). The barbell hint reads "Enter total incl. <bar> <unit> bar" from
+`barWeightKg` in the display unit — for example "Enter total incl. 45 lbs bar" (LG17). The live input echo for
+bodyweight loads goes through `SetFormatting.loadLabel`, like every other set display. The smart default and the
+last-time recap come from the last working set for the exercise and variation (`WorkoutRepository.lastWorkingSet`),
+including stack positions and band labels.
+Files: `Views/ActiveWorkoutView.swift`, `Utilities/LoadMode.swift`, `Utilities/BodyweightLoadInput.swift`,
+`Repository/WorkoutRepository.swift`.
+
+### Opening: the resume seed
+The logger seeds its exercise once per presentation (`didSeedInitialExercise`), through `LoggerResumeSeed`: with
+at least one logged set, the most recent set's exercise — whoever logged it, Coach included; with none,
+`lastSelectedExerciseID`, else `ExerciseCatalog.defaultExerciseID`. `lastSelectedExerciseID` still tracks the in-logger
+selection after opening (through `selectExercise`), and stays the zero-set fallback. The same seed then sets the variation from that
+exercise's most recent set's `variationKey` (not its stored attributes). A mid-session switch is not re-seeded.
+Files: `Views/ActiveWorkoutView.swift` (the view and `LoggerResumeSeed`).
+
+### One representation of the current variation
+`selectedAttributes` is always complete: every assignment goes through `setChoices(_:)`, which completes the
+choices with `LoggerVariationChoices.completed` (each dimension of the selected exercise keeps a valid choice or
+takes its default; foreign keys are dropped), and its initial value is complete. The chip and summary read
+`LoggerVariationChoices.displayed` over the same dictionary, so what the screen shows, the key it writes, the
+attributes it writes and every lookup agree. Filling a visible default is allowed here (owned by
+`docs/features/exercise-catalog.md`).
+Files: `Views/ActiveWorkoutView.swift` (`setChoices` and `LoggerVariationChoices`).
+
+### Notes
+Each variation has its own note (LG15). An emptied note is deleted only when it also has no recording — the rule
+lives in `WriteCommandExecutor.applyNoteText`, shared with Coach (owned by `docs/features/voice-notes.md`).
+Recording, transcription and playback are owned by `docs/features/voice-notes.md`.
+Files: `Views/ActiveWorkoutView.swift` (`loadAllNotes`, `saveNote`, `flushAllNotes`).
+
+### Finishing and discarding
+Finish opens `FinishWorkoutSheet` (session note, voice note, Save, Discard). Save finishes through
+`WriteCommandExecutor.finishSession`; Discard asks once, then deletes through `deleteSession` (owned by
+`docs/features/history.md` HI2). Both call `onEnded` (LG18). Today's card also has a one-tap Finish. An empty
+workout gets the LG20 choice from either entry. Today closes the cover when the active session disappears (LG19).
+Files: `Views/FinishWorkoutSheet.swift`, `Views/ActiveWorkoutView.swift`, `Views/TodayView.swift`
+(`finishTapped`, the `activeSessions.isEmpty` reset).
+
+### Failures
+A failed set log, edit or delete, note save or delete, voice-note attach and RIR change shows the toast "Couldn't
+save — please try again" (or "Couldn't delete …"); a failed `restEndsAt` save is logged only.
+
+## Rules for changing it
+
+Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
+
+- **The current variation is complete by construction; only `setChoices` changes `selectedAttributes`.** →
+  verify-fitlog step 4d (a text check of `ActiveWorkoutView.swift`, with a matcher self-test — a hit fails the gate);
+  `LoggerVariationChoicesTests`. The text check misses a mutation split across lines, one inside a helper reached
+  by another name, and the initial value reverting to `[:]`.
+- **The resume seed picks the latest set's exercise and variation** → `LoggerResumeSeedTests`.
+- **The bodyweight sheet's sign comes from the mode** (LG16) → `BodyweightLoadInputTests`.
+- **Stack and band carry forward; the load control follows `loadKind`** → `StackBandEntryTests`.
+- **The excluded-volume count matches every other surface** → `ExcludedWorkingSetCountTests`.
+- **Discard and finish return to Today; the cover never strands** (LG18, LG19) → UI `DiscardWorkoutUITests`
+  (empty discard, discard with a set, finish).
+- **An empty finish offers the choice** (LG20) → `AgentEmptyFinishTests.testSharedHelper_isSessionEmpty_trueAtZero_falseAtOne`;
+  UI `EmptyFinishDiscardScreenshotTests.testTodayEmptyFinishDialog`; the sheet's dialog → NO UNIT GUARD.
+- **Set order, card order, set numbering, RIR display and the layout rules** (LG1–LG5, LG7–LG13) → NO UNIT GUARD
+  (the view is not unit-testable); ui-reviewer checks each one against the screenshots and code.
+- **The per-set trash deletes immediately** (LG14) → NO GUARD.
+- **The note lifecycle** (LG15) → NO GUARD.
+- **The weight hint stays static, with no per-side figure** (LG17) → NO GUARD (ui-reviewer checks it).
+- **Failure toasts on user data, quiet on `restEndsAt`** → NO GUARD (device-verified with the CRUD-UX gate).
+
+## Known issues
+
+- The finish sheet's exercise chips sort alphabetically, and a warm-up-only exercise shows "0 sets". → roadmap: (cc)
+- The rest card hides while a set is being edited, and no doc says whether that is intended. → roadmap: (by)
+- A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
+- `UnitConversion.formatWeight` shows one decimal after quarter-kg rounding (2.25 kg as "2.2"). → roadmap: (bn)
+
+## History
+
+The original doc, verbatim and not authoritative: `docs/archive/features/logger-2026-10-12.md` — including its
+changelog and the as-built narrative. The why behind every decision above is in `docs/decisions.md`. No changelog
+and no build-by-build narrative here.
+
+### Mapping table — old labels to new homes
+
+| Old label or position | New home |
+| --- | --- |
+| "Ordering" bullets 1–3 | LG1, LG2, LG3 |
+| "Set numbering" bullets 1–3 (incl. "Display style (LOCKED)") | LG4 (bullets 1–2), LG5 (bullet 3) |
+| "RIR" bullets 1–4 (the two paths "both LOCKED") | LG6, LG7, LG8, LG9 |
+| "Logger layout" bullets 1 and 3 (strip; no exercise count) | LG10 |
+| "Logger layout" bullet 2 (the excluded-volume note) | Current behaviour "Layout and order"; the note's wording → `docs/features/load-model.md` |
+| "Logger layout" bullets 4, 5, 6 | LG11, LG12, LG13 |
+| "Per-set delete" (Issue 3, LOCKED) | LG14; its omitted passages ("…") — the routing through `deleteSet(_:)` and "No repository set-delete method exists or was added", History having no per-set delete, and the D1 revision from swipe — → Current behaviour "Editing and deleting a set" (which follows the code: `WriteCommandExecutor.deleteSet`) and decisions.md 2026-08-06 |
+| "Note lifecycle" (LOCKED) | LG15 |
+| "UI notes" — rest auto-start | Current behaviour "Logging, RIR and rest" |
+| "UI notes" — resume seed (exercise and variation) | Current behaviour "Opening: the resume seed" |
+| "UI notes" — ONE representation (2026-10-01) | Current behaviour "One representation…"; guard → Rules for changing it |
+| "UI notes" — load entry styles; smart-default carry-forward | Current behaviour "Load entry"; `LoadEntryStyle` → `docs/features/load-model.md` |
+| "Bodyweight-load direct-edit" (Issue 2, LOCKED) | LG16 |
+| "Weight-entry hint" (LOCKED) | LG17 |
+| "UI notes" — per-variation note; voice notes; the empty-note rule | Current behaviour "Notes"; the audio-aware rule → `docs/features/voice-notes.md` (one home) |
+| "Session dismissal" (LOCKED) — end-intent signal; Today safety reset | LG18, LG19; the section's opening paragraph (the cover and `activeSessions.first`) and its test note → Current behaviour "Finishing and discarding", Rules for changing it |
+| "Session dismissal" — Empty-workout-finish rule (SOFT) | LG20 ("SOFT" dropped 2026-10-12, operator-approved); its trailing citation ("See docs/decisions.md 2026-09-16 + …") → LG20's decisions.md line |
+| "Error surfacing" | Current behaviour "Failures"; mechanism → `docs/features/settings-export.md` |
+| "Open items" — SetFormatting routing of the input echo (RESOLVED 2026-07-27) | retired — fulfilled (the echo goes through `SetFormatting.loadLabel`); Current behaviour "Load entry" |
+| "Changelog" | History (the archive) |

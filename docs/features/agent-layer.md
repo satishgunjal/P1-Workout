@@ -455,7 +455,7 @@ use, and that method carries the screens' notification side effects: a start ask
 permission (as Today's start does) and schedules the stale-workout alert; a finish or discard of the active
 workout cancels the stale-workout and rest-done alerts; a set logged or edited in the active workout
 reschedules the stale-workout alert. Each runs only after the save succeeds. The rules are owned by
-`docs/features/notifications.md`.
+`docs/features/notifications.md` (NO2, NO4).
 
 **The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 24 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and

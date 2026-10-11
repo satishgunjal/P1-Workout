@@ -23,7 +23,7 @@ edit.** Cite `file:line` for every finding.
 Read `CLAUDE.md` end to end, then the routing-table `docs/**` files, especially:
 - `docs/data-model.md` §"Load model (bodyweight lifts)" and `docs/metrics.md`
   §"Metrics (v1)"
-- `docs/features/logger.md` §"Logger layout" + §"UI notes (logger)"
+- `docs/features/logger.md` §"Locked decisions" (LG1–LG20) + §"Current behaviour"
 - the LOCKED decisions in CLAUDE.md (Architecture, Conventions) and the
   routing-table `docs/**` files — **the checklist below is derived from these;
   treat them as invariants, not suggestions.**
@@ -56,8 +56,8 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   bottom; never reordered.
 - **Metrics (volume/e1RM)** = **working sets only**, everywhere. "Any kind"
   governs card ordering ONLY — never metrics. (Working-sets-only scope is
-  documented in `docs/features/logger.md` L15, echoed in
-  `docs/features/history.md` L11–12; `docs/metrics.md` holds the formulas only.)
+  documented in `docs/features/logger.md` LG3, pointed to from
+  `docs/features/history.md` §"Scope"; `docs/metrics.md` holds the formulas only.)
 
 ### C. Set numbering (two-level)
 - **Displayed** set number = 1-based position within that variation's set list

@@ -145,5 +145,5 @@ snapshot could show the modal's content rather than the cover.
 "classic pattern" fix called for here — which DOES sit above a presented `.fullScreenCover`/`.sheet`,
 so the app-switcher snapshot is covered even during the 60s grace with a modal open. This closes the
 `ContentView`-ZStack limitation. (Code-resolved; the on-device app-switcher-snapshot-over-modal proof
-is the Tier-2 item in `docs/archive/device-signoff-2026-10-06.md` → "C1", signed off 2026-08-08.) See `docs/features/app-lock.md` → Open items
-(marked RESOLVED) + `docs/decisions.md` 2026-08-07 (C1).
+is the Tier-2 item in `docs/archive/device-signoff-2026-10-06.md` → "C1", signed off 2026-08-08.) See `docs/features/app-lock.md` → AK5, AK10
+(the former Open item is retired in its mapping table) + `docs/decisions.md` 2026-08-07 (C1).

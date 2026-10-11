@@ -21,7 +21,7 @@ side; the screen's streaming wiring (`StreamingTapProvider`); and Coach's UI-tes
 - The Settings cards (Coach Usage, Coach Memory list, Coach Data, Coach Feedback, the debug key) →
   `docs/features/settings-export.md`. Clear Conversation is owned here; settings-export.md points to it.
 - The golden-set cases → `docs/testing-the-agent.md`.
-- The logger's dismissal rules → `docs/features/logger.md`.
+- The logger's dismissal rules → `docs/features/logger.md` (LG18–LG20).
 
 ## Locked decisions
 
@@ -47,7 +47,7 @@ entry's decisions.md pointer is its heading's date and title.
   2026-10-05 — Docs restructure R1: Claude Code's instruction files now tell the truth
 - **C5 — Coach can't be opened from inside the logger.** Showing Coach over the logger would stack one full-screen
   view on another, which must be decided deliberately against the logger's locked dismissal rules
-  (`docs/features/logger.md`). While a workout is active, Coach is reachable from the tab bar — closing the logger
+  (`docs/features/logger.md` LG18–LG20). While a workout is active, Coach is reachable from the tab bar — closing the logger
   leaves the workout running — and can log sets into it. (formerly #5, L5; amended 2026-10-04, original in the
   archive) · decisions.md: 2026-08-19 — Phase 5.2 agent-first shell DESIGN GATE: LOCKED; 2026-10-05 — Docs
   restructure R1: Claude Code's instruction files now tell the truth
