@@ -38,23 +38,15 @@ each export, and after a share finishes (`docs/decisions.md` 2026-10-10). **Devi
 launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy remained after an export's share
 (`docs/decisions.md` 2026-10-11).
 
-1. **A dedicated device sign-off session** — every open check was decided case by case on 2026-10-06 (operator
-   decisions, `docs/device-signoff.md`). Phone sittings 1–4 are ✅ DONE (2026-10-10); Phase 3's sign-off and the
-   work since the 5.3c close are complete; Phases 2 and 2b have 1 open check each, and every Tier-1 check is now
-   cleared ("Audio unavailable" in the simulator, 2026-10-11). The short re-test sitting is ✅ DONE (2026-10-12) — the
-   orphan sweep after a session-note Cancel, and deleting a variation in History removing its notes' audio, settled
-   from a container comparison. Remaining in the whole device sign-off:
-   - **the passive two-hour stale-alert test** (Phase 2's last check);
-   - **the schema-guard clear**, with the operator confirming a real JSON backup (Phase 2b's last check).
-   Done along the way: the Tier-1 simulator pass (2026-10-08), the tooling checks live through the git
-   pre-commit hook (2026-10-09), sittings 1 (logger, rest timer, notifications, routines) and 2 (voice notes,
-   by eye and by container evidence), 3 (HealthKit with real Watch data — "Open Settings" opens FitLog's own
-   page on the phone) and 4 (Coach, and iCloud's single-latest overwrite; the download-gate check retired as a
-   known limitation).
+1. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
+   2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
+   `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
+   5.3c close still has two device checks pending — the sleep fix, and the sleep ⓘ (see "Just done" above).
 2. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
-3. **R4 parts 4–5** — gather the locked decisions in the remaining feature docs; drift checks in the gate. Part 5
-   also takes (k)'s mechanical fix: when `/gate` merges the two verdicts, it counts ui-reviewer's ❌ marks itself
-   and never reports CONSISTENT while any exist.
+3. **R4 parts 4–5** — NEXT UP. Part 4: gather the locked decisions in the remaining feature docs. Part 5: drift
+   checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
+   ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
+   guard accepting a HEAD that moved only through commits matching the tested tree).
 4. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
    incident (the Slice 3 duplicate set, after the duplicate "Push Day" routine). Needs its own design, since
    confirmations happen after Coach's turn ends. Related: (ba).
@@ -394,13 +386,13 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 - **v1 Phase 1 (data layer) and Phase 2 (UI)** — ✅ DONE (before v2). Archive → "v1 Build status".
 - **"FitLog v2 — Phase 0 (Foundations)"** — ✅ DONE 2026-07-23 (hardening 2026-07-18; the gate certified).
 - **"FitLog v2 — Phase 1 (Analytics)"** — ✅ DONE 2026-07-25 (five read-only metrics; the gate made real).
-- **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — built 2026-07-28; device sign-off open — 1
-  check (the passive two-hour stale-alert test)
-  (`docs/device-signoff.md`).
-- **"FitLog v2 — Phase 2b (Routines/Templates + Voice notes)"** — built 2026-08-03 (schema v6–v8); device
-  sign-off open — 1 check (the schema-guard clear).
+- **"FitLog v2 — Phase 2 (HealthKit + Notifications)"** — ✅ DONE — built 2026-07-28; device sign-off complete
+  2026-10-12 (`docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md`).
+- **"FitLog v2 — Phase 2b (Routines/Templates + Voice notes)"** — ✅ DONE — built 2026-08-03 (schema v6–v8);
+  device sign-off complete 2026-10-12 (`docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md`).
 - **"FitLog v2 — Phase 3 (Security & Backup)"** — built 2026-08-08 (Face ID, local + iCloud backup, CRUD
-  toast; its Tier-2 checks signed off); device sign-off complete (2026-10-10).
+  toast; its Tier-2 checks signed off); ✅ DONE — device sign-off complete 2026-10-10
+  (`docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md`).
 - **"FitLog v2 — Phase 4 (Schema expansions)"** — ✅ DONE 2026-08-10 (load mode v9, custom exercises v10, JSON
   catalog; device-migrated).
 - **"FitLog v2 — Phase 5 (Agent layer)"** — IN PROGRESS. Owner docs: `docs/features/agent-layer.md`,

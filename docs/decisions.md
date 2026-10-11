@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-12 — The long-open device sign-off is complete: Phases 2, 2b and 3 are done](#2026-10-12--the-long-open-device-sign-off-is-complete-phases-2-2b-and-3-are-done)
 - [2026-10-12 — Device sign-off: the voice-note file re-test passes](#2026-10-12--device-sign-off-the-voice-note-file-re-test-passes)
 - [2026-10-11 — The temp clean-up passes on the phone, every Tier-1 sign-off check is cleared, and personal data stays out of synced folders](#2026-10-11--the-temp-clean-up-passes-on-the-phone-every-tier-1-sign-off-check-is-cleared-and-personal-data-stays-out-of-synced-folders)
 - [2026-10-10 — FitLog cleans up its own temporary files ((bs), (bt))](#2026-10-10--fitlog-cleans-up-its-own-temporary-files-bs-bt)
@@ -323,7 +324,14 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 306 entries -->
+<!-- index: 307 entries -->
+
+---
+
+## 2026-10-12 — The long-open device sign-off is complete: Phases 2, 2b and 3 are done
+Phases 2, 2b and 3 had been marked done with 79 device checks never ticked, contradicting the LOCKED phase-close rule. Since 2026-10-06, every one was closed honestly: the screen and flow checks cleared in the simulator by Claude Code — avoiding any reinstall on the operator's phone, which would have wiped real history; the tooling checks verified LIVE, through the git pre-commit hook; four phone sittings, a voice-note re-test settled from app-data container comparisons, the passive two-hour alert test, and the schema-guard clear; and checks that couldn't be tested honestly were retired or moved with their reasons — the long-voice-note check, storage-full surfacing, the iCloud download gate, the wrist-temperature read, the primer's flash, and the Release iCloud entitlement.
+WHAT THE SIGN-OFF FOUND, and fixed: the Claude Code hooks had never fired in the desktop app, so the commit and schema guards moved into git's own pre-commit hook; sleep was under-counted on broken nights, now counted across a 6 PM-to-6 PM sleep day; the app never cleaned its temporary folder — about 100 MB of personal data, now swept; and personal data now stays out of synced folders.
+OPERATOR DECISION (2026-10-12): Phases 2, 2b and 3 are closed. Their completed checklists are archived verbatim in docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md.
 
 ---
 
