@@ -566,7 +566,7 @@ changelog, the as-built narrative and the golden-set candidate turns. The why be
 | #12 | C17 |
 | #13 (and its Slice 3 amendment) | C18 |
 | L6 | retired — fulfilled (the other tabs were unchanged through 5.2) |
-| L7 | first half retired — fulfilled (the note-analysis card moved into Coach, then was removed); "metric #5 stays" → `docs/features/analytics.md` lock #25; last clause → C6 |
+| L7 | first half retired — fulfilled (the note-analysis card moved into Coach, then was removed); "metric #5 stays" → `docs/features/analytics.md` AN25; last clause → C6 |
 | L9 | A12 |
 | L10 | A13 |
 | L11 | A14 |

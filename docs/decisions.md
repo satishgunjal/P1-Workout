@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-12 — R4 batch 2: routines, analytics and load-model are restructured; routines are always in the backup; the per-mode metrics have one home](#2026-10-12--r4-batch-2-routines-analytics-and-load-model-are-restructured-routines-are-always-in-the-backup-the-per-mode-metrics-have-one-home)
 - [2026-10-12 — R4 batch 1: history, logger, notifications and app-lock are restructured, and six lock wordings amended](#2026-10-12--r4-batch-1-history-logger-notifications-and-app-lock-are-restructured-and-six-lock-wordings-amended)
 - [2026-10-12 — The long-open device sign-off is complete: Phases 2, 2b and 3 are done](#2026-10-12--the-long-open-device-sign-off-is-complete-phases-2-2b-and-3-are-done)
 - [2026-10-12 — Device sign-off: the voice-note file re-test passes](#2026-10-12--device-sign-off-the-voice-note-file-re-test-passes)
@@ -325,7 +326,57 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 308 entries -->
+<!-- index: 309 entries -->
+
+---
+
+## 2026-10-12 — R4 batch 2: routines, analytics and load-model are restructured; routines are always in the backup; the per-mode metrics have one home
+WHAT: the three docs now have the template's shape, with locks RT1–RT13, AN1–AN28 and LM1–LM8, Current behaviour written from the code, Rules for changing it, Known issues and a mapping table. Each original is archived verbatim in docs/archive/features/<name>-2026-10-12.md.
+METHOD: built with batch 1's lessons from the start — no lock changed meaning or text without approval, and no WHY without a source. The Reader's independent check found the structure sound (42 spot-checks, 41 agreeing) but caught smaller losses: the Analytics screen's style rules (the accent #FF9F0A, dark-mode colours, U+2212 for any minus), which had been left living only in ui-reviewer's checklist; three locks' list layout and LM1's reason; and a roadmap heading deleted by mistake. The fix-up restored them, lifting every lock from the RAW archive, so spacing and list structure survive exactly: 49 locks, 43 byte-exact and 6 amended.
+OPERATOR DECISIONS (2026-10-12), each amended in place with its original kept visible: RT7 — a MEANING change — routines and their entries are ALWAYS in the JSON backup, as the code does (the operator: 'routines should be in the backup always'); RT8, RT9, RT12 and LM5 — wording only: five tabs, the shared resume seed, no build-time wording, and one resolveLoadMode used by every caller; and the per-mode metric rules have ONE home, docs/metrics.md, which already stated every part of LM7 — LM7 now points there. ORIGINALS, verbatim (raw archive text, quoted):
+
+RT7 (docs/archive/features/routines-2026-10-12.md):
+> **Routines are OUT of the JSON backup (Build 1).** See Backup below.
+
+RT8 (docs/archive/features/routines-2026-10-12.md):
+> **Nav = pushed from Settings, no tab.** `RoutinesView` is a `NavigationLink` on the Settings
+>    "Routines" card, onto Settings' existing NavigationStack. No new tab; the 4-tab shell is untouched.
+
+RT9 (docs/archive/features/routines-2026-10-12.md):
+> **Start-from-routine = TRANSIENT queue through the `selectExercise` choke point (Build 2, LOCKED).**
+>    `ActiveWorkoutView` takes a `routineQueue: [RoutineQueueEntry]` (default empty). `TodayView`
+>    builds it from a routine's ordered entries and passes it via the `fullScreenCover`; it is
+>    **NEVER persisted on `WorkoutSession`** (sets already carry `exerciseID`/`variationKey`; the queue
+>    is nav intent only — no kill-recovery of queue progress). Seeded ONCE in `.onAppear`, gated on
+>    `allSessionSets.isEmpty` (a resume after logging falls back to the normal `lastExerciseID` seed —
+>    never re-jumps to the routine's first exercise). Seeding + the "Next in routine" advance both go
+>    through the EXISTING `selectExercise(_:clearRest:)` choke point, so the audio-stop-on-variation-change
+>    hook and every other logger behavior fire unchanged. A dip entry seeds as bare `dip` (no variation).
+
+RT12 (docs/archive/features/routines-2026-10-12.md):
+> **The LOCKED dismissal + audio-teardown machinery is UNTOUCHED (LOCKED).** Build 2 adds NO
+>     status-based dismissal and reuses `startSession()`/`activeSessions`; the finish-sheet black-screen
+>     machinery (`onEnded` → `workoutEnded` → `TodayView.activeSessions.isEmpty` reset) and the voice
+>     stop-on-leave hooks are unchanged. A queue-driven `selectExercise` stops logger audio via the
+>     existing `currentVariationKey`-change hook — no new audio coupling.
+
+LM5 (docs/archive/features/load-model-2026-10-12.md):
+> **ONE `resolveLoadMode`, three call sites.** No duplicated sign→mode logic.
+
+LM7 (docs/archive/features/load-model-2026-10-12.md):
+> **Metrics per mode:**
+>   - **Volume** = kg-bearing sets only (`Σ movedLoad × reps`). `stack`/`band` contribute NOTHING.
+>     `sessionVolume` (and `totalVolume(range:)`) return `excludedNonKgSetCount`, and (Build 3d) a
+>     plain-language note ("N sets not counted (stack/band)", `SetFormatting.excludedVolumeNote`) is shown
+>     wherever a volume total that omits stack/band sets appears — every session total and the Progress
+>     range total — so no total reports a silently incomplete figure. (Amended 2026-10-10, operator-approved:
+>     every total, including Progress; original in docs/decisions.md.)
+>   - **e1RM** — unchanged; kg-bearing loaded lifts only; NEVER for `stack`/`band`.
+>   - **PRs** — `stack` gets **heaviest** (ordered by `stackPosition`, WITHIN its own variation/exercise
+>     only, never across exercises) and **most reps**. `band` gets **most reps ONLY** — band labels have
+>     no inherent order, so there is NO meaningful "heaviest" (`heaviestMagnitude` returns nil for band).
+
+ALSO: (bm) is closed — Progress lists only weighted exercises, and the doc now says so; the gate agent's three stale pointers in ui-reviewer.md were repointed; stale code-comment labels wait in (cp) for the next gated slice.
 
 ---
 

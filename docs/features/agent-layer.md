@@ -19,13 +19,13 @@ export).
 - Display units in the tool layer → CLAUDE.md Architecture #4.
 - Guidance layering, and "tool results are displayed copy" → CLAUDE.md Conventions.
 - The golden-set procedure, its cases and the `knownGood` rule → `docs/testing-the-agent.md`.
-- Unique names → `docs/features/routines.md` (#13) and `docs/features/exercise-catalog.md` ("Exercise names are
+- Unique names → `docs/features/routines.md` (RT13) and `docs/features/exercise-catalog.md` ("Exercise names are
   unique"). "Agent write paths refuse, never fill" → `docs/features/exercise-catalog.md`.
 - The Settings cards (Coach Usage, Coach Memory, Clear Conversation, Coach Data, Coach Feedback) →
   `docs/features/settings-export.md`.
 - Schema facts for `AgentTurn` (v11) and `AgentMemory` (v12) → `docs/data-model.md`.
 - Metric rules (volume, e1RM, PRs) → `docs/metrics.md`. Analytics metric #5 (the manual note pairing) →
-  `docs/features/analytics.md` lock #25.
+  `docs/features/analytics.md` AN25.
 
 ## Locked decisions
 
@@ -56,7 +56,7 @@ entry's decisions.md pointer is its heading's date and title.
   GATE
 - **A7 — No offline capability may depend on the agent.** Every agent surface degrades cleanly with no network.
   WHY: FitLog is offline-first; the agent is cloud-only. (formerly #3 and the offline-first clause; #3's manual
-  note pairing now lives in `docs/features/analytics.md` lock #25) · decisions.md: 2026-08-10 — v2 Phase 5 Agent layer
+  note pairing now lives in `docs/features/analytics.md` AN25) · decisions.md: 2026-08-10 — v2 Phase 5 Agent layer
   DESIGN GATE
 
 ### Provider
@@ -817,7 +817,7 @@ behind every decision above is in `docs/decisions.md`. No changelog and no build
 | Component #20 provider capabilities | CB "Provider" |
 | LOCKED #1 | A8 |
 | LOCKED #2 | A9 |
-| LOCKED #3 | A7; the manual note pairing → `docs/features/analytics.md` lock #25 |
+| LOCKED #3 | A7; the manual note pairing → `docs/features/analytics.md` AN25 |
 | LOCKED #4 | A44 |
 | LOCKED #5 | A43 |
 | LOCKED #6 | A28 |
@@ -838,7 +838,7 @@ behind every decision above is in `docs/decisions.md`. No changelog and no build
 | L1, L2, L3, L8, L15, L16, L17, L18, L19 | coach.md C1, C2, C3, C7, C12, C8, C9, C10, C11 |
 | L4, L5 | coach.md C4, C5 (this doc's pointers dropped) |
 | L6 | retired — fulfilled (the other tabs were unchanged through 5.2) |
-| L7 | first half retired — fulfilled (the card moved into Coach, Build 2c); "metric #5 stays" → analytics.md lock #25; last clause → coach.md C6 |
+| L7 | first half retired — fulfilled (the card moved into Coach, Build 2c); "metric #5 stays" → analytics.md AN25; last clause → coach.md C6 |
 | L9 | A12 |
 | L10 | A13 |
 | L11 | A14 |

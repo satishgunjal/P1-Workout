@@ -1,18 +1,35 @@
-# Load model (explicit load mode)
+# Load model
 
-How a logged set's load MEANING is represented. Read before touching `WorkoutSet` load fields,
-`resolveLoadMode`, the load-mode backfill, or any volume/e1RM/PR code that branches on load type.
-Owner doc for schema v9 (Phase 4 Build 1).
+How a logged set's load is represented: an explicit load mode on every set (six modes), how it is resolved, how
+stack and band loads are entered and shown, and which metrics each mode feeds.
 
-## What it does
+## Scope
 
-Every set has an EXPLICIT load mode (schema v9) instead of the meaning being implicit in the sign of
-`externalLoadKg`. Six modes: `external`, `bodyweight`, `added`, `assisted`, `stack`, `band`. This
-prepares FitLog for a large public exercise library where machine stacks and resistance bands cannot
-be expressed as a signed kilogram value at all. **Build 1 is MODEL-ONLY** — no UI, no catalog data
-changes; the library entries that use `stack`/`band` arrive in later builds.
+**Owns:** `WorkoutSet.loadMode`, `stackPosition` and `bandLabel`; the `LoadMode` and `LoadKind` vocabularies,
+`resolveLoadMode`, the load family and `resolvedLoadMode`; the v9 load-mode backfill; the write-path normalizer; the
+loadType-vs-loadKind rule; load ENTRY styles (`LoadEntryStyle`); set notation for all six modes
+(`SetFormatting.notation`); the excluded-volume note and where it shows; volume, e1RM and PR applicability per mode;
+the backup's load fields; and the hand-made `screenshots/load-model/` captures.
 
-## loadType vs loadKind (STANDING RULE — LOCKED, Build 3e)
+**Does not own** (each is a pointer, never restated here):
+- The logger's controls and layout → `docs/features/logger.md` (it follows `LoadEntryStyle` and this doc's
+  notation).
+- The volume and e1RM formulas, PR kinds, the dumbbell ×2, and volume/e1RM/PR applicability PER LOAD MODE →
+  `docs/metrics.md` ("Metrics per load mode (LOCKED, v9)" — the one home since 2026-10-12; LM7 points there).
+- The catalog's `loadKind` and `loadType` fields and custom exercises → `docs/features/exercise-catalog.md` (the
+  custom-exercise load-type captions for stack and band are described here, under "Entering a load").
+- The backup format → `docs/features/settings-export.md` (this doc owns only the load fields in `SetBackup`).
+- Coach's `log_set` and `edit_set` → `docs/features/agent-layer.md` (they follow LM2 and the normalizer).
+- Schema versions → `docs/data-model.md`.
+
+## Locked decisions
+
+No autonomous process may change these; escalate to the human. Numbered LM1, LM2…; a number is never reused. Each
+rule's text is quoted exactly — wording, spacing and line layout — from the original doc
+(`docs/archive/features/load-model-2026-10-12.md`); an amended rule shows its new wording with the original quoted
+beneath it.
+
+**LM1**
 
 Two catalog properties are easy to confuse and have caused four separate defects (see docs/decisions.md
 Build 3e). The rule that prevents recurrence:
@@ -39,179 +56,73 @@ Build 3e). The rule that prevents recurrence:
   split, which only runs when `loadKind == "external"` — so a stack/band exercise's `loadType` is never
   read to decide anything. Recorded so a future reader does not mistake it for meaningful.
 
-## Key files
+*formerly "loadType vs loadKind (STANDING RULE — LOCKED, Build 3e)" · decisions.md: 2026-08-10 — Phase 4 Build 3e: loadType / loadKind audit sweep (no schema change, no behavior change for bundled)*
 
-- `Utilities/LoadMode.swift` — the `LoadMode` enum (+ `isKgBearing`), the pure `resolveLoadMode`, and
-  the `WorkoutSet.resolvedLoadMode` read accessor.
-- `Models/WorkoutSet.swift` — the three v9 fields: `loadMode: String?`, `stackPosition: Int?`,
-  `bandLabel: String?`.
-- `Utilities/LoadModeBackfill.swift` — the one-time v8→v9 backfill worker (`run(context:)`).
-- `FitLogApp.swift` — `runLoadModeBackfillIfNeeded()` (guarded by `didBackfillLoadModeV9`).
-- `Repository/WorkoutRepository.swift` — `movedLoadKg`/`sessionVolume`/`e1RM`/`heaviestMagnitude`/
-  `personalRecords`/`newPRs` (metrics per mode).
-- `Repository/BackupService.swift` — `SetBackup` (extended) + restore-resolves.
-- `Data/StoreSchemaVersion.swift` — `fitLogStoreSchemaVersion = 9`.
+**LM2**
 
-## How it works
-
-### The six modes
-
-| Mode | Meaning | Magnitude lives in |
-| --- | --- | --- |
-| `external` | kg that IS the total resistance (barbell bar total, single implement) | `externalLoadKg` (kg) |
-| `bodyweight` | a bodyweight-plus lift at bodyweight (added 0) | `externalLoadKg == 0` |
-| `added` | bodyweight-plus lift with EXTRA kg (belt/plate) | `externalLoadKg > 0` |
-| `assisted` | bodyweight-plus lift with kg of ASSISTANCE removed | `externalLoadKg < 0` |
-| `stack` | pin-loaded machine; magnitude is an ORDINAL | `stackPosition: Int` (NOT kg) |
-| `band` | resistance band; identified by a label | `bandLabel: String` (NOT kg, NOT ordered) |
-
-`external`/`bodyweight`/`added`/`assisted` are **kg-bearing** (`LoadMode.isKgBearing == true`).
-`stack`/`band` are not.
-
-### Load FAMILY — `LoadMode.loadKindFamily` (added 2026-09-14)
-
-A mode's **family** is the catalog `loadKind` it belongs to: `added`/`assisted`/`bodyweight` are ALL the ONE
-**`externalAdded`** family (a bodyweight-plus lift's set is the same load TYPE whether the added weight is +N,
-−N, or BW — one continuous signed scale, not a user-chosen type), `external` → `external`, `stack` → `stack`,
-`band` → `band`. **Rule (LOCKED):** a `loadKg`-only edit STAYS WITHIN the set's family — the signed kg alone
+**Rule (LOCKED):** a `loadKg`-only edit STAYS WITHIN the set's family — the signed kg alone
 picks the specific mode via `resolveLoadMode` (so +25 → 0 → −10 moves `.added`↔`.bodyweight`↔`.assisted`
 without being a "load type" change). The ONLY genuine cross-TYPE change is a move BETWEEN families
-(`external` ↔ `externalAdded` ↔ `stack` ↔ `band`). This is what the UI edit path does (re-derive the mode
-from the exercise `loadKind` + the new signed kg) and, as of 2026-09-14, what the agent `edit_set` tool does
-too — a Dip/Pull-up added-weight edit is same-family, never a cross-mode reject. See docs/features/agent-layer.md
-("Write tools and the command layer", `edit_set`) and docs/decisions.md 2026-09-14.
+(`external` ↔ `externalAdded` ↔ `stack` ↔ `band`).
 
-### `resolveLoadMode` — ONE function, THREE call sites
+*formerly "Load FAMILY — Rule (LOCKED)" (2026-09-14) · decisions.md: 2026-09-14 — Bug fix: agent wrongly rejected editing a bodyweight-added set's added weight*
 
-```
-resolveLoadMode(loadKind: String, externalLoadKg: Double?) -> LoadMode
-```
-**`loadKind` vocabulary (the FOUR values, Build 3b) — one shared source of truth, the `LoadKind` enum
-(`Utilities/LoadMode.swift`), used by BOTH bundled `ExerciseDefinition` and `CustomExercise` (one
-vocabulary, not two):** `external`, `externalAdded`, `stack`, `band`.
-- `loadKind == "stack"`         → `.stack` (**IGNORES `externalLoadKg` entirely** — no sign/kg reading).
-- `loadKind == "band"`          → `.band`  (**IGNORES `externalLoadKg` entirely**).
-- `loadKind == "external"`      → `.external` (any sign / nil).
-- `loadKind == "externalAdded"` → `0` → `.bodyweight`; `> 0` → `.added`; `< 0` → `.assisted`;
-  `nil` → `.external` (see the nil note below).
-- any other (unrecognized) `loadKind` → `.external` (safe default).
-- **INVARIANT (revised Build 3b — was "never returns `.stack`/`.band`" in Build 1):** for the KG
-  loadKinds (`external`/`externalAdded`) and any unrecognized value, it never returns `.stack`/`.band`
-  — no existing kg data can be reinterpreted. `.stack`/`.band` arise ONLY from an exercise that
-  DECLARES itself stack/band via `loadKind`. **No BUNDLED exercise declares `stack`/`band` yet** (the
-  bundled six are `external`/`externalAdded`, `catalogVersion` still 1), so these paths are proven by
-  tests only until the library grows.
+**LM3**
 
-The SAME function is the single source of the legacy→mode mapping, called from exactly three places
-(no duplicated logic): **(a)** the migration backfill (`LoadModeBackfill`), **(b)** the backup
-restore path (`BackupService.applyPayload`), and **(c)** the read-time accessor
-(`WorkoutSet.resolvedLoadMode`).
-
-### Read accessor & backfill
-
-`WorkoutSet.resolvedLoadMode` returns the stored `loadMode` when present, else resolves on the fly via
-`resolveLoadMode` using the catalog `loadKind` for the set's `exerciseID`. So a row is **never wrong,
-only possibly not-yet-persisted**. The guarded one-time launch backfill (`LoadModeBackfill.run`, flag
-`didBackfillLoadModeV9`, wired in `FitLogApp`) then persists `loadMode` for every nil row exactly once
-(idempotent — only touches `loadMode == nil`, never overwrites a real `.stack`/`.band`).
-
-### Write-path invariant (Build 3b)
-
-The per-mode load-field consistency is enforced at the WRITE PATH (not as a SwiftData constraint) by
-the pure normalizer `LoadMode.normalizedLoadFields(externalLoadKg:stackPosition:bandLabel:)`:
-- kg-bearing modes (`external`/`bodyweight`/`added`/`assisted`): keep `externalLoadKg`; `stackPosition`
-  + `bandLabel` nil.
-- `.stack`: keep `stackPosition`; `externalLoadKg` + `bandLabel` nil.
-- `.band`: keep `bandLabel`; `externalLoadKg` + `stackPosition` nil.
-
-**Enforcement choice = NORMALIZE-and-log (not reject).** Any inconsistent field is dropped to nil and
-logged `[FitLog] ⚠️`. WHY: an inconsistent field is a PROGRAMMER error, not user error — normalizing is
-structurally safe (a persisted set can NEVER carry inconsistent load fields) and never surfaces a
-user-facing failure; rejecting would need a throwing write path + error UI for a condition users can't
-cause. `ActiveWorkoutView.logSet()` routes both branches through it (a no-op for today's kg sets — the
-kg logger produces no stack/band; Build 3c's stack/band input will route through the same normalizer).
-
-### Logger entry (Build 3d) — entry style keys off loadKind
-
-How the logger presents load ENTRY is decided by `LoadEntryStyle.resolve(loadKind:loadType:isDumbbellSelected:)`
-(`Utilities/LoadMode.swift`), keyed off **loadKind** (how load is EXPRESSED), NOT loadType (equipment).
-This FIXES the 3c data-loss path where a stack/band exercise fell into the bodyweight control and its
-input was discarded on save. Mapping: `external` → total-weight field (or per-hand when a
-dumbbell-capable exercise has Dumbbell selected — loadType's ONLY entry role); `externalAdded` → the
-BW±  control; `stack` → an ordinal stepper; `band` → a free-text field.
-- **Stack input:** an Int stepper, **minimum 1, NO upper cap** (machines vary; a per-exercise max would
-  need schema). `externalLoadKg` stays nil — a position is an ORDINAL, never run through `UnitConversion`.
-- **Band input:** a free-text field + quick-pick chips of labels previously used FOR THAT EXERCISE
-  (`WorkoutRepository.distinctBandLabels(exerciseID:)`, most-recent-first, case-insensitive dedup). Case
-  is NOT normalized on save (the user's exact spelling is kept); the chips make reuse the easy path so
-  "Green"/"green" don't fragment. Label trimmed; empty/whitespace rejected (Log Set disabled).
-- Both save through the EXISTING Build-3b normalizer (`LoadMode.normalizedLoadFields`): stack → only
-  `stackPosition`; band → only `bandLabel`; kg → only `externalLoadKg`. No parallel write path.
-- Carry-forward: the last `stackPosition`/`bandLabel` for the exercise+variation is seeded via
-  `WorkoutRepository.lastWorkingSet` (the load-mode-agnostic sibling of `smartDefault`), exactly as kg
-  sets carry weight.
-- Custom-exercise load-type CAPTIONS (`Utilities/CustomExerciseInput.swift`) were reworded here — the 3c
-  "(logging comes later)" placeholders for Machine stack / Band are stale now that entry exists; they read
-  "A pin-selected weight stack — you log the pin position." and "A resistance band, identified by its
-  colour or label."
-
-### Set notation — all six modes (Build 3d)
-
-`SetFormatting.notation` renders every mode (route ALL render sites through it — logger, Today, recap,
-History, Progress): `70 × 5` (external) · `BW × 8` / `+25 × 5` / `−20 × 6` (bodyweight/added/assisted) ·
-**`Stack 7 × 10`** (stack) · **`Green × 12`** (band — label verbatim).
-
-### Excluded-volume note (Build 3d)
-
-`sessionVolume.excludedNonKgSetCount` (added Build 1) SURFACES: wherever a volume total that omits stack/band
-sets is shown, when the count is > 0 a plain-language note appears — `SetFormatting.excludedVolumeNote(_:)` →
-"N sets not counted (stack/band)". Sites: `SessionRow` (Today "Earlier" + History list), the Today hero card,
-History session-detail totals strip, the logger's totals strip and variation cards, the Analytics
-noted-sessions list, and (2026-10-10, operator decision) the Progress screen's range total — its summary
-strip's Volume cell, fed by `totalVolume(range:).excludedNonKgSetCount`, counted in the same pass as the figure.
-So no total — session or range — reports a silently-incomplete figure.
-
-### Write path
-
-Every production `WorkoutSet` creation sets `loadMode` via `resolveLoadMode` (then normalizes fields):
-- `ActiveWorkoutView.logSet()` — both the create branch (new set) and the edit branch (recomputes for
-  kg-based sets; never clobbers a `.stack`/`.band` set, which the kg logger cannot create/edit today).
-- `BackupService.applyPayload` — restore (see Backup below).
-- (DEBUG) `UITestSeed.addSets` sets it too; the remaining standalone DEBUG seed inserts rely on the
-  read accessor (not persisted, correct-by-resolution).
-
-### Backup
-
-`SetBackup` carries `loadMode`/`stackPosition`/`bandLabel` (all optional + defaulted → additive). On
-restore, an **absent** `loadMode` (any pre-v9 backup) is RESOLVED via `resolveLoadMode`, NOT defaulted —
-a restored assisted set comes back as `.assisted`, never as external+negative-kg. A present `loadMode`
-(v9 backup, incl. stack/band) is kept verbatim. Payload format stays `"4.0"`; the Build 0
-`storeSchemaVersion` stamp (now 9) disambiguates provenance. See docs/features/settings-export.md.
-
-## LOCKED decisions
-
-- **`externalLoadKg` means KILOGRAMS AND NOTHING ELSE, permanently.** `stack`/`band` sets store `nil`
+**`externalLoadKg` means KILOGRAMS AND NOTHING ELSE, permanently.** `stack`/`band` sets store `nil`
   there and carry their value in `stackPosition`/`bandLabel`. No sign or magnitude in `externalLoadKg`
   ever encodes stack/band.
-- **`loadMode` is OPTIONAL, never non-optional-with-default.** A non-optional default would make an
+
+*formerly "LOCKED decisions" bullet 1 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)*
+
+**LM4**
+
+**`loadMode` is OPTIONAL, never non-optional-with-default.** A non-optional default would make an
   un-backfilled row indistinguishable from a genuinely-`external` one; `nil` = "not yet resolved" is
   detectable. See docs/decisions.md.
-- **ONE `resolveLoadMode`, three call sites.** No duplicated sign→mode logic.
-- **The `nil` `externalLoadKg` case resolves to `.external`** (reserved "no kilograms" sentinel; the
-  neutral choice — does not fabricate a bodyweight/added/assisted meaning; falls out of kg math as nil).
-- **Metrics per mode:**
-  - **Volume** = kg-bearing sets only (`Σ movedLoad × reps`). `stack`/`band` contribute NOTHING.
-    `sessionVolume` (and `totalVolume(range:)`) return `excludedNonKgSetCount`, and (Build 3d) a
-    plain-language note ("N sets not counted (stack/band)", `SetFormatting.excludedVolumeNote`) is shown
-    wherever a volume total that omits stack/band sets appears — every session total and the Progress
-    range total — so no total reports a silently incomplete figure. (Amended 2026-10-10, operator-approved:
-    every total, including Progress; original in docs/decisions.md.)
-  - **e1RM** — unchanged; kg-bearing loaded lifts only; NEVER for `stack`/`band`.
-  - **PRs** — `stack` gets **heaviest** (ordered by `stackPosition`, WITHIN its own variation/exercise
-    only, never across exercises) and **most reps**. `band` gets **most reps ONLY** — band labels have
-    no inherent order, so there is NO meaningful "heaviest" (`heaviestMagnitude` returns nil for band).
 
-- **The `screenshots/load-model/` captures are HAND-MADE ARTIFACTS: their CONTENT is authoritative,
+*formerly "LOCKED decisions" bullet 2 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)*
+
+**LM5** *(Amended 2026-10-12, operator-approved; original kept below.)*
+
+**ONE `resolveLoadMode`, used by every caller.** No duplicated sign→mode logic. (Its current callers are listed in Current behaviour "Resolving a mode".)
+
+Original, verbatim:
+
+> **ONE `resolveLoadMode`, three call sites.** No duplicated sign→mode logic.
+
+*formerly "LOCKED decisions" bullet 3 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)*
+
+**LM6**
+
+**The `nil` `externalLoadKg` case resolves to `.external`** (reserved "no kilograms" sentinel; the
+  neutral choice — does not fabricate a bodyweight/added/assisted meaning; falls out of kg math as nil).
+
+*formerly "LOCKED decisions" bullet 4 · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9)*
+
+**LM7** *(Amended 2026-10-12, operator-approved; original kept below.)*
+
+**Metrics per mode:** owned by `docs/metrics.md` "Metrics per load mode (LOCKED, v9)" — the one home for volume, e1RM and PR applicability per load mode (operator decision, 2026-10-12). Nothing is restated here.
+
+Original, verbatim:
+
+> **Metrics per mode:**
+>   - **Volume** = kg-bearing sets only (`Σ movedLoad × reps`). `stack`/`band` contribute NOTHING.
+>     `sessionVolume` (and `totalVolume(range:)`) return `excludedNonKgSetCount`, and (Build 3d) a
+>     plain-language note ("N sets not counted (stack/band)", `SetFormatting.excludedVolumeNote`) is shown
+>     wherever a volume total that omits stack/band sets appears — every session total and the Progress
+>     range total — so no total reports a silently incomplete figure. (Amended 2026-10-10, operator-approved:
+>     every total, including Progress; original in docs/decisions.md.)
+>   - **e1RM** — unchanged; kg-bearing loaded lifts only; NEVER for `stack`/`band`.
+>   - **PRs** — `stack` gets **heaviest** (ordered by `stackPosition`, WITHIN its own variation/exercise
+>     only, never across exercises) and **most reps**. `band` gets **most reps ONLY** — band labels have
+>     no inherent order, so there is NO meaningful "heaviest" (`heaviestMagnitude` returns nil for band).
+
+*formerly "LOCKED decisions" bullet 5, "Metrics per mode" (its Volume clause amended 2026-10-10) · decisions.md: 2026-08-09 — Phase 4 Build 1: explicit load mode (schema v9); 2026-08-09 — Phase 4 Build 3d: stack & band entry in the logger (no schema change); 2026-10-10 — Every total that leaves out stack and band sets says so — including Progress — and every set count reads '1 set' · one home moved to docs/metrics.md, 2026-10-12, operator decision*
+
+**LM8**
+
+**The `screenshots/load-model/` captures are HAND-MADE ARTIFACTS: their CONTENT is authoritative,
   their SHELL CHROME is not (LOCKED, 2026-08-21).** All six were captured by hand at Phase 4 Build 3d
   (commit `d51ae8c`, 2026-08-10) on an iPhone 17 Pro Max simulator, dark. What they document — the
   stack-position stepper, the band field with Log Set disabled on an empty label, logged `Stack 5 × 5`,
@@ -234,48 +145,151 @@ a restored assisted set comes back as `.assisted`, never as external+negative-kg
     this folder covers the Phase 4 load model. Until then this is a decided, stable state, not an open
     question, and a reviewer noting the stale chrome is observing something already recorded here.
 
-## Edge cases & nuances
+*formerly "LOCKED decisions" bullet 6, the `screenshots/load-model/` captures (LOCKED, 2026-08-21) · decisions.md: 2026-08-20 — Harness pass: gate corrections (inert invariant, selectable regen, reviewer independence); 2026-08-21 — Phase 5.2 Build 4: cost and quota, the client half (calendar month, Settings, unenforceable by design)*
 
-- `heaviestMagnitude(for:)` centralises the mode-aware heaviest value: stackPosition for `.stack`, nil
-  for `.band`, `externalLoadKg` for kg modes. Never mix units — the per-`variationKey` scoping of every
-  PR query guarantees one exercise, so a stackPosition is never compared to a kg.
-- The read accessor's catalog fallback: an unknown `exerciseID` → `loadKind "external"` → `.external`.
-- Editing a set recomputes its `loadMode` + fields from the exercise's loadKind via the normalizer
-  (Build 3d) — a stack set stays stack (position kept), a band set stays band, a kg set stays kg.
-- Progress/Analytics for a stack/band exercise: e1RM / added-load / volume series are EMPTY (these
-  carry no kg — `e1RM`/`movedLoadKg` return nil), so the chart renders its empty-state rather than
-  corrupt data; PRs still show heaviest-by-`stackPosition` (stack) / most-reps (both).
+## Current behaviour
 
-## Open items
+### The six modes
+| Mode | Meaning | Magnitude lives in |
+| --- | --- | --- |
+| `external` | kg that is the total resistance | `externalLoadKg` |
+| `bodyweight` | a bodyweight-plus lift at bodyweight | `externalLoadKg == 0` |
+| `added` | bodyweight-plus with extra kg | `externalLoadKg > 0` |
+| `assisted` | bodyweight-plus with kg of assistance | `externalLoadKg < 0` |
+| `stack` | pin-loaded machine — an ordinal | `stackPosition` (not kg) |
+| `band` | resistance band — a label | `bandLabel` (not kg, not ordered) |
 
-- **Catalog** entries with `loadKind` "stack"/"band" (the public library) — later builds. No BUNDLED
-  exercise declares stack/band yet (`catalogVersion` 1); the paths are proven by tests + custom exercises.
-- A dedicated stack/band Progress/Analytics view (e.g. position-over-time) — a future analytics build.
-- **A load-model UI screenshot suite** — the reopen condition for the LOCKED capture decision above.
-  Phase-boundary work, deliberately not 5.2. It is the ONLY thing that turns these six hand-made files
-  into regenerable artifacts.
+The first four are kg-bearing (`isKgBearing`). `loadKindFamily` maps `added`, `assisted` and `bodyweight` to
+`externalAdded`, the others to themselves (LM2). `LoadKind` has four values — `external`, `externalAdded`, `stack`,
+`band` — and is ONE vocabulary, used by both bundled exercises (`ExerciseDefinition`) and custom ones
+(`CustomExercise`).
+Files: `Utilities/LoadMode.swift`, `Models/WorkoutSet.swift`.
 
-## Changelog
+### Resolving a mode
+`resolveLoadMode(loadKind:externalLoadKg:)`: `stack` → `.stack` and `band` → `.band`, ignoring kg; `external` →
+`.external`; `externalAdded` → `.bodyweight` at 0, `.added` above, `.assisted` below, `.external` for nil (LM6);
+anything else → `.external`. For the kg kinds it never returns `.stack` or `.band`, so no kg data can be
+reinterpreted. `WorkoutSet.resolvedLoadMode` returns the stored `loadMode`, else resolves from the catalog's
+`loadKind` (unknown exercise → `external`). Production callers: the logger's create and edit (`logSet`), Coach's
+`log_set` and `edit_set` (at confirm, and `edit_set`'s check at propose), the backfill, backup restore and the read
+accessor — plus `UITestSeed`. See Known issues for LM5.
+Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Agent/ConfirmedAgentWrite.swift`,
+`Agent/WriteToolExecutor.swift`, `Utilities/LoadModeBackfill.swift`, `Repository/BackupService.swift`.
 
-- 2026-08-10 — Build 3e: loadType/loadKind audit sweep. Enumerated every `loadType` read, classified
-  each EQUIPMENT / LOAD-SEMANTICS / plumbing, and re-keyed the load-semantics sites onto `loadKind`:
-  `movedLoadKg` bodyweight-add, `e1RM` applicability, `SetFormatting.loadLabel` BW/+/− choice,
-  `ProgressUI.isBodyweight`→`isBodyweightLoadKind`, and the logger card's e1RM gate (→ `showsE1RM`,
-  keyed on `loadKind == "external"`). No-op for the bundled six; correct for custom stack/band. Added
-  the loadType-vs-loadKind STANDING RULE (above), property doc comments, and `LoadKindAuditTests`.
-  Absorbed the ProgressUI + stale-comment follow-up chips. No schema/behavior change for bundled.
-- 2026-08-09 — Build 3d: stack/band ENTRY in the logger (closes the 3c data-loss path). `LoadEntryStyle`
-  keys off loadKind; stack stepper (min 1, no cap) + band free-text with quick-pick chips; notation
-  extended (`Stack N × R` / `Label × R`); carry-forward via `lastWorkingSet`; the excluded-volume note
-  surfaces at every session-total site. Also reworded the now-stale custom-exercise load-type captions.
-  Tier-1 runtime e2e verified on-device-class simulator (dark): created a Machine-stack and a Band custom
-  exercise, logged both alongside a barbell set, confirmed `Stack 5 × 5` / `Green × 5` persisted and the
-  "2 sets not counted (stack/band)" note on the session total; stack/band cards show NO kg metrics row;
-  barbell/bodyweight controls unchanged. Screenshots in `screenshots/load-model/`. No schema change.
-- 2026-08-09 — Build 3b: stack/band load kinds reachable (loadKind vocabulary + resolveLoadMode branches
-  + write-path normalizer). No schema change.
-- 2026-08-09 — Created (Phase 4 Build 1). Schema v9: `WorkoutSet.loadMode`/`stackPosition`/`bandLabel`;
-  `LoadMode` + `resolveLoadMode` + read accessor; guarded v8→v9 backfill; `SetBackup` extended
-  (restore-resolves); metrics per mode. Model-only (no UI/catalog). Proven against the real-device
-  `store-v8.sqlite` fixture (resolves 67 external / 56 bodyweight / 12 added / 0 assisted); the
-  assisted + nil branches are proven synthetically (the fixture has none).
+### The backfill
+`LoadModeBackfill.run` persists `loadMode` for every set where it is nil, once — `FitLogApp.runLoadModeBackfillIfNeeded()`,
+gated on `didBackfillLoadMode_v9` (Swift name `didBackfillLoadModeV9`), set only on success. A row is never wrong
+before then, because the accessor resolves on the fly.
+Files: `Utilities/LoadModeBackfill.swift`, `FitLogApp.swift`.
+
+### The write path
+Every user-facing set creation stores a resolved `loadMode` and runs `LoadMode.normalizedLoadFields`: kg modes keep
+only `externalLoadKg`, stack only `stackPosition`, band only `bandLabel`; any other field is dropped to nil and logged
+`[FitLog] ⚠️` (normalize, not reject). Callers: the logger's create and edit, Coach's `log_set` and `edit_set`.
+`WriteCommandExecutor` stores what it is given. Editing a set re-derives its mode from the exercise's `loadKind` and
+the new value, so a stack set stays stack and a band set stays band. Most `UITestSeed` inserts leave `loadMode` nil
+and rely on the accessor.
+Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Agent/ConfirmedAgentWrite.swift`.
+
+### Entering a load
+`LoadEntryStyle.resolve(loadKind:loadType:isDumbbellSelected:)`: `external` → a total-weight field (per hand when a
+dumbbell-capable exercise has Dumbbell selected — loadType's only entry role, LM1); `externalAdded` → the BW± control;
+`stack` → a stepper (minimum 1, no upper cap; never converted); `band` → a text field with quick-pick chips of that
+exercise's earlier labels (`WorkoutRepository.distinctBandLabels`, newest first, deduplicated ignoring case; the
+typed spelling is kept). Log Set and Update stay disabled until a band label is entered. The last working set for
+the exercise and variation (`lastWorkingSet`) seeds the stack position or band label, like kg loads. On the custom
+exercise screen, the load-type captions read "A pin-selected weight stack — you log the pin position." (stack) and "A
+resistance band, identified by its colour or label." (band) — `Utilities/CustomExerciseInput.swift`.
+Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Repository/WorkoutRepository.swift`,
+`Utilities/CustomExerciseInput.swift`.
+
+### Notation
+`SetFormatting.notation` renders every set: `70 × 5`; `BW × 8`, `+25 × 5`, `−20 × 6` (U+2212); `Stack 7 × 10`;
+`Green × 12` (the label as typed). Every set display routes through it.
+Files: `Utilities/SetFormatting.swift`.
+
+### Metrics per mode
+The rules are owned by `docs/metrics.md` (LM7). In code: `movedLoadKg` returns nil for stack and band, so volume excludes them; `sessionVolume`, `totalVolume(range:)` and the
+logger's per-exercise `excludedWorkingSetCount` report the excluded count. e1RM applies only to the `external`
+loadKind (never stack, band or bodyweight-plus). `heaviestMagnitude` is `stackPosition` for stack, nil for band and
+`externalLoadKg` otherwise; PRs are scoped per `variationKey`, and most-reps applies to every mode.
+Files: `Repository/WorkoutRepository.swift`.
+
+### The excluded-volume note
+`SetFormatting.excludedVolumeNote` → "1 set not counted (stack/band)" / "N sets not counted (stack/band)", shown
+under every volume total that omits stack or band sets: `SessionRow`, Today's "Last Workout" card, History's
+session-detail strip, the logger's totals strip and each variation card, the Analytics note list, and Progress's
+summary strip. Coach's training summary carries the count too.
+Files: `Utilities/SetFormatting.swift`, `Views/SessionRow.swift`, `Views/TodayView.swift`, `Views/HistoryView.swift`,
+`Views/ActiveWorkoutView.swift`, `Views/AnalyticsView.swift`, `Views/ProgressChartView.swift`.
+
+### Stack and band on Progress and Analytics
+Progress lists only `external` and `externalAdded` exercises, so a stack or band exercise has no Progress row and no
+deep view; it appears there only in the summary strip's excluded-volume note. Analytics has no per-exercise load
+series. Stack and band sets stay fully visible in History and the logger.
+Files: `Views/ProgressChartView.swift`.
+
+### Backup
+`SetBackup` carries `loadMode`, `stackPosition` and `bandLabel` (optional, defaulted). On restore an absent
+`loadMode` is resolved with `resolveLoadMode`, never defaulted; a present one is kept.
+Files: `Repository/BackupService.swift`.
+
+### The hand-made screenshots
+`screenshots/load-model/` holds six PNGs (1320×2868, dark) and a README; `scripts/regen-screenshots.sh` aborts on a
+`load-model` selector because no UI suite produces them (LM8).
+
+## Rules for changing it
+
+Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
+
+- **`resolveLoadMode`'s mapping, the accessor's fallback and the normalizer per mode** (LM3, LM6). → `LoadModeTests`.
+- **The v8→v9 migration keeps every set and the backfill resolves every mode** (LM4). → `LoadModeMigrationTests` (run
+  by `schema-guard-clear.sh`).
+- **Load-semantics decisions key off `loadKind`** (LM1). → `LoadKindAuditTests`.
+- **Entry style, notation, band-label dedup, carry-forward** → `StackBandEntryTests`.
+- **Stack and band are excluded from volume; band has no heaviest; stack heaviest by position; backup round-trips
+  without acquiring kg** (LM3, LM7). → `StackBandLoadKindTests`, `LoadModeMetricsTests`, `BackupLoadModeTests`.
+- **The excluded count and its singular/plural note** (LM7). → `ExcludedWorkingSetCountTests`.
+- **A same-family kg edit is allowed; a cross-family edit is refused** (LM2). → Coach's `edit_set` tests (owned by
+  `docs/features/agent-layer.md`).
+- **One `resolveLoadMode`, no duplicated sign→mode logic** (LM5). → NO GUARD (convention).
+- **The hand-made screenshots are not deleted or regenerated** (LM8). → `regen-screenshots.sh` aborts on
+  `load-model`; ui-reviewer applies the LM8 exception.
+
+## Known issues
+
+- Coach's `log_set` on a custom stack or band exercise stores the set with no pin position or band label — nothing
+  refuses it. → roadmap: (ct)
+- A dedicated stack/band progress view (for example position over time) does not exist; Progress excludes those
+  exercises. → roadmap: (cu)
+- No bundled exercise declares `stack` or `band` yet (`catalogVersion` 1); the paths are proven by tests and custom
+  exercises. → roadmap: "Exercise-library expansion"
+- The screenshots in `screenshots/load-model/` are hand-made and partly stale (LM8); `load-model-03c` / `03d` lack the
+  excluded-volume line. → roadmap: (v), (z)
+- No test seed logs stack or band sets, so no regenerable screenshot shows them. → roadmap: (cf)
+
+## History
+
+The original doc, verbatim and not authoritative: `docs/archive/features/load-model-2026-10-12.md` — including its
+build-by-build narrative and changelog. The why behind every decision above is in `docs/decisions.md`. No changelog
+and no build-by-build narrative here.
+
+### Mapping table — old labels to new homes
+
+| Old label or position | New home |
+| --- | --- |
+| "loadType vs loadKind (STANDING RULE — LOCKED, Build 3e)" — its introduction and five bullets | LM1 |
+| "Load FAMILY" — "Rule (LOCKED)" | LM2; the family mapping → Current behaviour "The six modes" |
+| "LOCKED decisions" bullets 1–4 | LM3, LM4, LM5, LM6 |
+| "LOCKED decisions" bullet 5, "Metrics per mode" (Volume amended 2026-10-10) | LM7 — now a pointer: the rules' one home is `docs/metrics.md` "Metrics per load mode (LOCKED, v9)" (2026-10-12, operator-approved; every part was already stated there; LM7's original kept below it) |
+| "LOCKED decisions" bullet 6, the `screenshots/load-model/` captures (LOCKED, 2026-08-21) | LM8 |
+| `resolveLoadMode`'s "INVARIANT (revised Build 3b)" | Current behaviour "Resolving a mode" |
+| "Write-path invariant" (normalize-and-log) | Current behaviour "The write path" |
+| "Logger entry", "Set notation", "Excluded-volume note", "Write path", "Backup", "Read accessor & backfill" | Current behaviour (following the code) |
+| "Key files" (incl. "`fitLogStoreSchemaVersion = 9`") | Current behaviour; the schema version is 12 now (`docs/data-model.md`) |
+| "Edge cases & nuances" — `heaviestMagnitude`, unknown exercise, editing | Current behaviour |
+| "Edge cases & nuances" — Progress/Analytics for a stack/band exercise ((bm)) | Current behaviour "Stack and band on Progress and Analytics", following the code (Progress excludes them) |
+| "Open items" — catalog stack/band entries | Known issues ("Exercise-library expansion") |
+| "Open items" — a dedicated stack/band Progress view | Known issues (cu) |
+| "Open items" — a load-model UI screenshot suite | LM8's reopen condition; Known issues (v), (z) |
+| "Changelog" | History (the archive) |

@@ -76,7 +76,7 @@ dip           : []                                  // no dimensions → no chip
   load-semantics, control-selection, labelling, or metric-applicability decision keys off `loadKind`.
   They coincide for the bundled six (loadType "bodyweight" ⟺ loadKind "externalAdded"), which is why
   confusing them stayed invisible until custom stack/band exercises existed. Full rationale + the site
-  inventory live in docs/features/load-model.md and docs/decisions.md (Build 3e).
+  inventory live in docs/features/load-model.md (LM1, the rule's owner) and docs/decisions.md (Build 3e).
 
 ## LOCKED decisions
 

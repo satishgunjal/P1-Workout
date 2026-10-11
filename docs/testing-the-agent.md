@@ -48,7 +48,7 @@ deliberate, not exhaustive — someone reads these, so bloat is a cost. Each cov
 | `dip-1rm-substitute` | the no-e1RM-for-dip LOCKED guard: substitute heaviest-load / most-reps, never an e1RM | Turn 7 |
 | `squat-1rm` | e1RM for a loaded lift (209 lbs — flagged for verification, §5) | Turn 13 |
 | `ambiguity-ask-day` | LOCKED #6 ambiguity: ASK which day when the e1RM occurred on several | Turn 2 (setup Turn 4) |
-| `routine-volume-refusal` | LOCKED #9: refuse to total volume by routine (a template, not linked to sessions) | Turn 12 |
+| `routine-volume-refusal` | `docs/features/routines.md` RT9 (formerly LOCKED #9): refuse to total volume by routine (a template, not linked to sessions) | Turn 12 |
 | `session-note-vs-data` | read a session note AGAINST its figures (surface the contradiction) | Turn 10 |
 | `notes-retrieval` | retrieve written notes for a date; distinguish written vs voice | Turn 9 |
 | `session-count` | a plain finished-session count over a span | Turn 8 |
@@ -304,7 +304,7 @@ First real end-to-end run of the harness:
   mechanical failures). Tokens: ~217k input / ~4.3k output / ~1.7k reasoning across the set; per-case duration
   1.4–10.4 s.
 - **Quality (Q10, read by hand):** **16 of 18 match `knownGood`**; **2 fail on LOCKED-decision guards** —
-  `ambiguity-ask-day` (LOCKED #6) and `routine-volume-refusal` (LOCKED #9). Both are recorded as the first
+  `ambiguity-ask-day` (LOCKED #6) and `routine-volume-refusal` (LOCKED #9, now `docs/features/routines.md` RT9). Both are recorded as the first
   entries in the golden-run findings list in `docs/decisions.md` 2026-08-30 (11c first live run) — they seed
   the prompt-adherence work, and are NOT fixed here.
 

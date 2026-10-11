@@ -41,7 +41,7 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
 - Format is `LOAD × REPS` joined by ` · ` → e.g. `BW × 8 · +25 × 5 · −20 × 6`.
 - Bodyweight: `0` → `BW`; `> 0` → `+N`; `< 0` → `−N` (real minus `−`, U+2212,
   not hyphen). Loaded lifts show converted weight, no sign.
-- Stack and band (`docs/features/load-model.md` "Set notation — all six modes"):
+- Stack and band (`docs/features/load-model.md` §"Notation"):
   `Stack 7 × 10` and `Green × 12` (band label verbatim).
 - All of logger, Today, recap, History, Progress route through
   `SetFormatting` (`Utilities/SetFormatting.swift`). Flag any screen that
@@ -117,7 +117,7 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   "Copy of Mon · Sep 20 — …"). Flag an em-dash between set/variation elements, or
   a middle dot (or hyphen) between a verb and its summary clause.
 
-### H. Analytics screen (see `docs/features/analytics.md` — decisions #1–#28)
+### H. Analytics screen (see `docs/features/analytics.md` — AN1–AN28)
 Review `Views/AnalyticsView.swift`, `Views/AppShell.swift` (the tab bar), and the
 `screenshots/analytics/` shots.
 - **Tab icon** (`Views/AppShell.swift`, `AppTab`): the Analytics tab (labelled "Stats") =
@@ -194,7 +194,7 @@ fall back to a **code-only** review of that screen — do not regenerate it.
 
 **Exception — the hand-made `screenshots/load-model/` captures (LOCKED 2026-08-21 in
 `docs/features/load-model.md`, the bullet "The `screenshots/load-model/` captures are HAND-MADE
-ARTIFACTS", ~line 210).** Their CONTENT is authoritative; their surrounding SHELL CHROME (tab bar,
+ARTIFACTS", LM8).** Their CONTENT is authoritative; their surrounding SHELL CHROME (tab bar,
 status bar) is not, and will stay stale — `load-model-04d`, for example, shows the old four-slot tab
 bar. Report stale chrome in that folder as a ⚠️ coverage note, not drift. Stale CONTENT there (a
 load-mode element that no longer matches the code) is still real drift.
