@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-12 — Device sign-off: the voice-note file re-test passes](#2026-10-12--device-sign-off-the-voice-note-file-re-test-passes)
 - [2026-10-11 — The temp clean-up passes on the phone, every Tier-1 sign-off check is cleared, and personal data stays out of synced folders](#2026-10-11--the-temp-clean-up-passes-on-the-phone-every-tier-1-sign-off-check-is-cleared-and-personal-data-stays-out-of-synced-folders)
 - [2026-10-10 — FitLog cleans up its own temporary files ((bs), (bt))](#2026-10-10--fitlog-cleans-up-its-own-temporary-files-bs-bt)
 - [2026-10-10 — The sleep explanation: an ⓘ on the Readiness detail screen](#2026-10-10--the-sleep-explanation-an--on-the-readiness-detail-screen)
@@ -322,7 +323,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 305 entries -->
+<!-- index: 306 entries -->
+
+---
+
+## 2026-10-12 — Device sign-off: the voice-note file re-test passes
+The two checks the first container comparison couldn't settle were re-tested on the operator's phone, and settled by the Reader from two app-data container copies matched to the store. The launch-time orphan sweep removes a stray recording: a session-note Cancel's file was gone after a relaunch, while its workout was still active, so the sweep — not a discard — removed it. Deleting an exercise in History removes its note's audio file; the code shows the delete itself does, although a relaunch before the second copy means the copies alone couldn't separate the two. Nothing else changed. In the whole device sign-off, only the passive two-hour stale-alert test and the schema-guard clear remain.
 
 ---
 
