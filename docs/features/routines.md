@@ -13,10 +13,10 @@ workout from a routine — the Today menu, the transient queue and the logger's 
 - The logger itself — its resume seed, `selectExercise`, the single representation of the variation, and its
   dismissal rules → `docs/features/logger.md` — the rules routines depend on are LG18 and LG19 (the dismissal
   machinery RT12 leaves untouched) and "Opening: the resume seed" (RT9).
-- The app-wide meaning of "the same name" (`NameRule`) → `docs/features/exercise-catalog.md` "Exercise names are
-  unique"; RT13 applies it to routines.
+- Which custom-exercise names count as taken → `docs/features/exercise-catalog.md` "Unique custom-exercise names";
+  the app-wide meaning of "the same name" (`NameRule`) is RT13's amendment, here.
 - Variation keys, `VariationKeyGenerator` and the "a screen may fill a visible default" rule →
-  `docs/features/exercise-catalog.md`.
+  `docs/features/exercise-catalog.md` (EC4, EC5).
 - The backup's contents → `docs/features/settings-export.md` "Export / import".
 - The routine tools Coach uses (`list_routines`, the routine and entry writes) → `docs/features/agent-layer.md`
   (A34–A39, "Read tools", "Write tools and the command layer"); their cards → `docs/features/coach.md`.

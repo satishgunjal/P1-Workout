@@ -274,7 +274,7 @@ So FitLog removes its own leftovers. All deletion goes through `TempFileSweeper`
   `fitlog-backup-<yyyy-MM-dd>/` (the export container — a directory), `fitlog-backup-<yyyy-MM-dd>.json`
   (an older JSON export), `fitlog-coach-feedback-<yyyy-MM-dd>.md` (the DEBUG Coach feedback export) and
   `<UUID>.m4a` (a recording temp, in the recorder's uppercase `UUID().uuidString` form — see
-  docs/features/voice-notes.md). Each must be the right TYPE (a container is a directory; the rest are
+  docs/features/voice-notes.md "The recording temp"). Each must be the right TYPE (a container is a directory; the rest are
   regular files).
 - **What is never deleted.** Anything that does not match exactly (a near-miss such as
   `fitlog-backup-notes.txt`), anything inside a subfolder (the sweep never descends to choose), any

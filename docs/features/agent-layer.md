@@ -19,8 +19,8 @@ export).
 - Display units in the tool layer → CLAUDE.md Architecture #4.
 - Guidance layering, and "tool results are displayed copy" → CLAUDE.md Conventions.
 - The golden-set procedure, its cases and the `knownGood` rule → `docs/testing-the-agent.md`.
-- Unique names → `docs/features/routines.md` (RT13) and `docs/features/exercise-catalog.md` ("Exercise names are
-  unique"). "Agent write paths refuse, never fill" → `docs/features/exercise-catalog.md`.
+- Unique names → `docs/features/routines.md` (RT13) and `docs/features/exercise-catalog.md` ("Unique custom-exercise
+  names"). "Agent write paths refuse, never fill" → `docs/features/exercise-catalog.md` (EC5).
 - The Settings cards (Coach Usage, Coach Memory, Clear Conversation, Coach Data, Coach Feedback) →
   `docs/features/settings-export.md`.
 - Schema facts for `AgentTurn` (v11) and `AgentMemory` (v12) → `docs/data-model.md`.

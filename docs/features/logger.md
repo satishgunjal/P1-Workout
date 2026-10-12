@@ -19,7 +19,7 @@ choice — including how the logger and Today dismiss.
 - Load modes, `LoadEntryStyle`, `resolveLoadMode` and set notation → `docs/features/load-model.md`.
 - Voice-note recording, transcription, playback and the audio-aware empty-note rule →
   `docs/features/voice-notes.md`.
-- Variation keys and the amended "a screen may fill a visible default" rule → `docs/features/exercise-catalog.md`.
+- Variation keys and the amended "a screen may fill a visible default" rule → `docs/features/exercise-catalog.md` (EC5).
 - The routine queue → `docs/features/routines.md`.
 - The failure toast's mechanism and classification → `docs/features/settings-export.md` "Error surfacing".
 - The bar-weight setting → `docs/features/settings-export.md`.
@@ -149,7 +149,7 @@ Files: `Views/ActiveWorkoutView.swift` (`setChoices` and `LoggerVariationChoices
 
 ### Notes
 Each variation has its own note (LG15). An emptied note is deleted only when it also has no recording — the rule
-lives in `WriteCommandExecutor.applyNoteText`, shared with Coach (owned by `docs/features/voice-notes.md`).
+lives in `WriteCommandExecutor.applyNoteText`, shared with Coach (owned by `docs/features/voice-notes.md` VN5).
 Recording, transcription and playback are owned by `docs/features/voice-notes.md`.
 Files: `Views/ActiveWorkoutView.swift` (`loadAllNotes`, `saveNote`, `flushAllNotes`).
 

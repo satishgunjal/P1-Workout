@@ -16,7 +16,7 @@ screen's own layout (its header, totals strip and variation cards).
 - Set notation (`BW × 8 · +25 × 5`, `Stack 5 × 5`) and the excluded-volume note's wording → `SetFormatting`, owned by
   `docs/features/load-model.md`.
 - The session-detail voice-note playback (listen-only, "Audio unavailable" when the file is missing) →
-  `docs/features/voice-notes.md` "Read-only playback in session detail".
+  `docs/features/voice-notes.md` "Listen-only playback in session detail" (VN21).
 - The failure toast's mechanism and classification → `docs/features/settings-export.md` "Error surfacing".
 - The backup format and import/restore → `docs/features/settings-export.md`.
 - Coach's discard of the ACTIVE workout and its other writes → `docs/features/agent-layer.md`; the cards →

@@ -1,82 +1,54 @@
 # Voice notes
 
-Voice recording attached to a per-variation note, with on-device transcription into
-the note `text`. Read before touching voice capture, `ExerciseNote` audio fields,
-`VoiceNoteStore`, `VoiceNoteRecorder`, or the logger note area.
+An optional voice recording on a per-variation note or on the workout's session note: recorded in the logger or the
+finish sheet, transcribed on the device into the note's text, played back inline, and listen-only in session detail.
 
-**Build status:** Per-variation notes (`ExerciseNote`) — capture (Build 1) + inline playback
-(Build 2) shipped. **Session-level note (`WorkoutSession`) — capture + playback shipped (v7).**
-Backup is documentation-only: audio is OUT of the JSON backup (see "Backup" below); no
-`BackupService` code change.
+## Scope
 
-## What it does
+**Owns:** the audio fields on `ExerciseNote` and `WorkoutSession`; `VoiceNoteStore` (storage, filename guard, file
+protection, the delete funnel, the orphan sweep); `VoiceNoteRecorder` (permissions, recording, transcription);
+`VoiceNotePlayer`; the shared `VoiceNoteControlRow`; the session note's recording in `FinishWorkoutSheet`;
+`NotePlaybackControl` (listen-only playback in session detail); the audio-aware empty-note rule; and the recording-temp
+lifecycle.
 
-Each per-variation note can carry ONE voice recording. In the logger note area a
-control row (below the note text field) lets you:
-- **Record** (mic button) → records audio while showing a running timer + a Stop button.
-- **Stop** → saves the audio and transcribes it on-device; the transcript fills the
-  note `text`.
-- **Re-record** (when audio already exists) → discards the old audio and records again.
-- **Play / pause** (when audio exists) → an inline play/pause button + a duration readout.
-  No scrubber, waveform, or speed control. One note plays at a time (shared player).
+**Does not own** (each is a pointer, never restated here):
+- The logger's note lifecycle (which variation a note saves to) → `docs/features/logger.md` (LG15).
+- The session-detail screen itself, and deleting a variation or workout from it → `docs/features/history.md` (HI3,
+  HI4); the delete funnel those deletes use is VN4 here.
+- Audio in the backup — the opt-in toggle, the container's `VoiceNotes/`, import and restore → 
+  `docs/features/settings-export.md` "Export / import".
+- The temporary-folder sweep's patterns and cutoff → `docs/features/settings-export.md` "Temporary files".
+- File protection and the threat model → `docs/security.md` (review #5).
+- Coach's `write_exercise_note` and how it reports dictated notes → `docs/features/agent-layer.md`.
 
-The note text field stays visible and editable throughout.
+## Locked decisions
 
-## Key files
+No autonomous process may change these; escalate to the human. Numbered VN1, VN2…; a number is never reused. Each
+rule's text is quoted exactly — wording, spacing and line layout — from the original doc
+(`docs/archive/features/voice-notes-2026-10-12.md`); VN1–VN14 match its old #1–#14. A lock's bold label replaces its own
+leading list marker, and any list inside it is kept byte-exact; an amended rule shows its new wording with the original
+quoted beneath it.
 
-- `Models/ExerciseNote.swift` — schema v6 adds `audioPath: String?`, `durationSec: Double?`.
-- `Repository/VoiceNoteStore.swift` — file storage: directory resolver, filename rule,
-  the single `deleteAudio(for:)` funnel, and `sweepOrphans(context:)`.
-- `Views/VoiceNoteRecorder.swift` — `@MainActor @Observable` capture engine: mic/speech
-  permissions, `.m4a` AAC recording, on-device transcription.
-- `Views/VoiceNotePlayer.swift` — `@MainActor @Observable` shared SINGLE playback engine
-  (Build 2): play/pause toggle, one note at a time, `stop()` for teardown.
-- `Views/ActiveWorkoutView.swift` — `VoiceNoteControlRow` (the SHARED capture+playback UI, keyed
-  by `audioKey`), the per-variation record/stop/attach handlers, alerts, and stop-on-leave hooks.
-- `Views/FinishWorkoutSheet.swift` — the SESSION-level voice note (v7): its own instances of the
-  shared `VoiceNoteRecorder`/`VoiceNotePlayer`, the same `VoiceNoteControlRow`, on-finish persist,
-  and the sheet-`.onDisappear` stop-on-leave.
-- `Models/WorkoutSession.swift` — schema v7 adds `audioPath: String?`, `durationSec: Double?`.
-- `FitLogApp.swift` — `runVoiceNoteOrphanSweep()` at launch; `runTempFileSweep()` (removes an
-  orphaned recording temp from `tmp/`).
-- `Utilities/TempFileSweeper.swift` — the `tmp/` sweep (recording temps among FitLog's patterns).
-- `Data/FitLogSchema.swift` — v6 stamp (history comment).
-- `FitLogTests/VoiceNoteMigrationTests.swift` + `FitLogTests/Fixtures/store-v5.sqlite`
-  — the v6 migration-sim test and its committed pre-migration store.
-- `.claude/hooks/schema-guard-clear.sh` — now runs BOTH v5 and v6 migration tests.
+### The note's audio
 
-## How it works
+**VN1**
 
-1. **Tap Record** → `VoiceNoteRecorder.startRecording(for:vk)` requests mic THEN speech,
-   configures the audio session, and records `.m4a` to a temp file. A 0.2s timer drives
-   the elapsed readout.
-2. **Tap Stop** → `stopRecording()` stops, captures `durationSec`, sets phase
-   `.transcribing`, runs `SFSpeechURLRecognitionRequest` with
-   `requiresOnDeviceRecognition = true`, then returns `(tempURL, duration, transcript?)`.
-3. **Attach** (`ActiveWorkoutView.attachRecording`) → ensures an `ExerciseNote` exists for
-   the variation (creating a voice-only note with empty text if needed), discards any prior
-   audio via the funnel, moves the temp file to `VoiceNotes/<note.id>.m4a`, sets
-   `audioPath`/`durationSec`, then applies the transcript to `text`.
-4. **Transcript → text**: if `text` was empty, fill it; if non-empty, show a "Replace note
-   text?" confirm. Declining keeps the old text; the audio is kept either way.
-
-`audioPath` stores the FILENAME only; the full Application Support path is resolved at
-runtime (its absolute path is not stable across installs).
-
-5. **Playback** (`VoiceNotePlayer`, Build 2) → the has-audio control state shows play/pause +
-   the `durationSec` readout + re-record. `player.toggle(key:url:)` pauses/resumes the current
-   note or stops-then-plays a different one (one shared player, no overlap). The card resolves
-   the file URL and checks it exists; a missing file → disabled "Audio unavailable". The logger
-   stops the player on chip switch, finish, backgrounding, and teardown.
-
-## LOCKED decisions
-
-1. **Schema v6 = two OPTIONAL fields on `ExerciseNote`** (`audioPath`, `durationSec`),
+**Schema v6 = two OPTIONAL fields on `ExerciseNote`** (`audioPath`, `durationSec`),
    added by lightweight migration — no plan, no backfill; pre-v6 notes migrate with both
    nil. **No `transcript` field** — transcribed words live in `text` (same field a typed
    note uses). WHY: a transcript is just note text; a separate column would duplicate it.
-2. **One audio per note.** Re-record discards the previous file. There is no multi-clip note.
-3. **Storage = `Application Support/VoiceNotes/`, filename `"<note.id>.m4a"`.** `audioPath`
+
+*formerly #1 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
+
+**VN2**
+
+**One audio per note.** Re-record discards the previous file. There is no multi-clip note.
+
+*formerly #2 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
+
+**VN3**
+
+**Storage = `Application Support/VoiceNotes/`, filename `"<note.id>.m4a"`.** `audioPath`
    holds the filename only; resolve the full path via `VoiceNoteStore` at runtime.
    **Filename-safety guard (security review #5, finding #2):** `VoiceNoteStore.url(forFilename:)`
    resolves ONLY the exact `"<UUID>.m4a"` shape (`isValidAudioFilename`, via `UUID(uuidString:)`).
@@ -92,26 +64,55 @@ runtime (its absolute path is not stable across installs).
    on the launch orphan sweep. Safe because no audio path holds a `VoiceNotes/` file open across a lock
    (record writes to `tmp/`; playback stops on backgrounding) and the app has no `audio` background mode.
    The store SQLite file is a SEPARATE, still-container-default concern — deferred (see docs/security.md).
-4. **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
-   path calls it and no other code does audio-file deletion: the empty-text delete in
-   `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
-   (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
-   and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
-   session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
-   funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
-   `deleteAudio(for: ExerciseNote)`.)
-5. **Empty/deletable rule (CHANGED for v6):** a note is empty/deletable ONLY when `text` is
+
+*formerly #3 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-02 — Voice file-handling hardening: filename-safety guard + Swift-6 capture-warning fix; 2026-08-03 — v2 Phase 3 Security gate, Build 1: `.complete` file protection on `VoiceNotes/*.m4a`*
+
+**VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+
+**Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+
+Original, verbatim:
+
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+>    path calls it and no other code does audio-file deletion: the empty-text delete in
+>    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+>    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+>    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+>    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+>    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+>    `deleteAudio(for: ExerciseNote)`.)
+
+*formerly #4 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+
+**VN5**
+
+**Empty/deletable rule (CHANGED for v6):** a note is empty/deletable ONLY when `text` is
    empty **AND** `audioPath == nil`. A voice-only note (audio present, text cleared) is KEPT.
-6. **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
+
+*formerly #5 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
+
+**VN6**
+
+**Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
    reconciles a file left behind by a crash (or a session-note recording made then cancelled
    without Save).
-7. **Permissions: mic THEN speech, both at the FIRST record tap** (not launch, not
+
+*formerly #6 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+
+**VN7**
+
+**Permissions: mic THEN speech, both at the FIRST record tap** (not launch, not
    workout-start). Mic denied → no recording (mic-needed alert). Mic granted but speech
    denied/unsupported → recording still works, transcript skipped, `text` left as-is.
-8. **On-device transcription only** (`requiresOnDeviceRecognition = true`), with
+
+*formerly #7 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
+
+**VN8**
+
+**On-device transcription only** (`requiresOnDeviceRecognition = true`), with
    **`shouldReportPartialResults = false` (LOCKED, 2026-08-05; commit `640958f`)**. Partials stay off:
    the flag defaults to `true`; off, the recognizer returns ONE cumulative final rather than rolling
    partials. Kept off because it's marginally cleaner — **but it does NOT fix the truncation.** The
@@ -127,258 +128,254 @@ runtime (its absolute path is not stable across installs).
    and "Transcription behavior & limitation" below. Transcription is BEST-EFFORT; the recorded AUDIO is
    the reliable artifact. If on-device recognition is unavailable/unsupported → keep the audio, skip the
    transcript. Audio is never sent off device.
-9. **Format = `.m4a` (AAC), mono, 44.1 kHz, medium quality.**
-10. **Playback = inline play/pause + duration only** (Build 2). NO scrubber, waveform, or
+
+*formerly #8 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-05 — Voice-note transcription: root cause CONFIRMED (file segmentation); best-effort accepted, streaming fix PARKED*
+
+**VN9**
+
+**Format = `.m4a` (AAC), mono, 44.1 kHz, medium quality.**
+
+*formerly #9 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
+
+### Playback
+
+**VN10**
+
+**Playback = inline play/pause + duration only** (Build 2). NO scrubber, waveform, or
     speed control.
-11. **ONE shared player across the logger** (`VoiceNotePlayer`). Starting playback on any
+
+*formerly #10 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only)*
+
+**VN11**
+
+**ONE shared player across the logger** (`VoiceNotePlayer`). Starting playback on any
     note STOPS any other note's audio — no overlap. Play/pause toggles the current note.
-12. **Stop-on-leave (LOCKED).** Playback is STOPPED (not paused) on variation/exercise chip
+
+*formerly #11 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only)*
+
+**VN12**
+
+**Stop-on-leave (LOCKED).** Playback is STOPPED (not paused) on variation/exercise chip
     switch, workout finish, app backgrounding, and logger view teardown — audio must never
     outlive the screen that owns it. Wired via `onChange(currentVariationKey)`,
     `onChange(scenePhase)`, Finish/Close, and `onDisappear` → `player.stop()`.
-13. **Missing-file degradation (LOCKED).** If a note's `audioPath` is set but the file is
+
+*formerly #12 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only)*
+
+**VN13**
+
+**Missing-file degradation (LOCKED).** If a note's `audioPath` is set but the file is
     absent on disk, the control shows a disabled "Audio unavailable" state (with re-record) —
     never a dead play button, never a crash.
-14. **Backup: audio is OUT of the JSON backup (LOCKED).** See the Backup section below.
 
-## Backup (documentation — no `BackupService` code change)
+*formerly #13 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only)*
 
-- **Audio files are NOT in the JSON backup.** The note `text` (the transcript) IS backed up
-  and rides along in `NoteBackup`; the `.m4a` files are not exported. **Restore recovers the
-  words, not the recordings.** WHY: the backup is a portable JSON of the workout log; bundling
-  binary audio is out of scope (and Google Drive backup is a later phase).
-- **`BackupService.schemaVersion "3.0"` tracks the backup PAYLOAD format, NOT the store schema
-  version.** Adding `audioPath`/`durationSec` to the store (v6) did NOT change the exported
-  payload shape (`NoteBackup` has no audio fields → audio is omitted), so the payload format
-  stays **3.0**. This resolves the 2026-07-30 parked ambiguity — do NOT bump it to the store
-  version. (The store schema version lives in `FitLogSchema.swift`; the two axes are separate.)
-- **Old backups import cleanly.** `NoteBackup` carries no audio fields, and the importer builds
-  each note via `ExerciseNote(...)` whose `audioPath`/`durationSec` default to nil — so a
-  restored note has nil audio, the same structural adaptivity the importer already applies
-  (schema-2.x notes with no `variationKey` are skipped; 3.0+ import normally). Confirmed by
-  reading `importData` — no code change was needed.
+**VN14** *(Amended 2026-10-12, operator-approved; original kept below.)*
 
-## Session-level voice note (v7)
+**Backup: voice-note audio is in the JSON backup only when the user opts in (LOCKED).** "Include voice recordings in backup" (Settings, off by default) adds each finished session's and note's `.m4a` to the backup; import and restore bring them back. Off, the backup carries the text only. See `docs/features/settings-export.md` "Export / import".
 
-The finish-workout note (`WorkoutSession.note`) gets the SAME record → transcribe → play/pause
-flow as per-variation notes, in `FinishWorkoutSheet` beside the existing note text field.
+Original, verbatim:
 
-- **Schema v7 (LOCKED):** two OPTIONAL fields on `WorkoutSession` — `audioPath` (filename
+> **Backup: audio is OUT of the JSON backup (LOCKED).** See the Backup section below.
+
+*formerly #14 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 2 (playback): inline play/pause + shared player; backup-format ambiguity resolved (docs-only) · amended 2026-10-12 by operator decision (a meaning change)*
+
+### The session note
+
+**VN15**
+
+**Schema v7 (LOCKED):** two OPTIONAL fields on `WorkoutSession` — `audioPath` (filename
   `"<session.id>.m4a"`) + `durationSec`. No `transcript` field — words go into `note`. Lightweight
   migration, same as v6; pre-v7 sessions migrate nil.
-- **Shared classes, own instances (LOCKED):** the sheet reuses the `VoiceNoteRecorder`,
+
+*formerly "Session-level voice note (v7)" — Schema v7 (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+
+**VN16**
+
+**Shared classes, own instances (LOCKED):** the sheet reuses the `VoiceNoteRecorder`,
   `VoiceNotePlayer`, and `VoiceNoteControlRow` from Builds 1/2 (no new types). It holds its OWN
   instances so the sheet's audio is isolated — teardown here never affects a logger recording.
   The row is keyed by `session.id.uuidString`.
-- **Save on finish (LOCKED):** the session note saves ON-FINISH only (`saveWorkout`), exactly like
+
+*formerly "Session-level voice note (v7)" — Shared classes, own instances (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+
+**VN17**
+
+**Save on finish (LOCKED):** the session note saves ON-FINISH only (`saveWorkout`), exactly like
   the note text. A recording is held in local state (`sessionAudioFilename`/`sessionAudioDuration`),
   written to `session.audioPath`/`durationSec` in `saveWorkout` alongside `note`. Cancel does not
   persist (the stray file is swept). Discard deletes the file via the funnel.
-- **Discard cleanup (LOCKED):** `discardWorkout` → `deleteSession`, which calls
+
+*formerly "Session-level voice note (v7)" — Save on finish (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+
+**VN18**
+
+**Discard cleanup (LOCKED):** `discardWorkout` → `deleteSession`, which calls
   `deleteAudio(forId: session.id)` BEFORE `context.delete(session)` — so a session recording made
   then discarded is removed even though `audioPath` was never persisted (id-based funnel).
-- **Stop-on-leave (LOCKED):** a NEW `.onDisappear` on `FinishWorkoutSheet` stops recording AND
+
+*formerly "Session-level voice note (v7)" — Discard cleanup (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+
+**VN19**
+
+**Stop-on-leave (LOCKED):** a NEW `.onDisappear` on `FinishWorkoutSheet` stops recording AND
   playback — fires on finish, discard, AND cancel — plus `onChange(scenePhase)` for backgrounding.
   Independent of `session.status`; does NOT touch the 2026-07-27 black-screen dismissal machinery
   (`onEnded`/`workoutEnded`/`activeSessions.isEmpty`).
-- **Missing-file safety:** same as Build 2 — `audioPath` set but file gone → disabled "Audio
-  unavailable" (with re-record), no crash.
-- **Keyboard dismissal (session note field):** the note `TextField(axis: .vertical)` dismisses the
-  keyboard two ways — `.scrollDismissesKeyboard(.interactively)` on the sheet ScrollView (swipe) and
-  a keyboard `ToolbarItemGroup` "Done" button that resigns a `@FocusState noteFocused`. Both are
-  gesture-free / focus-only — they NEVER touch `dismiss()`/`workoutEnded`/`.onDisappear` (the
-  black-screen machinery stays independent). A tap-outside gesture was deliberately NOT added (a
-  full-sheet/content tap swallows the Save/Discard button taps and breaks `DiscardWorkoutUITests`).
-- **Session-note delete rule (LOCKED):** empty/clearable only when `note` text is empty AND
+
+*formerly "Session-level voice note (v7)" — Stop-on-leave (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+
+**VN20**
+
+**Session-note delete rule (LOCKED):** empty/clearable only when `note` text is empty AND
   `audioPath == nil`; text and audio are independent fields — a voice-only session note is kept.
 
-## Edge cases & nuances
+*formerly "Session-level voice note (v7)" — Session-note delete rule (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
 
-- **Voice-only note:** recording on a card with empty text creates a note with `text == ""`
-  and `audioPath` set. It persists (rule #5) and reloads with the audio indicator.
-- **Re-record discards on SUCCESS only:** the old file is funnel-deleted inside
-  `attachRecording` when the new recording lands; cancelling/failing a re-record keeps the old.
-- **One recording at a time:** other cards' record buttons are disabled while any card is
-  capturing (`otherBusy`).
-- **Recording temp lifecycle (`tmp/<UUID>.m4a`):** created by `startRecording`; on Stop it is
-  MOVED into `VoiceNotes/` (`VoiceNoteStore.store(tempURL:as:)` from `attachRecording` /
-  `attachSessionRecording`), or deleted if that move fails; `cancel()` deletes it. So a temp left
-  in `tmp/` is an orphan ONLY if the app died mid-recording or mid-transcription. The every-launch
-  temp sweep (`TempFileSweeper`, docs/features/settings-export.md "Temporary files") deletes such
-  an orphan — and only temps modified before launch, so it never touches a live recording. The
-  `VoiceNotes/` orphan sweep is separate and unchanged.
-- **Migration test fixture:** `Fixtures/store-v5.sqlite` is a real pre-v6 store; the test
-  copies it to a temp dir before opening (opening writes the migration — the committed
-  fixture must stay pristine v5).
-- **DURABLE LEARNING (schema-guard sim):** the v4→v5 "exclude a model from the old Schema"
-  trick does NOT generalize to field-adds — once `ExerciseNote` carries the new columns you
-  can't build an old-shaped store in-process. Every field-adding migration needs its own
-  captured store fixture + its own test, and that test must be added to the clear-script run.
+### Session-detail playback
 
-## Transcription behavior & limitation (CONFIRMED — best-effort, proper fix parked)
+**VN21** *(Amended 2026-10-12, operator-approved; original kept below.)*
 
-Confirmed over three device-diagnostic rounds (see [[decisions]] 2026-08-05):
+**LISTEN-ONLY (LOCKED):** NO record / re-record / note editing from session detail. Deleting a workout or an exercise there (`docs/features/history.md` HI3, HI4) still removes its notes' audio, through the funnel (VN4). Editing notes in history is a separate, unopened question.
 
-- **Root cause — file segmentation.** On-device `SFSpeechURLRecognitionRequest`
-  (`requiresOnDeviceRecognition = true`) segments the SAVED audio file on internal silence/pause
-  boundaries and returns a single `isFinal` result covering only the LAST segment (empty when the tail
-  is silence). So a note with mid-recording pauses transcribes **truncated or empty**; a single
-  continuous burst transcribes **fully**. **Duration-independent** — it correlates with how the
-  recording splits (the `[FitLog] 🎤` callback count), not its length. There is exactly ONE `isFinal`
-  per run (proven by the diagnostic), so this is the recognizer's per-(last-)segment final, NOT our
-  resume-once guard.
-- **Accepted current behavior (NOT a bug to keep chasing):** the recorded **audio always records and
-  plays back reliably** — it is the reliable artifact. Auto-transcription **text is best-effort** and
-  may be incomplete for longer/paused notes; the user can edit the note text. Transcription is a
-  convenience layer over the audio, not the source of truth.
-- **`shouldReportPartialResults = false`** (commit `640958f`, LOCKED #8) is kept — one cumulative final
-  rather than rolling partials, marginally better — but it does NOT solve the segmentation truncation
-  (flipping it only changed which fragment survives).
-- **Diagnostics retained in `VoiceNoteRecorder` for future debugging:** the success-path
-  `[FitLog] 🎤` log (callback count / isFinal count / text LENGTH — never content) and the error-branch
-  `[FitLog] ⚠️` log (domain/code/localizedDescription).
-- **PARKED PROPER FIX (unscheduled — see `docs/roadmap.md`):** live/streaming transcription via
-  `SFSpeechAudioBufferRecognitionRequest` fed from an `AVAudioEngine` tap DURING recording (accumulating
-  the transcript live) instead of recognizing the saved file afterward — Apple's supported path for
-  continuous/long-form dictation, which avoids the file-segmentation truncation. It is a real recorder
-  rework (recording + recognition become coupled: engine-tap / lifecycle / interruption / permission
-  handling), to be built as its own focused effort, not a quick patch. **On-device-only decision #8
-  stays LOCKED** — server-side recognition (which would transcribe whole files reliably) is explicitly
-  NOT adopted; the streaming fix keeps recognition on-device.
+Original, verbatim:
 
-## Read-only playback in session detail (History + Today)
+> **LISTEN-ONLY (LOCKED):** NO record / re-record / delete / note editing from session detail. Editing
+>   notes in history is a separate, unopened question.
 
-The read-only `SessionDetailView` (`HistoryView.swift` — opened by BOTH the Today last-workout card
-AND History rows, one shared view) offers **listen-only** playback for any note that has audio:
+*formerly "Read-only playback in session detail" — LISTEN-ONLY (LOCKED) · decisions.md: 2026-08-05 — Voice-note playback added to session detail (closes the History/Today no-playback gap)*
 
-- **Both owner kinds:** each per-variation `ExerciseNote` (v6, in its `VariationCard`) and the
-  session-level note on `WorkoutSession` (v7, in the detail header) show a play control when
-  `audioPath != nil` — placed on the right, so the note text stays visible.
-- **Reuses the engine, not a second path:** the control (`Views/NotePlaybackControl.swift`) drives the
-  SAME shared `VoiceNotePlayer` and the SAME `VoiceNoteStore.url(forFilename:)` resolver (so the
-  `isValidAudioFilename` guard + `.complete`-protected files are unchanged). Play/pause + `durationSec`,
-  matching the active-workout player.
-- **One at a time:** `SessionDetailView` holds ONE `VoiceNotePlayer`, so starting one note stops any
-  other playing on the screen. Playback is stopped on view teardown and backgrounding (`onDisappear` +
-  `onChange(scenePhase)`), so audio never outlives the screen (LOCKED stop-on-leave, decision #12).
-- **Missing / guard-fail → "Audio unavailable"** (the existing degradation), never a dead button —
-  relevant after an audio-OFF restore (text/transcript restored, no files).
-- **LISTEN-ONLY (LOCKED):** NO record / re-record / delete / note editing from session detail. Editing
-  notes in history is a separate, unopened question.
+## Current behaviour
 
-## Open items
+### Recording in the logger
+Each variation card's note area has a control row (`VoiceNoteControlRow`, keyed by the variation key): **Record**; while
+recording, **Stop** with a running timer and a red dot; "Transcribing…"; with audio, **Play/Pause** with the duration and
+**Re-record**; with the file missing, "Audio unavailable" and **Re-record** (VN13). Other cards' Record is disabled while
+one card records. The first Record asks for the microphone, then speech recognition (VN7); with the microphone denied
+nothing records and "Microphone access needed" appears. `VoiceNoteRecorder` records AAC `.m4a`, mono, 44.1 kHz, medium
+quality, to `tmp/<UUID>.m4a` (VN9), with a 0.2 s timer. On Stop it transcribes the file on the device
+(`makeRecognitionRequest`: `requiresOnDeviceRecognition = true`, `shouldReportPartialResults = false`, VN8); it returns no
+transcript when speech is not authorized or on-device recognition is unsupported. `attachRecording` then creates a
+voice-only note if none exists, removes any earlier audio through `deleteAudio(forId:)` (re-record discards the old
+file only when the new recording lands — a cancelled re-record keeps it; the old file goes just before the new one is
+moved in), moves the file into
+`VoiceNotes/<note.id>.m4a` with `VoiceNoteStore.store(tempURL:as:)` (which applies `.complete` protection), sets
+`audioPath`/`durationSec`, and fills empty note text with the transcript — or asks "Replace note text?" when there is
+text. Transcription is best-effort: a recording with pauses can come back truncated or empty (the recognizer finalizes
+only the file's last segment); the audio is the reliable record. Diagnostics: `[FitLog] 🎤` (counts and text length,
+never the words) and a `[FitLog] ⚠️` error line.
+Files: `Views/ActiveWorkoutView.swift` (`VoiceNoteControlRow`, `attachRecording`), `Views/VoiceNoteRecorder.swift`,
+`Repository/VoiceNoteStore.swift`.
 
-- **Device sign-off (gate cannot prove):** mic/speech permission prompts + order, real
-  recording/transcription, transcript→text with replace-confirm, re-record discard, mic-denied
-  alert, voice-only-note persistence, orphan sweep, AND (Build 2) real playback: play/pause,
-  duration readout, single-player no-overlap, stop-on-leave, missing-file degradation. Tracked
-  in `docs/device-signoff.md` (Phase 2b).
-- **Transcription hang guard:** `transcribe` resolves on `isFinal` or error; a recogniser that
-  produces neither would leave phase `.transcribing`. Not observed on-device; revisit if seen.
-- **Session-note surfacing:** the session voice note is captured/played in `FinishWorkoutSheet`;
-  it is not yet surfaced in History detail (out of scope for this build).
-- **Transcription completeness — see "Transcription behavior & limitation" above.** The long-note
-  truncation is now a CONFIRMED, understood limitation (file segmentation → last-segment-only final),
-  accepted as best-effort with the proper fix (streaming) parked. Superseded the earlier "unconfirmed
-  bug / ~1-min ceiling" framing. See [[decisions]] 2026-08-05.
-- **ENHANCEMENT — playback for logged notes in History / Today — ✅ SHIPPED 2026-08-05.** Read-only
-  playback now exists in the shared `SessionDetailView` (both entry points) — see "Read-only playback
-  in session detail" above. Closed.
+### Playback and stopping
+`VoiceNotePlayer.toggle(key:url:)` plays, pauses, or stops one note to start another; each screen (the logger, the
+finish sheet, session detail) holds one player, so notes on a screen never overlap (VN11). The logger stops playback on a
+variation or exercise change, on leaving the foreground, on Close and Finish, and on disappearing (VN12).
+Files: `Views/VoiceNotePlayer.swift`, `Views/ActiveWorkoutView.swift`.
 
-## Testing limitations (audio file cleanup)
+### Storage, the funnel and the sweep
+`VoiceNoteStore.directory()` is `Application Support/VoiceNotes/` (created if missing; not injectable). `audioPath` holds
+only the filename `"<owner id>.m4a"`; `url(forFilename:)` resolves only that exact UUID shape — anything else points at a
+non-existent `invalid.m4a`, so it shows "Audio unavailable" (VN3). `deleteAudio(forId:)` is called by `deleteSession` (each
+note and the session note), `deleteVariation` (its notes, and on a last-variation cascade the rest and the session note),
+the logger's empty-note delete and both re-records. Other code that removes files there: `store` clears an existing
+destination before its move, `sweepOrphans` removes unowned files, and restore's `clearAllData` empties the folder before
+re-importing — the three direct paths VN4 names. `FitLogApp.runVoiceNoteOrphanSweep()` runs `sweepOrphans` — deleting any `.m4a` named by
+neither `ExerciseNote.audioPath` nor `WorkoutSession.audioPath` (VN6) — then `reprotectAll()`, on the root view's
+appearance, with no flag.
+Files: `Repository/VoiceNoteStore.swift`, `Repository/WorkoutRepository.swift`, `FitLogApp.swift`,
+`Repository/BackupService.swift`.
 
-`VoiceNoteStore.directory()` resolves the REAL `Application Support/VoiceNotes/` and is not
-injectable, so the **audio file-side cleanup paths are NOT unit-tested** — a filesystem test would
-write to (and could pollute) the host's Application Support. This covers the funnel deletions
-(`deleteAudio(forId:)` in `saveNote` empty-delete, `deleteVariation` ×2 + its last-variation session
-cascade, `deleteSession` note loop + session note, re-record) and the every-launch **orphan sweep**.
+### The empty-note rule
+An emptied note is deleted only when it also has no audio; a voice-only note keeps its row with empty text (VN5). The rule
+is in `WriteCommandExecutor.applyNoteText`, shared by the logger and Coach; the logger then calls `deleteAudio(forId:)` on
+a deleted note.
+Files: `Agent/WriteCommandExecutor.swift`, `Views/ActiveWorkoutView.swift`.
 
-Because there is no test net on the file side, cleanup correctness rests on exactly two things:
-1. **A single funnel.** `deleteAudio(forId:)` is the ONE call site every removal path routes through
-   (no per-site `FileManager` deletes) — so correctness is a matter of "does this path call the
-   funnel," which is auditable by reading, not a scattering of file I/O to test.
-2. **Device sign-off** (`docs/device-signoff.md` Phase 2b) — the file actually disappearing is
-   verified by hand on device.
+### The recording temp
+A temp is created by `startRecording`; on Stop it is moved into `VoiceNotes/`, or deleted if the move fails; `cancel()`
+deletes it. So a temp left in `tmp/` is an orphan only if the app died while recording or transcribing; the launch temp
+sweep (`TempFileSweeper`) deletes it, and only if it was last modified before launch, so a live recording is never
+touched.
+Files: `Views/VoiceNoteRecorder.swift`, `Utilities/TempFileSweeper.swift`.
 
-**Any future change to a delete/removal path must RE-VERIFY on device — do not assume unit-test
-coverage exists for file cleanup.** Note the **DB-cascade** side (row deletion) IS covered
-(e.g. `testDeleteLastVariation_removesSession`, `testDiscard_deletesSetsAndNotes`); only the
-**file-side** is not.
+### The session note
+`FinishWorkoutSheet` has its own recorder and player (VN16) and the same control row, keyed by `session.id.uuidString`.
+A recording is moved straight into `VoiceNotes/<session.id>.m4a` and held in the sheet's state; Save persists `audioPath`
+and `durationSec` with the note through `finishSession` (VN17). Cancel persists nothing, so the moved file has no owner
+until the next orphan sweep. Discard deletes the session through `deleteSession`, which removes the file first (VN18). The
+sheet cancels any recording and stops playback on disappearing and on leaving the foreground (VN19). The note field's
+keyboard dismisses by scrolling or with "Done"; a tap-outside gesture was deliberately NOT added — a full-sheet tap
+swallows the Save and Discard taps and breaks `DiscardWorkoutUITests`. A session note counts as present when it has text or audio (VN20).
+Files: `Views/FinishWorkoutSheet.swift`, `Agent/WriteCommandExecutor.swift`.
 
-## Changelog
+### Listen-only playback in session detail
+`SessionDetailView` (History and Today's "Last Workout" card) shows `NotePlaybackControl` — play/pause and the duration —
+for the session note (in the header) and each variation note that has audio, through one player stopped on disappearing
+and on leaving the foreground, resolving files with the SAME `VoiceNoteStore.url(forFilename:)` as the logger; a missing
+or invalid file shows "Audio unavailable" (VN13). No record, re-record or note edit there (VN21).
+Files: `Views/HistoryView.swift`, `Views/NotePlaybackControl.swift`.
 
-- 2026-08-06 — **Transcription root cause CONFIRMED; docs reconciled to best-effort + parked streaming
-  fix (docs only).** Three device-diagnostic rounds nailed the cause as FILE SEGMENTATION, not the
-  partials flag: the on-device `SFSpeechURLRecognitionRequest` segments the saved file on silence/pause
-  boundaries and its single `isFinal` covers only the LAST segment (`[FitLog] 🎤` showed `callbacks:1` →
-  full text, `callbacks:3` → truncated/empty, always exactly ONE `isFinal`). Accepted current behavior:
-  audio always records/plays reliably (the reliable artifact); auto-transcription is best-effort and may
-  be incomplete for longer/paused notes. `shouldReportPartialResults = false` (commit `640958f`) is KEPT
-  but reframed — marginally cleaner, does NOT solve segmentation. TWO disproven hypotheses on record
-  (do not re-propose): the "~1-minute duration ceiling" (DISPROVEN — truncation is duration-independent)
-  and "the partials flag as sole cause" (PARTIAL — flipping it only changed which fragment survived). The
-  conditional multiple-`isFinal` accumulation follow-up flagged in `640958f` is CLOSED as not-needed
-  (exactly one `isFinal` per run). Proper fix parked: streaming `SFSpeechAudioBufferRecognitionRequest`
-  (see below + `docs/roadmap.md`); on-device-only decision #8 stays LOCKED. No code/behavior change —
-  reconciled decision #8's prose and the superseded 2026-08-05 changelog entry below. See [[decisions]]
-  2026-08-05 (root cause CONFIRMED).
-- 2026-08-05 — **Transcription truncation — attempted fix (SUPERSEDED 2026-08-06, see above):** set
-  `shouldReportPartialResults = false` on the recognition request (was defaulting to `true`), so the
-  on-device recognizer returns ONE cumulative final rather than rolling partials. At the time this was
-  believed to fix the "only the last few words transcribe" truncation and the earlier ~1-min-ceiling
-  hypothesis was DISPROVEN — but the 2026-08-06 device rounds showed the flag does NOT solve it (real
-  cause = file segmentation; the flag only changed which fragment survived). Extracted a testable
-  `makeRecognitionRequest(url:)` (asserted by `VoiceNoteRecorderTests`) and added a success-path
-  `[FitLog] 🎤` diagnostic (callback count / isFinal count / text LENGTH only — never content); the
-  error-branch `[FitLog] ⚠️` diagnostic is retained. No change to recording/save/playback/note-save.
-  See [[decisions]] 2026-08-05.
-- 2026-08-05 — Read-only voice-note PLAYBACK added to `SessionDetailView` (both the Today last-workout
-  card and History open it). Per-variation (v6) and session-level (v7) notes with `audioPath` show a
-  play/pause + duration control (`Views/NotePlaybackControl.swift`) driving the shared `VoiceNotePlayer`
-  + `VoiceNoteStore` resolver (same `isValidAudioFilename` guard, `.complete` files); one-at-a-time,
-  stop-on-leave; missing/guard-fail → "Audio unavailable". LISTEN-ONLY (no record/re-record/delete/edit).
-  Closes the "no playback in History/Today" enhancement gap. +5 `NotePlaybackControlTests`. No schema
-  change. See [[decisions]] 2026-08-05.
-- 2026-08-03 — File protection raised to `.complete` on `VoiceNotes/*.m4a` (security review #5,
-  finding #3a; Phase 3 Security gate). New centralized write funnel `VoiceNoteStore.store(tempURL:as:)`
-  (move + `.protectionKey = .complete`) — both attach sites route their move through it (no protection
-  logic at the call sites); `VoiceNoteStore.reprotectAll` re-applies `.complete` to pre-existing files
-  via an idempotent pass in the launch orphan sweep. `VoiceNoteStoreTests` cover the funnel/re-protect;
-  the actual on-disk `.complete` class is a device-signoff item (the simulator does not surface
-  `.protectionKey`). No schema/behavior change beyond the protection attribute. The SwiftData store's
-  own protection class is a separate DEFERRED item (docs/security.md).
-- 2026-08-02 — Voice file-handling hardening: (1) filename-safety guard on
-  `VoiceNoteStore.url(forFilename:)` — only `"<UUID>.m4a"` resolves to its real path; a
-  malformed/traversing name → non-existent in-sandbox path ("Audio unavailable"), never a
-  traversing read (closes security review #5, finding #2; `VoiceNoteStoreTests`). (2) resolved the
-  pre-existing Swift-6 capture warning at `VoiceNoteRecorder.swift:114` (explicit `[weak self]` on
-  the inner `@MainActor Task`). No behavior change beyond rejecting a malformed filename; no schema.
-- 2026-08-01 — Session-level voice note (schema v7) shipped: `WorkoutSession.audioPath`/
-  `durationSec`; capture + playback in `FinishWorkoutSheet` (own instances of the shared
-  recorder/player + the shared `VoiceNoteControlRow`); save-on-finish; discard cleanup via the
-  funnel; sheet-`.onDisappear` stop-on-leave. Delete funnel refactored to id-based
-  `deleteAudio(forId:)` (one funnel for both owners); orphan sweep now unions
-  `ExerciseNote.audioPath` AND `WorkoutSession.audioPath`; clear-script runs v5+v6+v7; v7 migration
-  test over a committed `store-v6.sqlite`.
-- 2026-08-01 — Build 2 (playback) shipped: inline play/pause + duration in the has-audio
-  control state; one shared `VoiceNotePlayer` (no overlap); stop-on-leave (chip switch /
-  finish / background / teardown); missing-file → disabled "Audio unavailable" state. Backup
-  decision documented (audio out of JSON backup; `schemaVersion` "3.0" = payload format, not
-  store version; old backups import with nil audio) — NO `BackupService` code change, no schema.
-- 2026-08-01 — Build 1 (capture) shipped: schema v6 (`audioPath`/`durationSec`),
-  `VoiceNoteStore` (storage + delete funnel + orphan sweep), `VoiceNoteRecorder`
-  (record + on-device transcription), logger capture UI, permissions, v6 migration test +
-  committed v5 fixture, clear-script rewired to run both migration tests.
+## Rules for changing it
 
-## Screenshots (simulator, dark)
+Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
-- `screenshots/voice-notes/voice-notes-01-playback-control-dark.png` — the session-detail
-  **playback control** (play button + `0:12` duration) on a note with audio. Tier-1 simulator capture
-  (`VoiceNotesScreenshotTests`, seeded with `-uitestSeedVoiceNote`: a finished session whose
-  per-variation `ExerciseNote` carries `audioPath`/`durationSec` + a dummy on-disk `.m4a` so
-  `NotePlaybackControl` resolves to `.playable`). Verified on the inbuilt iOS Simulator (dark).
-  - **HARDENED (2026-08-30 harness cluster):** the test scrolls the Play button FULLY into the safe content
-    area with `ScreenshotVisibility.scrollUntilFullyVisible` before the shot — which `XCTFail`s if it cannot
-    get there, so a capture is never taken on an off-frame/clipped button. This replaced a bare
-    `waitForExistence` (existence ≠ visible) that flaked ~1 in 5; MEASURED 5/5 pass over 5 iterations after
-    the fix. Use that shared helper (never a bare wait or an `isHittable` loop) for any screenshot target.
+- **The v6 and v7 migrations open older stores with the audio fields nil** (VN1, VN15). → `VoiceNoteMigrationTests`
+  (fixture `store-v5.sqlite`), `SessionVoiceNoteMigrationTests` (fixture `store-v6.sqlite`); both run by
+  `schema-guard-clear.sh`. Each test copies its committed fixture to a temp folder before opening it (opening writes the
+  migration, and the fixture must stay pristine). Each field-adding migration needs its own captured fixture and test.
+- **Only `<UUID>.m4a` resolves; stored files are `.complete`; `reprotectAll` upgrades old files** (VN3). →
+  `VoiceNoteStoreTests` (temp folders; the simulator does not report the protection class).
+- **The recognition request is on-device with partials off** (VN8). → `VoiceNoteRecorderTests`.
+- **The empty-note rule** (VN5). → `NoteClearRuleTests`.
+- **Missing or invalid audio shows "Audio unavailable"; session audio plays like a note's** (VN13, VN21). →
+  `NotePlaybackControlTests`; UI `VoiceNotesScreenshotTests.testSessionDetailPlaybackControlDark`. Any screenshot target
+  is brought fully into view with the shared `ScreenshotVisibility.scrollUntilFullyVisible` (which fails if it can't) —
+  never a bare wait or an `isHittable` loop.
+- **The delete funnel, the orphan sweep and `reprotectAll()` against the real folder** (VN4, VN6). → NO GUARD:
+  `VoiceNoteStore.directory()` is not injectable, so no test touches the real files; these were device-verified (Phase 2b
+  sign-off, 2026-10-12). Any change to a removal path must be re-verified on the device.
+- **Permissions, recording, transcription, playback and stop-on-leave on a real phone** (VN7–VN12, VN19). → NO GUARD;
+  device-only (Phase 2b sign-off).
+- **The recording temp is swept only when older than launch** → `TempFileSweeperTests`.
+
+## Known issues
+
+- The logger never cancels a recording in progress when it disappears or leaves the foreground (it stops only playback;
+  the finish sheet does cancel). And a recognizer that returns neither a final result nor an error would leave the card
+  "Transcribing…" — not seen on a device. → roadmap: (cx)
+- The file side of cleanup — the funnel, the orphan sweep, `reprotectAll()` — has no automated test, because
+  `VoiceNoteStore.directory()` is not injectable. → roadmap: (da)
+- A recording with pauses transcribes truncated or empty; the fix — streaming recognition during recording, still on
+  the device — is parked. → roadmap: "PARKED — streaming voice-note transcription"
+- `FitLogApp`'s comment on the orphan sweep (~:182) still names only `ExerciseNote.audioPath`. → roadmap: (cp)
+
+## History
+
+The original doc, verbatim and not authoritative: `docs/archive/features/voice-notes-2026-10-12.md` — including the
+transcription investigation, the backup notes, the screenshot hardening and the changelog. The why behind every decision
+above is in `docs/decisions.md`. No changelog and no build-by-build narrative here.
+
+### Mapping table — old labels to new homes
+
+| Old label or position | New home |
+| --- | --- |
+| LOCKED #1–#14 | VN1–VN14 |
+| "Session-level voice note (v7)" — Schema v7, Shared classes, Save on finish, Discard cleanup, Stop-on-leave, Session-note delete rule (all LOCKED) | VN15–VN20 |
+| "Read-only playback in session detail" — LISTEN-ONLY (LOCKED) | VN21 |
+| "LOCKED stop-on-leave, decision #12" (cited in session-detail playback) | VN12 |
+| "On-device-only decision #8 stays LOCKED"; "LOCKED #8" (in the transcription section) | VN8 |
+| "What it does", "Key files", "How it works" | Current behaviour |
+| "Backup" (audio OUT; payload 3.0) | `docs/features/settings-export.md` (the backup's owner); VN14, amended 2026-10-12 (audio in the backup when opted in) |
+| "Session-level voice note" — missing-file safety, keyboard dismissal | Current behaviour "The session note" |
+| "Edge cases & nuances" — voice-only note, re-record, one at a time, the recording temp | Current behaviour |
+| "Edge cases & nuances" — migration fixture; the field-add learning | Rules for changing it |
+| "Transcription behavior & limitation" | VN8; Current behaviour "Recording in the logger"; Known issues (the parked streaming fix) |
+| "Read-only playback in session detail" (the rest) | Current behaviour "Listen-only playback in session detail" |
+| "Open items" — device sign-off | retired — fulfilled (Phase 2b signed off 2026-10-12) |
+| "Open items" — transcription hang guard | Known issues (cx) |
+| "Open items" — session-note surfacing in History | retired — fulfilled (the session note plays in the session-detail header) |
+| "Open items" — transcription completeness; History/Today playback | retired — fulfilled / superseded (VN8; session-detail playback shipped 2026-08-05) |
+| "Testing limitations (audio file cleanup)" | Rules for changing it; Known issues (da) |
+| "Screenshots (simulator, dark)" | Rules for changing it (`VoiceNotesScreenshotTests`) |
+| "Changelog" | History (the archive) |

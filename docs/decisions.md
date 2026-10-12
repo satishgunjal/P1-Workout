@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-12 — R4 batch 3: exercise-catalog and voice-notes are restructured; voice-note audio is in the backup when opted in; unique custom-exercise names are locked](#2026-10-12--r4-batch-3-exercise-catalog-and-voice-notes-are-restructured-voice-note-audio-is-in-the-backup-when-opted-in-unique-custom-exercise-names-are-locked)
 - [2026-10-12 — R4 batch 2: routines, analytics and load-model are restructured; routines are always in the backup; the per-mode metrics have one home](#2026-10-12--r4-batch-2-routines-analytics-and-load-model-are-restructured-routines-are-always-in-the-backup-the-per-mode-metrics-have-one-home)
 - [2026-10-12 — R4 batch 1: history, logger, notifications and app-lock are restructured, and six lock wordings amended](#2026-10-12--r4-batch-1-history-logger-notifications-and-app-lock-are-restructured-and-six-lock-wordings-amended)
 - [2026-10-12 — The long-open device sign-off is complete: Phases 2, 2b and 3 are done](#2026-10-12--the-long-open-device-sign-off-is-complete-phases-2-2b-and-3-are-done)
@@ -326,7 +327,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 309 entries -->
+<!-- index: 310 entries -->
+
+---
+
+## 2026-10-12 — R4 batch 3: exercise-catalog and voice-notes are restructured; voice-note audio is in the backup when opted in; unique custom-exercise names are locked
+WHAT: both docs now have the template's shape, with locks EC1–EC6 and VN1–VN21, Current behaviour from the code, Rules for changing it, Known issues and a mapping table; each original is archived verbatim in docs/archive/features/<name>-2026-10-12.md. Built raw-exact from the start: the Reader's check found every lock's words and spacing byte-exact, no WHY without a source, and 34 spot-checks all agreeing. It caught one real loss — the warning that catalogVersion is NOT dead code — now restored.
+LAYOUT RULING: in the block layout, a lock's bold label replaces its own leading list marker; any list INSIDE a lock stays byte-exact. This applies to batch 4 and to (cw).
+OPERATOR DECISIONS (2026-10-12), each amended in place with its original kept visible: VN14 — a MEANING change — voice-note audio is in the backup only when the user opts in, off by default, as the code does; VN4 — the funnel covers normal deletes, with three named direct paths: restore, re-record and the launch sweep; VN21 — History is listen-only for recording, while its deletes still remove audio through the funnel; and EC6 — unique custom-exercise names, the operator's decision of 2026-10-02, promoted to a lock. ORIGINALS, verbatim (raw archive text, quoted):
+
+VN14 (docs/archive/features/voice-notes-2026-10-12.md):
+> **Backup: audio is OUT of the JSON backup (LOCKED).** See the Backup section below.
+
+VN4 (docs/archive/features/voice-notes-2026-10-12.md):
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+>    path calls it and no other code does audio-file deletion: the empty-text delete in
+>    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+>    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+>    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+>    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+>    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+>    `deleteAudio(for: ExerciseNote)`.)
+
+VN21 (docs/archive/features/voice-notes-2026-10-12.md):
+> **LISTEN-ONLY (LOCKED):** NO record / re-record / delete / note editing from session detail. Editing
+>   notes in history is a separate, unopened question.
 
 ---
 

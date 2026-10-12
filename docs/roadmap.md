@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(cw)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(da)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(cx)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(db)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -211,6 +211,17 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-12, docs restructure R4 part 4 (batch 3: exercise-catalog, voice-notes)**
+- (cx) Voice notes: the logger never cancels a recording in progress when it disappears or leaves the foreground (it
+  stops only playback — the finish sheet does cancel); and a recognizer that returns neither a final result nor an
+  error would leave a card "Transcribing…" (not seen on a device). Owner: `docs/features/voice-notes.md`.
+- (cy) Exercise catalog: `ExerciseCatalog.all` never sorts the bundled exercises — it relies on the JSON being written in
+  `sortOrder`; and Coach's `create_custom_exercise` does not cap variations at 2 (the limit is only in the tool
+  description). Owner: `docs/features/exercise-catalog.md`.
+- (da) The voice-note file side of cleanup — the delete funnel, the orphan sweep, `reprotectAll()` — has no automated
+  test, because `VoiceNoteStore.directory()` is not injectable (decisions.md 2026-08-01). Owner:
+  `docs/features/voice-notes.md`.
+
 **Found 2026-10-12, docs restructure R4 part 4 (batch 2: routines, analytics, load-model)**
 - (cr) The start-from-routine queue has no test: nothing references `RoutineQueueEntry`, the seed on appear or the
   "Next in routine" cue, and `RoutinesScreenshotTests.testStartFromRoutineMenu` asserts only that the "Start Workout"
@@ -244,9 +255,17 @@ One line or two each; the owner doc, where there is one, holds the detail.
   caller) and ~:58 ("Write-path invariant" → `docs/features/load-model.md` "The write path"); old routines labels —
   "LOCKED #5" in `FitLogTests/AgentLibraryToolsTests.swift` ~:83 (→ RT5), "LOCKED #6" in `Agent/AgentDomain.swift`
   ~:336 (→ RT6), and "#13" in `FitLogTests/RoutineNameRuleTests.swift` ~:5, ~:33, `Utilities/RoutineNameRule.swift`
-  ~:3, `Views/RoutineNameSheet.swift` ~:5 and `Views/RoutinesView.swift` ~:206 (→ RT13). Repoint them in the next
+  ~:3, `Views/RoutineNameSheet.swift` ~:5 and `Views/RoutinesView.swift` ~:206 (→ RT13). From R4 batch 3:
+  `FitLogApp.swift` ~:182 (the orphan-sweep comment names only `ExerciseNote.audioPath`; the sweep unions both owners,
+  VN6) and `Views/CustomExercisesView.swift` ~:8 (says logging against stack/band is still to come); and old
+  section names and labels — `Utilities/CustomExerciseNameRule.swift` ~:3 ("Exercise names are unique" → EC6),
+  `Agent/AgentDomain.swift` ~:31 (exercise-catalog's STANDING rule → `docs/features/load-model.md` LM1),
+  `FitLogTests/VoiceNoteStoreTests.swift` ~:61 and `FitLogTests/BackupFormatTests.swift` ~:9 ("Testing limitations" →
+  voice-notes.md "Rules for changing it"), `FitLogTests/NoteClearRuleTests.swift` ~:9 and
+  `Agent/WriteCommandExecutor.swift` ~:367 ("decision #5" → VN5). Repoint them in the next
   gated slice (a source change needs a compile). Owners: `docs/features/history.md`, `docs/features/logger.md`,
-  `docs/features/routines.md`, `docs/features/load-model.md`.
+  `docs/features/routines.md`, `docs/features/load-model.md`, `docs/features/voice-notes.md`,
+  `docs/features/exercise-catalog.md`.
 
 **Found 2026-10-10, the temp clean-up gate ((bs))**
 - (cg) An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup` behind
@@ -367,7 +386,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
   step (the `.inline` diagnostic) in `docs/decisions.md` 2026-08-10.
 - **PARKED — streaming voice-note transcription** (Phase 3/4 carry (c)): live
   `SFSpeechAudioBufferRecognitionRequest` during recording, to fix long/paused-note truncation; its own focused
-  effort; stays on-device (voice-notes LOCKED #8). Owner: `docs/features/voice-notes.md`.
+  effort; stays on-device (`docs/features/voice-notes.md` VN8, formerly LOCKED #8). Owner: `docs/features/voice-notes.md`.
 - **CANDIDATE — docs staleness/consistency audit:** find drift (a doc claiming behaviour the code no longer
   has; two docs contradicting; the routing table incomplete), never trim `docs/decisions.md`. R4 parts 4–5
   are its current vehicle.
@@ -454,4 +473,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
