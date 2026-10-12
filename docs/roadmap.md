@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(dc)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(df)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(dd)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(dg)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,14 @@ follow-up is `(dd)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **the bug batch** (operator-approved 2026-10-05) is complete — (y), (aw), (bk), (bg) and (bh), all
+Just done: **the simulator re-pin and the portrait lock** ✅ DONE (2026-10-12, 9e8fa46). After the Mac reformat
+the pinned simulator is a new iPhone 17 on iOS 26.4 (`.claude/pinned-simulator.sh`). FitLog on iPhone is now
+PORTRAIT-ONLY (operator decision; iPad unchanged), which FIXES the long-running "frozen safe area" UI-test flake —
+it was a landscape test copy left by the template launch test, not a frozen or starved worker — guarded by
+`OrientationLockUITests` (`docs/decisions.md` 2026-10-12). **Device check PENDING:** rotate the phone sideways in
+FitLog → the app stays upright.
+
+Also done: **the bug batch** (operator-approved 2026-10-05) is complete — (y), (aw), (bk), (bg) and (bh), all
 ✅ DONE (2026-10-06) and device-verified. The last, **(bh)** — a workout's start time reads in local time, on
 the "already active" card and in Coach's active-workout block — is 78639f3. Also done: **the guards in git's
 pre-commit hook** ✅ DONE (2026-10-09, b750f5d) — the commit guard and the schema guard run in
@@ -44,7 +51,8 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 2. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
    2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
    `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
-   5.3c close still has two device checks pending — the sleep fix, and the sleep ⓘ (see "Just done" above).
+   5.3c close still has three device checks pending — the sleep fix, the sleep ⓘ and the portrait lock (see "Just
+   done" above).
 3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
 4. **R4 parts 4–5** — after item 1. Part 4: gather the locked decisions in the remaining feature docs. Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
@@ -213,6 +221,15 @@ One line or two each; the owner doc, where there is one, holds the detail.
   and the formatter's callers.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
+
+**Found 2026-10-12, the re-pin gate and the portrait lock**
+- (dd) In the logger's edit mode, Cancel is narrower than Delete and Update — about 211 against 239 pixels in
+  logger-07 and 07b — while LG13 says three equal buttons; Cancel's full-width frame sits outside its button style
+  (`Views/ActiveWorkoutView.swift` ~:630-645). Owner: `docs/features/logger.md`.
+- (de) The deferred three-worker gate trial's premise is re-opened — the frozen-safe-area flake it feared is fixed
+  (it was a landscape test copy). See (ab) (`docs/decisions.md` 2026-10-12).
+- (df) A question for the operator: the Progress charts draw smoothed curves (`.catmullRom`,
+  `Views/ProgressChartView.swift` ~:287, :460), which can bulge above or below the real points.
 
 **Found 2026-10-12, the reformat backup**
 - (db) HIGH, SECURITY — FitLog's Coach requests to OpenAI are stored by iOS's URL cache. App-data container copies

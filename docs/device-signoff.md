@@ -61,7 +61,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 31 verifications recorded, 2 checks pending (the sleep fix and the sleep info icon, 2026-10-10). On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 31 verifications recorded, 3 checks pending (the sleep fix and the sleep info icon, 2026-10-10; the portrait lock, 2026-10-12). On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
 
 ## Pending checks
 
@@ -87,6 +87,10 @@ the build date, and in the roadmap archive.
 - [ ] **[T2]** The sleep info icon (built 2026-10-10, 2700405): on the phone, tap the ⓘ beside "Sleep" on the
   Readiness detail screen → the explanation reads exactly as approved ("How FitLog counts sleep", the three
   paragraphs), legible in dark mode.
+- [ ] **[T1]** The portrait lock (built 2026-10-12, 9e8fa46): on the phone, open FitLog and rotate the phone
+  sideways → the app stays upright (portrait); iPad is unchanged. The simulator already shows it —
+  `OrientationLockUITests` passes and plant P1 went RED with landscape restored — and the operator asked for the
+  check on the phone too.
 
 ### Recorded
 

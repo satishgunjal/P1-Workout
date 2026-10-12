@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-12 — The 'frozen safe area' flake is explained and fixed: a landscape test copy, now impossible because FitLog on iPhone is portrait-only](#2026-10-12--the-frozen-safe-area-flake-is-explained-and-fixed-a-landscape-test-copy-now-impossible-because-fitlog-on-iphone-is-portrait-only)
 - [2026-10-12 — A security finding: Coach's OpenAI requests are cached on disk, API key included](#2026-10-12--a-security-finding-coachs-openai-requests-are-cached-on-disk-api-key-included)
 - [2026-10-12 — R4 batch 3: exercise-catalog and voice-notes are restructured; voice-note audio is in the backup when opted in; unique custom-exercise names are locked](#2026-10-12--r4-batch-3-exercise-catalog-and-voice-notes-are-restructured-voice-note-audio-is-in-the-backup-when-opted-in-unique-custom-exercise-names-are-locked)
 - [2026-10-12 — R4 batch 2: routines, analytics and load-model are restructured; routines are always in the backup; the per-mode metrics have one home](#2026-10-12--r4-batch-2-routines-analytics-and-load-model-are-restructured-routines-are-always-in-the-backup-the-per-mode-metrics-have-one-home)
@@ -328,7 +329,17 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 311 entries -->
+<!-- index: 312 entries -->
+
+---
+
+## 2026-10-12 — The 'frozen safe area' flake is explained and fixed: a landscape test copy, now impossible because FitLog on iPhone is portrait-only
+CONTEXT: the operator reformatted the Mac on 2026-10-12. The pinned simulator was re-pinned to a new iPhone 17 on iOS 26.4 (17D98C56-299B-4676-8DF3-3248CCA2A789), kept on 26.4 rather than iOS 27, so screenshots render as before. Its first gate failed 13 of 66 UI tests, all in CoachScreenshotTests, on the familiar (0,0,874,338) safe area — while the same class passed 20 of 20 when run alone.
+THE CAUSE (Reader, 2026-10-12): FitLog's own template launch test, FitLogUITestsLaunchTests, sets runsForEachTargetApplicationUIConfiguration = true, so it runs once per supported orientation. Its last run is in landscape, and nothing rotates the device back, so that parallel copy stays sideways, and the next suite on it fails every safe-area check. Every value recorded since July — (0,0,874,338), or 'width == window height' — is exactly a landscape iPhone 17 (874 × 402) minus the 64-point tab bar. It also explains why the failure only ever hit one copy, why it vanished on serial re-runs, and why the September 'root fix' only reduced it.
+CORRECTION TO THE RECORD: the entries of 2026-09-18, 2026-09-19 and 2026-09-22 attributed the rect to a frozen or starved parallel worker, under Xcode 27's 600-second diagnostics stall. That stall was real, and -collect-test-diagnostics never stays, for it — but the geometry was a landscape copy, not a frozen one. The 2026-09-22 MITIGATED status is now FIXED. The deferred three-worker trial (2026-10-05) rested partly on this misdiagnosis, so its premise is re-opened.
+OPERATOR DECISION (2026-10-12): FitLog on iPhone is PORTRAIT-ONLY; iPad is unchanged. Every screen was designed, reviewed and screenshotted in portrait, and landscape was never tested.
+THE FIX: the iPhone's supported orientations are portrait alone, in Debug and Release — the iPad's are untouched — so the launch test has no landscape run left, and the helpers' portrait-only assumption is finally true. A new guard test, OrientationLockUITests, rotates the device to landscape and asserts the app stays portrait, always restoring portrait itself. The helpers' comments, verify-fitlog.md and ui-reviewer's checklist now tell the true story, and CLAUDE.md states the lock.
+PROOF: gate PASS on the same setup that failed — 1,203 unit / 67 UI, zero safe-area failures; /plant P1 RED — with landscape restored, the app's window became 874 × 402, which minus the tab bar is the 874 × 338 of every failure since July. Device check pending: the phone stays upright when rotated.
 
 ---
 
