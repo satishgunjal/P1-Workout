@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(da)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(dc)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(db)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(dd)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -38,32 +38,35 @@ each export, and after a share finishes (`docs/decisions.md` 2026-10-10). **Devi
 launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy remained after an export's share
 (`docs/decisions.md` 2026-10-11).
 
-1. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
+1. **(db), HIGH, SECURITY — Coach's network session must never cache** — NEXT UP, ahead of R4 batch 4. iOS's URL
+   cache stores Coach's OpenAI requests, API key included (see (db) under "Open follow-ups"; `docs/decisions.md`
+   2026-10-12).
+2. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
    2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
    `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
    5.3c close still has two device checks pending — the sleep fix, and the sleep ⓘ (see "Just done" above).
-2. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
-3. **R4 parts 4–5** — NEXT UP. Part 4: gather the locked decisions in the remaining feature docs. Part 5: drift
+3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
+4. **R4 parts 4–5** — after item 1. Part 4: gather the locked decisions in the remaining feature docs. Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
    guard accepting a HEAD that moved only through commits matching the tested tree).
-4. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
+5. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
    incident (the Slice 3 duplicate set, after the duplicate "Push Day" routine). Needs its own design, since
    confirmations happen after Coach's turn ends. Related: (ba).
-5. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
+6. **Exercise aliases** — "bench" → Bench Press, "ohp" → Overhead Press. No alias field exists today; a
    Codable-defaulted catalog field plus matcher support, no migration (`docs/decisions.md` 2026-09-16).
-6. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
+7. **the destructive-red discard card + the HistoryView RIR placeholder** — the discard and delete cards use
    the shared accent styling (owner: `docs/features/coach.md` Known issues); the HistoryView RIR placeholder
    is omitted (`docs/decisions.md` 2026-08-31, "Two pre-existing UI drifts logged").
-7. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
+8. **the cancelled-row summary** — the cancelled half of 5.3c follow-up (c): a cancelled card leaves no row.
    Needs a `.cancelled` state, `cancelWrite` changed to set-not-remove, and the two removal-semantics tests
    reconciled (including `testConfirmByID_survivesSiblingRemovalCompaction`) — investigate that invariant
    first. Owner: `docs/features/coach.md`.
-8. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
-9. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
-10. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
+9. **Edit finished sessions** — see "FEATURE — Edit finished workouts" below.
+10. **Copy-time overrides** — see "DEFERRED — Copy-time overrides (Fix 2)" below.
+11. **The load-model screenshot suite** — follow-ups (v) and (z); `load-model-04d` is an accepted stale shot
     under the LOCKED exception in `docs/features/load-model.md` (LM8).
-11. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
+12. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
     read path today; a bad weigh-in is deleted by swipe in the UI).
 
 THEN Phase 5.4 (Apple Health tools).
@@ -102,13 +105,13 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (n) A failed turn's partial text stays in history and is re-sent. Owner: `docs/features/agent-layer.md`.
 - (p) An API-key server proxy — required before App Store release; today the key is a DEBUG-only Settings
   entry. Owner: `docs/features/agent-layer.md`.
-- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 4.
+- (q) Investigate making confirmed actions visible to Coach — PROMOTED: now NEXT item 5.
 - (t) Investigate state outside the store that can leak between UI tests — UserDefaults, the Keychain agent
   key, files (voice-note audio, pre-restore snapshots); nothing fails because of it today.
 - (u) `SettingsScreenshotTests.testDarkModePersistence` — decide whether its relaunch needs `-uitestKeepStore`,
   and give it a store-data assertion if it does.
 - (v) PROMOTE the load-model screenshot suite — `load-model-03c` / `03d` show stale CONTENT (no "N sets not
-  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 10.
+  counted (stack/band)" line), which the chrome-only exception does not cover. In NEXT item 11.
 - (w) Pin the simulator's status-bar clock during screenshot tests, so a shot changes only when something
   real changes.
 
@@ -130,7 +133,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (ah) A write-tool parity test — every write descriptor has a dispatch case and vice versa, and the offered
   write tools exclude memory, settings and the blocked commands (A42).
 - (ai) Writes the UI exposes that Coach has no tool for — memory add/update/delete, settings, enabling App
-  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 11).
+  Lock, deleting a variation, deleting a finished session (weigh-in delete is NEXT item 12).
 - (ak) No production path delivers a blocked command's redirect string to the model (A37).
 - (al) The note-volume cap (former component #12) is not built.
 - (am) The prompt's content is unguarded (`docs/decisions.md` 2026-08-31).
@@ -211,6 +214,16 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-12, the reformat backup**
+- (db) HIGH, SECURITY — FitLog's Coach requests to OpenAI are stored by iOS's URL cache. App-data container copies
+  downloaded from the operator's phone contain `Library/Caches/com.satish.FitLog/Cache.db` (with `-wal` and `-shm`)
+  holding "Authorization: Bearer sk-…" request headers — the API key on disk — and, very likely, the responses, which
+  carry the user's training data. Fix: Coach's network session must never cache — an ephemeral configuration, or
+  `urlCache = nil` with a no-cache policy — and the existing cache is cleared once, on launch. NOTE: the proxy planned
+  for release ((p)) removes the key from the device, but NOT cached responses, so this fix is needed either way. The
+  operator revoked the exposed key on 2026-10-12. Ahead of R4 batch 4 — NEXT item 1 (`docs/decisions.md` 2026-10-12).
+  Owner: `docs/features/agent-layer.md`.
+
 **Found 2026-10-12, docs restructure R4 part 4 (batch 3: exercise-catalog, voice-notes)**
 - (cx) Voice notes: the logger never cancels a recording in progress when it disappears or leaves the foreground (it
   stops only playback — the finish sheet does cancel); and a recognizer that returns neither a final result nor an
@@ -221,6 +234,10 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (da) The voice-note file side of cleanup — the delete funnel, the orphan sweep, `reprotectAll()` — has no automated
   test, because `VoiceNoteStore.directory()` is not injectable (decisions.md 2026-08-01). Owner:
   `docs/features/voice-notes.md`.
+- (dc) Voice notes: a re-record can lose BOTH recordings — `VoiceNoteStore.store` (~:81) removes the old file just
+  before moving the new one in, so if the move fails, the old audio is already gone and the new one isn't attached.
+  The original rule was "re-record discards on SUCCESS only". Fix: move the new file into place first, then delete
+  the old one. Owner: `docs/features/voice-notes.md`.
 
 **Found 2026-10-12, docs restructure R4 part 4 (batch 2: routines, analytics, load-model)**
 - (cr) The start-from-routine queue has no test: nothing references `RoutineQueueEntry`, the seed on appear or the

@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-12 — A security finding: Coach's OpenAI requests are cached on disk, API key included](#2026-10-12--a-security-finding-coachs-openai-requests-are-cached-on-disk-api-key-included)
 - [2026-10-12 — R4 batch 3: exercise-catalog and voice-notes are restructured; voice-note audio is in the backup when opted in; unique custom-exercise names are locked](#2026-10-12--r4-batch-3-exercise-catalog-and-voice-notes-are-restructured-voice-note-audio-is-in-the-backup-when-opted-in-unique-custom-exercise-names-are-locked)
 - [2026-10-12 — R4 batch 2: routines, analytics and load-model are restructured; routines are always in the backup; the per-mode metrics have one home](#2026-10-12--r4-batch-2-routines-analytics-and-load-model-are-restructured-routines-are-always-in-the-backup-the-per-mode-metrics-have-one-home)
 - [2026-10-12 — R4 batch 1: history, logger, notifications and app-lock are restructured, and six lock wordings amended](#2026-10-12--r4-batch-1-history-logger-notifications-and-app-lock-are-restructured-and-six-lock-wordings-amended)
@@ -327,7 +328,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 310 entries -->
+<!-- index: 311 entries -->
+
+---
+
+## 2026-10-12 — A security finding: Coach's OpenAI requests are cached on disk, API key included
+During the reformat backup, Claude Code's secret scan found the OpenAI API key in 'Authorization: Bearer' headers inside iOS's network cache (Cache.db) in two app-data container copies from the operator's phone. So Coach's requests — and, very likely, its responses, which carry training data — are stored on the device by URLCache. The operator revoked the key on 2026-10-12. The fix — Coach's network session never caches, and the existing cache is cleared once — is roadmap follow-up (db), ahead of R4 batch 4. The release proxy alone would not fix it: it removes the key from the device, but not cached responses.
 
 ---
 
