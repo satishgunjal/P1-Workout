@@ -116,6 +116,9 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   verb from its summary — "Logged — Dip: BW × 7"; a summary's internal clauses —
   "Copy of Mon · Sep 20 — …"). Flag an em-dash between set/variation elements, or
   a middle dot (or hyphen) between a verb and its summary clause.
+- **iPhone is portrait-only** (CLAUDE.md Conventions, LOCKED, operator, 2026-10-12 — the
+  owner): every iPhone screenshot must be portrait; any landscape iPhone layout or screenshot
+  is a finding.
 
 ### H. Analytics screen (see `docs/features/analytics.md` — AN1–AN28)
 Review `Views/AnalyticsView.swift`, `Views/AppShell.swift` (the tab bar), and the

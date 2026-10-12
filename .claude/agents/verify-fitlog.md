@@ -548,14 +548,18 @@ rm -rf "$TMPDIR/fitlog-verify.xcresult" "$TMPDIR/fitlog-ui.exit" "$TMPDIR/fitlog
 # runners: 4-way cloning caused a flaky runner-launch failure (FBSOpenApplicationServiceErrorDomain /
 # RequestDenied) that is environmental, not an app bug.
 #
-# `-collect-test-diagnostics never` (added 2026-09-18, THE Xcode-27 cascade fix): Xcode 27 runs a
-# post-failure simulator diagnostics collection (a sysdiagnose, ~600s timeout) after ANY test failure.
-# On the 2-worker gate that stalls the failing worker for up to 600s; the sibling worker starves and
-# returns FROZEN geometry (the bogus (0,0,874,338) safe-area rect), manufacturing ADDITIONAL failures —
-# one flake cascades gate-wide. The gate log confirmed it: "Failure collecting diagnostics from
-# simulator: Timed out after 600.0 seconds." `never` disables that collection, so a failure no longer
-# stalls/starves the workers (parallel stays). Flag spelling verified against `xcodebuild -help` on
+# `-collect-test-diagnostics never` (added 2026-09-18): Xcode 27 runs a post-failure simulator
+# diagnostics collection (a sysdiagnose, ~600s timeout) after ANY test failure. On the 2-worker gate that
+# stalls the failing worker for up to 600s. The gate log confirmed it: "Failure collecting diagnostics
+# from simulator: Timed out after 600.0 seconds." `never` disables that collection, so a failure no
+# longer stalls a worker (parallel stays). Flag spelling verified against `xcodebuild -help` on
 # Xcode 27.0 (27A266a): `-collect-test-diagnostics on-failure|never`.
+# CORRECTED RECORD (2026-10-12): the (0,0,874,338) safe-area rect was first blamed on the stalled
+# worker's sibling starving and returning FROZEN geometry. It was a LANDSCAPE test copy: iPhone then
+# allowed landscape, and the template launch test (`runsForEachTargetApplicationUIConfiguration`) ran
+# once per supported orientation and left its copy in landscape for the next suite. 874 × 338 is a
+# landscape iPhone 17 (874 × 402) minus the 64-point tab bar. Fixed by locking iPhone to portrait
+# (CLAUDE.md, 2026-10-12), guarded by `OrientationLockUITests`.
 echo "step5 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 nohup bash -c '
   xcodebuild -scheme FitLog \

@@ -34,12 +34,17 @@ extension XCTestCase {
     /// The window minus the nav bar (top) and tab bar (bottom) — the region a screenshot can
     /// actually show content in. Bars are subtracted only when they sit against the corresponding
     /// edge, so an inline toolbar in the middle of a sheet is not mistaken for a chrome bar.
-    /// A window frame we can trust: non-empty, PORTRAIT (the app is portrait-only, so width ≤ height),
-    /// and STABLE across two consecutive reads. Under Xcode 27's slower runner the window frame can be
-    /// read MID-TRANSITION as a transient/rotated rect — observed as a degenerate safe area whose width
-    /// equalled the window HEIGHT (≈874) — which made `scrollUntilFullyVisible` fail spuriously after 12
-    /// swipes. Each `.frame` read forces a fresh accessibility snapshot, so this loop is self-pacing (no
-    /// fixed sleep); it returns the first settled portrait frame, or the last read if none settled.
+    /// A window frame we can trust: non-empty, PORTRAIT (the app is portrait-only on iPhone, so width ≤
+    /// height — LOCKED in the build settings 2026-10-12 and guarded by `OrientationLockUITests`), and STABLE
+    /// across two consecutive reads. Each `.frame` read forces a fresh accessibility snapshot, so this loop
+    /// is self-pacing (no fixed sleep); it returns the first settled portrait frame, or the last read if none
+    /// settled.
+    /// CORRECTED RECORD (2026-10-12): the non-portrait frame this guard was written for — a safe area whose
+    /// width equalled the window HEIGHT (≈874) — was first explained as a mid-transition read under Xcode
+    /// 27's slower runner. It was a genuinely LANDSCAPE app. iPhone then allowed landscape, and the template
+    /// launch test (`FitLogUITestsLaunchTests`, `runsForEachTargetApplicationUIConfiguration = true`) ran
+    /// once per supported orientation, ending in landscape with nothing rotating the device back, so the
+    /// next suite on that parallel test copy found a landscape window.
     @MainActor
     func stableWindowFrame(in app: XCUIApplication, tries: Int = 12) -> CGRect {
         var last = app.windows.firstMatch.frame
@@ -51,14 +56,18 @@ extension XCTestCase {
         return last
     }
 
-    /// A safe-area rect we can trust: non-empty and PORTRAIT (width < height, the app is portrait-only).
-    /// The bogus mid-transition frame observed under a STARVED parallel worker was (0,0,874,338) — width
-    /// (874, == the window height) GREATER than height (338), i.e. non-portrait. `stableWindowFrame` guards
-    /// the window frame only on its early-return; on FALLBACK it returns the degenerate `last`, so the bad
-    /// rect still reaches `safeContentArea`/`isFullyVisible`. This is the central sanity gate that rejects it
-    /// (2026-09-18): a degenerate area is treated as "not settled / not fully visible" so a scroll loop
-    /// re-reads instead of swiping against frozen geometry. (Part 1 — `-collect-test-diagnostics never` —
-    /// removes the STALL that produces a permanently-frozen worker; this closes the TRANSIENT bad-read path.)
+    /// A safe-area rect we can trust: non-empty and PORTRAIT (width < height; the app is portrait-only on
+    /// iPhone). The rect recorded at failing gates, (0,0,874,338) — width (874, == the portrait window
+    /// height) GREATER than height (338) — is exactly a LANDSCAPE iPhone 17 window (874 × 402) minus the
+    /// 64-point tab bar: a parallel test copy the launch test had left in landscape (see
+    /// `stableWindowFrame`). It was first recorded (2026-09-18) as frozen geometry from a STARVED worker;
+    /// corrected 2026-10-12. `stableWindowFrame` guards the window frame only on its early-return; on
+    /// FALLBACK it returns the non-portrait `last`, so the rect still reaches `safeContentArea`/
+    /// `isFullyVisible`. This is the central sanity gate that rejects it: a non-portrait area is treated as
+    /// "not settled / not fully visible" so a scroll loop re-reads instead of swiping against the wrong
+    /// geometry. With the portrait lock it should never fire; it stays as the backstop.
+    /// (`-collect-test-diagnostics never` stays on the gate for its own, separate reason: it stops one
+    /// failure's diagnostics collection from stalling a worker for up to 600 s.)
     @MainActor
     func isPlausibleArea(_ area: CGRect) -> Bool { area.width > 0 && area.height > 0 && area.width < area.height }
 
@@ -104,8 +113,9 @@ extension XCTestCase {
     }
 
     /// Scroll until `element` is HITTABLE (tappable). The right target for a TAP — hittability is all a
-    /// tap needs, and it never reads the safe area, so it is immune to the transient-window-frame bug that
-    /// `scrollUntilFullyVisible` guards against. Do NOT use this for a SCREENSHOT target: a clipped-but-
+    /// tap needs, and it never reads the safe area, so it is immune to the non-portrait-window failure
+    /// (a landscape test copy — see `isPlausibleArea`) that `scrollUntilFullyVisible` guards against.
+    /// Do NOT use this for a SCREENSHOT target: a clipped-but-
     /// hittable element yields a bad capture — use `scrollUntilFullyVisible` there. Swipes up only (targets
     /// live below the fold); load-tolerant cap. Promoted from CoachDataScreenshotTests (2026-09-18) so all
     /// suites share one hardened tap-scroll path.

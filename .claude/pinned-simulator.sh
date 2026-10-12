@@ -13,5 +13,5 @@
 # If the simulator is ever recreated, change the udid HERE and nowhere else.
 
 FITLOG_SIM_NAME="iPhone 17"
-FITLOG_SIM_UDID="367684D9-7055-4022-A45E-D60547E3662C"
+FITLOG_SIM_UDID="17D98C56-299B-4676-8DF3-3248CCA2A789"
 FITLOG_SIM_DEST="platform=iOS Simulator,id=$FITLOG_SIM_UDID"

@@ -20,11 +20,13 @@ final class CoachDataScreenshotTests: XCTestCase {
 
         openSettings()
         // The delete-all card sits at the BOTTOM of Settings. Scroll until the BUTTON is hittable
-        // (tappable) rather than requiring full safe-area containment: under the slower Xcode-27 runner
-        // in the full suite, `scrollUntilFullyVisible` over-scrolled this bottom-of-list card and its
-        // safe-area math returned a bogus rect mid-transition (safeArea width == window height), which
-        // oscillated to a 12-swipe failure (2026-09-18 gate flake). Hittability is what the tap needs and
-        // is immune to the transient-frame bug. Load-tolerant swipe cap.
+        // (tappable) rather than requiring full safe-area containment: in the full suite,
+        // `scrollUntilFullyVisible` over-scrolled this bottom-of-list card and its safe-area math returned
+        // a non-portrait rect (safeArea width == window height), which oscillated to a 12-swipe failure
+        // (2026-09-18 gate flake). First blamed on a mid-transition read under the slower Xcode-27 runner;
+        // corrected 2026-10-12 — it was a LANDSCAPE test copy left by the launch test while iPhone still
+        // allowed landscape (see `isPlausibleArea`). Hittability is what the tap needs and never reads the
+        // safe area. Load-tolerant swipe cap.
         let deleteButton = app.buttons["deleteAllCoachDataButton"]
         scrollUntilHittable(deleteButton, in: app)
         XCTAssertTrue(deleteButton.isHittable, "the delete-all control must be reachable")
