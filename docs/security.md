@@ -48,7 +48,7 @@ keeps its own data in `Library/Caches`), never through a symlink; a failed delet
 blocking launch. It does not call the shared cache's `removeAllCachedResponses()`: nothing in the app opens the
 shared cache any more, and opening it could recreate the files. **Guard:** the gate's `verify-fitlog` step 4f fails
 on any use of the system's shared URL session in `FitLog/FitLog/` or `tools/*/Sources/`. The Mac benchmark tool
-(`tools/agent-benchmark/`) uses the same no-store session. Not yet verified on a device.
+(`tools/agent-benchmark/`) uses the same no-store session. Device-verified 2026-10-14: on the operator's phone, the four cache files present before the fix were gone after the first launch, and none returned after a Coach turn (see docs/device-signoff.md).
 
 **Restore-replace input vector (Build B2, 2026-08-04).** Restore-replace is a NEW import vector: it
 reads a user-chosen local 4.0 backup CONTAINER and rebuilds the store from it. The container's audio
