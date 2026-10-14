@@ -66,6 +66,17 @@ struct OpenAIClient {
     let apiKey: String
     let endpoint = URL(string: "https://api.openai.com/v1/responses")!
 
+    /// A no-store session, the same rule as the app's `NoStoreNetworkSession` (FitLog roadmap (db),
+    /// 2026-10-12): the system's shared session caches on disk, which would keep the `Authorization:
+    /// Bearer` header — the API key — and the responses in this tool's cache. Ephemeral, `urlCache = nil`,
+    /// cache policy ignoring local data; built once and reused.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
+
     init() throws {
         guard let key = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !key.isEmpty else {
             throw BenchmarkError("OPENAI_API_KEY is not set. Export it before running (see README).")
@@ -103,13 +114,14 @@ struct OpenAIClient {
         let payload = try JSONSerialization.data(withJSONObject: body)
 
         var request = URLRequest(url: endpoint)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.httpBody = payload
 
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        let (bytes, response) = try await Self.session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw BenchmarkError("No HTTP response.")
         }

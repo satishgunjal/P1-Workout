@@ -198,8 +198,25 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        runNetworkCacheSweep()
         runTempFileSweep()
         return true
+    }
+
+    /// Every-launch network-cache sweep (roadmap (db)): deletes the shared `URLCache`'s files in
+    /// `Library/Caches/<bundle id>/` — where Coach's requests, key included, were once stored — via
+    /// `NetworkCacheSweeper`. Runs ONCE per process (this delegate method), first, OFF the main thread, and
+    /// long before any Coach turn (which needs the user). Coach's no-store session never opens that cache,
+    /// so nothing recreates the files; it deliberately does NOT call the shared cache's
+    /// `removeAllCachedResponses()`, because touching the shared cache could open — and recreate — them.
+    private func runNetworkCacheSweep() {
+        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+              let directory = NetworkCacheSweeper.cacheDirectory(
+                cachesDirectory: caches, bundleIdentifier: Bundle.main.bundleIdentifier) else { return }
+        Task.detached(priority: .utility) {
+            let removed = NetworkCacheSweeper.sweep(directory: directory)
+            if !removed.isEmpty { print("[FitLog] Network-cache sweep removed \(removed.count) item(s).") }
+        }
     }
 
     /// Every-launch temp sweep (roadmap (bs)): removes FitLog's own leftovers from `tmp/` — export copies,

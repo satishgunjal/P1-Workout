@@ -6,13 +6,14 @@ pointer and roadmap.md carries any deferred hardening items.
 
 ## Threat model
 
-- **Model:** single-user, single-device, offline — with ONE user-initiated off-device flow: iCloud backup
-  (see below). Still no custom network endpoints.
+- **Model:** single-user, single-device — with TWO user-initiated off-device flows: iCloud backup, and Coach's
+  requests to OpenAI's API (both below). FitLog runs no server of its own.
 - **In scope:** device-backup extraction, lock-screen data-at-rest, path/filename
   injection from a corrupted store OR an imported backup, unintended off-device
-  audio, and the iCloud backup off-device data flow (below).
-- **Out of scope:** inter-app leakage (iOS sandbox); network MITM against a CUSTOM endpoint (there is none —
-  the only off-device flow is Apple-managed iCloud, which handles its own transport security).
+  audio, the iCloud backup off-device data flow, and Coach's network flow (below).
+- **Out of scope:** inter-app leakage (iOS sandbox); network MITM against a FitLog server (there is none — iCloud
+  is Apple-managed and handles its own transport security; Coach talks to OpenAI's API over HTTPS with the
+  system's default certificate checks).
 - **UI-test launch arguments are simulator-only (2026-10-04).** Every `-uitest…` argument — the UI-test seeding
   (`UITestSeed`: it empties the store on every `-uitest…` launch, and some seeds delete on their own), the Coach
   test states, and the `-uitestNoLock` Face ID force-off — has effect only under
@@ -30,6 +31,25 @@ iCloud **Documents (file), NOT CloudKit** — the SwiftData store is explicitly 
 (`cloudKitDatabase: .none`), so no store data is synced as CloudKit records. Restore-from-iCloud (Build B) will
 re-use the existing restore-replace input guards (filename-safety + validate-before-clear + seatbelt).
 
+**Coach's network flow — nothing is cached on disk (roadmap (db), 2026-10-12).** After the user's consent, Coach
+sends each turn to OpenAI's Responses API (`AgentConfiguration.endpoint`) over HTTPS: the conversation, the tool
+results — the user's training data — and, in DEBUG builds, the API key in the `Authorization: Bearer` header (the
+key's only writer is the DEBUG Settings entry; the release path is a server proxy, roadmap (p), which removes the
+key from the device but not the responses). `store: false` asks OpenAI not to keep the request. **No disk cache:**
+Coach's requests go through `NoStoreNetworkSession` — ONE reused `.ephemeral` session with `urlCache = nil` (so
+nothing is stored, on disk or in memory) and `requestCachePolicy = .reloadIgnoringLocalCacheData`; every request
+also sets that policy (it governs reads; `urlCache = nil` is what stops storage). Before this fix Coach used the
+system's shared session, whose cache stored its requests in `Library/Caches/com.satish.FitLog/Cache.db` — key
+included, and very likely the responses — found in app-data container copies during the 2026-10-12 reformat backup;
+the exposed key was revoked that day. **The launch clean-up:** at every launch, off the main thread,
+`NetworkCacheSweeper` (`Utilities/NetworkCacheSweeper.swift`) deletes exactly `Cache.db`, `Cache.db-wal`,
+`Cache.db-shm` and `fsCachedData/` directly inside `Library/Caches/<bundle id>/` — never anything else there (iOS
+keeps its own data in `Library/Caches`), never through a symlink; a failed delete is logged and skipped, never
+blocking launch. It does not call the shared cache's `removeAllCachedResponses()`: nothing in the app opens the
+shared cache any more, and opening it could recreate the files. **Guard:** the gate's `verify-fitlog` step 4f fails
+on any use of the system's shared URL session in `FitLog/FitLog/` or `tools/*/Sources/`. The Mac benchmark tool
+(`tools/agent-benchmark/`) uses the same no-store session. Not yet verified on a device.
+
 **Restore-replace input vector (Build B2, 2026-08-04).** Restore-replace is a NEW import vector: it
 reads a user-chosen local 4.0 backup CONTAINER and rebuilds the store from it. The container's audio
 filenames are UNTRUSTED (a tampered/hand-edited container could carry a traversing/non-UUID `.m4a`
@@ -41,7 +61,7 @@ skipped (text note kept), so a traversing path is never constructed inside `Voic
 hard-deleted. (Refined 2026-08-08 by the undo path: it may prune STRICTLY-OLDER superseded snapshots
 AFTER a newer one is written, but never the current recovery path and never down to zero — see
 `docs/features/settings-export.md` "Last pre-restore backup line" + `docs/decisions.md` 2026-08-08.)
-Still single-user / single-device / offline; no networking (Drive is B3).
+Still single-user / single-device; restore-replace itself makes no network call (Drive is B3).
 
 ---
 

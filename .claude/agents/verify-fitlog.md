@@ -49,7 +49,7 @@ order (1, 2, 3, 4, 5).
 
 WHY this order is safe (adopted 2026-10-05, to save the ~1.5 minutes steps 3–4 took on their own):
 - **Steps 3–4 need no simulator and no test output.** They are `grep`/`awk` text checks over the
-  Swift sources (3.1 reads the test SOURCES, not results), plus 4d's own sample files in `$TMPDIR`.
+  Swift sources (3.1 reads the test SOURCES, not results), plus 4d's and 4f's own sample files in `$TMPDIR`.
   They boot nothing, run no `xcodebuild`, and read nothing step 5 writes (`fitlog-ui.log`,
   `fitlog-verify.xcresult`, `fitlog-ui.exit`).
 - **Steps 2 and 5 both use the simulator, so they never overlap.** Start 5a only after step 2's
@@ -238,8 +238,8 @@ assertion and depends on you reading its output.
 
 ### 4. Invariant grep (CLAUDE.md + docs/ invariants)
 Report any 4a/4b hit as a WARNING (a human decides), not an automatic fail. **4c (absent), 4d (any hit, or a
-failed 4d self-test) and 4e (the git hooks not switched on) are FAILS (❌ → verdict BROKEN)** — they are mechanical
-rules with no judgement call:
+failed 4d self-test), 4e (the git hooks not switched on) and 4f (any shared-URLSession hit, a grep error, or a
+failed 4f self-test) are FAILS (❌ → verdict BROKEN)** — they are mechanical rules with no judgement call:
 ```bash
 # NOTE: these greps assume you START FROM REPO ROOT — this relative `cd` lands in
 # the app source dir (…/FitLog/FitLog). Globs are QUOTED so zsh does not abort on
@@ -500,6 +500,47 @@ elif [ ! -f "$ROOT/.githooks/pre-commit" ] || [ ! -x "$ROOT/.githooks/pre-commit
 else
   echo "OK: git hooks on — core.hooksPath=.githooks, .githooks/pre-commit executable"
 fi
+
+# 4f. NO SHARED URL SESSION (added 2026-10-12 — roadmap (db); docs/security.md "Coach's network flow").
+# The system's shared URLSession caches on disk (Library/Caches/<bundle id>/Cache.db), and it stored Coach's
+# requests — the OpenAI key in the Authorization header — and very likely the responses. Coach now uses
+# NoStoreNetworkSession. This check forbids the shared session in the app's sources (FitLog/FitLog/) and in
+# every tool's sources (tools/*/Sources/) — BOTH spellings: the explicit `URLSession.shared` and the implicit
+# member `URLSession = .shared` (a parameter default — the exact form of the original bug). `\b` before
+# `URLSession` keeps a longer name such as `NoStoreURLSession.shared` from matching. Comments count too: write
+# "the shared session" in prose. FAIL (❌, verdict BROKEN), not a warning.
+NS='\bURLSession([[:space:]]*\.[[:space:]]*shared\b|[[:space:]]*=[[:space:]]*\.shared\b)'
+# SELF-TEST — runs `$NS` ITSELF (never a copy; the 4a lesson). BAD: 5 lines that must each be flagged.
+# GOOD: 5 lines that must NOT be → 0 hits. Only if BOTH hold is 4f's result trustworthy.
+cat > "$TMPDIR/fitlog-4f-bad.txt" <<'EOF'
+let (bytes, response) = try await URLSession.shared.bytes(for: request)
+let s = URLSession.shared
+init(keyProvider: KeyProvider, session: URLSession = .shared) {
+var session: URLSession=.shared
+Foundation.URLSession.shared.dataTask(with: url)
+EOF
+cat > "$TMPDIR/fitlog-4f-good.txt" <<'EOF'
+session: URLSession = NoStoreNetworkSession.session) {
+static let session: URLSession = URLSession(configuration: configuration())
+let other = NoStoreURLSession.shared
+let s: URLSession
+let cache = URLCache.shared
+EOF
+ns_bad=$($G -cE "$NS" "$TMPDIR/fitlog-4f-bad.txt")
+ns_good=$($G -cE "$NS" "$TMPDIR/fitlog-4f-good.txt")
+if [ "$ns_bad" != "5" ] || [ "$ns_good" != "0" ]; then
+  echo "❌ STEP 4f SELF-TEST FAILED — matcher flagged $ns_bad/5 known uses and $ns_good/0 legitimate lines; 4f's result is NOT trustworthy (verdict BROKEN until the matcher is fixed)"
+else
+  ns_hits=$($G -rnE "$NS" --include='*.swift' "$ROOT/FitLog/FitLog" "$ROOT"/tools/*/Sources); rc=$?
+  if [ "$rc" -gt 1 ]; then
+    echo "❌ STEP 4f GREP ERROR (exit $rc) — the check did NOT run"
+  elif [ -n "$ns_hits" ]; then
+    echo "❌ STEP 4f — the system's shared URLSession is used; its cache is on disk (Coach's requests, key included):"
+    printf '%s\n' "$ns_hits"
+  else
+    echo "OK: no shared URLSession in FitLog/FitLog/ or tools/*/Sources/ (self-test 5/5 bad, 0 good)"
+  fi
+fi
 echo "step4 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
 With `--full`, go on to **step 5b** — wait for the UI suite started in 5a, then count it.
@@ -510,7 +551,9 @@ and re-run before trusting the step. **4d is NOT a judgement step:** a `❌ STEP
 `setChoices`, a `setChoices` that skips completion, a missing file, an awk error, or a failed self-test) makes
 the verdict BROKEN. Report its printed `file:line` hits and the self-test counts. **4e is NOT a judgement
 step either:** a `❌ STEP 4e` (core.hooksPath not `.githooks`, or `.githooks/pre-commit` missing or not
-executable) makes the verdict BROKEN — report the printed line.
+executable) makes the verdict BROKEN — report the printed line. **4f is NOT a judgement step either:** a
+`❌ STEP 4f` (a shared-URLSession use, a grep error, or a failed self-test) makes the verdict BROKEN — report its
+printed `file:line` hits and the self-test counts.
 
 ### 5. Key-flow smoke (ONLY with `--full`) — 5a starts right after step 2, 5b runs after step 4
 
@@ -687,6 +730,7 @@ FitLog verify — <date>
 ⚠️  Invariant grep: 1 possible force-unwrap at Views/Foo.swift:42 — review
 ✅ Logger single-representation (4d): selectedAttributes changed only via setChoices (self-test 16/16, 0)
 ✅ Git hooks on (4e): core.hooksPath=.githooks, .githooks/pre-commit executable
+✅ No shared URLSession (4f): none in FitLog/FitLog/ or tools/*/Sources/ (self-test 5/5, 0)
 ⏭️  UI smoke skipped (run with --full)   # when run: same "tests / failed / source / crosscheck" shape
 ⏱ Step timings: step 1 14:02:15–14:02:35 · step 2 14:02:35–14:05:32 · step 3 14:05:40–14:05:52 · step 4 14:05:52–14:07:10 · step 5 14:05:34–14:18:15
 

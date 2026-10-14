@@ -251,8 +251,18 @@ All code paths are under `FitLog/FitLog/` unless stated.
   writer; a miss throws `missingKey`. The only writer is the `#if DEBUG` Settings entry (`AgentKeyDebugStore.swift`,
   this-device-only accessibility). The key is never displayed, logged or put in an error (writer errors carry only
   the `OSStatus`). The shipping key path is a server proxy, not built.
-- Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/AgentConfiguration.swift`,
-  `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`.
+- **The network session — nothing is stored (roadmap (db), 2026-10-12).** The provider's `session` defaults to
+  `NoStoreNetworkSession.session`: ONE reused session from an `.ephemeral` configuration with `urlCache = nil` and
+  `requestCachePolicy = .reloadIgnoringLocalCacheData`, so every call site (`CoachComposition`, `AgentLoop`,
+  `GoldenSetView`, the golden harness) gets it without naming it. `makeURLRequest` also sets `cachePolicy =
+  .reloadIgnoringLocalCacheData` on every request. WHY: the system's shared session, the old default, caches on
+  disk, and its `Library/Caches/<bundle id>/Cache.db` held Coach's requests — the key in the `Authorization`
+  header — and very likely the responses. A launch sweep (`NetworkCacheSweeper`, run from the app delegate)
+  deletes that old cache's four entries; the gate's `verify-fitlog` step 4f fails on any shared-session use. Detail:
+  `docs/security.md` "Coach's network flow".
+- Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/NoStoreNetworkSession.swift`,
+  `Agent/AgentConfiguration.swift`, `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`,
+  `Utilities/NetworkCacheSweeper.swift`.
 
 ### The loop
 

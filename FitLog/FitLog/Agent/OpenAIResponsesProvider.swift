@@ -9,9 +9,12 @@ struct OpenAIResponsesProvider: LLMProvider {
     let keyProvider: KeyProvider
     let session: URLSession
 
+    /// `session` defaults to `NoStoreNetworkSession.session` — Coach's traffic is never written to disk
+    /// (roadmap (db), docs/security.md "Coach's network flow"). Never default it to the system's shared
+    /// session: its cache is on disk (the gate's `verify-fitlog` step 4f fails on it).
     init(configuration: AgentConfiguration = AgentConfiguration(),
          keyProvider: KeyProvider,
-         session: URLSession = .shared) {
+         session: URLSession = NoStoreNetworkSession.session) {
         self.configuration = configuration
         self.keyProvider = keyProvider
         self.session = session
@@ -130,6 +133,9 @@ struct OpenAIResponsesProvider: LLMProvider {
             throw LLMError.failure(AgentFailure(.unknown, detail: "could not encode request body"))
         }
         var r = URLRequest(url: endpoint)
+        // Never answered from a local cache (roadmap (db)). A request's policy governs READS only; what keeps
+        // the response from being STORED is the session's `urlCache = nil` (NoStoreNetworkSession).
+        r.cachePolicy = .reloadIgnoringLocalCacheData
         r.httpMethod = "POST"
         r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
