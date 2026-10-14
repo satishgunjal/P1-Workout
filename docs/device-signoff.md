@@ -61,7 +61,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 31 verifications recorded, 3 checks pending (the sleep fix and the sleep info icon, 2026-10-10; the portrait lock, 2026-10-12). On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 32 verifications recorded, 3 checks pending (the sleep fix and the sleep info icon, 2026-10-10; the portrait lock, 2026-10-12). On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
 
 ## Pending checks
 
@@ -204,6 +204,13 @@ the build date, and in the roadmap archive.
   counts are unchanged; (4) the operator exports a backup and finishes the share; (5) a third download → that
   export's copy is gone.
   signed off: 2026-10-11 / operator's physical device — three app-data container copies compared by the Reader — before the new build, after installing it and opening FitLog once, and after an export and its share. All 37 leftovers in `tmp/` — about 100 MB of export copies, Coach feedback exports and one unfinished recording — were removed on the first launch; iOS's `TemporaryItems/` was kept; `VoiceNotes/` (61 files) and the pre-restore snapshots were byte-identical, and every user-data table's rows were unchanged; after the share, no export copy remained. Note: 17 unrated Coach turns were removed in the same window by the turn-log retention prune (agent-layer A44), which was due — not by the clean-up.
+- [x] **[T2]** Coach's OpenAI traffic is never written to disk ((db), built 2026-10-12, e556d44) — real files in the
+  app's container, which the simulator can't stand in for. Every download is read-only (devicectl), compared by names
+  and sizes only, never contents: (1) BEFORE the new build is installed, Claude Code downloads the app-data container;
+  (2) the operator installs the build, opens FitLog once and asks Coach one question; (3) Claude Code downloads it
+  again → `Library/Caches/<bundle id>/` holds none of `Cache.db`, `Cache.db-wal`, `Cache.db-shm` or `fsCachedData/`,
+  none came back after the Coach turn, and nothing else changed.
+  signed off: 2026-10-14 / operator's physical device — two app-data container copies (`~/FitLog-Private/cache-before/` and `cache-after/`). Before: `Cache.db` (155,648 bytes), `Cache.db-wal` (3,061,192 bytes), `Cache.db-shm` (32,768 bytes) and `fsCachedData/` (1 item). After the install, a launch and a Coach question: all four gone, none returned. iOS's other folders there (`com.apple.DictionaryServices/`, `com.apple.metal/`, `com.apple.metalfe/`) and everything else in `Library/Caches/` were unchanged; the store (`default.store` the same size) and the pre-restore snapshots (the same 2 entries) were unchanged. `VoiceNotes/` went from 63 to 65 files — none missing; the 2 new ones are dated after the install (new recordings).
 
 ## Retired and moved checks
 

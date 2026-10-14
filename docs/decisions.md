@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-12 — Coach's OpenAI traffic is never written to disk ((db), HIGH, security); device-verified 2026-10-14](#2026-10-12--coachs-openai-traffic-is-never-written-to-disk-db-high-security-device-verified-2026-10-14)
 - [2026-10-12 — The 'frozen safe area' flake is explained and fixed: a landscape test copy, now impossible because FitLog on iPhone is portrait-only](#2026-10-12--the-frozen-safe-area-flake-is-explained-and-fixed-a-landscape-test-copy-now-impossible-because-fitlog-on-iphone-is-portrait-only)
 - [2026-10-12 — A security finding: Coach's OpenAI requests are cached on disk, API key included](#2026-10-12--a-security-finding-coachs-openai-requests-are-cached-on-disk-api-key-included)
 - [2026-10-12 — R4 batch 3: exercise-catalog and voice-notes are restructured; voice-note audio is in the backup when opted in; unique custom-exercise names are locked](#2026-10-12--r4-batch-3-exercise-catalog-and-voice-notes-are-restructured-voice-note-audio-is-in-the-backup-when-opted-in-unique-custom-exercise-names-are-locked)
@@ -329,7 +330,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 312 entries -->
+<!-- index: 313 entries -->
+
+---
+
+## 2026-10-12 — Coach's OpenAI traffic is never written to disk ((db), HIGH, security); device-verified 2026-10-14
+WHY: Coach sent every request through URLSession.shared — OpenAIResponsesProvider's default, taken by all three call sites — which uses the shared, on-disk URLCache and the default cache policy. Apple's documentation warns that this policy caches HTTPS responses to disk. Every successful streamed turn was stored in Library/Caches/<bundle id>/Cache.db, with the request carrying the Bearer key and, very likely, the response carrying training data. The macOS benchmark tool had the same pattern. Coach is the app's only network user.
+OPERATOR DECISIONS (2026-10-12): Coach's network session never stores anything; a clean-up at every launch removes the existing cache files; the benchmark tool gets the same fix; and a gate check forbids the shared session from coming back.
+THE FIX: ONE reused session, NoStoreNetworkSession, built from URLSessionConfiguration.ephemeral, with urlCache = nil and requestCachePolicy = .reloadIgnoringLocalCacheData, is now the provider's default, and every request also ignores local cache data. NetworkCacheSweeper runs at every launch, off the main thread, and deletes ONLY Cache.db, Cache.db-wal, Cache.db-shm and fsCachedData/ directly inside Library/Caches/<bundle id>/, matched by exact name and type. It never follows a symlink and never touches anything else. It deletes the FILES rather than emptying the cache, because deleted database rows can stay readable on disk; and it never opens URLCache.shared, which could recreate them. verify-fitlog step 4f forbids `URLSession.shared` and `URLSession = .shared` in the app and tool sources, with a self-test. security.md's threat model now covers Coach's network flow, and corrects its 'no networking' statements.
+PROOF: 12 new tests; gate PASS, 1,215 unit / 67 UI, with step 4f green; /plant P1–P6 RED — with the shared session restored, a real cache set, the request policy removed, a widened clean-up pattern, a followed symlink (the original symlink plants were INERT, because Foundation and the exact type check already stop a symlink, so rule-6 substitutes that truly follow the link were used), and the shared session added to a source file.
+DEVICE CHECK, PASSED (2026-10-14): app-data container copies from the operator's phone, read-only, compared by names and sizes only — before the new build, Library/Caches/<bundle id>/ held Cache.db, Cache.db-wal (3,061,192 bytes), Cache.db-shm and fsCachedData/; after installing it, opening FitLog and asking Coach a question, all four were gone and none had returned. iOS's three other folders there, the store and the pre-restore snapshots were unchanged.
 
 ---
 

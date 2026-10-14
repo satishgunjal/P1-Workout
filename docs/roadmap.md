@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(df)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(dg)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(dg)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(dh)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,13 @@ follow-up is `(dg)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **the simulator re-pin and the portrait lock** ✅ DONE (2026-10-12, 9e8fa46). After the Mac reformat
+Just done: **(db), HIGH, SECURITY — Coach's OpenAI traffic is never written to disk** ✅ DONE and DEVICE-VERIFIED
+(2026-10-14, e556d44). Coach's requests use one reused no-store session (`NoStoreNetworkSession`: ephemeral, no URL
+cache, local cache data ignored), and `NetworkCacheSweeper` deletes the old `Cache.db`, its companions and
+`fsCachedData/` at every launch; the gate's step 4f forbids the shared session. On the phone, all four cache entries
+were gone after the install and none returned after a Coach turn (`docs/decisions.md` 2026-10-12).
+
+Also done: **the simulator re-pin and the portrait lock** ✅ DONE (2026-10-12, 9e8fa46). After the Mac reformat
 the pinned simulator is a new iPhone 17 on iOS 26.4 (`.claude/pinned-simulator.sh`). FitLog on iPhone is now
 PORTRAIT-ONLY (operator decision; iPad unchanged), which FIXES the long-running "frozen safe area" UI-test flake —
 it was a landscape test copy left by the template launch test, not a frozen or starved worker — guarded by
@@ -45,16 +51,15 @@ each export, and after a share finishes (`docs/decisions.md` 2026-10-10). **Devi
 launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy remained after an export's share
 (`docs/decisions.md` 2026-10-11).
 
-1. **(db), HIGH, SECURITY — Coach's network session must never cache** — NEXT UP, ahead of R4 batch 4. iOS's URL
-   cache stores Coach's OpenAI requests, API key included (see (db) under "Open follow-ups"; `docs/decisions.md`
-   2026-10-12).
+1. ~~**(db), HIGH, SECURITY — Coach's network session must never cache**~~ ✅ DONE (2026-10-14, e556d44;
+   device-verified 2026-10-14) — see "Just done" above.
 2. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
    2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
    `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
    5.3c close still has three device checks pending — the sleep fix, the sleep ⓘ and the portrait lock (see "Just
    done" above).
 3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
-4. **R4 parts 4–5** — after item 1. Part 4: gather the locked decisions in the remaining feature docs. Part 5: drift
+4. **R4 parts 4–5** — NEXT UP: R4 batch 4 (`settings-export.md` and `healthkit.md`), beside (cw). Part 4: gather the locked decisions in the remaining feature docs. Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
    guard accepting a HEAD that moved only through commits matching the tested tree).
@@ -231,15 +236,10 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (df) A question for the operator: the Progress charts draw smoothed curves (`.catmullRom`,
   `Views/ProgressChartView.swift` ~:287, :460), which can bulge above or below the real points.
 
-**Found 2026-10-12, the reformat backup**
-- (db) HIGH, SECURITY — FitLog's Coach requests to OpenAI are stored by iOS's URL cache. App-data container copies
-  downloaded from the operator's phone contain `Library/Caches/com.satish.FitLog/Cache.db` (with `-wal` and `-shm`)
-  holding "Authorization: Bearer sk-…" request headers — the API key on disk — and, very likely, the responses, which
-  carry the user's training data. Fix: Coach's network session must never cache — an ephemeral configuration, or
-  `urlCache = nil` with a no-cache policy — and the existing cache is cleared once, on launch. NOTE: the proxy planned
-  for release ((p)) removes the key from the device, but NOT cached responses, so this fix is needed either way. The
-  operator revoked the exposed key on 2026-10-12. Ahead of R4 batch 4 — NEXT item 1 (`docs/decisions.md` 2026-10-12).
-  Owner: `docs/features/agent-layer.md`.
+**Found 2026-10-12, the (db) fix**
+- (dg) LOW — `AgentTurn.errorMessage` stores raw HTTP error bodies, up to 4,000 characters
+  (`Agent/OpenAIResponsesProvider.swift` ~:55-60), which may echo a masked fragment of a key; the DEBUG feedback
+  export prints it. Consider redacting before storing. Owner: `docs/features/agent-layer.md`.
 
 **Found 2026-10-12, docs restructure R4 part 4 (batch 3: exercise-catalog, voice-notes)**
 - (cx) Voice notes: the logger never cancels a recording in progress when it disappears or leaves the foreground (it
@@ -507,4 +507,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
