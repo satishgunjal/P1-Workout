@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-14 — R4 batch 4: settings-export and healthkit are restructured; part 4 of the docs restructure is complete](#2026-10-14--r4-batch-4-settings-export-and-healthkit-are-restructured-part-4-of-the-docs-restructure-is-complete)
 - [2026-10-12 — Coach's OpenAI traffic is never written to disk ((db), HIGH, security); device-verified 2026-10-14](#2026-10-12--coachs-openai-traffic-is-never-written-to-disk-db-high-security-device-verified-2026-10-14)
 - [2026-10-12 — The 'frozen safe area' flake is explained and fixed: a landscape test copy, now impossible because FitLog on iPhone is portrait-only](#2026-10-12--the-frozen-safe-area-flake-is-explained-and-fixed-a-landscape-test-copy-now-impossible-because-fitlog-on-iphone-is-portrait-only)
 - [2026-10-12 — A security finding: Coach's OpenAI requests are cached on disk, API key included](#2026-10-12--a-security-finding-coachs-openai-requests-are-cached-on-disk-api-key-included)
@@ -330,7 +331,50 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 313 entries -->
+<!-- index: 314 entries -->
+
+---
+
+## 2026-10-14 — R4 batch 4: settings-export and healthkit are restructured; part 4 of the docs restructure is complete
+WHAT: both docs now have the template's shape, with locks SE1–SE8 and HK1–HK13, Current behaviour from the code, Rules for changing it, Known issues and a mapping table; each original is archived verbatim in docs/archive/features/<name>-2026-10-14.md. The Reader's check found all 19 original locks byte-exact, HK11's 2026-10-10 amendment untouched, and the restore order, safety copy, download gate, missing-data states, baseline and denied-access heuristic all kept. It caught current behaviours left without a home — four Coach cards in Settings, whose pointers went in a circle — now restored, plus two shortened quotes and a wrong mapping.
+OPERATOR DECISIONS (2026-10-14): SE5, HK7, HK8 and HK9 — wording only, each amended in place with its original kept visible: the eight backed-up models, 'no reading in 60 days', the second entry point from Settings, and the primer returning to where it was opened; the two MANDATORY data-safety rules — the pre-restore safety copy and the iCloud download gate — promoted to locks SE7 and SE8; and SE3 confirmed a lock. ORIGINALS, verbatim:
+
+SE5 (docs/archive/features/settings-export-2026-10-14.md, lines 324–330):
+
+>   - **THE RULE (LOCKED):** any NEW `@Model` field must be added to its backup DTO
+>     (`SessionBackup`/`SetBackup`/`NoteBackup`/`BodyweightEntryBackup`/`RoutineBackup`/`RoutineExerciseBackup`)
+>     **AND** to the guard's expected list — UNLESS it is deliberately transient and backup-excluded, in
+>     which case keep it in the expected list and document the exclusion. Today the ONLY such exclusion is
+>     **`WorkoutSession.restEndsAt`** (rest-timer state; intentionally not in `SessionBackup`) — it appears
+>     in the expected list because the guard pins the MODEL shape and forces a conscious include-or-exclude
+>     decision on every field-add.
+
+HK7 (docs/archive/features/healthkit-2026-10-14.md, lines 435–441):
+
+> 7. **LOCKED — four missing-data states; never blank, never a fake zero:**
+>    (1) value + baseline (normal);
+>    (2) value present, **no baseline yet** (< 14 days of history);
+>    (3) signal exists in history but **no reading last night** → a muted
+>    "— no reading last night";
+>    (4) device cannot produce the signal at all → one quiet explanatory line.
+>    A missing reading is NEVER shown as 0.
+
+HK8 (docs/archive/features/healthkit-2026-10-14.md, lines 442–444):
+
+> 8. **LOCKED — location: Today card → Readiness detail screen.** The readiness
+>    entry point is a Today card (replacing the placeholder); tapping through opens
+>    a dedicated detail screen. Readiness is not a top-level tab.
+
+HK9 (docs/archive/features/healthkit-2026-10-14.md, lines 445–449):
+
+> 9. **LOCKED — permission is primer-then-sheet.** OUR primer screen explains why
+>    we ask FIRST; only its Continue triggers the system Health sheet. Never present
+>    the system sheet cold. The full read-set is requested at once. A back-out
+>    (Cancel / Not Now) returns to Today with nothing changed, and a denial is
+>    handled gracefully.
+
+FOUND IN THE CODE: a restore can silently clear only part of the data when a fetch fails — a data-safety follow-up; and switching units can save the bar weight in the wrong unit.
+With batch 4, every feature doc has been restructured. Remaining: (cw), bringing batch 1's locks to the same layout, then R4 part 5 — drift checks in the gate.
 
 ---
 

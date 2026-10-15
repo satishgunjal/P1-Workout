@@ -232,7 +232,7 @@ wording, verbatim, with its reason and its new home.
   Storage-full / write-failure surfacing if inducible (blocking alert for actionable, toast for transient)."
   Reason: storage-full can't practically be induced, and a quota failure during the background upload is never
   seen by the app. KNOWN LIMITATION: iCloud's background upload is not observed (`docs/features/settings-export.md`,
-  "Surfacing (IC6)"), so a quota failure there is never shown to the user; a write failure in the app is a
+  "iCloud backup and restore", IC6), so a quota failure there is never shown to the user; a write failure in the app is a
   toast. New home: this entry.
 - **Phase 2 · the wrist-temperature read — MOVED, 2026-10-06, to `docs/roadmap.md` known issues, as one item**
   (Phase 2 item c). Reason: an external read-access issue, not a pass/fail check; the wrist checks are blocked
