@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(ef)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(en)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(eg)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(eo)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,14 @@ follow-up is `(eg)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **a restore is refused while a workout is in progress** ✅ DONE (2026-10-17, c11ab54; DATA SAFETY; new lock
+Just done: **(dc), a re-record never loses the existing recording** ✅ DONE (2026-10-17, d45a2d1; DATA SAFETY). One
+shared helper, `VoiceNoteStore.placeRecording`, puts a recording in place — replacing an existing file in one step, or
+moving a new one in, never deleting the destination first — for both the re-record and the restore's audio import; on
+Apple's rare replace failure it moves the stranded original back, or else puts the new take in, and never deletes a
+recording that may be the only copy. The logger and the finish sheet stop on a failed placement. VN4 amended
+(`docs/decisions.md` 2026-10-17). **Device check PENDING:** re-record an existing voice note on the phone.
+
+Also done: **a restore is refused while a workout is in progress** ✅ DONE (2026-10-17, c11ab54; DATA SAFETY; new lock
 SE9). The safety copy holds finished workouts only, so a restore mid-workout lost the in-progress one for good. Each
 Settings entry point — Restore from a File, Restore from iCloud, the Undo row — checks before its confirmation, picker
 or download and shows "Finish Your Workout First"; `restoreReplace` also refuses at its very start, before the safety
@@ -77,14 +84,14 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 2. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
    2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
    `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
-   5.3c close still has four device checks pending — the sleep fix, the sleep ⓘ, the portrait lock and the fail-safe
+   5.3c close still has five device checks pending — the sleep fix, the sleep ⓘ, the portrait lock, the re-record and the fail-safe
    orphan sweep (see "Just done" above).
 3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
 4. ~~**(dk), the restore made all-or-nothing**~~ ✅ DONE (2026-10-16, daa2ff6); ~~**the active-workout-during-restore
    decision**~~ ✅ DONE (2026-10-17, c11ab54 — a restore is refused while a workout is in progress, SE9) — see "Just
-   done" above. NEXT UP, in the operator's agreed order (2026-10-17): **(dc)** — re-recording can lose both
-   recordings — then **(dz)**, then **(dy)**, then **(dt)**, then **(dm)**, **(dn)** and **(du)**; then **(cw)**; then
-   **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
+   done" above; ~~**(dc)**~~ ✅ DONE (2026-10-17, d45a2d1 — a re-record never loses the existing recording). NEXT UP,
+   in the operator's agreed order (2026-10-17): **(dz)**, then **(dy)**, then **(dt)**, then **(dm)**, **(dn)** and
+   **(du)**; then **(cw)**; then **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
    94cbf0d — every feature doc restructured.) Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
@@ -256,6 +263,28 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-17, the (dc) re-record slice, its reviews and its gate**
+- (eg) In Apple's rare replace failure, when the new take goes in instead, the OLD take stays wherever Apple left it —
+  outside `VoiceNotes/`, without `.complete` protection, and never cleaned up (`VoiceNoteStore.placeRecording`,
+  branch (b)). Owner: `docs/features/voice-notes.md`.
+- (eh) A "kept" recording can't actually be recovered — nothing points to it, and the launch's temp sweep removes it
+  (`placeRecording` branch (c); `TempFileSweeper`'s recording temps). Owner: `docs/features/voice-notes.md`.
+- (ei) The restore's import still deletes its staged copy after a failure (`BackupService.importAudioFiles`, restore
+  mode), while `placeRecording`'s contract says callers mustn't — harmless today, since the backup holds the original.
+  Owner: `docs/features/settings-export.md`.
+- (ej) `placeRecording`'s contract comment sits on the key constant (`originalItemLocationKey`), not on the function.
+  Owner: `docs/features/voice-notes.md`.
+- (ek) The logger's stop-on-failure (`ActiveWorkoutView.attachRecording`) has no test — moving the attach steps into a
+  testable type would allow one, and a gate check could forbid `deleteAudio` inside the two attach functions. Owner:
+  `docs/features/voice-notes.md`.
+- (el) The recovery logic is nested three branches deep inside one catch (`placeRecording`) — a small helper would
+  make it clearer. Owner: `docs/features/voice-notes.md`.
+- (em) R4 PART 5 EVIDENCE: ui-reviewer is inconsistent between runs — on an unchanged screenshot it called the
+  edit-mode buttons equal, after the previous gate measured Cancel narrower ((dd)); and it reports a different
+  screenshot total each run (74, 98, 133). Owner: `.claude/agents/ui-reviewer.md`.
+- (en) A question for the operator: the logger marks a warm-up with a "Warmup" caption (`ActiveWorkoutView` ~:1805),
+  while History uses a "W" chip (`HistoryView` ~:610); neither is locked.
+
 **Found 2026-10-17, the restore-during-a-workout slice, its review and its gate**
 - (eb) If a workout starts during an iCloud restore's download, the refusal comes only after the full download, and
   its alert is set on a Settings sheet already closed, so the user isn't told (`SettingsView.restoreFromICloud`).
@@ -360,10 +389,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
   folder have no automated test, because `VoiceNoteStore.directory()` is not injectable (decisions.md 2026-08-01). The
   orphan sweep's logic and `reprotectAll(in:)` are tested on temp folders (2026-10-16). Owner:
   `docs/features/voice-notes.md`.
-- (dc) Voice notes: a re-record can lose BOTH recordings — `VoiceNoteStore.store` (~:81) removes the old file just
-  before moving the new one in, so if the move fails, the old audio is already gone and the new one isn't attached.
-  The original rule was "re-record discards on SUCCESS only". Fix: move the new file into place first, then delete
-  the old one. Owner: `docs/features/voice-notes.md`.
 
 **Found 2026-10-12, docs restructure R4 part 4 (batch 2: routines, analytics, load-model)**
 - (cr) The start-from-routine queue has no test: nothing references `RoutineQueueEntry`, the seed on appear or the
@@ -615,4 +640,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · (dc) (fixed 2026-10-17, d45a2d1 — a re-record never loses the existing recording: one shared helper, `VoiceNoteStore.placeRecording`, replaces in one step and never deletes first; VN4 amended in place, operator-approved, with the original kept; device check pending) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

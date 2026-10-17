@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-17 — A re-record never loses the existing recording ((dc), DATA SAFETY)](#2026-10-17--a-re-record-never-loses-the-existing-recording-dc-data-safety)
 - [2026-10-17 — A restore is refused while a workout is in progress; new lock SE9 (DATA SAFETY)](#2026-10-17--a-restore-is-refused-while-a-workout-is-in-progress-new-lock-se9-data-safety)
 - [2026-10-16 — A restore is all-or-nothing ((dk), DATA SAFETY)](#2026-10-16--a-restore-is-all-or-nothing-dk-data-safety)
 - [2026-10-16 — The voice-note orphan sweep is fail-safe: on any doubt, it deletes nothing (DATA SAFETY)](#2026-10-16--the-voice-note-orphan-sweep-is-fail-safe-on-any-doubt-it-deletes-nothing-data-safety)
@@ -334,7 +335,41 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 317 entries -->
+<!-- index: 318 entries -->
+
+---
+
+## 2026-10-17 — A re-record never loses the existing recording ((dc), DATA SAFETY)
+WHY: re-recording deleted the old recording FIRST, then moved the new one in — so a failed move lost BOTH takes, while the toast said 'please try again'.
+THE RULE (Reader, 2026-10-17), now applied to re-recording: an existing recording is never destroyed until its replacement is safely in place.
+OPERATOR DECISIONS (2026-10-17): ONE shared helper, VoiceNoteStore.placeRecording, puts a recording in place — replacing an existing file in one step, or moving a new one in — and both the re-record and the restore's import use it; the callers' pre-deletes are removed; and VN4 is amended to match.
+THE REVIEW: /code-review returned FIX FIRST with two medium findings. After a failed re-record, the logger still wrote the failed take's transcript into the note, so the note played the old take under the new take's words — the logger now stops on failure, as the finish sheet already did, and a new note is inserted only after its recording is placed. And Apple documents that replaceItemAt can fail AFTER moving the original aside, reporting where — the helper now moves that original back, or else puts the new take in place, and never deletes a recording while it may be the only copy. A second review returned SAFE TO GATE.
+LOCK AMENDED (operator-approved): VN4 — a re-record replaces its old file in one step, only once the new recording is in place, and is no longer listed as a caller of the delete funnel. ORIGINAL, verbatim:
+
+VN4 (`git show 77f30ff:docs/features/voice-notes.md`, lines 70–89 — VN4 as it stood, with its 2026-10-16 amendment and the earlier originals it quotes):
+
+> **VN4** *(Amended 2026-10-16, operator-approved; original kept below.)*
+>
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+>
+> Original, verbatim:
+>
+> > **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+> >
+> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> >
+> > Original, verbatim:
+> >
+> > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+> > >    path calls it and no other code does audio-file deletion: the empty-text delete in
+> > >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+> > >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+> > >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+> > >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+> > >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+> > >    `deleteAudio(for: ExerciseNote)`.)
+
+PROOF: 9 new tests, including one on REAL file operations that a delete-first version would fail, and one per recovery branch; gate PASS, 1,260 unit / 68 UI; /plant P1–P4 all RED — with delete-first restored, the note was left with no recording at all. Not covered: the logger's stop-on-failure lives in screen code no test reaches.
 
 ---
 
