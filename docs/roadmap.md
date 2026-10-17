@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(ea)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(ef)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(eb)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(eg)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,13 @@ follow-up is `(eb)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(dk), a restore is all-or-nothing** ✅ DONE (2026-10-16, daa2ff6; DATA SAFETY). Every restore fetch is
+Just done: **a restore is refused while a workout is in progress** ✅ DONE (2026-10-17, c11ab54; DATA SAFETY; new lock
+SE9). The safety copy holds finished workouts only, so a restore mid-workout lost the in-progress one for good. Each
+Settings entry point — Restore from a File, Restore from iCloud, the Undo row — checks before its confirmation, picker
+or download and shows "Finish Your Workout First"; `restoreReplace` also refuses at its very start, before the safety
+copy (`docs/decisions.md` 2026-10-17).
+
+Also done: **(dk), a restore is all-or-nothing** ✅ DONE (2026-10-16, daa2ff6; DATA SAFETY). Every restore fetch is
 strict; the clear and the apply are committed by ONE save; any failure after the safety copy rolls the context back and
 discards the copy that attempt wrote — "The backup couldn't be applied. Nothing was changed."; audio and settings change
 only after that save, each backup recording put in place first, in one step. The safety copy is strict and written
@@ -74,9 +80,11 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    5.3c close still has four device checks pending — the sleep fix, the sleep ⓘ, the portrait lock and the fail-safe
    orphan sweep (see "Just done" above).
 3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
-4. ~~**(dk), the restore made all-or-nothing**~~ ✅ DONE (2026-10-16, daa2ff6) — see "Just done" above. NEXT UP:
-   **the active-workout-during-restore decision** (a restore still deletes the active workout, which the safety copy
-   doesn't hold); then **(cw)**; then **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
+4. ~~**(dk), the restore made all-or-nothing**~~ ✅ DONE (2026-10-16, daa2ff6); ~~**the active-workout-during-restore
+   decision**~~ ✅ DONE (2026-10-17, c11ab54 — a restore is refused while a workout is in progress, SE9) — see "Just
+   done" above. NEXT UP, in the operator's agreed order (2026-10-17): **(dc)** — re-recording can lose both
+   recordings — then **(dz)**, then **(dy)**, then **(dt)**, then **(dm)**, **(dn)** and **(du)**; then **(cw)**; then
+   **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
    94cbf0d — every feature doc restructured.) Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
@@ -247,6 +255,19 @@ One line or two each; the owner doc, where there is one, holds the detail.
   and the formatter's callers.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
+
+**Found 2026-10-17, the restore-during-a-workout slice, its review and its gate**
+- (eb) If a workout starts during an iCloud restore's download, the refusal comes only after the full download, and
+  its alert is set on a Settings sheet already closed, so the user isn't told (`SettingsView.restoreFromICloud`).
+  Owner: `docs/features/settings-export.md`.
+- (ec) When the in-progress check itself fails, "The backup couldn't be applied. Nothing was changed." reads oddly,
+  since no backup has been applied yet (`BackupService.refuseIfWorkoutInProgress`). Needs approved wording. Owner:
+  `docs/features/settings-export.md`.
+- (ed) `RestoreWorkoutInProgressUITests`' "nothing else opened" checks are instant, so a confirmation appearing a
+  moment later wouldn't be caught. Owner: `docs/features/settings-export.md`.
+- (ee) Restore from iCloud's entry-point check has no test — the simulator can't reach its button without a
+  signed-in iCloud account (SE9). Owner: `docs/features/settings-export.md`.
+- (ef) The "Finish Your Workout First" alert has no screenshot. Owner: the settings screenshot suite.
 
 **Found 2026-10-16, the (dk) restore slice, its reviews and its gate**
 - (dt) MEDIUM — a crash mid-copy during a restore's audio import leaves a hidden `.<UUID>.restoring` file in

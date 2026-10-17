@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-17 — A restore is refused while a workout is in progress; new lock SE9 (DATA SAFETY)](#2026-10-17--a-restore-is-refused-while-a-workout-is-in-progress-new-lock-se9-data-safety)
 - [2026-10-16 — A restore is all-or-nothing ((dk), DATA SAFETY)](#2026-10-16--a-restore-is-all-or-nothing-dk-data-safety)
 - [2026-10-16 — The voice-note orphan sweep is fail-safe: on any doubt, it deletes nothing (DATA SAFETY)](#2026-10-16--the-voice-note-orphan-sweep-is-fail-safe-on-any-doubt-it-deletes-nothing-data-safety)
 - [2026-10-14 — R4 batch 4: settings-export and healthkit are restructured; part 4 of the docs restructure is complete](#2026-10-14--r4-batch-4-settings-export-and-healthkit-are-restructured-part-4-of-the-docs-restructure-is-complete)
@@ -333,7 +334,16 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 316 entries -->
+<!-- index: 317 entries -->
+
+---
+
+## 2026-10-17 — A restore is refused while a workout is in progress; new lock SE9 (DATA SAFETY)
+WHY: a restore deletes every workout, but its safety copy holds only finished ones — so a restore during a workout lost the in-progress one for good, and even Undo couldn't bring it back.
+OPERATOR DECISIONS (2026-10-16): refuse the restore, rather than add the active workout to the safety copy — simpler, nothing can be lost, and a restore mid-workout is almost certainly a mistake; the message, approved: 'Finish Your Workout First' — 'Finish or discard your current workout before restoring a backup.'; and the rule is locked as SE9.
+THE FIX: each of the three Settings entry points — Restore from a File, Restore from iCloud and the Undo row — checks before its confirmation, picker or download; and restoreReplace itself refuses at its very start, before reading the backup or writing a safety copy, so no path can bypass the rule. If the check can't tell, it refuses with 'Restore Failed'. Only Settings can reach a restore; Coach's restore request is already redirected there.
+THE REVIEW: /code-review returned SAFE TO GATE, confirming that a workout started after a button's check — for example while the iCloud download runs — is still caught by the service-level refusal.
+PROOF: four new unit tests and one new UI test; gate PASS, 1,251 unit / 68 UI; /plant P1–P4 all RED — without the service-level refusal, the in-progress workout was deleted; without the check, a workout wasn't refused; and without each button's check, its confirmation appeared instead of the message. The iCloud button can't be reached in the simulator; the service-level refusal stands behind it.
 
 ---
 
