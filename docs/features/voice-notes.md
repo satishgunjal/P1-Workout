@@ -91,16 +91,20 @@ Original, verbatim:
 
 *formerly #5 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
 
-**VN6**
+**VN6** *(Amended 2026-10-16, operator-approved; original kept below.)*
 
-**Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
-   deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
-   NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
-   live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
-   reconciles a file left behind by a crash (or a session-note recording made then cancelled
-   without Save).
+The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed, no set-aside store from a recovery is present and no recovery is awaiting acknowledgement, and the file is under 7 days old. It runs once per launch, at app startup.
 
-*formerly #6 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+Original, verbatim:
+
+> **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
+>    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
+>    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
+>    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
+>    reconciles a file left behind by a crash (or a session-note recording made then cancelled
+>    without Save).
+
+*formerly #6 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved)*
 
 **VN7**
 
@@ -280,9 +284,33 @@ non-existent `invalid.m4a`, so it shows "Audio unavailable" (VN3). `deleteAudio(
 note and the session note), `deleteVariation` (its notes, and on a last-variation cascade the rest and the session note),
 the logger's empty-note delete and both re-records. Other code that removes files there: `store` clears an existing
 destination before its move, `sweepOrphans` removes unowned files, and restore's `clearAllData` empties the folder before
-re-importing — the three direct paths VN4 names. `FitLogApp.runVoiceNoteOrphanSweep()` runs `sweepOrphans` — deleting any `.m4a` named by
-neither `ExerciseNote.audioPath` nor `WorkoutSession.audioPath` (VN6) — then `reprotectAll()`, on the root view's
-appearance, with no flag.
+re-importing — the three direct paths VN4 names.
+**The launch sweep** (VN6) runs ONCE per launch, at app startup: `AppDelegate.runVoiceNoteOrphanSweep()`, beside the
+temp-file sweep in `didFinishLaunching`, before any screen can create a recording, through a fresh context from the
+shared container (FitLogApp hands it to `AppDelegate.launchModelContainer` as it builds it — before didFinishLaunching
+— and the sweep deletes nothing if it is missing). `LaunchSweepGate` makes any second call a no-op: a fresh context
+can't see another context's unsaved changes, so a mid-session run could delete a just-attached recording. It deletes
+any `.m4a` named by neither `ExerciseNote.audioPath` nor `WorkoutSession.audioPath` — but only when it can be SURE
+(operator decisions 2026-10-16); each check logs `[FitLog] ⚠️ Voice-note orphan sweep …`, and the next launch tries
+again:
+1. **Not while a store recovery is unresolved** (`recoveryPending`). When the store fails to load, launch renames it
+   aside (`default.store`, `-wal`, `-shm` → `<name>.corrupt-<timestamp>`, beside the store) and opens a fresh, EMPTY
+   store, so every older recording's owner sits in the files set aside. The sweep deletes nothing while the
+   `storeRecoveryOccurred` flag is set (until the user taps OK on "Database Recovery") OR while ANY set-aside store file
+   exists — the durable signal, since the flag clears on OK — OR when it can't tell (no store URL, or its folder can't
+   be listed).
+2. **Not on a failed owner read.** It reads both owner sets before deleting anything; if EITHER read throws, it deletes
+   nothing — a failed read never stands in for "no owners".
+3. **Never an old orphan.** An unowned `.m4a` is deleted only if it is under `orphanDeleteWindow` (7 days) old — now
+   minus its modification date is less than the window, so a file exactly 7 days old is kept; an older one, an undated
+   one or one dated in the future is kept, and the log counts each
+   kind. A legitimate orphan is always fresh (a recording whose save never happened — a crash, a cancelled
+   session-note recording — is swept at the next launch).
+A folder that can't be listed is logged and nothing is deleted; a failed delete is logged and not counted as removed.
+Its core, `sweepOrphans(in:noteAudioPaths:sessionAudioPaths:isRecoveryPending:now:modificationDate:remove:)`,
+returns an `OrphanSweepOutcome` (what it removed, kept and skipped); `sweepOrphans(in:context:storeURL:defaults:now:)`
+reads the owners from a store and the recovery state; `sweepOrphans(context:)` runs that over the real folder, with
+the container's own store URL. After the sweep, `reprotectAll()` re-applies `.complete` (VN3).
 Files: `Repository/VoiceNoteStore.swift`, `Repository/WorkoutRepository.swift`, `FitLogApp.swift`,
 `Repository/BackupService.swift`.
 
@@ -332,9 +360,21 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `NotePlaybackControlTests`; UI `VoiceNotesScreenshotTests.testSessionDetailPlaybackControlDark`. Any screenshot target
   is brought fully into view with the shared `ScreenshotVisibility.scrollUntilFullyVisible` (which fails if it can't) —
   never a bare wait or an `isHittable` loop.
-- **The delete funnel, the orphan sweep and `reprotectAll()` against the real folder** (VN4, VN6). → NO GUARD:
-  `VoiceNoteStore.directory()` is not injectable, so no test touches the real files; these were device-verified (Phase 2b
-  sign-off, 2026-10-12). Any change to a removal path must be re-verified on the device.
+- **The orphan sweep deletes only when it can be sure** (VN6): NOTHING while a recovery is unresolved (the flag set,
+  or any set-aside store file present, or it can't tell), NOTHING when either owner read fails, and never an unowned
+  recording older than 7 days, undated or future-dated; otherwise exactly the fresh unowned `.m4a` go and both owners'
+  files stay. → `VoiceNoteOrphanSweepTests` (temp folders and its own UserDefaults suite; failing reads, the recovery
+  state, a fixed clock, the date reader and the remover injected; the real launch path's reads through an in-memory
+  store; the review's case — the flag cleared, a set-aside store present, 2-day-old recordings). Never let a failed
+  read fall back to an empty owner set, never sweep while a set-aside store exists, and keep the window one named
+  constant (`orphanDeleteWindow`).
+- **The launch sweep runs once per launch, at startup** (VN6). → `VoiceNoteOrphanSweepTests.
+  testLaunchSweepGate_runsTheSweepOncePerLaunch` (the gate). WHERE it is called — `AppDelegate.didFinishLaunching`, and
+  not from a view's `.onAppear` — → NO GUARD; the gate keeps any extra call harmless.
+- **`reprotectAll(in:)` re-protects every `.m4a`** (VN3). → `VoiceNoteStoreTests` (temp folders).
+- **The delete funnel and the real-folder calls (`deleteAudio(forId:)`, `sweepOrphans(context:)`, `reprotectAll()`)**
+  (VN4, VN6). → NO GUARD: `VoiceNoteStore.directory()` is not injectable, so no test touches the real files; these were
+  device-verified (Phase 2b sign-off, 2026-10-12). Any change to a removal path must be re-verified on the device.
 - **Permissions, recording, transcription, playback and stop-on-leave on a real phone** (VN7–VN12, VN19). → NO GUARD;
   device-only (Phase 2b sign-off).
 - **The recording temp is swept only when older than launch** → `TempFileSweeperTests`.
@@ -344,8 +384,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - The logger never cancels a recording in progress when it disappears or leaves the foreground (it stops only playback;
   the finish sheet does cancel). And a recognizer that returns neither a final result nor an error would leave the card
   "Transcribing…" — not seen on a device. → roadmap: (cx)
-- The file side of cleanup — the funnel, the orphan sweep, `reprotectAll()` — has no automated test, because
-  `VoiceNoteStore.directory()` is not injectable. → roadmap: (da)
+- The delete funnel and the calls that use the real folder have no automated test, because `VoiceNoteStore.directory()`
+  is not injectable; the sweep's logic and `reprotectAll(in:)` are tested against temp folders. → roadmap: (da)
 - A recording with pauses transcribes truncated or empty; the fix — streaming recognition during recording, still on
   the device — is parked. → roadmap: "PARKED — streaming voice-note transcription"
 - `FitLogApp`'s comment on the orphan sweep (~:182) still names only `ExerciseNote.audioPath`. → roadmap: (cp)

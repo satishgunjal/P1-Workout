@@ -59,6 +59,9 @@ struct FitLogApp: App {
             print("[FitLog] ⚠️ UI-test launch arguments are ignored on devices — nothing was seeded or changed.")
         }
         #endif
+        // Handed to the AppDelegate so the voice-note orphan sweep can run ONCE at startup, before any screen can
+        // record (VN6). This property is initialised with the App value, before UIKit calls didFinishLaunching.
+        AppDelegate.launchModelContainer = container
         return container
     }()
 
@@ -92,7 +95,6 @@ struct FitLogApp: App {
                     runGhostCleanupIfNeeded()
                     runBodyweightBackfillIfNeeded()
                     runLoadModeBackfillIfNeeded()
-                    runVoiceNoteOrphanSweep()
                     runAgentRetentionPruneIfNeeded()
                 }
         }
@@ -177,30 +179,40 @@ struct FitLogApp: App {
             print("[FitLog] ⚠️ Load-mode backfill failed; will retry next launch. Error: \(error)")
         }
     }
-
-    /// Every-launch voice-note orphan sweep: deletes any `VoiceNotes/*.m4a` file with
-    /// no owning `ExerciseNote.audioPath`. Cheap + idempotent (not flag-guarded) —
-    /// it reconciles files left behind by any crash between file-write and DB-save.
-    ///
-    /// Also re-applies `.complete` file protection to any pre-existing `.m4a` (files written
-    /// before this class was raised). Idempotent — a no-op once files are already `.complete`.
-    private func runVoiceNoteOrphanSweep() {
-        let ctx = ModelContext(sharedModelContainer)
-        let removed = VoiceNoteStore.sweepOrphans(context: ctx)
-        if removed > 0 { print("[FitLog] Voice-note orphan sweep removed \(removed) file(s).") }
-        VoiceNoteStore.reprotectAll()   // upgrade pre-existing files to .complete (idempotent)
-    }
 }
 
 // MARK: - AppDelegate (foreground notification display)
 
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// The app's model container, set by `FitLogApp.sharedModelContainer` as it is built — before
+    /// didFinishLaunching — so the launch sweeps can use it. nil only if that ever stops being true.
+    static var launchModelContainer: ModelContainer?
+
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         runNetworkCacheSweep()
         runTempFileSweep()
+        runVoiceNoteOrphanSweep()
         return true
+    }
+
+    /// The voice-note orphan sweep (VN6), ONCE per launch, at startup — before any screen can create a
+    /// recording — through a fresh context from the shared container. `LaunchSweepGate` makes any second call
+    /// a no-op: a fresh context can't see another context's unsaved changes, so a mid-session run could delete
+    /// a just-attached recording. The sweep itself deletes only when it can be sure (see
+    /// `VoiceNoteStore.sweepOrphans`). Then re-applies `.complete` protection to every `.m4a` (idempotent).
+    /// Synchronous on the main thread: it must finish before the first screen appears.
+    private func runVoiceNoteOrphanSweep() {
+        guard let container = Self.launchModelContainer else {
+            print("[FitLog] ⚠️ Voice-note orphan sweep skipped — no model container at startup; nothing was deleted.")
+            return
+        }
+        let removed = LaunchSweepGate.shared.runOnce {
+            VoiceNoteStore.sweepOrphans(context: ModelContext(container))
+        }
+        if let removed, removed > 0 { print("[FitLog] Voice-note orphan sweep removed \(removed) file(s).") }
+        VoiceNoteStore.reprotectAll()   // upgrade pre-existing files to .complete (idempotent)
     }
 
     /// Every-launch network-cache sweep (roadmap (db)): deletes the shared `URLCache`'s files in
