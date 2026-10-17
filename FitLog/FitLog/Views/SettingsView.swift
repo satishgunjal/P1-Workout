@@ -42,6 +42,9 @@ struct SettingsView: View {
     @State private var showRestoreSuccess = false
     @State private var restoreErrorText: String? = nil
     @State private var showRestoreError = false
+    /// "Finish Your Workout First" — a restore refused because a workout is in progress (operator decision
+    /// 2026-10-16). Raised by every restore entry point BEFORE its confirmation, picker or download.
+    @State private var showWorkoutInProgress = false
     /// Read-only: timestamp of the most recent pre-restore snapshot (confirms the seatbelt ran).
     @State private var lastSnapshotDate: Date? = nil
     // iCloud backup (Build A — write only). Availability gates the row; success/failure surface via
@@ -145,6 +148,11 @@ struct SettingsView: View {
             } message: {
                 Text(restoreErrorText ?? "Unknown error")
             }
+            .alert("Finish Your Workout First", isPresented: $showWorkoutInProgress) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(BackupService.RestoreError.workoutInProgress.localizedDescription)
+            }
             .alert("Import Failed", isPresented: $showImportError) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -235,12 +243,12 @@ struct SettingsView: View {
                 showRestoreError = true
             } catch {
                 // RestoreError from restoreReplace (non-4.0 / corrupt / seatbelt / apply rolled back) or
-                // any other → the same Restore-Failed alert as a local restore. Each RestoreError leaves
-                // the store, the voice-note audio and the settings as they were: the first three throw
-                // before any change, and an apply failure is rolled back before anything is committed.
+                // any other → the same Restore-Failed alert as a local restore; a workout-in-progress
+                // refusal → "Finish Your Workout First". Each RestoreError leaves the store, the voice-note
+                // audio and the settings as they were: the refusal and the first three throw before any
+                // change, and an apply failure is rolled back before anything is committed.
                 print("[FitLog] ⚠️ iCloud restore failed: \(error)")
-                restoreErrorText = error.localizedDescription
-                showRestoreError = true
+                surfaceRestoreError(error)
             }
         }
     }
@@ -384,7 +392,7 @@ struct SettingsView: View {
             // Restore-REPLACE from a local FILE (distinct from Import above, which merges; and from
             // "Restore from iCloud" below). Replaces ALL data. Renamed "…from Backup" → "…from a File"
             // so it reads unambiguously against the iCloud restore.
-            Button(action: { showRestoreConfirm = true }) {
+            Button(action: { if restoreAllowed() { showRestoreConfirm = true } }) {
                 HStack {
                     Image(systemName: "arrow.clockwise.circle")
                         .foregroundStyle(.blue)
@@ -433,7 +441,7 @@ struct SettingsView: View {
     /// its own seatbelt fires — undo-the-undo). Informational / NOT tappable when there is none (U6).
     @ViewBuilder private var lastPreRestoreRow: some View {
         if lastSnapshotDate != nil {
-            Button(action: { showUndoRestoreConfirm = true }) {
+            Button(action: { if restoreAllowed() { showUndoRestoreConfirm = true } }) {
                 lastPreRestoreRowContent(tappable: true)
             }
             .buttonStyle(.plain)
@@ -507,7 +515,7 @@ struct SettingsView: View {
     /// package is pulled from iCloud (IC3 download-gate).
     @ViewBuilder private var iCloudRestoreRow: some View {
         if iCloudAvailable {
-            Button(action: { showICloudRestoreConfirm = true }) {
+            Button(action: { if restoreAllowed() { showICloudRestoreConfirm = true } }) {
                 HStack(spacing: 12) {
                     Image(systemName: "icloud.and.arrow.down").foregroundStyle(.blue)
                     VStack(alignment: .leading, spacing: 2) {
@@ -1242,6 +1250,34 @@ struct SettingsView: View {
         }
     }
 
+    /// Every restore entry point — Restore from a File, Restore from iCloud, the "Last pre-restore backup"
+    /// row — asks this FIRST, before its confirmation, file picker or iCloud download: a restore is NOT
+    /// allowed while a workout is in progress (operator decision 2026-10-16; the safety copy holds finished
+    /// workouts only). The same check `restoreReplace` makes at its start, so the two can't disagree.
+    /// Refused → the "Finish Your Workout First" alert (or, if the check itself fails, "Restore Failed")
+    /// and nothing starts.
+    private func restoreAllowed() -> Bool {
+        do {
+            try BackupService(context: modelContext).refuseIfWorkoutInProgress()
+            return true
+        } catch {
+            surfaceRestoreError(error)
+            return false
+        }
+    }
+
+    /// A restore's failure → its alert: the workout-in-progress refusal gets "Finish Your Workout First"
+    /// (the service refuses too, should any path get past an entry point); every other error, "Restore
+    /// Failed" with its message.
+    private func surfaceRestoreError(_ error: Error) {
+        if case BackupService.RestoreError.workoutInProgress = error {
+            showWorkoutInProgress = true
+        } else {
+            restoreErrorText = error.localizedDescription
+            showRestoreError = true
+        }
+    }
+
     /// UNDO (U5): restore from the MOST-RECENT pre-restore snapshot. Routes through
     /// `BackupService.restoreFromLatestPreRestoreSnapshot`, which reuses `restoreReplace` verbatim —
     /// its own seatbelt writes a fresh snapshot BEFORE clearing (so the user can undo the undo), then
@@ -1256,8 +1292,7 @@ struct SettingsView: View {
             showRestoreSuccess = true
         } catch {
             print("[FitLog] ⚠️ Undo restore-from-snapshot failed: \(error)")
-            restoreErrorText = error.localizedDescription
-            showRestoreError = true
+            surfaceRestoreError(error)
         }
     }
 
@@ -1275,8 +1310,7 @@ struct SettingsView: View {
                 refreshLastSnapshotDate()   // a fresh snapshot was just written
                 showRestoreSuccess = true
             } catch {
-                restoreErrorText = error.localizedDescription
-                showRestoreError = true
+                surfaceRestoreError(error)
             }
         case .failure(let error):
             restoreErrorText = error.localizedDescription

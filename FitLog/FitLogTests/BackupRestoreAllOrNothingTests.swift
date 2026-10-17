@@ -555,11 +555,99 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try assertNothingChanged(a, audio: aAudio, store: store, files: files, "save failed")
     }
 
+    // MARK: - Refused while a workout is in progress
+
+    /// Add an in-progress workout, with one logged set, to `ctx`.
+    private func startWorkout(in ctx: ModelContext) throws {
+        let sid = UUID()
+        ctx.insert(WorkoutSession(id: sid, dayKey: "2026-10-16", status: "active"))
+        ctx.insert(WorkoutSet(sessionID: sid, exerciseID: "squat", variationKey: "squat|v-active",
+                              externalLoadKg: 120, reps: 3, orderIndex: 1))
+        try ctx.save()
+    }
+
+    private func assertWorkoutInProgress(_ error: Error, _ label: String,
+                                         file: StaticString = #filePath, line: UInt = #line) {
+        guard case BackupService.RestoreError.workoutInProgress = error else {
+            return XCTFail("\(label): expected workoutInProgress, got \(error)", file: file, line: line)
+        }
+        XCTAssertEqual(error.localizedDescription,
+                       "Finish or discard your current workout before restoring a backup.",
+                       "\(label): the approved message", file: file, line: line)
+    }
+
+    func testRestore_workoutInProgress_isRefused_andNothingChanges() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        try startWorkout(in: a)
+        let store = try fingerprint(a), files = try audioFingerprint(aAudio)
+        let snapshots = try makeTempDir()
+
+        XCTAssertThrowsError(try BackupService(context: a, audioDirectoryOverride: aAudio,
+                                               preRestoreDirectoryOverride: snapshots)
+            .restoreReplace(from: container)) { assertWorkoutInProgress($0, "restore") }
+        XCTAssertEqual(try names(in: snapshots), [], "no safety copy was written")
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.status == "active" })).count, 1, "the workout in progress is still there")
+        try assertNothingChanged(a, audio: aAudio, store: store, files: files, "workout in progress")
+    }
+
+    func testUndo_workoutInProgress_isRefused_andNothingChanges() throws {
+        let ids = IDs()
+        let (a, aAudio, _, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        try startWorkout(in: a)
+        let store = try fingerprint(a), files = try audioFingerprint(aAudio)
+
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots)
+        XCTAssertThrowsError(try svc.restoreFromLatestPreRestoreSnapshot()) { assertWorkoutInProgress($0, "undo") }
+        XCTAssertEqual(try names(in: snapshots), [previousSnapshotName], "no new copy, nothing pruned")
+        try assertNothingChanged(a, audio: aAudio, store: store, files: files, "undo, workout in progress")
+    }
+
+    /// The check every Settings entry point makes before its confirmation, file picker or iCloud download
+    /// (`SettingsView.restoreAllowed()` calls exactly this; the buttons' wiring itself is view code).
+    func testEntryPointCheck_refusesOnlyWhileAWorkoutIsInProgress() throws {
+        let ctx = try makeStore()
+        XCTAssertNoThrow(try BackupService(context: ctx).refuseIfWorkoutInProgress(), "an empty store")
+        try seed(ctx, ids: IDs(), tag: "A", audioDir: try makeTempDir())
+        XCTAssertNoThrow(try BackupService(context: ctx).refuseIfWorkoutInProgress(), "finished workouts only")
+
+        try startWorkout(in: ctx)
+        XCTAssertThrowsError(try BackupService(context: ctx).refuseIfWorkoutInProgress()) {
+            assertWorkoutInProgress($0, "entry point")
+        }
+
+        // Can't tell (the check's own fetch fails) → refused too, never let through.
+        var failing = BackupService(context: try makeStore())
+        failing.fetchFault = fault(WorkoutSession.self, in: .preflight)
+        XCTAssertThrowsError(try failing.refuseIfWorkoutInProgress()) { error in
+            guard case BackupService.RestoreError.applyFailed = error else {
+                return XCTFail("expected applyFailed, got \(error)")
+            }
+        }
+    }
+
+    func testRestore_noWorkoutInProgress_restoresAsBefore() throws {
+        let ids = IDs()
+        let (a, aAudio, container, source) = try makeDeviceAndBackup(ids: ids)
+        var expected = try fingerprint(source)
+        expected["AgentTurn"] = try fingerprint(a)["AgentTurn"]
+
+        XCTAssertNoThrow(try BackupService(context: a, audioDirectoryOverride: aAudio,
+                                           preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container))
+        XCTAssertEqual(try fingerprint(a), expected, "the backup replaced the data, as before")
+    }
+
     // MARK: - The Restore Failed alert's messages
 
     func testRestoreFailedAlert_messages() {
         XCTAssertEqual(BackupService.RestoreError.applyFailed(InjectedFault()).localizedDescription,
                        "The backup couldn't be applied. Nothing was changed.")
+        XCTAssertEqual(BackupService.RestoreError.workoutInProgress.localizedDescription,
+                       "Finish or discard your current workout before restoring a backup.",
+                       "the 'Finish Your Workout First' alert's message")
         // The existing messages stay as they are.
         XCTAssertEqual(BackupService.RestoreError.seatbeltFailed(InjectedFault()).localizedDescription,
                        "Couldn't create a safety backup of your current data, so the restore was cancelled. "

@@ -156,7 +156,7 @@ struct BackupService {
     var preRestoreDirectoryOverride: URL? = nil
 
     /// Which part of the code a fetch belongs to — so a test can fail ONE model's fetch in ONE step.
-    enum FetchStep { case payload, clear, apply }
+    enum FetchStep { case preflight, payload, clear, apply }
     /// TEST SEAM — fetch failure, injected rather than forced out of SwiftData (the `CoachDataModel`
     /// `erase` pattern). Asked before every model fetch BackupService makes; a non-nil error is thrown in
     /// place of that fetch. nil in production.
@@ -547,6 +547,7 @@ struct BackupService {
         case seatbeltFailed(Error)         // the pre-restore safety export failed → aborted, no clear
         case noSnapshot                    // undo requested but no pre-restore snapshot exists (race guard)
         case applyFailed(Error)            // the clear + apply threw → rolled back, nothing changed
+        case workoutInProgress             // a workout is in progress → refused before anything happens
 
         var errorDescription: String? {
             switch self {
@@ -570,6 +571,8 @@ struct BackupService {
                 return "There's no pre-restore backup to restore from. Your current data was not changed."
             case .applyFailed:
                 return "The backup couldn't be applied. Nothing was changed."
+            case .workoutInProgress:
+                return "Finish or discard your current workout before restoring a backup."
             }
         }
     }
@@ -663,6 +666,7 @@ struct BackupService {
     /// RESTORE-REPLACE from a 4.0 container: clear ALL data and rebuild from the backup ("new phone
     /// = my app back"). Distinct from add/merge `importBackup`. ALL-OR-NOTHING (DATA SAFETY): either every
     /// model is cleared and the backup fully applied, or nothing changes and the user is told. ORDERING:
+    ///   0. Refuse while a workout is in progress (`refuseIfWorkoutInProgress`) — before anything else.
     ///   1. Refuse anything that isn't a 4.0 container — a 3.0/`.json` source routes the user to Import.
     ///   2. Parse + version-check the payload FULLY *before any mutation* → a bad/old container is
     ///      rejected while the store is still intact (no half-wipe).
@@ -680,6 +684,10 @@ struct BackupService {
     /// Returns the seatbelt snapshot URL (a successful restore never deletes it — the recovery path).
     @discardableResult
     func restoreReplace(from source: URL) throws -> URL {
+        // 0. Never while a workout is in progress — refused before ANYTHING (no safety copy, nothing read
+        //    from the source, nothing cleared). Defence in depth: every Settings entry point checks first.
+        try refuseIfWorkoutInProgress()
+
         // 1. Must be a container directory, not a single file.
         let isDir = (try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
         guard isDir else { throw RestoreError.notAContainer }
@@ -776,6 +784,21 @@ struct BackupService {
         let stillThere = untrusted.filter { names.contains($0) }
         if stillThere != untrusted { setUntrustedSnapshotNames(stillThere) }
         return removed
+    }
+
+    /// A restore is NOT allowed while a workout is in progress (operator decision, 2026-10-16): the safety
+    /// copy holds FINISHED workouts only, but a restore deletes EVERY workout — so the in-progress one would
+    /// be lost for good, beyond even Undo. Throws `RestoreError.workoutInProgress` ("Finish or discard your
+    /// current workout before restoring a backup."). If it can't tell — the fetch fails — it refuses too,
+    /// with `RestoreError.applyFailed`. Changes nothing either way. Called first by `restoreReplace`, and by
+    /// each restore entry point in Settings before its confirmation, file picker or iCloud download.
+    func refuseIfWorkoutInProgress() throws {
+        var descriptor = FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "active" })
+        descriptor.fetchLimit = 1
+        let active: [WorkoutSession]
+        do { active = try fetchAll(descriptor, step: .preflight, strict: true) }
+        catch { throw RestoreError.applyFailed(error) }
+        if !active.isEmpty { throw RestoreError.workoutInProgress }
     }
 
     /// Folder-name prefix of a safety copy still being written. Deliberately NOT `pre-restore-`, so

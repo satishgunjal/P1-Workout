@@ -76,8 +76,7 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
 4. ~~**(dk), the restore made all-or-nothing**~~ ✅ DONE (2026-10-16, daa2ff6) — see "Just done" above. NEXT UP:
    **the active-workout-during-restore decision** (a restore still deletes the active workout, which the safety copy
-   doesn't hold); then **(cw)**; then **R4 part 5**; then **a trial on an M1 MacBook Air (8 GB)** —
-   one full gate, watching its time and memory pressure — before any move. (R4 part 4 ✅ DONE 2026-10-14,
+   doesn't hold); then **(cw)**; then **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
    94cbf0d — every feature doc restructured.) Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
@@ -100,6 +99,9 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
     under the LOCKED exception in `docs/features/load-model.md` (LM8).
 12. **bodyweight read + delete** — `delete_bodyweight_entry` needs a bodyweight READ tool first (no id or
     read path today; a bad weigh-in is deleted by swipe in the UI).
+
+**Parked — the operator will return to it:** a trial on an M1 MacBook Air (8 GB) — one full gate,
+watching its time and memory pressure — before any move.
 
 THEN Phase 5.4 (Apple Health tools).
 

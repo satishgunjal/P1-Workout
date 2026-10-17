@@ -46,7 +46,7 @@ rule's text is quoted exactly — wording, spacing and line layout — from the 
 (`docs/archive/features/settings-export-2026-10-14.md`). A lock's bold label replaces its own leading list marker, and
 any list inside it is kept byte-exact. Each lock's status was checked against the code on 2026-10-14. An amended rule
 shows its new wording with the original quoted beneath it; SE7 and SE8 were promoted to locks on 2026-10-14 (formerly
-MANDATORY, never LOCKED).
+MANDATORY, never LOCKED). SE9 is a new lock (2026-10-16, operator-approved), so it has no original.
 
 ### Error surfacing
 
@@ -181,6 +181,14 @@ Original, verbatim:
 
 *formerly "Restore from iCloud" — IC3 download-gate (MANDATORY — correctness, not polish) · (Promoted to a lock 2026-10-14, operator-approved; formerly MANDATORY, never LOCKED.) · decisions.md: 2026-08-07 — iCloud restore (Build B): pull the package (download-gated) → feed the existing restoreReplace · status: TRUE*
 
+### Restore during a workout
+
+**SE9**
+
+A restore — from a file, from iCloud, or the undo — is refused while a workout is in progress. Each entry point checks before its confirmation, picker or download, and restoreReplace refuses at its very start, before the safety copy. A refused restore changes nothing; if the check can't tell, it refuses.
+
+*new · (New lock 2026-10-16, operator-approved.) · decisions.md: 2026-10-16 (this slice's entry, written at commit time) · tests: `BackupRestoreAllOrNothingTests` (`testRestore_workoutInProgress_isRefused_andNothingChanges`, `testUndo_workoutInProgress_isRefused_andNothingChanges`, `testEntryPointCheck_refusesOnlyWhileAWorkoutIsInProgress`, `testRestore_noWorkoutInProgress_restoresAsBefore`, `testRestoreFailedAlert_messages`) and `RestoreWorkoutInProgressUITests` (`testRestore_workoutInProgress_eachEntryPointShowsFinishYourWorkoutFirst` — Restore from a File and the Undo row; Restore from iCloud can't be reached in the simulator) · status: TRUE*
+
 ## Current behaviour
 
 ### The Settings screen
@@ -235,7 +243,7 @@ Files: `Views/SettingsView.swift`, `Utilities/UserDefaultsKeys.swift`, `Views/Ag
 ### Error surfacing
 FitLog shows a failure one of two ways.
 - **A blocking `.alert`, for a failure the user can act on** — in Settings: "Import Failed", "Restore Failed" (with the
-  error's message), "iCloud Backup Failed", "Passcode Required"; successes have their own alerts ("Import Successful",
+  error's message), "Finish Your Workout First", "iCloud Backup Failed", "Passcode Required"; successes have their own alerts ("Import Successful",
   "Restore Complete", "Backed Up to iCloud").
 - **The passive toast, for a save the user can't fix** — a call site does `do { try … } catch { print("[FitLog] ⚠️ …");
   ErrorReporter.shared.report("Couldn't save — please try again") }` ("Couldn't delete …" / "Couldn't discard …" for
@@ -283,10 +291,24 @@ overwrites the current one; absent ones are left. Then "Import Successful", or "
 Files: `Repository/BackupService.swift`, `Views/SettingsView.swift`, `Utilities/ExportShareSheet.swift`.
 
 ### Restore-replace
+**Never while a workout is in progress** (operator decision, 2026-10-16). The safety copy holds FINISHED workouts only,
+but a restore deletes EVERY workout — so a restore during a workout would lose the in-progress one for good, beyond
+even Undo. So each of the three restore entry points — Restore from a File, Restore from iCloud, and the "Last
+pre-restore backup" row — first calls `SettingsView.restoreAllowed()`, BEFORE its confirmation, file picker or iCloud
+download. With a workout in progress (any session with `status == "active"`) it shows "Finish Your Workout First" —
+"Finish or discard your current workout before restoring a backup.", one OK — and nothing starts. The check is
+`BackupService.refuseIfWorkoutInProgress()`, and `restoreReplace` makes the SAME check as its very first step, before
+the safety copy and before reading the source, so no path — the undo, the iCloud restore after its download, or any
+future caller — can bypass the rule: it throws `RestoreError.workoutInProgress` with the same message, which every
+restore call site in Settings shows in the same alert. If the check can't tell (its fetch fails), it refuses too, with
+"Restore Failed" — "The backup couldn't be applied. Nothing was changed." A refused restore changes nothing: no safety
+copy, nothing cleared, no file picker or download.
+
 "Restore from a File" REPLACES all data, distinct from Import's merge. Its confirmation — "Restore from a File?",
 "This replaces ALL current data with the backup you choose next. Your current data is backed up first. This can't be
 undone from within the app.", Continue or Cancel — sets the importer to restore mode and opens it ((bp)).
 `BackupService.restoreReplace(from:)`, in order:
+0. No workout may be in progress (above) — `RestoreError.workoutInProgress`, before anything else.
 1. The source must be a folder — a single `.json` is refused: "This looks like an older single-file backup. Full
    restore needs a 4.0 backup folder — use Import to merge its history instead. Your current data was not changed."
 2. `payload.json` must decode — else "This backup couldn't be read — it may be incomplete or corrupted. Your current
@@ -420,6 +442,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   skipped and the text kept; import never duplicates** → `BackupFormatTests` (`testRoundTrip_…`, `testAudioOff_…`,
   `testAudioOn_…`, `testBackCompat_3_0_json_imports`, `testFilenameSafety_…`, `testSkipExisting_…`);
   `BackupCustomExerciseTests`; `BackupLoadModeTests`; the round-trips in `BackupCouplingGuardTests`.
+- **No restore while a workout is in progress — at every entry point, before its confirmation, picker or download,
+  and again at the start of `restoreReplace`; a refused restore changes nothing; a check that can't tell refuses** →
+  `BackupRestoreAllOrNothingTests` (`testRestore_workoutInProgress_isRefused_andNothingChanges`,
+  `testUndo_workoutInProgress_isRefused_andNothingChanges`, `testEntryPointCheck_refusesOnlyWhileAWorkoutIsInProgress`,
+  `testRestore_noWorkoutInProgress_restoresAsBefore`, `testRestoreFailedAlert_messages`). That each Settings button calls
+  `restoreAllowed()` first → `RestoreWorkoutInProgressUITests` for Restore from a File and the "Last pre-restore backup"
+  row (`-uitestSeedActiveHome -uitestSeedPreRestore`); Restore from iCloud → NO GUARD (its row needs a signed-in
+  iCloud account, which the simulator doesn't have). (SE9)
 - **A restore is all or nothing** — a failed fetch in the clear or the apply throws, one save commits the clear and the
   apply, a throw rolls the context back, and the audio and the settings change only after that save; the safety copy
   is strict (a failed fetch or audio copy aborts it), while export and import keep their partial-schema leniency →
