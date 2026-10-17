@@ -96,7 +96,7 @@ final class VoiceNoteStoreTests: XCTestCase {
         try Data([0x00, 0x01, 0x02]).write(to: src)
         let dest = dir.appendingPathComponent("\(UUID().uuidString).m4a")
 
-        try VoiceNoteStore.store(tempURL: src, at: dest)
+        try VoiceNoteStore.placeRecording(from: src, at: dest)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: dest.path), "file must be moved into place")
         XCTAssertFalse(FileManager.default.fileExists(atPath: src.path), "temp source must be consumed by the move")
@@ -114,7 +114,7 @@ final class VoiceNoteStoreTests: XCTestCase {
 
         let src = dir.appendingPathComponent("src.m4a")
         try Data([0x0A, 0x0B]).write(to: src)
-        try VoiceNoteStore.store(tempURL: src, at: dest)
+        try VoiceNoteStore.placeRecording(from: src, at: dest)
 
         XCTAssertEqual(try Data(contentsOf: dest), Data([0x0A, 0x0B]), "dest must be the new content")
         try assertCompleteWhereObservable(dest)
@@ -158,5 +158,169 @@ final class VoiceNoteStoreTests: XCTestCase {
     func testReprotectAll_emptyDirectory_returnsZero() throws {
         let dir = try makeTempDir()
         XCTAssertEqual(VoiceNoteStore.reprotectAll(in: dir), 0)
+    }
+
+    // MARK: - A re-record never loses the existing recording ((dc), DATA SAFETY)
+    //
+    // `placeRecording` (through `store`) replaces an existing recording in ONE step and never deletes it
+    // first. A failing replace/move is injected through its `ops` seam — a real one can't be forced.
+
+    private struct InjectedPlacementFailure: Error {}
+
+    /// Placement ops whose replace and move always fail. Everything else (exists, remove, attributes) stays
+    /// the real FileManager — so deleting the destination WOULD still work, which is what the plant relies on.
+    private let failingPlacement = RecordingPlacementOps(
+        replace: { _, _ in throw InjectedPlacementFailure() },
+        move: { _, _ in throw InjectedPlacementFailure() })
+
+    func testPlace_reRecordReplaceFails_oldRecordingSurvives_tempRemoved() throws {
+        let dir = try makeTempDir()
+        let dest = dir.appendingPathComponent("\(UUID().uuidString).m4a")
+        try Data("old take".utf8).write(to: dest)
+        let temp = dir.appendingPathComponent("rec-\(UUID().uuidString).m4a")
+        try Data("new take".utf8).write(to: temp)
+
+        XCTAssertThrowsError(try VoiceNoteStore.placeRecording(from: temp, at: dest, ops: failingPlacement))
+        XCTAssertEqual(try Data(contentsOf: dest), Data("old take".utf8), "the old recording's bytes survive")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path),
+                       "the destination holds a recording, so the unplaced temp file is removed")
+    }
+
+    func testPlace_firstRecordingMoveFails_nothingInPlace_tempKept() throws {
+        let dir = try makeTempDir()
+        let dest = dir.appendingPathComponent("\(UUID().uuidString).m4a")
+        let temp = dir.appendingPathComponent("rec-\(UUID().uuidString).m4a")
+        try Data("new take".utf8).write(to: temp)
+
+        XCTAssertThrowsError(try VoiceNoteStore.placeRecording(from: temp, at: dest, ops: failingPlacement))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dest.path), "no partial recording in place")
+        XCTAssertEqual(try Data(contentsOf: temp), Data("new take".utf8),
+                       "no recording at the destination, so the temp — the only copy — is KEPT")
+    }
+
+    func testPlace_reRecordReplaceSucceeds_newBytesInPlace_protected_tempConsumed() throws {
+        let dir = try makeTempDir()
+        let dest = dir.appendingPathComponent("\(UUID().uuidString).m4a")
+        try Data("old take".utf8).write(to: dest)
+        let temp = dir.appendingPathComponent("rec-\(UUID().uuidString).m4a")
+        try Data("new take".utf8).write(to: temp)
+
+        try VoiceNoteStore.placeRecording(from: temp, at: dest)
+
+        XCTAssertEqual(try Data(contentsOf: dest), Data("new take".utf8), "the new take is in place")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path), "the temp file was the replacement")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [dest.lastPathComponent],
+                       "nothing else left in the folder — no backup copy of the old take")
+        try assertCompleteWhereObservable(dest, "the replaced recording carries .complete")
+    }
+
+    func testPlace_firstRecording_noExistingFile_isMovedInPlace_protected() throws {
+        let dir = try makeTempDir()
+        let dest = dir.appendingPathComponent("\(UUID().uuidString).m4a")
+        let temp = dir.appendingPathComponent("rec-\(UUID().uuidString).m4a")
+        try Data("first take".utf8).write(to: temp)
+
+        try VoiceNoteStore.placeRecording(from: temp, at: dest)
+
+        XCTAssertEqual(try Data(contentsOf: dest), Data("first take".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
+        try assertCompleteWhereObservable(dest)
+    }
+
+    // MARK: - The REAL file operations (`.live`) — the destination is never left empty
+
+    /// The new take's folder is made read-only, so the real replace can't move it out — while deleting the
+    /// destination (in a writable folder) still WOULD work. Whatever the real `replaceItemAt` does here, the
+    /// destination must never be left without a recording: the old take if it threw, the new one if not.
+    func testPlace_liveOps_replaceCantMoveTheNewTake_destinationNeverLeftEmpty() throws {
+        let dir = try makeTempDir()
+        let dest = dir.appendingPathComponent("\(UUID().uuidString).m4a")
+        try Data("old take".utf8).write(to: dest)
+        let tempDir = dir.appendingPathComponent("recorder-tmp", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let temp = tempDir.appendingPathComponent("rec-\(UUID().uuidString).m4a")
+        try Data("new take".utf8).write(to: temp)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: tempDir.path)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tempDir.path)
+        }
+        XCTAssertFalse(FileManager.default.isWritableFile(atPath: tempDir.path),
+                       "test setup: the new take's folder must be read-only")
+
+        var threw = false
+        do { try VoiceNoteStore.placeRecording(from: temp, at: dest) } catch { threw = true }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dest.path), "the destination is never left empty")
+        XCTAssertEqual(try Data(contentsOf: dest), Data((threw ? "old take" : "new take").utf8),
+                       threw ? "it threw, so the old take must be intact" : "it succeeded, so the new take is in place")
+    }
+
+    // MARK: - The rare replace failure that has already moved the original aside (fix 2's branches)
+
+    /// A replace that moves the original to `aside` and THEN fails — reporting `aside` in
+    /// `NSFileOriginalItemLocationKey` only when `reportLocation` — and a move that fails for any source in
+    /// `failMovesFrom`, real otherwise.
+    private func strandingPlacement(aside: URL, reportLocation: Bool, failMovesFrom: Set<URL> = [])
+        -> RecordingPlacementOps {
+        RecordingPlacementOps(
+            replace: { original, _ in
+                try FileManager.default.moveItem(at: original, to: aside)
+                throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError,
+                              userInfo: reportLocation ? [VoiceNoteStore.originalItemLocationKey: aside] : [:])
+            },
+            move: { source, destination in
+                if failMovesFrom.contains(source) { throw InjectedPlacementFailure() }
+                try FileManager.default.moveItem(at: source, to: destination)
+            })
+    }
+
+    private func reRecordFixture() throws -> (dest: URL, temp: URL, aside: URL) {
+        let dir = try makeTempDir()
+        let dest = dir.appendingPathComponent("\(UUID().uuidString).m4a")
+        try Data("old take".utf8).write(to: dest)
+        let temp = dir.appendingPathComponent("rec-\(UUID().uuidString).m4a")
+        try Data("new take".utf8).write(to: temp)
+        return (dest, temp, dir.appendingPathComponent("aside-\(UUID().uuidString).m4a"))
+    }
+
+    /// (a) The original's location is reported → it is moved BACK; the new take is removed; it throws.
+    func testPlace_replaceStrandsOriginal_locationReported_originalMovedBack() throws {
+        let f = try reRecordFixture()
+        XCTAssertThrowsError(try VoiceNoteStore.placeRecording(
+            from: f.temp, at: f.dest, ops: strandingPlacement(aside: f.aside, reportLocation: true)))
+        XCTAssertEqual(try Data(contentsOf: f.dest), Data("old take".utf8), "the original is back in place")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: f.aside.path), "nothing left where it was stranded")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: f.temp.path), "the unplaced new take is removed")
+    }
+
+    /// (b) No location reported → the NEW take goes in, so one survives; it returns normally.
+    func testPlace_replaceStrandsOriginal_noLocation_newTakePutInPlace() throws {
+        let f = try reRecordFixture()
+        XCTAssertNoThrow(try VoiceNoteStore.placeRecording(
+            from: f.temp, at: f.dest, ops: strandingPlacement(aside: f.aside, reportLocation: false)))
+        XCTAssertEqual(try Data(contentsOf: f.dest), Data("new take".utf8), "the new take is in place")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: f.temp.path), "the new take was moved, not copied")
+    }
+
+    /// (b) Location reported but moving it back fails → the NEW take goes in instead.
+    func testPlace_replaceStrandsOriginal_moveBackFails_newTakePutInPlace() throws {
+        let f = try reRecordFixture()
+        XCTAssertNoThrow(try VoiceNoteStore.placeRecording(
+            from: f.temp, at: f.dest,
+            ops: strandingPlacement(aside: f.aside, reportLocation: true, failMovesFrom: [f.aside])))
+        XCTAssertEqual(try Data(contentsOf: f.dest), Data("new take".utf8), "the new take is in place")
+        XCTAssertEqual(try Data(contentsOf: f.aside), Data("old take".utf8),
+                       "the original is left where it was reported, not deleted")
+    }
+
+    /// (c) Neither can be moved in → it throws, and the new take is KEPT (it may be the only copy).
+    func testPlace_replaceStrandsOriginal_nothingCanBeMovedIn_newTakeKept() throws {
+        let f = try reRecordFixture()
+        XCTAssertThrowsError(try VoiceNoteStore.placeRecording(
+            from: f.temp, at: f.dest,
+            ops: strandingPlacement(aside: f.aside, reportLocation: true, failMovesFrom: [f.aside, f.temp])))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: f.dest.path))
+        XCTAssertEqual(try Data(contentsOf: f.temp), Data("new take".utf8), "the new take is KEPT")
+        XCTAssertEqual(try Data(contentsOf: f.aside), Data("old take".utf8), "the original is not deleted")
     }
 }

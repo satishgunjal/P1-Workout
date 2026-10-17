@@ -304,19 +304,20 @@ struct FinishWorkoutSheet: View {
         }
     }
 
-    /// Move the recording into `VoiceNotes/<session.id>.m4a` (discarding any prior via the
-    /// funnel), reflect it in local state, and apply the transcript to `note`. Persistence of
+    /// Move the recording into `VoiceNotes/<session.id>.m4a` (replacing any prior take in one step,
+    /// never deleting it first), reflect it in local state, and apply the transcript to `note`. Persistence of
     /// `session.audioPath`/`durationSec` happens on Save (`saveWorkout`).
     private func attachSessionRecording(_ rec: VoiceNoteRecorder.Recording) {
-        // The move + `.complete` file protection are centralized in VoiceNoteStore.store(_:as:).
-        VoiceNoteStore.deleteAudio(forId: session.id)   // discard prior (re-record) — one funnel
+        // The replace/move + `.complete` file protection are centralized in VoiceNoteStore.store(_:as:):
+        // a re-record replaces the prior take in one step, so a failed write keeps it (VN4, (dc)).
         let filename = VoiceNoteStore.filename(for: session.id)
         do {
             try VoiceNoteStore.store(tempURL: rec.tempURL, as: filename)
             sessionAudioFilename = filename
             sessionAudioDuration = rec.duration
         } catch {
-            try? FileManager.default.removeItem(at: rec.tempURL)
+            // The temp file is placeRecording's to keep or remove (it keeps it if it may be the only copy) —
+            // never deleted here. Nothing else changes: the prior take, filename and duration stay as they were.
             print("[FitLog] ⚠️ Session voice-note audio write failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")   // the recording is user data
             return

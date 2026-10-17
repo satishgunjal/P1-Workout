@@ -1451,33 +1451,35 @@ struct ActiveWorkoutView: View {
         }
     }
 
-    /// Move the recorded file into `VoiceNoteStore`, attach it to the (created-if-needed)
-    /// note, discard any prior audio via the funnel, and apply the transcript to `text`.
+    /// Move the recorded file into `VoiceNoteStore` — replacing any prior take in one step, never
+    /// deleting it first — attach it to the (created-if-needed) note, and apply the transcript to `text`.
     private func attachRecording(_ rec: VoiceNoteRecorder.Recording, to vk: String) {
-        // Ensure a note entity exists (voice-only notes have empty text).
-        let note: ExerciseNote
-        if let existing = noteEntities[vk] {
-            note = existing
-        } else {
-            note = ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID,
-                                variationKey: vk, text: "")
-            modelContext.insert(note)
-            noteEntities[vk] = note
-        }
+        // The note entity (voice-only notes have empty text). A NEW one is inserted only once its
+        // recording is in place, so a failed write leaves no empty note behind.
+        let existing = noteEntities[vk]
+        let note = existing ?? ExerciseNote(sessionID: session.id, exerciseID: selectedExerciseID,
+                                            variationKey: vk, text: "")
 
-        // Re-record: discard the previous audio through the single funnel, then attach new.
-        // The move + `.complete` file protection are centralized in VoiceNoteStore.store(_:as:).
-        VoiceNoteStore.deleteAudio(forId: note.id)
+        // Re-record: the new take REPLACES the previous one in one step, only once it is in place — the
+        // prior take is never deleted first, so a failed write keeps it (VN4, (dc)). The replace/move +
+        // `.complete` file protection are centralized in VoiceNoteStore.store(_:as:).
         let filename = VoiceNoteStore.filename(for: note.id)
         do {
             try VoiceNoteStore.store(tempURL: rec.tempURL, as: filename)
-            note.audioPath = filename
-            note.durationSec = rec.duration
         } catch {
-            try? FileManager.default.removeItem(at: rec.tempURL)   // couldn't persist; drop temp
+            // Nothing about the note changes: no audioPath/duration, no save, no transcript, no "Replace
+            // note text?" — the note keeps playing its OLD take under its OLD text. The temp file is the
+            // helper's to keep or remove (it keeps it if it may be the only copy), never deleted here.
             print("[FitLog] ⚠️ Voice-note audio write failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")   // the recording is user data
+            return
         }
+        if existing == nil {
+            modelContext.insert(note)
+            noteEntities[vk] = note
+        }
+        note.audioPath = filename
+        note.durationSec = rec.duration
         do {
             try modelContext.save()
         } catch {

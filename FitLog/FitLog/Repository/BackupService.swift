@@ -492,8 +492,9 @@ struct BackupService {
     /// referenced by a newly-inserted owner are written.
     /// - `replaceExisting: false` (import): an existing destination is left untouched (skip-existing).
     /// - `replaceExisting: true` (restore, after its save): the backup's copy is written under a hidden
-    ///   temporary name in the SAME folder, then put in place in ONE step — `replaceItemAt` over a
-    ///   same-name file, a move otherwise — so a copy that fails leaves the old recording where it was.
+    ///   temporary name in the SAME folder, then put in place in ONE step by the shared
+    ///   `VoiceNoteStore.placeRecording` — `replaceItemAt` over a same-name file, a move otherwise, then
+    ///   `.complete` — so a copy that fails leaves the old recording where it was.
     private func importAudioFiles(from audioDir: URL, referenced: Set<String>, replaceExisting: Bool = false) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: audioDir.path),
@@ -515,12 +516,7 @@ struct BackupService {
                 let staged = destDir.appendingPathComponent(".\(UUID().uuidString).restoring")
                 do {
                     try fm.copyItem(at: file, to: staged)
-                    if fm.fileExists(atPath: dest.path) {
-                        _ = try fm.replaceItemAt(dest, withItemAt: staged)
-                    } else {
-                        try fm.moveItem(at: staged, to: dest)
-                    }
-                    VoiceNoteStore.setCompleteProtection(at: dest)
+                    try VoiceNoteStore.placeRecording(from: staged, at: dest)   // one step; never deletes dest first
                 } catch {
                     print("[FitLog] ⚠️ Restore audio import failed for \(name) — any old copy kept: \(error)")
                     if fm.fileExists(atPath: staged.path) { try? fm.removeItem(at: staged) }

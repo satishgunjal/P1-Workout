@@ -10,9 +10,24 @@ import SwiftData
 /// storing a full path would rot). There is no other app file-I/O resolver; this is it.
 ///
 /// `deleteAudio(forId:)` is THE single, id-based delete funnel used by BOTH owners (note
-/// paths pass the note id; session paths pass the session id). Every audio-removal path
-/// calls it (empty-text delete in `saveNote`, `deleteVariation`, `deleteSession`,
-/// re-record, and session discard). No other code does audio-file deletion.
+/// paths pass the note id; session paths pass the session id). Every normal audio-removal path
+/// calls it (empty-text delete in `saveNote`, `deleteVariation`, `deleteSession`, and session
+/// discard). A re-record does NOT: it replaces the old file in one step through `placeRecording`
+/// (VN4, amended 2026-10-17).
+/// The two file operations that put a recording in place (`VoiceNoteStore.placeRecording`) — a TEST SEAM, so
+/// a test can make the replace or the move fail: FileManager's `replaceItemAt` is an extension method and
+/// can't be overridden. Production always uses `.live`.
+nonisolated struct RecordingPlacementOps: Sendable {
+    /// Replace `original` with `replacement` in one step; returns the resulting URL.
+    var replace: @Sendable (_ original: URL, _ replacement: URL) throws -> URL?
+    /// Move `source` to a destination that doesn't exist yet.
+    var move: @Sendable (_ source: URL, _ destination: URL) throws -> Void
+
+    static let live = RecordingPlacementOps(
+        replace: { try FileManager.default.replaceItemAt($0, withItemAt: $1) },
+        move: { try FileManager.default.moveItem(at: $0, to: $1) })
+}
+
 enum VoiceNoteStore {
 
     /// `Application Support/VoiceNotes/`, created on first use.
@@ -54,8 +69,8 @@ enum VoiceNoteStore {
 
     /// THE single, id-based delete funnel — used by BOTH owners (pass the note id or the
     /// session id). Removes `"<id>.m4a"` if it exists (safe no-op otherwise). Does NOT touch
-    /// the DB: callers deleting the row don't need the field cleared; callers that KEEP the
-    /// owner (re-record) clear `audioPath`/`durationSec` themselves after.
+    /// the DB: callers deleting the row don't need the field cleared; a caller that KEEPS the
+    /// owner clears `audioPath`/`durationSec` itself after.
     static func deleteAudio(forId id: UUID) {
         try? FileManager.default.removeItem(at: url(forFilename: filename(for: id)))
     }
@@ -73,19 +88,87 @@ enum VoiceNoteStore {
             [.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
     }
 
-    /// THE single write path for stored audio: replace any file at `dest`, move the recorded
-    /// temp file in, and apply `.complete` protection to the result. Throws only if the move
-    /// fails (the caller drops its temp file). The pre-clear + protection live here so neither
-    /// attach site (`attachRecording`, `attachSessionRecording`) duplicates them.
-    static func store(tempURL: URL, at dest: URL) throws {
-        try? FileManager.default.removeItem(at: dest)
-        try FileManager.default.moveItem(at: tempURL, to: dest)
-        setCompleteProtection(at: dest)
+    /// THE ONE way a recording is put in place — the recorder's temp file (a first take or a re-record,
+    /// through `store(tempURL:as:)`) and a restore's staged backup copy (`BackupService.importAudioFiles`).
+    /// It NEVER deletes the destination first (DATA SAFETY, (dc)): an existing recording is replaced in ONE
+    /// step (`replaceItemAt`), and only a missing destination is a plain move. `.complete` protection then
+    /// goes on the URL the replace RETURNS.
+    ///
+    /// It CONSUMES `source`: on success the source is moved into place; on a failure it is removed only once
+    /// the destination holds a recording again — so callers must pass a THROWAWAY copy (the recorder's temp,
+    /// a staged copy), never a file they want to keep, and must not delete it themselves after a throw.
+    ///
+    /// On a REPLACE failure — Apple documents that `replaceItemAt` can fail AFTER moving the original
+    /// elsewhere, reporting where in the error's `NSFileOriginalItemLocationKey` — it recovers, in order:
+    /// (a) the destination is gone and the original's location is reported → move the original BACK;
+    /// (b) still gone (that failed, or no location) → move the NEW source in, so at least one take survives —
+    ///     then this RETURNS normally (the destination holds the new take, protected; the original is lost or
+    ///     left where reported, logged);
+    /// (c) otherwise it throws: the source is removed only if the destination exists again; if not, it is
+    ///     KEPT (it may be the only copy) and its path logged. A failed MOVE (no destination yet) follows (c).
+    /// `source` must be on the same volume as `dest` (the recorder's `tmp/` and `VoiceNotes/` both live in
+    /// the app container). `ops` is a TEST SEAM (a replace or move that fails); production passes none.
+    /// The user-info key under which a failed `replaceItemAt` reports where it left the original item —
+    /// `"NSFileOriginalItemLocationKey"`, documented in NSFileManager.h only as a string (no Swift constant).
+    nonisolated static let originalItemLocationKey = "NSFileOriginalItemLocationKey"
+
+    static func placeRecording(from source: URL, at dest: URL, ops: RecordingPlacementOps = .live) throws {
+        let fm = FileManager.default
+        let replacing = fm.fileExists(atPath: dest.path)
+        let placed: URL
+        do {
+            if replacing {
+                placed = try ops.replace(dest, source) ?? dest
+            } else {
+                try ops.move(source, dest)
+                placed = dest
+            }
+        } catch {
+            if replacing && !fm.fileExists(atPath: dest.path) {
+                // (a) The original was moved aside and its location reported → put it back.
+                if let original = (error as NSError).userInfo[originalItemLocationKey] as? URL,
+                   fm.fileExists(atPath: original.path) {
+                    do { try ops.move(original, dest) }
+                    catch let backError {
+                        print("[FitLog] ⚠️ Recording replace failed; couldn't move the original back from "
+                            + "\(original.path): \(backError)")
+                    }
+                }
+                // (b) Still no recording at the destination → the NEW take goes in, so one survives.
+                if !fm.fileExists(atPath: dest.path) {
+                    do {
+                        try ops.move(source, dest)
+                        setCompleteProtection(at: dest)
+                        print("[FitLog] ⚠️ Recording replace failed and the original couldn't be restored — "
+                            + "the new take was put in place instead: \(error)")
+                        return
+                    } catch let fallbackError {
+                        print("[FitLog] ⚠️ Recording replace failed; couldn't put the new take in place "
+                            + "either: \(fallbackError)")
+                    }
+                }
+            }
+            // (c) Remove the unplaced source only once the destination holds a recording again.
+            if fm.fileExists(atPath: dest.path) {
+                if fm.fileExists(atPath: source.path) {
+                    do { try fm.removeItem(at: source) }
+                    catch let removeError {
+                        print("[FitLog] ⚠️ Couldn't remove the unplaced recording \(source.lastPathComponent): \(removeError)")
+                    }
+                }
+            } else if fm.fileExists(atPath: source.path) {
+                print("[FitLog] ⚠️ Recording not placed; kept — it may be the only copy: \(source.path)")
+            }
+            throw error
+        }
+        setCompleteProtection(at: placed)
     }
 
-    /// Filename convenience over `store(tempURL:at:)` — resolves `filename` inside `VoiceNotes/`.
+    /// A recorded take → `VoiceNotes/<filename>`: `placeRecording` with the destination resolved inside
+    /// `VoiceNotes/` (its contract above — one-step replace, the source consumed, the failure recovery).
+    /// The attach sites (`attachRecording`, `attachSessionRecording`) call this and delete nothing first.
     static func store(tempURL: URL, as filename: String) throws {
-        try store(tempURL: tempURL, at: url(forFilename: filename))
+        try placeRecording(from: tempURL, at: url(forFilename: filename))
     }
 
     /// Re-apply `.complete` to every `.m4a` in `dir`. Idempotent (setting `.complete` on an
