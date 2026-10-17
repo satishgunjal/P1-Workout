@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-16 — The voice-note orphan sweep is fail-safe: on any doubt, it deletes nothing (DATA SAFETY)](#2026-10-16--the-voice-note-orphan-sweep-is-fail-safe-on-any-doubt-it-deletes-nothing-data-safety)
 - [2026-10-14 — R4 batch 4: settings-export and healthkit are restructured; part 4 of the docs restructure is complete](#2026-10-14--r4-batch-4-settings-export-and-healthkit-are-restructured-part-4-of-the-docs-restructure-is-complete)
 - [2026-10-12 — Coach's OpenAI traffic is never written to disk ((db), HIGH, security); device-verified 2026-10-14](#2026-10-12--coachs-openai-traffic-is-never-written-to-disk-db-high-security-device-verified-2026-10-14)
 - [2026-10-12 — The 'frozen safe area' flake is explained and fixed: a landscape test copy, now impossible because FitLog on iPhone is portrait-only](#2026-10-12--the-frozen-safe-area-flake-is-explained-and-fixed-a-landscape-test-copy-now-impossible-because-fitlog-on-iphone-is-portrait-only)
@@ -331,7 +332,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 314 entries -->
+<!-- index: 315 entries -->
+
+---
+
+## 2026-10-16 — The voice-note orphan sweep is fail-safe: on any doubt, it deletes nothing (DATA SAFETY)
+WHY: the Reader's (dk) investigation found that the launch sweep read the recordings' owners with `try?`, so a failed read made every recording look orphaned — and deleted them all. The build then found a realistic path with no failed read at all: when the store fails to load, FitLogApp sets it aside and opens a fresh, empty one, and the sweep ran on that launch — every owner read succeeded, returned nothing, and every recording would have been deleted while its owners sat in the set-aside store.
+OPERATOR DECISIONS (2026-10-16): the sweep deletes an unowned recording only when it can be sure — both owner reads succeed; no set-aside store from a recovery is present, and no recovery awaits acknowledgement (a can't-tell counts as pending); and the file is under 7 days old, since genuine strays are always recent. It runs ONCE per launch, from app startup, before any screen can record. VN6 is amended in place. ORIGINAL VN6, verbatim:
+
+VN6, formerly #6 (docs/archive/features/voice-notes-2026-10-12.md, lines 105–110):
+
+> 6. **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
+>    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
+>    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
+>    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
+>    reconciles a file left behind by a crash (or a session-note recording made then cancelled
+>    without Save).
+
+A NEW STEP PROVED ITSELF: for the first time, the Reader ran /code-review on the uncommitted build before the gate. It returned FIX FIRST, with a HIGH finding the design, the build and the tests had all missed: the recovery guard rested on a flag cleared when the user taps OK, so recordings from the last 7 days before a failure would have been deleted on the next launch. It also found the sweep could run twice per launch through a context blind to unsaved changes. Both were fixed — a durable set-aside-store guard, and a once-per-launch startup call — and a second review returned SAFE TO GATE. From now on, every code slice gets the Reader's /code-review, and security work /security-review too, before the gate.
+PROOF: 17 tests; gate PASS, 1,232 unit / 67 UI; /plant P1–P6 RED — a failed read deleting owned recordings, the recovery flag ignored, the age guard dropped, the set-aside store ignored (the review's exact case: all three 2-day-old recordings deleted), the once-per-launch gate broken, and the 7-day boundary made inclusive.
 
 ---
 

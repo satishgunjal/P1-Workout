@@ -222,6 +222,11 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
 - **How to pass a list** (confirmed 2026-10-05): the operator TYPES the command from the menu as the first word of
   the message, then pastes the list on the following lines. A slash that arrives inside pasted text is not
   recognised as a command. Multi-line `$ARGUMENTS` was confirmed in a fresh session: all lines arrived intact.
+- **Every CODE slice is reviewed before its gate (adopted 2026-10-16).** After the build and before `/gate`, the
+  Reader runs `/code-review` on the uncommitted changes — and `/security-review` too for security work. Real
+  findings are fixed in the build and reviewed again before the gate. A docs-only or instruction-only slice has no
+  gate and no review. WHY: on its first use, the review caught a HIGH data-loss path that the design, the build and
+  the tests had all missed (`docs/decisions.md` 2026-10-16, the voice-note orphan sweep).
 
 ### Confirmed-working commands (baseline)
 

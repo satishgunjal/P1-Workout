@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(dl)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(ds)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(dm)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(dt)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,14 @@ follow-up is `(dm)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(db), HIGH, SECURITY — Coach's OpenAI traffic is never written to disk** ✅ DONE and DEVICE-VERIFIED
+Just done: **the voice-note orphan sweep is fail-safe** ✅ DONE (2026-10-16, b8df268; DATA SAFETY). The launch sweep
+deletes an unowned recording only when it can be sure: both owner reads succeed, no store recovery is pending (the
+flag, or any set-aside store file, or can't tell), and the file is under 7 days old; it runs once per launch, from
+app startup. VN6 amended. The Reader's /code-review caught a HIGH data-loss path before the gate — every code slice
+now gets one (`docs/decisions.md` 2026-10-16). **Device check PENDING:** after installing, every voice note is still
+present and plays.
+
+Also done: **(db), HIGH, SECURITY — Coach's OpenAI traffic is never written to disk** ✅ DONE and DEVICE-VERIFIED
 (2026-10-14, e556d44). Coach's requests use one reused no-store session (`NoStoreNetworkSession`: ephemeral, no URL
 cache, local cache data ignored), and `NetworkCacheSweeper` deletes the old `Cache.db`, its companions and
 `fsCachedData/` at every launch; the gate's step 4f forbids the shared session. On the phone, all four cache entries
@@ -56,10 +63,12 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 2. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
    2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
    `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
-   5.3c close still has three device checks pending — the sleep fix, the sleep ⓘ and the portrait lock (see "Just
-   done" above).
+   5.3c close still has four device checks pending — the sleep fix, the sleep ⓘ, the portrait lock and the fail-safe
+   orphan sweep (see "Just done" above).
 3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
-4. **R4 parts 4–5** — NEXT UP: R4 batch 4 (`settings-export.md` and `healthkit.md`), beside (cw). Part 4: gather the locked decisions in the remaining feature docs. Part 5: drift
+4. **(dk), the restore made all-or-nothing** — NEXT UP (MEDIUM, DATA SAFETY; see (dk) under "Open follow-ups"). Then
+   **the active-workout-during-restore decision**; then **(cw)**; then **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
+   94cbf0d — every feature doc restructured.) Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
    guard accepting a HEAD that moved only through commits matching the tested tree).
@@ -227,6 +236,28 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-16, the orphan-sweep slice and its code reviews**
+- (dm) MEDIUM — after one store failure the orphan sweep stays off for good: nothing ever removes the set-aside store
+  files (`default.store*.corrupt-<timestamp>`), so real orphans then pile up silently. A future recovery flow should
+  resolve the set-aside store and switch the sweep back on; meanwhile the docs should say so. Owner:
+  `docs/features/voice-notes.md`.
+- (dn) MEDIUM — no test covers how the real launch path finds the store file (the container's FIRST configuration's
+  URL, `VoiceNoteStore.sweepOrphans(context:)`): if it pointed elsewhere, the durable recovery guard would quietly turn
+  off. Owner: `docs/features/voice-notes.md`.
+- (do) A gate check forbidding any call to the orphan sweep outside the AppDelegate's once-per-launch gate
+  (`LaunchSweepGate`) — the call site has NO GUARD today. Owner: `.claude/agents/verify-fitlog.md`.
+- (dp) LOW — if the container isn't ready at startup, the `.complete` re-protection pass is skipped too; the startup
+  order relies on behaviour Apple doesn't document (the App value's properties initialised before
+  didFinishLaunching); and the startup work grows with history (the sweep reads every note and session on the main
+  thread). Owner: `docs/features/voice-notes.md`.
+- (dq) The "Database Recovery" alert says "on the previous launch", but it appears on the SAME launch the recovery
+  happened (`ContentView` ~:87–90). Owner: CLAUDE.md "Data safety" (the store-recovery rule).
+- (dr) A workout with only stack or band sets shows "0 lbs" in History, on Today and in Analytics, but "—" in the logger
+  and on Progress: `sessionVolume` (`WorkoutRepository` ~:213–221) doesn't mark the reps-only fallback the way
+  `totalVolume` (~:478–482) does. Owner: `docs/metrics.md`.
+- (ds) `docs/features/history.md` says each History row shows set notation, but `SessionRow` (~:50–60) shows only the
+  title, date, set count, volume and duration. Owner: `docs/features/history.md`.
+
 **Found 2026-10-14, docs restructure R4 part 4 (batch 4: settings-export, healthkit)**
 - (dh) Code comments citing old facts or section names, found by batch 4. `Utilities/Readiness.swift` ~:137
   ("healthkit.md #7", now HK7), ~:63 ("any °F display conversion is Stage 3's job" — no conversion exists; wrist
@@ -270,8 +301,9 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (cy) Exercise catalog: `ExerciseCatalog.all` never sorts the bundled exercises — it relies on the JSON being written in
   `sortOrder`; and Coach's `create_custom_exercise` does not cap variations at 2 (the limit is only in the tool
   description). Owner: `docs/features/exercise-catalog.md`.
-- (da) The voice-note file side of cleanup — the delete funnel, the orphan sweep, `reprotectAll()` — has no automated
-  test, because `VoiceNoteStore.directory()` is not injectable (decisions.md 2026-08-01). Owner:
+- (da) The voice-note file side of cleanup: the delete funnel (`deleteAudio(forId:)`) and the calls that use the real
+  folder have no automated test, because `VoiceNoteStore.directory()` is not injectable (decisions.md 2026-08-01). The
+  orphan sweep's logic and `reprotectAll(in:)` are tested on temp folders (2026-10-16). Owner:
   `docs/features/voice-notes.md`.
 - (dc) Voice notes: a re-record can lose BOTH recordings — `VoiceNoteStore.store` (~:81) removes the old file just
   before moving the new one in, so if the move fails, the old audio is already gone and the new one isn't attached.
@@ -312,8 +344,7 @@ One line or two each; the owner doc, where there is one, holds the detail.
   "LOCKED #5" in `FitLogTests/AgentLibraryToolsTests.swift` ~:83 (→ RT5), "LOCKED #6" in `Agent/AgentDomain.swift`
   ~:336 (→ RT6), and "#13" in `FitLogTests/RoutineNameRuleTests.swift` ~:5, ~:33, `Utilities/RoutineNameRule.swift`
   ~:3, `Views/RoutineNameSheet.swift` ~:5 and `Views/RoutinesView.swift` ~:206 (→ RT13). From R4 batch 3:
-  `FitLogApp.swift` ~:182 (the orphan-sweep comment names only `ExerciseNote.audioPath`; the sweep unions both owners,
-  VN6) and `Views/CustomExercisesView.swift` ~:8 (says logging against stack/band is still to come); and old
+  `Views/CustomExercisesView.swift` ~:8 (says logging against stack/band is still to come); and old
   section names and labels — `Utilities/CustomExerciseNameRule.swift` ~:3 ("Exercise names are unique" → EC6),
   `Agent/AgentDomain.swift` ~:31 (exercise-catalog's STANDING rule → `docs/features/load-model.md` LM1),
   `FitLogTests/VoiceNoteStoreTests.swift` ~:61 and `FitLogTests/BackupFormatTests.swift` ~:9 ("Testing limitations" →
