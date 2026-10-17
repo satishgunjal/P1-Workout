@@ -234,8 +234,10 @@ struct SettingsView: View {
                 restoreErrorText = "iCloud isn't available right now. Check that iCloud Drive is on for FitLog in the iOS Settings app."
                 showRestoreError = true
             } catch {
-                // RestoreError from restoreReplace (non-4.0 / corrupt / seatbelt) or any other → the
-                // same Restore-Failed alert as a local restore. Store is intact (validate-before-clear).
+                // RestoreError from restoreReplace (non-4.0 / corrupt / seatbelt / apply rolled back) or
+                // any other → the same Restore-Failed alert as a local restore. Each RestoreError leaves
+                // the store, the voice-note audio and the settings as they were: the first three throw
+                // before any change, and an apply failure is rolled back before anything is committed.
                 print("[FitLog] ⚠️ iCloud restore failed: \(error)")
                 restoreErrorText = error.localizedDescription
                 showRestoreError = true
@@ -1244,8 +1246,9 @@ struct SettingsView: View {
     /// `BackupService.restoreFromLatestPreRestoreSnapshot`, which reuses `restoreReplace` verbatim —
     /// its own seatbelt writes a fresh snapshot BEFORE clearing (so the user can undo the undo), then
     /// strictly-older snapshots are pruned. Success reuses the local "Restore Complete" alert;
-    /// failures reuse the "Restore Failed" alert (validate-before-clear keeps the store intact on a
-    /// corrupt snapshot). No-snapshot can't normally reach here (the row isn't tappable then).
+    /// failures reuse the "Restore Failed" alert with the error's message (validate-before-clear keeps
+    /// the store intact on a corrupt snapshot; an apply failure is rolled back — "Nothing was changed").
+    /// No-snapshot can't normally reach here (the row isn't tappable then).
     private func undoRestoreFromSnapshot() {
         do {
             try BackupService(context: modelContext).restoreFromLatestPreRestoreSnapshot()
@@ -1259,7 +1262,9 @@ struct SettingsView: View {
     }
 
     /// Restore-REPLACE from the chosen source (validate-before-clear + automatic pre-restore
-    /// seatbelt live inside `BackupService.restoreReplace`). Failures surface to the user.
+    /// seatbelt live inside `BackupService.restoreReplace`). Failures surface to the user in the
+    /// "Restore Failed" alert, with the `RestoreError`'s message — all-or-nothing, so each says nothing
+    /// was changed.
     private func handleRestore(result: Result<URL, Error>) {
         switch result {
         case .success(let url):

@@ -66,7 +66,7 @@ final class BackupCustomExerciseTests: XCTestCase {
     }
 
     /// restoreReplace: a full replace clears + rebuilds custom exercises too (they're in clearAllData
-    /// and applyPayload). Confirms custom rows are cleared then restored, and inserted independently
+    /// and insertPayload). Confirms custom rows are cleared then restored, and inserted independently
     /// of the sets that reference them.
     func testRestoreReplace_replacesCustomExercises_andSetsResolveThem() throws {
         // Destination A has its OWN custom exercise that must be wiped.

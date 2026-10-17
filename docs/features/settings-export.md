@@ -88,7 +88,7 @@ MANDATORY, never LOCKED).
   `restEndsAt` persistence — a toast there would be noise). Both styles LOG via `[FitLog] ⚠️`; only USER
   DATA toasts. Convert even the quiet ones from bare `try?` to `do/catch` (log-only) so nothing is silent.
 
-*formerly "Error surfacing" — Classification rule (STANDING convention for all future CRUD) · (Confirmed a lock 2026-10-14, operator-approved; formerly STANDING; CLAUDE.md locks the same rule.) · decisions.md: 2026-08-05 — CRUD-failure UX gate, Build 2: swept remaining CRUD sites onto the reporter (user-data toasts, transient stays quiet) · status: TRUE, with known exceptions in the code: the export's bare `try?` (`SettingsView` ~:1197, (bv)); `BackupService.clearAllData`'s `try?` fetches (~:642–650), where a failed fetch counts as "nothing to delete" ((dk)); and `VoiceNoteStore`'s `try?` file deletes (~:60, :81, :128), which the original doc (archive ~:161–163) lists as an exclusion*
+*formerly "Error surfacing" — Classification rule (STANDING convention for all future CRUD) · (Confirmed a lock 2026-10-14, operator-approved; formerly STANDING; CLAUDE.md locks the same rule.) · decisions.md: 2026-08-05 — CRUD-failure UX gate, Build 2: swept remaining CRUD sites onto the reporter (user-data toasts, transient stays quiet) · status: TRUE, with known exceptions in the code: the export's bare `try?` (`SettingsView` ~:1197, (bv)); and `VoiceNoteStore`'s `try?` file deletes (~:60, :81, :128), which the original doc (archive ~:161–163) lists as an exclusion*
 
 ### Restore
 
@@ -106,18 +106,29 @@ MANDATORY, never LOCKED).
 
 *formerly "Restore-replace" — ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view) · decisions.md: 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view · status: TRUE*
 
-**SE7**
+**SE7** *(Amended 2026-10-16, operator-approved; original kept below.)*
 
 **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
-  restoring it back); `restoreReplace` itself **never hard-deletes** a snapshot (rename-aside
+  restoring it back); A successful restore never deletes a snapshot; a failed restore removes only the safety copy it just wrote. (rename-aside
   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
   recovery path — see the "Last pre-restore backup line" undo entry below.
 
-*formerly "Restore-replace" — Pre-restore seatbelt (MANDATORY) · (Promoted to a lock 2026-10-14, operator-approved; formerly MANDATORY, never LOCKED.) · decisions.md: 2026-08-04 — v2 Phase 3 Backup gate, Build B2: restore-replace + pre-restore seatbelt (local only); 2026-08-08 — Undo: restore from the most-recent pre-restore snapshot (the safety net is now usable, U1–U7) · status: TRUE*
+Original, verbatim:
+
+> **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
+>   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
+>   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
+>   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
+>   restoring it back); `restoreReplace` itself **never hard-deletes** a snapshot (rename-aside
+>   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
+>   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
+>   recovery path — see the "Last pre-restore backup line" undo entry below.
+
+*formerly "Restore-replace" — Pre-restore seatbelt (MANDATORY) · (Promoted to a lock 2026-10-14, operator-approved; formerly MANDATORY, never LOCKED.) · decisions.md: 2026-08-04 — v2 Phase 3 Backup gate, Build B2: restore-replace + pre-restore seatbelt (local only); 2026-08-08 — Undo: restore from the most-recent pre-restore snapshot (the safety net is now usable, U1–U7) · status: TRUE · amended 2026-10-16 by operator decision (wording approved)*
 
 ### The backup's shape
 
@@ -264,8 +275,9 @@ first sweeps earlier export copies from `tmp/` — and presents it with `ExportS
 takes a folder as a container (payload and audio) and a `.json` as a payload only (no audio) — so a 3.0 single-file
 backup still imports its history. Rows are inserted only for ids not already present; custom exercises go first, for
 clarity only (sets name them by string id). Audio is copied only for files named exactly `<UUID>.m4a`
-(`VoiceNoteStore.isValidAudioFilename`) and referenced by a newly inserted owner, never over an existing file, with
-`.complete` protection; a rejected name leaves the note's text. Each whitelisted setting present in the backup
+(`VoiceNoteStore.isValidAudioFilename`), that are REGULAR files — a symbolic link (or anything else) in the backup is
+skipped and logged, its target never read — and that a newly inserted owner references; never over an existing file,
+with `.complete` protection; a rejected entry leaves the note's text. Each whitelisted setting present in the backup
 overwrites the current one; absent ones are left. Then "Import Successful", or "Import Failed" with the error.
 
 Files: `Repository/BackupService.swift`, `Views/SettingsView.swift`, `Utilities/ExportShareSheet.swift`.
@@ -283,15 +295,46 @@ undone from within the app.", Continue or Cancel — sets the importer to restor
    "This backup format (<v>) isn't supported for restore. Your current data was not changed."
    The store-schema stamp is logged (`[FitLog] ℹ️ Restore: …`), never a gate.
 3. The pre-restore snapshot: the current store is exported, WITH audio whatever the toggle says, to
-   `Application Support/PreRestoreSnapshots/pre-restore-<unix seconds>/`. If that fails the restore stops, nothing
-   changed: "Couldn't create a safety backup of your current data, so the restore was cancelled. Nothing was
-   changed." `restoreReplace` itself never deletes a snapshot — only the undo prunes (below) (SE7).
-4. Every row of the eight backed-up models is deleted — sets, notes, sessions, routine entries, routines, weigh-ins,
-   custom exercises, memories — and every `.m4a` in `VoiceNotes/`. The turn log is not touched.
-5. The payload is applied and its audio imported, as on import.
+   `Application Support/PreRestoreSnapshots/pre-restore-<unix seconds>/`. It is written ATOMICALLY: first under
+   `incomplete-pre-restore-<UUID>/` — a name the "Last pre-restore backup" line, the undo and the pruning never match —
+   and renamed to `pre-restore-<unix seconds>/` only once complete (to the next free second if that name is taken, so a
+   snapshot is never overwritten); on any failure the incomplete folder is deleted. Any `incomplete-pre-restore-<UUID>`
+   folder (exactly that prefix and a UUID — never a `pre-restore-<timestamp>` snapshot) is removed at the start of
+   every snapshot write and at every launch (`AppDelegate.runIncompleteSafetyCopyCleanup()`, on the main thread, so it
+   can't race a write), since a crash mid-write would leave a full copy of the data there; a failed removal is logged.
+   The snapshot is STRICT
+   (`writeContainer(strict: true)`): a fetch that fails, for any model, or an audio copy that fails, fails it — unlike
+   export and iCloud, where a newer model that can't be fetched exports as empty and a failed audio copy is skipped. A
+   recording whose file is missing is skipped, as in an export (nothing on disk to lose). If the snapshot fails the
+   restore stops, nothing changed: "Couldn't create a safety backup of your current data, so the restore was
+   cancelled. Nothing was changed." A SUCCESSFUL restore never deletes a snapshot — only the undo prunes (below)
+   (SE7); a FAILED one removes its own (step 4).
+4. **All or nothing.** Every row of the eight backed-up models is marked deleted — sets, notes, sessions, routine
+   entries, routines, weigh-ins, custom exercises, memories (`clearAllData`); the payload's rows are inserted
+   (`insertPayload`); and ONE `save()` commits both. Every fetch in this step is strict: a failure stops the restore,
+   it never reads as "nothing to delete". Rows the clear has marked deleted are not seen by the insert's
+   skip-existing check, so a backup row with the same id as a device row — the unique `CustomExercise.id` included —
+   is inserted fresh. On ANY throw here — a fetch, or the save itself — the context is rolled back
+   (`context.rollback()`) before the error is rethrown, so the main context's autosave has nothing left to commit. The
+   rollback discards EVERY unsaved change in that context, so an edit made elsewhere in the app and not yet saved when
+   the restore began is discarded too. Then this attempt's own snapshot is removed (`discardFailedAttemptSafetyCopy`):
+   it holds today's data, and left as the newest it would become the undo's source — and an undo prunes everything
+   older. It is renamed to `incomplete-pre-restore-<UUID>/` first (so nothing trusts it from then on), then deleted;
+   if the rename fails it is deleted in place; if that fails too, its name is recorded as untrusted (UserDefaults
+   `untrustedPreRestoreSnapshots`) and the line, the undo and the pruning skip it. The snapshot folder, the store,
+   the audio and the settings are exactly as before, and the alert reads "Restore Failed" — "The backup couldn't be
+   applied. Nothing was changed." (`RestoreError.applyFailed`). Nothing after this step throws. The turn log is not
+   touched.
+5. Only after that save, in this order: the backup's recordings are put in place FIRST — regular files only (a
+   symbolic link is skipped and logged), each copied under a hidden temporary name in `VoiceNotes/` and then moved into
+   place in ONE step (`replaceItemAt` over a same-name file), so a copy that fails leaves the old recording where it
+   was; THEN every old `.m4a` no restored owner names is removed; then the settings whitelist is applied. A file that
+   can't be copied or removed is logged, not fatal: the store is already restored, so a recording whose copy failed
+   keeps its old same-name file if there was one, or leaves its note text-only (the source and the snapshot still
+   hold it), and an old file that can't be removed is left for the launch orphan sweep.
 
 The App Lock flag is not in the payload, so the device's lock setting is unchanged. A failure shows "Restore Failed"
-with its message; success, "Restore Complete".
+with its message — every restore failure message says nothing was changed; success, "Restore Complete".
 
 ### Last pre-restore backup line
 The On This Device card shows "Last pre-restore backup" with the newest snapshot's date and time
@@ -377,6 +420,21 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   skipped and the text kept; import never duplicates** → `BackupFormatTests` (`testRoundTrip_…`, `testAudioOff_…`,
   `testAudioOn_…`, `testBackCompat_3_0_json_imports`, `testFilenameSafety_…`, `testSkipExisting_…`);
   `BackupCustomExerciseTests`; `BackupLoadModeTests`; the round-trips in `BackupCouplingGuardTests`.
+- **A restore is all or nothing** — a failed fetch in the clear or the apply throws, one save commits the clear and the
+  apply, a throw rolls the context back, and the audio and the settings change only after that save; the safety copy
+  is strict (a failed fetch or audio copy aborts it), while export and import keep their partial-schema leniency →
+  `BackupRestoreAllOrNothingTests` (each of the eight models' fetch failing in the clear, the apply and the safety
+  copy; a failed audio copy; the save failing; the one-save success with same-id rows; the alert's messages). Any new
+  fetch in the restore path goes through `fetchAll(…, strict: true)`, or the fault seam cannot reach it.
+- **The safety copy is atomic, a failed restore removes its own, and an incomplete copy never survives** — the
+  snapshot folder is exactly as before after any failure; a copy that can't be removed is never trusted; a failed undo
+  never leaves today's data as the undo's source; the clean-up removes only `incomplete-pre-restore-<UUID>` →
+  `BackupRestoreAllOrNothingTests` (`testRestore_safetyCopyFailsPartway_…`, `testRestore_applyFails_…`,
+  `testUndo_failsThenUndoAgain_…`, `testIncompleteCleanup_…`, `testRestore_safetyCopyWrite_firstRemoves…`). The
+  launch call itself → NO GUARD (a test can't run `didFinishLaunching`).
+- **After the save, the backup's audio goes in before any old file is removed, and a symlinked entry is never
+  imported** → `BackupRestoreAllOrNothingTests` (`testRestore_afterSave_audioCopyFails_oldSameNameRecordingKept`,
+  `testImportAndRestore_symlinkedAudioEntry_isSkipped_targetUntouched`).
 - **Restore validates before it clears, writes the snapshot first and aborts if it can't, refuses a single file and a
   pre-4.0 payload** (SE7) → `BackupFormatTests` (`testRestoreReplace_…`,
   `testRestore_seatbeltExportFails_abortsUnchanged`, `testRestore_corruptContainer_refusedBeforeClear`,
@@ -411,9 +469,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   not observed). → roadmap: (dj)
 - Changing the unit doesn't reload the bar-weight field (`SettingsView` ~:1180–1192), so lbs → kg then **Done** saves
   the old "45" as 45 kg (from reading the code; not observed). → roadmap: (dl)
-- DATA SAFETY: `BackupService.clearAllData` fetches five of the eight models with `try?` (~:642–650), so a failed fetch
-  counts as "nothing to delete" and a restore can clear only PART of the data and apply the backup on top, without
-  telling the user. → roadmap: (dk)
 - Code comments citing old facts or section names (in `BackupService`, `SettingsView` and `BackupCouplingGuardTests`;
   the list is in the follow-up). → roadmap: (dh)
 - Accepted limitation, not an issue: iCloud's background upload is not observed, so a quota failure there is never

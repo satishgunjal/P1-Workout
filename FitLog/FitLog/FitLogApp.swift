@@ -193,8 +193,20 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         UNUserNotificationCenter.current().delegate = self
         runNetworkCacheSweep()
         runTempFileSweep()
+        runIncompleteSafetyCopyCleanup()
         runVoiceNoteOrphanSweep()
         return true
+    }
+
+    /// Every-launch clean-up of half-written pre-restore safety copies: an `incomplete-pre-restore-<UUID>`
+    /// folder a crash left mid-write (or a failed restore's copy that was set aside but not deleted) holds a
+    /// full copy of the user's data. Removes ONLY those — never a `pre-restore-<timestamp>` snapshot
+    /// (`BackupService.removeIncompleteSnapshots`). On the main thread, deliberately: every restore runs on
+    /// the main actor too, so the clean-up can never delete a safety copy while one is being written. A
+    /// leftover is rare, so the start is normally just one folder listing.
+    private func runIncompleteSafetyCopyCleanup() {
+        let removed = BackupService.removeIncompleteSnapshots(in: BackupService.preRestoreSnapshotsDirectory())
+        if !removed.isEmpty { print("[FitLog] Removed \(removed.count) incomplete pre-restore safety-copy folder(s).") }
     }
 
     /// The voice-note orphan sweep (VN6), ONCE per launch, at startup — before any screen can create a

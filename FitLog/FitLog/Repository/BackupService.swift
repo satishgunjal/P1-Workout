@@ -155,6 +155,16 @@ struct BackupService {
     /// into the real `Application Support/PreRestoreSnapshots/`). nil in production.
     var preRestoreDirectoryOverride: URL? = nil
 
+    /// Which part of the code a fetch belongs to — so a test can fail ONE model's fetch in ONE step.
+    enum FetchStep { case payload, clear, apply }
+    /// TEST SEAM — fetch failure, injected rather than forced out of SwiftData (the `CoachDataModel`
+    /// `erase` pattern). Asked before every model fetch BackupService makes; a non-nil error is thrown in
+    /// place of that fetch. nil in production.
+    var fetchFault: ((_ model: any PersistentModel.Type, _ step: FetchStep) -> Error?)? = nil
+    /// TEST SEAM — the restore's ONE save failing (same pattern): asked just before that save; a non-nil
+    /// error is thrown in its place. A real SwiftData save error can't be forced in a test. nil in production.
+    var saveFault: (() -> Error?)? = nil
+
     static let currentFormatVersion = "4.0"
     static let payloadFilename = "payload.json"
     static let audioDirName = "VoiceNotes"
@@ -173,6 +183,18 @@ struct BackupService {
 
     private func appAudioDirectory() -> URL { audioDirectoryOverride ?? VoiceNoteStore.directory() }
 
+    /// Every row of `T`. `strict` → a failed fetch throws. Not strict → a failed fetch reads as no rows:
+    /// export's and import's partial-schema leniency (test containers without the newer models), which
+    /// the restore path never uses.
+    private func fetchAll<T: PersistentModel>(_ descriptor: FetchDescriptor<T> = FetchDescriptor<T>(),
+                                              step: FetchStep, strict: Bool) throws -> [T] {
+        func fetch() throws -> [T] {
+            if let fault = fetchFault?(T.self, step) { throw fault }
+            return try context.fetch(descriptor)
+        }
+        return strict ? try fetch() : ((try? fetch()) ?? [])
+    }
+
     // MARK: - Export
 
     /// The 4.0 payload JSON (no audio files — audio needs the container). Kept as the Data path
@@ -185,10 +207,17 @@ struct BackupService {
     /// plus, when `includeAudio`, a `VoiceNotes/` dir with each finished session's/note's `.m4a`.
     @discardableResult
     func exportContainer(to containerURL: URL) throws -> URL {
+        try writeContainer(to: containerURL, strict: false)
+    }
+
+    /// `strict` (the pre-restore safety copy only) → a failed fetch or a failed audio copy throws, so the
+    /// snapshot never silently misses data the restore is about to delete. Not strict (export, iCloud) →
+    /// a newer model that can't be fetched exports as empty, and an audio copy that fails is skipped.
+    private func writeContainer(to containerURL: URL, strict: Bool) throws -> URL {
         let fm = FileManager.default
         try fm.createDirectory(at: containerURL, withIntermediateDirectories: true)
 
-        let built = try buildPayload()
+        let built = try buildPayload(strict: strict)
         try encoder.encode(built.payload)
             .write(to: containerURL.appendingPathComponent(Self.payloadFilename))
 
@@ -199,7 +228,8 @@ struct BackupService {
             for name in built.audioFilenames where VoiceNoteStore.isValidAudioFilename(name) {
                 let src = srcDir.appendingPathComponent(name)
                 guard fm.fileExists(atPath: src.path) else { continue }   // missing → skip; text still restores
-                try? fm.copyItem(at: src, to: audioDir.appendingPathComponent(name))
+                let dest = audioDir.appendingPathComponent(name)
+                if strict { try fm.copyItem(at: src, to: dest) } else { try? fm.copyItem(at: src, to: dest) }
             }
         }
         return containerURL
@@ -218,22 +248,22 @@ struct BackupService {
     }
 
     /// Assemble the 4.0 payload + the list of audio filenames to bundle (empty when `!includeAudio`).
-    private func buildPayload() throws -> (payload: BackupPayload, audioFilenames: [String]) {
-        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>(
+    private func buildPayload(strict: Bool = false) throws -> (payload: BackupPayload, audioFilenames: [String]) {
+        let sessions = try fetchAll(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.status == "finished" }
-        ))
+        ), step: .payload, strict: true)
         let finishedIDs = Set(sessions.map { $0.id })
-        let sets = try context.fetch(FetchDescriptor<WorkoutSet>())
+        let sets = try fetchAll(FetchDescriptor<WorkoutSet>(), step: .payload, strict: true)
             .filter { finishedIDs.contains($0.sessionID) }
-        let notes = try context.fetch(FetchDescriptor<ExerciseNote>())
+        let notes = try fetchAll(FetchDescriptor<ExerciseNote>(), step: .payload, strict: true)
             .filter { finishedIDs.contains($0.sessionID) }
-        // New models are standalone (not finished-scoped). Guarded so a partial-schema test
-        // container (without these models) degrades to empty rather than throwing.
-        let bwEntries = (try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []
-        let routines = (try? context.fetch(FetchDescriptor<Routine>())) ?? []
-        let routineEx = (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []
-        let customEx = (try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []
-        let memories = (try? context.fetch(FetchDescriptor<AgentMemory>())) ?? []
+        // New models are standalone (not finished-scoped). Not strict → a partial-schema test container
+        // (without these models) degrades to empty. The safety copy is strict: a failed fetch throws.
+        let bwEntries = try fetchAll(FetchDescriptor<BodyweightEntry>(), step: .payload, strict: strict)
+        let routines = try fetchAll(FetchDescriptor<Routine>(), step: .payload, strict: strict)
+        let routineEx = try fetchAll(FetchDescriptor<RoutineExercise>(), step: .payload, strict: strict)
+        let customEx = try fetchAll(FetchDescriptor<CustomExercise>(), step: .payload, strict: strict)
+        let memories = try fetchAll(FetchDescriptor<AgentMemory>(), step: .payload, strict: strict)
 
         var audioFilenames: [String] = []
 
@@ -333,18 +363,29 @@ struct BackupService {
         _ = try applyPayload(payload)
     }
 
-    /// Insert all model rows (skip-existing-by-id) + apply the settings whitelist. Returns the set of
-    /// VALID audio filenames referenced by NEWLY-inserted owners (for the container to copy).
+    /// IMPORT (add/merge): insert all model rows (skip-existing-by-id) + apply the settings whitelist,
+    /// then save. Returns the set of VALID audio filenames referenced by NEWLY-inserted owners (for the
+    /// container to copy). Restore does NOT use this — it calls `insertPayload` and saves once itself.
     @discardableResult
     private func applyPayload(_ payload: BackupPayload) throws -> Set<String> {
+        let referencedAudio = try insertPayload(payload, strict: false)
+        if let settings = payload.settings { applySettings(settings) }
+        try context.save()
+        return referencedAudio
+    }
+
+    /// Insert all model rows, skip-existing-by-id — NO save and NO settings (the caller does both).
+    /// `strict` (restore) → every fetch throws on failure; not strict (import) → the newer models' fetches
+    /// keep the partial-schema leniency. Returns the VALID audio filenames referenced by the new owners.
+    private func insertPayload(_ payload: BackupPayload, strict: Bool) throws -> Set<String> {
         var referencedAudio = Set<String>()
 
         // v10 custom exercises FIRST — inserted independently of the sets that reference them
         // (string-id, no relationship, so order is not a correctness requirement; done first for
-        // clarity). Skip-existing by id; guarded so a partial-schema test container degrades to empty.
+        // clarity). Skip-existing by id; lenient (import) → a partial-schema test container degrades to empty.
         let customBackups = payload.customExercises ?? []
         if !customBackups.isEmpty {
-            let existing = Set(((try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<CustomExercise>(), step: .apply, strict: strict).map { $0.id })
             for c in customBackups where !existing.contains(c.id) {
                 context.insert(CustomExercise(
                     id: c.id, name: c.name, dimensionsJSON: c.dimensionsJSON,
@@ -355,17 +396,17 @@ struct BackupService {
         }
 
         // v12 agent memory — USER DATA (unlike AgentTurn), so it restores. Inserted independently
-        // (UUID id, no relationship), skip-existing by id; guarded for partial-schema test containers.
+        // (UUID id, no relationship), skip-existing by id; lenient (import) for partial-schema test containers.
         let memoryBackups = payload.memories ?? []
         if !memoryBackups.isEmpty {
-            let existing = Set(((try? context.fetch(FetchDescriptor<AgentMemory>())) ?? []).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<AgentMemory>(), step: .apply, strict: strict).map { $0.id })
             for m in memoryBackups where !existing.contains(m.id) {
                 context.insert(AgentMemory(id: m.id, text: m.text, createdAt: m.createdAt,
                                            provenance: m.provenance))
             }
         }
 
-        let existingSessionIDs = Set(try context.fetch(FetchDescriptor<WorkoutSession>()).map { $0.id })
+        let existingSessionIDs = Set(try fetchAll(FetchDescriptor<WorkoutSession>(), step: .apply, strict: true).map { $0.id })
         for s in payload.sessions where !existingSessionIDs.contains(s.id) {
             let audio = validatedAudio(s.audioFilename, s.audioDurationSec)
             context.insert(WorkoutSession(
@@ -376,7 +417,7 @@ struct BackupService {
             if let name = audio.filename { referencedAudio.insert(name) }
         }
 
-        let existingSetIDs = Set(try context.fetch(FetchDescriptor<WorkoutSet>()).map { $0.id })
+        let existingSetIDs = Set(try fetchAll(FetchDescriptor<WorkoutSet>(), step: .apply, strict: true).map { $0.id })
         for s in payload.sets where !existingSetIDs.contains(s.id) {
             // An ABSENT loadMode (any pre-v9 backup) is RESOLVED via the shared `resolveLoadMode`,
             // NOT defaulted — so a restored assisted set comes back as .assisted, never as external
@@ -392,7 +433,7 @@ struct BackupService {
         }
 
         // Older backups (schema 2.x) have no variationKey → skip those notes entirely.
-        let existingNoteIDs = Set(try context.fetch(FetchDescriptor<ExerciseNote>()).map { $0.id })
+        let existingNoteIDs = Set(try fetchAll(FetchDescriptor<ExerciseNote>(), step: .apply, strict: true).map { $0.id })
         for n in (payload.notes ?? []) where !existingNoteIDs.contains(n.id) {
             guard let vk = n.variationKey else { continue }
             let audio = validatedAudio(n.audioFilename, n.audioDurationSec)
@@ -406,30 +447,26 @@ struct BackupService {
         // v4.0 new models — only fetch/insert when the payload carries them (3.0 → nil → skipped).
         let bwBackups = payload.bodyweightEntries ?? []
         if !bwBackups.isEmpty {
-            let existing = Set(((try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<BodyweightEntry>(), step: .apply, strict: strict).map { $0.id })
             for b in bwBackups where !existing.contains(b.id) {
                 context.insert(BodyweightEntry(id: b.id, weightKg: b.weightKg, loggedAt: b.loggedAt, note: b.note))
             }
         }
         let routineBackups = payload.routines ?? []
         if !routineBackups.isEmpty {
-            let existing = Set(((try? context.fetch(FetchDescriptor<Routine>())) ?? []).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<Routine>(), step: .apply, strict: strict).map { $0.id })
             for r in routineBackups where !existing.contains(r.id) {
                 context.insert(Routine(id: r.id, name: r.name, createdAt: r.createdAt, sortOrder: r.sortOrder))
             }
         }
         let routineExBackups = payload.routineExercises ?? []
         if !routineExBackups.isEmpty {
-            let existing = Set(((try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<RoutineExercise>(), step: .apply, strict: strict).map { $0.id })
             for e in routineExBackups where !existing.contains(e.id) {
                 context.insert(RoutineExercise(id: e.id, routineID: e.routineID, orderIndex: e.orderIndex,
                                                exerciseID: e.exerciseID, variationKey: e.variationKey))
             }
         }
-
-        if let settings = payload.settings { applySettings(settings) }
-
-        try context.save()
         return referencedAudio
     }
 
@@ -450,9 +487,14 @@ struct BackupService {
     }
 
     /// Copy the container's `.m4a` files into the app audio dir + apply `.complete` protection.
-    /// Every filename is run through `isValidAudioFilename` (reject traversal/non-UUID); only files
-    /// referenced by a newly-inserted owner are written; existing destinations are left untouched.
-    private func importAudioFiles(from audioDir: URL, referenced: Set<String>) {
+    /// Every filename is run through `isValidAudioFilename` (reject traversal/non-UUID), and only a
+    /// REGULAR file is taken — a symbolic link (or anything else) is skipped and logged; only files
+    /// referenced by a newly-inserted owner are written.
+    /// - `replaceExisting: false` (import): an existing destination is left untouched (skip-existing).
+    /// - `replaceExisting: true` (restore, after its save): the backup's copy is written under a hidden
+    ///   temporary name in the SAME folder, then put in place in ONE step — `replaceItemAt` over a
+    ///   same-name file, a move otherwise — so a copy that fails leaves the old recording where it was.
+    private func importAudioFiles(from audioDir: URL, referenced: Set<String>, replaceExisting: Bool = false) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: audioDir.path),
               let files = try? fm.contentsOfDirectory(at: audioDir, includingPropertiesForKeys: nil)
@@ -462,7 +504,29 @@ struct BackupService {
             let name = file.lastPathComponent
             guard VoiceNoteStore.isValidAudioFilename(name) else { continue }   // reject traversal/non-UUID
             guard referenced.contains(name) else { continue }                   // only referenced-by-new-owner
+            // attributesOfItem does not follow a link, so a symlinked entry reads as .typeSymbolicLink.
+            let type = (try? fm.attributesOfItem(atPath: file.path))?[.type] as? FileAttributeType
+            guard type == .typeRegular else {
+                print("[FitLog] ⚠️ Backup audio skipped — \(name) is not a regular file (\(type?.rawValue ?? "unreadable"))")
+                continue
+            }
             let dest = destDir.appendingPathComponent(name)
+            if replaceExisting {
+                let staged = destDir.appendingPathComponent(".\(UUID().uuidString).restoring")
+                do {
+                    try fm.copyItem(at: file, to: staged)
+                    if fm.fileExists(atPath: dest.path) {
+                        _ = try fm.replaceItemAt(dest, withItemAt: staged)
+                    } else {
+                        try fm.moveItem(at: staged, to: dest)
+                    }
+                    VoiceNoteStore.setCompleteProtection(at: dest)
+                } catch {
+                    print("[FitLog] ⚠️ Restore audio import failed for \(name) — any old copy kept: \(error)")
+                    if fm.fileExists(atPath: staged.path) { try? fm.removeItem(at: staged) }
+                }
+                continue
+            }
             guard !fm.fileExists(atPath: dest.path) else { continue }           // skip-existing parity
             do {
                 try fm.copyItem(at: file, to: dest)
@@ -482,6 +546,7 @@ struct BackupService {
         case unreadableContainer           // payload.json missing / undecodable
         case seatbeltFailed(Error)         // the pre-restore safety export failed → aborted, no clear
         case noSnapshot                    // undo requested but no pre-restore snapshot exists (race guard)
+        case applyFailed(Error)            // the clear + apply threw → rolled back, nothing changed
 
         var errorDescription: String? {
             switch self {
@@ -503,6 +568,8 @@ struct BackupService {
                     + "cancelled. Nothing was changed."
             case .noSnapshot:
                 return "There's no pre-restore backup to restore from. Your current data was not changed."
+            case .applyFailed:
+                return "The backup couldn't be applied. Nothing was changed."
             }
         }
     }
@@ -516,17 +583,34 @@ struct BackupService {
     /// All pre-restore snapshots as `(timestamp, url)`, unsorted. READ-ONLY — enumerates
     /// `PreRestoreSnapshots/` and parses the `pre-restore-<unixTimestamp>` folder names (non-matching
     /// entries ignored); no mutation, does NOT create the directory. Shared by the timestamp reader,
-    /// the undo's most-recent-URL lookup, and the pruner so all three see the same set.
+    /// the undo's most-recent-URL lookup, and the pruner so all three see the same set. A folder named in
+    /// the UNTRUSTED list (a failed restore's safety copy that couldn't be removed) is skipped by all three.
     private func preRestoreSnapshots() -> [(timestamp: TimeInterval, url: URL)] {
         let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: base, includingPropertiesForKeys: nil) else { return [] }
         let prefix = "pre-restore-"
+        let untrusted = Self.untrustedSnapshotNames()
         return entries.compactMap { url -> (TimeInterval, URL)? in
             let name = url.lastPathComponent
-            guard name.hasPrefix(prefix), let ts = TimeInterval(name.dropFirst(prefix.count)) else { return nil }
+            guard name.hasPrefix(prefix), let ts = TimeInterval(name.dropFirst(prefix.count)),
+                  !untrusted.contains(name) else { return nil }
             return (ts, url)
         }
+    }
+
+    /// UserDefaults key: names of `pre-restore-<ts>` folders that must never be trusted — a failed
+    /// restore's own safety copy (TODAY's data) that could be neither renamed aside nor deleted. Keyed by
+    /// folder NAME, not path, because an app's container path can change across updates.
+    static let untrustedSnapshotsKey = "untrustedPreRestoreSnapshots"
+
+    private static func untrustedSnapshotNames() -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: untrustedSnapshotsKey) ?? [])
+    }
+
+    private static func setUntrustedSnapshotNames(_ names: Set<String>) {
+        if names.isEmpty { UserDefaults.standard.removeObject(forKey: untrustedSnapshotsKey) }
+        else { UserDefaults.standard.set(names.sorted(), forKey: untrustedSnapshotsKey) }
     }
 
     /// Timestamp of the MOST RECENT pre-restore snapshot, or nil if none exists yet. Surfaced in
@@ -577,15 +661,23 @@ struct BackupService {
     }
 
     /// RESTORE-REPLACE from a 4.0 container: clear ALL data and rebuild from the backup ("new phone
-    /// = my app back"). Distinct from add/merge `importBackup`. ORDERING (validate-before-clear):
+    /// = my app back"). Distinct from add/merge `importBackup`. ALL-OR-NOTHING (DATA SAFETY): either every
+    /// model is cleared and the backup fully applied, or nothing changes and the user is told. ORDERING:
     ///   1. Refuse anything that isn't a 4.0 container — a 3.0/`.json` source routes the user to Import.
     ///   2. Parse + version-check the payload FULLY *before any mutation* → a bad/old container is
     ///      rejected while the store is still intact (no half-wipe).
-    ///   3. SEATBELT: auto-export the current store to a pre-restore snapshot FIRST. If that fails,
-    ///      ABORT (nothing cleared). No seatbelt → no restore.
-    ///   4. Clear all 6 tables + the audio dir (explicit, no cascade), then repopulate from the
-    ///      validated payload (+ container audio, filename-guarded, `.complete`).
-    /// Returns the seatbelt snapshot URL (never hard-deleted here — the recovery path).
+    ///   3. SEATBELT: auto-export the current store to a pre-restore snapshot FIRST — STRICT: a failed
+    ///      fetch or a failed audio copy fails it. If it fails, ABORT (nothing cleared). No seatbelt → no
+    ///      restore.
+    ///   4. Clear all eight backed-up models (explicit, no cascade; every fetch strict) and insert the
+    ///      validated payload, then ONE save. On ANY throw here: `context.rollback()` — so the main
+    ///      context's autosave has nothing left to commit — then this attempt's OWN safety copy is
+    ///      discarded (it holds today's data; left as the newest it would become the undo's source),
+    ///      then `RestoreError.applyFailed`. Nothing after this step throws.
+    ///   5. Only after that save: import the container's audio (filename-guarded, regular files only,
+    ///      `.complete`), each one replacing a same-name file in ONE step; THEN remove the old `.m4a`
+    ///      files no restored owner names; then apply the settings whitelist.
+    /// Returns the seatbelt snapshot URL (a successful restore never deletes it — the recovery path).
     @discardableResult
     func restoreReplace(from source: URL) throws -> URL {
         // 1. Must be a container directory, not a single file.
@@ -611,47 +703,151 @@ struct BackupService {
         do { snapshot = try writePreRestoreSnapshot() }
         catch { throw RestoreError.seatbeltFailed(error) }
 
-        // 4. Clear, then repopulate from the already-validated payload.
-        try clearAllData()
-        let referenced = try applyPayload(payload)   // store empty → inserts everything
+        // 4. Clear + repopulate from the already-validated payload, committed by ONE save. Pending
+        //    deletes are excluded from the apply's skip-existing fetches, so every backup row is inserted.
+        let referenced: Set<String>
+        do {
+            try clearAllData()
+            referenced = try insertPayload(payload, strict: true)
+            if let fault = saveFault?() { throw fault }
+            try context.save()
+        } catch {
+            context.rollback()   // drop the pending deletes + inserts, so autosave can't commit them
+            discardFailedAttemptSafetyCopy(snapshot)   // the snapshot folder is left as it was before
+            throw RestoreError.applyFailed(error)
+        }
+
+        // 5. The store is committed — now the audio and the settings (neither can be rolled back). The
+        //    backup's recordings go in FIRST, each replacing a same-name file in one step (a failed copy
+        //    keeps the old one); only then are the old files no restored owner names removed.
         importAudioFiles(from: source.appendingPathComponent(Self.audioDirName, isDirectory: true),
-                         referenced: referenced)
+                         referenced: referenced, replaceExisting: true)
+        removeAudioFiles(except: referenced)
+        if let settings = payload.settings { applySettings(settings) }
         return snapshot
     }
 
-    /// Export the CURRENT store to a fresh, timestamped, audio-inclusive snapshot under
-    /// `PreRestoreSnapshots/` (a COMPLETE snapshot so recovery is total). Never deleted by restore.
-    private func writePreRestoreSnapshot() throws -> URL {
-        let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
-        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        let snap = base.appendingPathComponent("pre-restore-\(Int(Date().timeIntervalSince1970))",
-                                               isDirectory: true)
-        var seatbelt = self
-        seatbelt.includeAudio = true                 // full snapshot regardless of the export toggle
-        return try seatbelt.exportContainer(to: snap)
+    /// A FAILED restore's own safety copy holds TODAY's data, so it must never stay as the newest snapshot:
+    /// the undo would "restore" today's data from it, then prune everything older — the user's only way
+    /// back. Rename it out of the `pre-restore-` pattern first (one cheap step, so the line, the undo and
+    /// the pruning stop seeing it), then delete it. If the rename fails, delete it where it is; if that
+    /// fails too, record its name as UNTRUSTED, which `preRestoreSnapshots()` skips. Failures are logged.
+    private func discardFailedAttemptSafetyCopy(_ snap: URL) {
+        let fm = FileManager.default
+        let aside = snap.deletingLastPathComponent()
+            .appendingPathComponent(Self.incompleteSnapshotPrefix + UUID().uuidString, isDirectory: true)
+        do {
+            try fm.moveItem(at: snap, to: aside)
+        } catch {
+            print("[FitLog] ⚠️ Restore failed; couldn't move its safety copy aside, deleting it in place: \(error)")
+            do { try fm.removeItem(at: snap) }
+            catch let removeError {
+                print("[FitLog] ⚠️ Restore failed; couldn't delete its safety copy "
+                    + "\(snap.lastPathComponent) — it is marked untrusted and ignored: \(removeError)")
+                Self.setUntrustedSnapshotNames(Self.untrustedSnapshotNames().union([snap.lastPathComponent]))
+            }
+            return
+        }
+        do { try fm.removeItem(at: aside) }
+        catch { print("[FitLog] ⚠️ Restore failed; couldn't delete its set-aside safety copy (the next clean-up retries): \(error)") }
     }
 
-    /// Explicitly delete all rows of every model (no cascade — mirrors `deleteSession`/`deleteVariation`)
-    /// and wipe the audio dir of `.m4a` (the backup's audio replaces it). Restore's OWN clear path —
-    /// it does NOT change the shared delete/sweep funnels.
+    /// Remove every `incomplete-pre-restore-<UUID>` folder in `directory` — a safety copy whose write never
+    /// finished (a crash mid-write) or a failed restore's copy set aside; either holds a full copy of the
+    /// user's data. EXACTLY that prefix followed by a UUID and nothing else; a `pre-restore-<timestamp>`
+    /// snapshot never matches. Also drops an untrusted name whose folder no longer exists. A missing
+    /// directory is not an error; a failed removal is logged, never fatal. Returns the names removed.
+    /// Called at app startup and at the start of every safety-copy write — both on the main actor, like
+    /// every restore, so it can never race a write in progress.
+    @discardableResult
+    static func removeIncompleteSnapshots(in directory: URL) -> [String] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: directory.path) else { return [] }
+        let names: [String]
+        do { names = try fm.contentsOfDirectory(atPath: directory.path) }
+        catch { print("[FitLog] ⚠️ Incomplete safety-copy clean-up couldn't list the folder: \(error)"); return [] }
+        var removed: [String] = []
+        for name in names where name.hasPrefix(incompleteSnapshotPrefix)
+            && UUID(uuidString: String(name.dropFirst(incompleteSnapshotPrefix.count))) != nil {
+            do { try fm.removeItem(at: directory.appendingPathComponent(name)); removed.append(name) }
+            catch { print("[FitLog] ⚠️ Couldn't remove the incomplete safety copy \(name): \(error)") }
+        }
+        let untrusted = untrustedSnapshotNames()
+        let stillThere = untrusted.filter { names.contains($0) }
+        if stillThere != untrusted { setUntrustedSnapshotNames(stillThere) }
+        return removed
+    }
+
+    /// Folder-name prefix of a safety copy still being written. Deliberately NOT `pre-restore-`, so
+    /// `preRestoreSnapshots()` — and with it the "Last pre-restore backup" line, the undo and the pruning —
+    /// never sees an incomplete one.
+    static let incompleteSnapshotPrefix = "incomplete-pre-restore-"
+
+    /// Export the CURRENT store to a fresh, timestamped, audio-inclusive snapshot under
+    /// `PreRestoreSnapshots/` (a COMPLETE snapshot so recovery is total). A successful restore never deletes
+    /// it; a FAILED one discards its own (`discardFailedAttemptSafetyCopy`).
+    /// ATOMIC: written under `incomplete-pre-restore-<UUID>/` and renamed to `pre-restore-<unix seconds>/`
+    /// only once COMPLETE (same folder → a rename, never a copy). On any failure the incomplete folder is
+    /// deleted, so a failed safety copy never reads as the latest snapshot or becomes the undo's source.
+    /// First clears any incomplete copy an earlier crash left (`removeIncompleteSnapshots`).
+    private func writePreRestoreSnapshot() throws -> URL {
+        let fm = FileManager.default
+        let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
+        try fm.createDirectory(at: base, withIntermediateDirectories: true)
+        Self.removeIncompleteSnapshots(in: base)
+        let incomplete = base.appendingPathComponent(Self.incompleteSnapshotPrefix + UUID().uuidString,
+                                                     isDirectory: true)
+        var seatbelt = self
+        seatbelt.includeAudio = true                 // full snapshot regardless of the export toggle
+        do {
+            _ = try seatbelt.writeContainer(to: incomplete, strict: true)
+            // A snapshot already holding this second (a second restore within it) is never overwritten:
+            // take the next free second, which still sorts as the newest.
+            var stamp = Int(Date().timeIntervalSince1970)
+            while fm.fileExists(atPath: base.appendingPathComponent("pre-restore-\(stamp)").path) { stamp += 1 }
+            let snap = base.appendingPathComponent("pre-restore-\(stamp)", isDirectory: true)
+            try fm.moveItem(at: incomplete, to: snap)
+            return snap
+        } catch {
+            if fm.fileExists(atPath: incomplete.path) {
+                do { try fm.removeItem(at: incomplete) }
+                catch let removeError {
+                    print("[FitLog] ⚠️ Restore: couldn't remove the incomplete safety copy: \(removeError)")
+                }
+            }
+            throw error
+        }
+    }
+
+    /// Mark every row of the eight backed-up models deleted (no cascade — mirrors
+    /// `deleteSession`/`deleteVariation`). Every fetch is STRICT: a failed one throws, and the restore
+    /// rolls back — it never reads as "nothing to delete". Does NOT save (the restore's one save commits
+    /// the clear and the apply together) and touches no audio. Restore's OWN clear path — it does NOT
+    /// change the shared delete/sweep funnels.
     private func clearAllData() throws {
-        try context.fetch(FetchDescriptor<WorkoutSet>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<ExerciseNote>()).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<WorkoutSession>()).forEach { context.delete($0) }
-        // New models — guarded for partial-schema parity with export/apply.
-        ((try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? []).forEach { context.delete($0) }
-        ((try? context.fetch(FetchDescriptor<Routine>())) ?? []).forEach { context.delete($0) }
-        ((try? context.fetch(FetchDescriptor<BodyweightEntry>())) ?? []).forEach { context.delete($0) }
-        ((try? context.fetch(FetchDescriptor<CustomExercise>())) ?? []).forEach { context.delete($0) }
+        try fetchAll(FetchDescriptor<WorkoutSet>(), step: .clear, strict: true).forEach { context.delete($0) }
+        try fetchAll(FetchDescriptor<ExerciseNote>(), step: .clear, strict: true).forEach { context.delete($0) }
+        try fetchAll(FetchDescriptor<WorkoutSession>(), step: .clear, strict: true).forEach { context.delete($0) }
+        try fetchAll(FetchDescriptor<RoutineExercise>(), step: .clear, strict: true).forEach { context.delete($0) }
+        try fetchAll(FetchDescriptor<Routine>(), step: .clear, strict: true).forEach { context.delete($0) }
+        try fetchAll(FetchDescriptor<BodyweightEntry>(), step: .clear, strict: true).forEach { context.delete($0) }
+        try fetchAll(FetchDescriptor<CustomExercise>(), step: .clear, strict: true).forEach { context.delete($0) }
         // v12 agent memory is USER DATA and IS restored, so restore's clear must also drop it (a stale
         // pre-restore memory must not survive a replace). AgentTurn is NOT cleared here — it is excluded
         // from backup (diagnostics), so restore leaves the turn log alone.
-        ((try? context.fetch(FetchDescriptor<AgentMemory>())) ?? []).forEach { context.delete($0) }
-        try context.save()
+        try fetchAll(FetchDescriptor<AgentMemory>(), step: .clear, strict: true).forEach { context.delete($0) }
+    }
 
-        let audioDir = appAudioDirectory()
-        if let files = try? FileManager.default.contentsOfDirectory(at: audioDir, includingPropertiesForKeys: nil) {
-            for f in files where f.pathExtension == "m4a" { try? FileManager.default.removeItem(at: f) }
+    /// After the restore's save AND its audio import: remove every `.m4a` in the audio dir except `keep`
+    /// (the names the restored owners use). A failed removal is logged, not fatal — the file is left
+    /// behind, an orphan for the launch sweep.
+    private func removeAudioFiles(except keep: Set<String>) {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: appAudioDirectory(), includingPropertiesForKeys: nil)
+        else { return }
+        for f in files where f.pathExtension == "m4a" && !keep.contains(f.lastPathComponent) {
+            do { try fm.removeItem(at: f) }
+            catch { print("[FitLog] ⚠️ Restore: couldn't remove old audio \(f.lastPathComponent): \(error)") }
         }
     }
 }
