@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-16 — A restore is all-or-nothing ((dk), DATA SAFETY)](#2026-10-16--a-restore-is-all-or-nothing-dk-data-safety)
 - [2026-10-16 — The voice-note orphan sweep is fail-safe: on any doubt, it deletes nothing (DATA SAFETY)](#2026-10-16--the-voice-note-orphan-sweep-is-fail-safe-on-any-doubt-it-deletes-nothing-data-safety)
 - [2026-10-14 — R4 batch 4: settings-export and healthkit are restructured; part 4 of the docs restructure is complete](#2026-10-14--r4-batch-4-settings-export-and-healthkit-are-restructured-part-4-of-the-docs-restructure-is-complete)
 - [2026-10-12 — Coach's OpenAI traffic is never written to disk ((db), HIGH, security); device-verified 2026-10-14](#2026-10-12--coachs-openai-traffic-is-never-written-to-disk-db-high-security-device-verified-2026-10-14)
@@ -332,7 +333,45 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 315 entries -->
+<!-- index: 316 entries -->
+
+---
+
+## 2026-10-16 — A restore is all-or-nothing ((dk), DATA SAFETY)
+WHY: the Reader found four gaps that compounded: clearAllData fetched five models with try?, so a failed fetch counted as 'nothing to delete'; the clear was saved before the apply, so a failure in between left the store empty; nothing rolled back, while the main context autosaves, so pending changes could be written after 'Restore Failed'; and all audio was removed before the apply. The safety copy (SE7) had the same silent-fetch pattern, so a model could be deleted from the store AND missing from the snapshot.
+OPERATOR DECISIONS (2026-10-16): every restore fetch is strict; the clear and the apply are committed in ONE save; any failure after the safety copy rolls back everything; audio and settings change only after that save succeeds; the safety copy is strict, and written atomically; and a failed restore says 'The backup couldn't be applied. Nothing was changed.'
+THE REVIEWS: /security-review found nothing at or above its bar, and two minor items were closed — backup entries that aren't regular files are skipped, and a half-written safety copy left by a crash is cleaned up. /code-review returned FIX FIRST with a HIGH finding: a failed restore left its own safety copy as the newest, so a later undo could prune the user's real recovery point. Now a failed restore discards the copy it just wrote — and if even that fails, the copy is put on a never-trusted list. A MEDIUM finding — old audio removed before the backup's copy was in place — was fixed by putting each new recording in place first, in one step. A second review returned SAFE TO GATE.
+LOCKS AMENDED (operator-approved): SE7 — a successful restore never deletes a snapshot, and a failed restore removes only the safety copy it just wrote; VN4 — a restore removes the old audio only after its store save succeeds, keeping any file a restored note still names. ORIGINALS, verbatim:
+
+SE7 (`git show c68e0d5:docs/features/settings-export.md`, lines 111–118):
+
+> **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
+>   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
+>   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
+>   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
+>   restoring it back); `restoreReplace` itself **never hard-deletes** a snapshot (rename-aside
+>   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
+>   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
+>   recovery path — see the "Last pre-restore backup line" undo entry below.
+
+VN4 (`git show c68e0d5:docs/features/voice-notes.md`, lines 70–83 — VN4 as it stood, with its 2026-10-12 amendment and that amendment's original):
+
+> **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+>
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+>
+> Original, verbatim:
+>
+> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+> >    path calls it and no other code does audio-file deletion: the empty-text delete in
+> >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+> >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+> >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+> >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+> >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+> >    `deleteAudio(for: ExerciseNote)`.)
+
+PROOF: 15 new tests, which check 'unchanged' twice — counts and contents from a fresh context, audio bytes and settings, then again after an extra save standing in for autosave; deleting and re-inserting the unique CustomExercise id in one save was proven to work; gate PASS, 1,247 unit / 67 UI; /plant P1–P10 all RED.
 
 ---
 

@@ -112,7 +112,7 @@ MANDATORY, never LOCKED).
   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
-  restoring it back); A successful restore never deletes a snapshot; a failed restore removes only the safety copy it just wrote. (rename-aside
+  restoring it back). A successful restore never deletes a snapshot, and a failed restore removes only the safety copy it just wrote (rename-aside
   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
   recovery path — see the "Last pre-restore backup line" undo entry below.
