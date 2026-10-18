@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-17 — Deleting a workout or an exercise is all-or-nothing ((dz), DATA SAFETY)](#2026-10-17--deleting-a-workout-or-an-exercise-is-all-or-nothing-dz-data-safety)
 - [2026-10-17 — A re-record never loses the existing recording ((dc), DATA SAFETY)](#2026-10-17--a-re-record-never-loses-the-existing-recording-dc-data-safety)
 - [2026-10-17 — A restore is refused while a workout is in progress; new lock SE9 (DATA SAFETY)](#2026-10-17--a-restore-is-refused-while-a-workout-is-in-progress-new-lock-se9-data-safety)
 - [2026-10-16 — A restore is all-or-nothing ((dk), DATA SAFETY)](#2026-10-16--a-restore-is-all-or-nothing-dk-data-safety)
@@ -335,7 +336,64 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 318 entries -->
+<!-- index: 319 entries -->
+
+---
+
+## 2026-10-17 — Deleting a workout or an exercise is all-or-nothing ((dz), DATA SAFETY)
+WHY: deleteSession and deleteVariation deleted voice recordings BEFORE saving, so a failed save left the rows with their audio already gone, and the user saw 'Couldn't delete'; there was no rollback, while the main context autosaves, so the half-done delete could be committed later; and deleteVariation saved twice, so a failure between the saves left an empty workout behind.
+THE RULE (Reader, 2026-10-17): a file is removed only after the change that makes it unneeded has been saved.
+OPERATOR DECISIONS (2026-10-17): ONE save per delete — deleteVariation's variation and, when no sets remain, its whole session; the recording files removed only after that save succeeds, a failed file delete logged and accepted as a rare leak; and on any failure, context.rollback() on the main context — the same choice as the restore. The operator accepted that the rollback also discards any other unsaved change; the review noted CoachModel's comment avoids rollback for that reason, and that the real exposure is narrow — a Coach turn whose own save had already failed. Also: a failed discard in the finish sheet, and a failed 'Delete Workout' in History, no longer end the workout or close the screen; and the abandoned-workout clean-up logs its failures and retries at the next launch.
+LOCKS AMENDED (operator-approved in principle — each changes ONLY the order, and LG18 only its ended-signal timing): VN4, VN18, LG18, and data-model's session-note delete rule. ORIGINALS, verbatim:
+
+VN4 (`git show ec970e2:docs/features/voice-notes.md`, lines 70–95 — VN4 as it stood, with its 2026-10-17 (dc) amendment and the earlier originals it quotes):
+
+> **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
+>
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`). It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+>
+> Original, verbatim:
+>
+> > **VN4** *(Amended 2026-10-16, operator-approved; original kept below.)*
+> >
+> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> >
+> > Original, verbatim:
+> >
+> > > **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+> > >
+> > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > >
+> > > Original, verbatim:
+> > >
+> > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+> > > >    path calls it and no other code does audio-file deletion: the empty-text delete in
+> > > >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+> > > >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+> > > >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+> > > >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+> > > >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+> > > >    `deleteAudio(for: ExerciseNote)`.)
+
+VN18 (`git show ec970e2:docs/features/voice-notes.md`, lines 229–231):
+
+> **Discard cleanup (LOCKED):** `discardWorkout` → `deleteSession`, which calls
+>   `deleteAudio(forId: session.id)` BEFORE `context.delete(session)` — so a session recording made
+>   then discarded is removed even though `audioPath` was never persisted (id-based funnel).
+
+LG18 (`git show ec970e2:docs/features/logger.md`, line 85):
+
+> - **LG18** — **Explicit end-intent signal (not a status guard).** `FinishWorkoutSheet` takes an `onEnded` callback that BOTH `saveWorkout` and `discardWorkout` invoke — for discard, **before** `deleteSession`. `ActiveWorkoutView` sets a `workoutEnded` flag from `onEnded` and dismisses in the finish sheet's `.onDisappear` when `workoutEnded` is true. **Do NOT** gate this dismissal on `session.status` — discard deletes the session (status stays "active" on the freed model), so a status read would fail and strand the cover.
+
+data-model's session-note delete rule (`git show ec970e2:docs/data-model.md`, lines 21–25):
+
+> **Session-note delete rule (v7, LOCKED):** the session note is empty/clearable only when `note`
+> text is empty **AND** `audioPath == nil` (audio-aware, mirroring the ExerciseNote rule). `note`
+> and audio are separate fields persisted together on Finish; a voice-only session note (audio,
+> empty text) is kept. The session-note `.m4a` is removed via the shared `VoiceNoteStore`
+> funnel inside `deleteSession` (before the row is deleted), keyed by session `id`.
+
+PROOF: 7 new tests, including a fetch failing partway through a delete; gate PASS, 1,267 unit / 68 UI; /plant P1–P4 all RED — a recording deleted before the save, two saves restored, the rollback removed, and the rollback narrowed to the save alone, which let a later save commit a half-done delete. A first review was mistakenly run in the Writer, which flagged the lock amendments as missing; the Reader's independent review then returned SAFE TO GATE.
 
 ---
 

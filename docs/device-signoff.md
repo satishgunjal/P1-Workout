@@ -61,7 +61,7 @@ the tiers when they are re-verified.
 | Phase 5.3 — Command layer + write tools | signed off 2026-09-18 (11 checks, iPhone 16 Pro Max, iOS 26.6) | archive → "Phase 5.3" |
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
-| Phase 5 — work since the 5.3c close | **in progress** — 32 verifications recorded, 5 checks pending (the sleep fix and the sleep info icon, 2026-10-10; the portrait lock, 2026-10-12; the fail-safe orphan sweep, 2026-10-16; the re-record, 2026-10-17). On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
+| Phase 5 — work since the 5.3c close | **in progress** — 33 verifications recorded, 5 checks pending (the sleep fix and the sleep info icon, 2026-10-10; the portrait lock, 2026-10-12; the re-record and deleting a workout with a voice note, 2026-10-17). On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
 
 ## Pending checks
 
@@ -91,12 +91,12 @@ the build date, and in the roadmap archive.
   sideways → the app stays upright (portrait); iPad is unchanged. The simulator already shows it —
   `OrientationLockUITests` passes and plant P1 went RED with landscape restored — and the operator asked for the
   check on the phone too.
-- [ ] **[T2]** The fail-safe voice-note orphan sweep (built 2026-10-16, b8df268): after installing this build on the
-  phone, open FitLog → every voice note is still present and plays (session detail, and a logger note) — real
-  recordings and a real store, which the simulator can't stand in for. The sweep now runs once per launch, at startup.
 - [ ] **[T2]** The re-record that never loses the existing recording ((dc), built 2026-10-17, d45a2d1): on the phone,
   re-record an existing voice note → the new take plays, and the note's text is unchanged unless you chose to replace
   it — a real microphone recording, which the simulator can't make.
+- [ ] **[T2]** Deleting a workout is all-or-nothing ((dz), built 2026-10-17, 9cfd7dc): on the phone, delete a throwaway
+  workout that has a voice note → the workout and its recording are both gone — a real recording and a real store,
+  which the simulator can't stand in for.
 
 ### Recorded
 
@@ -217,6 +217,10 @@ the build date, and in the roadmap archive.
   again → `Library/Caches/<bundle id>/` holds none of `Cache.db`, `Cache.db-wal`, `Cache.db-shm` or `fsCachedData/`,
   none came back after the Coach turn, and nothing else changed.
   signed off: 2026-10-14 / operator's physical device — two app-data container copies (`~/FitLog-Private/cache-before/` and `cache-after/`). Before: `Cache.db` (155,648 bytes), `Cache.db-wal` (3,061,192 bytes), `Cache.db-shm` (32,768 bytes) and `fsCachedData/` (1 item). After the install, a launch and a Coach question: all four gone, none returned. iOS's other folders there (`com.apple.DictionaryServices/`, `com.apple.metal/`, `com.apple.metalfe/`) and everything else in `Library/Caches/` were unchanged; the store (`default.store` the same size) and the pre-restore snapshots (the same 2 entries) were unchanged. `VoiceNotes/` went from 63 to 65 files — none missing; the 2 new ones are dated after the install (new recordings).
+- [x] **[T2]** The fail-safe voice-note orphan sweep (built 2026-10-16, b8df268): after installing this build on the
+  phone, open FitLog → every voice note is still present and plays (session detail, and a logger note) — real
+  recordings and a real store, which the simulator can't stand in for. The sweep now runs once per launch, at startup.
+  signed off: 2026-10-17 / operator's physical device — after installing that build, the operator played several old voice notes, and every one was still there and played.
 
 ## Retired and moved checks
 
