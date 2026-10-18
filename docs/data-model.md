@@ -22,7 +22,17 @@ durationSec: Double?            // v7: session voice-note length.
 text is empty **AND** `audioPath == nil` (audio-aware, mirroring the ExerciseNote rule). `note`
 and audio are separate fields persisted together on Finish; a voice-only session note (audio,
 empty text) is kept. The session-note `.m4a` is removed via the shared `VoiceNoteStore`
-funnel inside `deleteSession` (before the row is deleted), keyed by session `id`.
+funnel inside `deleteSession` (after its one save succeeds), keyed by session `id`. *(Amended 2026-10-17, operator-approved; original kept below.)*
+
+Original, verbatim:
+
+> **Session-note delete rule (v7, LOCKED):** the session note is empty/clearable only when `note`
+> text is empty **AND** `audioPath == nil` (audio-aware, mirroring the ExerciseNote rule). `note`
+> and audio are separate fields persisted together on Finish; a voice-only session note (audio,
+> empty text) is kept. The session-note `.m4a` is removed via the shared `VoiceNoteStore`
+> funnel inside `deleteSession` (before the row is deleted), keyed by session `id`.
+
+*amended 2026-10-17 by operator decision (wording approved)*
 
 ### WorkoutSet (@Model)
 ```

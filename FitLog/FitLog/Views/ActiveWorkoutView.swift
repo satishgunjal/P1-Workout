@@ -235,8 +235,9 @@ struct ActiveWorkoutView: View {
             .sheet(isPresented: $showFinishSheet) {
                 FinishWorkoutSheet(session: session, onEnded: { workoutEnded = true })
                     .onDisappear {
-                        // Finish AND discard both flip `workoutEnded` BEFORE the session is
-                        // deleted — so we never read a (possibly-deleted) model's status.
+                        // Finish AND discard both flip `workoutEnded` before the sheet dismisses
+                        // (discard only once its delete is committed) — so we never read a
+                        // (possibly-deleted) model's status.
                         if workoutEnded { dismiss() }
                     }
             }

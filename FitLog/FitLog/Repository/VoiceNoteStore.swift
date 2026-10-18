@@ -71,8 +71,20 @@ enum VoiceNoteStore {
     /// session id). Removes `"<id>.m4a"` if it exists (safe no-op otherwise). Does NOT touch
     /// the DB: callers deleting the row don't need the field cleared; a caller that KEEPS the
     /// owner clears `audioPath`/`durationSec` itself after.
-    static func deleteAudio(forId id: UUID) {
-        try? FileManager.default.removeItem(at: url(forFilename: filename(for: id)))
+    static func deleteAudio(forId id: UUID) { deleteAudio(forId: id, in: directory()) }
+
+    /// The same funnel over a named folder — `WorkoutRepository`'s deletes pass theirs, so a test can use a
+    /// temp folder. A missing file is the usual no-op; any other failed removal is LOGGED, never thrown: the
+    /// callers delete only after their rows are committed, so a file left behind is a rare leak, accepted.
+    static func deleteAudio(forId id: UUID, in dir: URL) {
+        let file = dir.appendingPathComponent(filename(for: id))
+        do {
+            try FileManager.default.removeItem(at: file)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            return   // nothing was recorded for this owner
+        } catch {
+            print("[FitLog] ⚠️ Couldn't remove the recording \(file.lastPathComponent) — left in place: \(error)")
+        }
     }
 
     // MARK: - File protection (security review #5, finding #3)

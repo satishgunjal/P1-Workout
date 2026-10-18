@@ -137,13 +137,28 @@ struct FitLogApp: App {
         let key = UserDefaultsKeys.ghostCleanupV1Done
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         let ctx = ModelContext(sharedModelContainer)
-        guard let discarded = try? ctx.fetch(
-            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "discarded" })
-        ) else { return }
-        for session in discarded {
-            try? WriteCommandExecutor(context: ctx).deleteSession(session, origin: .system)
+        let discarded: [WorkoutSession]
+        do {
+            discarded = try ctx.fetch(
+                FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "discarded" }))
+        } catch {
+            // TRANSIENT per the CRUD convention (no user action behind it): log only; the flag stays unset,
+            // so it runs again next launch, as before.
+            print("[FitLog] ⚠️ Ghost cleanup skipped — couldn't read the discarded workouts: \(error)")
+            return
         }
-        UserDefaults.standard.set(true, forKey: key)
+        var allDeleted = true
+        for session in discarded {
+            do {
+                try WriteCommandExecutor(context: ctx).deleteSession(session, origin: .system)
+            } catch {
+                // Log only, never silent. The delete rolled back, so that row and its recordings are whole.
+                print("[FitLog] ⚠️ Ghost cleanup couldn't delete a discarded workout: \(error)")
+                allDeleted = false
+            }
+        }
+        // Done only when EVERY delete succeeded — a failure is retried at the next launch.
+        if allDeleted { UserDefaults.standard.set(true, forKey: key) }
     }
 
     /// One-time v4→v5 backfill: seeds a `BodyweightEntry` for every session that

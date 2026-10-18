@@ -71,12 +71,24 @@ Files: `Views/HistoryView.swift` (`SessionDetailView`, `VariationCard`).
   `WorkoutRepository.deleteVariation`, which deletes that variation's sets and its notes (and their audio files),
   and the session too if no sets remain (HI4, HI5); the screen closes if the session is gone.
 - **The whole workout (HI3):** the trash button on the LAST remaining card asks "Delete Workout?" instead, and
-  deletes through `WriteCommandExecutor.deleteSession` → `WorkoutRepository.deleteSession`: sets, then notes (and
-  their audio), then the session's own voice note, then the session (HI5). The screen then closes.
+  deletes through `WriteCommandExecutor.deleteSession` → `WorkoutRepository.deleteSession`: sets, then notes, then
+  the session (HI5); then their audio and the session's own voice note. The screen then closes.
 - **Discard (HI2):** discarding the active workout — from the logger's finish sheet, Today's empty-finish choice,
   or Coach — goes through the same `deleteSession`. Nothing keeps a "discarded" status; `FitLogApp`'s one-time
   ghost cleanup removes any such rows left from before this rule.
-- A failed delete shows the toast "Couldn't delete — please try again" and keeps the `[FitLog] ⚠️` log.
+- **All or nothing (DATA SAFETY, operator decisions 2026-10-17).** Both deletes mark every row deleted and commit
+  them with ONE save — for `deleteVariation`, one save covering the variation AND, when no sets remain, the whole
+  session. Whether sets remain is read from the session's rows before anything is marked. On ANY throw (a fetch or
+  the save) they call `context.rollback()` before rethrowing, so the main context's autosave has nothing left to
+  commit; this also drops any other unsaved edit in that context, accepted because FitLog saves almost everything
+  at once. The recording files are removed only AFTER the save succeeds; a file whose removal then fails is logged
+  and left. So a failed delete leaves every row and every recording exactly as it was. Code:
+  `WorkoutRepository.commitDeletion` and `removeRecordings(ownedBy:)`.
+- A failed delete shows the toast "Couldn't delete — please try again" (a discard: "Couldn't discard — please try
+  again"; Coach: "Couldn't save — please try again", the card left pending) and keeps the `[FitLog] ⚠️` log. A
+  failed discard in the logger's finish sheet does not end the workout: the sheet stays open. A failed "Delete
+  Workout" in the session detail likewise leaves the screen open. The ghost cleanup has no user behind it, so its
+  failure is only logged, and it runs again at the next launch.
 Files: `Views/HistoryView.swift`, `Agent/WriteCommandExecutor.swift`, `Repository/WorkoutRepository.swift`.
 
 ### Finished-only scoping (HI6)
@@ -104,6 +116,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **No delete control on History list rows** (HI3). → NO GUARD (ui-reviewer checks it).
 - **Every delete is explicit** (HI5). → NO GUARD beyond the delete tests above; a new model linked by `sessionID`
   must be added to `deleteSession` by hand.
+- **A delete is all or nothing, and the recordings go only after its one save** (DATA SAFETY). A failed save leaves
+  every row and every recording, still after a later save; a success makes exactly ONE save (the last variation's
+  delete included) and removes the files after it. → `WorkoutDeleteAllOrNothingTests` (an in-memory store, a temp
+  recordings folder through `WorkoutRepository.audioDirectoryOverride`, the save failed through `deleteSaveFault`,
+  saves counted with `ModelContext.didSave`). Never delete a file before the save, never split a delete into two
+  saves, and never drop the rollback. That a failed discard keeps the finish sheet open and the workout going, and
+  that the ghost cleanup logs its failures → NO GUARD (view and launch code; a real save failure can't be forced).
 - **The export is finished-only** (HI6). → `WorkoutRepositoryTests.testExport_excludesDiscardedSessions`;
   verify-fitlog step 3 (the `status == "finished"` filter in `BackupService`).
 - **History cards are first-appearance** (HI1). → NO UNIT GUARD (ui-reviewer checks it); the repository's ordering

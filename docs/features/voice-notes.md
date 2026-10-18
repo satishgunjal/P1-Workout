@@ -69,32 +69,38 @@ quoted beneath it.
 
 **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
 
-**Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`). It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+**Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id), these two only AFTER their one save succeeds. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 
 Original, verbatim:
 
-> **VN4** *(Amended 2026-10-16, operator-approved; original kept below.)*
+> **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
 >
-> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`). It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 >
 > Original, verbatim:
 >
-> > **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+> > **VN4** *(Amended 2026-10-16, operator-approved; original kept below.)*
 > >
-> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 > >
 > > Original, verbatim:
 > >
-> > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
-> > >    path calls it and no other code does audio-file deletion: the empty-text delete in
-> > >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
-> > >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
-> > >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
-> > >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
-> > >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
-> > >    `deleteAudio(for: ExerciseNote)`.)
+> > > **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+> > >
+> > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > >
+> > > Original, verbatim:
+> > >
+> > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+> > > >    path calls it and no other code does audio-file deletion: the empty-text delete in
+> > > >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+> > > >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+> > > >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+> > > >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+> > > >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+> > > >    `deleteAudio(for: ExerciseNote)`.)
 
-*formerly #4 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-17 by operator decision (wording approved)*
+*formerly #4 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-17 by operator decision (wording approved) · amended 2026-10-17 by operator decision (wording approved)*
 
 **VN5**
 
@@ -224,13 +230,19 @@ Original, verbatim:
 
 *formerly "Session-level voice note (v7)" — Save on finish (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
 
-**VN18**
+**VN18** *(Amended 2026-10-17, operator-approved; original kept below.)*
 
 **Discard cleanup (LOCKED):** `discardWorkout` → `deleteSession`, which calls
-  `deleteAudio(forId: session.id)` BEFORE `context.delete(session)` — so a session recording made
+  `deleteAudio(forId: session.id)` AFTER its one save succeeds — so a session recording made
   then discarded is removed even though `audioPath` was never persisted (id-based funnel).
 
-*formerly "Session-level voice note (v7)" — Discard cleanup (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire*
+Original, verbatim:
+
+> **Discard cleanup (LOCKED):** `discardWorkout` → `deleteSession`, which calls
+>   `deleteAudio(forId: session.id)` BEFORE `context.delete(session)` — so a session recording made
+>   then discarded is removed even though `audioPath` was never persisted (id-based funnel).
+
+*formerly "Session-level voice note (v7)" — Discard cleanup (LOCKED) · decisions.md: 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-17 by operator decision (wording approved)*
 
 **VN19**
 
@@ -306,7 +318,10 @@ Files: `Views/VoiceNotePlayer.swift`, `Views/ActiveWorkoutView.swift`.
 only the filename `"<owner id>.m4a"`; `url(forFilename:)` resolves only that exact UUID shape — anything else points at a
 non-existent `invalid.m4a`, so it shows "Audio unavailable" (VN3). `deleteAudio(forId:)` is called by `deleteSession` (each
 note and the session note), `deleteVariation` (its notes, and on a last-variation cascade the rest and the session note),
-and the logger's empty-note delete. Other code that changes files there: a re-record's `store` replaces the old file
+and the logger's empty-note delete. `deleteSession` and `deleteVariation` remove these files only AFTER their one save has
+succeeded — a failed delete rolls back and leaves every file (`docs/features/history.md`, "Deleting") — through the
+funnel's folder form, `deleteAudio(forId:in:)` (the repository's folder is injectable for tests). A missing file is a
+no-op; any other failed removal is logged and the file left, a rare leak accepted. Other code that changes files there: a re-record's `store` replaces the old file
 in one step (`placeRecording`, never a delete first), `sweepOrphans` removes unowned files, and a restore's
 `removeAudioFiles` — the three direct paths VN4 names. A restore touches this folder only AFTER its store save succeeds, in this order: each backup recording is
 put in place FIRST (`BackupService.importAudioFiles`, restore mode) — copied under a hidden temporary name in this folder,
@@ -359,7 +374,7 @@ Files: `Views/VoiceNoteRecorder.swift`, `Utilities/TempFileSweeper.swift`.
 `FinishWorkoutSheet` has its own recorder and player (VN16) and the same control row, keyed by `session.id.uuidString`.
 A recording is moved straight into `VoiceNotes/<session.id>.m4a` and held in the sheet's state; Save persists `audioPath`
 and `durationSec` with the note through `finishSession` (VN17). Cancel persists nothing, so the moved file has no owner
-until the next orphan sweep. Discard deletes the session through `deleteSession`, which removes the file first (VN18). The
+until the next orphan sweep. Discard deletes the session through `deleteSession`, which removes the file once its save has succeeded (VN18). The
 sheet cancels any recording and stops playback on disappearing and on leaving the foreground (VN19). The note field's
 keyboard dismisses by scrolling or with "Done"; a tap-outside gesture was deliberately NOT added — a full-sheet tap
 swallows the Save and Discard taps and breaks `DiscardWorkoutUITests`. A session note counts as present when it has text or audio (VN20).

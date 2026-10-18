@@ -273,16 +273,20 @@ struct FinishWorkoutSheet: View {
     }
 
     private func discardWorkout() {
-        // Signal end BEFORE deleting, so the host never reads a deleted model's status.
         // deleteSession deletes the session-note `.m4a` via the funnel (keyed by session id),
-        // covering a recording that was made in this sheet then discarded.
-        onEnded()
+        // covering a recording that was made in this sheet then discarded — after its save succeeds.
         do {
             try WriteCommandExecutor(context: modelContext).deleteSession(session, origin: .userUI)
         } catch {
+            // A failed discard changes nothing (the delete rolls back), so the workout goes on: no end
+            // signal, and the sheet stays open with the failure message.
             print("[FitLog] ⚠️ Discard delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't discard — please try again")
+            return
         }
+        // Signal end only once the discard is committed — still BEFORE dismiss(), so the host's
+        // .onDisappear reads this flag and never a deleted model's status (LG18).
+        onEnded()
         // Both alerts are cancelled by the executor's deleteSession after a successful save (follow-up aw).
         dismiss()
     }

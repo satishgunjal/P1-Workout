@@ -3,6 +3,17 @@ import SwiftData
 
 struct WorkoutRepository {
     private let context: ModelContext
+    /// Recording-folder override for `deleteSession`/`deleteVariation` — for tests only, so they never touch
+    /// the real `Application Support/VoiceNotes/`. nil in production → `VoiceNoteStore.directory()`.
+    var audioDirectoryOverride: URL? = nil
+    /// TEST SEAM — a delete's ONE save failing (the `BackupService.saveFault` pattern): asked just before that
+    /// save; a non-nil error is thrown in its place. A real SwiftData save error can't be forced in a test.
+    /// nil in production.
+    var deleteSaveFault: (() -> Error?)? = nil
+    /// TEST SEAM — a delete's fetch failing (the `BackupService.fetchFault` pattern): asked before every fetch
+    /// `deleteSession`/`deleteVariation` make, with the model fetched; a non-nil error is thrown in place of that
+    /// fetch. nil in production.
+    var deleteFetchFault: ((_ model: any PersistentModel.Type) -> Error?)? = nil
 
     init(context: ModelContext) {
         self.context = context
@@ -898,8 +909,6 @@ struct WorkoutRepository {
 
     // MARK: - Delete operations
 
-    /// Deletes all sets, all notes, and the session itself. No cascade — explicit cleanup.
-    /// Each note's voice audio (if any) is removed through the shared delete funnel.
     /// Number of sets (ALL kinds — working + warmup) logged in a session. The count `summaryForFinish` shows and
     /// the finish/discard surfaces gate on. `0` = an EMPTY workout.
     func loggedSetCount(forSessionID sid: UUID) -> Int {
@@ -911,47 +920,89 @@ struct WorkoutRepository {
     /// so the empty check never diverges. See docs/decisions.md 2026-09-16 (empty-finish rule).
     func isSessionEmpty(_ session: WorkoutSession) -> Bool { loggedSetCount(forSessionID: session.id) == 0 }
 
+    /// Deletes all sets, all notes, and the session itself — no cascade, explicit cleanup — in ONE
+    /// all-or-nothing save (`commitDeletion`). Only once that save has succeeded are the recordings
+    /// removed: each note's, and the session's own (keyed by session id, so a session recording is
+    /// removed even when its `audioPath` was never saved). A failure leaves every row and every file.
     func deleteSession(_ session: WorkoutSession) throws {
         let sid = session.id
-        try context.fetch(FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == sid }
-        )).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<ExerciseNote>(
-            predicate: #Predicate { $0.sessionID == sid }
-        )).forEach { VoiceNoteStore.deleteAudio(forId: $0.id); context.delete($0) }
-        // Session-level voice note (v7): keyed by session id — delete the file while the
-        // model is still live, BEFORE the row goes away. Covers every discard path.
-        VoiceNoteStore.deleteAudio(forId: session.id)
-        context.delete(session)
-        try context.save()
+        var recordingOwners: [UUID] = []
+        try commitDeletion {
+            try deletionFetch(FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.sessionID == sid }
+            )).forEach { context.delete($0) }
+            try deletionFetch(FetchDescriptor<ExerciseNote>(
+                predicate: #Predicate { $0.sessionID == sid }
+            )).forEach { recordingOwners.append($0.id); context.delete($0) }
+            recordingOwners.append(sid)
+            context.delete(session)
+        }
+        removeRecordings(ownedBy: recordingOwners)
     }
 
     /// Deletes sets and the note for one variation in `session`.
     /// If no sets remain afterwards, also deletes the session (+ any orphan notes)
     /// and returns true — callers should dismiss their view when true is returned.
+    /// The variation AND, on that cascade, the whole session go in ONE all-or-nothing save
+    /// (`commitDeletion`); the recordings are removed only after it. A failure leaves every row and file.
     @discardableResult
     func deleteVariation(variationKey vk: String, from session: WorkoutSession) throws -> Bool {
         let sid = session.id
-        try context.fetch(FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == sid && $0.variationKey == vk }
-        )).forEach { context.delete($0) }
-        try context.fetch(FetchDescriptor<ExerciseNote>(
-            predicate: #Predicate { $0.sessionID == sid && $0.variationKey == vk }
-        )).forEach { VoiceNoteStore.deleteAudio(forId: $0.id); context.delete($0) }
-        try context.save()
-        let remaining = try context.fetch(FetchDescriptor<WorkoutSet>(
-            predicate: #Predicate { $0.sessionID == sid }
-        ))
-        guard remaining.isEmpty else { return false }
-        try context.fetch(FetchDescriptor<ExerciseNote>(
-            predicate: #Predicate { $0.sessionID == sid }
-        )).forEach { VoiceNoteStore.deleteAudio(forId: $0.id); context.delete($0) }
-        // Last-variation cascade deletes the whole session — purge its session-level voice
-        // note through the same funnel (parity with deleteSession), BEFORE the row goes away.
-        VoiceNoteStore.deleteAudio(forId: session.id)
-        context.delete(session)
-        try context.save()
-        return true
+        var recordingOwners: [UUID] = []
+        var sessionDeleted = false
+        try commitDeletion {
+            // The session's rows are read once, BEFORE anything is marked deleted, so "no sets remain"
+            // is decided from the rows themselves, never from how a fetch treats pending deletes.
+            let sets = try deletionFetch(FetchDescriptor<WorkoutSet>(
+                predicate: #Predicate { $0.sessionID == sid }
+            ))
+            let notes = try deletionFetch(FetchDescriptor<ExerciseNote>(
+                predicate: #Predicate { $0.sessionID == sid }
+            ))
+            sets.filter { $0.variationKey == vk }.forEach { context.delete($0) }
+            sessionDeleted = sets.allSatisfy { $0.variationKey == vk }
+            // The variation's notes; on the last-variation cascade, every note of the session (orphans too).
+            for note in notes where sessionDeleted || note.variationKey == vk {
+                recordingOwners.append(note.id)
+                context.delete(note)
+            }
+            if sessionDeleted {
+                recordingOwners.append(sid)   // the session-level voice note (parity with deleteSession)
+                context.delete(session)
+            }
+        }
+        removeRecordings(ownedBy: recordingOwners)
+        return sessionDeleted
+    }
+
+    /// A delete's rows, committed by ONE save — ALL OR NOTHING (docs/features/history.md, "Deleting").
+    /// `markDeleted` marks every row; then the one save. On ANY throw — a fetch inside `markDeleted`, or
+    /// the save — `context.rollback()` drops every pending delete before rethrowing, so the main
+    /// context's autosave has nothing left to commit after the caller has shown its failure message.
+    /// (This also discards any other unsaved edit in the context — accepted, operator decision
+    /// 2026-10-17: FitLog saves almost everything immediately.) No recording file has been touched yet.
+    private func commitDeletion(_ markDeleted: () throws -> Void) throws {
+        do {
+            try markDeleted()
+            if let fault = deleteSaveFault?() { throw fault }
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    /// A delete's fetch, behind the `deleteFetchFault` seam.
+    private func deletionFetch<T: PersistentModel>(_ descriptor: FetchDescriptor<T>) throws -> [T] {
+        if let fault = deleteFetchFault?(T.self) { throw fault }
+        return try context.fetch(descriptor)
+    }
+
+    /// AFTER a committed delete only: each owner's recording through the delete funnel. A file whose
+    /// removal fails is logged by the funnel and left — a rare leak, accepted; the rows are already gone.
+    private func removeRecordings(ownedBy owners: [UUID]) {
+        let dir = audioDirectoryOverride ?? VoiceNoteStore.directory()
+        owners.forEach { VoiceNoteStore.deleteAudio(forId: $0, in: dir) }
     }
 
     // MARK: - Routines (schema v8, Phase 2b — TEMPLATES, never workout history)

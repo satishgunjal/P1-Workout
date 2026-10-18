@@ -328,8 +328,12 @@ struct SessionDetailView: View {
                     do {
                         try WriteCommandExecutor(context: modelContext).deleteSession(session, origin: .userUI)
                     } catch {
+                        // A failed delete changes nothing (it rolls back), so the workout is still here:
+                        // the screen stays open with the failure message.
                         print("[FitLog] ⚠️ Session delete failed: \(error)")
                         ErrorReporter.shared.report("Couldn't delete — please try again")
+                        variationToDelete = nil
+                        return
                     }
                     variationToDelete = nil
                     dismiss()
