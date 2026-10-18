@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(es)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(ff)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(et)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(fg)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,14 @@ follow-up is `(et)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(dz), deleting a workout or an exercise is all-or-nothing** ✅ DONE (2026-10-17, 9cfd7dc; DATA
+Just done: **(dy), import-merge is all-or-nothing** ✅ DONE (2026-10-18, c782439; DATA SAFETY). Every "existing" fetch
+in the import is strict; the rows are committed by ONE save, rolled back on any failure; the audio and the settings
+change only after it; an imported recording is placed with a move that refuses an existing file, so an import never
+overwrites one; a rolled-back failure says "The backup couldn't be imported. Nothing was changed." In the same gated
+commit: the Progress "New PRs" count now includes weight-stack PRs, and four display fixes — (ch), (dd), (dr) and
+(bw) — with AN27 and HI7 amended (`docs/decisions.md` 2026-10-18).
+
+Also done: **(dz), deleting a workout or an exercise is all-or-nothing** ✅ DONE (2026-10-17, 9cfd7dc; DATA
 SAFETY). `deleteSession` and `deleteVariation` mark every row deleted and commit them with ONE save — the variation
 and, when no sets remain, its whole session — rolling the context back on any failure, so autosave can't commit a
 half-done delete; the recording files are removed only after that save succeeds. A failed discard in the finish sheet
@@ -98,9 +105,9 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 4. ~~**(dk), the restore made all-or-nothing**~~ ✅ DONE (2026-10-16, daa2ff6); ~~**the active-workout-during-restore
    decision**~~ ✅ DONE (2026-10-17, c11ab54 — a restore is refused while a workout is in progress, SE9) — see "Just
    done" above; ~~**(dc)**~~ ✅ DONE (2026-10-17, d45a2d1 — a re-record never loses the existing recording); ~~**(dz)**~~ ✅ DONE
-   (2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing). NEXT UP, in the operator's agreed
-   order (2026-10-17): **(dy)**, then **(dt)**, then **(dm)**, **(dn)** and **(du)**; then **(cw)**; then **R4 part
-   5**. (R4 part 4 ✅ DONE 2026-10-14,
+   (2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing); ~~**(dy)**~~ ✅ DONE (2026-10-18,
+   c782439 — import-merge is all-or-nothing). NEXT UP, in the operator's agreed order (2026-10-17): **(dt)**, then
+   **(dm)**, **(dn)** and **(du)**; then **(cw)**; then **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
    94cbf0d — every feature doc restructured.) Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
@@ -272,6 +279,40 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-18, the (dy) import slice, the PR-count fix, the four display fixes, their reviews and their gate**
+- (et) The import's no-overwrite test (`testImport_existingSameNameRecording_isNeverOverwritten`) would still pass if
+  the old check-then-copy code came back — a test hook could create the file mid-import; and the refusing move
+  (`FileManager.moveItem`) isn't truly one step inside iOS. Owner: `docs/features/settings-export.md`.
+- (eu) A failed import's or restore's logged raw error can include note or memory text — trim the log to the error's
+  type and code (`BackupService.applyPayload`, `restoreReplace`). Owner: `docs/security.md`.
+- (ev) A stale comment says `placeRecording` is "the one way" a recording is placed — import now has its own; and the
+  import copies a recording before finding it will skip it (`BackupService.importAudioFiles`). Owner:
+  `docs/features/voice-notes.md`.
+- (ew) If iOS refuses access to a picked file, the import silently does nothing — no message
+  (`SettingsView.handleImport`, the bare return). Owner: `docs/features/settings-export.md`.
+- (ex) The display tests check the functions each screen calls, not that the screen CALLS them; History's detail
+  header date isn't checked; the title check accepts a year that's always shown; and the readout check passes without
+  a unit (`SessionVolumeDisplayTests`, `HistoryScreenshotTests`, `ProgressScreenshotTests`). Owner:
+  `docs/features/history.md`, `docs/features/load-model.md`.
+- (ey) A finished workout with NO working sets — warm-ups only, or empty — still shows "0 lbs", while the logger shows
+  "—" (`SetFormatting.sessionVolumeText`; History's per-exercise card, `HistoryView` ~:597–599). Owner:
+  `docs/metrics.md`.
+- (ez) `docs/features/coach.md` (~:279) still shows only the no-year date form. Owner: `docs/features/coach.md`.
+- (fa) On a phone set to a non-Gregorian calendar, the year can appear as an era number without its name, and the
+  start-time text and the cards use different calendars (`SessionFormatting.dateLabel`, `startTimeLabel`). Owner:
+  `docs/features/history.md`.
+- (fb) History's detail now shows the same date twice — the title and the header (`HistoryView` ~:313, ~:379). Owner:
+  `docs/features/history.md`.
+- (fc) The "—" rule is still written separately in two places in the logger (`ActiveWorkoutView` ~:935, ~:1580), and
+  Progress's summary strip and History's per-exercise cards use its older form. Owner: `docs/metrics.md`.
+- (fd) In January, seeded test dates from the previous year will gain a year on the History and Analytics
+  screenshots (`UITestSeed`, relative dates). Owner: the History and Analytics screenshot suites.
+- (fe) `logger-07` is mislabelled — its test taps RIR "2" after logging, which selects the NEXT set's choice
+  (`LoggerScreenshotTests.testRecaptureLogger` ~:95), so 07 and 07b show the same nil state. Owner:
+  `docs/features/logger.md`.
+- (ff) A question for the operator: should the "Set N target" banner stay visible while a set is being edited
+  (`ActiveWorkoutView` ~:495–503)?
+
 **Found 2026-10-17, the (dz) delete slice, its reviews and its gate**
 - (eo) TOOLING: the `/plant` run helper treats a bare class name as a single test method, so a run can execute ZERO
   tests and look green — it has happened twice. A run that executes zero tests must FAIL. Owner:
@@ -339,8 +380,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
   `docs/features/settings-export.md`.
 - (dx) `screenshots/home/home-05-empty-finish-dialog-dark.png` is stale — it lacks the volume figure Today's
   last-workout line now shows (found by the (dk) gate's ui-reviewer). Owner: the home screenshot suite.
-- (dy) Import-merge has no rollback, and its `try?` "existing" fetches (`BackupService.insertPayload`, lenient mode) can
-  duplicate rows or overwrite a custom exercise when a fetch fails. Owner: `docs/features/settings-export.md`.
 - (ea) `docs/security.md` cites `BackupService.swift` line numbers (`:31-38`, `:160`) that are out of date. Owner:
   `docs/security.md`.
 
@@ -360,9 +399,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
   thread). Owner: `docs/features/voice-notes.md`.
 - (dq) The "Database Recovery" alert says "on the previous launch", but it appears on the SAME launch the recovery
   happened (`ContentView` ~:87–90). Owner: CLAUDE.md "Data safety" (the store-recovery rule).
-- (dr) A workout with only stack or band sets shows "0 lbs" in History, on Today and in Analytics, but "—" in the logger
-  and on Progress: `sessionVolume` (`WorkoutRepository` ~:213–221) doesn't mark the reps-only fallback the way
-  `totalVolume` (~:478–482) does. Owner: `docs/metrics.md`.
 - (ds) `docs/features/history.md` says each History row shows set notation, but `SessionRow` (~:50–60) shows only the
   title, date, set count, volume and duration. Owner: `docs/features/history.md`.
 
@@ -386,9 +422,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
   `docs/features/settings-export.md`.
 
 **Found 2026-10-12, the re-pin gate and the portrait lock**
-- (dd) In the logger's edit mode, Cancel is narrower than Delete and Update — about 211 against 239 pixels in
-  logger-07 and 07b — while LG13 says three equal buttons; Cancel's full-width frame sits outside its button style
-  (`Views/ActiveWorkoutView.swift` ~:630-645). Owner: `docs/features/logger.md`.
 - (de) The deferred three-worker gate trial's premise is re-opened — the frozen-safe-area flake it feared is fixed
   (it was a landscape test copy). See (ab) (`docs/decisions.md` 2026-10-12).
 - (df) A question for the operator: the Progress charts draw smoothed curves (`.catmullRom`,
@@ -463,11 +496,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (cg) An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup` behind
   (`ICloudBackup.backUp`); the temp sweep deliberately doesn't match that name. Owner:
   `docs/features/settings-export.md`.
-- (ch) The Progress detail readout for pull-ups and dips (`ProgressChartView` ~:411) uses
-  `UnitConversion.formatWeight` instead of `SetFormatting` — "30 lbs" where every other screen shows "+30 × 5",
-  "0 lbs" instead of "BW", and a hyphen instead of the real minus sign — breaking the LOCKED notation. The chart's
-  y-axis (~:466) and delta chip (~:90) use the same raw formatting (found again at the (dz) gate). Owner:
-  `docs/metrics.md` (Progress) and `SetFormatting`.
 - (ci) On Today, the Resume button covers the end of the Last Workout line (`home-01`, `home-03`).
 - (cj) `home-05` is stale: it lacks the Last Workout card's volume figure (`TodayView` ~:535).
 - (ck) Test gap: `SettingsView` reverting to a bare share sheet (without `ExportShareSheet`) would not be caught by a
@@ -495,8 +523,6 @@ One line or two each; the owner doc, where there is one, holds the detail.
   only as warm-ups is missing until the workout finishes — breaking `docs/features/history.md`'s rule (HI7) that Home
   and History read identically. Owner: `docs/features/history.md`.
 - (bv) A failed export shows no message (`SettingsView` ~:1197, `try?`). Owner: `docs/features/settings-export.md`.
-- (bw) History's detail-header dates (`HistoryView` ~:461–469) use the full and medium date styles, not the list's
-  `SessionFormatting.dateLabel` form. Owner: `docs/features/history.md`.
 - (bx) Cosmetic: a dangling "·" in `logger-09`, and no y-axis ticks on two flat Analytics fixtures
   (`analytics-03`, `analytics-09`).
 - (by) A question for the operator: the rest card hides while a set is being edited (`ActiveWorkoutView` ~:162),
@@ -666,4 +692,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · (dc) (fixed 2026-10-17, d45a2d1 — a re-record never loses the existing recording: one shared helper, `VoiceNoteStore.placeRecording`, replaces in one step and never deletes first; VN4 amended in place, operator-approved, with the original kept; device check pending) · (dz) (fixed 2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing: one save per delete, a rollback on any failure, the recordings removed only after the save; VN4, VN18, LG18 and data-model's session-note delete rule amended in place, operator-approved, with the originals kept; device check pending) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · (dc) (fixed 2026-10-17, d45a2d1 — a re-record never loses the existing recording: one shared helper, `VoiceNoteStore.placeRecording`, replaces in one step and never deletes first; VN4 amended in place, operator-approved, with the original kept; device check pending) · (dz) (fixed 2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing: one save per delete, a rollback on any failure, the recordings removed only after the save; VN4, VN18, LG18 and data-model's session-note delete rule amended in place, operator-approved, with the originals kept; device check pending) · (dy) (fixed 2026-10-18, c782439 — import-merge is all-or-nothing: strict "existing" fetches, one save with a rollback, audio and settings only after the save, a refusing move so an import never overwrites a recording, "Nothing was changed." on a rolled-back failure) · (ch) (fixed 2026-10-18, c782439 — Progress's Added-load readout in the locked notation; the axis keeps plain numbers) · (dd) (fixed 2026-10-18, c782439 — the edit-mode buttons equal width) · (dr) (fixed 2026-10-18, c782439 — a session's volume shows "—" when nothing contributed kg, on History, Today and Analytics; AN27 amended in place, operator-approved, with the original kept) · (bw) (fixed 2026-10-18, c782439 — History's detail uses the shared date line, which shows the year only outside the current year; HI7 amended in place, operator-approved, with the original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).

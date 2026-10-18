@@ -16,6 +16,9 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-18 — Import-merge is all-or-nothing ((dy), DATA SAFETY)](#2026-10-18--import-merge-is-all-or-nothing-dy-data-safety)
+- [2026-10-18 — The Progress 'New PRs' count includes weight-stack PRs](#2026-10-18--the-progress-new-prs-count-includes-weight-stack-prs)
+- [2026-10-18 — Four display fixes, forced by a failing gate; AN27 and HI7 amended](#2026-10-18--four-display-fixes-forced-by-a-failing-gate-an27-and-hi7-amended)
 - [2026-10-17 — Deleting a workout or an exercise is all-or-nothing ((dz), DATA SAFETY)](#2026-10-17--deleting-a-workout-or-an-exercise-is-all-or-nothing-dz-data-safety)
 - [2026-10-17 — A re-record never loses the existing recording ((dc), DATA SAFETY)](#2026-10-17--a-re-record-never-loses-the-existing-recording-dc-data-safety)
 - [2026-10-17 — A restore is refused while a workout is in progress; new lock SE9 (DATA SAFETY)](#2026-10-17--a-restore-is-refused-while-a-workout-is-in-progress-new-lock-se9-data-safety)
@@ -336,7 +339,41 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 319 entries -->
+<!-- index: 322 entries -->
+
+---
+
+## 2026-10-18 — Import-merge is all-or-nothing ((dy), DATA SAFETY)
+WHY: import's 'existing' fetches used try?, so a failed fetch read as 'none exists' and every backup row was inserted — duplicates, and for the unique CustomExercise id, an overwrite of the user's version; a throw left pending inserts, with no rollback, for autosave to commit later; and settings were written before the save.
+THE FIX — the pattern approved for the restore and the deletes: every 'existing' fetch is strict; one save, with context.rollback() on any throw; audio and settings change only after the save; imported recordings are placed with a move that REFUSES an existing file, so an import can never overwrite a recording; the raw error is logged before wrapping.
+OPERATOR DECISIONS (2026-10-18): a rolled-back failure says 'The backup couldn't be imported. Nothing was changed.'; and the rollback stays on the main context, for consistency with the restore and the deletes — it can also discard an unrelated unsaved edit, which is rare, and 'Nothing was changed.' refers to the backup's data.
+PROOF: new tests in BackupRestoreAllOrNothingTests; gate PASS, 1,289 unit / 69 UI; /plant D1–D5 all RED — with a lenient fetch, the user's custom exercise was overwritten.
+
+---
+
+## 2026-10-18 — The Progress 'New PRs' count includes weight-stack PRs
+newPRCount decided a heaviest PR from externalLoadKg, which stack sets leave empty, so a stack PR was never counted — against metrics.md's LOCKED per-mode rule. It now uses heaviestMagnitude, the helper the other PR functions already use. Found by ui-reviewer at a gate. PROOF: /plant P1 RED.
+
+---
+
+## 2026-10-18 — Four display fixes, forced by a failing gate; AN27 and HI7 amended
+WHY: ui-reviewer judged four older, already-tracked display problems as violations, failing a gate for an unrelated slice — the same problems an earlier gate had called minor drift ((em)). Rather than re-run the gate hoping for a kinder verdict, they were fixed: (ch) Progress's Added-load readout now uses the LOCKED set notation — 'BW', '+30 lbs', '−20 lbs' — while the chart axis keeps plain numbers, which the notation lock doesn't cover; (dd) the logger's three edit-mode buttons are equal in width, per LG13; (dr) a session's volume shows '—' when its volume is 0 and some set was stack or band, or used the reps-only fallback — matching the logger — on History, Today and Analytics, with no metric value changed; and (bw) History's detail uses the shared date line.
+OPERATOR DECISIONS (2026-10-18), each amended in place with its original kept: AN27's '—' sentence — after option (b) first ran into AN27, then a simpler rule matching the logger was chosen; and HI7 — the date line shows the year only when the date is NOT in the current year, reaching every surface that uses it, Coach's cards included. ORIGINALS, verbatim:
+
+AN27 (`git show e4d224a:docs/features/analytics.md`, lines 258–262):
+
+> **LOCKED — volume as-is via the existing path.** Volume = the existing
+>     `sessionVolume` (incl. bodyweight-nil → reps-only fallback); no new volume path,
+>     never computed against 0. Shows "—" only when the whole session's volume is 0
+>     under fallback (consistent with History/Home). Displayed in the user's weight
+>     unit (convert at render only).
+
+HI7 (`git show e4d224a:docs/features/history.md`, line 46):
+
+> - **HI7** — Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.
+
+THE REVIEWS: two rounds — the first found the tests checked helpers rather than screens, and that the detail had lost the year; each screen now builds its text in a function it calls, tested against fixed strings.
+PROOF: gate PASS, 1,289 unit / 69 UI; /plant F1–F6 all RED.
 
 ---
 
