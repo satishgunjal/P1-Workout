@@ -43,8 +43,9 @@ authoritative docs/ system; CLAUDE.md becomes lean index + rules.
   *formerly "Delete & Discard" bullet 4 · decisions.md: none — v1*
 - **HI6** — Export (BackupService) filters to status=="finished" and scopes sets/notes to finished session IDs.
   *formerly "Delete & Discard" bullet 5 · decisions.md: none — v1*
-- **HI7** — Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.
-  *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run)*
+- **HI7** — Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically. *(Amended 2026-10-18, operator-approved; original kept below.)*
+  Original, verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
+  *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run) · amended 2026-10-18 by operator decision (wording approved)*
 
 ## Current behaviour
 
@@ -58,8 +59,9 @@ Files: `Views/HistoryView.swift`, `Views/SessionRow.swift`, `Utilities/SessionFo
 
 ### Session detail
 Opened from a History row or from Today's "Last Workout" card — one shared view, `SessionDetailView`. The header
-shows the exercise line through `SessionFormatting.exerciseTitle` (HI7), the date in the system's full and
-medium styles (not HI7's date-line form — see Known issues), and a totals strip —
+shows the exercise line through `SessionFormatting.exerciseTitle` (HI7), the date as HI7's date line —
+`SessionFormatting.dateLabel`, "Tue · Aug 18" (with the year only outside the current year), on both the screen's
+title and the header — and a totals strip —
 volume · set count · "N exercises" (the logger's strip has no exercise count, LG10) — with the excluded-volume
 note when it applies. Below it, one `VariationCard` per variation in first-appearance order (HI1): the variation,
 its volume and e1RM, its sets as plain 1-based positions (LG4), and its note with listen-only playback (owned by
@@ -139,8 +141,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - Today's active-workout title is built from working sets only, so an exercise logged only as warm-ups is missing
   until the workout finishes. → roadmap: (bu)
 - A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
-- The session-detail header's dates use the system's full and medium date styles, not the list's
-  `SessionFormatting.dateLabel` form. → roadmap: (bw)
 
 ## History
 

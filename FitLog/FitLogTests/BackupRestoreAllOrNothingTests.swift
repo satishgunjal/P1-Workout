@@ -10,6 +10,10 @@ import SwiftData
 /// container (what is committed), then again after an extra `save()` standing in for the main
 /// context's autosave. In-memory stores + temp audio/snapshot dirs (`audioDirectoryOverride`), so the
 /// real `Application Support/` is never touched.
+///
+/// (dy), DATA SAFETY — IMPORT-MERGE is all-or-nothing too (the "Import-merge" section below): every
+/// "existing" fetch is strict, ONE save, a rollback on any throw, and the audio and the settings change
+/// only after that save. Same seeds, same seams, same "unchanged" check.
 @MainActor
 final class BackupRestoreAllOrNothingTests: XCTestCase {
 
@@ -553,6 +557,165 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         XCTAssertThrowsError(try svc.restoreReplace(from: container)) { assertApplyFailed($0, "save") }
         XCTAssertEqual(try names(in: snapshots), [], "the failed attempt's safety copy is gone")
         try assertNothingChanged(a, audio: aAudio, store: store, files: files, "save failed")
+    }
+
+    // MARK: - Import-merge is all or nothing ((dy))
+
+    /// The device ("A", ids `old`) and a backup container holding the SAME ids with other content ("B") plus
+    /// NEW ids ("N") in every model — so an import must skip the first and add the second. The backup's
+    /// settings differ from the device's; leaves the DEVICE's settings in UserDefaults.
+    private func makeDeviceAndMergeBackup(old: IDs, new: IDs) throws -> (device: ModelContext, audio: URL, container: URL) {
+        let b = try makeStore()
+        let bAudio = try makeTempDir()
+        try seed(b, ids: old, tag: "B", audioDir: bAudio)
+        try seed(b, ids: new, tag: "N", audioDir: bAudio)
+        write(backupSettings)
+        let container = try makeTempDir().appendingPathComponent("container", isDirectory: true)
+        try BackupService(context: b, includeAudio: true, audioDirectoryOverride: bAudio).exportContainer(to: container)
+
+        let a = try makeStore()
+        let aAudio = try makeTempDir()
+        try seed(a, ids: old, tag: "A", audioDir: aAudio)
+        write(deviceSettings)
+        return (a, aAudio, container)
+    }
+
+    /// The import threw `ImportError.applyFailed` — the rolled-back failure — with the approved alert message.
+    private func assertImportFailed(_ error: Error, _ label: String,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+        guard case BackupService.ImportError.applyFailed = error else {
+            return XCTFail("\(label): expected ImportError.applyFailed, got \(error)", file: file, line: line)
+        }
+        XCTAssertEqual(error.localizedDescription, "The backup couldn't be imported. Nothing was changed.",
+                       "\(label): the alert's message", file: file, line: line)
+    }
+
+    /// One "existing" fetch fails, for each of the eight models in turn → the import throws, and every model's
+    /// rows (count AND content), the audio and the settings are unchanged — also after an extra save(). Under
+    /// the old `try?`, the failed fetch read as "none exists": every backup row was inserted (same-id
+    /// duplicates, and the custom exercise overwritten), the settings were already written, and autosave could
+    /// commit the inserts after "Import Failed".
+    func testImport_existingFetchFails_forEachModel_throws_andNothingChanges() throws {
+        for model in backedUpModels {
+            let label = "import's existing fetch of \(model)"
+            let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: IDs(), new: IDs())
+            let store = try fingerprint(a), files = try audioFingerprint(aAudio)
+            var svc = BackupService(context: a, audioDirectoryOverride: aAudio)
+            svc.fetchFault = fault(model, in: .apply)
+
+            XCTAssertThrowsError(try svc.importContainer(at: container), "\(label): the import stops") {
+                assertImportFailed($0, label)
+            }
+            try assertNothingChanged(a, audio: aAudio, store: store, files: files, label)
+        }
+    }
+
+    /// The custom exercise's id is UNIQUE, so a same-id insert is an UPSERT: a failed "existing" fetch must
+    /// never let the backup's version replace the user's current one.
+    func testImport_customExerciseFetchFails_neverOverwritesTheUsersCustomExercise() throws {
+        let old = IDs()
+        let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: old, new: IDs())
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio)
+        svc.fetchFault = fault(CustomExercise.self, in: .apply)
+
+        XCTAssertThrowsError(try svc.importContainer(at: container)) { assertImportFailed($0, "custom fetch") }
+        try a.save()   // what autosave would do next
+        let customs = try ModelContext(a.container).fetch(FetchDescriptor<CustomExercise>())
+        XCTAssertEqual(customs.map(\.id), [old.custom], "still exactly the user's one custom exercise")
+        XCTAssertEqual(customs.first?.name, "custom A", "the user's version, not the backup's")
+    }
+
+    /// The ONE save fails → nothing changes: the rows, the audio and the settings — for a container AND for a
+    /// single `.json` payload (whose settings used to be written before the save).
+    func testImport_saveFails_throws_andNothingChanges_containerAndJSON() throws {
+        for form in ["container", "json"] {
+            let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: IDs(), new: IDs())
+            let store = try fingerprint(a), files = try audioFingerprint(aAudio)
+            var svc = BackupService(context: a, audioDirectoryOverride: aAudio)
+            svc.saveFault = { InjectedFault() }
+
+            if form == "container" {
+                XCTAssertThrowsError(try svc.importContainer(at: container), "\(form): the import stops") {
+                    assertImportFailed($0, form)
+                }
+            } else {
+                let json = try Data(contentsOf: container.appendingPathComponent(BackupService.payloadFilename))
+                XCTAssertThrowsError(try svc.importData(from: json), "\(form): the import stops") {
+                    assertImportFailed($0, form)
+                }
+            }
+            try assertNothingChanged(a, audio: aAudio, store: store, files: files, "\(form) import, save failed")
+        }
+    }
+
+    /// A successful import adds exactly what it always did: the backup's NEW rows in every model (not the turn
+    /// log, which a backup doesn't carry), never a same-id row — the user's versions stay — in ONE save; the
+    /// new owners' recordings (the existing same-name ones untouched); and the backup's settings.
+    func testImport_success_addsExactlyTheNewRows_inOneSave_thenAudioAndSettings() throws {
+        let old = IDs(), new = IDs()
+        let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: old, new: new)
+
+        // Expected: the device's rows, plus the NEW ids' rows as a store holding only them reads them.
+        let onlyNew = try makeStore()
+        try seed(onlyNew, ids: new, tag: "N", audioDir: try makeTempDir())
+        var expected = try fingerprint(a)
+        for (model, rows) in try fingerprint(onlyNew) where model != "AgentTurn" {
+            expected[model] = ((expected[model] ?? []) + rows).sorted()
+        }
+        var expectedFiles = try audioFingerprint(aAudio)
+        expectedFiles[new.sessionAudio] = Data("audio session N".utf8)
+        expectedFiles[new.noteAudio] = Data("audio note N".utf8)
+        write(deviceSettings)   // the seed above doesn't touch settings; keep the device's before the import
+
+        nonisolated(unsafe) var saves = 0
+        let observer = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil,
+                                                              queue: nil) { _ in saves += 1 }
+        try BackupService(context: a, audioDirectoryOverride: aAudio).importContainer(at: container)
+        NotificationCenter.default.removeObserver(observer)
+
+        XCTAssertEqual(saves, 1, "the import's rows are committed by ONE save")
+        XCTAssertEqual(try fingerprint(a), expected, "every model: the device's rows plus exactly the new ones")
+        XCTAssertEqual(try fingerprint(ModelContext(a.container)), expected, "and that is what is committed")
+        XCTAssertEqual(try a.fetch(FetchDescriptor<CustomExercise>()).first { $0.id == old.custom }?.name,
+                       "custom A", "a same-id custom exercise keeps the user's version")
+        XCTAssertEqual(try audioFingerprint(aAudio), expectedFiles,
+                       "the new owners' recordings added; the existing same-name ones untouched")
+        XCTAssertEqual(readSettings(), backupSettings, "the backup's settings, after the save")
+    }
+
+    /// Import NEVER overwrites a recording: the device already has a file named like the backup's NEW note's
+    /// recording (`<note id>.m4a`), with different bytes and no owner row yet. The import adds the note's row,
+    /// keeps the device's bytes exactly, and still adds the other new recording. The placement itself refuses
+    /// an existing destination — there is no separate look-before — so placing with replace (as restore does)
+    /// would overwrite it.
+    func testImport_existingSameNameRecording_isNeverOverwritten() throws {
+        let new = IDs()
+        let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: IDs(), new: new)
+        let deviceBytes = Data("the device's own recording".utf8)
+        try deviceBytes.write(to: aAudio.appendingPathComponent(new.noteAudio))
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio).importContainer(at: container)
+
+        XCTAssertEqual(try Data(contentsOf: aAudio.appendingPathComponent(new.noteAudio)), deviceBytes,
+                       "the existing same-name recording's bytes are untouched")
+        XCTAssertEqual(try Data(contentsOf: aAudio.appendingPathComponent(new.sessionAudio)),
+                       Data("audio session N".utf8), "the other new recording is still added")
+        let noteID = new.note
+        XCTAssertEqual(try a.fetch(FetchDescriptor<ExerciseNote>(predicate: #Predicate { $0.id == noteID })).count,
+                       1, "the note's row is imported")
+        XCTAssertEqual(try names(in: aAudio).filter { $0.hasPrefix(".") }, [], "no staged copy is left behind")
+    }
+
+    /// The "Import Failed" alert's messages: a rolled-back failure says nothing changed; a payload that can't be
+    /// decoded throws before anything is touched and keeps its own (system) message — never wrapped.
+    func testImportFailedAlert_messages() throws {
+        XCTAssertEqual(BackupService.ImportError.applyFailed(InjectedFault()).localizedDescription,
+                       "The backup couldn't be imported. Nothing was changed.")
+        let a = try makeStore()
+        XCTAssertThrowsError(try BackupService(context: a).importData(from: Data("not a backup".utf8))) { error in
+            XCTAssertFalse(error is BackupService.ImportError, "an undecodable payload is not wrapped: \(error)")
+            XCTAssertNotEqual(error.localizedDescription, "The backup couldn't be imported. Nothing was changed.")
+        }
     }
 
     // MARK: - Refused while a workout is in progress

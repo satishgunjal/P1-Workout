@@ -80,6 +80,18 @@ enum ProgressUI {
             .joined(separator: " · ")
     }
 
+    /// The deep view's big readout for `metric`'s current value. Added load (pull-up / dip) is a signed
+    /// bodyweight load, so it reads in the LOCKED notation through `SetFormatting` — "BW" at 0, "+30 lbs",
+    /// "−20 lbs" with the real minus (U+2212); every other metric is a weight ("120 lbs"). nil → "—".
+    static func readoutText(_ value: Double?, metric: ProgressMetric, unit: String) -> String {
+        guard let value else { return "—" }
+        if metric == .addedLoad {
+            let label = SetFormatting.loadLabel(kg: value, isBodyweight: true, displayUnit: unit)
+            return SetFormatting.unitized(label, displayUnit: unit)
+        }
+        return UnitConversion.formatWeight(value, unit: unit)
+    }
+
     /// Signed delta rendered for a chip: ("+19 lb", up) / ("−195 lb", down); nil when it
     /// rounds to zero at display precision (no "+0" chip).
     static func deltaText(_ kg: Double?, unit: String) -> (text: String, up: Bool)? {
@@ -408,8 +420,9 @@ struct ProgressDeepView: View {
             Text(ProgressUI.metricLabel(metric).uppercased())
                 .font(.caption).fontWeight(.semibold).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(current.map { UnitConversion.formatWeight($0, unit: displayUnit) } ?? "—")
+                Text(ProgressUI.readoutText(current, metric: metric, unit: displayUnit))
                     .font(.largeTitle).fontWeight(.bold)
+                    .accessibilityIdentifier("progressReadout")
                 if let d = ProgressUI.deltaText(delta, unit: displayUnit) {
                     DeltaChip(text: d.text, up: d.up)
                 }

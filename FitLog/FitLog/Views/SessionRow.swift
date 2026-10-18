@@ -47,16 +47,19 @@ struct SessionRow: View {
     }
 
     private var statLine: String {
-        let count = (try? repo.workingSetCount(sessionID: session.id)) ?? 0
-        let vol = (try? repo.sessionVolume(sessionID: session.id))
-        let volText: String
-        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
-            volText = UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit)
-        } else {
-            volText = "—"
-        }
-        var parts = [SetFormatting.setCountLabel(count), volText]
-        if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
+        Self.statLineText(workingSetCount: (try? repo.workingSetCount(sessionID: session.id)) ?? 0,
+                          volume: try? repo.sessionVolume(sessionID: session.id),
+                          minutes: repo.durationMinutes(for: session), displayUnit: displayUnit)
+    }
+
+    /// The row's stat line — "4 sets · 3740 lbs · 62 min" — built from the session's working-set count, its
+    /// `sessionVolume` result and its minutes. The volume reads through `SetFormatting.sessionVolumeText`.
+    static func statLineText(workingSetCount: Int,
+                             volume: (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int)?,
+                             minutes: Int?, displayUnit: String) -> String {
+        var parts = [SetFormatting.setCountLabel(workingSetCount),
+                     SetFormatting.sessionVolumeText(volume, displayUnit: displayUnit)]
+        if let minutes { parts.append("\(minutes) min") }
         return parts.joined(separator: " · ")
     }
 

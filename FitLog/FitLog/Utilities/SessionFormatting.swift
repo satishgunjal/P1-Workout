@@ -18,15 +18,22 @@ enum SessionFormatting {
         return "\(shown) · +\(names.count - 2) more"
     }
 
-    /// Weekday-prefixed short date joined by the LOCKED ` · ` separator,
-    /// e.g. "Wed · Jul 22". `timeZone` and `locale` default to the device's (auto-updating — the same a plain
-    /// `DateFormatter` uses, including the user's region preferences); only a test passes others.
+    /// Weekday-prefixed short date joined by the LOCKED ` · ` separator, e.g. "Wed · Jul 22" — with the year
+    /// ONLY when the date is not in the current year, "Fri · Oct 17, 2025" (HI7, amended 2026-10-18). "The current
+    /// year" is decided from `now`, an injectable clock, in `calendar` set to `timeZone`, so tests are deterministic.
+    /// `timeZone`, `locale` and `calendar` default to the device's (auto-updating — the same a plain `DateFormatter`
+    /// uses, including the user's region preferences); only a test passes others.
     static func dateLabel(_ date: Date, timeZone: TimeZone = .autoupdatingCurrent,
-                          locale: Locale = .autoupdatingCurrent) -> String {
+                          locale: Locale = .autoupdatingCurrent, now: Date = Date(),
+                          calendar: Calendar = .autoupdatingCurrent) -> String {
+        var cal = calendar
+        cal.timeZone = timeZone
+        let sameYear = cal.component(.year, from: date) == cal.component(.year, from: now)
         let f = DateFormatter()
         f.locale = locale
         f.timeZone = timeZone
-        f.dateFormat = "EEE' · 'MMM d"
+        f.calendar = cal
+        f.dateFormat = sameYear ? "EEE' · 'MMM d" : "EEE' · 'MMM d', 'y"
         return f.string(from: date)
     }
 
@@ -47,6 +54,6 @@ enum SessionFormatting {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         if calendar.isDate(start, inSameDayAs: now) { return time }
-        return "\(dateLabel(start, timeZone: timeZone, locale: locale)) · \(time)"
+        return "\(dateLabel(start, timeZone: timeZone, locale: locale, now: now, calendar: calendar)) · \(time)"
     }
 }

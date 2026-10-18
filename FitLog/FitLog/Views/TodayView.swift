@@ -533,19 +533,23 @@ struct TodayView: View {
     }
 
     private func lastWorkoutStatLine(session: WorkoutSession) -> String {
-        let count = allWorkingSets.filter { $0.sessionID == session.id }.count
-        var parts = [SetFormatting.setCountLabel(count)]
-        // Volume — same source + reps-only fallback as SessionRow (count · volume · minutes · Top:).
-        let vol = try? repo.sessionVolume(sessionID: session.id)
-        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
-            parts.append(UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit))
-        } else {
-            parts.append("—")
-        }
-        if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
-        if let top = topLoadedSet(sessionID: session.id) {
-            parts.append("Top: \(SetFormatting.notation(for: top, displayUnit: displayUnit))")
-        }
+        Self.lastWorkoutStatLineText(
+            workingSetCount: allWorkingSets.filter { $0.sessionID == session.id }.count,
+            volume: try? repo.sessionVolume(sessionID: session.id),
+            minutes: repo.durationMinutes(for: session),
+            topNotation: topLoadedSet(sessionID: session.id).map { SetFormatting.notation(for: $0, displayUnit: displayUnit) },
+            displayUnit: displayUnit)
+    }
+
+    /// The Last Workout card's stat line — count · volume · minutes · "Top: …" — the same volume source and
+    /// rule as SessionRow (`SetFormatting.sessionVolumeText`).
+    static func lastWorkoutStatLineText(workingSetCount: Int,
+                                        volume: (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int)?,
+                                        minutes: Int?, topNotation: String?, displayUnit: String) -> String {
+        var parts = [SetFormatting.setCountLabel(workingSetCount),
+                     SetFormatting.sessionVolumeText(volume, displayUnit: displayUnit)]
+        if let minutes { parts.append("\(minutes) min") }
+        if let topNotation { parts.append("Top: \(topNotation)") }
         return parts.joined(separator: " · ")
     }
 

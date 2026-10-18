@@ -628,10 +628,13 @@ struct ActiveWorkoutView: View {
                 rirRow
                 if let editing = editingSet {
                     HStack(spacing: 12) {
-                        Button("Cancel") { cancelEditing() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
-                            .frame(maxWidth: .infinity)
+                        // The full-width frame sits INSIDE each label, so the three buttons are equal (LG13).
+                        Button { cancelEditing() } label: {
+                            Text("Cancel")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
 
                         Button {
                             setToDelete = editing

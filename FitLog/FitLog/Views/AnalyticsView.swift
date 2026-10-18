@@ -323,11 +323,11 @@ struct AnalyticsView: View {
         }
     }
 
-    /// Volume for a noted-session row: "—" only when the whole session's volume is 0
-    /// under the reps-only fallback (consistent with History/Home); else the weight.
-    private static func noteVolumeText(_ s: NotedSession, unit: String) -> String {
-        if s.usedRepsOnlyFallback && s.volumeKg == 0 { return "—" }
-        return UnitConversion.formatWeight(s.volumeKg, unit: unit)
+    /// Volume for a noted-session row — the shared session-volume figure (consistent with History/Home):
+    /// "—" when nothing kg-bearing was counted, else the weight.
+    static func noteVolumeText(_ s: NotedSession, unit: String) -> String {
+        SetFormatting.sessionVolumeText(volumeKg: s.volumeKg, usedRepsOnlyFallback: s.usedRepsOnlyFallback,
+                                        excludedNonKgSetCount: s.excludedNonKgSetCount, displayUnit: unit)
     }
 
     // MARK: - Delete (log-at-now + delete only; no edit/backdate this version)

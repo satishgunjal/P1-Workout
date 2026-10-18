@@ -42,6 +42,7 @@ final class HistoryScreenshotTests: XCTestCase {
         //    had nowhere to scroll. This frame already proves both claims (both variations, and
         //    the note present on Flat / absent on Incline), so 04b was removed rather than renamed.
         openSession(labelContains: "Bench Press")
+        assertTitleIsTheDateLine()
         shot("history-04-bench-two-variations")
         back()
 
@@ -88,6 +89,17 @@ final class HistoryScreenshotTests: XCTestCase {
     @MainActor private func scrollToTop() {
         let sv = app.scrollViews.firstMatch
         for _ in 0..<3 { sv.swipeDown() }
+    }
+
+    /// (bw) The session detail's title is HI7's date line — "Fri · Oct 16", with ", 2025" only outside the current
+    /// year — never a system date style ("Oct 16, 2026").
+    @MainActor private func assertTitleIsTheDateLine(file: StaticString = #filePath, line: UInt = #line) {
+        let pattern = "^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) · (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{1,2}(, [0-9]{4})?$"
+        let bar = app.navigationBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: UITestWait.element), "the detail's navigation bar", file: file, line: line)
+        let titled = bar.identifier.range(of: pattern, options: .regularExpression) != nil
+            || bar.staticTexts.matching(NSPredicate(format: "label MATCHES %@", pattern)).firstMatch.exists
+        XCTAssertTrue(titled, "the title is the date line, got '\(bar.identifier)'", file: file, line: line)
     }
 
     @MainActor private func shot(_ name: String) {

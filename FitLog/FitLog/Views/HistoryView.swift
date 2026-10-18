@@ -310,7 +310,7 @@ struct SessionDetailView: View {
             }
             .padding()
         }
-        .navigationTitle(shortDate)
+        .navigationTitle(Self.dateLine(for: session.startedAt))
         .navigationBarTitleDisplayMode(.inline)
         // Playback must not outlive the screen (LOCKED stop-on-leave, mirrors the logger).
         .onDisappear { player.stop() }
@@ -376,7 +376,7 @@ struct SessionDetailView: View {
                 .font(.caption).fontWeight(.semibold)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
-            Text(longDate)
+            Text(Self.dateLine(for: session.startedAt))
                 .font(.title2).fontWeight(.bold)
             totalsStrip
             Text("Volume = load moved × reps, one convention across all exercises — bodyweight counted for pull-up & dip")
@@ -408,19 +408,13 @@ struct SessionDetailView: View {
 
     private var totalsStrip: some View {
         let vol = (try? repo.sessionVolume(sessionID: session.id))
-        let volText: String
-        if let vol, !(vol.usedRepsOnlyFallback && vol.volumeKg == 0) {
-            volText = UnitConversion.formatWeight(vol.volumeKg, unit: displayUnit)
-        } else {
-            volText = "—"
-        }
-        let workingCount = sets.filter { $0.setKind == "working" }.count
-        let lifts = Set(sets.map { $0.exerciseID }).count
-        var parts = [volText, SetFormatting.setCountLabel(workingCount), "\(lifts) \(lifts == 1 ? "exercise" : "exercises")"]
-        if let minutes = repo.durationMinutes(for: session) { parts.append("\(minutes) min") }
+        let line = Self.totalsLineText(volume: vol,
+                                       workingSetCount: sets.filter { $0.setKind == "working" }.count,
+                                       exerciseCount: Set(sets.map { $0.exerciseID }).count,
+                                       minutes: repo.durationMinutes(for: session), displayUnit: displayUnit)
         let note = SetFormatting.excludedVolumeNote(vol?.excludedNonKgSetCount ?? 0)
         return VStack(alignment: .leading, spacing: 2) {
-            Text(parts.joined(separator: " · "))
+            Text(line)
                 .font(.subheadline)
                 .foregroundStyle(.primary)
             if let note {
@@ -462,14 +456,23 @@ struct SessionDetailView: View {
         (try? repo.exerciseNames(sessionID: session.id)) ?? []
     }
 
-    private var shortDate: String {
-        let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .none
-        return f.string(from: session.startedAt)
+    /// The totals strip's line — volume · set count · "N exercises" · minutes — the volume through
+    /// `SetFormatting.sessionVolumeText`, the same rule as SessionRow and Today.
+    static func totalsLineText(volume: (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int)?,
+                               workingSetCount: Int, exerciseCount: Int, minutes: Int?, displayUnit: String) -> String {
+        var parts = [SetFormatting.sessionVolumeText(volume, displayUnit: displayUnit),
+                     SetFormatting.setCountLabel(workingSetCount),
+                     "\(exerciseCount) \(exerciseCount == 1 ? "exercise" : "exercises")"]
+        if let minutes { parts.append("\(minutes) min") }
+        return parts.joined(separator: " · ")
     }
 
-    private var longDate: String {
-        let f = DateFormatter(); f.dateStyle = .full; f.timeStyle = .none
-        return f.string(from: session.startedAt)
+    /// The session's date on its title and header — HI7's date line, the same `SessionFormatting.dateLabel`
+    /// form as Today and the History list ("Tue · Aug 18"; with the year only outside the current year). The
+    /// clock, time zone and locale default to the device's; only a test passes others.
+    static func dateLine(for date: Date, now: Date = Date(), timeZone: TimeZone = .autoupdatingCurrent,
+                         locale: Locale = .autoupdatingCurrent) -> String {
+        SessionFormatting.dateLabel(date, timeZone: timeZone, locale: locale, now: now)
     }
 }
 

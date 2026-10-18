@@ -205,8 +205,11 @@ Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Repository/
 
 ### Notation
 `SetFormatting.notation` renders every set: `70 × 5`; `BW × 8`, `+25 × 5`, `−20 × 6` (U+2212); `Stack 7 × 10`;
-`Green × 12` (the label as typed). Every set display routes through it.
-Files: `Utilities/SetFormatting.swift`.
+`Green × 12` (the label as typed). Every set display routes through it. Progress's Added-load readout (the pull-up
+and dip deep view) reads the same load label with its unit — `BW`, `+30 lbs`, `−20 lbs` — through
+`SetFormatting.loadLabel` and `unitized` (`ProgressUI.readoutText`); its delta chip is signed with the real minus
+(`ProgressUI.deltaText`). The chart's axis ticks are plain numbers in the display unit.
+Files: `Utilities/SetFormatting.swift`, `Views/ProgressChartView.swift`.
 
 ### Metrics per mode
 The rules are owned by `docs/metrics.md` (LM7). In code: `movedLoadKg` returns nil for stack and band, so volume excludes them; `sessionVolume`, `totalVolume(range:)` and the
@@ -220,6 +223,11 @@ Files: `Repository/WorkoutRepository.swift`.
 under every volume total that omits stack or band sets: `SessionRow`, Today's "Last Workout" card, History's
 session-detail strip, the logger's totals strip and each variation card, the Analytics note list, and Progress's
 summary strip. Coach's training summary carries the count too.
+**A stack- or band-only workout's volume reads "—"**, not "0 lbs", on every session surface — `SessionRow`, Today's
+"Last Workout" line, History's session-detail strip and the Analytics note list — matching the logger and Progress:
+`SetFormatting.sessionVolumeText` shows "—" when nothing contributed kg — the volume is 0, and some set was stack or
+band, or used the reps-only fallback (AN27, the logger's rule). Display only — the volume and `usedRepsOnlyFallback`
+are unchanged (docs/metrics.md), and any volume above 0 reads as its weight.
 Files: `Utilities/SetFormatting.swift`, `Views/SessionRow.swift`, `Views/TodayView.swift`, `Views/HistoryView.swift`,
 `Views/ActiveWorkoutView.swift`, `Views/AnalyticsView.swift`, `Views/ProgressChartView.swift`.
 

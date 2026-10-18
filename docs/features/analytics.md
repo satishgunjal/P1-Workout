@@ -253,15 +253,24 @@ rule's text is quoted exactly — wording, spacing and line layout — from the 
 
 *formerly #26 · decisions.md: 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing)*
 
-**AN27**
+**AN27** *(Amended 2026-10-18, operator-approved; original kept below.)*
 
 **LOCKED — volume as-is via the existing path.** Volume = the existing
     `sessionVolume` (incl. bodyweight-nil → reps-only fallback); no new volume path,
-    never computed against 0. Shows "—" only when the whole session's volume is 0
-    under fallback (consistent with History/Home). Displayed in the user's weight
+    never computed against 0. Shows "—" only when nothing contributed kg — the volume
+    is 0, and some set was stack or band, or used the reps-only fallback (consistent
+    with History/Home). Displayed in the user's weight
     unit (convert at render only).
 
-*formerly #27 · decisions.md: 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing)*
+Original, verbatim:
+
+> **LOCKED — volume as-is via the existing path.** Volume = the existing
+>     `sessionVolume` (incl. bodyweight-nil → reps-only fallback); no new volume path,
+>     never computed against 0. Shows "—" only when the whole session's volume is 0
+>     under fallback (consistent with History/Home). Displayed in the user's weight
+>     unit (convert at render only).
+
+*formerly #27 · decisions.md: 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing) · amended 2026-10-18 by operator decision (wording approved)*
 
 **AN28**
 
@@ -314,7 +323,8 @@ Tab label "Stats", icon `chart.bar.xaxis` — distinct from Progress's `chart.li
 - **Note ↔ performance** (`notedSessionsWithVolume`): finished sessions with a non-empty trimmed note, newest first,
   each with its `SessionFormatting.dateLabel` date, its volume, the full note, and the excluded-volume note when stack
   or band sets were left out (AN25–AN28). The volume shows "—" when the session used the reps-only fallback and its
-  volume is 0.
+  volume is 0, or when its volume is 0 and some set was stack or band (`SetFormatting.sessionVolumeText`, shared with
+  the session surfaces — `docs/features/load-model.md` "The excluded-volume note").
 Rest, duration and RIR are never unit-converted; density and note-row volume convert the weight part only. The
 screen uses system colours, so it adapts to dark mode, and the orange accent `#FF9F0A` (the app's `AccentColor`); any
 minus sign on it is the real minus U+2212 (none appears today — weights, durations, RIR and density are

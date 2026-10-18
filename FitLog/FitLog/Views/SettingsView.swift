@@ -1241,6 +1241,9 @@ struct SettingsView: View {
                 try BackupService(context: modelContext).importBackup(at: url)
                 importSuccess = true
             } catch {
+                // "Import Failed" with the error's message: a rolled-back failure is
+                // `BackupService.ImportError.applyFailed` ("The backup couldn't be imported. Nothing was
+                // changed."); a payload that can't be read or decoded keeps its own system message.
                 importError = error.localizedDescription
                 showImportError = true
             }

@@ -89,6 +89,26 @@ enum SetFormatting {
         return "\(count) \(count == 1 ? "set" : "sets") not counted (stack/band)"
     }
 
+    /// A session's volume figure, as every session surface shows it (SessionRow, Today's Last Workout line,
+    /// History's totals strip, Analytics' noted sessions): "—" when nothing contributed kg — the volume is 0, and
+    /// some set was stack or band, or used the reps-only fallback (AN27, amended 2026-10-18; the logger's rule);
+    /// else the weight. Display only: `sessionVolume`'s volume and its `usedRepsOnlyFallback` flag are unchanged
+    /// (docs/metrics.md).
+    static func sessionVolumeText(volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int,
+                                  displayUnit: String) -> String {
+        if volumeKg == 0 && (excludedNonKgSetCount > 0 || usedRepsOnlyFallback) { return "—" }
+        return UnitConversion.formatWeight(volumeKg, unit: displayUnit)
+    }
+
+    /// The same, straight from `WorkoutRepository.sessionVolume`'s result — the one call each session surface
+    /// makes. nil (the read failed) → "—".
+    static func sessionVolumeText(_ vol: (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int)?,
+                                  displayUnit: String) -> String {
+        guard let vol else { return "—" }
+        return sessionVolumeText(volumeKg: vol.volumeKg, usedRepsOnlyFallback: vol.usedRepsOnlyFallback,
+                                 excludedNonKgSetCount: vol.excludedNonKgSetCount, displayUnit: displayUnit)
+    }
+
     /// A joined recap line: "BW × 8 · +25 × 5 · −20 × 6".
     static func recap(_ sets: [WorkoutSet], displayUnit: String) -> String {
         sets.map { notation(for: $0, displayUnit: displayUnit) }.joined(separator: " · ")

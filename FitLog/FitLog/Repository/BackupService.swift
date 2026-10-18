@@ -161,8 +161,9 @@ struct BackupService {
     /// `erase` pattern). Asked before every model fetch BackupService makes; a non-nil error is thrown in
     /// place of that fetch. nil in production.
     var fetchFault: ((_ model: any PersistentModel.Type, _ step: FetchStep) -> Error?)? = nil
-    /// TEST SEAM — the restore's ONE save failing (same pattern): asked just before that save; a non-nil
-    /// error is thrown in its place. A real SwiftData save error can't be forced in a test. nil in production.
+    /// TEST SEAM — the restore's or the import's ONE save failing (same pattern): asked just before that save;
+    /// a non-nil error is thrown in its place. A real SwiftData save error can't be forced in a test. nil in
+    /// production.
     var saveFault: (() -> Error?)? = nil
 
     static let currentFormatVersion = "4.0"
@@ -184,8 +185,8 @@ struct BackupService {
     private func appAudioDirectory() -> URL { audioDirectoryOverride ?? VoiceNoteStore.directory() }
 
     /// Every row of `T`. `strict` → a failed fetch throws. Not strict → a failed fetch reads as no rows:
-    /// export's and import's partial-schema leniency (test containers without the newer models), which
-    /// the restore path never uses.
+    /// export's partial-schema leniency (test containers without the newer models), which the restore and
+    /// import paths never use.
     private func fetchAll<T: PersistentModel>(_ descriptor: FetchDescriptor<T> = FetchDescriptor<T>(),
                                               step: FetchStep, strict: Bool) throws -> [T] {
         func fetch() throws -> [T] {
@@ -348,44 +349,75 @@ struct BackupService {
         }
     }
 
-    /// Import a 4.0 container directory: apply `payload.json`, then write its `VoiceNotes/` audio.
+    /// Import a 4.0 container directory: apply `payload.json` (ONE save, all or nothing), then — only after
+    /// that save — write its `VoiceNotes/` audio, then the settings.
     func importContainer(at dir: URL) throws {
         let data = try Data(contentsOf: dir.appendingPathComponent(Self.payloadFilename))
         let payload = try decoder.decode(BackupPayload.self, from: data)
         let referenced = try applyPayload(payload)
         importAudioFiles(from: dir.appendingPathComponent(Self.audioDirName, isDirectory: true),
                          referenced: referenced)
+        if let settings = payload.settings { applySettings(settings) }
     }
 
-    /// Import a single JSON payload (3.0 legacy OR a 4.0 payload without its container → no audio).
+    /// Import a single JSON payload (3.0 legacy OR a 4.0 payload without its container → no audio): the rows
+    /// (ONE save, all or nothing), then — only after that save — the settings.
     func importData(from data: Data) throws {
         let payload = try decoder.decode(BackupPayload.self, from: data)
         _ = try applyPayload(payload)
+        if let settings = payload.settings { applySettings(settings) }
     }
 
-    /// IMPORT (add/merge): insert all model rows (skip-existing-by-id) + apply the settings whitelist,
-    /// then save. Returns the set of VALID audio filenames referenced by NEWLY-inserted owners (for the
-    /// container to copy). Restore does NOT use this — it calls `insertPayload` and saves once itself.
+    /// An import failure surfaced to the user (LocalizedError → `localizedDescription`, shown by Settings'
+    /// "Import Failed" alert). Only a failure that was ROLLED BACK is wrapped, so "Nothing was changed." is
+    /// always true: nothing else in the import throws once its one save has succeeded. A payload that can't be
+    /// read or decoded throws before anything is touched, with its own system message, unwrapped.
+    enum ImportError: LocalizedError {
+        case applyFailed(Error)            // the rows or their one save threw → rolled back, nothing changed
+
+        var errorDescription: String? {
+            switch self {
+            case .applyFailed:
+                return "The backup couldn't be imported. Nothing was changed."
+            }
+        }
+    }
+
+    /// IMPORT (add/merge) — ALL OR NOTHING (DATA SAFETY, operator decisions 2026-10-17, the restore's pattern):
+    /// insert the model rows (skip-existing-by-id, every "existing" fetch strict — a failed one throws, never
+    /// reads as "none exists", which would duplicate rows or overwrite a custom exercise), then ONE save. On ANY
+    /// throw, `context.rollback()` drops the pending inserts — so the main context's autosave can't commit them
+    /// later — the raw error is logged, and `ImportError.applyFailed` is thrown. The rollback covers the WHOLE
+    /// main context, so it also drops any other unsaved edit (rare — FitLog saves almost everything at once;
+    /// operator decision 2026-10-18, the restore's and the deletes' choice); "Nothing was changed." refers to
+    /// the backup's data. The caller changes the audio and the settings only after this returns. Returns the
+    /// VALID audio filenames referenced by NEWLY-inserted owners (for the container to copy).
     @discardableResult
     private func applyPayload(_ payload: BackupPayload) throws -> Set<String> {
-        let referencedAudio = try insertPayload(payload, strict: false)
-        if let settings = payload.settings { applySettings(settings) }
-        try context.save()
-        return referencedAudio
+        do {
+            let referencedAudio = try insertPayload(payload)
+            if let fault = saveFault?() { throw fault }
+            try context.save()
+            return referencedAudio
+        } catch {
+            context.rollback()   // drop the pending inserts, so autosave can't commit them
+            print("[FitLog] ⚠️ Import failed and was rolled back: \(error)")
+            throw ImportError.applyFailed(error)
+        }
     }
 
-    /// Insert all model rows, skip-existing-by-id — NO save and NO settings (the caller does both).
-    /// `strict` (restore) → every fetch throws on failure; not strict (import) → the newer models' fetches
-    /// keep the partial-schema leniency. Returns the VALID audio filenames referenced by the new owners.
-    private func insertPayload(_ payload: BackupPayload, strict: Bool) throws -> Set<String> {
+    /// Insert all model rows, skip-existing-by-id — NO save and NO settings (the caller does both). Every
+    /// fetch is strict (restore and import alike): a failed one throws. Returns the VALID audio filenames
+    /// referenced by the new owners.
+    private func insertPayload(_ payload: BackupPayload) throws -> Set<String> {
         var referencedAudio = Set<String>()
 
         // v10 custom exercises FIRST — inserted independently of the sets that reference them
         // (string-id, no relationship, so order is not a correctness requirement; done first for
-        // clarity). Skip-existing by id; lenient (import) → a partial-schema test container degrades to empty.
+        // clarity). Skip-existing by id.
         let customBackups = payload.customExercises ?? []
         if !customBackups.isEmpty {
-            let existing = Set(try fetchAll(FetchDescriptor<CustomExercise>(), step: .apply, strict: strict).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<CustomExercise>(), step: .apply, strict: true).map { $0.id })
             for c in customBackups where !existing.contains(c.id) {
                 context.insert(CustomExercise(
                     id: c.id, name: c.name, dimensionsJSON: c.dimensionsJSON,
@@ -396,10 +428,10 @@ struct BackupService {
         }
 
         // v12 agent memory — USER DATA (unlike AgentTurn), so it restores. Inserted independently
-        // (UUID id, no relationship), skip-existing by id; lenient (import) for partial-schema test containers.
+        // (UUID id, no relationship), skip-existing by id.
         let memoryBackups = payload.memories ?? []
         if !memoryBackups.isEmpty {
-            let existing = Set(try fetchAll(FetchDescriptor<AgentMemory>(), step: .apply, strict: strict).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<AgentMemory>(), step: .apply, strict: true).map { $0.id })
             for m in memoryBackups where !existing.contains(m.id) {
                 context.insert(AgentMemory(id: m.id, text: m.text, createdAt: m.createdAt,
                                            provenance: m.provenance))
@@ -447,21 +479,21 @@ struct BackupService {
         // v4.0 new models — only fetch/insert when the payload carries them (3.0 → nil → skipped).
         let bwBackups = payload.bodyweightEntries ?? []
         if !bwBackups.isEmpty {
-            let existing = Set(try fetchAll(FetchDescriptor<BodyweightEntry>(), step: .apply, strict: strict).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<BodyweightEntry>(), step: .apply, strict: true).map { $0.id })
             for b in bwBackups where !existing.contains(b.id) {
                 context.insert(BodyweightEntry(id: b.id, weightKg: b.weightKg, loggedAt: b.loggedAt, note: b.note))
             }
         }
         let routineBackups = payload.routines ?? []
         if !routineBackups.isEmpty {
-            let existing = Set(try fetchAll(FetchDescriptor<Routine>(), step: .apply, strict: strict).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<Routine>(), step: .apply, strict: true).map { $0.id })
             for r in routineBackups where !existing.contains(r.id) {
                 context.insert(Routine(id: r.id, name: r.name, createdAt: r.createdAt, sortOrder: r.sortOrder))
             }
         }
         let routineExBackups = payload.routineExercises ?? []
         if !routineExBackups.isEmpty {
-            let existing = Set(try fetchAll(FetchDescriptor<RoutineExercise>(), step: .apply, strict: strict).map { $0.id })
+            let existing = Set(try fetchAll(FetchDescriptor<RoutineExercise>(), step: .apply, strict: true).map { $0.id })
             for e in routineExBackups where !existing.contains(e.id) {
                 context.insert(RoutineExercise(id: e.id, routineID: e.routineID, orderIndex: e.orderIndex,
                                                exerciseID: e.exerciseID, variationKey: e.variationKey))
@@ -486,15 +518,17 @@ struct BackupService {
         if let v = s.barWeightKg { d.set(v, forKey: UserDefaultsKeys.barWeightKg) }
     }
 
-    /// Copy the container's `.m4a` files into the app audio dir + apply `.complete` protection.
-    /// Every filename is run through `isValidAudioFilename` (reject traversal/non-UUID), and only a
-    /// REGULAR file is taken — a symbolic link (or anything else) is skipped and logged; only files
-    /// referenced by a newly-inserted owner are written.
-    /// - `replaceExisting: false` (import): an existing destination is left untouched (skip-existing).
-    /// - `replaceExisting: true` (restore, after its save): the backup's copy is written under a hidden
-    ///   temporary name in the SAME folder, then put in place in ONE step by the shared
-    ///   `VoiceNoteStore.placeRecording` — `replaceItemAt` over a same-name file, a move otherwise, then
-    ///   `.complete` — so a copy that fails leaves the old recording where it was.
+    /// Copy the container's `.m4a` files into the app audio dir + apply `.complete` protection — called by
+    /// import and restore only AFTER their store save. Every filename is run through `isValidAudioFilename`
+    /// (reject traversal/non-UUID), and only a REGULAR file is taken — a symbolic link (or anything else) is
+    /// skipped and logged; only files referenced by a newly-inserted owner are written. Each copy is written
+    /// under a hidden temporary name in the SAME folder, then put in place in ONE step (then `.complete`), so
+    /// a copy that fails never leaves a part-written file under a recording's name.
+    /// - `replaceExisting: false` (import): placed by `FileManager.moveItem`, which REFUSES an existing
+    ///   destination — so an existing recording is never overwritten, even one that appeared after the rows
+    ///   were saved; "already exists" is a skip (skip-existing), not a failure.
+    /// - `replaceExisting: true` (restore): the shared `VoiceNoteStore.placeRecording` — `replaceItemAt` over a
+    ///   same-name file, a move otherwise — so a copy that fails leaves the old recording where it was.
     private func importAudioFiles(from audioDir: URL, referenced: Set<String>, replaceExisting: Bool = false) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: audioDir.path),
@@ -512,23 +546,26 @@ struct BackupService {
                 continue
             }
             let dest = destDir.appendingPathComponent(name)
-            if replaceExisting {
-                let staged = destDir.appendingPathComponent(".\(UUID().uuidString).restoring")
-                do {
-                    try fm.copyItem(at: file, to: staged)
-                    try VoiceNoteStore.placeRecording(from: staged, at: dest)   // one step; never deletes dest first
-                } catch {
-                    print("[FitLog] ⚠️ Restore audio import failed for \(name) — any old copy kept: \(error)")
-                    if fm.fileExists(atPath: staged.path) { try? fm.removeItem(at: staged) }
-                }
-                continue
-            }
-            guard !fm.fileExists(atPath: dest.path) else { continue }           // skip-existing parity
+            let staged = destDir.appendingPathComponent(".\(UUID().uuidString).restoring")
             do {
-                try fm.copyItem(at: file, to: dest)
-                VoiceNoteStore.setCompleteProtection(at: dest)                  // reuse Build 1 protection
+                try fm.copyItem(at: file, to: staged)
+                if replaceExisting {
+                    try VoiceNoteStore.placeRecording(from: staged, at: dest)   // one step; never deletes dest first
+                } else {
+                    // Import NEVER overwrites: `moveItem` refuses an existing destination, so a recording
+                    // already there — even one that appeared a moment ago — is kept, and the backup's copy
+                    // skipped. That refusal IS the skip-existing check (no separate look-before).
+                    try fm.moveItem(at: staged, to: dest)
+                    VoiceNoteStore.setCompleteProtection(at: dest)
+                }
+            } catch let error as CocoaError where !replaceExisting && error.code == .fileWriteFileExists {
+                // import: a recording with this name is already on the device — skip-existing, not a failure
+                if fm.fileExists(atPath: staged.path) { try? fm.removeItem(at: staged) }
             } catch {
-                print("[FitLog] ⚠️ Backup audio import failed for \(name): \(error)")
+                print(replaceExisting
+                      ? "[FitLog] ⚠️ Restore audio import failed for \(name) — any old copy kept: \(error)"
+                      : "[FitLog] ⚠️ Backup audio import failed for \(name): \(error)")
+                if fm.fileExists(atPath: staged.path) { try? fm.removeItem(at: staged) }
             }
         }
     }
@@ -705,18 +742,22 @@ struct BackupService {
         // 3. SEATBELT — snapshot the current store first; abort on failure (store untouched).
         let snapshot: URL
         do { snapshot = try writePreRestoreSnapshot() }
-        catch { throw RestoreError.seatbeltFailed(error) }
+        catch {
+            print("[FitLog] ⚠️ Restore cancelled — the safety copy failed: \(error)")
+            throw RestoreError.seatbeltFailed(error)
+        }
 
         // 4. Clear + repopulate from the already-validated payload, committed by ONE save. Pending
         //    deletes are excluded from the apply's skip-existing fetches, so every backup row is inserted.
         let referenced: Set<String>
         do {
             try clearAllData()
-            referenced = try insertPayload(payload, strict: true)
+            referenced = try insertPayload(payload)
             if let fault = saveFault?() { throw fault }
             try context.save()
         } catch {
             context.rollback()   // drop the pending deletes + inserts, so autosave can't commit them
+            print("[FitLog] ⚠️ Restore failed and was rolled back: \(error)")
             discardFailedAttemptSafetyCopy(snapshot)   // the snapshot folder is left as it was before
             throw RestoreError.applyFailed(error)
         }
@@ -793,7 +834,10 @@ struct BackupService {
         descriptor.fetchLimit = 1
         let active: [WorkoutSession]
         do { active = try fetchAll(descriptor, step: .preflight, strict: true) }
-        catch { throw RestoreError.applyFailed(error) }
+        catch {
+            print("[FitLog] ⚠️ Restore refused — couldn't check for a workout in progress: \(error)")
+            throw RestoreError.applyFailed(error)
+        }
         if !active.isEmpty { throw RestoreError.workoutInProgress }
     }
 

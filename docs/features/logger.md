@@ -114,7 +114,7 @@ Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `en
 
 ### Editing and deleting a set
 Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
-Update. The row's trash button deletes that set at once (LG14). Both deletes go through
+Update, three equal-width buttons on one row — each label carries the full-width frame (`EditModeButtonsUITests`). The row's trash button deletes that set at once (LG14). Both deletes go through
 `WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest; deleting the set being edited
 cancels the edit. Volume, e1RM and the target line recompute from the live set query.
 Files: `Views/ActiveWorkoutView.swift` (`deleteSet`), `Agent/WriteCommandExecutor.swift`.

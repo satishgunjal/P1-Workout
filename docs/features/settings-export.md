@@ -243,7 +243,8 @@ Files: `Views/SettingsView.swift`, `Utilities/UserDefaultsKeys.swift`, `Views/Ag
 ### Error surfacing
 FitLog shows a failure one of two ways.
 - **A blocking `.alert`, for a failure the user can act on** — in Settings: "Import Failed", "Restore Failed" (with the
-  error's message), "Finish Your Workout First", "iCloud Backup Failed", "Passcode Required"; successes have their own alerts ("Import Successful",
+  error's message — for a rolled-back import, "The backup couldn't be imported. Nothing was changed."), "Finish Your
+  Workout First", "iCloud Backup Failed", "Passcode Required"; successes have their own alerts ("Import Successful",
   "Restore Complete", "Backed Up to iCloud").
 - **The passive toast, for a save the user can't fix** — a call site does `do { try … } catch { print("[FitLog] ⚠️ …");
   ErrorReporter.shared.report("Couldn't save — please try again") }` ("Couldn't delete …" / "Couldn't discard …" for
@@ -285,8 +286,27 @@ backup still imports its history. Rows are inserted only for ids not already pre
 clarity only (sets name them by string id). Audio is copied only for files named exactly `<UUID>.m4a`
 (`VoiceNoteStore.isValidAudioFilename`), that are REGULAR files — a symbolic link (or anything else) in the backup is
 skipped and logged, its target never read — and that a newly inserted owner references; never over an existing file,
-with `.complete` protection; a rejected entry leaves the note's text. Each whitelisted setting present in the backup
-overwrites the current one; absent ones are left. Then "Import Successful", or "Import Failed" with the error.
+with `.complete` protection; a rejected entry leaves the note's text. Each copy is written under a hidden temporary
+name in `VoiceNotes/`, then moved into place in one step by `FileManager.moveItem`, which REFUSES an existing
+destination — so an import never overwrites a recording, even one that appeared after its rows were saved; "already
+exists" is the skip, not a failure (restore, which replaces, uses `VoiceNoteStore.placeRecording` instead). Each
+whitelisted setting present in the backup overwrites the
+current one; absent ones are left. Then "Import Successful", or "Import Failed" with the error's message: a
+rolled-back failure (a fetch or the save) is `BackupService.ImportError.applyFailed`, "The backup couldn't be imported.
+Nothing was changed."; a payload that can't be read or decoded fails before anything is touched and keeps its own
+system message; a failure of the file picker itself shows the picker's message.
+**An import is all or nothing (DATA SAFETY, operator decisions 2026-10-17 — the restore's pattern).** Every
+"existing" fetch is strict: a failed one stops the import, never reads as "none exists" (which would insert same-id
+duplicates, and overwrite a custom exercise, whose id is unique). The rows are committed by ONE save; on any throw —
+a fetch or the save — `context.rollback()` drops the pending inserts, so the main context's autosave can't commit
+them later; the raw error is logged (`[FitLog] ⚠️ Import failed and was rolled back: …`) and the user sees
+`ImportError.applyFailed`. **The trade-off (operator decision 2026-10-18):** the rollback covers the WHOLE main
+context — the same choice as the restore (2026-10-16) and the deletes (2026-10-17) — so it can also discard an
+unrelated unsaved edit; that is rare, since FitLog saves almost everything immediately. "Nothing was changed." refers
+to the backup's data. In order: the rows and their one save; then, only after it, the audio (a container only); then
+the settings. A failed import leaves the store, the audio and the settings exactly as they were. A recording that
+fails to copy after the save is logged and skipped — its note keeps its text — and the import still succeeds.
+Code: `BackupService.importContainer`, `importData`, `applyPayload`.
 
 Files: `Repository/BackupService.swift`, `Views/SettingsView.swift`, `Utilities/ExportShareSheet.swift`.
 
@@ -452,10 +472,21 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   iCloud account, which the simulator doesn't have). (SE9)
 - **A restore is all or nothing** — a failed fetch in the clear or the apply throws, one save commits the clear and the
   apply, a throw rolls the context back, and the audio and the settings change only after that save; the safety copy
-  is strict (a failed fetch or audio copy aborts it), while export and import keep their partial-schema leniency →
+  is strict (a failed fetch or audio copy aborts it), while export keeps its partial-schema leniency →
   `BackupRestoreAllOrNothingTests` (each of the eight models' fetch failing in the clear, the apply and the safety
   copy; a failed audio copy; the save failing; the one-save success with same-id rows; the alert's messages). Any new
   fetch in the restore path goes through `fetchAll(…, strict: true)`, or the fault seam cannot reach it.
+- **An import is all or nothing** — every "existing" fetch throws on failure, one save commits the rows, a throw rolls
+  the context back and logs the raw error, and the audio and the settings change only after that save; a successful
+  import adds exactly the backup's new rows, never a same-id one; and its audio never overwrites a recording (the
+  placement itself refuses an existing name) → `BackupRestoreAllOrNothingTests`
+  (`testImport_existingFetchFails_forEachModel_…`,
+  `testImport_customExerciseFetchFails_neverOverwritesTheUsersCustomExercise`,
+  `testImport_saveFails_throws_andNothingChanges_containerAndJSON`,
+  `testImport_success_addsExactlyTheNewRows_inOneSave_thenAudioAndSettings`,
+  `testImport_existingSameNameRecording_isNeverOverwritten`, `testImportFailedAlert_messages`). Any new fetch in the
+  import path goes through `fetchAll(…, strict: true)`, or the fault seam cannot reach it; never place an imported
+  recording with a replacing operation.
 - **The safety copy is atomic, a failed restore removes its own, and an incomplete copy never survives** — the
   snapshot folder is exactly as before after any failure; a copy that can't be removed is never trusted; a failed undo
   never leaves today's data as the undo's source; the clean-up removes only `incomplete-pre-restore-<UUID>` →

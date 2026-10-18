@@ -56,6 +56,13 @@ final class ProgressScreenshotTests: XCTestCase {
         // 6) Pull-up deep view — Added load / Volume toggle (NO Est. 1RM), bodyweight PRs
         openLift("Pull-up")
         scrollToTop()
+        // (ch) The Added-load readout reads in the LOCKED notation — "BW", or a signed "+N" / "−N" (U+2212) with its
+        // unit — never an unsigned weight such as "30 lbs".
+        let readout = app.staticTexts["progressReadout"]
+        XCTAssertTrue(readout.waitForExistence(timeout: UITestWait.element), "the pull-up deep view's readout")
+        let readoutText = readout.label
+        XCTAssertTrue(readoutText == "BW" || readoutText.hasPrefix("+") || readoutText.hasPrefix("\u{2212}"),
+                      "Added load reads BW / +N / −N, got '\(readoutText)'")
         shot("progress-06-pullup-deep")
         scrollDown()
         shot("progress-06b-pullup-prs-history")

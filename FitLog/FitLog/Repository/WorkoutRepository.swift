@@ -507,6 +507,9 @@ struct WorkoutRepository {
     /// history, so records are relative to everything before, not just the window); it is
     /// counted only when its `loggedAt` falls inside `range`. e1RM is skipped for
     /// bodyweight lifts. A first-ever set in a category counts (it beats -infinity).
+    /// "Heaviest" uses the same mode-aware `heaviestMagnitude(for:)` as `personalRecords` and `newPRs`
+    /// (docs/metrics.md, per load mode): a stack set by its `stackPosition`, within its variation; a band
+    /// set never.
     func newPRCount(range: DateInterval? = nil) throws -> Int {
         let map = try finishedSessionsMap()
         let finishedIDs = Set(map.keys)
@@ -528,7 +531,7 @@ struct WorkoutRepository {
                 let inWindow = range?.contains(set.loggedAt) ?? true
                 let bw = map[set.sessionID]?.bodyweightKg
                 if let e = e1RM(for: set), e > bestE1RM { if inWindow { count += 1 }; bestE1RM = e }
-                if let load = set.externalLoadKg, load > bestHeaviest { if inWindow { count += 1 }; bestHeaviest = load }
+                if let mag = heaviestMagnitude(for: set), mag > bestHeaviest { if inWindow { count += 1 }; bestHeaviest = mag }
                 if let moved = movedLoadKg(for: set, bodyweightKg: bw) {
                     let vol = moved * Double(set.reps)
                     if vol > bestVolume { if inWindow { count += 1 }; bestVolume = vol }

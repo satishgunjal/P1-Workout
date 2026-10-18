@@ -109,6 +109,67 @@ final class LoadModeMetricsTests: XCTestCase {
         XCTAssertFalse(prs.contains(.volume))
     }
 
+    // MARK: newPRCount — the Progress "New PRs" count follows the same per-mode rule
+
+    /// A working set in variation `vk`, logged at `minute` minutes past a fixed time.
+    private func set(_ ctx: ModelContext, session: UUID, exercise: String, vk: String, mode: LoadMode,
+                     kg: Double? = nil, pin: Int? = nil, band: String? = nil, reps: Int, minute: Double) {
+        ctx.insert(WorkoutSet(sessionID: session, exerciseID: exercise, variationKey: vk, attributes: [:],
+                              externalLoadKg: kg, reps: reps, orderIndex: Int(minute), setKind: "working",
+                              loggedAt: Date(timeIntervalSince1970: 1_800_000_000 + minute * 60),
+                              loadMode: mode.rawValue, stackPosition: pin, bandLabel: band))
+    }
+
+    /// The window holding only the set logged at `minute`.
+    private func window(around minute: Double) -> DateInterval {
+        DateInterval(start: Date(timeIntervalSince1970: 1_800_000_000 + minute * 60 - 1), duration: 2)
+    }
+
+    /// A stack set at a higher pin than any before it IN ITS VARIATION is a new heaviest PR — even though a
+    /// different variation earlier reached a higher pin (never compared across exercises).
+    func testNewPRCount_stack_higherPinThanBeforeInItsVariation_countsAsHeaviestPR() throws {
+        let (repo, ctx) = try makeRepo()
+        let sid = finishedSession(ctx, day: "2026-06-01")
+        set(ctx, session: sid, exercise: "cable_row", vk: "cable_row", mode: .stack, pin: 20, reps: 10, minute: 0)
+        set(ctx, session: sid, exercise: "leg_press", vk: "leg_press", mode: .stack, pin: 8, reps: 12, minute: 1)
+        set(ctx, session: sid, exercise: "leg_press", vk: "leg_press", mode: .stack, pin: 14, reps: 6, minute: 2)
+        try ctx.save()
+
+        XCTAssertEqual(try repo.newPRCount(range: window(around: 2)), 1,
+                       "pin 14 beats leg press's pin 8 — a heaviest PR (cable row's pin 20 is another exercise)")
+        // All time: cable row first-ever heaviest + reps (2); leg press pin 8 first-ever heaviest + reps (2);
+        // pin 14 heaviest (1). No e1RM or volume for stack.
+        XCTAssertEqual(try repo.newPRCount(), 5)
+    }
+
+    /// A band set never counts as a heaviest PR — band labels have no order — only most reps.
+    func testNewPRCount_band_neverCountsAsHeaviestPR() throws {
+        let (repo, ctx) = try makeRepo()
+        let sid = finishedSession(ctx, day: "2026-06-01")
+        set(ctx, session: sid, exercise: "band_row", vk: "band_row", mode: .band, band: "Red", reps: 12, minute: 0)
+        set(ctx, session: sid, exercise: "band_row", vk: "band_row", mode: .band, band: "Black", reps: 10, minute: 1)
+        try ctx.save()
+
+        XCTAssertEqual(try repo.newPRCount(range: window(around: 1)), 0,
+                       "a 'heavier-looking' band with fewer reps is no PR of any kind")
+        XCTAssertEqual(try repo.newPRCount(), 1, "only the first band set's most-reps PR")
+    }
+
+    /// External sets count exactly as before: e1RM, heaviest (kg), volume and most reps.
+    func testNewPRCount_external_countsExactlyAsBefore() throws {
+        let (repo, ctx) = try makeRepo()
+        let sid = finishedSession(ctx, day: "2026-06-01")
+        let vk = "bench_press|angle=flat|equipment=barbell"
+        set(ctx, session: sid, exercise: "bench_press", vk: vk, mode: .external, kg: 100, reps: 5, minute: 0)
+        set(ctx, session: sid, exercise: "bench_press", vk: vk, mode: .external, kg: 90, reps: 8, minute: 1)
+        try ctx.save()
+
+        // 100 × 5, first-ever → all four kinds. 90 × 8 → e1RM 114 < 116.7 and lighter, but volume 720 > 500 and
+        // reps 8 > 5 → 2. Total 6.
+        XCTAssertEqual(try repo.newPRCount(range: window(around: 1)), 2)
+        XCTAssertEqual(try repo.newPRCount(), 6)
+    }
+
     // MARK: PRs — band (most reps ONLY, never heaviest)
 
     func testPRs_band_mostRepsOnly_neverHeaviest() throws {
