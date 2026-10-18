@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-18 — Leftover staging files are swept at launch ((dt))](#2026-10-18--leftover-staging-files-are-swept-at-launch-dt)
 - [2026-10-18 — Import-merge is all-or-nothing ((dy), DATA SAFETY)](#2026-10-18--import-merge-is-all-or-nothing-dy-data-safety)
 - [2026-10-18 — The Progress 'New PRs' count includes weight-stack PRs](#2026-10-18--the-progress-new-prs-count-includes-weight-stack-prs)
 - [2026-10-18 — Four display fixes, forced by a failing gate; AN27 and HI7 amended](#2026-10-18--four-display-fixes-forced-by-a-failing-gate-an27-and-hi7-amended)
@@ -339,7 +340,53 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 322 entries -->
+<!-- index: 323 entries -->
+
+---
+
+## 2026-10-18 — Leftover staging files are swept at launch ((dt))
+WHY: restore and import stage each recording in VoiceNotes/ under a hidden name, '.<UUID>.restoring', then move it into place; if the app was killed in between, the staged copy stayed forever, without .complete protection — the orphan sweep only looks at .m4a files.
+THE FIX: VoiceNoteStore.sweepStagedCopies runs once per launch, at startup, before any screen exists, inside the same once-per-launch gate as the orphan sweep. It removes only regular files directly in VoiceNotes/ whose names match the staging pattern exactly — '.' + an uppercase canonical UUID + '.restoring' — never following a symlink, never removing a folder (it deletes with unlink), and only files whose CHANGE time is before the launch. One shared function builds the staging name, used by BackupService and matched by the sweep.
+THE REVIEWS: the first returned FIX FIRST on two wrong safety claims — the cut-off compared the modification date, which a copy keeps from its source, so it protected nothing; and the docs said a killed restore is recovered by running it again, which fails after an interrupted Undo. The cut-off now compares the change time, proven with a real copy of an old file; the docs' argument was corrected. A second review returned SAFE TO GATE, and noted that 'never a recording' was too strong: a restore killed mid-replace can leave the previous recording under a staging name — which the restore's safety copy also keeps.
+LOCK AMENDED (operator-approved, 2026-10-18): VN4 lists the sweep as a fourth direct deletion path — 'which removes only the hidden staging copies a restore or an import left behind — normally duplicates; if a restore is killed mid-replace, one may hold the previous recording, which the restore's safety copy also keeps'. ORIGINAL, verbatim:
+
+VN4 (`git show 6e92c77:docs/features/voice-notes.md`, lines 70–101 — VN4 as it stood, with its 2026-10-17 amendment and the earlier originals it quotes):
+
+> **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
+>
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id), these two only AFTER their one save succeeds. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+>
+> Original, verbatim:
+>
+> > **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
+> >
+> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`). It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> >
+> > Original, verbatim:
+> >
+> > > **VN4** *(Amended 2026-10-16, operator-approved; original kept below.)*
+> > >
+> > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > >
+> > > Original, verbatim:
+> > >
+> > > > **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+> > > >
+> > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > > >
+> > > > Original, verbatim:
+> > > >
+> > > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+> > > > >    path calls it and no other code does audio-file deletion: the empty-text delete in
+> > > > >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+> > > > >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+> > > > >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+> > > > >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+> > > > >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+> > > > >    `deleteAudio(for: ExerciseNote)`.)
+
+THE GATE: a first gate FAILED on the test's own setup — two near-miss names differing only in case collide on the simulator's case-insensitive disk; each now has its own id, and the test checks its names are distinct ignoring case. History's new date form also made one screenshot stale; it was recaptured, and the hand-made load-model-04d's old date is recorded in its README.
+PROOF: 13 new tests; gate PASS, 1,302 unit / 69 UI; /plant S1–S7 all RED.
 
 ---
 
