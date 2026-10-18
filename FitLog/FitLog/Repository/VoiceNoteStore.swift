@@ -203,6 +203,103 @@ enum VoiceNoteStore {
     @discardableResult
     static func reprotectAll() -> Int { reprotectAll(in: directory()) }
 
+    // MARK: - Staged-copy clean-up ((dt), DATA SAFETY + privacy)
+
+    /// The hidden name's two ends — `stagedCopyName()` writes them and `isStagedCopyName` matches them, so the two
+    /// can't drift apart.
+    nonisolated static let stagedCopyPrefix = "."
+    nonisolated static let stagedCopySuffix = ".restoring"
+
+    /// THE name a backup recording is staged under in this folder before it is moved into place:
+    /// `"." + UUID().uuidString + ".restoring"` — fresh and random each time, so a staged copy can never be matched
+    /// back to the note it was for. `BackupService.stagedCopyURL(in:)` — the one place restore and import stage — calls
+    /// this; `isStagedCopyName` matches exactly what it returns.
+    nonisolated static func stagedCopyName() -> String {
+        stagedCopyPrefix + UUID().uuidString + stagedCopySuffix
+    }
+
+    /// True iff `name` is EXACTLY a name `stagedCopyName()` returns: the prefix, a UUID in the canonical form
+    /// `uuidString` writes (uppercase, hyphenated, 36 characters), the suffix. Pure string check.
+    nonisolated static func isStagedCopyName(_ name: String) -> Bool {
+        guard name.hasPrefix(stagedCopyPrefix), name.hasSuffix(stagedCopySuffix),
+              name.count == stagedCopyPrefix.count + 36 + stagedCopySuffix.count else { return false }
+        let stem = String(name.dropFirst(stagedCopyPrefix.count).dropLast(stagedCopySuffix.count))
+        guard let uuid = UUID(uuidString: stem) else { return false }
+        return uuid.uuidString == stem
+    }
+
+    /// What the clean-up reads about one entry — about the entry ITSELF, never a symbolic link's target.
+    /// `changed` is the file's CHANGE time (`attributeModificationDate`, the inode's ctime), which every copy, move
+    /// and attribute change resets — unlike the modification date, which a copy keeps from its source.
+    nonisolated struct StagedEntryInfo: Sendable, Equatable {
+        var isSymbolicLink: Bool
+        var isRegularFile: Bool
+        var changed: Date?
+    }
+
+    /// The real reader: the entry's own resource values (URL resource values never follow a final symlink).
+    nonisolated static func stagedEntryInfo(_ url: URL) -> StagedEntryInfo? {
+        guard let v = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey,
+                                                        .attributeModificationDateKey]) else { return nil }
+        return StagedEntryInfo(isSymbolicLink: v.isSymbolicLink == true, isRegularFile: v.isRegularFile == true,
+                               changed: v.attributeModificationDate)
+    }
+
+    /// The real remover: `unlink(2)`, which removes one directory entry and can never remove a folder or what's in
+    /// it (unlike `FileManager.removeItem`, which would recurse). A symlink would lose only the link itself.
+    nonisolated static func unlinkEntry(_ url: URL) throws {
+        let result = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return unlink(path)
+        }
+        guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
+    /// Launch clean-up of the staged copies an app death left in `dir` — killed between a restore's or an
+    /// import's copy and its move, the copy stays under its hidden name for good (the orphan sweep reads only
+    /// `.m4a`) and never gets `.complete` protection.
+    ///
+    /// Each one carries a fresh random name, so nothing in the app could ever match it back to its note. It is
+    /// normally a duplicate of a recording still in the backup or snapshot it came from; if a restore is killed
+    /// mid-replace, one may hold the previous recording, which the restore's safety copy also keeps. So removing it
+    /// loses nothing the app could recover.
+    ///
+    /// DATA SAFETY. The PRIMARY protection is the timing: it runs ONCE per launch, at startup, before any screen
+    /// exists — so before any restore or import can be staging. On top of that, it removes ONLY regular files
+    /// DIRECTLY inside `dir` whose names are exactly a staged copy's (`isStagedCopyName`) and whose CHANGE time is
+    /// before `cutoff` (the launch passes its start; a copy made after it carries a later change time even when its
+    /// modification date, kept from the source, is old). Never a recording (`<UUID>.m4a`), never a folder, never a
+    /// symbolic link — its target is never followed — never anything in a subfolder; an entry it can't read, or
+    /// one with no change time, is kept. A folder that can't be listed, or a failed delete, is logged and skipped —
+    /// never thrown, so it never blocks a launch. `entryInfo` and `remove` are injectable for tests. Returns what it
+    /// removed.
+    @discardableResult
+    nonisolated static func sweepStagedCopies(in dir: URL, changedBefore cutoff: Date,
+                                              entryInfo: (URL) -> StagedEntryInfo? = stagedEntryInfo,
+                                              remove: (URL) throws -> Void = unlinkEntry) -> [URL] {
+        let entries: [URL]
+        do {
+            entries = try FileManager.default.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey,
+                                                      .attributeModificationDateKey])
+        } catch {
+            print("[FitLog] ⚠️ Staged-copy clean-up skipped — couldn't list the VoiceNotes folder: \(error)")
+            return []
+        }
+        var removed: [URL] = []
+        for entry in entries where isStagedCopyName(entry.lastPathComponent) {
+            guard let info = entryInfo(entry), !info.isSymbolicLink, info.isRegularFile,
+                  let changed = info.changed, changed < cutoff else { continue }
+            do {
+                try remove(entry)
+                removed.append(entry)
+            } catch {
+                print("[FitLog] ⚠️ Staged-copy clean-up couldn't delete \(entry.lastPathComponent): \(error)")
+            }
+        }
+        return removed
+    }
+
     /// Startup orphan sweep: delete any `.m4a` whose filename is referenced by NEITHER a live
     /// `ExerciseNote.audioPath` NOR a live `WorkoutSession.audioPath`. A file is live if it is
     /// owned by either source — union both, or the sweep would delete live session-note audio.

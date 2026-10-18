@@ -27,6 +27,7 @@ captures of it.
 `load-model-04d-session-total-excluded-note-dark.png` shows the pre-Phase-5.2 **four-slot** tab bar
 (`Today · History · Progress · Analytics`) instead of today's five slots with **Stats** and **Coach**.
 Read the load-mode content; ignore the tab bar.
+It also shows History's old long date in the session detail's title and header ("Aug 10, 2026" / "Monday, August 10, 2026"), not HI7's current "Mon · Aug 10" form (recorded 2026-10-18) — out of date like the tab bar, and not what this frame documents; ignore it.
 
 ## Why they are not simply regenerated
 

@@ -287,7 +287,9 @@ clarity only (sets name them by string id). Audio is copied only for files named
 (`VoiceNoteStore.isValidAudioFilename`), that are REGULAR files — a symbolic link (or anything else) in the backup is
 skipped and logged, its target never read — and that a newly inserted owner references; never over an existing file,
 with `.complete` protection; a rejected entry leaves the note's text. Each copy is written under a hidden temporary
-name in `VoiceNotes/`, then moved into place in one step by `FileManager.moveItem`, which REFUSES an existing
+name in `VoiceNotes/` (`.<UUID>.restoring`; one an app death leaves behind is removed at the next launch by the
+staged-copy clean-up, `VoiceNoteStore.sweepStagedCopies` — docs/features/voice-notes.md, "Storage, the funnel and the
+sweep"), then moved into place in one step by `FileManager.moveItem`, which REFUSES an existing
 destination — so an import never overwrites a recording, even one that appeared after its rows were saved; "already
 exists" is the skip, not a failure (restore, which replaces, uses `VoiceNoteStore.placeRecording` instead). Each
 whitelisted setting present in the backup overwrites the
@@ -368,7 +370,9 @@ undone from within the app.", Continue or Cancel — sets the importer to restor
    applied. Nothing was changed." (`RestoreError.applyFailed`). Nothing after this step throws. The turn log is not
    touched.
 5. Only after that save, in this order: the backup's recordings are put in place FIRST — regular files only (a
-   symbolic link is skipped and logged), each copied under a hidden temporary name in `VoiceNotes/` and then moved into
+   symbolic link is skipped and logged), each copied under a hidden temporary name in `VoiceNotes/`
+   (`.<UUID>.restoring`, removed at the next launch by the staged-copy clean-up, `VoiceNoteStore.sweepStagedCopies`,
+   if an app death leaves it) and then moved into
    place in ONE step (`replaceItemAt` over a same-name file), so a copy that fails leaves the old recording where it
    was; THEN every old `.m4a` no restored owner names is removed; then the settings whitelist is applied. A file that
    can't be copied or removed is logged, not fatal: the store is already restored, so a recording whose copy failed

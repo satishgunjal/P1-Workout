@@ -230,13 +230,23 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     /// a just-attached recording. The sweep itself deletes only when it can be sure (see
     /// `VoiceNoteStore.sweepOrphans`). Then re-applies `.complete` protection to every `.m4a` (idempotent).
     /// Synchronous on the main thread: it must finish before the first screen appears.
+    ///
+    /// Inside the same once-per-launch gate, FIRST: the staged-copy clean-up ((dt)) — the hidden
+    /// `.<UUID>.restoring` copies a restore or import left in `VoiceNotes/` when the app died between its copy and
+    /// its move (`VoiceNoteStore.sweepStagedCopies`), only those whose change time is before this launch. It needs no
+    /// store, so it runs even when the container is missing. Its primary protection is this timing: once, at startup,
+    /// on the main thread like every restore and import, before any screen exists — so it never meets a copy being
+    /// staged.
     private func runVoiceNoteOrphanSweep() {
-        guard let container = Self.launchModelContainer else {
-            print("[FitLog] ⚠️ Voice-note orphan sweep skipped — no model container at startup; nothing was deleted.")
-            return
-        }
-        let removed = LaunchSweepGate.shared.runOnce {
-            VoiceNoteStore.sweepOrphans(context: ModelContext(container))
+        let launchedAt = Date()
+        let removed = LaunchSweepGate.shared.runOnce { () -> Int in
+            let staged = VoiceNoteStore.sweepStagedCopies(in: VoiceNoteStore.directory(), changedBefore: launchedAt)
+            if !staged.isEmpty { print("[FitLog] Staged-copy clean-up removed \(staged.count) file(s).") }
+            guard let container = Self.launchModelContainer else {
+                print("[FitLog] ⚠️ Voice-note orphan sweep skipped — no model container at startup; the orphan sweep deleted nothing.")
+                return 0
+            }
+            return VoiceNoteStore.sweepOrphans(context: ModelContext(container))
         }
         if let removed, removed > 0 { print("[FitLog] Voice-note orphan sweep removed \(removed) file(s).") }
         VoiceNoteStore.reprotectAll()   // upgrade pre-existing files to .complete (idempotent)

@@ -529,6 +529,12 @@ struct BackupService {
     ///   were saved; "already exists" is a skip (skip-existing), not a failure.
     /// - `replaceExisting: true` (restore): the shared `VoiceNoteStore.placeRecording` — `replaceItemAt` over a
     ///   same-name file, a move otherwise — so a copy that fails leaves the old recording where it was.
+    /// Where `importAudioFiles` stages one backup recording: a fresh hidden name in `destDir`, THE staging name
+    /// (`VoiceNoteStore.stagedCopyName()`), which the launch staged-copy clean-up matches exactly.
+    static func stagedCopyURL(in destDir: URL) -> URL {
+        destDir.appendingPathComponent(VoiceNoteStore.stagedCopyName())
+    }
+
     private func importAudioFiles(from audioDir: URL, referenced: Set<String>, replaceExisting: Bool = false) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: audioDir.path),
@@ -546,7 +552,7 @@ struct BackupService {
                 continue
             }
             let dest = destDir.appendingPathComponent(name)
-            let staged = destDir.appendingPathComponent(".\(UUID().uuidString).restoring")
+            let staged = Self.stagedCopyURL(in: destDir)
             do {
                 try fm.copyItem(at: file, to: staged)
                 if replaceExisting {
