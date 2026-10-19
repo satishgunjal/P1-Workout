@@ -186,7 +186,9 @@ suite did not run.
 fire. The baseline now comes from `.claude/.gate-passed` (`unitTests` + `countMethod`), written by
 `gate-pass.sh` from the count the previous gate MEASURED, so it maintains itself. A MISSING value
 means "no baseline", never zero — do not treat an absent field as a passing comparison.
-Do NOT count an "Executed N tests" line — current Xcode does not print one.
+Do NOT count an "Executed N tests" line — current Xcode prints one only for a NON-parallel run, and
+this step's run is parallel, so its log has none (measured 2026-10-18: 0 such lines in a gate's
+parallel unit and UI logs; every `-parallel-testing-enabled NO` run printed them).
 
 **Two things the OLD count did that this one must not do again** (both measured 2026-08-20):
 report a stale number as an authority, and let noise look like a regression. A single failing test

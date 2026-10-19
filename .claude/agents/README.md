@@ -177,6 +177,31 @@ These facts are stated ONCE, here, so the commands cannot drift apart.
   - Clean app install / leave it clean: `xcrun simctl uninstall "$FITLOG_SIM_UDID" com.satish.FitLog`
     (and `com.satish.FitLogUITests.xctrunner` for the UI-test runner). WHY: a run that leaves app data behind
     can leak into the next run, and the gate's parallel simulator copies can inherit it.
+- **Every named test run goes through `scripts/run-named-tests.sh` ((eo), 2026-10-18)** — every `/plant` and
+  `/capture` run, and `schema-guard-clear.sh`'s migration tests. Never a bare `xcodebuild test`, and never a helper
+  written in a session scratchpad. Give it full identifiers, `FitLogTests/<Class>[/<method>]` or
+  `FitLogUITests/<Class>[/<method>]`; it rejects anything else. It runs `xcodebuild test` with
+  `-parallel-testing-enabled NO`, `-collect-test-diagnostics never` and the pinned destination into a fresh result
+  bundle, then reads that bundle with `xcresulttool` and prints the executed count, overall and per identifier
+  (and the skipped count). Its output stays outside the repo — this checkout, confirmed with git, and the main
+  checkout when run from a worktree — judged by IDENTITY (same folder on disk), not by the path's spelling: the
+  disk ignores letter case. It writes ONLY inside its own folder, marked with `.run-named-tests-owned` (an unmarked
+  `--out` gets a marked `run-named-tests/` subfolder), each run in a FRESH `mktemp -d` folder there, printed as
+  `run_dir=` / `bundle=` / `log=`. **It deletes nothing** — the caller removes its own run folders: ONLY the exact
+  `run_dir=` paths its runs printed, one by one, never by glob or pattern. **Never pipe or chain it in a way that
+  hides its exit code** (`| tail`, `|| true`): send its output to a file and read `$?`; if output must be piped,
+  `set -o pipefail` and read the script's own status (`${PIPESTATUS[0]}` in bash, `$pipestatus[1]` in zsh).
+  `--no-skips` makes a skipped test INVALID (`schema-guard-clear.sh` passes it); it cannot see a test switched off in the scheme or a test
+  plan, which is absent from the bundle rather than skipped — FitLog's auto-created scheme switches off none today.
+  **Exit codes:** 0 = every identifier ran and all passed; 1 = they ran and at least one FAILED (a plant's RED) —
+  and only that path returns 1; 2 = INVALID — zero tests executed, the result "unknown", a build error, an
+  identifier rejected or matching nothing, a named method that ran other than exactly once, or (with `--no-skips`)
+  a skipped test — never counted as RED or as green; 3 = TOOL ERROR, including ANY exit the script did not choose
+  (an unset variable, a failing settings file, an interrupt — an EXIT trap maps it to 3); any other value = a tool
+  error. WHY: xcodebuild exits 0 and prints "** TEST SUCCEEDED **" for a run that executed
+  ZERO tests — a scratch helper read a bare class name as a method and did exactly that three times in one
+  `/plant`. Not for the gate's own runs: `verify-fitlog` steps 2 and 5 run whole targets in parallel and are counted
+  by `scripts/count-tests.sh`, whose log matcher knows only the parallel line format.
 - **The guards: git's pre-commit hook is the enforcement (2026-10-08).** `.githooks/pre-commit` runs the schema
   guard, then the commit guard, on every `git commit`, whatever app makes it; both guards' rules and messages
   live in `.claude/hooks/guard-core.sh`. **One-time setup in every fresh clone:** `git config core.hooksPath

@@ -481,7 +481,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   is still on disk but is no longer the one Undo picks: the undo's own newer safety copy is, so a second Undo restores
   that and then prunes the source snapshot. A recording the killed undo hadn't yet put in place has no way back
   through the app. The staged-copy clean-up does not cause this — its copy could never be matched back to its note.
-  → roadmap: a follow-up, to be added at commit
+  → roadmap: (fg)
 - The delete funnel and the calls that use the real folder have no automated test, because `VoiceNoteStore.directory()`
   is not injectable; the sweep's logic and `reprotectAll(in:)` are tested against temp folders. → roadmap: (da)
 - A recording with pauses transcribes truncated or empty; the fix — streaming recognition during recording, still on

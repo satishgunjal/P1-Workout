@@ -7,7 +7,10 @@
 #      `MigrationTests` (e.g. BodyweightMigrationTests … AgentMemoryMigrationTests). A new
 #      migration test named that way is included with no edit here. WHY: a hand-kept list
 #      stopped at v8 while the v9–v12 tests existed, so four migrations were never checked.
-#      Finding NONE is a FAILURE, never a pass with nothing tested. Real, but only proves
+#      Finding NONE is a FAILURE, never a pass with nothing tested. They run through
+#      scripts/run-named-tests.sh --no-skips, and only its exit 0 clears: a class that executed
+#      zero tests, or ANY skipped migration test, is a failure too, whatever xcodebuild's own exit
+#      code says — "passed" means every test ran and passed. Real, but only proves
 #      migrations that HAVE a test — author a per-change test for every NEW migration, named
 #      `<Something>MigrationTests` (each field-add needs its own captured store fixture; the
 #      exclude-a-model trick does not generalize).
@@ -50,23 +53,41 @@ if [ "$rc" -ne 0 ] || [ -z "$classes" ]; then
   echo "       Nothing tested, so nothing is cleared. Nothing written." >&2
   exit 1
 fi
-only_testing=()
-for c in $classes; do only_testing+=("-only-testing:FitLogTests/$c"); done
-echo "[1/3] Running ${#only_testing[@]} migration-sim test classes:"
+named=()
+for c in $classes; do named+=("FitLogTests/$c"); done
+echo "[1/3] Running ${#named[@]} migration-sim test classes:"
 for c in $classes; do echo "      - $c"; done
 echo "      destination: $DEST"
-# `-collect-test-diagnostics never`: after ANY test failure Xcode 27 otherwise collects simulator
-# diagnostics (a sysdiagnose with a 600s timeout), so a failing run stalled ~10 minutes before it could
-# abort (seen at the 2026-10-05 plant). It changes no result — a failing test still fails the run.
-if ! ( cd "$REPO_ROOT/FitLog" && xcodebuild -scheme FitLog \
-        -destination "$DEST" \
-        -collect-test-diagnostics never \
-        "${only_testing[@]}" test ); then
-  echo >&2
-  echo "ABORT: a migration-sim test FAILED. Nothing written. Fix the migration first." >&2
-  exit 1
-fi
-echo "[1/3] migration-sim (all ${#only_testing[@]} classes) PASSED."
+# Through scripts/run-named-tests.sh ((eo), 2026-10-18), never a bare xcodebuild: xcodebuild exits 0
+# and prints "** TEST SUCCEEDED **" for a run that executed ZERO tests, so its exit code alone could
+# clear the guard with no migration tested. The script reads the result bundle and returns 0 ONLY when
+# every named class ran at least one test and every test passed. `--no-skips` makes a SKIPPED test an
+# INVALID run too (code review, 2026-10-19): a skipped migration test proved nothing, so it must never
+# clear the guard. The guard clears on 0 and on nothing else: 1 = a test failed, 2 = an INVALID run (zero
+# tests, a skipped test, a class that matched nothing, a build error), any other value = the script itself
+# failed. (It also runs `-collect-test-diagnostics never` — after a failure Xcode 27 otherwise spends ~10
+# minutes on a sysdiagnose — and `-parallel-testing-enabled NO`.) `--dest` is passed only when
+# SCHEMA_GUARD_DEST overrides the pinned simulator, so the script says so loudly.
+dest_args=()
+[ "$DEST" != "$FITLOG_SIM_DEST" ] && dest_args=(--dest "$DEST")
+run_rc=0
+"$REPO_ROOT/scripts/run-named-tests.sh" --no-skips ${dest_args[@]+"${dest_args[@]}"} \
+  --label schema-guard-migration -- "${named[@]}" || run_rc=$?
+case "$run_rc" in
+  0) ;;
+  1) echo >&2
+     echo "ABORT: a migration-sim test FAILED. Nothing written. Fix the migration first." >&2
+     exit 1 ;;
+  2) echo >&2
+     echo "ABORT: the migration-sim run was INVALID (exit 2) — it did not prove every migration test ran" >&2
+     echo "       and passed (zero tests, a SKIPPED test, a class that matched nothing, or a build error)." >&2
+     echo "       Nothing tested is nothing cleared. Nothing written." >&2
+     exit 1 ;;
+  *) echo >&2
+     echo "ABORT: scripts/run-named-tests.sh failed as a tool (exit $run_rc). Nothing written." >&2
+     exit 1 ;;
+esac
+echo "[1/3] migration-sim (all ${#named[@]} classes) PASSED."
 echo
 
 # --- 2. operator confirms a real backup was exported from the app ---
