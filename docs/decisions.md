@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-19 — Every plant and capture test run goes through one shared script that fails when it runs nothing ((eo), TOOLING)](#2026-10-19--every-plant-and-capture-test-run-goes-through-one-shared-script-that-fails-when-it-runs-nothing-eo-tooling)
 - [2026-10-18 — Leftover staging files are swept at launch ((dt))](#2026-10-18--leftover-staging-files-are-swept-at-launch-dt)
 - [2026-10-18 — Import-merge is all-or-nothing ((dy), DATA SAFETY)](#2026-10-18--import-merge-is-all-or-nothing-dy-data-safety)
 - [2026-10-18 — The Progress 'New PRs' count includes weight-stack PRs](#2026-10-18--the-progress-new-prs-count-includes-weight-stack-prs)
@@ -340,7 +341,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 323 entries -->
+<!-- index: 324 entries -->
+
+---
+
+## 2026-10-19 — Every plant and capture test run goes through one shared script that fails when it runs nothing ((eo), TOOLING)
+WHY: three /plant runs executed ZERO tests and looked green. The helper wasn't in the repo — the Writer wrote it in its session scratchpad, and it read a bare class name as a METHOD of another class; xcodebuild exits 0 and prints 'TEST SUCCEEDED' for a run that matches nothing. The root cause was in the procedures: plant.md and capture.md said '-only-testing:<id>' without the identifier's form, or any count check. The gate's own runs were already protected.
+THE FIX: scripts/run-named-tests.sh, which /plant, /capture and the schema guard's clear script must use for every named test run. It rejects any identifier not of the form FitLogTests|FitLogUITests/Class[/method]; runs non-parallel on the pinned simulator; reads Xcode's result bundle — never the exit code alone — and exits 0 (all ran, all passed), 1 (all ran, some failed — RED), 2 (INVALID: zero executed, nothing matched, a method run other than exactly once, a build failure, a skipped test under --no-skips, and more) or 3 (a tool error — including every unplanned exit, mapped by a trap). It writes only into a fresh folder per run, outside the repo, checked by identity rather than by spelling — and deletes NOTHING. The schema guard clears only on its exit 0, with --no-skips. The procedures forbid piping it, which would hide its exit code, and allow deleting only the exact run folders it printed.
+THE REVIEWS: three rounds. The first found the outside-the-repo check could be bypassed by letter case on the case-insensitive disk, and the clean-up could delete files it hadn't created; the second, that the repo check could fail OPEN, and an unplanned failure could exit 1 and read as RED; the third, that piping its output hides the exit code. Each was fixed.
+PROOF: real runs, not mocks — the exact bad identifier from the failed run now exits 2; gate PASS, 1,302 unit / 69 UI; /plant: E1, E3, E4, E5, E6 and E7 RED. E2 was INERT for a good reason: with the repo check disabled, the settings-file check still stops an empty repo path first.
 
 ---
 
