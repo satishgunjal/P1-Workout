@@ -67,6 +67,15 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         return dir
     }
 
+    /// A store folder with no recovery in it — what a restore on a healthy device sees. Tests whose restore must
+    /// REPLACE or REMOVE old recordings pass it as `storeURLOverride`: an in-memory store reads as an unsure recovery
+    /// ((dm)), under which a restore never replaces or removes an old recording.
+    private func cleanStoreURL() throws -> URL {
+        let store = try makeTempDir().appendingPathComponent("default.store")
+        try Data([0x01]).write(to: store)
+        return store
+    }
+
     private func write(_ s: Settings) {
         let d = UserDefaults.standard
         d.set(s.unit, forKey: UserDefaultsKeys.displayUnit)
@@ -328,7 +337,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
                                                               queue: nil) { _ in saves += 1 }
         let snapshots = try makeTempDir()
         let snapshot = try BackupService(context: a, audioDirectoryOverride: aAudio,
-                                         preRestoreDirectoryOverride: snapshots).restoreReplace(from: container)
+                                         preRestoreDirectoryOverride: snapshots,
+                                         storeURLOverride: try cleanStoreURL()).restoreReplace(from: container)
         NotificationCenter.default.removeObserver(observer)
 
         XCTAssertEqual(saves, 1, "the clear and the apply are committed by ONE save")
@@ -436,7 +446,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
         let original = try fingerprint(a), originalFiles = try audioFingerprint(aAudio)
         let snapshots = try makeTempDir()
-        let svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots)
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots,
+                                storeURLOverride: try cleanStoreURL())
 
         let firstCopy = try svc.restoreReplace(from: container)              // the original data's copy
         XCTAssertNotEqual(try fingerprint(a), original, "test setup: the restore changed the data")
@@ -469,7 +480,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.isReadableFile(atPath: unreadable.path),
                        "test setup: the backup's recording must be unreadable for the copy to fail")
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: try cleanStoreURL())
             .restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), [
@@ -801,6 +813,212 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
                                            preRestoreDirectoryOverride: try makeTempDir())
             .restoreReplace(from: container))
         XCTAssertEqual(try fingerprint(a), expected, "the backup replaced the data, as before")
+    }
+
+    // MARK: - After a store recovery, a restore keeps every listed recording ((dm), VN4 amended 2026-10-19)
+
+    /// A store folder whose store a real recovery set aside, listing `voiceNotes` as it was then; the fresh store
+    /// file is back in place. Returns the store's URL, for `storeURLOverride`.
+    private func recoveredStoreFolder(listing voiceNotes: URL, timestamp: Int = 1_797_000_000) throws -> URL {
+        let folder = try makeTempDir()
+        let store = folder.appendingPathComponent("default.store")
+        try Data([0x01]).write(to: store)
+        XCTAssertEqual(FitLogApp.preserveCorruptStore(at: store, voiceNotesDirectory: voiceNotes, timestamp: timestamp),
+                       timestamp)
+        try Data([0x02]).write(to: store)
+        return store
+    }
+
+    /// The side finding: after a recovery, a restore keeps a LISTED recording the backup doesn't name, and still
+    /// removes an UNLISTED one, as before.
+    func testRestore_afterRecovery_keepsAListedRecording_removesAnUnlistedOne() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let listed = "\(UUID().uuidString).m4a"                  // its owner is in the store set aside
+        try Data("listed".utf8).write(to: aAudio.appendingPathComponent(listed))
+        let store = try recoveredStoreFolder(listing: aAudio)
+        let unlisted = "\(UUID().uuidString).m4a"                // made after the recovery, owned by nothing
+        try Data("unlisted".utf8).write(to: aAudio.appendingPathComponent(unlisted))
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: store).restoreReplace(from: container)
+
+        XCTAssertEqual(try audioFingerprint(aAudio), [
+            ids.sessionAudio: Data("audio session A".utf8),   // on the list: never replaced by the backup's copy
+            ids.noteAudio: Data("audio note A".utf8),         // on the list: never replaced
+            listed: Data("listed".utf8),
+        ], "every listed recording kept as it was; the unlisted one removed")
+    }
+
+    /// A set-aside store with no list → the restore removes NO old recording and replaces none; the store is restored.
+    func testRestore_afterRecovery_setAsideStoreWithoutAList_removesNoOldRecording() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let store = try recoveredStoreFolder(listing: aAudio)
+        let folder = store.deletingLastPathComponent()
+        try Data([0x03]).write(to: folder.appendingPathComponent("default.store.corrupt-1798000000"))   // no list
+        let unowned = "\(UUID().uuidString).m4a"
+        try Data("unowned".utf8).write(to: aAudio.appendingPathComponent(unowned))
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: store).restoreReplace(from: container)
+
+        XCTAssertEqual(try audioFingerprint(aAudio), [
+            ids.sessionAudio: Data("audio session A".utf8),
+            ids.noteAudio: Data("audio note A".utf8),
+            unowned: Data("unowned".utf8),
+        ], "nothing old removed or replaced while a set-aside store has no list")
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).map { $0.note }, ["session B"],
+                       "the store itself is still restored")
+    }
+
+    /// A malformed list counts as no list → nothing old removed.
+    func testRestore_afterRecovery_malformedList_removesNoOldRecording() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let store = try recoveredStoreFolder(listing: aAudio)
+        try Data("FitLog recordings list\nversion 1\ncount 9\nend\n".utf8).write(
+            to: store.deletingLastPathComponent().appendingPathComponent("default.store.corrupt-1797000000.recordings"))
+        let unowned = "\(UUID().uuidString).m4a"
+        try Data("unowned".utf8).write(to: aAudio.appendingPathComponent(unowned))
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: store).restoreReplace(from: container)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: aAudio.appendingPathComponent(unowned).path))
+    }
+
+    /// THE REVIEW'S CASE: the device's take of a listed recording is NEWER than the backup's — a re-record after the
+    /// backup, then a store failure, then a restore of the older backup. The device's take is kept, byte for byte;
+    /// an unlisted same-name recording is still replaced, as before.
+    func testRestore_afterRecovery_keepsTheDevicesNewerListedRecording_byteForByte() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let newer = Data("audio note NEWER — re-recorded after the backup".utf8)
+        try newer.write(to: aAudio.appendingPathComponent(ids.noteAudio))
+        // The recovery lists the note's recording only; the session's recording appears after it.
+        let sessionTake = try Data(contentsOf: aAudio.appendingPathComponent(ids.sessionAudio))
+        try FileManager.default.removeItem(at: aAudio.appendingPathComponent(ids.sessionAudio))
+        let store = try recoveredStoreFolder(listing: aAudio)
+        try sessionTake.write(to: aAudio.appendingPathComponent(ids.sessionAudio))
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: store).restoreReplace(from: container)
+
+        XCTAssertEqual(try audioFingerprint(aAudio), [
+            ids.noteAudio: newer,                                   // listed: the device's newer take kept
+            ids.sessionAudio: Data("audio session B".utf8),         // unlisted: replaced by the backup's, as before
+        ], "the listed recording is never replaced; nothing staged is left")
+        XCTAssertEqual(try a.fetch(FetchDescriptor<ExerciseNote>()).first?.audioPath, ids.noteAudio,
+                       "the restored note still names its recording")
+    }
+
+    /// The same while a recovery is UNSURE (a set-aside store without a list): no recording is replaced at all.
+    func testRestore_afterRecovery_unsure_keepsTheDevicesNewerRecording_byteForByte() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let newer = Data("audio note NEWER — re-recorded after the backup".utf8)
+        try newer.write(to: aAudio.appendingPathComponent(ids.noteAudio))
+        let folder = try makeTempDir()
+        let store = folder.appendingPathComponent("default.store")
+        try Data([0x01]).write(to: store)
+        try Data([0x02]).write(to: folder.appendingPathComponent("default.store.corrupt-1798000000"))   // no list
+        let deviceFiles = try audioFingerprint(aAudio)
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: store).restoreReplace(from: container)
+
+        XCTAssertEqual(try audioFingerprint(aAudio), deviceFiles,
+                       "unsure: every device recording kept byte for byte — none replaced, none removed")
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).map { $0.note }, ["session B"],
+                       "the store itself is still restored")
+    }
+
+    /// After a restore brings back a listed owner, deleting it (the funnel) or re-recording it (the one-step replace)
+    /// changes the live recording — but the recovery's copy beside the set-aside store keeps the set-aside store's take.
+    func testAfterRestore_deleteOrReRecordAListedOwner_leavesTheSetAsideCopyUntouched() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let setAsideTake = try Data(contentsOf: aAudio.appendingPathComponent(ids.noteAudio))      // "audio note A"
+        let store = try recoveredStoreFolder(listing: aAudio)
+        let copy = store.deletingLastPathComponent()
+            .appendingPathComponent("default.store.corrupt-1797000000.VoiceNotes/\(ids.noteAudio)")
+        XCTAssertEqual(try Data(contentsOf: copy), setAsideTake, "test setup: the recovery copied the take")
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: store).restoreReplace(from: container)   // the note's owner is back
+
+        // Re-record: the new take replaces the live file in one step.
+        let temp = try makeTempDir().appendingPathComponent("take.m4a")
+        try Data("a new take".utf8).write(to: temp)
+        try VoiceNoteStore.placeRecording(from: temp, at: aAudio.appendingPathComponent(ids.noteAudio))
+        XCTAssertEqual(try Data(contentsOf: aAudio.appendingPathComponent(ids.noteAudio)), Data("a new take".utf8))
+        XCTAssertEqual(try Data(contentsOf: copy), setAsideTake, "a re-record never touches the set-aside copy")
+
+        // Delete: the funnel removes the live file.
+        VoiceNoteStore.deleteAudio(forId: ids.note, in: aAudio)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: aAudio.appendingPathComponent(ids.noteAudio).path))
+        XCTAssertEqual(try Data(contentsOf: copy), setAsideTake, "a delete never touches the set-aside copy")
+    }
+
+    /// One restore reads the recovery check exactly ONCE, and both the placement and the removal act on that answer.
+    func testRestore_readsTheRecoveryCheckExactlyOnce_andBothStepsUseIt() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let orphan = "\(UUID().uuidString).m4a"
+        try Data("orphan".utf8).write(to: aAudio.appendingPathComponent(orphan))
+        nonisolated(unsafe) var reads = 0
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                                storeURLOverride: try cleanStoreURL())
+        svc.recoveryCheckReader = { _ in
+            reads += 1
+            return .clear(listed: [ids.noteAudio, orphan])   // as if a recovery had listed these two
+        }
+
+        try svc.restoreReplace(from: container)
+
+        XCTAssertEqual(reads, 1, "the recovery check is read exactly once per restore")
+        XCTAssertEqual(try audioFingerprint(aAudio), [
+            ids.noteAudio: Data("audio note A".utf8),         // listed: the placement didn't replace it
+            ids.sessionAudio: Data("audio session B".utf8),   // unlisted: replaced as before
+            orphan: Data("orphan".utf8),                      // listed: the removal kept it
+        ])
+    }
+
+    /// While unsure, a backup recording with NO same-name file on the device still goes in — only replacing is refused.
+    func testRestore_afterRecovery_unsure_aBackupRecordingWithNoSameNameFile_stillGoesIn() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        try FileManager.default.removeItem(at: aAudio.appendingPathComponent(ids.sessionAudio))
+        let folder = try makeTempDir()
+        let store = folder.appendingPathComponent("default.store")
+        try Data([0x01]).write(to: store)
+        try Data([0x02]).write(to: folder.appendingPathComponent("default.store.corrupt-1798000000"))   // no list
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: store).restoreReplace(from: container)
+
+        XCTAssertEqual(try audioFingerprint(aAudio), [
+            ids.sessionAudio: Data("audio session B".utf8),   // no file of that name: the backup's copy goes in
+            ids.noteAudio: Data("audio note A".utf8),         // one exists: kept
+        ])
+    }
+
+    /// An in-memory store reads as UNSURE ((dm), the same as the sweep): with no store folder to look in, a restore
+    /// replaces and removes nothing.
+    func testRestore_inMemoryStore_noOverride_readsAsUnsure_replacesAndRemovesNothing() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        XCTAssertNil(RecoveryRecordingsList.storeURL(of: a.container.configurations.first),
+                     "an in-memory store has no store file to look beside")
+        let orphan = "\(UUID().uuidString).m4a"
+        try Data("orphan".utf8).write(to: aAudio.appendingPathComponent(orphan))
+        let deviceFiles = try audioFingerprint(aAudio)
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir())
+            .restoreReplace(from: container)
+
+        XCTAssertEqual(try audioFingerprint(aAudio), deviceFiles)
     }
 
     // MARK: - The Restore Failed alert's messages

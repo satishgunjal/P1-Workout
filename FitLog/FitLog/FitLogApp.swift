@@ -35,7 +35,8 @@ struct FitLogApp: App {
             // PRESERVE the existing store by renaming its files aside — never delete user data.
             // After preserving, open a fresh store so the app can still launch.
             if let storeURL = modelConfiguration.url as URL?,
-               let ts = FitLogApp.preserveCorruptStore(at: storeURL) {
+               let ts = FitLogApp.preserveCorruptStore(at: storeURL,
+                                                       voiceNotesDirectory: VoiceNoteStore.directory()) {
                 UserDefaults.standard.set(true, forKey: UserDefaultsKeys.storeRecoveryOccurred)
                 print("[FitLog] ⚠️ Store load failed — files renamed to *.corrupt-\(ts). Error: \(error)")
             }
@@ -68,21 +69,53 @@ struct FitLogApp: App {
     /// Renames the three SQLite store files (main, -wal, -shm) to timestamped
     /// `.corrupt-<ts>` names so they are preserved for recovery but no longer
     /// block a fresh store from opening. Returns the timestamp used, or nil if
-    /// the main store file did not exist (nothing to preserve).
+    /// the main store file did not exist (nothing to preserve) or no free timestamp was found.
+    ///
+    /// The timestamp is a FREE one: `timestamp`, or the first later second for which no set-aside store file, list or
+    /// copies folder exists yet — so a recovery never shares one with an earlier recovery.
+    ///
+    /// In the same step — FIRST, before the renames, before the fresh store opens, and before any sweep — it writes the
+    /// name of every entry then in `voiceNotesDirectory` into `<store>.corrupt-<ts>.recordings` beside the store
+    /// (`RecoveryRecordingsList`, (dm)): the owners of those recordings are in the store set aside, so the orphan
+    /// sweep and a restore never delete a name on the list. If the list can't be written, none is, and they then
+    /// delete no recording at all. Then it copies every entry into `<store>.corrupt-<ts>.VoiceNotes/`, so a later
+    /// delete or re-record of a restored owner can never destroy the set-aside store's take; a failed copy is logged
+    /// and the rest kept. `listIO` is a test seam.
     @discardableResult
     static func preserveCorruptStore(
         at storeURL: URL,
-        timestamp: Int = Int(Date().timeIntervalSince1970)
+        voiceNotesDirectory: URL,
+        timestamp: Int = Int(Date().timeIntervalSince1970),
+        listIO: RecoveryRecordingsList.IO = .live
     ) -> Int? {
         guard FileManager.default.fileExists(atPath: storeURL.path) else { return nil }
+        guard let free = RecoveryRecordingsList.freeTimestamp(startingAt: timestamp, besideStoreAt: storeURL) else {
+            print("[FitLog] ⚠️ Store recovery: no free timestamp beside the store, so nothing was set aside.")
+            return nil
+        }
+        // The list and the copies FIRST, then the renames: an app death in between leaves a lone list (and copies),
+        // which the sweep and a restore ignore (no store was set aside) — never a set-aside store without its list.
+        // `VoiceNotes/` is listed ONCE, for both; if it can't be listed, neither a list nor a copy is made.
+        if let names = RecoveryRecordingsList.listVoiceNotes(voiceNotesDirectory, io: listIO) {
+            RecoveryRecordingsList.write(names: names, besideStoreAt: storeURL, timestamp: free, io: listIO)
+            RecoveryRecordingsList.copyRecordings(names, from: voiceNotesDirectory, besideStoreAt: storeURL,
+                                                  timestamp: free, io: listIO)
+        }
         let dir  = storeURL.deletingLastPathComponent()
         let base = storeURL.lastPathComponent
         for name in [base, base + "-wal", base + "-shm"] {
             let src = dir.appendingPathComponent(name)
-            let dst = dir.appendingPathComponent(name + ".corrupt-\(timestamp)")
-            try? FileManager.default.moveItem(at: src, to: dst)
+            let dst = dir.appendingPathComponent(name + ".corrupt-\(free)")
+            do {
+                try FileManager.default.moveItem(at: src, to: dst)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                continue   // no -wal or -shm to set aside: normal
+            } catch {
+                // Logged, never swallowed: the file stays where it was, under its own name — nothing is deleted.
+                print("[FitLog] ⚠️ Store recovery: couldn't set \(name) aside as \(dst.lastPathComponent): \(error)")
+            }
         }
-        return timestamp
+        return free
     }
 
     var body: some Scene {

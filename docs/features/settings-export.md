@@ -374,7 +374,20 @@ undone from within the app.", Continue or Cancel — sets the importer to restor
    (`.<UUID>.restoring`, removed at the next launch by the staged-copy clean-up, `VoiceNoteStore.sweepStagedCopies`,
    if an app death leaves it) and then moved into
    place in ONE step (`replaceItemAt` over a same-name file), so a copy that fails leaves the old recording where it
-   was; THEN every old `.m4a` no restored owner names is removed; then the settings whitelist is applied. A file that
+   was; THEN every old `.m4a` no restored owner names is removed — except any name on a store recovery's recordings
+   list ((dm), `docs/features/voice-notes.md` VN4 and "The recovery's recordings list"): that recording's owner is in a
+   store set aside, which the restore never saw. Nor is a listed recording REPLACED: a backup recording whose name is
+   on any list, or ANY backup recording while the recovery check is unsure, goes in only if no file of that name
+   exists (`moveItem`); otherwise the device's recording stays, byte for byte, and the skip is logged only — the
+   "Restore Complete" message doesn't mention it (a known issue, `docs/features/voice-notes.md`). The set-aside store's
+   own take is also kept in the recovery's copies folder. A restore never reads or writes that folder: only the
+   recovery itself writes copies there, and clones are added only before a recording is deleted or replaced — by the
+   delete funnel, the workout and exercise deletes, and a re-record (`docs/features/voice-notes.md` VN6). A restore's
+   own replacement of an unlisted recording, and its removal of old ones, happen only while every set-aside store has a
+   usable list, when VN6 asks for no clone. If any
+   set-aside store beside the store has no readable, well-formed list, NO old recording is removed at all. The check
+   is read once for both (`BackupService.recoveryCheck`), finding the store as the launch sweep does — an in-memory
+   store reads as unsure. Then the settings whitelist is applied. A file that
    can't be copied or removed is logged, not fatal: the store is already restored, so a recording whose copy failed
    keeps its old same-name file if there was one, or leaves its note text-only (the source and the snapshot still
    hold it), and an old file that can't be removed is left for the launch orphan sweep.
@@ -500,6 +513,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **After the save, the backup's audio goes in before any old file is removed, and a symlinked entry is never
   imported** → `BackupRestoreAllOrNothingTests` (`testRestore_afterSave_audioCopyFails_oldSameNameRecordingKept`,
   `testImportAndRestore_symlinkedAudioEntry_isSkipped_targetUntouched`).
+- **After a store recovery, the restore never removes or replaces a listed recording, and removes or replaces none
+  while the recovery is unsure (an in-memory store included)** → `BackupRestoreAllOrNothingTests`
+  (`testRestore_afterRecovery_keepsAListedRecording_removesAnUnlistedOne`,
+  `testRestore_afterRecovery_keepsTheDevicesNewerListedRecording_byteForByte`,
+  `testRestore_afterRecovery_unsure_keepsTheDevicesNewerRecording_byteForByte`,
+  `testRestore_afterRecovery_unsure_aBackupRecordingWithNoSameNameFile_stillGoesIn`,
+  `testRestore_afterRecovery_setAsideStoreWithoutAList_removesNoOldRecording`,
+  `testRestore_afterRecovery_malformedList_removesNoOldRecording`,
+  `testRestore_inMemoryStore_noOverride_readsAsUnsure_replacesAndRemovesNothing`,
+  `testRestore_readsTheRecoveryCheckExactlyOnce_andBothStepsUseIt`,
+  `testAfterRestore_deleteOrReRecordAListedOwner_leavesTheSetAsideCopyUntouched`), through
+  `BackupService.storeURLOverride`. Never treat a missing or malformed list as an empty one, and never place a listed
+  or unsure name with a replacing operation.
 - **Restore validates before it clears, writes the snapshot first and aborts if it can't, refuses a single file and a
   pre-4.0 payload** (SE7) → `BackupFormatTests` (`testRestoreReplace_…`,
   `testRestore_seatbeltExportFails_abortsUnchanged`, `testRestore_corruptContainer_refusedBeforeClear`,
@@ -536,6 +562,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   the old "45" as 45 kg (from reading the code; not observed). → roadmap: (dl)
 - Code comments citing old facts or section names (in `BackupService`, `SettingsView` and `BackupCouplingGuardTests`;
   the list is in the follow-up). → roadmap: (dh)
+- A device with a store set aside by a recovery from before the recordings list existed (before 2026-10-19) has no
+  list for it, so every restore there removes no old recording and replaces none: a backup recording whose name is
+  already on the device keeps the device's take, logged only (`docs/features/voice-notes.md` Known issues). → roadmap:
+  not yet filed
 - Accepted limitation, not an issue: iCloud's background upload is not observed, so a quota failure there is never
   shown — `docs/device-signoff.md` "Retired and moved checks" (Phase 3 · iCloud backup Build A).
 

@@ -154,6 +154,12 @@ struct BackupService {
     /// Pre-restore snapshot base directory override — for tests only (avoids writing the seatbelt
     /// into the real `Application Support/PreRestoreSnapshots/`). nil in production.
     var preRestoreDirectoryOverride: URL? = nil
+    /// The store file beside which a restore looks for a store recovery's set-aside stores and their recordings
+    /// lists (`RecoveryRecordingsList`, (dm)) — for tests only. nil in production → the container's own store.
+    var storeURLOverride: URL? = nil
+    /// TEST SEAM — reads the recovery check for a store URL, so a test can count the reads or supply the answer. nil in
+    /// production → `RecoveryRecordingsList.check(storeURL:)`.
+    var recoveryCheckReader: ((_ storeURL: URL?) -> RecoveryRecordingsList.Check)? = nil
 
     /// Which part of the code a fetch belongs to — so a test can fail ONE model's fetch in ONE step.
     enum FetchStep { case preflight, payload, clear, apply }
@@ -518,6 +524,12 @@ struct BackupService {
         if let v = s.barWeightKg { d.set(v, forKey: UserDefaultsKeys.barWeightKg) }
     }
 
+    /// Where `importAudioFiles` stages one backup recording: a fresh hidden name in `destDir`, THE staging name
+    /// (`VoiceNoteStore.stagedCopyName()`), which the launch staged-copy clean-up matches exactly.
+    static func stagedCopyURL(in destDir: URL) -> URL {
+        destDir.appendingPathComponent(VoiceNoteStore.stagedCopyName())
+    }
+
     /// Copy the container's `.m4a` files into the app audio dir + apply `.complete` protection — called by
     /// import and restore only AFTER their store save. Every filename is run through `isValidAudioFilename`
     /// (reject traversal/non-UUID), and only a REGULAR file is taken — a symbolic link (or anything else) is
@@ -528,14 +540,13 @@ struct BackupService {
     ///   destination — so an existing recording is never overwritten, even one that appeared after the rows
     ///   were saved; "already exists" is a skip (skip-existing), not a failure.
     /// - `replaceExisting: true` (restore): the shared `VoiceNoteStore.placeRecording` — `replaceItemAt` over a
-    ///   same-name file, a move otherwise — so a copy that fails leaves the old recording where it was.
-    /// Where `importAudioFiles` stages one backup recording: a fresh hidden name in `destDir`, THE staging name
-    /// (`VoiceNoteStore.stagedCopyName()`), which the launch staged-copy clean-up matches exactly.
-    static func stagedCopyURL(in destDir: URL) -> URL {
-        destDir.appendingPathComponent(VoiceNoteStore.stagedCopyName())
-    }
-
-    private func importAudioFiles(from audioDir: URL, referenced: Set<String>, replaceExisting: Bool = false) {
+    ///   same-name file, a move otherwise — so a copy that fails leaves the old recording where it was. EXCEPT
+    ///   (VN4, amended 2026-10-19): a name on any store recovery's list, or ANY name while `recovery` is unsure, is
+    ///   placed import-style — `moveItem`, which refuses an existing file — so the device's recording is never
+    ///   replaced; its owner may be in a store set aside, and the safety copy doesn't hold it. "Already exists" is
+    ///   then a skip: the device's recording stays.
+    private func importAudioFiles(from audioDir: URL, referenced: Set<String>, replaceExisting: Bool = false,
+                                  recovery: RecoveryRecordingsList.Check = .unsure) {
         let fm = FileManager.default
         guard fm.fileExists(atPath: audioDir.path),
               let files = try? fm.contentsOfDirectory(at: audioDir, includingPropertiesForKeys: nil)
@@ -553,9 +564,11 @@ struct BackupService {
             }
             let dest = destDir.appendingPathComponent(name)
             let staged = Self.stagedCopyURL(in: destDir)
+            // A restore replaces only a name no recovery lists, and only while every recovery is accounted for.
+            let replace = replaceExisting && recovery.listed.map { !$0.contains(name) } == true
             do {
                 try fm.copyItem(at: file, to: staged)
-                if replaceExisting {
+                if replace {
                     try VoiceNoteStore.placeRecording(from: staged, at: dest)   // one step; never deletes dest first
                 } else {
                     // Import NEVER overwrites: `moveItem` refuses an existing destination, so a recording
@@ -564,8 +577,13 @@ struct BackupService {
                     try fm.moveItem(at: staged, to: dest)
                     VoiceNoteStore.setCompleteProtection(at: dest)
                 }
-            } catch let error as CocoaError where !replaceExisting && error.code == .fileWriteFileExists {
-                // import: a recording with this name is already on the device — skip-existing, not a failure
+            } catch let error as CocoaError where !replace && error.code == .fileWriteFileExists {
+                // A recording with this name is already on the device — skip-existing, not a failure (import; or a
+                // restore's listed or unsure name, whose device recording is kept).
+                if replaceExisting {
+                    print("[FitLog] ⚠️ Restore kept the device's \(name) — a store recovery lists it, or a recovery "
+                          + "can't be accounted for — so the backup's copy was not put in its place.")
+                }
                 if fm.fileExists(atPath: staged.path) { try? fm.removeItem(at: staged) }
             } catch {
                 print(replaceExisting
@@ -771,9 +789,12 @@ struct BackupService {
         // 5. The store is committed — now the audio and the settings (neither can be rolled back). The
         //    backup's recordings go in FIRST, each replacing a same-name file in one step (a failed copy
         //    keeps the old one); only then are the old files no restored owner names removed.
+        //    A store recovery's recordings (their owners in a store set aside) are never replaced or removed: the
+        //    recovery check is read ONCE, for both steps.
+        let recovery = recoveryCheck()
         importAudioFiles(from: source.appendingPathComponent(Self.audioDirName, isDirectory: true),
-                         referenced: referenced, replaceExisting: true)
-        removeAudioFiles(except: referenced)
+                         referenced: referenced, replaceExisting: true, recovery: recovery)
+        removeAudioFiles(except: referenced, recovery: recovery)
         if let settings = payload.settings { applySettings(settings) }
         return snapshot
     }
@@ -907,14 +928,30 @@ struct BackupService {
         try fetchAll(FetchDescriptor<AgentMemory>(), step: .clear, strict: true).forEach { context.delete($0) }
     }
 
+    /// Whether a store recovery's recordings are accounted for, beside this context's store: the names on every
+    /// recovery's list, or `.unsure`. The store is found exactly as the launch sweep finds it
+    /// (`RecoveryRecordingsList.storeURL(of:)`), so an in-memory store, or no configuration, reads as unsure in both.
+    private func recoveryCheck() -> RecoveryRecordingsList.Check {
+        let storeURL = storeURLOverride ?? RecoveryRecordingsList.storeURL(of: context.container.configurations.first)
+        return recoveryCheckReader?(storeURL) ?? RecoveryRecordingsList.check(storeURL: storeURL)
+    }
+
     /// After the restore's save AND its audio import: remove every `.m4a` in the audio dir except `keep`
-    /// (the names the restored owners use). A failed removal is logged, not fatal — the file is left
-    /// behind, an orphan for the launch sweep.
-    private func removeAudioFiles(except keep: Set<String>) {
+    /// (the names the restored owners use) and any name on a store recovery's list (VN4, amended 2026-10-19):
+    /// the owners of a listed recording are in a store set aside, which the restore never saw. If any set-aside
+    /// store has no readable list (`recovery` is unsure), it removes NO old recording at all. A failed
+    /// removal is logged, not fatal — the file is left behind, an orphan for the launch sweep.
+    private func removeAudioFiles(except keep: Set<String>, recovery: RecoveryRecordingsList.Check) {
         let fm = FileManager.default
+        guard let listed = recovery.listed else {
+            print("[FitLog] ⚠️ Restore: a store set aside by a recovery has no readable recordings list, so no old "
+                  + "recording was removed.")
+            return
+        }
         guard let files = try? fm.contentsOfDirectory(at: appAudioDirectory(), includingPropertiesForKeys: nil)
         else { return }
-        for f in files where f.pathExtension == "m4a" && !keep.contains(f.lastPathComponent) {
+        for f in files where f.pathExtension == "m4a" && !keep.contains(f.lastPathComponent)
+                          && !listed.contains(f.lastPathComponent) {
             do { try fm.removeItem(at: f) }
             catch { print("[FitLog] ⚠️ Restore: couldn't remove old audio \(f.lastPathComponent): \(error)") }
         }

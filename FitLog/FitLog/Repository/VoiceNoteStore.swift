@@ -73,11 +73,40 @@ enum VoiceNoteStore {
     /// owner clears `audioPath`/`durationSec` itself after.
     static func deleteAudio(forId id: UUID) { deleteAudio(forId: id, in: directory()) }
 
+    /// The store the launch opened — where a store recovery's lists and copies sit, for the funnel and the re-record
+    /// path. `.unknown` (it can't tell → nothing is destroyed) before the container exists; `.inMemory` only for an
+    /// explicit in-memory configuration.
+    static func launchRecoveryStore() -> RecoveryRecordingsList.RecoveryStore {
+        .of(AppDelegate.launchModelContainer?.configurations.first)
+    }
+
     /// The same funnel over a named folder — `WorkoutRepository`'s deletes pass theirs, so a test can use a
     /// temp folder. A missing file is the usual no-op; any other failed removal is LOGGED, never thrown: the
     /// callers delete only after their rows are committed, so a file left behind is a rare leak, accepted.
-    static func deleteAudio(forId id: UUID, in dir: URL) {
+    ///
+    /// Before it deletes, a recording the set-aside store may own is first CLONED beside it (operator decisions
+    /// 2026-10-19, VN6 — `RecoveryRecordingsList.cloneBeforeDestroying`): one a recovery's list names that has no copy
+    /// yet, or any recording while a set-aside store has no usable list. If the clone can't be made, NOTHING is
+    /// deleted (logged). `WorkoutRepository`'s deletes clone BEFORE their save, so a failed clone fails the delete the
+    /// user sees; this is the funnel's own guard for every caller. `recoveryStore` and `listIO` are test seams. With no
+    /// file to delete, no plan is read.
+    static func deleteAudio(forId id: UUID, in dir: URL,
+                            recoveryStore: RecoveryRecordingsList.RecoveryStore = launchRecoveryStore(),
+                            listIO: RecoveryRecordingsList.IO = .live) {
+        guard FileManager.default.fileExists(atPath: dir.appendingPathComponent(filename(for: id)).path) else { return }
+        var plan = RecoveryRecordingsList.clonePlan(recoveryStore)
+        deleteAudio(forId: id, in: dir, plan: &plan, listIO: listIO)
+    }
+
+    /// The funnel under a clone plan the caller read once for its whole operation (`WorkoutRepository`'s deletes).
+    static func deleteAudio(forId id: UUID, in dir: URL, plan: inout RecoveryRecordingsList.ClonePlan,
+                            listIO: RecoveryRecordingsList.IO = .live) {
         let file = dir.appendingPathComponent(filename(for: id))
+        do {
+            try RecoveryRecordingsList.cloneBeforeDestroying(file.lastPathComponent, in: dir, plan: &plan, io: listIO)
+        } catch {
+            return   // the clone couldn't be made and was logged — delete nothing
+        }
         do {
             try FileManager.default.removeItem(at: file)
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
@@ -180,7 +209,22 @@ enum VoiceNoteStore {
     /// `VoiceNotes/` (its contract above — one-step replace, the source consumed, the failure recovery).
     /// The attach sites (`attachRecording`, `attachSessionRecording`) call this and delete nothing first.
     static func store(tempURL: URL, as filename: String) throws {
-        try placeRecording(from: tempURL, at: url(forFilename: filename))
+        try store(tempURL: tempURL, as: filename, in: directory(), recoveryStore: launchRecoveryStore())
+    }
+
+    /// `store` over a named folder. A re-record over a recording the set-aside store may own (operator decisions
+    /// 2026-10-19, VN6) first CLONES the old take beside the set-aside store, then places the new one as usual — the old
+    /// take is replaced only after its clone is in place. If the clone can't be made it THROWS before anything is
+    /// replaced — the caller shows "Couldn't save", the old take stays, and the new take is left in `tmp/` (the launch
+    /// temp sweep removes it). `dir`, `recoveryStore` and `listIO` are test seams.
+    static func store(tempURL: URL, as filename: String, in dir: URL,
+                      recoveryStore: RecoveryRecordingsList.RecoveryStore,
+                      listIO: RecoveryRecordingsList.IO = .live) throws {
+        let dest = isValidAudioFilename(filename) ? dir.appendingPathComponent(filename)
+                                                  : dir.appendingPathComponent("invalid.m4a")
+        try RecoveryRecordingsList.cloneBeforeDestroying([dest.lastPathComponent], in: dir, store: recoveryStore,
+                                                         io: listIO)
+        try placeRecording(from: tempURL, at: dest)
     }
 
     /// Re-apply `.complete` to every `.m4a` in `dir`. Idempotent (setting `.complete` on an
@@ -303,12 +347,15 @@ enum VoiceNoteStore {
     /// Startup orphan sweep: delete any `.m4a` whose filename is referenced by NEITHER a live
     /// `ExerciseNote.audioPath` NOR a live `WorkoutSession.audioPath`. A file is live if it is
     /// owned by either source — union both, or the sweep would delete live session-note audio.
-    /// It deletes only when it can be SURE (VN6, amended 2026-10-16) — see the core below. Run ONCE per
-    /// launch, at app startup (`AppDelegate`, through `LaunchSweepGate`), before any screen can record.
+    /// It deletes only when it can be SURE (VN6, amended 2026-10-19) — see the core below. Run ONCE per
+    /// launch, at app startup (`AppDelegate`, through `LaunchSweepGate`), before any screen can record. The store is
+    /// found as a restore finds it (`RecoveryRecordingsList.storeURL(of:)`): an in-memory store reads as unsure.
     @discardableResult
-    static func sweepOrphans(context: ModelContext) -> Int {
-        sweepOrphans(in: directory(), context: context,
-                     storeURL: context.container.configurations.first?.url).removed
+    /// `dir` and `defaults` are test seams only — production passes neither (the real folder, standard defaults).
+    static func sweepOrphans(context: ModelContext, in dir: URL? = nil, defaults: UserDefaults = .standard) -> Int {
+        sweepOrphans(in: dir ?? directory(), context: context,
+                     storeURL: RecoveryRecordingsList.storeURL(of: context.container.configurations.first),
+                     defaults: defaults).removed
     }
 
     /// The sweep over `dir`, reading the owners from `context` and the recovery state from `defaults` and
@@ -317,27 +364,33 @@ enum VoiceNoteStore {
     static func sweepOrphans(in dir: URL, context: ModelContext, storeURL: URL?,
                              defaults: UserDefaults = .standard,
                              now: Date = Date()) -> OrphanSweepOutcome {
-        sweepOrphans(in: dir,
-                     noteAudioPaths: { try context.fetch(FetchDescriptor<ExerciseNote>()).map(\.audioPath) },
-                     sessionAudioPaths: { try context.fetch(FetchDescriptor<WorkoutSession>()).map(\.audioPath) },
-                     isRecoveryPending: recoveryPending(storeURL: storeURL, defaults: defaults),
-                     now: now)
+        let recovery = recoveryState(storeURL: storeURL, defaults: defaults)
+        return sweepOrphans(in: dir,
+                            noteAudioPaths: { try context.fetch(FetchDescriptor<ExerciseNote>()).map(\.audioPath) },
+                            sessionAudioPaths: { try context.fetch(FetchDescriptor<WorkoutSession>()).map(\.audioPath) },
+                            isRecoveryPending: recovery.pending,
+                            listedNames: recovery.listed,
+                            now: now)
     }
 
     /// Whether a store recovery is unresolved, so the sweep must delete nothing. TRUE when FitLogApp's
-    /// `storeRecoveryOccurred` flag is set (until the user taps OK on "Database Recovery"), OR while ANY
-    /// set-aside store file from a recovery exists beside the store — FitLogApp's `preserveCorruptStore`
-    /// renames `<store>`, `<store>-wal` and `<store>-shm` to `<name>.corrupt-<timestamp>` in the store's own
-    /// folder, and those files hold the owners of every recording made before the failure. The set-aside
-    /// files are the DURABLE signal: the flag clears on OK, they stay until someone removes them. Also TRUE
-    /// when it can't tell (no store URL, or its folder can't be listed) — on doubt, delete nothing.
+    /// `storeRecoveryOccurred` flag is set (until the user taps OK on "Database Recovery"), OR when any
+    /// set-aside store from a recovery has no readable, well-formed recordings list — FitLogApp's
+    /// `preserveCorruptStore` renames `<store>`, `<store>-wal` and `<store>-shm` to `<name>.corrupt-<timestamp>`
+    /// in the store's own folder, those files hold the owners of every recording made before the failure, and
+    /// only the list (`RecoveryRecordingsList`) says which recordings those were. The set-aside files are the
+    /// DURABLE signal: the flag clears on OK, they stay until someone removes them. Also TRUE when it can't tell
+    /// (no store URL, its folder can't be listed, a set-aside name it doesn't recognise) — on doubt, delete nothing.
     static func recoveryPending(storeURL: URL?, defaults: UserDefaults) -> Bool {
-        if defaults.bool(forKey: UserDefaultsKeys.storeRecoveryOccurred) { return true }
-        guard let storeURL else { return true }
-        let base = storeURL.lastPathComponent
-        guard let names = try? FileManager.default.contentsOfDirectory(
-            atPath: storeURL.deletingLastPathComponent().path) else { return true }
-        return names.contains { $0.hasPrefix(base) && $0.contains(".corrupt-") }
+        recoveryState(storeURL: storeURL, defaults: defaults).pending
+    }
+
+    /// The recovery state the sweep acts on: `pending` (see `recoveryPending`), and the names on every recovery's
+    /// list — never deleted; empty when pending, since then nothing is deleted at all.
+    static func recoveryState(storeURL: URL?, defaults: UserDefaults) -> (pending: Bool, listed: Set<String>) {
+        if defaults.bool(forKey: UserDefaultsKeys.storeRecoveryOccurred) { return (true, []) }
+        guard let listed = RecoveryRecordingsList.check(storeURL: storeURL).listed else { return (true, []) }
+        return (false, listed)
     }
 
     /// An unowned recording is deleted only if it was last modified within this window (7 days); an older one
@@ -352,6 +405,7 @@ enum VoiceNoteStore {
         var skipped: Skipped? = nil
         var removed = 0
         var failedDeletes = 0
+        var keptListed = 0
         var keptOld = 0
         var keptUndated = 0
         var keptFutureDated = 0
@@ -365,12 +419,13 @@ enum VoiceNoteStore {
     /// The sweep's core. The owner reads, the recovery state, the clock, the file-date reader and the remover
     /// are injected so a test can drive every guard.
     ///
-    /// FAIL-SAFE (DATA SAFETY, operator decisions 2026-10-16) — it deletes only when it can be SURE:
-    /// 1. While a store recovery is unresolved (`recoveryPending`), it deletes nothing: the owners of every
-    ///    recording sit in the store that was set aside.
+    /// FAIL-SAFE (DATA SAFETY, operator decisions 2026-10-16 and 2026-10-19) — it deletes only when it can be SURE:
+    /// 1. While a store recovery is unresolved (`recoveryPending`: the alert awaits acknowledgement, or a
+    ///    set-aside store has no readable list), it deletes nothing: the owners sit in the store set aside.
     /// 2. If EITHER owner read throws, it deletes nothing — a failed read must never stand in for "no
     ///    owners", which would make every live recording look orphaned.
-    /// 3. An unowned recording is deleted only if it was last modified within `orphanDeleteWindow` of `now`;
+    /// 3. A name on any recovery's list (`listedNames`) is never deleted: its owner may be in a store set aside.
+    /// 4. An unowned recording is deleted only if it was last modified within `orphanDeleteWindow` of `now`;
     ///    an older one, an undated one, or one dated in the future is kept, and logged.
     /// A folder that can't be listed is logged and nothing is deleted; a failed delete is logged and not
     /// counted as removed. Each skip returns; the next launch tries again.
@@ -378,6 +433,7 @@ enum VoiceNoteStore {
                              noteAudioPaths: () throws -> [String?],
                              sessionAudioPaths: () throws -> [String?],
                              isRecoveryPending: Bool,
+                             listedNames: Set<String>,
                              now: Date,
                              modificationDate: (URL) -> Date? = defaultModificationDate,
                              remove: (URL) throws -> Void = defaultRemover) -> OrphanSweepOutcome {
@@ -396,8 +452,8 @@ enum VoiceNoteStore {
         guard !m4a.isEmpty else { return outcome }
         guard !isRecoveryPending else {
             print("[FitLog] ⚠️ Voice-note orphan sweep skipped — a store recovery is unresolved (the recovery "
-                  + "alert is pending, or a set-aside store file is present), so the recordings' owners may be in "
-                  + "the store set aside; nothing was deleted.")
+                  + "alert is pending, or a set-aside store has no readable recordings list), so the recordings' "
+                  + "owners may be in the store set aside; nothing was deleted.")
             outcome.skipped = .recoveryPending
             return outcome
         }
@@ -415,6 +471,7 @@ enum VoiceNoteStore {
         let owned = Set(notes.compactMap { $0 })
             .union(sessions.compactMap { $0 })
         for f in m4a where !owned.contains(f.lastPathComponent) {
+            guard !listedNames.contains(f.lastPathComponent) else { outcome.keptListed += 1; continue }
             guard let modified = modificationDate(f) else { outcome.keptUndated += 1; continue }
             guard modified <= now else { outcome.keptFutureDated += 1; continue }
             guard now.timeIntervalSince(modified) < orphanDeleteWindow else { outcome.keptOld += 1; continue }
@@ -425,6 +482,10 @@ enum VoiceNoteStore {
                 print("[FitLog] ⚠️ Voice-note orphan sweep couldn't delete \(f.lastPathComponent): \(error)")
                 outcome.failedDeletes += 1
             }
+        }
+        if outcome.keptListed > 0 {
+            print("[FitLog] Voice-note orphan sweep kept \(outcome.keptListed) unowned recording(s) on a store "
+                  + "recovery's list — their owners may be in a store set aside.")
         }
         let kept = outcome.keptOld + outcome.keptUndated + outcome.keptFutureDated
         if kept > 0 {

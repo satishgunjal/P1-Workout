@@ -4,7 +4,8 @@ import SwiftData
 
 /// The launch orphan sweep deletes an unowned recording only when it can be SURE (VN6, amended 2026-10-16; DATA
 /// SAFETY, operator decisions 2026-10-16): never while a store recovery is unresolved — the flag set, OR a set-aside
-/// store file present; never when either owner read fails; never a recording older than `orphanDeleteWindow`
+/// store without a readable, well-formed recordings list ((dm), 2026-10-19); never a name on any recovery's list;
+/// never when either owner read fails; never a recording older than `orphanDeleteWindow`
 /// (7 days), undated, or dated in the future. It runs once per launch. When every check passes, the fresh true
 /// orphans still go and owned files stay. Every test runs against its own temporary folders and its own UserDefaults
 /// suite — never the real `Application Support/` or the app's defaults.
@@ -54,13 +55,13 @@ final class VoiceNoteOrphanSweepTests: XCTestCase {
 
     private func sweep(_ dir: URL, notes: @escaping () throws -> [String?] = { [] },
                        sessions: @escaping () throws -> [String?] = { [] },
-                       recoveryPending: Bool = false, now: Date? = nil,
+                       recoveryPending: Bool = false, listed: Set<String> = [], now: Date? = nil,
                        modificationDate: ((URL) -> Date?)? = nil,
                        remove: ((URL) throws -> Void)? = nil)
         -> VoiceNoteStore.OrphanSweepOutcome {
         // The real date reader and remover are resolved here, on the main actor, not in a default argument.
         VoiceNoteStore.sweepOrphans(in: dir, noteAudioPaths: notes, sessionAudioPaths: sessions,
-                                    isRecoveryPending: recoveryPending, now: now ?? Date(),
+                                    isRecoveryPending: recoveryPending, listedNames: listed, now: now ?? Date(),
                                     modificationDate: modificationDate ?? VoiceNoteStore.defaultModificationDate,
                                     remove: remove ?? VoiceNoteStore.defaultRemover)
     }
@@ -249,6 +250,205 @@ final class VoiceNoteOrphanSweepTests: XCTestCase {
                       "a store folder that can't be listed → doubt")
     }
 
+    // MARK: - A recovery's recordings list ((dm), operator decisions 2026-10-19)
+
+    /// A store folder holding a live store file, ready for a real `preserveCorruptStore`.
+    private func makeStoreFolder() throws -> (folder: URL, store: URL) {
+        let folder = try makeTempDir("VoiceNoteOrphanSweepTests-store")
+        let store = try file("default.store", in: folder)
+        return (folder, store)
+    }
+
+    /// A real recovery: the store's files set aside and the list of `voiceNotes` written; then the fresh store file
+    /// a relaunch would open in its place.
+    private func recover(_ store: URL, voiceNotes: URL, timestamp: Int) throws {
+        XCTAssertEqual(FitLogApp.preserveCorruptStore(at: store, voiceNotesDirectory: voiceNotes, timestamp: timestamp),
+                       timestamp)
+        try file(store.lastPathComponent, in: store.deletingLastPathComponent())
+    }
+
+    private func listURL(_ store: URL, timestamp: Int) -> URL {
+        store.deletingLastPathComponent().appendingPathComponent(
+            RecoveryRecordingsList.listName(storeName: store.lastPathComponent, timestamp: timestamp))
+    }
+
+    /// With a list: a LISTED unowned recording under 7 days old is kept; an UNLISTED unowned one under 7 days old is
+    /// deleted; owned ones are kept. The recovery's alert has been acknowledged (the flag is cleared).
+    func testSweep_withAList_keepsAListedUnownedRecording_deletesAnUnlistedOne_keepsOwned() throws {
+        let dir = try makeTempDir()
+        let (_, store) = try makeStoreFolder()
+        let listed = try file(VoiceNoteStore.filename(for: UUID()), in: dir)   // its owner is in the store set aside
+        try recover(store, voiceNotes: dir, timestamp: 1_797_000_000)
+        let ctx = try emptyStore()                                         // the fresh store
+        let f = try threeRecordings(in: dir)                               // made after the recovery
+        let session = WorkoutSession(dayKey: "2026-10-19", status: "finished", audioPath: f.session.lastPathComponent)
+        ctx.insert(session)
+        ctx.insert(ExerciseNote(sessionID: session.id, exerciseID: "bench_press", text: "",
+                                audioPath: f.note.lastPathComponent))
+        try ctx.save()
+        for url in [listed, f.note, f.session, f.orphan] { try setModified(url, fixedNow.addingTimeInterval(-day)) }
+
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: ctx, storeURL: store, defaults: makeDefaults(),
+                                              now: fixedNow)
+
+        XCTAssertNil(out.skipped, "every set-aside store has its list — the sweep runs")
+        XCTAssertTrue(exists(listed), "a recording on the recovery's list is never deleted, even when fresh and unowned")
+        XCTAssertEqual(out.keptListed, 1)
+        XCTAssertFalse(exists(f.orphan), "an unlisted, unowned recording under 7 days old is still deleted")
+        XCTAssertEqual(out.removed, 1)
+        XCTAssertTrue(exists(f.note), "a note-owned recording is kept")
+        XCTAssertTrue(exists(f.session), "a session-owned recording is kept")
+    }
+
+    /// The list never protects an OLD orphan less than before: an unlisted unowned recording over 7 days old is
+    /// still kept by the age rule.
+    func testSweep_withAList_unlistedOldOrphan_isStillKept() throws {
+        let dir = try makeTempDir()
+        let (_, store) = try makeStoreFolder()
+        try recover(store, voiceNotes: dir, timestamp: 1_797_000_000)
+        let old = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+        try setModified(old, fixedNow.addingTimeInterval(-30 * day))
+
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: try emptyStore(), storeURL: store,
+                                              defaults: makeDefaults(), now: fixedNow)
+
+        XCTAssertEqual(out.removed, 0)
+        XCTAssertEqual(out.keptOld, 1)
+        XCTAssertTrue(exists(old))
+    }
+
+    /// A failed list write leaves no list — and then the sweep deletes nothing, even a fresh unlisted orphan.
+    func testSweep_listWriteFailed_noList_deletesNothing() throws {
+        let dir = try makeTempDir()
+        let (folder, store) = try makeStoreFolder()
+        let before = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+        var io = RecoveryRecordingsList.IO.live
+        io.write = { _, _ in throw RemoveFailed() }
+        XCTAssertNotNil(FitLogApp.preserveCorruptStore(at: store, voiceNotesDirectory: dir, timestamp: 1_797_000_000,
+                                                       listIO: io))
+        try file("default.store", in: folder)
+        XCTAssertFalse(exists(listURL(store, timestamp: 1_797_000_000)), "a failed write leaves no list")
+        let after = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: try emptyStore(), storeURL: store,
+                                              defaults: makeDefaults(), now: Date())
+
+        XCTAssertEqual(out.skipped, .recoveryPending, "a set-aside store without a list — the guard stays fully on")
+        XCTAssertEqual(out.removed, 0)
+        XCTAssertTrue(exists(before))
+        XCTAssertTrue(exists(after), "even a recording made after the recovery is kept while a list is missing")
+    }
+
+    /// Two set-aside stores, one without a list → nothing deleted, not even what the other list leaves unprotected.
+    func testSweep_twoSetAsideStores_oneWithoutAList_deletesNothing() throws {
+        let dir = try makeTempDir()
+        let (folder, store) = try makeStoreFolder()
+        try recover(store, voiceNotes: dir, timestamp: 1_797_000_000)       // a recovery WITH its list
+        try file("default.store.corrupt-1798000000", in: folder)          // an older-style recovery: no list
+        try file("default.store-wal.corrupt-1798000000", in: folder)
+        let orphan = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: try emptyStore(), storeURL: store,
+                                              defaults: makeDefaults(), now: Date())
+
+        XCTAssertEqual(out.skipped, .recoveryPending)
+        XCTAssertEqual(out.removed, 0)
+        XCTAssertTrue(exists(orphan), "one set-aside store has no list — its recordings can't be told apart")
+    }
+
+    /// A malformed list → nothing deleted. Each malformation in turn replaces the recovery's real list.
+    func testSweep_malformedList_deletesNothing() throws {
+        let valid = try XCTUnwrap(RecoveryRecordingsList.encode(["A.m4a", "B.m4a"]))
+        let text = try XCTUnwrap(String(data: valid, encoding: .utf8))
+        var invalidByte = valid                                   // one name's first byte made invalid UTF-8
+        invalidByte[try XCTUnwrap(invalidByte.firstIndex(of: UInt8(ascii: "B")))] = 0xFF
+        let malformed: [String: Data] = [
+            "an empty file": Data(),
+            "another header": Data(text.replacingOccurrences(of: "FitLog recordings list", with: "FitLog recording list").utf8),
+            "another version": Data(text.replacingOccurrences(of: "version 1", with: "version 2").utf8),
+            "a count too high": Data(text.replacingOccurrences(of: "count 2", with: "count 3").utf8),
+            "a count too low": Data(text.replacingOccurrences(of: "count 2", with: "count 1").utf8),
+            "a leading zero": Data(text.replacingOccurrences(of: "count 2", with: "count 02").utf8),
+            "no end line": Data(text.replacingOccurrences(of: "end\n", with: "").utf8),
+            "no final line feed": Data(valid.dropLast()),
+            "a line after end": Data((text + "C.m4a\n").utf8),
+            "carriage returns": Data(text.replacingOccurrences(of: "\n", with: "\r\n").utf8),
+            "a byte-order mark": Data([0xEF, 0xBB, 0xBF]) + valid,
+            "an invalid byte": invalidByte,
+            "a duplicate name": Data(text.replacingOccurrences(of: "B.m4a", with: "A.m4a").utf8),
+            "an empty name": Data(text.replacingOccurrences(of: "B.m4a", with: "").utf8),
+            "a path": Data(text.replacingOccurrences(of: "B.m4a", with: "x/B.m4a").utf8),
+        ]
+        for (label, bytes) in malformed {
+            let dir = try makeTempDir()
+            let (_, store) = try makeStoreFolder()
+            try recover(store, voiceNotes: dir, timestamp: 1_797_000_000)
+            try bytes.write(to: listURL(store, timestamp: 1_797_000_000))
+            let orphan = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+
+            XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .unsure, "\(label) → unreadable")
+            let out = VoiceNoteStore.sweepOrphans(in: dir, context: try emptyStore(), storeURL: store,
+                                                  defaults: makeDefaults(), now: Date())
+            XCTAssertEqual(out.skipped, .recoveryPending, "\(label): the guard stays fully on")
+            XCTAssertEqual(out.removed, 0, "\(label): nothing deleted")
+            XCTAssertTrue(exists(orphan), "\(label)")
+        }
+    }
+
+    /// A recovery awaiting acknowledgement → nothing deleted, even with a good list.
+    func testSweep_recoveryAwaitingAcknowledgement_withAList_deletesNothing() throws {
+        let dir = try makeTempDir()
+        let (_, store) = try makeStoreFolder()
+        try recover(store, voiceNotes: dir, timestamp: 1_797_000_000)
+        let orphan = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: UserDefaultsKeys.storeRecoveryOccurred)
+
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: try emptyStore(), storeURL: store, defaults: defaults,
+                                              now: Date())
+
+        XCTAssertEqual(out.skipped, .recoveryPending)
+        XCTAssertEqual(out.removed, 0)
+        XCTAssertTrue(exists(orphan))
+    }
+
+    /// A set-aside name this code doesn't recognise → it can't be sure → nothing deleted.
+    func testSweep_unrecognisedSetAsideName_deletesNothing() throws {
+        let dir = try makeTempDir()
+        let (folder, store) = try makeStoreFolder()
+        try recover(store, voiceNotes: dir, timestamp: 1_797_000_000)
+        try file("default.store.corrupt-1797000000.old", in: folder)
+        let orphan = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: try emptyStore(), storeURL: store,
+                                              defaults: makeDefaults(), now: Date())
+
+        XCTAssertEqual(out.skipped, .recoveryPending)
+        XCTAssertTrue(exists(orphan))
+    }
+
+    /// Two recoveries, each with its list: a name on EITHER list is kept.
+    func testSweep_twoRecoveriesWithLists_keepsTheNamesOnEitherList() throws {
+        let dir = try makeTempDir()
+        let (_, store) = try makeStoreFolder()
+        let first = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+        try recover(store, voiceNotes: dir, timestamp: 1_797_000_000)
+        try FileManager.default.removeItem(at: first)          // gone again — the first list still names it
+        let second = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+        try recover(store, voiceNotes: dir, timestamp: 1_798_000_000)
+        try file(first.lastPathComponent, in: dir)              // back (say, restored) — still on the first list
+        let orphan = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: try emptyStore(), storeURL: store,
+                                              defaults: makeDefaults(), now: Date())
+
+        XCTAssertNil(out.skipped)
+        XCTAssertTrue(exists(first), "on the first recovery's list")
+        XCTAssertTrue(exists(second), "on the second recovery's list")
+        XCTAssertFalse(exists(orphan))
+        XCTAssertEqual(out.keptListed, 2)
+    }
+
     // MARK: - The age window (fix 5)
 
     func testSweep_orphanOlderThanSevenDays_isKept_sixDaysOld_isDeleted() throws {
@@ -333,6 +533,61 @@ final class VoiceNoteOrphanSweepTests: XCTestCase {
 
         XCTAssertEqual(out.skipped, .folderUnreadable)
         XCTAssertEqual(out.removed, 0)
+    }
+
+    // MARK: - The PRODUCTION entry, sweepOrphans(context:), with an injected folder
+
+    /// An on-disk store with no recovery beside it: the production entry finds the store from the container, as at
+    /// launch, and sweeps — the fresh orphan goes, both owners' files stay.
+    func testProductionEntry_onDiskStore_noRecovery_deletesTheOrphan_keepsOwners() throws {
+        let dir = try makeTempDir()
+        let storeFolder = try makeTempDir("VoiceNoteOrphanSweepTests-store")
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, url: storeFolder.appendingPathComponent("default.store"),
+                                        cloudKitDatabase: .none)
+        let ctx = ModelContext(try ModelContainer(for: schema, configurations: [config]))
+        let f = try threeRecordings(in: dir)
+        let session = WorkoutSession(dayKey: "2026-10-19", status: "finished", audioPath: f.session.lastPathComponent)
+        ctx.insert(session)
+        ctx.insert(ExerciseNote(sessionID: session.id, exerciseID: "bench_press", text: "",
+                                audioPath: f.note.lastPathComponent))
+        try ctx.save()
+
+        let removed = VoiceNoteStore.sweepOrphans(context: ctx, in: dir, defaults: makeDefaults())
+
+        XCTAssertEqual(removed, 1)
+        XCTAssertFalse(exists(f.orphan))
+        XCTAssertTrue(exists(f.note))
+        XCTAssertTrue(exists(f.session))
+    }
+
+    /// The same store after a recovery with its list: the production entry keeps the listed recording.
+    func testProductionEntry_onDiskStore_afterARecovery_keepsTheListedRecording() throws {
+        let dir = try makeTempDir()
+        let storeFolder = try makeTempDir("VoiceNoteOrphanSweepTests-store")
+        let storeURL = storeFolder.appendingPathComponent("default.store")
+        try file("default.store", in: storeFolder)
+        let listed = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+        XCTAssertNotNil(FitLogApp.preserveCorruptStore(at: storeURL, voiceNotesDirectory: dir, timestamp: 1_797_000_000))
+        let schema = Schema(fitLogModels)
+        let ctx = ModelContext(try ModelContainer(for: schema, configurations: [
+            ModelConfiguration(schema: schema, url: storeURL, cloudKitDatabase: .none)]))   // the fresh store
+        let orphan = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+
+        let removed = VoiceNoteStore.sweepOrphans(context: ctx, in: dir, defaults: makeDefaults())
+
+        XCTAssertEqual(removed, 1)
+        XCTAssertTrue(exists(listed), "on the recovery's list")
+        XCTAssertFalse(exists(orphan))
+    }
+
+    /// An in-memory store through the production entry reads as unsure: nothing is deleted.
+    func testProductionEntry_inMemoryStore_readsAsUnsure_deletesNothing() throws {
+        let dir = try makeTempDir()
+        let orphan = try file(VoiceNoteStore.filename(for: UUID()), in: dir)
+
+        XCTAssertEqual(VoiceNoteStore.sweepOrphans(context: try emptyStore(), in: dir, defaults: makeDefaults()), 0)
+        XCTAssertTrue(exists(orphan))
     }
 
     // MARK: - Once per launch

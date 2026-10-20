@@ -14,6 +14,11 @@ struct WorkoutRepository {
     /// `deleteSession`/`deleteVariation` make, with the model fetched; a non-nil error is thrown in place of that
     /// fetch. nil in production.
     var deleteFetchFault: ((_ model: any PersistentModel.Type) -> Error?)? = nil
+    /// TEST SEAM — the store file beside which a delete looks for a store recovery's lists and copies ((dm)). nil in
+    /// production → the context's own store (`RecoveryRecordingsList.RecoveryStore.of`).
+    var recoveryStoreURLOverride: URL? = nil
+    /// TEST SEAM — the file operations that clone a recording beside a set-aside store. Production uses `.live`.
+    var recoveryListIO: RecoveryRecordingsList.IO = .live
 
     init(context: ModelContext) {
         self.context = context
@@ -930,7 +935,7 @@ struct WorkoutRepository {
     func deleteSession(_ session: WorkoutSession) throws {
         let sid = session.id
         var recordingOwners: [UUID] = []
-        try commitDeletion {
+        var plan = try commitDeletion(recordingOwners: { recordingOwners }) {
             try deletionFetch(FetchDescriptor<WorkoutSet>(
                 predicate: #Predicate { $0.sessionID == sid }
             )).forEach { context.delete($0) }
@@ -940,7 +945,7 @@ struct WorkoutRepository {
             recordingOwners.append(sid)
             context.delete(session)
         }
-        removeRecordings(ownedBy: recordingOwners)
+        removeRecordings(ownedBy: recordingOwners, plan: &plan)
     }
 
     /// Deletes sets and the note for one variation in `session`.
@@ -953,7 +958,7 @@ struct WorkoutRepository {
         let sid = session.id
         var recordingOwners: [UUID] = []
         var sessionDeleted = false
-        try commitDeletion {
+        var plan = try commitDeletion(recordingOwners: { recordingOwners }) {
             // The session's rows are read once, BEFORE anything is marked deleted, so "no sets remain"
             // is decided from the rows themselves, never from how a fetch treats pending deletes.
             let sets = try deletionFetch(FetchDescriptor<WorkoutSet>(
@@ -974,7 +979,7 @@ struct WorkoutRepository {
                 context.delete(session)
             }
         }
-        removeRecordings(ownedBy: recordingOwners)
+        removeRecordings(ownedBy: recordingOwners, plan: &plan)
         return sessionDeleted
     }
 
@@ -983,16 +988,33 @@ struct WorkoutRepository {
     /// the save — `context.rollback()` drops every pending delete before rethrowing, so the main
     /// context's autosave has nothing left to commit after the caller has shown its failure message.
     /// (This also discards any other unsaved edit in the context — accepted, operator decision
-    /// 2026-10-17: FitLog saves almost everything immediately.) No recording file has been touched yet.
-    private func commitDeletion(_ markDeleted: () throws -> Void) throws {
+    /// 2026-10-17: FitLog saves almost everything immediately.) No recording file is deleted or moved before the
+    /// save — but (operator decisions 2026-10-19, VN6) before it, each of `recordingOwners`' recordings that the
+    /// set-aside store may own is CLONED beside it (`RecoveryRecordingsList.cloneBeforeDestroying`): one a recovery's
+    /// list names with no copy yet, or any recording while a set-aside store has no usable list. If a clone can't be
+    /// made, the delete fails like any other throw — rolled back, nothing deleted, the user told. A clone kept after a
+    /// failed save needs no undo: it is the copy that recovery should have made. Returns the plan, read once, for
+    /// `removeRecordings`.
+    private func commitDeletion(recordingOwners: () -> [UUID],
+                                _ markDeleted: () throws -> Void) throws -> RecoveryRecordingsList.ClonePlan {
         do {
             try markDeleted()
+            let plan = try RecoveryRecordingsList.cloneBeforeDestroying(
+                recordingOwners().map { VoiceNoteStore.filename(for: $0) }, in: recordingsDirectory(),
+                store: recoveryStore(), io: recoveryListIO)
             if let fault = deleteSaveFault?() { throw fault }
             try context.save()
+            return plan
         } catch {
             context.rollback()
             throw error
         }
+    }
+
+    /// Where a store recovery's lists and copies sit for this context's store ((dm)): an in-memory store has none; no
+    /// configuration can't tell.
+    private func recoveryStore() -> RecoveryRecordingsList.RecoveryStore {
+        recoveryStoreURLOverride.map { .at($0) } ?? .of(context.container.configurations.first)
     }
 
     /// A delete's fetch, behind the `deleteFetchFault` seam.
@@ -1003,10 +1025,12 @@ struct WorkoutRepository {
 
     /// AFTER a committed delete only: each owner's recording through the delete funnel. A file whose
     /// removal fails is logged by the funnel and left — a rare leak, accepted; the rows are already gone.
-    private func removeRecordings(ownedBy owners: [UUID]) {
-        let dir = audioDirectoryOverride ?? VoiceNoteStore.directory()
-        owners.forEach { VoiceNoteStore.deleteAudio(forId: $0, in: dir) }
+    private func removeRecordings(ownedBy owners: [UUID], plan: inout RecoveryRecordingsList.ClonePlan) {
+        let dir = recordingsDirectory()
+        owners.forEach { VoiceNoteStore.deleteAudio(forId: $0, in: dir, plan: &plan, listIO: recoveryListIO) }
     }
+
+    private func recordingsDirectory() -> URL { audioDirectoryOverride ?? VoiceNoteStore.directory() }
 
     // MARK: - Routines (schema v8, Phase 2b — TEMPLATES, never workout history)
 

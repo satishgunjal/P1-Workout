@@ -8,15 +8,22 @@ import XCTest
 final class StorePreservationTests: XCTestCase {
 
     private var tempDir: URL!
+    /// The recovery lists this folder's entries ((dm)) — a temp folder of its own, never the real `VoiceNotes/`,
+    /// and outside `tempDir`, so `tempDir` holds only what the preservation itself writes.
+    private var voiceNotesDir: URL!
 
     override func setUpWithError() throws {
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        voiceNotesDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StorePreservationTests-VoiceNotes-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: voiceNotesDir, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(at: tempDir)
+        try? FileManager.default.removeItem(at: voiceNotesDir)
     }
 
     // MARK: - Core preservation
@@ -29,7 +36,7 @@ final class StorePreservationTests: XCTestCase {
         FileManager.default.createFile(atPath: walURL.path,   contents: Data([0x01]))
         FileManager.default.createFile(atPath: shmURL.path,   contents: Data([0x02]))
 
-        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 9999)
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, voiceNotesDirectory: voiceNotesDir, timestamp: 9999)
 
         XCTAssertEqual(ts, 9999, "Should return the timestamp used")
 
@@ -49,7 +56,7 @@ final class StorePreservationTests: XCTestCase {
         FileManager.default.createFile(atPath: storeURL.path, contents: Data([0x01]))
         // WAL/SHM intentionally absent (common: WAL only exists after writes)
 
-        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 1234)
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, voiceNotesDirectory: voiceNotesDir, timestamp: 1234)
 
         XCTAssertEqual(ts, 1234)
         XCTAssertFalse(FileManager.default.fileExists(atPath: storeURL.path))
@@ -59,7 +66,7 @@ final class StorePreservationTests: XCTestCase {
 
     func testPreserve_noStoreFile_returnsNil() throws {
         let storeURL = tempDir.appendingPathComponent("nonexistent.sqlite")
-        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 5678)
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, voiceNotesDirectory: voiceNotesDir, timestamp: 5678)
         XCTAssertNil(ts, "Should return nil when the store file doesn't exist — nothing to preserve")
     }
 
@@ -68,7 +75,7 @@ final class StorePreservationTests: XCTestCase {
         let originalBytes = Data([0xDE, 0xAD, 0xBE, 0xEF])
         FileManager.default.createFile(atPath: storeURL.path, contents: originalBytes)
 
-        FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 42)
+        FitLogApp.preserveCorruptStore(at: storeURL, voiceNotesDirectory: voiceNotesDir, timestamp: 42)
 
         let preservedURL = tempDir.appendingPathComponent("data.sqlite.corrupt-42")
         let restoredBytes = try Data(contentsOf: preservedURL)
@@ -82,7 +89,7 @@ final class StorePreservationTests: XCTestCase {
         let storeURL = tempDir.appendingPathComponent("default.sqlite")
         // Do NOT create the file.
 
-        let ts = FitLogApp.preserveCorruptStore(at: storeURL, timestamp: 7777)
+        let ts = FitLogApp.preserveCorruptStore(at: storeURL, voiceNotesDirectory: voiceNotesDir, timestamp: 7777)
 
         XCTAssertNil(ts)
         let contents = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)

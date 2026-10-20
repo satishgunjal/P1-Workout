@@ -86,6 +86,13 @@ Files: `Views/HistoryView.swift` (`SessionDetailView`, `VariationCard`).
   at once. The recording files are removed only AFTER the save succeeds; a file whose removal then fails is logged
   and left. So a failed delete leaves every row and every recording exactly as it was. Code:
   `WorkoutRepository.commitDeletion` and `removeRecordings(ownedBy:)`.
+  Before the save, owned by `docs/features/voice-notes.md` VN6 ((dm), operator decisions 2026-10-19): `commitDeletion`
+  CLONES — never moves, never deletes — each of the delete's recordings that a store set aside by a recovery may own
+  (one its list names with no copy yet, or any recording while a set-aside store has no usable list) into that
+  recovery's copies folder (`RecoveryRecordingsList.cloneBeforeDestroying`). The live recordings stay in place and are
+  removed only after the save, as above. If a clone can't be made, the delete fails like any other throw: rolled back,
+  nothing deleted, the toast shown. Nothing needs undoing if the save then fails: the clone is simply the copy that
+  recovery should have had, and the live recordings are untouched.
 - A failed delete shows the toast "Couldn't delete — please try again" (a discard: "Couldn't discard — please try
   again"; Coach: "Couldn't save — please try again", the card left pending) and keeps the `[FitLog] ⚠️` log. A
   failed discard in the logger's finish sheet does not end the workout: the sheet stays open. A failed "Delete
@@ -123,7 +130,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   delete included) and removes the files after it. → `WorkoutDeleteAllOrNothingTests` (an in-memory store, a temp
   recordings folder through `WorkoutRepository.audioDirectoryOverride`, the save failed through `deleteSaveFault`,
   saves counted with `ModelContext.didSave`). Never delete a file before the save, never split a delete into two
-  saves, and never drop the rollback. That a failed discard keeps the finish sheet open and the workout going, and
+  saves, and never drop the rollback. The one pre-save file operation — CLONING a recording the set-aside store may own
+  into its recovery's copies folder, never a move (rule owned by `docs/features/voice-notes.md` VN6) — →
+  `UncopiedListedRecordingTests` (`testRepositoryDelete_…`: the clone made, and the live file still present, at the save;
+  a failed clone failing the delete with nothing changed; a failure between the clone and the save leaving both; the
+  no-list case); never let it move or delete a live recording. That a failed discard keeps the finish sheet open and the workout going, and
   that the ghost cleanup logs its failures → NO GUARD (view and launch code; a real save failure can't be forced).
 - **The export is finished-only** (HI6). → `WorkoutRepositoryTests.testExport_excludesDiscardedSessions`;
   verify-fitlog step 3 (the `status == "finished"` filter in `BackupService`).

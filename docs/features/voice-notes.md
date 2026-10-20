@@ -6,7 +6,7 @@ finish sheet, transcribed on the device into the note's text, played back inline
 ## Scope
 
 **Owns:** the audio fields on `ExerciseNote` and `WorkoutSession`; `VoiceNoteStore` (storage, filename guard, file
-protection, the delete funnel, the orphan sweep); `VoiceNoteRecorder` (permissions, recording, transcription);
+protection, the delete funnel, the orphan sweep); a store recovery's recordings list (`RecoveryRecordingsList`); `VoiceNoteRecorder` (permissions, recording, transcription);
 `VoiceNotePlayer`; the shared `VoiceNoteControlRow`; the session note's recording in `FinishWorkoutSheet`;
 `NotePlaybackControl` (listen-only playback in session detail); the audio-aware empty-note rule; and the recording-temp
 lifecycle.
@@ -67,46 +67,52 @@ quoted beneath it.
 
 *formerly #3 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-02 — Voice file-handling hardening: filename-safety guard + Swift-6 capture-warning fix; 2026-08-03 — v2 Phase 3 Security gate, Build 1: `.complete` file protection on `VoiceNotes/*.m4a`*
 
-**VN4** *(Amended 2026-10-18, operator-approved; original kept below.)*
+**VN4** *(Amended 2026-10-19, operator-approved; original kept below.)*
 
-**Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id), these two only AFTER their one save succeeds. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Four paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6), and the launch staged-copy clean-up, which removes only the hidden staging copies a restore or an import left behind — normally duplicates; if a restore is killed mid-replace, one may hold the previous recording, which the restore's safety copy also keeps (`VoiceNoteStore.sweepStagedCopies`). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+**Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id), these two only AFTER their one save succeeds. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Five paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names, or that any recovery's list names (`BackupService.removeAudioFiles`); a restore's audio placement (`BackupService.importAudioFiles`) never replaces, with the backup's copy, a recording any recovery's list names — or any recording at all while a recovery is unsure — and while a recovery is unsure, a restore removes no old recording at all; a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`); the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6); and the launch staged-copy clean-up, which removes only the hidden staging copies a restore or an import left behind — normally duplicates; if a restore is killed mid-replace, one may hold the previous recording, which the restore's safety copy also keeps (`VoiceNoteStore.sweepStagedCopies`). Before deleting or replacing a recording, the delete funnel and the re-record first clone it if a set-aside store may own it, as VN6 describes. WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 
 Original, verbatim:
 
-> **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
+> **VN4** *(Amended 2026-10-18, operator-approved; original kept below.)*
 >
-> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id), these two only AFTER their one save succeeds. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id), these two only AFTER their one save succeeds. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Four paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6), and the launch staged-copy clean-up, which removes only the hidden staging copies a restore or an import left behind — normally duplicates; if a restore is killed mid-replace, one may hold the previous recording, which the restore's safety copy also keeps (`VoiceNoteStore.sweepStagedCopies`). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 >
 > Original, verbatim:
 >
 > > **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
 > >
-> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`). It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id), these two only AFTER their one save succeeds. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 > >
 > > Original, verbatim:
 > >
-> > > **VN4** *(Amended 2026-10-16, operator-approved; original kept below.)*
+> > > **VN4** *(Amended 2026-10-17, operator-approved; original kept below.)*
 > > >
-> > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`). It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record replacing its old file in one step, only once the new recording is in place (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 > > >
 > > > Original, verbatim:
 > > >
-> > > > **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+> > > > **VN4** *(Amended 2026-10-16, operator-approved; original kept below.)*
 > > > >
-> > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore removing the old audio only AFTER its store save succeeds, keeping any file a restored note still names (`BackupService.removeAudioFiles`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
 > > > >
 > > > > Original, verbatim:
 > > > >
-> > > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
-> > > > >    path calls it and no other code does audio-file deletion: the empty-text delete in
-> > > > >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
-> > > > >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
-> > > > >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
-> > > > >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
-> > > > >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
-> > > > >    `deleteAudio(for: ExerciseNote)`.)
+> > > > > **VN4** *(Amended 2026-10-12, operator-approved; original kept below.)*
+> > > > >
+> > > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** Every normal audio-removal path calls it: the empty-text delete in `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession` (both the per-note loop AND the session-note, keyed by session id, before `context.delete`), and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and session-note paths pass the session id — ONE funnel, no parallel session variant. Three paths deliberately delete audio directly: a restore clearing all audio before it re-imports (`BackupService` `clearAllData`), a re-record clearing its old file first (`VoiceNoteStore.store`), and the launch orphan sweep (`VoiceNoteStore.sweepOrphans`, VN6). WHY: one funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old `deleteAudio(for: ExerciseNote)`.)
+> > > > >
+> > > > > Original, verbatim:
+> > > > >
+> > > > > > **Single id-based delete funnel — `VoiceNoteStore.deleteAudio(forId:)`.** EVERY audio-removal
+> > > > > >    path calls it and no other code does audio-file deletion: the empty-text delete in
+> > > > > >    `saveNote(for:)`, `WorkoutRepository.deleteVariation` (both note-delete loops), `deleteSession`
+> > > > > >    (both the per-note loop AND the session-note, keyed by session id, before `context.delete`),
+> > > > > >    and re-record. It resolves `"<id>.m4a"` from a UUID, so note paths pass the note id and
+> > > > > >    session-note paths pass the session id — ONE funnel, no parallel session variant. WHY: one
+> > > > > >    funnel prevents orphaned files and per-site I/O drift. (v7 refactor from the old
+> > > > > >    `deleteAudio(for: ExerciseNote)`.)
 
-*formerly #4 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-17 by operator decision (wording approved) · amended 2026-10-17 by operator decision (wording approved) · amended 2026-10-18 by operator decision (wording approved)*
+*formerly #4 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-17 by operator decision (wording approved) · amended 2026-10-17 by operator decision (wording approved) · amended 2026-10-18 by operator decision (wording approved) · amended 2026-10-19 by operator decision (wording approved)*
 
 **VN5**
 
@@ -115,20 +121,26 @@ Original, verbatim:
 
 *formerly #5 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
 
-**VN6** *(Amended 2026-10-16, operator-approved; original kept below.)*
+**VN6** *(Amended 2026-10-19, operator-approved; original kept below.)*
 
-The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed, no set-aside store from a recovery is present and no recovery is awaiting acknowledgement, and the file is under 7 days old. It runs once per launch, at app startup.
+The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed; no recovery is awaiting acknowledgement; every set-aside store from a recovery has a readable list of the recordings present when it was set aside, and the file is on no such list; and the file is under 7 days old. It runs once per launch, at app startup. A recovery also keeps a copy of every recording beside the set-aside store. Before anything deletes or replaces a recording the set-aside store may own — one its list names that has no copy yet, or any recording while a set-aside store has no usable list — a copy is first cloned beside it; if that copy can't be made, nothing is deleted or replaced, and the operation fails. If FitLog can't look in the store's folder or in a copies folder, or can't find where a copy should go, nothing is deleted or replaced, and the operation fails.
 
 Original, verbatim:
 
-> **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
->    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
->    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
->    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
->    reconciles a file left behind by a crash (or a session-note recording made then cancelled
->    without Save).
+> **VN6** *(Amended 2026-10-16, operator-approved; original kept below.)*
+>
+> The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed, no set-aside store from a recovery is present and no recovery is awaiting acknowledgement, and the file is under 7 days old. It runs once per launch, at app startup.
+>
+> Original, verbatim:
+>
+> > **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
+> >    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
+> >    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
+> >    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
+> >    reconciles a file left behind by a crash (or a session-note recording made then cancelled
+> >    without Save).
 
-*formerly #6 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved)*
+*formerly #6 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-19 by operator decision (wording approved)*
 
 **VN7**
 
@@ -329,11 +341,20 @@ succeeded — a failed delete rolls back and leaves every file (`docs/features/h
 funnel's folder form, `deleteAudio(forId:in:)` (the repository's folder is injectable for tests). A missing file is a
 no-op; any other failed removal is logged and the file left, a rare leak accepted. Other code that changes files there: a re-record's `store` replaces the old file
 in one step (`placeRecording`, never a delete first), `sweepOrphans` removes unowned files, a restore's
-`removeAudioFiles`, and `sweepStagedCopies` removes the hidden staging copies a restore or an import left behind (normally duplicates; if a restore is killed mid-replace, one may hold the previous recording, which the restore's safety copy also keeps) — the four direct paths VN4 names. A restore touches this folder only AFTER its store save succeeds, in this order: each backup recording is
+`removeAudioFiles`, a restore's `importAudioFiles` replaces a same-name file (never a listed one, nor any while a recovery is unsure), and `sweepStagedCopies` removes the hidden staging copies a restore or an import left behind (normally duplicates; if a restore is killed mid-replace, one may hold the previous recording, which the restore's safety copy also keeps) — the five direct paths VN4 names. A restore touches this folder only AFTER its store save succeeds, in this order: each backup recording is
 put in place FIRST (`BackupService.importAudioFiles`, restore mode) — copied under a hidden temporary name in this folder,
 then moved into place in ONE step, replacing a same-name file (`replaceItemAt`), so a copy that fails keeps the old file —
-and only after every import has run does `removeAudioFiles` remove the old files that aren't kept (those no restored
-owner names).
+and only after every import has run does `removeAudioFiles` remove the old files that aren't kept — kept are those a
+restored owner names AND any name on a store recovery's list (below), since that recording's owner is in a store set
+aside, which the restore never saw. A store recovery's recordings are never REPLACED either (VN4): a backup recording
+whose name is on any list — or ANY backup recording while the recovery check is unsure — is placed import-style
+(`moveItem`, which refuses an existing file), so the device's take stays, byte for byte, and "already exists" is a
+logged skip; with no file of that name, the backup's copy goes in. (A re-record after the backup, a store failure and
+a restore of the older backup would otherwise replace the newer take, which the safety copy — the fresh store's owners'
+audio only — doesn't hold.) If any set-aside store has no readable, well-formed list, it also removes NO old recording
+at all. The restore reads the recovery check ONCE (`BackupService.recoveryCheck`), for both steps, finding the store
+exactly as the launch sweep does (`RecoveryRecordingsList.storeURL(of:)`): an in-memory store, or no configuration,
+reads as unsure in both. Every other restore replaces and removes as before.
 **The launch sweep** (VN6) runs ONCE per launch, at app startup: `AppDelegate.runVoiceNoteOrphanSweep()`, beside the
 temp-file sweep in `didFinishLaunching`, before any screen can create a recording, through a fresh context from the
 shared container (FitLogApp hands it to `AppDelegate.launchModelContainer` as it builds it — before didFinishLaunching
@@ -344,22 +365,105 @@ any `.m4a` named by neither `ExerciseNote.audioPath` nor `WorkoutSession.audioPa
 again:
 1. **Not while a store recovery is unresolved** (`recoveryPending`). When the store fails to load, launch renames it
    aside (`default.store`, `-wal`, `-shm` → `<name>.corrupt-<timestamp>`, beside the store) and opens a fresh, EMPTY
-   store, so every older recording's owner sits in the files set aside. The sweep deletes nothing while the
-   `storeRecoveryOccurred` flag is set (until the user taps OK on "Database Recovery") OR while ANY set-aside store file
-   exists — the durable signal, since the flag clears on OK — OR when it can't tell (no store URL, or its folder can't
-   be listed).
-2. **Not on a failed owner read.** It reads both owner sets before deleting anything; if EITHER read throws, it deletes
+   store, so every older recording's owner sits in the files set aside — which is why the recovery also writes the
+   recordings list (below). The sweep deletes nothing while the `storeRecoveryOccurred` flag is set (until the user
+   taps OK on "Database Recovery") OR while ANY set-aside store has no readable, well-formed list — the set-aside files
+   are the durable signal, since the flag clears on OK — OR when it can't tell (no store URL, its folder can't be
+   listed, or a name there carries `.corrupt-` in a form the code doesn't recognise).
+2. **Never a listed recording.** With every list in order, a name on ANY recovery's list is never deleted (counted as
+   `keptListed`): its owner may be in a store set aside. The rest go through the rules below as before.
+3. **Not on a failed owner read.** It reads both owner sets before deleting anything; if EITHER read throws, it deletes
    nothing — a failed read never stands in for "no owners".
-3. **Never an old orphan.** An unowned `.m4a` is deleted only if it is under `orphanDeleteWindow` (7 days) old — now
+4. **Never an old orphan.** An unowned `.m4a` is deleted only if it is under `orphanDeleteWindow` (7 days) old — now
    minus its modification date is less than the window, so a file exactly 7 days old is kept; an older one, an undated
    one or one dated in the future is kept, and the log counts each
    kind. A legitimate orphan is always fresh (a recording whose save never happened — a crash, a cancelled
    session-note recording — is swept at the next launch).
 A folder that can't be listed is logged and nothing is deleted; a failed delete is logged and not counted as removed.
-Its core, `sweepOrphans(in:noteAudioPaths:sessionAudioPaths:isRecoveryPending:now:modificationDate:remove:)`,
+Its core, `sweepOrphans(in:noteAudioPaths:sessionAudioPaths:isRecoveryPending:listedNames:now:modificationDate:remove:)`,
 returns an `OrphanSweepOutcome` (what it removed, kept and skipped); `sweepOrphans(in:context:storeURL:defaults:now:)`
-reads the owners from a store and the recovery state; `sweepOrphans(context:)` runs that over the real folder, with
-the container's own store URL. After the sweep, `reprotectAll()` re-applies `.complete` (VN3).
+reads the owners from a store and the recovery state (`recoveryState`: the flag, then `RecoveryRecordingsList.check`);
+`sweepOrphans(context:)` runs that over the real folder, with the container's own store URL. After the sweep,
+`reprotectAll()` re-applies `.complete` (VN3).
+**The recovery's recordings list** ((dm), DATA SAFETY, operator decisions 2026-10-19). In the same step that sets the
+store aside — `FitLogApp.preserveCorruptStore`, FIRST, before it renames the store's files, before the fresh store
+opens and before any sweep — the recovery writes the name of EVERY entry then in `VoiceNotes/` (recordings, staged
+copies, anything else) into `<store>.corrupt-<timestamp>.recordings`, beside the store: one list per recovery
+(`RecoveryRecordingsList.write`). Writing it before the renames means an app death between the two leaves a LONE
+list, never a set-aside store without its list (which would keep the guard on for good). It is written atomically —
+under a hidden temporary name in the same folder, then renamed into place; the rename never replaces an existing list.
+If listing `VoiceNotes/`, a name (one with a `/`, a line break or a NUL can't go on a list), the write or the rename
+fails, NO list is written and the temporary file is removed — so the guard stays fully on. A set-aside `-wal` or
+`-shm` (or the store itself) whose rename fails is logged, never swallowed; it stays where it was, under its own
+name. No clock is involved: the list records what existed, so a clock correction or
+a device migration can't make an old recording look new (a creation-date comparison was rejected for that reason).
+The format is plain, versioned and strict — UTF-8, every line ending in a line feed, the last included:
+`FitLog recordings list` / `version 1` / `count <N>` / the N names, one per line / `end`. `<N>` is plain decimal with
+no sign or leading zero; no name is empty, `.` or `..`, holds a `/`, line feed, carriage return or NUL, or appears
+twice; the writer sorts them, the reader doesn't require it. Anything else — another header or version, a wrong count,
+a missing `end` or final line feed, anything after it, invalid UTF-8 or a byte-order mark — is UNREADABLE, the same as
+no list. `RecoveryRecordingsList.check(storeURL:)` is what the sweep and a restore read: `.clear(listed:)` only when the
+store's folder can be listed, every name there carrying `.corrupt-` is a set-aside store file or a list, every
+set-aside store has its list, and each of those lists is well-formed; otherwise `.unsure`. A LONE list — one whose
+timestamp no set-aside store file carries — is IGNORED: it protects nothing and never makes the check unsure, even if
+malformed. Since the list is written before the renames, a lone list means no store was set aside for it (the app
+died in between, or every rename failed), so its recordings' owners are still in the store in place, or in a later
+recovery's set-aside store, which needs its own list; ignoring it exposes nothing set aside, while honouring a damaged
+one would switch the sweep off for good over a store that was never set aside. Nothing reads the list's
+names as paths, and nothing set aside — store files, lists or the copies folders — is ever deleted or moved; the only
+writes to a copies folder are the recovery's copies and the clones made before a delete or replace (below). The timestamp is a FREE one
+(`RecoveryRecordingsList.freeTimestamp`): the given second, or the first later one for which none of that recovery's
+names — the three set-aside store files, the list, the copies folder — exists yet, so two recoveries in the same
+second (or after a clock set back) never share a timestamp or adopt each other's list; with no free second in the
+next 10,000, nothing is set aside. The list is flushed to disk (`FileHandle.synchronize`) before it is renamed into
+place.
+**The recovery's copies** (operator decision 2026-10-19, VN6). In the same step, after the list and BEFORE the
+renames, the recovery copies every entry then in `VoiceNotes/` into `<store>.corrupt-<timestamp>.VoiceNotes/`, beside
+the set-aside store (`RecoveryRecordingsList.copyRecordings`, `copyItem` — an APFS clone, taking almost no extra
+space). `VoiceNotes/` is listed ONCE for both the list and the copies (`listVoiceNotes`); if it can't be listed,
+neither is made. Each copy is made under a hidden temporary name (`.<name>.<UUID>.partial`), given `.complete`
+protection like the recordings themselves (VN3), then renamed into place — so a copy that fails partway never sits
+under the recording's name. A copy that fails is logged and the rest go on; whatever was copied is kept, and the list
+and its protections are exactly as without the failure. The list protects a name only while no live owner claims it:
+once a restore or an import brings a listed owner back, deleting it (the funnel) or re-recording it (the one-step
+replace) acts on the live file — and the set-aside store's take survives in this folder.
+**Privacy — what the copies keep** (operator decision 2026-10-19, confirmed after the security review). Every recording
+present at a store recovery is kept as a copy in `<store>.corrupt-<ts>.VoiceNotes/`, and it STAYS there even if the
+user later deletes its note: it is part of keeping the set-aside data whole, under CLAUDE.md's store-preservation
+rule. In the rare no-list state, a recording deleted later is also cloned there first. These copies are not visible
+in the app and can't be removed from it; they are NOT in the app's own export, and they ARE included in iCloud and
+computer device backups. Planned follow-up: a Settings action to discard recovered data (see Known issues).
+**Clone before destroying — never move** (operator decisions 2026-10-19, VN6). A copy can fail at a recovery — a full
+disk, or a locked phone, since recordings are `.complete` — and a set-aside store can lack a usable list. So before
+anything deletes or replaces a recording, `RecoveryRecordingsList.cloneBeforeDestroying` CLONES it (`copyItem`, under the
+hidden `.partial` name, given `.complete`, then renamed into place; the folder created if missing) into: (a) the copies
+folder of every recovery whose list names it and whose copies folder doesn't hold it yet — "uncopied", computed, no
+marker; and (b) while ANY set-aside store has no readable, well-formed list (or a set-aside name isn't recognised), the
+NEWEST set-aside store's copies folder, for ANY recording, unless that folder already holds the name — the accepted
+trade-off: in that rare state, a deleted recording's copy stays beside the set-aside data. The live recording is never
+moved: a delete removes it only after its save, as for any recording; a re-record replaces it only after the clone is
+in place. If a needed clone can't be made, NOTHING is deleted or replaced and the operation the user sees fails: a
+re-record (`store`) throws before anything is replaced ("Couldn't save — please try again"; the new take stays in
+`tmp/`, removed by the launch temp sweep), and `WorkoutRepository`'s deletes clone BEFORE their one save, so a failed
+clone rolls the delete back ("Couldn't delete"). There is no undo: a clone kept after a failed save — or a crash
+between the clone and the save — is simply the copy that recovery should have had; the live recording is untouched.
+The funnel (`deleteAudio(forId:in:)`) makes the same check for every caller, deleting nothing on a failed clone
+(logged). If FitLog can't tell — it can't look in the store's folder or in a copies folder (no container or
+configuration to look at; the store's folder can't be listed; a copies folder that exists can't be listed — never read
+as empty), or can't find where a copy should go (a set-aside name it doesn't recognise, with no set-aside store file to
+name a copies folder after) — nothing is deleted or replaced, and the operation fails. An unreadable or malformed LIST
+is not one of these: it is case (b), which clones. A copies folder that doesn't exist holds nothing;
+the first clone creates it. Only an EXPLICIT in-memory configuration (`RecoveryRecordingsList.RecoveryStore.of`) has
+nothing to protect, since no recovery can set anything aside beside a store with no file. A recording is cloned into
+each folder it belongs in ONCE: `ClonePlan.folders(for:)` names each folder once, even when the newest set-aside store
+is both the recovery whose list names it and the no-list target. What each copies folder holds is read the first time
+that folder is needed (`ClonePlan.heldNames`, through `RecoveryRecordingsList.IO`) and updated after every clone, so a
+later recording or a later step of the same operation never clones the same name there twice. With no file to delete,
+the funnel reads no plan at all. Each operation reads the
+store's folder, every list and every copies folder ONCE (`clonePlan`, built on the same `scan` that `check` uses, so
+both apply the same rules), then decides every recording from memory. The app reads only WHICH names a copies folder
+holds; it never reads, moves or deletes a copy, and the check recognises the folder's name and ignores it. The
+recovery's own copies and every clone are made by ONE helper (`clone`).
 **The staged-copy clean-up** ((dt), DATA SAFETY and privacy) runs in the SAME once-per-launch gate, FIRST — before
 the orphan sweep, and even when the container is missing (it needs no store). A restore or an import copies each
 backup recording into this folder under a hidden name, `.<UUID>.restoring` — THE staging name,
@@ -385,8 +489,8 @@ the sweep's removal loses
 nothing recoverable through the app. Getting such a recording back is a separate matter: running an import or restore
 again from the same backup puts it in place, but after an interrupted UNDO the undo's source snapshot is no longer the
 one Undo picks — the undo's own newer safety copy is — so the app offers no way back to it (see Known issues).
-Files: `Repository/VoiceNoteStore.swift`, `Repository/WorkoutRepository.swift`, `FitLogApp.swift`,
-`Repository/BackupService.swift`.
+Files: `Repository/VoiceNoteStore.swift`, `Repository/RecoveryRecordingsList.swift`,
+`Repository/WorkoutRepository.swift`, `FitLogApp.swift`, `Repository/BackupService.swift`.
 
 ### The empty-note rule
 An emptied note is deleted only when it also has no audio; a voice-only note keeps its row with empty text (VN5). The rule
@@ -443,13 +547,55 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   is brought fully into view with the shared `ScreenshotVisibility.scrollUntilFullyVisible` (which fails if it can't) —
   never a bare wait or an `isHittable` loop.
 - **The orphan sweep deletes only when it can be sure** (VN6): NOTHING while a recovery is unresolved (the flag set,
-  or any set-aside store file present, or it can't tell), NOTHING when either owner read fails, and never an unowned
-  recording older than 7 days, undated or future-dated; otherwise exactly the fresh unowned `.m4a` go and both owners'
-  files stay. → `VoiceNoteOrphanSweepTests` (temp folders and its own UserDefaults suite; failing reads, the recovery
-  state, a fixed clock, the date reader and the remover injected; the real launch path's reads through an in-memory
-  store; the review's case — the flag cleared, a set-aside store present, 2-day-old recordings). Never let a failed
-  read fall back to an empty owner set, never sweep while a set-aside store exists, and keep the window one named
-  constant (`orphanDeleteWindow`).
+  or any set-aside store without a readable, well-formed list, or it can't tell), NOTHING when either owner read
+  fails, never a name on any recovery's list, and never an unowned recording older than 7 days, undated or
+  future-dated; otherwise exactly the fresh unowned, unlisted `.m4a` go and both owners' files stay. →
+  `VoiceNoteOrphanSweepTests` (temp folders and its own UserDefaults suite; failing reads, the recovery state, a fixed
+  clock, the date reader and the remover injected; the real launch path's reads through an in-memory store; the
+  review's case — the flag cleared, a set-aside store without a list, 2-day-old recordings; with a real recovery's
+  list, a listed fresh orphan kept and an unlisted one deleted; a failed list write, two set-aside stores one without
+  a list, each kind of malformed list, a pending recovery with a good list, an unrecognised set-aside name → nothing
+  deleted; a lone list → ignored, its names swept as before, and an in-memory store → unsure, in
+  `RecoveryRecordingsListTests`). Never let a failed read fall back to an empty owner set, never treat a missing or malformed list as an
+  empty one, never sweep while a set-aside store has no list, and keep the window one named constant
+  (`orphanDeleteWindow`).
+- **A recovery writes the list of every `VoiceNotes/` entry, atomically, or none; the format is strict** ((dm)). →
+  `RecoveryRecordingsListTests` (temp folders; the exact bytes; an empty folder; the listing, the write and the rename
+  failing through `RecoveryRecordingsList.IO`, and a name that can't go on a list — no list and no temporary file
+  left; written under a hidden temporary name, then renamed, before the store is set aside
+  (`testRecovery_writesUnderATemporaryName_thenRenames_beforeTheStoreIsSetAside`); a second write never replaces a
+  list; each kind of set-aside file needing its list; the copies byte for byte, a partial copy failure keeping the
+  list and its protections; two recoveries in the same second getting different timestamps, and every recovery name
+  making a second taken), and
+  `StorePreservationTests`. That FitLogApp passes the REAL `VoiceNoteStore.directory()` at the real recovery → NO
+  GUARD (the container closure can't be run in a test).
+- **A restore never removes or replaces a listed recording, and removes or replaces none while a recovery is unsure;
+  an in-memory store is unsure** (VN4) → `BackupRestoreAllOrNothingTests` (`testRestore_afterRecovery_…` — the device's
+  newer listed take kept byte for byte, and the same while unsure; `testRestore_inMemoryStore_…`), through
+  `BackupService.storeURLOverride`; restore tests that need the old replace-and-remove pass a clean store folder
+  (`cleanStoreURL()`). The check is read exactly once per restore, for both steps
+  (`testRestore_readsTheRecoveryCheckExactlyOnce_andBothStepsUseIt`, through `BackupService.recoveryCheckReader`).
+  That the restore reads the container's own store in production → NO GUARD beyond review.
+- **A delete or re-record of a restored, listed owner never destroys the set-aside store's take** (VN6) →
+  `BackupRestoreAllOrNothingTests.testAfterRestore_deleteOrReRecordAListedOwner_leavesTheSetAsideCopyUntouched`.
+  App code may list WHICH names a `<store>.corrupt-<ts>.VoiceNotes/` folder holds and add clones to it; never let it
+  read, move or delete a copy there, and never read a folder it can't list as empty.
+- **Before a delete or replace, a recording the set-aside store may own is CLONED — never moved; a failed clone
+  deletes or replaces nothing and fails what the user sees** (operator decisions 2026-10-19, VN6) →
+  `UncopiedListedRecordingTests` — (a) a listed, uncopied recording: the funnel clones it byte for byte, then removes
+  the live file; a failed clone deletes nothing; a copied one is removed as normal with no clone; a copies folder that
+  couldn't be created is made by the first delete; the re-record clones, then replaces, and a failed clone throws with
+  nothing replaced. (b) no usable list: a deleted or re-recorded recording — even one made after the recovery — is
+  cloned into the NEWEST set-aside store's copies; a failed clone deletes or replaces nothing; an unreadable store
+  folder destroys nothing. The repository's delete: the clone exists, and the live file still does, AT the save
+  (observed from `deleteSaveFault`), the live file removed only after; a failed clone fails the delete with nothing
+  changed; a failure between the clone and the save leaves both; the no-list case through the repository; every copy
+  given `.complete`. Never let the funnel, the re-record path or a repository delete remove or replace a recording
+  before `cloneBeforeDestroying` has run, never move the live recording, and never treat "can't tell" as nothing to
+  protect.
+- **The production sweep entry finds the store as at launch** → `VoiceNoteOrphanSweepTests.testProductionEntry_…`
+  (`sweepOrphans(context:in:defaults:)` with an injected folder: an on-disk store with and without a recovery, an
+  in-memory store → nothing deleted).
 - **The launch sweep runs once per launch, at startup** (VN6). → `VoiceNoteOrphanSweepTests.
   testLaunchSweepGate_runsTheSweepOncePerLaunch` (the gate). WHERE it is called — `AppDelegate.didFinishLaunching`, and
   not from a view's `.onAppear` — → NO GUARD; the gate keeps any extra call harmless.
@@ -482,6 +628,35 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   that and then prunes the source snapshot. A recording the killed undo hadn't yet put in place has no way back
   through the app. The staged-copy clean-up does not cause this — its copy could never be matched back to its note.
   → roadmap: (fg)
+- A store set aside by a recovery BEFORE the recordings list existed (before 2026-10-19) has no list, so on that
+  device the orphan sweep stays off, and a restore removes no old recording AND replaces none — every backup recording
+  whose name is already on the device keeps the device's take — until its set-aside files are dealt with; by design
+  (on doubt, delete nothing). → roadmap: not yet filed
+- The recovery's copies folders (`<store>.corrupt-<ts>.VoiceNotes/`) are never cleaned up — by design, under
+  CLAUDE.md's store-preservation rule (a set-aside store and everything kept with it is never deleted); APFS clones
+  take almost no space, and neither does a clone made before a delete. → roadmap: not yet filed
+- Privacy: a recording deleted after a store recovery can survive the delete. Every recording present at the recovery
+  stays as a copy in `<store>.corrupt-<ts>.VoiceNotes/` even after the user deletes its note, and in the rare no-list
+  state a recording deleted later is cloned there first. The copies aren't visible in the app and can't be removed
+  from it; they're NOT in the app's own export but ARE in iCloud and computer device backups. By design (operator
+  decision 2026-10-19, store-preservation rule). Planned follow-up: a Settings action to discard recovered data. →
+  roadmap: not yet filed
+- A crash mid-copy leaves a hidden `.<name>.<UUID>.partial` file in a copies folder, which the app never touches. A copies
+  folder is created with `.complete` protection, so a file CREATED in it takes that class from its creation; whether
+  an APFS clone (`copyItem`) takes the folder's class or keeps its source's isn't visible in the simulator — the
+  sources are recordings, `.complete` themselves — and `protect` then sets it explicitly. A crash before `protect`
+  could therefore leave a `.partial` without it only if the clone neither inherited nor kept `.complete`; to be
+  confirmed on a device. → roadmap: not yet filed
+- The orphan sweep and a restore honour the lists, but the staged-copy clean-up does not: a leftover
+  `.<UUID>.restoring` copy that was in `VoiceNotes/` at a recovery is on its list and is still removed at the next
+  launch. It is normally a duplicate ((dt)); the one case where it could hold the only copy — a restore killed while
+  replacing a LISTED recording — can no longer happen, since a restore never replaces one. A crash between the list's
+  temporary write and its rename leaves a hidden `.<list name>.<UUID>.tmp` beside the store, which nothing removes or
+  reads (it comes before the renames, so the store was never set aside). → roadmap: not yet filed
+- A restore can SILENTLY keep the device's recording instead of the backup's: a listed name — or any name while a
+  recovery is unsure — whose file already exists keeps the device's take, logged only (`[FitLog] ⚠️ Restore kept the
+  device's …`); "Restore Complete" doesn't say so, and the backup's take for that note is not put in place (it is still
+  in the backup). → roadmap: not yet filed
 - The delete funnel and the calls that use the real folder have no automated test, because `VoiceNoteStore.directory()`
   is not injectable; the sweep's logic and `reprotectAll(in:)` are tested against temp folders. → roadmap: (da)
 - A recording with pauses transcribes truncated or empty; the fix — streaming recognition during recording, still on
