@@ -565,7 +565,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - A device with a store set aside by a recovery from before the recordings list existed (before 2026-10-19) has no
   list for it, so every restore there removes no old recording and replaces none: a backup recording whose name is
   already on the device keeps the device's take, logged only (`docs/features/voice-notes.md` Known issues). → roadmap:
-  not yet filed
+  (fy)
 - Accepted limitation, not an issue: iCloud's background upload is not observed, so a quota failure there is never
   shown — `docs/device-signoff.md` "Retired and moved checks" (Phase 3 · iCloud backup Build A).
 

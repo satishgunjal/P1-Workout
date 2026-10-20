@@ -631,32 +631,32 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - A store set aside by a recovery BEFORE the recordings list existed (before 2026-10-19) has no list, so on that
   device the orphan sweep stays off, and a restore removes no old recording AND replaces none — every backup recording
   whose name is already on the device keeps the device's take — until its set-aside files are dealt with; by design
-  (on doubt, delete nothing). → roadmap: not yet filed
+  (on doubt, delete nothing). → roadmap: (fy)
 - The recovery's copies folders (`<store>.corrupt-<ts>.VoiceNotes/`) are never cleaned up — by design, under
   CLAUDE.md's store-preservation rule (a set-aside store and everything kept with it is never deleted); APFS clones
-  take almost no space, and neither does a clone made before a delete. → roadmap: not yet filed
+  take almost no space, and neither does a clone made before a delete. → roadmap: (fv)
 - Privacy: a recording deleted after a store recovery can survive the delete. Every recording present at the recovery
   stays as a copy in `<store>.corrupt-<ts>.VoiceNotes/` even after the user deletes its note, and in the rare no-list
   state a recording deleted later is cloned there first. The copies aren't visible in the app and can't be removed
   from it; they're NOT in the app's own export but ARE in iCloud and computer device backups. By design (operator
   decision 2026-10-19, store-preservation rule). Planned follow-up: a Settings action to discard recovered data. →
-  roadmap: not yet filed
+  roadmap: (fv)
 - A crash mid-copy leaves a hidden `.<name>.<UUID>.partial` file in a copies folder, which the app never touches. A copies
   folder is created with `.complete` protection, so a file CREATED in it takes that class from its creation; whether
   an APFS clone (`copyItem`) takes the folder's class or keeps its source's isn't visible in the simulator — the
   sources are recordings, `.complete` themselves — and `protect` then sets it explicitly. A crash before `protect`
   could therefore leave a `.partial` without it only if the clone neither inherited nor kept `.complete`; to be
-  confirmed on a device. → roadmap: not yet filed
+  confirmed on a device. → roadmap: (fx)
 - The orphan sweep and a restore honour the lists, but the staged-copy clean-up does not: a leftover
   `.<UUID>.restoring` copy that was in `VoiceNotes/` at a recovery is on its list and is still removed at the next
   launch. It is normally a duplicate ((dt)); the one case where it could hold the only copy — a restore killed while
   replacing a LISTED recording — can no longer happen, since a restore never replaces one. A crash between the list's
   temporary write and its rename leaves a hidden `.<list name>.<UUID>.tmp` beside the store, which nothing removes or
-  reads (it comes before the renames, so the store was never set aside). → roadmap: not yet filed
+  reads (it comes before the renames, so the store was never set aside). → roadmap: (fx)
 - A restore can SILENTLY keep the device's recording instead of the backup's: a listed name — or any name while a
   recovery is unsure — whose file already exists keeps the device's take, logged only (`[FitLog] ⚠️ Restore kept the
   device's …`); "Restore Complete" doesn't say so, and the backup's take for that note is not put in place (it is still
-  in the backup). → roadmap: not yet filed
+  in the backup). → roadmap: (fz)
 - The delete funnel and the calls that use the real folder have no automated test, because `VoiceNoteStore.directory()`
   is not injectable; the sweep's logic and `reprotectAll(in:)` are tested against temp folders. → roadmap: (da)
 - A recording with pauses transcribes truncated or empty; the fix — streaming recognition during recording, still on
