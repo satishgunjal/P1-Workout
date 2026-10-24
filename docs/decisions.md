@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-24 — The recovery guard is proven to find the real store file, and a wrong location fails safe ((dn), DATA SAFETY)](#2026-10-24--the-recovery-guard-is-proven-to-find-the-real-store-file-and-a-wrong-location-fails-safe-dn-data-safety)
 - [2026-10-19 — A store recovery records and copies the recordings it set aside ((dm), DATA SAFETY)](#2026-10-19--a-store-recovery-records-and-copies-the-recordings-it-set-aside-dm-data-safety)
 - [2026-10-19 — Every plant and capture test run goes through one shared script that fails when it runs nothing ((eo), TOOLING)](#2026-10-19--every-plant-and-capture-test-run-goes-through-one-shared-script-that-fails-when-it-runs-nothing-eo-tooling)
 - [2026-10-18 — Leftover staging files are swept at launch ((dt))](#2026-10-18--leftover-staging-files-are-swept-at-launch-dt)
@@ -342,7 +343,37 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 325 entries -->
+<!-- index: 326 entries -->
+
+---
+
+## 2026-10-24 — The recovery guard is proven to find the real store file, and a wrong location fails safe ((dn), DATA SAFETY)
+WHY: the recovery guard's lookups went through one function, but the preservation at launch read its own configuration, and no test proved either found the file the real container opens. Worse, a WRONG location whose folder exists found no set-aside files and read as CLEAR, so the sweep, a restore or a delete could proceed unprotected.
+THE FIX, operator-approved (2026-10-20): the store's configuration is one shared static, used by the app and by openStore — 'open the container, and set the store aside if it fails' — which every lookup now shares; a proof test saves a probe through the REAL launch container and reads it back through a separate, read-only container opened at exactly the looked-up file — simulator only, so it can never write into a phone's real data; and if the store file isn't a regular file when a check runs, the answer is unsure / can't tell, never clear.
+LOCK AMENDED (operator-approved, 2026-10-20): VN6's refusal sentence — 'If FitLog can't find the store file, or can't look in the store's folder or in a copies folder, or can't find where a copy should go, nothing is deleted or replaced, and the operation fails.' ORIGINAL, verbatim (`git show 1e7d056:docs/features/voice-notes.md`, lines 124–141 — VN6 as it stood, with its 2026-10-19 amendment and the originals it quotes):
+
+> **VN6** *(Amended 2026-10-19, operator-approved; original kept below.)*
+>
+> The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed; no recovery is awaiting acknowledgement; every set-aside store from a recovery has a readable list of the recordings present when it was set aside, and the file is on no such list; and the file is under 7 days old. It runs once per launch, at app startup. A recovery also keeps a copy of every recording beside the set-aside store. Before anything deletes or replaces a recording the set-aside store may own — one its list names that has no copy yet, or any recording while a set-aside store has no usable list — a copy is first cloned beside it; if that copy can't be made, nothing is deleted or replaced, and the operation fails. If FitLog can't look in the store's folder or in a copies folder, or can't find where a copy should go, nothing is deleted or replaced, and the operation fails.
+>
+> Original, verbatim:
+>
+> > **VN6** *(Amended 2026-10-16, operator-approved; original kept below.)*
+> >
+> > The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed, no set-aside store from a recovery is present and no recovery is awaiting acknowledgement, and the file is under 7 days old. It runs once per launch, at app startup.
+> >
+> > Original, verbatim:
+> >
+> > > **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
+> > >    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
+> > >    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
+> > >    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
+> > >    reconciles a file left behind by a crash (or a session-note recording made then cancelled
+> > >    without Save).
+
+THE REVIEWS: three rounds — the first found the proof test could pass with the location wrong, and could leave a fake weigh-in behind; the second, that it could write into a physical device's real store, and that a healthy launch was untested. Each was fixed; one (dm) test that reached the real launch store by default now uses its own.
+THE GATE: the first on Xcode 27.1 (27A9275), which had installed itself mid-slice; its stale CoreSimulator service blocked simulator runs until replaced. The build and warnings were unchanged.
+PROOF: gate PASS, 1,374 unit / 69 UI; /plant N1–N7 all RED.
 
 ---
 
