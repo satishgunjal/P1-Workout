@@ -127,6 +127,7 @@ final class UncopiedListedRecordingTests: XCTestCase {
         io.makeFolder = { _ in throw Injected() }
         XCTAssertNotNil(FitLogApp.preserveCorruptStore(at: store, voiceNotesDirectory: voiceNotes, timestamp: timestamp,
                                                        listIO: io))
+        try Data([0x02]).write(to: store)                                  // the fresh store
         let copies = folder.appendingPathComponent("default.store.corrupt-\(timestamp).VoiceNotes")
         XCTAssertFalse(exists(copies), "test setup: no copies folder")
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store).listed, [live.lastPathComponent],
@@ -359,8 +360,9 @@ final class UncopiedListedRecordingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: live), Data("take".utf8), "nothing replaced")
     }
 
-    /// A store folder that can't be read: it can't tell what the set-aside store owns — nothing is deleted or replaced.
-    func testCantTell_storeFolderUnreadable_deletesNothing_andTheReRecordThrows() throws {
+    /// A store folder that doesn't exist (so no store file either): it can't tell what the set-aside store owns —
+    /// nothing is deleted or replaced. (A folder that exists but can't be listed: `StoreLocationTests`.)
+    func testCantTell_storeFolderMissing_deletesNothing_andTheReRecordThrows() throws {
         let voiceNotes = try makeTempDir("VoiceNotes")
         let id = UUID()
         let live = try recording(id, "take", in: voiceNotes)

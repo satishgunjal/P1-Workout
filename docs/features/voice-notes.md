@@ -121,26 +121,32 @@ Original, verbatim:
 
 *formerly #5 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired*
 
-**VN6** *(Amended 2026-10-19, operator-approved; original kept below.)*
+**VN6** *(Amended 2026-10-20, operator-approved; original kept below.)*
 
-The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed; no recovery is awaiting acknowledgement; every set-aside store from a recovery has a readable list of the recordings present when it was set aside, and the file is on no such list; and the file is under 7 days old. It runs once per launch, at app startup. A recovery also keeps a copy of every recording beside the set-aside store. Before anything deletes or replaces a recording the set-aside store may own — one its list names that has no copy yet, or any recording while a set-aside store has no usable list — a copy is first cloned beside it; if that copy can't be made, nothing is deleted or replaced, and the operation fails. If FitLog can't look in the store's folder or in a copies folder, or can't find where a copy should go, nothing is deleted or replaced, and the operation fails.
+The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed; no recovery is awaiting acknowledgement; every set-aside store from a recovery has a readable list of the recordings present when it was set aside, and the file is on no such list; and the file is under 7 days old. It runs once per launch, at app startup. A recovery also keeps a copy of every recording beside the set-aside store. Before anything deletes or replaces a recording the set-aside store may own — one its list names that has no copy yet, or any recording while a set-aside store has no usable list — a copy is first cloned beside it; if that copy can't be made, nothing is deleted or replaced, and the operation fails. If FitLog can't find the store file, or can't look in the store's folder or in a copies folder, or can't find where a copy should go, nothing is deleted or replaced, and the operation fails.
 
 Original, verbatim:
 
-> **VN6** *(Amended 2026-10-16, operator-approved; original kept below.)*
+> **VN6** *(Amended 2026-10-19, operator-approved; original kept below.)*
 >
-> The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed, no set-aside store from a recovery is present and no recovery is awaiting acknowledgement, and the file is under 7 days old. It runs once per launch, at app startup.
+> The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed; no recovery is awaiting acknowledgement; every set-aside store from a recovery has a readable list of the recordings present when it was set aside, and the file is on no such list; and the file is under 7 days old. It runs once per launch, at app startup. A recovery also keeps a copy of every recording beside the set-aside store. Before anything deletes or replaces a recording the set-aside store may own — one its list names that has no copy yet, or any recording while a set-aside store has no usable list — a copy is first cloned beside it; if that copy can't be made, nothing is deleted or replaced, and the operation fails. If FitLog can't look in the store's folder or in a copies folder, or can't find where a copy should go, nothing is deleted or replaced, and the operation fails.
 >
 > Original, verbatim:
 >
-> > **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
-> >    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
-> >    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
-> >    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
-> >    reconciles a file left behind by a crash (or a session-note recording made then cancelled
-> >    without Save).
+> > **VN6** *(Amended 2026-10-16, operator-approved; original kept below.)*
+> >
+> > The launch sweep deletes an unowned recording only when it can be sure: both owner reads succeed, no set-aside store from a recovery is present and no recovery is awaiting acknowledgement, and the file is under 7 days old. It runs once per launch, at app startup.
+> >
+> > Original, verbatim:
+> >
+> > > **Startup orphan sweep, every launch — unions BOTH owners.** `VoiceNoteStore.sweepOrphans`
+> > >    deletes any `VoiceNotes/*.m4a` whose filename is referenced by NEITHER `ExerciseNote.audioPath`
+> > >    NOR `WorkoutSession.audioPath`. **The union is mandatory** — matching notes only would delete
+> > >    live session-note audio on the next launch. Not flag-guarded — cheap and idempotent; it
+> > >    reconciles a file left behind by a crash (or a session-note recording made then cancelled
+> > >    without Save).
 
-*formerly #6 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-19 by operator decision (wording approved)*
+*formerly #6 · decisions.md: 2026-08-01 — v2 Phase 2b Voice notes Build 1 (capture): schema v6, storage funnel, on-device transcription; clear-script rewired; 2026-08-01 — v2 Phase 2b Session-level voice note (schema v7): id-based funnel refactor, sweep union, clear-script v7 rewire · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-19 by operator decision (wording approved) · amended 2026-10-20 by operator decision (wording approved)*
 
 **VN7**
 
@@ -355,6 +361,21 @@ audio only — doesn't hold.) If any set-aside store has no readable, well-forme
 at all. The restore reads the recovery check ONCE (`BackupService.recoveryCheck`), for both steps, finding the store
 exactly as the launch sweep does (`RecoveryRecordingsList.storeURL(of:)`): an in-memory store, or no configuration,
 reads as unsure in both. Every other restore replaces and removes as before.
+
+**Where the store is** ((dn), operator decisions 2026-10-20, VN6). The store's configuration is defined ONCE,
+`FitLogApp.storeConfiguration` (with `FitLogApp.storeSchema`). The launch opens it through ONE step,
+`FitLogApp.openStore(_:schema:voiceNotesDirectory:)`, which takes the configuration: it opens the container, and if that
+fails it sets aside the files at `RecoveryRecordingsList.storeURL(of:)` on that configuration, sets the recovery flag
+and opens a fresh store — the same lookup the launch sweep, a restore, the delete funnel, the re-record and the
+repository's deletes use on the container's first configuration (`RecoveryRecordingsList.RecoveryStore.of`). If the
+store FILE isn't at that location when a check runs — a REGULAR file; a folder or a symlink at the path doesn't count —
+the answer is unsure / can't tell — never clear: a wrong location whose folder exists would otherwise find no set-aside
+files there and read as clear. So the sweep deletes nothing, a restore replaces and removes no old recording, and the
+delete funnel, the re-record and the repository's deletes destroy nothing and fail (logged `[FitLog] ⚠️ Store recovery
+check: no store file <name> in <folder> …`). No legitimate check meets a missing store file: every check runs after the launch container
+has opened, and opening creates the file — on a first launch, and on the launch after a recovery, where the
+preservation's renames are followed by the fresh store opening, before the sweep.
+
 **The launch sweep** (VN6) runs ONCE per launch, at app startup: `AppDelegate.runVoiceNoteOrphanSweep()`, beside the
 temp-file sweep in `didFinishLaunching`, before any screen can create a recording, through a fresh context from the
 shared container (FitLogApp hands it to `AppDelegate.launchModelContainer` as it builds it — before didFinishLaunching
@@ -368,8 +389,8 @@ again:
    store, so every older recording's owner sits in the files set aside — which is why the recovery also writes the
    recordings list (below). The sweep deletes nothing while the `storeRecoveryOccurred` flag is set (until the user
    taps OK on "Database Recovery") OR while ANY set-aside store has no readable, well-formed list — the set-aside files
-   are the durable signal, since the flag clears on OK — OR when it can't tell (no store URL, its folder can't be
-   listed, or a name there carries `.corrupt-` in a form the code doesn't recognise).
+   are the durable signal, since the flag clears on OK — OR when it can't tell (no store URL, no store file at it,
+   its folder can't be listed, or a name there carries `.corrupt-` in a form the code doesn't recognise).
 2. **Never a listed recording.** With every list in order, a name on ANY recovery's list is never deleted (counted as
    `keptListed`): its owner may be in a store set aside. The rest go through the rules below as before.
 3. **Not on a failed owner read.** It reads both owner sets before deleting anything; if EITHER read throws, it deletes
@@ -403,7 +424,7 @@ no sign or leading zero; no name is empty, `.` or `..`, holds a `/`, line feed, 
 twice; the writer sorts them, the reader doesn't require it. Anything else — another header or version, a wrong count,
 a missing `end` or final line feed, anything after it, invalid UTF-8 or a byte-order mark — is UNREADABLE, the same as
 no list. `RecoveryRecordingsList.check(storeURL:)` is what the sweep and a restore read: `.clear(listed:)` only when the
-store's folder can be listed, every name there carrying `.corrupt-` is a set-aside store file or a list, every
+store file exists, the store's folder can be listed, every name there carrying `.corrupt-` is a set-aside store file or a list, every
 set-aside store has its list, and each of those lists is well-formed; otherwise `.unsure`. A LONE list — one whose
 timestamp no set-aside store file carries — is IGNORED: it protects nothing and never makes the check unsure, even if
 malformed. Since the list is written before the renames, a lone list means no store was set aside for it (the app
@@ -448,8 +469,8 @@ re-record (`store`) throws before anything is replaced ("Couldn't save — pleas
 clone rolls the delete back ("Couldn't delete"). There is no undo: a clone kept after a failed save — or a crash
 between the clone and the save — is simply the copy that recovery should have had; the live recording is untouched.
 The funnel (`deleteAudio(forId:in:)`) makes the same check for every caller, deleting nothing on a failed clone
-(logged). If FitLog can't tell — it can't look in the store's folder or in a copies folder (no container or
-configuration to look at; the store's folder can't be listed; a copies folder that exists can't be listed — never read
+(logged). If FitLog can't tell — it can't find the store file (see "Where the store is", below), or can't look in the
+store's folder or in a copies folder (no container or configuration to look at; the store's folder can't be listed; a copies folder that exists can't be listed — never read
 as empty), or can't find where a copy should go (a set-aside name it doesn't recognise, with no set-aside store file to
 name a copies folder after) — nothing is deleted or replaced, and the operation fails. An unreadable or malformed LIST
 is not one of these: it is case (b), which clones. A copies folder that doesn't exist holds nothing;
@@ -586,13 +607,37 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   the live file; a failed clone deletes nothing; a copied one is removed as normal with no clone; a copies folder that
   couldn't be created is made by the first delete; the re-record clones, then replaces, and a failed clone throws with
   nothing replaced. (b) no usable list: a deleted or re-recorded recording — even one made after the recovery — is
-  cloned into the NEWEST set-aside store's copies; a failed clone deletes or replaces nothing; an unreadable store
+  cloned into the NEWEST set-aside store's copies; a failed clone deletes or replaces nothing; a missing store
   folder destroys nothing. The repository's delete: the clone exists, and the live file still does, AT the save
   (observed from `deleteSaveFault`), the live file removed only after; a failed clone fails the delete with nothing
   changed; a failure between the clone and the save leaves both; the no-list case through the repository; every copy
   given `.complete`. Never let the funnel, the re-record path or a repository delete remove or replace a recording
   before `cloneBeforeDestroying` has run, never move the live recording, and never treat "can't tell" as nothing to
   protect.
+- **The recovery lookups find the file the real container opens; a missing store file is never clear** ((dn), VN6) →
+  `StoreLocationTests` — the proof
+  (`testLaunchContainer_opensTheSharedConfigurationsFile_theOneEveryRecoveryLookupUses`, SIMULATOR ONLY — it writes into
+  the real store it runs against, so elsewhere it is skipped: a probe — a failed, unanswered turn-log row dated 1970,
+  not user data, which a leftover would show nowhere but the DEBUG diagnostics in Settings — saved through the REAL
+  launch container is read back through a separate, read-only container opened at exactly the looked-up URL, and is
+  absent from another store file, so a lookup naming any other file fails; `storeURL(of:)` is also
+  `FitLogApp.storeConfiguration.url` and `launchRecoveryStore()` is `.at` it, and after the save its `-wal` exists;
+  nothing renamed or deleted; the probe's clean-up is registered before the insert, saves with `try` and confirms the
+  row gone); the open-and-preserve step — a failed open renames exactly the configuration's three files, bytes intact,
+  and nothing beside them, writes the list, sets the flag and opens a fresh store at the same URL
+  (`testOpenStore_aFailedOpen_…`); a healthy open sets nothing aside, writes no list or copies, leaves the flag unset
+  and opens the same store (`testOpenStore_aHealthyOpen_…`); both opens failing throws after setting the store aside
+  once (`testOpenStore_bothOpensFail_…`); a fresh container creating its store file as it opens, before any save (the
+  first launch); a location whose folder exists but whose store file doesn't → unsure for the sweep, and can't tell for
+  the delete funnel and the re-record, destroying nothing; a folder or a symlink at the store path → the same
+  (`testAFolderAtTheStorePath_…`, `testASymlinkAtTheStorePath_…`); the store file present but its folder unlistable →
+  the same (`testStoreFolderCantBeListed_…`); the same for a restore,
+  `BackupRestoreAllOrNothingTests.testRestore_storeFileMissingAtTheLocation_readsAsUnsure_replacesAndRemovesNothing`.
+  Tests that set a store aside put the fresh store file back before they check, as the launch does. Never build the
+  launch container from any configuration but `FitLogApp.storeConfiguration`, and never let a missing store file read as
+  clear. That the launch container's closure calls `openStore` with `FitLogApp.storeConfiguration`, and that it stops
+  the launch (`fatalError`) when `openStore` throws → NO GUARD beyond review (the closure can't be run in a test); the
+  proof test covers the container it built.
 - **The production sweep entry finds the store as at launch** → `VoiceNoteOrphanSweepTests.testProductionEntry_…`
   (`sweepOrphans(context:in:defaults:)` with an injected folder: an on-disk store with and without a recovery, an
   in-memory store → nothing deleted).

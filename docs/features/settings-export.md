@@ -387,7 +387,7 @@ undone from within the app.", Continue or Cancel — sets the importer to restor
    usable list, when VN6 asks for no clone. If any
    set-aside store beside the store has no readable, well-formed list, NO old recording is removed at all. The check
    is read once for both (`BackupService.recoveryCheck`), finding the store as the launch sweep does — an in-memory
-   store reads as unsure. Then the settings whitelist is applied. A file that
+   store, or no store file at that location, reads as unsure. Then the settings whitelist is applied. A file that
    can't be copied or removed is logged, not fatal: the store is already restored, so a recording whose copy failed
    keeps its old same-name file if there was one, or leaves its note text-only (the source and the snapshot still
    hold it), and an old file that can't be removed is left for the launch orphan sweep.

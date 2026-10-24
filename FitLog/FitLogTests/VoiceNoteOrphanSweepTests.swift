@@ -139,8 +139,8 @@ final class VoiceNoteOrphanSweepTests: XCTestCase {
         ctx.insert(ExerciseNote(sessionID: session.id, exerciseID: "squat", text: "text only"))
         try ctx.save()
 
-        let out = VoiceNoteStore.sweepOrphans(in: dir, context: ctx,
-                                              storeURL: storeDir.appendingPathComponent("default.store"),
+        let store = try file("default.store", in: storeDir)               // the live store file
+        let out = VoiceNoteStore.sweepOrphans(in: dir, context: ctx, storeURL: store,
                                               defaults: makeDefaults(), now: Date())
 
         XCTAssertEqual(out.removed, 1)
@@ -247,7 +247,7 @@ final class VoiceNoteOrphanSweepTests: XCTestCase {
             .appendingPathComponent("absent-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("default.store")
         XCTAssertTrue(VoiceNoteStore.recoveryPending(storeURL: unlistable, defaults: defaults),
-                      "a store folder that can't be listed → doubt")
+                      "a store folder that doesn't exist → doubt")
     }
 
     // MARK: - A recovery's recordings list ((dm), operator decisions 2026-10-19)

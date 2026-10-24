@@ -14,37 +14,28 @@ import UserNotifications
 struct FitLogApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    /// The app's store schema.
+    static let storeSchema = Schema(fitLogModels)
+
+    /// The app's ONE store configuration ((dn), operator decision 2026-10-20) — the launch container is built from it,
+    /// a store-load failure sets aside the files at its location (`RecoveryRecordingsList.storeURL(of:)`, like every
+    /// later lookup), and a test proves the real container opens exactly this file.
+    ///
+    /// CloudKit OPT-OUT (LOCKED: iCloud Drive, NOT CloudKit). Adding the iCloud entitlement (for the
+    /// iCloud DOCUMENTS file-backup transport, ICloudBackup) makes SwiftData auto-enable CloudKit
+    /// MIRRORING of this store — which requires every attribute to be optional or defaulted (ours
+    /// are not), so the store fails to load and the app can't launch. We do NOT sync the store via
+    /// CloudKit (only push/pull the 4.0 container file), so explicitly opt out with `.none`.
+    static let storeConfiguration = ModelConfiguration(schema: storeSchema, isStoredInMemoryOnly: false,
+                                                       cloudKitDatabase: .none)
+
     var sharedModelContainer: ModelContainer = {
-        let schema = Schema(fitLogModels)
-        // CloudKit OPT-OUT (LOCKED: iCloud Drive, NOT CloudKit). Adding the iCloud entitlement (for the
-        // iCloud DOCUMENTS file-backup transport, ICloudBackup) makes SwiftData auto-enable CloudKit
-        // MIRRORING of this store — which requires every attribute to be optional or defaulted (ours
-        // are not), so the store fails to load and the app can't launch. We do NOT sync the store via
-        // CloudKit (only push/pull the 4.0 container file), so explicitly opt out with `.none`.
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .none)
-
-        func makeContainer() throws -> ModelContainer {
-            try ModelContainer(for: schema, configurations: [modelConfiguration])
-        }
-
         let container: ModelContainer
         do {
-            container = try makeContainer()
+            container = try FitLogApp.openStore(FitLogApp.storeConfiguration, schema: FitLogApp.storeSchema,
+                                                voiceNotesDirectory: VoiceNoteStore.directory())
         } catch {
-            // Migration or store-load failure.
-            // PRESERVE the existing store by renaming its files aside — never delete user data.
-            // After preserving, open a fresh store so the app can still launch.
-            if let storeURL = modelConfiguration.url as URL?,
-               let ts = FitLogApp.preserveCorruptStore(at: storeURL,
-                                                       voiceNotesDirectory: VoiceNoteStore.directory()) {
-                UserDefaults.standard.set(true, forKey: UserDefaultsKeys.storeRecoveryOccurred)
-                print("[FitLog] ⚠️ Store load failed — files renamed to *.corrupt-\(ts). Error: \(error)")
-            }
-            do {
-                container = try makeContainer()
-            } catch {
-                fatalError("[FitLog] Could not create fresh store after preservation: \(error)")
-            }
+            fatalError("[FitLog] Could not create fresh store after preservation: \(error)")
         }
 
         // Every `-uitest…` launch argument has effect ONLY in DEBUG SIMULATOR builds (data safety, 2026-10-04): a DEBUG
@@ -65,6 +56,29 @@ struct FitLogApp: App {
         AppDelegate.launchModelContainer = container
         return container
     }()
+
+    /// Opens the store `configuration` names — and, if that fails (a migration or store-load failure), PRESERVES its
+    /// files by renaming them aside (`preserveCorruptStore`, at `RecoveryRecordingsList.storeURL(of: configuration)`,
+    /// the same lookup every later recovery check uses), never deleting user data, sets the one-time recovery flag
+    /// (`storeRecoveryOccurred`) in `defaults`, and opens a fresh store so the app can still launch. Throws only if the
+    /// fresh store can't be opened either (the launch then stops). `voiceNotesDirectory` is read only on a failure.
+    /// `defaults` and `open` are test seams: production passes neither (standard defaults; a real `ModelContainer`).
+    static func openStore(_ configuration: ModelConfiguration, schema: Schema,
+                          voiceNotesDirectory: @autoclosure () -> URL,
+                          defaults: UserDefaults = .standard,
+                          open: ((ModelConfiguration) throws -> ModelContainer)? = nil) throws -> ModelContainer {
+        let open = open ?? { try ModelContainer(for: schema, configurations: [$0]) }
+        do {
+            return try open(configuration)
+        } catch {
+            if let storeURL = RecoveryRecordingsList.storeURL(of: configuration),
+               let ts = preserveCorruptStore(at: storeURL, voiceNotesDirectory: voiceNotesDirectory()) {
+                defaults.set(true, forKey: UserDefaultsKeys.storeRecoveryOccurred)
+                print("[FitLog] ⚠️ Store load failed — files renamed to *.corrupt-\(ts). Error: \(error)")
+            }
+            return try open(configuration)
+        }
+    }
 
     /// Renames the three SQLite store files (main, -wal, -shm) to timestamped
     /// `.corrupt-<ts>` names so they are preserved for recovery but no longer

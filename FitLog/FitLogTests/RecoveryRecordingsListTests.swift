@@ -69,6 +69,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
             .map { $0 + "\n" }.joined()
         XCTAssertEqual(String(data: bytes, encoding: .utf8), expected, "exactly the version-1 format")
         XCTAssertEqual(RecoveryRecordingsList.decode(bytes), Set(every))
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .clear(listed: Set(every)))
         XCTAssertEqual(try names(in: voiceNotes), Set(every), "the recordings themselves are untouched")
     }
@@ -83,6 +84,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
 
         let bytes = try Data(contentsOf: storeFolder.appendingPathComponent("default.store.corrupt-7.recordings"))
         XCTAssertEqual(String(data: bytes, encoding: .utf8), "FitLog recordings list\nversion 1\ncount 0\nend\n")
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .clear(listed: []))
     }
 
@@ -96,6 +98,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
         XCTAssertNotNil(FitLogApp.preserveCorruptStore(at: store, voiceNotesDirectory: missing, timestamp: 9))
 
         XCTAssertEqual(try names(in: storeFolder), ["default.store.corrupt-9"], "the store is set aside; no list")
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .unsure)
     }
 
@@ -115,6 +118,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
 
         XCTAssertEqual(try names(in: storeFolder), ["default.store.corrupt-9", "default.store.corrupt-9.VoiceNotes"],
                        "no list, and the partial temporary file is removed (the copies are still made)")
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .unsure)
     }
 
@@ -175,6 +179,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: copies.appendingPathComponent(name)),
                            try Data(contentsOf: voiceNotes.appendingPathComponent(name)), "\(name) byte for byte")
         }
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .clear(listed: [a, b]),
                        "the copies folder is recognised and casts no doubt")
     }
@@ -198,13 +203,13 @@ final class RecoveryRecordingsListTests: XCTestCase {
 
         let copies = storeFolder.appendingPathComponent("default.store.corrupt-12.VoiceNotes", isDirectory: true)
         XCTAssertEqual(try names(in: copies), [good], "the copy that worked is kept")
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .clear(listed: [good, bad]),
                        "the list is exactly as without the failure — both names still protected")
 
         // The protections: the sweep keeps both fresh, unowned, listed recordings.
         let ctx = ModelContext(try ModelContainer(for: Schema(fitLogModels), configurations: [
             ModelConfiguration(schema: Schema(fitLogModels), isStoredInMemoryOnly: true, cloudKitDatabase: .none)]))
-        try file("default.store", in: storeFolder)                       // the fresh store
         let out = VoiceNoteStore.sweepOrphans(in: voiceNotes, context: ctx, storeURL: store, defaults: makeDefaults(),
                                               now: Date())
         XCTAssertEqual(out.keptListed, 2)
@@ -236,6 +241,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
                        [first.lastPathComponent], "and its copies")
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: storeFolder.appendingPathComponent("default.store.corrupt-21").path), "the second store set aside")
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store),
                        .clear(listed: [first.lastPathComponent, second.lastPathComponent]),
                        "each recovery has its own list")
@@ -327,6 +333,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
                                                        listIO: io))
 
         XCTAssertEqual(try names(in: storeFolder), ["default.store.corrupt-9", "default.store.corrupt-9.VoiceNotes"])
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .unsure)
     }
 
@@ -339,6 +346,7 @@ final class RecoveryRecordingsListTests: XCTestCase {
         FitLogApp.preserveCorruptStore(at: store, voiceNotesDirectory: voiceNotes, timestamp: 9)
 
         XCTAssertEqual(try names(in: storeFolder), ["default.store.corrupt-9", "default.store.corrupt-9.VoiceNotes"])
+        try file("default.store", in: storeFolder)                       // the fresh store
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store), .unsure)
     }
 
@@ -387,13 +395,14 @@ final class RecoveryRecordingsListTests: XCTestCase {
         let unlistable = FileManager.default.temporaryDirectory
             .appendingPathComponent("absent-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("default.store")
-        XCTAssertEqual(RecoveryRecordingsList.check(storeURL: unlistable), .unsure, "a folder that can't be listed")
+        XCTAssertEqual(RecoveryRecordingsList.check(storeURL: unlistable), .unsure, "a folder that doesn't exist")
 
         let storeFolder = try makeTempDir("store")
         let store = storeFolder.appendingPathComponent("default.store")
         XCTAssertTrue(RecoveryRecordingsList.write(listing: try makeTempDir("VoiceNotes"), besideStoreAt: store,
                                                    timestamp: 3))
         try file("default.store.corrupt-3", in: storeFolder)
+        try file("default.store", in: storeFolder)
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: store, readFile: { _ in throw Injected() }), .unsure,
                        "a list that can't be read")
     }

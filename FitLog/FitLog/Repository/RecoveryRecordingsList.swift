@@ -16,9 +16,14 @@ import SwiftData
 /// only WHICH names a copies folder holds, and adds clones to it; it never reads, moves or deletes a copy. The
 /// timestamp is always a free one (`freeTimestamp`).
 ///
-/// FAIL-SAFE. `check(storeURL:)` answers `.clear` only when it can be SURE: the store's folder can be listed;
-/// every set-aside name beside the store is one this code recognises; every set-aside store has its list; and each
-/// of those lists is readable and well-formed.
+/// FAIL-SAFE. `check(storeURL:)` answers `.clear` only when it can be SURE: the store FILE itself exists, as a regular
+/// file (a folder or a symlink at its path doesn't count); the store's folder can be listed; every set-aside name
+/// beside the store is one this code recognises; every set-aside store has its list; and each of those lists is
+/// readable and well-formed. The store file must exist ((dn), operator decisions 2026-10-20) because a WRONG location
+/// whose folder exists would otherwise find no set-aside files there and read as clear. Every check runs after the
+/// launch container has opened — and so created — the store file, on a first launch and on the launch after a recovery
+/// alike, so a missing store file means a wrong location (or a store gone from under the app): either way it can't
+/// tell.
 ///
 /// A LONE list — one whose timestamp no set-aside store file carries — is IGNORED: read for nothing, protecting
 /// nothing, and never making the check unsure, even if malformed. The list is written before the renames, so a lone
@@ -26,9 +31,10 @@ import SwiftData
 /// for it, so the owners of the recordings it names are still in the store in place, or in a LATER recovery's
 /// set-aside store, which carries its own list. Ignoring it can expose nothing set aside — only a set-aside store
 /// hides owners, and every one still needs its own well-formed list — while honouring a damaged lone list would
-/// switch the sweep off for good over a store that was never set aside. Anything else — no list, an unreadable or malformed one, a set-aside
-/// name it doesn't recognise, a folder it can't list — is `.unsure`, and then the sweep deletes nothing and a restore
-/// removes no old recording, exactly as before the lists existed.
+/// switch the sweep off for good over a store that was never set aside. Anything else — no list, an unreadable or
+/// malformed one, a set-aside name it doesn't recognise, a store file that isn't there, a folder it can't list — is
+/// `.unsure`, and then the sweep deletes nothing and a restore removes no old recording, exactly as before the lists
+/// existed.
 ///
 /// THE FORMAT (version 1) — plain UTF-8 text, every line ending in a line feed (`\n`, U+000A), the last included:
 ///
@@ -332,9 +338,15 @@ nonisolated enum RecoveryRecordingsList {
         let unrecognised: Bool
     }
 
-    /// nil when `storeURL` is nil or its folder can't be listed.
+    /// nil when `storeURL` is nil, no regular store file is there (see the type's FAIL-SAFE note), or its folder can't
+    /// be listed.
     static func scan(storeURL: URL?, readFile: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> SetAsideScan? {
         guard let storeURL else { return nil }
+        guard isRegularFile(storeURL) else {
+            print("[FitLog] ⚠️ Store recovery check: no store file \(storeURL.lastPathComponent) in "
+                  + "\(storeURL.deletingLastPathComponent().path) — it can't tell.")
+            return nil
+        }
         let folder = storeURL.deletingLastPathComponent()
         let storeName = storeURL.lastPathComponent
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return nil }
@@ -355,6 +367,12 @@ nonisolated enum RecoveryRecordingsList {
             return .init(timestamp: ts, names: (try? readFile(url)).flatMap(decode))
         }
         return SetAsideScan(recoveries: recoveries, unrecognised: unrecognised)
+    }
+
+    /// Whether a REGULAR file is at `url` — not a folder, a symlink or anything else, and not nothing. Read without
+    /// following a symlink (`attributesOfItem`), so only the store file itself counts.
+    static func isRegularFile(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType) == .typeRegular
     }
 
     /// Whether the recordings' owners are safely accounted for, beside the store at `storeURL` — see the type's
@@ -399,11 +417,11 @@ nonisolated enum RecoveryRecordingsList {
     struct ClonePlan {
         /// An explicit in-memory store: no recovery can have set anything aside here, so there is nothing to clone.
         var nothingToProtect = false
-        /// It can't tell what's at risk — no container or configuration, the folder beside the store couldn't be
-        /// listed, or a set-aside name it doesn't recognise with no set-aside store file to name a copies folder after:
-        /// destroy NOTHING. (A set-aside store with no usable list is NOT this — it is case (b), `unlisted`. A copies
-        /// folder that exists but can't be listed is the same doubt, raised by `heldNames` when that folder is first
-        /// needed, without setting this flag.)
+        /// It can't tell what's at risk — no container or configuration, the store file isn't there, the folder beside
+        /// the store couldn't be listed, or a set-aside name it doesn't recognise with no set-aside store file to name
+        /// a copies folder after: destroy NOTHING. (A set-aside store with no usable list is NOT this — it is case (b),
+        /// `unlisted`. A copies folder that exists but can't be listed is the same doubt, raised by `heldNames` when
+        /// that folder is first needed, without setting this flag.)
         var cantTell = false
         /// The names each copies folder already holds — ONE set per folder, read the first time that folder is needed
         /// (`heldNames`) and updated after every clone, so later recordings and later steps of the same operation see
@@ -447,7 +465,8 @@ nonisolated enum RecoveryRecordingsList {
         let underlying: Error?
     }
 
-    /// The plan for one operation. Fail-safe: no container or configuration, or a folder it can't read → `cantTell`.
+    /// The plan for one operation. Fail-safe: no container or configuration, no store file, or a folder it can't read →
+    /// `cantTell`.
     static func clonePlan(_ store: RecoveryStore,
                           readFile: (URL) throws -> Data = { try Data(contentsOf: $0) }) -> ClonePlan {
         var plan = ClonePlan()

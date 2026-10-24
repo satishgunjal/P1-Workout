@@ -955,8 +955,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: aAudio.appendingPathComponent(ids.noteAudio)), Data("a new take".utf8))
         XCTAssertEqual(try Data(contentsOf: copy), setAsideTake, "a re-record never touches the set-aside copy")
 
-        // Delete: the funnel removes the live file.
-        VoiceNoteStore.deleteAudio(forId: ids.note, in: aAudio)
+        // Delete: the funnel removes the live file — looking beside this test's own store, never the real one.
+        VoiceNoteStore.deleteAudio(forId: ids.note, in: aAudio, recoveryStore: .at(store))
         XCTAssertFalse(FileManager.default.fileExists(atPath: aAudio.appendingPathComponent(ids.noteAudio).path))
         XCTAssertEqual(try Data(contentsOf: copy), setAsideTake, "a delete never touches the set-aside copy")
     }
@@ -1002,6 +1002,29 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             ids.sessionAudio: Data("audio session B".utf8),   // no file of that name: the backup's copy goes in
             ids.noteAudio: Data("audio note A".utf8),         // one exists: kept
         ])
+    }
+
+    /// A WRONG store location ((dn), operator decisions 2026-10-20) — its folder exists, the store file doesn't — reads
+    /// as UNSURE, never clear: the restore replaces and removes no old recording (read as clear, it would replace the
+    /// device's newer take and remove the orphan); the store itself is still restored.
+    func testRestore_storeFileMissingAtTheLocation_readsAsUnsure_replacesAndRemovesNothing() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        try Data("audio note NEWER — re-recorded after the backup".utf8)
+            .write(to: aAudio.appendingPathComponent(ids.noteAudio))
+        let orphan = "\(UUID().uuidString).m4a"
+        try Data("orphan".utf8).write(to: aAudio.appendingPathComponent(orphan))
+        let wrong = try makeTempDir().appendingPathComponent("default.store")   // the folder exists; no store file
+        XCTAssertEqual(RecoveryRecordingsList.check(storeURL: wrong), .unsure, "a missing store file is never clear")
+        let deviceFiles = try audioFingerprint(aAudio)
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
+                          storeURLOverride: wrong).restoreReplace(from: container)
+
+        XCTAssertEqual(try audioFingerprint(aAudio), deviceFiles,
+                       "every device recording kept byte for byte — none replaced, none removed")
+        XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>()).map { $0.note }, ["session B"],
+                       "the store itself is still restored")
     }
 
     /// An in-memory store reads as UNSURE ((dm), the same as the sweep): with no store folder to look in, a restore
