@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-25 — Phase 5.4 redefined: a Readiness card that connects recovery to training, with Coach on top (operator decisions in principle)](#2026-10-25--phase-54-redefined-a-readiness-card-that-connects-recovery-to-training-with-coach-on-top-operator-decisions-in-principle)
 - [2026-10-24 — A pre-restore safety copy is trusted only once the restore's save has succeeded ((du), DATA SAFETY)](#2026-10-24--a-pre-restore-safety-copy-is-trusted-only-once-the-restores-save-has-succeeded-du-data-safety)
 - [2026-10-24 — No unit test touches the app's real data ((ga), TEST ISOLATION)](#2026-10-24--no-unit-test-touches-the-apps-real-data-ga-test-isolation)
 - [2026-10-24 — The recovery guard is proven to find the real store file, and a wrong location fails safe ((dn), DATA SAFETY)](#2026-10-24--the-recovery-guard-is-proven-to-find-the-real-store-file-and-a-wrong-location-fails-safe-dn-data-safety)
@@ -345,9 +346,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 328 entries -->
+<!-- index: 329 entries -->
 
 ---
+
+## 2026-10-25 — Phase 5.4 redefined: a Readiness card that connects recovery to training, with Coach on top (operator decisions in principle)
+WHY: a user opens FitLog on every training day and Apple Health less often, so FitLog's card is where recovery guidance will actually be seen. Research (2026-10-25): recovery apps compare overnight HRV and resting heart rate with a personal baseline of about 60 days; Apple now ships its own Readiness score on Series 12 and Ultra 4, but it isn't exposed to third-party apps; iOS 27 adds an RMSSD HRV type; wearables can show early signs of illness, but detection varies widely between studies. FitLog's advantage is joining recovery with the user's actual lifting and notes.
+DECISIONS IN PRINCIPLE (operator, 2026-10-25) — each wording comes back for approval when built:
+
+1. LAYERS: raw Health signals stay the ground truth. Swift, on the phone, computes 60-day personal baselines, deviations, patterns across signals, and training load from FitLog, and from them the card's colour, verdict, reasons and suggestion — deterministic, testable, needing no consent and sending nothing. Coach adds explanation, patterns across weeks and notes, and personal suggestions — only with a SEPARATE Health permission. The AI never computes a figure or decides the colour.
+2. HK1 TO BE AMENDED to allow this composite card — the 'layer above the raw signals' HK2 anticipated.
+3. THE CARD's wording says 'signs', never a diagnosis; a tap shows every raw number behind it.
+4. THE AI's card analysis is a separate, single-purpose request — its own short instructions, no chat history, no memory, a fixed-shape answer — generated once a day, only after the Health permission.
+5. HISTORY: each day's card — date, colour, score, verdict, reasons and the AI's analysis — is STORED on the phone, never in iCloud backups (Apple 5.1.3(ii)); raw Health readings are never stored. HK3 to be amended to say so. A schema change, with the usual migration routine.
+6. COACH: Health abilities are a SEPARATE tool family, each tool carrying its own rules in its description; offered only when the Health permission is granted, through the Responses API's allowed_tools, so the rest of Coach is unchanged and the prompt cache holds; tools return compact Swift summaries, never raw samples; Health questions get golden cases.
+
+SLICES, in order: (1) baselines and deviations for all nine signals, plus training load; (2) the card — colour, verdict, reasons, suggestion, raw numbers a tap away, with (bz) foreground refresh and a 'waiting for last night's data' state; (3) the strain and illness pattern, after fixing wrist temperature reading empty; (4) 'ready to push' suggestions from lifting history; (5) Coach's Health tools and the separate Health permission — the Reader's open questions (where it's asked and revoked, the workout permission's missing revoke, Health-derived memory facts, OpenAI retention and ZDR, the privacy policy and label) decided then. The daily stored card and the AI analysis join where they fit.
 
 ## 2026-10-24 — A pre-restore safety copy is trusted only once the restore's save has succeeded ((du), DATA SAFETY)
 WHY: the safety copy was given its trusted pre-restore-<ts> name BEFORE the restore's save, so a crash during the restore left a trusted copy of TODAY's data; a later Undo restored it and then pruned every older copy — the user's real way back. Trust also relied on a UserDefaults list, which Apple positions for preferences and writes to disk asynchronously.

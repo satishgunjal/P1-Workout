@@ -160,7 +160,7 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    store file, and a wrong location fails safe); ~~**(ga)**~~ ✅ DONE (2026-10-24, 6f36532 — no unit test touches the
    app's real data); ~~**(du)**~~ ✅ DONE (2026-10-24, 42fbaa2 — a pre-restore safety copy is trusted only once the
    restore's save has succeeded). NEXT UP: data-safety hardening is STOPPED (operator, 2026-10-24). The FEATURES, in
-   order: **Coach's Apple Health tools (Phase 5.4)**; **Coach stalling
+   order: **Phase 5.4 — the Readiness card, slice 1: baselines and deviations**; **Coach stalling
    on multi-step requests**; **editing finished workouts** (see "FEATURE — Edit finished workouts" below); and **the
    App Store release blockers**, the privacy manifest **(fu)** first.
    **Before autonomy** — needed for the Lead pilot, not for features: **(cw)**; and **R4 part 5**. (R4 part 4 ✅ DONE
@@ -833,7 +833,14 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
   - **Since the 5.3c close** — IN PROGRESS: the operator's sequence (NEXT, above; latest done: R4 part 3,
     2026-10-06); its finished items are in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
-  - **5.4 — Apple Health tools** — PLANNED, after NEXT: read-only health tools and a per-day aligned
+  - **5.4 — Apple Health tools** — PLANNED, the first feature (NEXT item 4). REDEFINED 2026-10-25 as a Readiness
+    card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
+    `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
+    training load; (2) the card — colour, verdict, reasons, suggestion, raw numbers a tap away, with (bz)
+    foreground refresh and a "waiting for last night's data" state; (3) the strain and illness pattern, after
+    fixing wrist temperature reading empty; (4) "ready to push" suggestions from lifting history; (5) Coach's
+    Health tools and the separate Health permission. The daily stored card and the AI analysis join where they
+    fit. BACKGROUND — the earlier plan (before 2026-10-25): read-only health tools and a per-day aligned
     training-plus-health series; no schema change (health is never stored). CANDIDATES, ranked, from the
     2026-10-10 Health inventory (types and counts only; no values read): (1) sleep stages and wake-ups, from
     the samples FitLog already reads — no new permission; (2) heart rate during logged workouts; (3) Apple's
