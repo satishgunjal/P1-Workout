@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-24 — A pre-restore safety copy is trusted only once the restore's save has succeeded ((du), DATA SAFETY)](#2026-10-24--a-pre-restore-safety-copy-is-trusted-only-once-the-restores-save-has-succeeded-du-data-safety)
 - [2026-10-24 — No unit test touches the app's real data ((ga), TEST ISOLATION)](#2026-10-24--no-unit-test-touches-the-apps-real-data-ga-test-isolation)
 - [2026-10-24 — The recovery guard is proven to find the real store file, and a wrong location fails safe ((dn), DATA SAFETY)](#2026-10-24--the-recovery-guard-is-proven-to-find-the-real-store-file-and-a-wrong-location-fails-safe-dn-data-safety)
 - [2026-10-19 — A store recovery records and copies the recordings it set aside ((dm), DATA SAFETY)](#2026-10-19--a-store-recovery-records-and-copies-the-recordings-it-set-aside-dm-data-safety)
@@ -344,9 +345,40 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 327 entries -->
+<!-- index: 328 entries -->
 
 ---
+
+## 2026-10-24 — A pre-restore safety copy is trusted only once the restore's save has succeeded ((du), DATA SAFETY)
+WHY: the safety copy was given its trusted pre-restore-<ts> name BEFORE the restore's save, so a crash during the restore left a trusted copy of TODAY's data; a later Undo restored it and then pruned every older copy — the user's real way back. Trust also relied on a UserDefaults list, which Apple positions for preferences and writes to disk asynchronously.
+THE FIX, operator-approved (2026-10-24): trust comes from the NAME alone. The copy is written as incomplete-…, renamed to pending-pre-restore-<UUID> — trusted by no reader — and given its trusted name only after the save succeeds. A failed restore deletes its pending copy; if it can't, an atomic marker file allows a later deletion, never trust. The clean-up never deletes an UNMARKED pending copy — a crash leftover that may be the only copy of the pre-restore data. The old untrusted list is still honoured, never written. If a saved restore's copy can't get its trusted name, it stays pending and the Undo prunes nothing.
+THE REVIEW found one older way to lose data: names came from the clock, so after the clock went backward a new copy could sort older than an existing one, and the Undo would restore the wrong copy and prune the right one. Names are now MONOTONIC — always later than every existing copy — and the Undo's pruning never deletes the copy it just wrote.
+LOCK AMENDED (operator-approved, 2026-10-24): SE7 — 'Before clearing anything, Restore writes a full safety copy of the current store; it gets its trusted name, pre-restore-<timestamp>/, only once the restore's save succeeds. A copy from a failed or interrupted restore is never trusted.' ORIGINAL, verbatim:
+
+> **SE7** *(Amended 2026-10-16, operator-approved; original kept below.)*
+>
+> **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
+>   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
+>   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
+>   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
+>   restoring it back). A successful restore never deletes a snapshot, and a failed restore removes only the safety copy it just wrote (rename-aside
+>   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
+>   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
+>   recovery path — see the "Last pre-restore backup line" undo entry below.
+>
+> Original, verbatim:
+>
+> > **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
+> >   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
+> >   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
+> >   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
+> >   restoring it back); `restoreReplace` itself **never hard-deletes** a snapshot (rename-aside
+> >   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
+> >   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
+> >   recovery path — see the "Last pre-restore backup line" undo entry below.
+
+THE END OF A PHASE: this was the last data-safety slice before switching to features (operator, 2026-10-24).
+PROOF: gate PASS, 1,387 unit / 69 UI; /plant U1–U8 all RED.
 
 ## 2026-10-24 — No unit test touches the app's real data ((ga), TEST ISOLATION)
 WHY: unit tests are HOSTED in the app, so UserDefaults.standard and Application Support are the app's own — on a phone, the user's. Tests reset the user's settings — kg or lbs, appearance, bar weight — removed the App Lock flag, which on a phone would switch off Face ID protection, cleared and polluted the untrusted-copy list, and reached the real voice-notes folder.
