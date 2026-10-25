@@ -106,18 +106,29 @@ MANDATORY, never LOCKED). SE9 is a new lock (2026-10-16, operator-approved), so 
 
 *formerly "Restore-replace" — ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view) · decisions.md: 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view · status: TRUE*
 
-**SE7** *(Amended 2026-10-16, operator-approved; original kept below.)*
+**SE7** *(Amended 2026-10-24, operator-approved; original kept below.)*
 
-**Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
-  store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
-  pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
+**Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore writes a full safety copy of the current
+  store; it gets its trusted name, `pre-restore-<timestamp>/`, only once the restore's save succeeds. A copy from a
+  failed or interrupted restore is never trusted. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
   restoring it back). A successful restore never deletes a snapshot, and a failed restore removes only the safety copy it just wrote (rename-aside
   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
   recovery path — see the "Last pre-restore backup line" undo entry below.
 
-Original, verbatim:
+Original as at 2026-10-24 (the 2026-10-16 wording), verbatim:
+
+> **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
+>   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
+>   pre-restore-<timestamp>/`**. If that export fails, Restore **ABORTS** (nothing cleared) and surfaces
+>   the failure — no seatbelt → no restore. The snapshot is a complete 4.0 container (recover by
+>   restoring it back). A successful restore never deletes a snapshot, and a failed restore removes only the safety copy it just wrote (rename-aside
+>   philosophy; it persists in Application Support, surviving relaunch — not tmp). **Refined (Phase 3):**
+>   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
+>   recovery path — see the "Last pre-restore backup line" undo entry below.
+
+Earlier original (before 2026-10-16), verbatim:
 
 > **Pre-restore seatbelt (MANDATORY).** Before clearing anything, Restore **auto-exports the current
 >   store** to a full (audio-inclusive) 4.0 snapshot under **`Application Support/PreRestoreSnapshots/
@@ -128,7 +139,7 @@ Original, verbatim:
 >   the UNDO path may prune STRICTLY-OLDER snapshots after a newer one is written, but NEVER the current
 >   recovery path — see the "Last pre-restore backup line" undo entry below.
 
-*formerly "Restore-replace" — Pre-restore seatbelt (MANDATORY) · (Promoted to a lock 2026-10-14, operator-approved; formerly MANDATORY, never LOCKED.) · decisions.md: 2026-08-04 — v2 Phase 3 Backup gate, Build B2: restore-replace + pre-restore seatbelt (local only); 2026-08-08 — Undo: restore from the most-recent pre-restore snapshot (the safety net is now usable, U1–U7) · status: TRUE · amended 2026-10-16 by operator decision (wording approved)*
+*formerly "Restore-replace" — Pre-restore seatbelt (MANDATORY) · (Promoted to a lock 2026-10-14, operator-approved; formerly MANDATORY, never LOCKED.) · decisions.md: 2026-08-04 — v2 Phase 3 Backup gate, Build B2: restore-replace + pre-restore seatbelt (local only); 2026-08-08 — Undo: restore from the most-recent pre-restore snapshot (the safety net is now usable, U1–U7) · status: TRUE · amended 2026-10-16 by operator decision (wording approved) · amended 2026-10-24 by operator decision (wording approved), (du): the first sentence replaced — a safety copy is trusted only once the restore's save succeeds, by its name alone; the rest of the 2026-10-16 wording unchanged; both earlier wordings quoted above, verbatim*
 
 ### The backup's shape
 
@@ -339,14 +350,18 @@ undone from within the app.", Continue or Cancel — sets the importer to restor
    "This backup format (<v>) isn't supported for restore. Your current data was not changed."
    The store-schema stamp is logged (`[FitLog] ℹ️ Restore: …`), never a gate.
 3. The pre-restore snapshot: the current store is exported, WITH audio whatever the toggle says, to
-   `Application Support/PreRestoreSnapshots/pre-restore-<unix seconds>/`. It is written ATOMICALLY: first under
-   `incomplete-pre-restore-<UUID>/` — a name the "Last pre-restore backup" line, the undo and the pruning never match —
-   and renamed to `pre-restore-<unix seconds>/` only once complete (to the next free second if that name is taken, so a
-   snapshot is never overwritten); on any failure the incomplete folder is deleted. Any `incomplete-pre-restore-<UUID>`
-   folder (exactly that prefix and a UUID — never a `pre-restore-<timestamp>` snapshot) is removed at the start of
-   every snapshot write and at every launch (`AppDelegate.runIncompleteSafetyCopyCleanup()`, on the main thread, so it
-   can't race a write), since a crash mid-write would leave a full copy of the data there; a failed removal is logged.
-   The snapshot is STRICT
+   `Application Support/PreRestoreSnapshots/`. **Trust is by NAME** ((du)): the "Last pre-restore backup" line, the
+   undo's source and the pruning read ONLY `pre-restore-<unix seconds>/` folders, and a copy gets that name only once
+   its restore's save has succeeded (step 4b). It is written ATOMICALLY: first under `incomplete-pre-restore-<UUID>/`,
+   and renamed, once complete, to `pending-pre-restore-<UUID>/` — a PENDING name nothing trusts; on any failure the
+   incomplete folder is deleted. So a crash at any point before the save leaves no trusted copy of today's data.
+   **The clean-up** (`BackupService.removeIncompleteSnapshots`), at the start of every snapshot write and at every
+   launch (`AppDelegate.runIncompleteSafetyCopyCleanup()`, on the main thread, so it can't race a write), removes any
+   `incomplete-pre-restore-<UUID>` folder (a crash mid-write leaves a full copy of the data there) and any
+   `pending-pre-restore-<UUID>` copy NAMED IN THE DISCARD MARKER (step 4) — exactly those prefixes and a UUID. It NEVER
+   removes an UNMARKED pending copy: that means a crash between the copy and the save, and it may be the only copy of
+   the user's pre-restore data, so it stays, untrusted (Known issues). It never removes a `pre-restore-<timestamp>`
+   snapshot. A failed removal is logged. The snapshot is STRICT
    (`writeContainer(strict: true)`): a fetch that fails, for any model, or an audio copy that fails, fails it — unlike
    export and iCloud, where a newer model that can't be fetched exports as empty and a failed audio copy is skipped. A
    recording whose file is missing is skipped, as in an export (nothing on disk to lose). If the snapshot fails the
@@ -362,13 +377,30 @@ undone from within the app.", Continue or Cancel — sets the importer to restor
    (`context.rollback()`) before the error is rethrown, so the main context's autosave has nothing left to commit. The
    rollback discards EVERY unsaved change in that context, so an edit made elsewhere in the app and not yet saved when
    the restore began is discarded too. Then this attempt's own snapshot is removed (`discardFailedAttemptSafetyCopy`):
-   it holds today's data, and left as the newest it would become the undo's source — and an undo prunes everything
-   older. It is renamed to `incomplete-pre-restore-<UUID>/` first (so nothing trusts it from then on), then deleted;
-   if the rename fails it is deleted in place; if that fails too, its name is recorded as untrusted (UserDefaults
-   `untrustedPreRestoreSnapshots`) and the line, the undo and the pruning skip it. The snapshot folder, the store,
-   the audio and the settings are exactly as before, and the alert reads "Restore Failed" — "The backup couldn't be
-   applied. Nothing was changed." (`RestoreError.applyFailed`). Nothing after this step throws. The turn log is not
-   touched.
+   it holds today's data, and trusted it would become the undo's source — and an undo prunes everything older. It is
+   still under its pending name, so nothing trusts it. It is renamed to `incomplete-pre-restore-<UUID>/`, then
+   deleted; if the rename fails it is deleted in place; if that fails too, it stays under its pending name —
+   untrusted by that name — and its name is added to the DISCARD MARKER, `failed-restore-copies-to-discard.json` in
+   the snapshots folder: a JSON array of `pending-pre-restore-<UUID>` names, written atomically. The marker only
+   ALLOWS the next clean-up to delete a named copy (step 3); it never decides trust. If it can't be written, the copy
+   simply stays, untrusted. A marker that can't be read, isn't a JSON array of strings, or holds any name that isn't
+   exactly `pending-pre-restore-<UUID>` deletes nothing; after a clean-up it keeps only the names still there, and is
+   removed when none is. The snapshot folder (but for a copy that couldn't be deleted), the store, the audio and the
+   settings are exactly as before, and the alert reads "Restore Failed" — "The backup couldn't be applied. Nothing was
+   changed." (`RestoreError.applyFailed`). Nothing after this step throws. The turn log is not touched.
+
+   **The old untrusted list.** Before (du), a failed restore's copy that couldn't be deleted had its `pre-restore-<ts>`
+   name recorded in UserDefaults `untrustedPreRestoreSnapshots`. That list is still READ — every name on it stays
+   untrusted, skipped by the line, the undo and the pruning — and the clean-up drops only a name whose folder is gone,
+   from the list belonging to that folder (`SnapshotLocation`, (ga)). No code writes a new name to it. The key is
+   never just dropped: a listed copy would be trusted again.
+4b. Only once that save has succeeded is the copy renamed from its pending name to `pre-restore-<unix seconds>/` —
+   trusted (`trustSafetyCopy`). Its seconds are MONOTONIC: the larger of now and the newest trusted copy's seconds + 1,
+   then the next free second past any name that exists or is on the old untrusted list. So a snapshot is never
+   overwritten, never takes a listed name, and the new one sorts as the newest whatever the device clock says — set
+   back, or set ahead for one restore and then back. If that rename fails, the restore still succeeds (the store is already committed)
+   and the copy is KEPT under its pending name, untrusted; an undo then prunes nothing, since no newer trusted copy
+   exists.
 5. Only after that save, in this order: the backup's recordings are put in place FIRST — regular files only (a
    symbolic link is skipped and logged), each copied under a hidden temporary name in `VoiceNotes/`
    (`.<UUID>.restoring`, removed at the next launch by the staged-copy clean-up, `VoiceNoteStore.sweepStagedCopies`,
@@ -397,13 +429,15 @@ with its message — every restore failure message says nothing was changed; suc
 
 ### Last pre-restore backup line
 The On This Device card shows "Last pre-restore backup" with the newest snapshot's date and time
-(`latestPreRestoreSnapshotDate()`, read from the `pre-restore-<timestamp>` folder names), or "None yet". The
+(`latestPreRestoreSnapshotDate()`, read from the trusted `pre-restore-<timestamp>` folder names only), or "None yet". The
 snapshot lives in the app's private container, so this line is the on-device sign that the safety copy ran. With a
 snapshot the line reads "… · Tap to restore" and opens "Restore from Last Backup?" — "Restore your data from before
 the last restore? Your current data is backed up first." Continue → `restoreFromLatestPreRestoreSnapshot()`: it restores
 the MOST RECENT snapshot only (no list) through `restoreReplace` — which writes its own fresh snapshot first, so the
-undo can itself be undone — and only after that succeeds, `pruneOldPreRestoreSnapshots(keepLatest: 1)` deletes the
-STRICTLY OLDER snapshots. `keepLatest` is floored to 1, so the current recovery path is never deleted and there is
+undo can itself be undone — and only after that succeeds AND its new copy got its trusted name (step 4b),
+`pruneOldPreRestoreSnapshots(keepLatest: 1, protecting:)` deletes the STRICTLY OLDER trusted snapshots; a pending or
+incomplete copy is never pruned, and neither is the copy the Undo just wrote, whatever the sort order (its name sorts
+as the newest — step 4b — and the protection holds even if it didn't). `keepLatest` is floored to 1, so the current recovery path is never deleted and there is
 never a moment with no snapshot. No snapshot → the line is not tappable; a snapshot gone between read and tap →
 "There's no pre-restore backup to restore from. Your current data was not changed."
 
@@ -506,10 +540,29 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   recording with a replacing operation.
 - **The safety copy is atomic, a failed restore removes its own, and an incomplete copy never survives** — the
   snapshot folder is exactly as before after any failure; a copy that can't be removed is never trusted; a failed undo
-  never leaves today's data as the undo's source; the clean-up removes only `incomplete-pre-restore-<UUID>` →
+  never leaves today's data as the undo's source; the clean-up removes only `incomplete-pre-restore-<UUID>` and a
+  `pending-pre-restore-<UUID>` copy the discard marker names →
   `BackupRestoreAllOrNothingTests` (`testRestore_safetyCopyFailsPartway_…`, `testRestore_applyFails_…`,
-  `testUndo_failsThenUndoAgain_…`, `testIncompleteCleanup_…`, `testRestore_safetyCopyWrite_firstRemoves…`). The
-  launch call itself → NO GUARD (a test can't run `didFinishLaunching`).
+  `testUndo_failsThenUndoAgain_…`, `testIncompleteCleanup_…`, `testRestore_safetyCopyWrite_firstRemoves…`,
+  `testRestore_failed_…`). The launch call itself → NO GUARD (a test can't run `didFinishLaunching`).
+- **A safety copy is trusted only once its restore's save has succeeded, by its name alone** ((du), SE7) — written
+  `incomplete-…`, then `pending-pre-restore-<UUID>` (untrusted), and renamed to `pre-restore-<unix seconds>` only after
+  the save; the line, the undo's source and the pruning read only that name. A failed restore's copy that can't be
+  deleted stays pending and is named in the discard marker, which only ALLOWS the clean-up to delete it and never
+  decides trust; a marker that isn't well-formed deletes nothing. An UNMARKED pending copy (a crash before the save) is
+  never deleted — not by the clean-up, not by the undo's pruning. A copy that saved but couldn't be given its trusted
+  name is kept, and the undo then prunes nothing. Every name on the OLD untrusted list stays untrusted; no code writes
+  a new one → `BackupRestoreAllOrNothingTests`
+  (`testRestore_crashAfterTheCopyBeforeTheSave_copyIsPending_untrusted_andKept`,
+  `testRestore_success_copyIsTrusted_namedPreRestoreSeconds_onlyAfterTheSave`,
+  `testRestore_failed_deletesItsPendingCopy`,
+  `testRestore_failed_copyCantBeDeleted_staysPending_markerNamesIt_nextCleanUpDeletesIt`,
+  `testRestore_applyFails_safetyCopyCantBeRemovedNorMarked_staysPending_isNeverTrusted`,
+  `testUnmarkedPendingCopy_isNeverDeleted_byTheCleanUpOrTheUndosPruning`,
+  `testOldUntrustedList_aListedCopyStaysUntrusted_andNoNewNameIsWritten`, `testCleanUp_malformedMarker_deletesNothing`,
+  `testUndo_savedButItsCopyCantBeTrusted_copyKeptPending_andNothingIsPruned`), through the `safetyCopyFault` and
+  `saveFault` seams. Never trust a copy by anything but its `pre-restore-` name, never give it that name before the
+  save, never delete a pending copy the marker doesn't name, and never just drop the old list's key.
 - **After the save, the backup's audio goes in before any old file is removed, and a symlinked entry is never
   imported** → `BackupRestoreAllOrNothingTests` (`testRestore_afterSave_audioCopyFails_oldSameNameRecordingKept`,
   `testImportAndRestore_symlinkedAudioEntry_isSkipped_targetUntouched`).
@@ -532,6 +585,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testRestore_3_0_refusedForReplace_butImportStillMerges`, `testRestore_audioOn_…`, `testRestore_traversingAudio…`).
 - **Undo restores the newest snapshot, writes a new one, and pruning never deletes the newest or leaves none** →
   `BackupFormatTests` (`testLatestSnapshot_…`, `testUndo_…`, `testPrune_…`).
+- **A new trusted copy always sorts as the newest, whatever the device clock says, and the Undo's pruning never deletes
+  the copy the Undo just wrote** ((du)) — its seconds are the larger of now and the newest trusted copy's + 1, past any
+  existing or listed name → `BackupRestoreAllOrNothingTests`
+  (`testRestoreThenUndo_afterAFutureDatedCopy_undoRestoresTheRestoresOwnCopy_andItsOwnCopySurvives`,
+  `testPrune_neverDeletesTheUndosOwnCopy_whateverTheSortOrder`). Never name a trusted copy from the clock alone. A
+  trusted name whose seconds don't fit an `Int` (say `pre-restore-1e300`) can't be stepped past → NO GUARD (only the
+  app writes these names).
 - **Every `@Model` field is in its DTO or deliberately excluded** (SE5). → `BackupCouplingGuardTests`: a field-add fails
   until it is added to the DTO AND the test's list.
 - **The store-schema stamp is informational and never gates a restore** → `BackupStoreSchemaStampTests`.
@@ -581,6 +641,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   list for it, so every restore there removes no old recording and replaces none: a backup recording whose name is
   already on the device keeps the device's take, logged only (`docs/features/voice-notes.md` Known issues). → roadmap:
   (fy)
+- A crash between a restore's safety copy and its save leaves that copy under its pending name, kept and untrusted
+  (it may be the only copy of the user's pre-restore data): the app never shows it, never offers it to the undo, and
+  never deletes it, so it takes space and stays in device backups until it is discarded by hand. Likewise a copy whose
+  saved restore couldn't give it the trusted name. → roadmap: (fv), the planned Settings action to discard recovered
+  data.
 - Accepted limitation, not an issue: iCloud's background upload is not observed, so a quota failure there is never
   shown — `docs/device-signoff.md` "Retired and moved checks" (Phase 3 · iCloud backup Build A).
 

@@ -206,6 +206,13 @@ struct BackupService {
     /// a non-nil error is thrown in its place. A real SwiftData save error can't be forced in a test. nil in
     /// production.
     var saveFault: (() -> Error?)? = nil
+    /// The safety copy's own file steps ((du)) — a failed restore moving its copy aside, deleting it in place, and a
+    /// saved restore giving its copy the trusted name.
+    enum SafetyCopyStep { case moveAside, deleteInPlace, trust }
+    /// TEST SEAM — one of those steps failing (same pattern): asked just before it; a non-nil error is thrown in its
+    /// place. A real rename or delete failure can't be forced alone (a read-only folder fails every step). nil in
+    /// production.
+    var safetyCopyFault: ((_ step: SafetyCopyStep) -> Error?)? = nil
 
     static let currentFormatVersion = "4.0"
     static let payloadFilename = "payload.json"
@@ -675,16 +682,18 @@ struct BackupService {
         return base.appendingPathComponent("PreRestoreSnapshots", isDirectory: true)
     }
 
-    /// All pre-restore snapshots as `(timestamp, url)`, unsorted. READ-ONLY — enumerates
+    /// All TRUSTED pre-restore snapshots as `(timestamp, url)`, unsorted. READ-ONLY — enumerates
     /// `PreRestoreSnapshots/` and parses the `pre-restore-<unixTimestamp>` folder names (non-matching
     /// entries ignored); no mutation, does NOT create the directory. Shared by the timestamp reader,
-    /// the undo's most-recent-URL lookup, and the pruner so all three see the same set. A folder named in
-    /// the UNTRUSTED list (a failed restore's safety copy that couldn't be removed) is skipped by all three.
+    /// the undo's most-recent-URL lookup, and the pruner so all three see the same set. Trust is by NAME ((du)): a
+    /// copy gets `pre-restore-<ts>` only once its restore's save succeeded, so an `incomplete-…` or `pending-…` copy
+    /// is never seen. A folder named in the OLD untrusted list (written before (du) by a failed restore whose copy
+    /// couldn't be removed) is skipped by all three too.
     private func preRestoreSnapshots() -> [(timestamp: TimeInterval, url: URL)] {
         let base = snapshotLocation.folder
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: base, includingPropertiesForKeys: nil) else { return [] }
-        let prefix = "pre-restore-"
+        let prefix = Self.trustedSnapshotPrefix
         let untrusted = Self.untrustedSnapshotNames(in: snapshotLocation.defaults)
         return entries.compactMap { url -> (TimeInterval, URL)? in
             let name = url.lastPathComponent
@@ -696,7 +705,10 @@ struct BackupService {
 
     /// UserDefaults key: names of `pre-restore-<ts>` folders that must never be trusted — a failed
     /// restore's own safety copy (TODAY's data) that could be neither renamed aside nor deleted. Keyed by
-    /// folder NAME, not path, because an app's container path can change across updates.
+    /// folder NAME, not path, because an app's container path can change across updates. THE OLD LIST ((du)): no code
+    /// writes a new name to it any more — a failed restore's copy is untrusted by its `pending-…` name — but it is
+    /// still READ, so every name on it stays untrusted, and pruned only of names whose folders are gone, until none
+    /// is left. Never just drop the key: a listed copy would be trusted again.
     static let untrustedSnapshotsKey = "untrustedPreRestoreSnapshots"
 
     private static func untrustedSnapshotNames(in defaults: UserDefaults) -> Set<String> {
@@ -732,7 +744,12 @@ struct BackupService {
     func restoreFromLatestPreRestoreSnapshot() throws -> URL {
         guard let snapshot = latestPreRestoreSnapshotURL() else { throw RestoreError.noSnapshot }
         let newSeatbelt = try restoreReplace(from: snapshot)   // writes a NEW snapshot before clearing
-        pruneOldPreRestoreSnapshots(keepLatest: 1)             // prune ONLY after the newer one exists
+        // Prune ONLY after the newer one exists AS TRUSTED ((du)): if the saved restore couldn't give its copy the
+        // trusted name, that copy is kept, untrusted, so the newest trusted one is the copy just restored from —
+        // nothing is pruned.
+        guard newSeatbelt.lastPathComponent.hasPrefix(Self.trustedSnapshotPrefix) else { return newSeatbelt }
+        // The copy the Undo just wrote is never pruned, whatever the sort order ((du)).
+        pruneOldPreRestoreSnapshots(keepLatest: 1, protecting: newSeatbelt)
         return newSeatbelt
     }
 
@@ -740,15 +757,17 @@ struct BackupService {
     /// revision of B2's "never hard-delete a snapshot" stance (see docs/decisions.md): superseded
     /// older snapshots may be pruned, but the CURRENT recovery path (the newest) is NEVER deleted.
     /// MUST be called only AFTER a newer snapshot is confirmed written (e.g. after `restoreReplace`
-    /// returns) so there is never a zero-snapshot window. A failed removal is logged, not fatal (the
-    /// snapshot simply lingers — safe). Returns how many were pruned.
+    /// returns) so there is never a zero-snapshot window. `protecting` — the copy the Undo just wrote — is NEVER
+    /// deleted either, whatever the sort order ((du)): its name sorts as the newest (`trustSafetyCopy`), and this holds
+    /// even if it somehow didn't. A failed removal is logged, not fatal (the snapshot simply lingers — safe). Returns
+    /// how many were pruned.
     @discardableResult
-    func pruneOldPreRestoreSnapshots(keepLatest: Int = 1) -> Int {
+    func pruneOldPreRestoreSnapshots(keepLatest: Int = 1, protecting: URL? = nil) -> Int {
         let keep = max(keepLatest, 1)                          // never prune down to zero
         let newestFirst = preRestoreSnapshots().sorted { $0.timestamp > $1.timestamp }
         guard newestFirst.count > keep else { return 0 }
         var pruned = 0
-        for snap in newestFirst.dropFirst(keep) {
+        for snap in newestFirst.dropFirst(keep) where snap.url.lastPathComponent != protecting?.lastPathComponent {
             do { try FileManager.default.removeItem(at: snap.url); pruned += 1 }
             catch { print("[FitLog] ⚠️ pre-restore snapshot prune failed for \(snap.url.lastPathComponent): \(error)") }
         }
@@ -764,16 +783,19 @@ struct BackupService {
     ///      rejected while the store is still intact (no half-wipe).
     ///   3. SEATBELT: auto-export the current store to a pre-restore snapshot FIRST — STRICT: a failed
     ///      fetch or a failed audio copy fails it. If it fails, ABORT (nothing cleared). No seatbelt → no
-    ///      restore.
+    ///      restore. The copy is left under its PENDING name, which nothing trusts ((du)).
     ///   4. Clear all eight backed-up models (explicit, no cascade; every fetch strict) and insert the
     ///      validated payload, then ONE save. On ANY throw here: `context.rollback()` — so the main
     ///      context's autosave has nothing left to commit — then this attempt's OWN safety copy is
-    ///      discarded (it holds today's data; left as the newest it would become the undo's source),
+    ///      discarded (it holds today's data; trusted, it would become the undo's source),
     ///      then `RestoreError.applyFailed`. Nothing after this step throws.
+    ///   4b. Only once that save succeeded: the copy gets its trusted name, `pre-restore-<ts>` (`trustSafetyCopy`).
+    ///      A crash before this leaves it pending — untrusted, and kept.
     ///   5. Only after that save: import the container's audio (filename-guarded, regular files only,
     ///      `.complete`), each one replacing a same-name file in ONE step; THEN remove the old `.m4a`
     ///      files no restored owner names; then apply the settings whitelist.
-    /// Returns the seatbelt snapshot URL (a successful restore never deletes it — the recovery path).
+    /// Returns the seatbelt snapshot URL (a successful restore never deletes it — the recovery path): its trusted
+    /// `pre-restore-<ts>` name, or its pending name if it couldn't be given the trusted one.
     @discardableResult
     func restoreReplace(from source: URL) throws -> URL {
         // 0. Never while a workout is in progress — refused before ANYTHING (no safety copy, nothing read
@@ -798,9 +820,10 @@ struct BackupService {
             + "v\(payload.storeSchemaVersion.map(String.init) ?? "unknown") "
             + "(current v\(fitLogStoreSchemaVersion), payload format \(payload.schemaVersion))")
 
-        // 3. SEATBELT — snapshot the current store first; abort on failure (store untouched).
-        let snapshot: URL
-        do { snapshot = try writePreRestoreSnapshot() }
+        // 3. SEATBELT — snapshot the current store first; abort on failure (store untouched). It comes back under its
+        //    PENDING name: untrusted until the save below succeeds ((du)).
+        let pending: URL
+        do { pending = try writePreRestoreSnapshot() }
         catch {
             print("[FitLog] ⚠️ Restore cancelled — the safety copy failed: \(error)")
             throw RestoreError.seatbeltFailed(error)
@@ -817,9 +840,12 @@ struct BackupService {
         } catch {
             context.rollback()   // drop the pending deletes + inserts, so autosave can't commit them
             print("[FitLog] ⚠️ Restore failed and was rolled back: \(error)")
-            discardFailedAttemptSafetyCopy(snapshot)   // the snapshot folder is left as it was before
+            discardFailedAttemptSafetyCopy(pending)   // the snapshot folder is left as it was before
             throw RestoreError.applyFailed(error)
         }
+
+        // 4b. The save succeeded: only NOW is the copy trusted ((du)).
+        let snapshot = trustSafetyCopy(pending)
 
         // 5. The store is committed — now the audio and the settings (neither can be rolled back). The
         //    backup's recordings go in FIRST, each replacing a same-name file in one step (a failed copy
@@ -834,26 +860,29 @@ struct BackupService {
         return snapshot
     }
 
-    /// A FAILED restore's own safety copy holds TODAY's data, so it must never stay as the newest snapshot:
-    /// the undo would "restore" today's data from it, then prune everything older — the user's only way
-    /// back. Rename it out of the `pre-restore-` pattern first (one cheap step, so the line, the undo and
-    /// the pruning stop seeing it), then delete it. If the rename fails, delete it where it is; if that
-    /// fails too, record its name as UNTRUSTED, which `preRestoreSnapshots()` skips. Failures are logged.
-    private func discardFailedAttemptSafetyCopy(_ snap: URL) {
+    /// A FAILED restore's own safety copy holds TODAY's data, so it must never be trusted: the undo would
+    /// "restore" today's data from it, then prune everything older — the user's only way back. It is still
+    /// under its PENDING name, which nothing trusts ((du)). Rename it to `incomplete-pre-restore-<UUID>` first
+    /// (one cheap step, so even a crash mid-delete leaves only a name the clean-up removes), then delete it. If the
+    /// rename fails, delete it where it is; if that fails too, it stays under its pending name — untrusted by that
+    /// name — and its name is recorded in the folder's discard marker (`markForDiscard`), which lets the next
+    /// clean-up delete it. The marker only ALLOWS that deletion; it never decides trust. Failures are logged.
+    private func discardFailedAttemptSafetyCopy(_ pending: URL) {
         let fm = FileManager.default
-        let aside = snap.deletingLastPathComponent()
-            .appendingPathComponent(Self.incompleteSnapshotPrefix + UUID().uuidString, isDirectory: true)
+        let folder = snapshotLocation.folder
+        let aside = folder.appendingPathComponent(Self.incompleteSnapshotPrefix + UUID().uuidString, isDirectory: true)
         do {
-            try fm.moveItem(at: snap, to: aside)
+            if let fault = safetyCopyFault?(.moveAside) { throw fault }
+            try fm.moveItem(at: pending, to: aside)
         } catch {
             print("[FitLog] ⚠️ Restore failed; couldn't move its safety copy aside, deleting it in place: \(error)")
-            do { try fm.removeItem(at: snap) }
-            catch let removeError {
+            do {
+                if let fault = safetyCopyFault?(.deleteInPlace) { throw fault }
+                try fm.removeItem(at: pending)
+            } catch let removeError {
                 print("[FitLog] ⚠️ Restore failed; couldn't delete its safety copy "
-                    + "\(snap.lastPathComponent) — it is marked untrusted and ignored: \(removeError)")
-                Self.setUntrustedSnapshotNames(
-                    Self.untrustedSnapshotNames(in: snapshotLocation.defaults).union([snap.lastPathComponent]),
-                    in: snapshotLocation.defaults)
+                    + "\(pending.lastPathComponent) — it stays, untrusted by its name: \(removeError)")
+                Self.markForDiscard(pending.lastPathComponent, in: folder)
             }
             return
         }
@@ -861,11 +890,49 @@ struct BackupService {
         catch { print("[FitLog] ⚠️ Restore failed; couldn't delete its set-aside safety copy (the next clean-up retries): \(error)") }
     }
 
-    /// Remove every `incomplete-pre-restore-<UUID>` folder in `location`'s folder — a safety copy whose write never
-    /// finished (a crash mid-write) or a failed restore's copy set aside; either holds a full copy of the
-    /// user's data. EXACTLY that prefix followed by a UUID and nothing else; a `pre-restore-<timestamp>`
-    /// snapshot never matches. Also drops an untrusted name whose folder no longer exists — from the list belonging
-    /// to that folder (`location.defaults`; (ga): one value, so the pair can't be split; production passes `.real`). A
+    /// The restore's save succeeded: give its safety copy the trusted name, `pre-restore-<unix seconds>` ((du)). The
+    /// seconds are MONOTONIC: the larger of now and the newest trusted copy's seconds + 1 (`preRestoreSnapshots()`),
+    /// then the next free second past any name that exists or is on the old untrusted list. So a snapshot is never
+    /// overwritten, never takes a listed (untrusted) name, and the new one always sorts as the newest — whatever the
+    /// device clock says (set back, or set ahead and then back). If the rename fails, the copy is KEPT under its
+    /// pending name — untrusted, never deleted (it holds the user's pre-restore data) — and that URL is returned; the
+    /// restore itself has succeeded, so nothing throws.
+    private func trustSafetyCopy(_ pending: URL) -> URL {
+        let fm = FileManager.default
+        let base = snapshotLocation.folder
+        var stamp = Int(Date().timeIntervalSince1970)
+        // A name's seconds are any Double the folder name parses as; only a finite, Int-safe one can be stepped past.
+        if let newest = preRestoreSnapshots().map(\.timestamp).max(), newest.isFinite, newest < 1e15 {
+            stamp = max(stamp, Int(newest.rounded(.down)) + 1)
+        }
+        let untrusted = Self.untrustedSnapshotNames(in: snapshotLocation.defaults)
+        func name(_ s: Int) -> String { Self.trustedSnapshotPrefix + "\(s)" }
+        while fm.fileExists(atPath: base.appendingPathComponent(name(stamp)).path) || untrusted.contains(name(stamp)) {
+            stamp += 1
+        }
+        let trusted = base.appendingPathComponent(name(stamp), isDirectory: true)
+        do {
+            if let fault = safetyCopyFault?(.trust) { throw fault }
+            try fm.moveItem(at: pending, to: trusted)
+            return trusted
+        } catch {
+            print("[FitLog] ⚠️ Restore: couldn't give the safety copy its trusted name; it is kept, untrusted, as "
+                + "\(pending.lastPathComponent): \(error)")
+            return pending
+        }
+    }
+
+    /// Remove, in `location`'s folder ((du)):
+    /// - every `incomplete-pre-restore-<UUID>` folder — a safety copy whose write never finished (a crash mid-write)
+    ///   or a failed restore's copy set aside;
+    /// - every `pending-pre-restore-<UUID>` copy NAMED IN THE DISCARD MARKER — a failed restore's copy that couldn't
+    ///   be deleted at the time.
+    /// EXACTLY those prefixes followed by a UUID and nothing else. NEVER an unmarked pending copy: it means a crash
+    /// between the copy and the restore's save, and it may be the only copy of the user's pre-restore data — it
+    /// stays, untrusted. A marker that can't be read or isn't well-formed deletes no pending copy. Never a
+    /// `pre-restore-<timestamp>` snapshot. Afterwards the marker keeps only the names still there (removed when none
+    /// is), and the OLD untrusted list drops a name whose folder no longer exists — from the list belonging to that
+    /// folder (`location.defaults`; (ga): one value, so the pair can't be split; production passes `.real`). A
     /// missing directory is not an error; a failed removal is logged, never fatal. Returns the names removed.
     /// Called at app startup and at the start of every safety-copy write — both on the main actor, like
     /// every restore, so it can never race a write in progress.
@@ -877,16 +944,70 @@ struct BackupService {
         let names: [String]
         do { names = try fm.contentsOfDirectory(atPath: directory.path) }
         catch { print("[FitLog] ⚠️ Incomplete safety-copy clean-up couldn't list the folder: \(error)"); return [] }
-        var removed: [String] = []
-        for name in names where name.hasPrefix(incompleteSnapshotPrefix)
-            && UUID(uuidString: String(name.dropFirst(incompleteSnapshotPrefix.count))) != nil {
-            do { try fm.removeItem(at: directory.appendingPathComponent(name)); removed.append(name) }
-            catch { print("[FitLog] ⚠️ Couldn't remove the incomplete safety copy \(name): \(error)") }
+        func remove(_ name: String) -> Bool {
+            do { try fm.removeItem(at: directory.appendingPathComponent(name)); return true }
+            catch { print("[FitLog] ⚠️ Couldn't remove the safety copy \(name): \(error)"); return false }
         }
+        var removed: [String] = []
+        for name in names where isNamed(name, prefix: incompleteSnapshotPrefix) {
+            if remove(name) { removed.append(name) }
+        }
+
+        if names.contains(discardMarkerName) {
+            if let marked = readDiscardMarker(in: directory) {
+                for name in names where marked.contains(name) {
+                    if remove(name) { removed.append(name) }
+                }
+                let left = marked.filter { names.contains($0) && !removed.contains($0) }
+                if left != marked { writeDiscardMarker(left, in: directory) }
+            } else {
+                print("[FitLog] ⚠️ The safety copies' discard marker can't be read or isn't well-formed — no pending "
+                    + "copy is removed.")
+            }
+        }
+
         let untrusted = untrustedSnapshotNames(in: defaults)
         let stillThere = untrusted.filter { names.contains($0) }
         if stillThere != untrusted { setUntrustedSnapshotNames(stillThere, in: defaults) }
         return removed
+    }
+
+    /// `name` is EXACTLY `prefix` followed by a UUID.
+    private static func isNamed(_ name: String, prefix: String) -> Bool {
+        name.hasPrefix(prefix) && UUID(uuidString: String(name.dropFirst(prefix.count))) != nil
+    }
+
+    /// The discard marker ((du)): a small file in the safety-copy folder naming the `pending-pre-restore-<UUID>` copies
+    /// of FAILED restores that couldn't be deleted at the time. Its format: a JSON array of those folder names. It only
+    /// ALLOWS the clean-up to delete a named copy; it never decides trust (a pending copy is untrusted by its name).
+    static let discardMarkerName = "failed-restore-copies-to-discard.json"
+
+    /// The marker's names, or nil if it can't be read or isn't well-formed — not a JSON array of strings, or any name
+    /// in it not EXACTLY `pending-pre-restore-<UUID>`. A missing marker reads as no names.
+    static func readDiscardMarker(in folder: URL) -> Set<String>? {
+        let url = folder.appendingPathComponent(discardMarkerName)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        guard let data = try? Data(contentsOf: url),
+              let names = try? JSONDecoder().decode([String].self, from: data),
+              names.allSatisfy({ isNamed($0, prefix: pendingSnapshotPrefix) }) else { return nil }
+        return Set(names)
+    }
+
+    /// Write the marker ATOMICALLY (a reader sees the old file or the new one, never part of one); an empty set removes
+    /// it. A failure is logged only: a copy the marker can't name simply stays, untrusted.
+    private static func writeDiscardMarker(_ names: Set<String>, in folder: URL) {
+        let url = folder.appendingPathComponent(discardMarkerName)
+        do {
+            if names.isEmpty { try FileManager.default.removeItem(at: url) }
+            else { try JSONEncoder().encode(names.sorted()).write(to: url, options: .atomic) }
+        } catch {
+            print("[FitLog] ⚠️ Couldn't update the safety copies' discard marker: \(error)")
+        }
+    }
+
+    /// Add `name` to the marker. A marker that isn't well-formed allowed no deletion, so it is replaced.
+    private static func markForDiscard(_ name: String, in folder: URL) {
+        writeDiscardMarker((readDiscardMarker(in: folder) ?? []).union([name]), in: folder)
     }
 
     /// A restore is NOT allowed while a workout is in progress (operator decision, 2026-10-16): the safety
@@ -907,36 +1028,42 @@ struct BackupService {
         if !active.isEmpty { throw RestoreError.workoutInProgress }
     }
 
+    /// Folder-name prefix of a TRUSTED safety copy — the only name the "Last pre-restore backup" line, the undo and
+    /// the pruning read. A copy gets it only once its restore's save has succeeded ((du)).
+    static let trustedSnapshotPrefix = "pre-restore-"
+
     /// Folder-name prefix of a safety copy still being written. Deliberately NOT `pre-restore-`, so
     /// `preRestoreSnapshots()` — and with it the "Last pre-restore backup" line, the undo and the pruning —
     /// never sees an incomplete one.
     static let incompleteSnapshotPrefix = "incomplete-pre-restore-"
 
-    /// Export the CURRENT store to a fresh, timestamped, audio-inclusive snapshot under
-    /// `PreRestoreSnapshots/` (a COMPLETE snapshot so recovery is total). A successful restore never deletes
-    /// it; a FAILED one discards its own (`discardFailedAttemptSafetyCopy`).
-    /// ATOMIC: written under `incomplete-pre-restore-<UUID>/` and renamed to `pre-restore-<unix seconds>/`
-    /// only once COMPLETE (same folder → a rename, never a copy). On any failure the incomplete folder is
-    /// deleted, so a failed safety copy never reads as the latest snapshot or becomes the undo's source.
-    /// First clears any incomplete copy an earlier crash left (`removeIncompleteSnapshots`).
+    /// Folder-name prefix of a COMPLETE safety copy whose restore hasn't saved yet ((du)). Not `pre-restore-` either, so
+    /// nothing trusts it. Left by a crash between the copy and the save, it is KEPT — it may be the only copy of the
+    /// user's pre-restore data — and never deleted unless the discard marker names it.
+    static let pendingSnapshotPrefix = "pending-pre-restore-"
+
+    /// Export the CURRENT store to a fresh, audio-inclusive snapshot under `PreRestoreSnapshots/` (a COMPLETE
+    /// snapshot so recovery is total). A successful restore never deletes it; a FAILED one discards its own
+    /// (`discardFailedAttemptSafetyCopy`).
+    /// ATOMIC: written under `incomplete-pre-restore-<UUID>/` and renamed to `pending-pre-restore-<UUID>/` only once
+    /// COMPLETE (same folder → a rename, never a copy). Neither name is trusted: only the restore's successful save
+    /// gives it `pre-restore-<unix seconds>/` (`trustSafetyCopy`, (du)). On any failure the incomplete folder is
+    /// deleted. First clears what an earlier crash or failed restore left (`removeIncompleteSnapshots`).
+    /// Returns the PENDING copy's URL.
     private func writePreRestoreSnapshot() throws -> URL {
         let fm = FileManager.default
         let base = snapshotLocation.folder
         try fm.createDirectory(at: base, withIntermediateDirectories: true)
         Self.removeIncompleteSnapshots(at: snapshotLocation)
-        let incomplete = base.appendingPathComponent(Self.incompleteSnapshotPrefix + UUID().uuidString,
-                                                     isDirectory: true)
+        let id = UUID().uuidString
+        let incomplete = base.appendingPathComponent(Self.incompleteSnapshotPrefix + id, isDirectory: true)
         var seatbelt = self
         seatbelt.includeAudio = true                 // full snapshot regardless of the export toggle
         do {
             _ = try seatbelt.writeContainer(to: incomplete, strict: true)
-            // A snapshot already holding this second (a second restore within it) is never overwritten:
-            // take the next free second, which still sorts as the newest.
-            var stamp = Int(Date().timeIntervalSince1970)
-            while fm.fileExists(atPath: base.appendingPathComponent("pre-restore-\(stamp)").path) { stamp += 1 }
-            let snap = base.appendingPathComponent("pre-restore-\(stamp)", isDirectory: true)
-            try fm.moveItem(at: incomplete, to: snap)
-            return snap
+            let pending = base.appendingPathComponent(Self.pendingSnapshotPrefix + id, isDirectory: true)
+            try fm.moveItem(at: incomplete, to: pending)
+            return pending
         } catch {
             if fm.fileExists(atPath: incomplete.path) {
                 do { try fm.removeItem(at: incomplete) }

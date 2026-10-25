@@ -405,10 +405,12 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try assertNothingChanged(a, audio: aAudio, store: store, files: files, "apply failed")
     }
 
-    /// The failed attempt's copy can be neither moved aside nor deleted (the snapshots folder is made
-    /// read-only after the copy is written, from inside the injected fault): it is marked untrusted, so
-    /// the line, the undo and the pruning still see only the previous snapshot.
-    func testRestore_applyFails_safetyCopyCantBeRemoved_isNeverTrusted() throws {
+    /// The failed attempt's copy can be neither moved aside nor deleted — nor marked, since the discard marker lives in
+    /// the same folder (the snapshots folder is made read-only after the copy is written, from inside the injected
+    /// fault): it stays under its PENDING name, untrusted by that name ((du)), so the line, the undo and the pruning
+    /// still see only the previous snapshot. Nothing is written to the old untrusted list, and — unmarked — the
+    /// clean-up keeps it.
+    func testRestore_applyFails_safetyCopyCantBeRemovedNorMarked_staysPending_isNeverTrusted() throws {
         let ids = IDs()
         let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
         let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
@@ -428,16 +430,20 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
                        "test setup: the snapshots folder must be read-only for the removal to fail")
 
         let leftover = try names(in: snapshots).filter { $0 != previousSnapshotName }
-        XCTAssertEqual(leftover.count, 1, "the failed attempt's copy is still there (it couldn't be removed)")
-        XCTAssertEqual(sandbox.defaults.stringArray(forKey: BackupService.untrustedSnapshotsKey), leftover,
-                       "and its name is marked untrusted")
+        XCTAssertEqual(leftover.count, 1, "the failed attempt's copy is still there (it couldn't be removed), and no marker")
+        XCTAssertTrue(leftover.allSatisfy { $0.hasPrefix(BackupService.pendingSnapshotPrefix) },
+                      "it is still under its pending name, untrusted by that name: \(leftover)")
+        XCTAssertNil(sandbox.defaults.array(forKey: BackupService.untrustedSnapshotsKey),
+                     "nothing is written to the old untrusted list")
         XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_000_000_000),
                        "the 'Last pre-restore backup' line still reads the previous snapshot")
         XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, previousSnapshotName,
                        "the undo's source is still the previous snapshot")
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: snapshots.path)
         XCTAssertEqual(svc.pruneOldPreRestoreSnapshots(keepLatest: 1), 0, "an untrusted copy never prunes the previous one")
-        XCTAssertTrue(try names(in: snapshots).contains(previousSnapshotName))
+        XCTAssertEqual(BackupService.removeIncompleteSnapshots(at: sandbox.snapshotLocation(at: snapshots)), [],
+                       "unmarked, the clean-up keeps it")
+        XCTAssertEqual(try names(in: snapshots), ([previousSnapshotName] + leftover).sorted())
     }
 
     /// The reviewer's scenario: a restore, then an undo that FAILS, then a second undo. The failed undo's
@@ -507,6 +513,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             "xincomplete-pre-restore-\(UUID().uuidString)",
             "pre-restore-incomplete-\(UUID().uuidString)",
             "Incomplete-pre-restore-\(UUID().uuidString)",
+            "pending-pre-restore-\(UUID().uuidString)",    // an UNMARKED pending copy ((du)): kept
+            "pending-pre-restore-\(uuid)",                 // the same UUID, pending: kept
         ]
         for name in [incomplete] + kept {
             let folder = dir.appendingPathComponent(name, isDirectory: true)
@@ -551,6 +559,295 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
                           snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox).restoreReplace(from: container)
         XCTAssertEqual(sandbox.defaults.stringArray(forKey: BackupService.untrustedSnapshotsKey), [stillThere],
                        "the list in the service's own defaults was pruned against its own folder")
+    }
+
+    // MARK: - (du) Trust by name: a safety copy is trusted only once its restore's save has succeeded
+
+    private let olderSnapshotName = "pre-restore-900000000"
+
+    private func pendingNames(in dir: URL) throws -> [String] {
+        try names(in: dir).filter { $0.hasPrefix(BackupService.pendingSnapshotPrefix) }
+    }
+
+    /// A folder holding `payload.json` with `text` — a stand-in copy whose bytes a test can check.
+    private func makeCopy(_ name: String, in dir: URL, text: String = "copy") throws {
+        let folder = dir.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: folder.appendingPathComponent(BackupService.payloadFilename))
+    }
+
+    private func writeMarker(_ text: String, in dir: URL) throws {
+        try Data(text.utf8).write(to: dir.appendingPathComponent(BackupService.discardMarkerName))
+    }
+
+    /// THE CRASH: the safety-copy folder exactly as a crash just before the restore's save would leave it — copied
+    /// from inside the save seam, the moment before the save. The new copy is there, complete, under its PENDING
+    /// name: the "Last pre-restore backup" line and the undo's source still read the previous snapshot, and neither
+    /// the clean-up nor the undo's pruning deletes it (it may be the only copy of the user's pre-restore data).
+    /// Before (du) it was already `pre-restore-<ts>` here — trusted, newest, today's data.
+    func testRestore_crashAfterTheCopyBeforeTheSave_copyIsPending_untrusted_andKept() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        let crashed = try makeTempDir().appendingPathComponent("crashed", isDirectory: true)
+
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
+        svc.saveFault = { try? FileManager.default.copyItem(at: snapshots, to: crashed); return nil }
+        try svc.restoreReplace(from: container)
+
+        let leftAtCrash = try names(in: crashed)
+        let pending = try pendingNames(in: crashed)
+        XCTAssertEqual(pending.count, 1, "the complete copy is under its pending name at the save: \(leftAtCrash)")
+        XCTAssertEqual(leftAtCrash, ([previousSnapshotName] + pending).sorted(),
+                       "and no other copy — nothing trusted was added before the save")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: crashed.appendingPathComponent(
+            "\(pending.first ?? "-")/VoiceNotes/\(ids.sessionAudio)").path), "the pending copy is complete, audio included")
+
+        let afterCrash = BackupService(context: a, snapshotLocation: sandbox.snapshotLocation(at: crashed)).isolated(sandbox)
+        XCTAssertEqual(afterCrash.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_000_000_000),
+                       "the 'Last pre-restore backup' line ignores the pending copy")
+        XCTAssertEqual(afterCrash.latestPreRestoreSnapshotURL()?.lastPathComponent, previousSnapshotName,
+                       "the undo's source ignores the pending copy")
+        XCTAssertEqual(BackupService.removeIncompleteSnapshots(at: sandbox.snapshotLocation(at: crashed)), [],
+                       "the clean-up does not delete it")
+        XCTAssertEqual(afterCrash.pruneOldPreRestoreSnapshots(keepLatest: 1), 0, "nor does the undo's pruning")
+        XCTAssertEqual(try names(in: crashed), leftAtCrash, "the pending copy is kept")
+    }
+
+    /// A SUCCESSFUL restore: its copy is trusted, named `pre-restore-<unix seconds>` — a name given only after the save
+    /// (no trusted copy but the previous one existed at the save, and its second is not before the save's). It is the
+    /// line's and the undo's newest; no pending copy and no marker are left.
+    func testRestore_success_copyIsTrusted_namedPreRestoreSeconds_onlyAfterTheSave() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        var atSave: [String] = [], secondAtSave = Int.max
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
+        svc.saveFault = {
+            atSave = ((try? FileManager.default.contentsOfDirectory(atPath: snapshots.path)) ?? []).sorted()
+            secondAtSave = Int(Date().timeIntervalSince1970)
+            return nil
+        }
+        let snapshot = try svc.restoreReplace(from: container)
+
+        let name = snapshot.lastPathComponent
+        let seconds = Int(name.dropFirst(BackupService.trustedSnapshotPrefix.count))
+        XCTAssertTrue(name.hasPrefix(BackupService.trustedSnapshotPrefix), "trusted: \(name)")
+        XCTAssertNotNil(seconds, "named pre-restore-<unix seconds>: \(name)")
+        XCTAssertGreaterThanOrEqual(seconds ?? 0, secondAtSave, "its second is not before the save's")
+        XCTAssertEqual(atSave.filter { $0.hasPrefix(BackupService.trustedSnapshotPrefix) }, [previousSnapshotName],
+                       "at the save, no new trusted copy existed yet: \(atSave)")
+        XCTAssertEqual(try names(in: snapshots), [previousSnapshotName, name].sorted(), "no pending copy, no marker left")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, name, "the undo's source is the new copy")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), seconds.map { Date(timeIntervalSince1970: TimeInterval($0)) })
+    }
+
+    /// A FAILED restore deletes its pending copy: the name it had at the save is gone, nothing incomplete or marked is
+    /// left, and nothing is written to the old list.
+    func testRestore_failed_deletesItsPendingCopy() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        var pendingAtSave: [String] = []
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
+        svc.saveFault = {
+            pendingAtSave = ((try? FileManager.default.contentsOfDirectory(atPath: snapshots.path)) ?? [])
+                .filter { $0.hasPrefix(BackupService.pendingSnapshotPrefix) }
+            return InjectedFault()
+        }
+        XCTAssertThrowsError(try svc.restoreReplace(from: container)) { assertApplyFailed($0, "save") }
+
+        XCTAssertEqual(pendingAtSave.count, 1, "test setup: the copy was pending at the save")
+        XCTAssertEqual(try names(in: snapshots), [previousSnapshotName], "its pending copy is deleted; nothing else left")
+        XCTAssertNil(sandbox.defaults.array(forKey: BackupService.untrustedSnapshotsKey), "nothing on the old list")
+    }
+
+    /// A FAILED restore whose copy can be neither moved aside nor deleted: it stays under its pending name, the marker
+    /// names it, the line and the undo ignore it — and the NEXT clean-up deletes it, and the marker with it.
+    func testRestore_failed_copyCantBeDeleted_staysPending_markerNamesIt_nextCleanUpDeletesIt() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
+        svc.saveFault = { InjectedFault() }
+        svc.safetyCopyFault = { $0 == .trust ? nil : InjectedFault() }   // the move aside and the delete fail
+        XCTAssertThrowsError(try svc.restoreReplace(from: container)) { assertApplyFailed($0, "save") }
+
+        let pending = try pendingNames(in: snapshots)
+        XCTAssertEqual(pending.count, 1, "the copy stays under its pending name")
+        XCTAssertEqual(try names(in: snapshots), ([previousSnapshotName, BackupService.discardMarkerName] + pending).sorted())
+        XCTAssertEqual(BackupService.readDiscardMarker(in: snapshots), Set(pending), "the marker names it")
+        XCTAssertNil(sandbox.defaults.array(forKey: BackupService.untrustedSnapshotsKey), "nothing on the old list")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, previousSnapshotName,
+                       "the undo's source ignores it")
+
+        XCTAssertEqual(BackupService.removeIncompleteSnapshots(at: sandbox.snapshotLocation(at: snapshots)), pending,
+                       "the next clean-up deletes the marked copy")
+        XCTAssertEqual(try names(in: snapshots), [previousSnapshotName], "and the emptied marker is removed")
+    }
+
+    /// An UNMARKED pending copy — a crash before a restore's save — is never deleted: not by the clean-up (which does
+    /// delete a MARKED one beside it), and not by an undo, whose own write runs the clean-up again and whose pruning
+    /// does delete the strictly-older trusted copy. Its bytes are untouched.
+    func testUnmarkedPendingCopy_isNeverDeleted_byTheCleanUpOrTheUndosPruning() throws {
+        let ids = IDs()
+        let (a, aAudio, _, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        let unmarked = BackupService.pendingSnapshotPrefix + UUID().uuidString
+        let marked = BackupService.pendingSnapshotPrefix + UUID().uuidString
+        try makeCopy(unmarked, in: snapshots, text: "the user's only pre-restore data")
+        try makeCopy(marked, in: snapshots)
+        try makeCopy(olderSnapshotName, in: snapshots)
+        try writeMarker("[\"\(marked)\"]", in: snapshots)
+        let unmarkedPayload = snapshots.appendingPathComponent("\(unmarked)/\(BackupService.payloadFilename)")
+
+        XCTAssertEqual(BackupService.removeIncompleteSnapshots(at: sandbox.snapshotLocation(at: snapshots)), [marked],
+                       "the clean-up deletes only the marked pending copy")
+        XCTAssertEqual(try names(in: snapshots), [olderSnapshotName, previousSnapshotName, unmarked].sorted())
+
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
+        let newCopy = try svc.restoreFromLatestPreRestoreSnapshot()
+        XCTAssertEqual(try names(in: snapshots), [newCopy.lastPathComponent, unmarked].sorted(),
+                       "the undo pruned every strictly-older trusted copy — and kept the unmarked pending one")
+        XCTAssertEqual(try Data(contentsOf: unmarkedPayload), Data("the user's only pre-restore data".utf8),
+                       "byte for byte")
+    }
+
+    /// THE OLD LIST: a name on `untrustedPreRestoreSnapshots` (written before (du)) stays untrusted — though its folder
+    /// sorts as the newest, the line, the undo's source and the pruning skip it — and the clean-up keeps the name while
+    /// its folder is there. A restore writes no new name to the list.
+    func testOldUntrustedList_aListedCopyStaysUntrusted_andNoNewNameIsWritten() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        let listed = "pre-restore-2000000000"                     // newer than any copy written today
+        try makeCopy(listed, in: snapshots)
+        sandbox.defaults.set([listed], forKey: BackupService.untrustedSnapshotsKey)
+
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
+        XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_000_000_000),
+                       "the line skips the listed copy")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, previousSnapshotName,
+                       "the undo's source skips it")
+        XCTAssertEqual(svc.pruneOldPreRestoreSnapshots(keepLatest: 1), 0, "and it never makes the previous one prunable")
+        BackupService.removeIncompleteSnapshots(at: sandbox.snapshotLocation(at: snapshots))
+        XCTAssertEqual(sandbox.defaults.stringArray(forKey: BackupService.untrustedSnapshotsKey), [listed],
+                       "the clean-up keeps the name while its folder is there")
+
+        let snapshot = try svc.restoreReplace(from: container)
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, snapshot.lastPathComponent,
+                       "after a restore, its own copy — not the listed one — is the undo's source")
+        XCTAssertEqual(sandbox.defaults.stringArray(forKey: BackupService.untrustedSnapshotsKey), [listed],
+                       "the restore wrote no new name to the old list")
+        XCTAssertTrue(try names(in: snapshots).contains(listed), "and the listed copy is still there")
+    }
+
+    /// A discard marker that can't be trusted deletes NOTHING — not the pending copy it seems to name, not anything
+    /// else — and is left as it was: not JSON, not an array of strings, or any name in it not EXACTLY
+    /// `pending-pre-restore-<UUID>` (one such name spoils the whole marker).
+    func testCleanUp_malformedMarker_deletesNothing() throws {
+        let pending = BackupService.pendingSnapshotPrefix + UUID().uuidString
+        let markers = [
+            "not json \(pending)",
+            "{\"names\": [\"\(pending)\"]}",
+            "[1]",
+            "[\"\(pending)\", \"\(previousSnapshotName)\"]",
+            "[\"\(pending)\", \"pending-pre-restore-not-a-uuid\"]",
+            "[\"\(pending)\", \"../\(pending)\"]",
+            "[\"\(pending)\"",
+        ]
+        for marker in markers {
+            let dir = try makeTempDir()
+            try makeCopy(pending, in: dir)
+            try makeCopy(previousSnapshotName, in: dir)
+            try writeMarker(marker, in: dir)
+            let before = try names(in: dir)
+
+            XCTAssertNil(BackupService.readDiscardMarker(in: dir), "malformed: \(marker)")
+            XCTAssertEqual(BackupService.removeIncompleteSnapshots(at: sandbox.snapshotLocation(at: dir)), [],
+                           "a malformed marker deletes nothing: \(marker)")
+            XCTAssertEqual(try names(in: dir), before, "everything kept: \(marker)")
+            XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(BackupService.discardMarkerName)),
+                           Data(marker.utf8), "the marker is left as it was: \(marker)")
+        }
+    }
+
+    /// The restore SAVED, but its copy couldn't be given the trusted name: the restore still succeeds (nothing after
+    /// the save throws), the copy is KEPT under its pending name — the user's pre-restore data — and an undo then
+    /// prunes nothing, since no newer trusted copy exists.
+    func testUndo_savedButItsCopyCantBeTrusted_copyKeptPending_andNothingIsPruned() throws {
+        let ids = IDs()
+        let (a, aAudio, _, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
+        try makeCopy(olderSnapshotName, in: snapshots)
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
+        svc.safetyCopyFault = { $0 == .trust ? InjectedFault() : nil }
+
+        let copy = try svc.restoreFromLatestPreRestoreSnapshot()
+        XCTAssertTrue(copy.lastPathComponent.hasPrefix(BackupService.pendingSnapshotPrefix),
+                      "the copy is kept under its pending name: \(copy.lastPathComponent)")
+        XCTAssertEqual(try names(in: snapshots), [olderSnapshotName, previousSnapshotName, copy.lastPathComponent].sorted(),
+                       "nothing pruned, nothing deleted, no marker")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, previousSnapshotName,
+                       "the pending copy is not trusted")
+    }
+
+    /// THE CLOCK ((du), the review's finding 1): a trusted copy is dated a day AHEAD of now — the device clock was set
+    /// ahead for a restore, then put back. A restore then an Undo: the restore's own copy (the device's data from
+    /// before it) still sorts as the newest, so it is the line's and the Undo's source — not the future-dated copy —
+    /// and the Undo's own new copy survives its pruning. Named `pre-restore-<now>`, the restore's copy would sort older:
+    /// the Undo would restore the future-dated copy and prune the restore's own copy, the user's data, for good.
+    func testRestoreThenUndo_afterAFutureDatedCopy_undoRestoresTheRestoresOwnCopy_andItsOwnCopySurvives() throws {
+        let ids = IDs()
+        let (a, aAudio, container, source) = try makeDeviceAndBackup(ids: ids)
+        let original = try fingerprint(a)
+        let snapshots = try makeTempDir()
+        let future = Int(Date().timeIntervalSince1970) + 86_400
+        let futureName = BackupService.trustedSnapshotPrefix + "\(future)"
+        try BackupService(context: source, includeAudio: true).isolated(sandbox)
+            .exportContainer(to: snapshots.appendingPathComponent(futureName, isDirectory: true))
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
+
+        let restoresCopy = try svc.restoreReplace(from: container)
+        XCTAssertGreaterThan(Int(restoresCopy.lastPathComponent.dropFirst(BackupService.trustedSnapshotPrefix.count)) ?? 0,
+                             future, "the restore's copy sorts after the future-dated one: \(restoresCopy.lastPathComponent)")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, restoresCopy.lastPathComponent,
+                       "the Undo's source is the restore's own copy, not the future-dated one")
+
+        let undosCopy = try svc.restoreFromLatestPreRestoreSnapshot()
+        XCTAssertEqual(try fingerprint(a), original, "the Undo restored the device's data from before the restore")
+        XCTAssertEqual(try names(in: snapshots), [undosCopy.lastPathComponent],
+                       "the Undo's own copy survives its pruning; the older ones are pruned")
+        XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, undosCopy.lastPathComponent)
+    }
+
+    /// The pruning never deletes the copy it is told to protect — the copy the Undo just wrote — whatever the sort
+    /// order: here it is the OLDEST trusted copy, yet it survives `keepLatest: 1`, beside the newest.
+    func testPrune_neverDeletesTheUndosOwnCopy_whateverTheSortOrder() throws {
+        let snapshots = try makeTempDir()
+        let undosOwn = "pre-restore-1000000100", middle = "pre-restore-1000000200", newest = "pre-restore-1000000300"
+        for name in [undosOwn, middle, newest] { try makeCopy(name, in: snapshots) }
+        let svc = BackupService(context: try makeStore(), snapshotLocation: sandbox.snapshotLocation(at: snapshots))
+            .isolated(sandbox)
+
+        XCTAssertEqual(svc.pruneOldPreRestoreSnapshots(keepLatest: 1,
+                                                       protecting: snapshots.appendingPathComponent(undosOwn)), 1)
+        XCTAssertEqual(try names(in: snapshots), [undosOwn, newest].sorted(),
+                       "the Undo's own copy is kept though it sorts oldest; only the strictly-older other one is pruned")
     }
 
     // MARK: - A symlinked recording in a backup is never imported
