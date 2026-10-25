@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-24 — No unit test touches the app's real data ((ga), TEST ISOLATION)](#2026-10-24--no-unit-test-touches-the-apps-real-data-ga-test-isolation)
 - [2026-10-24 — The recovery guard is proven to find the real store file, and a wrong location fails safe ((dn), DATA SAFETY)](#2026-10-24--the-recovery-guard-is-proven-to-find-the-real-store-file-and-a-wrong-location-fails-safe-dn-data-safety)
 - [2026-10-19 — A store recovery records and copies the recordings it set aside ((dm), DATA SAFETY)](#2026-10-19--a-store-recovery-records-and-copies-the-recordings-it-set-aside-dm-data-safety)
 - [2026-10-19 — Every plant and capture test run goes through one shared script that fails when it runs nothing ((eo), TOOLING)](#2026-10-19--every-plant-and-capture-test-run-goes-through-one-shared-script-that-fails-when-it-runs-nothing-eo-tooling)
@@ -343,9 +344,15 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 326 entries -->
+<!-- index: 327 entries -->
 
 ---
+
+## 2026-10-24 — No unit test touches the app's real data ((ga), TEST ISOLATION)
+WHY: unit tests are HOSTED in the app, so UserDefaults.standard and Application Support are the app's own — on a phone, the user's. Tests reset the user's settings — kg or lbs, appearance, bar weight — removed the App Lock flag, which on a phone would switch off Face ID protection, cleared and polluted the untrusted-copy list, and reached the real voice-notes folder.
+THE FIX: injectable seams — BackupService's settings defaults; SnapshotLocation, ONE value pairing a snapshots folder with its untrusted list, with .real for production and a precondition that a test folder can never be paired with the real list, nor the reverse; AppLock's defaults; and audio-folder seams on WriteCommandExecutor, CoachModel and ICloudBackup — all defaulting to production's real ones, so app behaviour is unchanged. A shared TestIsolation.swift gives every test its own settings and folders; every removal of a REAL key in setUp or tearDown is gone; and a read-only TRIPWIRE, armed in 18 test classes, fails a test that changes any FitLog key in the app's real settings, or anything under the real voice-notes, snapshots or store-recovery folders.
+SCOPE, operator decision (2026-10-24): after eight days of data-safety hardening, the operator chose to finish (ga) SMALL — the global tripwire and sandboxing the remaining ~36 executor and CoachModel test files are follow-ups — and to adopt THE REVIEW BRAKE: once a review finds no way to lose data, its remaining low findings become follow-ups and don't block the gate; a slice gets at most two fix-up rounds. Next: (du)'s crash gap, then features.
+PROOF: gate PASS, 1,377 unit / 69 UI — the tripwire silent on its first run; /plant G1–G6 all RED, G1 caught by the tripwire alone.
 
 ## 2026-10-24 — The recovery guard is proven to find the real store file, and a wrong location fails safe ((dn), DATA SAFETY)
 WHY: the recovery guard's lookups went through one function, but the preservation at launch read its own configuration, and no test proved either found the file the real container opens. Worse, a WRONG location whose folder exists found no set-aside files and read as CLEAR, so the sweep, a restore or a delete could proceed unprotected.

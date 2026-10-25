@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(gh)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(gu)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(gi)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(gv)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,17 @@ follow-up is `(gi)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(dn), the recovery guard is proven to find the real store file, and a wrong location fails safe** ✅ DONE
+Just done: **(ga), no unit test touches the app's real data** ✅ DONE (2026-10-24, 6f36532; TEST ISOLATION). Unit tests
+run inside the app, so its real settings and `Application Support/` are the user's on a phone. `BackupService` takes its
+settings defaults and a `SnapshotLocation` — ONE value pairing the safety-copy folder with its untrusted list (`.real`
+in production; a precondition refuses any other pairing with the real folder or the real list); `AppLock`,
+`WriteCommandExecutor`, `CoachModel` and `ICloudBackup` take test seams, all defaulting to the real ones, so app
+behaviour is unchanged. `FitLogTests/TestIsolation.swift` gives each test its own settings and folders, and a read-only
+tripwire armed in 18 test classes fails a test that changes the real settings, recordings, safety copies or
+store-recovery set-asides. Finished SMALL by operator decision, with THE REVIEW BRAKE adopted in CLAUDE.md
+(`docs/decisions.md` 2026-10-24).
+
+Also done: **(dn), the recovery guard is proven to find the real store file, and a wrong location fails safe** ✅ DONE
 (2026-10-24, 3f8e46b; DATA SAFETY). The store's configuration is one shared static (`FitLogApp.storeConfiguration`),
 opened through `FitLogApp.openStore` — open the container, and set the store aside if it fails — at the location every
 recovery lookup uses. A proof test saves a probe through the real launch container and reads it back through a
@@ -138,9 +148,14 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    launch); ~~**(eo)**~~ ✅ DONE (2026-10-19, 7f882e2 — every plant and capture test run goes through one shared script
    that fails when it runs nothing); ~~**(dm)**~~ ✅ DONE (2026-10-19, 74caf5f — a store recovery records and copies the
    recordings it set aside); ~~**(dn)**~~ ✅ DONE (2026-10-24, 3f8e46b — the recovery guard is proven to find the real
-   store file, and a wrong location fails safe). NEXT UP (order set in the operator's design session, 2026-10-18):
-   **(du)**; then **(cw)**; then **R4 part 5**. (R4 part 4 ✅ DONE 2026-10-14,
-   94cbf0d — every feature doc restructured.) Part 5: drift
+   store file, and a wrong location fails safe); ~~**(ga)**~~ ✅ DONE (2026-10-24, 6f36532 — no unit test touches the
+   app's real data). NEXT UP (REORDERED, operator, 2026-10-24): **(du)** — the crash gap: a safety copy becomes trusted
+   before the restore's save, so a crash then lets a later Undo restore today's data and delete older copies. Then STOP
+   data-safety hardening and switch to FEATURES, in order: **Coach's Apple Health tools (Phase 5.4)**; **Coach stalling
+   on multi-step requests**; **editing finished workouts** (see "FEATURE — Edit finished workouts" below); and **the
+   App Store release blockers**, the privacy manifest **(fu)** first.
+   **Before autonomy** — needed for the Lead pilot, not for features: **(cw)**; and **R4 part 5**. (R4 part 4 ✅ DONE
+   2026-10-14, 94cbf0d — every feature doc restructured.) Part 5: drift
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
    guard accepting a HEAD that moved only through commits matching the tested tree).
@@ -166,7 +181,7 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 **Parked — the operator will return to it:** a trial on an M1 MacBook Air (8 GB) — one full gate,
 watching its time and memory pressure — before any move.
 
-THEN Phase 5.4 (Apple Health tools).
+Phase 5.4 (Apple Health tools) is now the first feature after (du) — see item 4 (operator, 2026-10-24).
 
 ## Open follow-ups
 
@@ -311,11 +326,36 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-10-24, the (ga) test-isolation slice, its code reviews, its gate and its /plant**
+- (gi) DEFERRED — one global `XCTestObservation` tripwire for the whole suite, replacing the 18 hand-armed
+  `armRealStateTripwire()` calls (registering it needs a test-bundle principal class). Owner:
+  `FitLogTests/TestIsolation.swift`.
+- (gj) DEFERRED — sandbox the remaining ~36 test files that build a `WriteCommandExecutor` or `CoachModel` without the
+  audio seam, so a delete there would use the real recordings folder. Owner: the test suites
+  (`docs/features/voice-notes.md` "Rules for changing it").
+- (gk) No test proves the tripwire notices a store-recovery set-aside (`*.corrupt-*`, `*.recordings`,
+  `*.corrupt-*.VoiceNotes/`). Owner: `FitLogTests/TestIsolation.swift`.
+- (gl) `docs/features/settings-export.md` names a guard for `SnapshotLocation`'s pairing check that no test covers — say
+  NO GUARD (or add the test). Owner: `docs/features/settings-export.md`.
+- (gm) Nothing calls or tests `ICloudBackup`'s new `service:` seam. Owner: `docs/features/settings-export.md`
+  ("iCloud").
+- (gn) `AgentCopyEndsWithWorkoutTests` ~:266 still uses the real recordings folder — it only finishes a workout. Owner:
+  the test suites.
+- (go) `SnapshotLocation`'s pairing check compares paths without resolving symlinks. Owner:
+  `Repository/BackupService.swift`.
+- (gp) A test helper is duplicated in four files — move it into `FitLogTests/TestIsolation.swift`. Owner: the test
+  suites.
+- (gq) The tripwire lists the real recordings folder twice per test. Owner: `FitLogTests/TestIsolation.swift`.
+- (gr) The UI-test seed `-uitestSeedPreRestore` leaves empty, trusted `pre-restore-<ts>` folders in the simulator app,
+  never removed (`Utilities/UITestSeed.swift` ~:869). Owner: `docs/features/settings-export.md`.
+- (gs) Progress's range total shows "0 lbs" where other screens show "—" when only stack or band sets contributed
+  (`ProgressChartView` ~:163-167; ui-reviewer, the (ga) gate). Owner: `docs/metrics.md`.
+- (gt) Settings' row icons use `.blue` while the Health rows use the accent colour (`SettingsView` ~:357–851 vs
+  ~:701, ~:749; ui-reviewer, the (ga) gate). Owner: `docs/features/settings-export.md`.
+- (gu) A workout with only warm-up sets shows "0 sets" and no exercise on Today's active card (`TodayView` ~:518-529;
+  ui-reviewer, the (ga) gate). Owner: `docs/features/history.md`.
+
 **Found 2026-10-24, the (dn) store-location slice, its three code reviews, its gate and its /plant**
-- (ga) MEDIUM — older tests still run restores and imports against the REAL `VoiceNotes/` folder
-  (`BackupCustomExerciseTests` ~:93, and four other files) — safe only because their stores are in memory and their
-  backups carry no audio; give each its own temporary folder. Owner: the test suites
-  (`docs/features/settings-export.md` for the restore and import rules).
 - (gb) `openStore`'s preservation test doesn't reach its file-by-file checks for a wrong-location defect (/plant N6
   failed early, when the fresh open threw) — rework it so the fresh open doesn't depend on the real files moving; and
   its "set aside exactly once" check can't catch a second attempt. Owner: `FitLogTests/StoreLocationTests.swift`.
@@ -784,4 +824,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · (dc) (fixed 2026-10-17, d45a2d1 — a re-record never loses the existing recording: one shared helper, `VoiceNoteStore.placeRecording`, replaces in one step and never deletes first; VN4 amended in place, operator-approved, with the original kept; device check pending) · (dz) (fixed 2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing: one save per delete, a rollback on any failure, the recordings removed only after the save; VN4, VN18, LG18 and data-model's session-note delete rule amended in place, operator-approved, with the originals kept; device check pending) · (dy) (fixed 2026-10-18, c782439 — import-merge is all-or-nothing: strict "existing" fetches, one save with a rollback, audio and settings only after the save, a refusing move so an import never overwrites a recording, "Nothing was changed." on a rolled-back failure) · (dt) (fixed 2026-10-18, 116fe36 — leftover staging files are swept at launch: once per launch, at startup, only exactly-named `.<UUID>.restoring` regular files directly in `VoiceNotes/` whose change time is before the launch; never a symlink or a folder; one shared staging name) · (eo) (fixed 2026-10-19, 7f882e2 — every /plant and /capture test run, and the schema guard's migration run, goes through `scripts/run-named-tests.sh`, which fails a run that executed nothing or not every named test) · (dm) (fixed 2026-10-19, 74caf5f — a store recovery writes a strict, versioned list of every recording and clones each one beside the set-aside store; the sweep and a restore never delete or replace a listed name, and anything that destroys a recording the set-aside store may own clones it first; VN6 and VN4 amended in place, operator-approved, with the originals kept) · (dn) (fixed 2026-10-24, 3f8e46b — the store's configuration is one shared static, opened through `FitLogApp.openStore`, at the location every recovery lookup uses; a proof test reads a probe back through the file at that location; a missing or non-regular store file reads as unsure, never clear; VN6 amended in place, operator-approved, with the original kept) · (ch) (fixed 2026-10-18, c782439 — Progress's Added-load readout in the locked notation; the axis keeps plain numbers) · (dd) (fixed 2026-10-18, c782439 — the edit-mode buttons equal width) · (dr) (fixed 2026-10-18, c782439 — a session's volume shows "—" when nothing contributed kg, on History, Today and Analytics; AN27 amended in place, operator-approved, with the original kept) · (bw) (fixed 2026-10-18, c782439 — History's detail uses the shared date line, which shows the year only outside the current year; HI7 amended in place, operator-approved, with the original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · (dc) (fixed 2026-10-17, d45a2d1 — a re-record never loses the existing recording: one shared helper, `VoiceNoteStore.placeRecording`, replaces in one step and never deletes first; VN4 amended in place, operator-approved, with the original kept; device check pending) · (dz) (fixed 2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing: one save per delete, a rollback on any failure, the recordings removed only after the save; VN4, VN18, LG18 and data-model's session-note delete rule amended in place, operator-approved, with the originals kept; device check pending) · (dy) (fixed 2026-10-18, c782439 — import-merge is all-or-nothing: strict "existing" fetches, one save with a rollback, audio and settings only after the save, a refusing move so an import never overwrites a recording, "Nothing was changed." on a rolled-back failure) · (dt) (fixed 2026-10-18, 116fe36 — leftover staging files are swept at launch: once per launch, at startup, only exactly-named `.<UUID>.restoring` regular files directly in `VoiceNotes/` whose change time is before the launch; never a symlink or a folder; one shared staging name) · (eo) (fixed 2026-10-19, 7f882e2 — every /plant and /capture test run, and the schema guard's migration run, goes through `scripts/run-named-tests.sh`, which fails a run that executed nothing or not every named test) · (dm) (fixed 2026-10-19, 74caf5f — a store recovery writes a strict, versioned list of every recording and clones each one beside the set-aside store; the sweep and a restore never delete or replace a listed name, and anything that destroys a recording the set-aside store may own clones it first; VN6 and VN4 amended in place, operator-approved, with the originals kept) · (dn) (fixed 2026-10-24, 3f8e46b — the store's configuration is one shared static, opened through `FitLogApp.openStore`, at the location every recovery lookup uses; a proof test reads a probe back through the file at that location; a missing or non-regular store file reads as unsure, never clear; VN6 amended in place, operator-approved, with the original kept) · (ga) (fixed 2026-10-24, 6f36532 — no unit test touches the app's real data: settings, App Lock, untrusted-list, safety-copy and recordings seams that default to the real ones, `SnapshotLocation` pairing a safety-copy folder with its own list, every test's own settings and folders, and a read-only tripwire in 18 test classes) · (ch) (fixed 2026-10-18, c782439 — Progress's Added-load readout in the locked notation; the axis keeps plain numbers) · (dd) (fixed 2026-10-18, c782439 — the edit-mode buttons equal width) · (dr) (fixed 2026-10-18, c782439 — a session's volume shows "—" when nothing contributed kg, on History, Today and Analytics; AN27 amended in place, operator-approved, with the original kept) · (bw) (fixed 2026-10-18, c782439 — History's detail uses the shared date line, which shows the year only outside the current year; HI7 amended in place, operator-approved, with the original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`).
