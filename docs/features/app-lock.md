@@ -99,7 +99,8 @@ if it is still up; after unlock the user is in the active workout. With no activ
 Files: `Utilities/AppRouter.swift`, `Views/TodayView.swift`.
 
 ### Tests and screenshots
-The lock is off by default, so UI tests launch into the TabView. In DEBUG simulator builds, `-uitestNoLock` forces
+The lock is off by default, so UI tests launch into the TabView. `AppLock` reads and writes the flag through its
+`defaults` (`.standard` in the app; a unit test passes its own suite). In DEBUG simulator builds, `-uitestNoLock` forces
 it off for any test that needs a guaranteed unlocked launch; on a device the lock always applies. The Security card
 appears in `screenshots/settings/settings-01-overview-dark.png` and `settings-02-overview-light.png`. The Face ID usage text is the
 `INFOPLIST_KEY_NSFaceIDUsageDescription` build setting in `project.pbxproj`, set in both build configurations.
@@ -121,6 +122,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The policy is `.deviceOwnerAuthentication`** (AK2, AK7). → NO GUARD (the real `LAContext` is device-only).
 - **Real Face ID, the passcode fallback, the app-switcher snapshot over a presented sheet, and a tap through the
   lock.** → NO GUARD; device-only (Phase 3 sign-off, 2026-08-08).
+- **Tests never read or write the real App Lock flag** ((ga)). Unit tests run inside the app, so `.standard` holds the
+  app's own flag — on a phone, the user's, and a test removing it there switches their Face ID lock off. A test builds
+  `AppLock(auth:defaults:)` with its own suite (`makeTestDefaults()`, `FitLogTests/TestIsolation.swift`) and never sets
+  or removes `lockEnabled` in `.standard`. → `AppLockTests` arms the tripwire (`armRealStateTripwire()`), which fails a
+  test that changes a real FitLog key.
 
 ## Known issues
 

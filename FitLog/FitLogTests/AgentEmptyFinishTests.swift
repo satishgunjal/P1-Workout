@@ -8,6 +8,20 @@ import SwiftData
 /// `WorkoutRepository.isSessionEmpty` helper both the agent and the UI gate on. NO API, NO network.
 @MainActor
 final class AgentEmptyFinishTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
+
+    /// A write executor whose deletes use this test's own recordings folder ((ga)), never the real one.
+    private func executor(_ ctx: ModelContext, _ notifier: WorkoutNotifying? = nil) -> WriteCommandExecutor {
+        guard let notifier else { return WriteCommandExecutor(context: ctx, audioDirectoryOverride: sandbox.audio) }
+        return WriteCommandExecutor(context: ctx, notifier: notifier, audioDirectoryOverride: sandbox.audio)
+    }
 
     private func freshStore() throws -> ModelContext {
         let schema = Schema(fitLogModels)
@@ -93,7 +107,7 @@ final class AgentEmptyFinishTests: XCTestCase {
         guard case let .finishSession(finishTarget) = sink.proposals[0].payload else { return XCTFail("no finish payload") }
 
         let outcome = try ConfirmedAgentWrite.confirmFinishSession(finishTarget, context: ctx,
-                                                                   executor: WriteCommandExecutor(context: ctx))
+                                                                   executor: executor(ctx))
 
         XCTAssertEqual(outcome, .finished)
         XCTAssertEqual(s.status, "finished", "finish-anyway finishes the empty workout")
@@ -106,7 +120,7 @@ final class AgentEmptyFinishTests: XCTestCase {
         guard case let .discardSession(discardTarget) = sink.proposals[1].payload else { return XCTFail("no discard payload") }
 
         let outcome = try ConfirmedAgentWrite.confirmDiscardSession(discardTarget, context: ctx,
-                                                                    executor: WriteCommandExecutor(context: ctx))
+                                                                    executor: executor(ctx))
 
         XCTAssertEqual(outcome, .discarded)
         XCTAssertTrue(try ctx.fetch(FetchDescriptor<WorkoutSession>()).isEmpty, "discard removes the empty session")
@@ -132,7 +146,7 @@ final class AgentEmptyFinishTests: XCTestCase {
 
         // Confirming finish-anyway finishes WITH the note.
         let outcome = try ConfirmedAgentWrite.confirmFinishSession(finishTarget, context: ctx,
-                                                                   executor: WriteCommandExecutor(context: ctx))
+                                                                   executor: executor(ctx))
         XCTAssertEqual(outcome, .finished)
         XCTAssertEqual(s.status, "finished")
         XCTAssertEqual(s.note, "leg day done", "finish-anyway saved the note")

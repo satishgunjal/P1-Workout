@@ -17,10 +17,15 @@ import SwiftData
 /// test is the correct isolation, not a suppression, and matches every test class written since.
 @MainActor
 final class BodyweightMigrationTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
 
     private var tempDir: URL!
 
     override func setUpWithError() throws {
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -167,7 +172,7 @@ final class BodyweightMigrationTests: XCTestCase {
         let ctx = ModelContext(container)
         try seedV4Fixture(into: ctx) // all 4 sessions are "finished" → all exported
 
-        let data = try BackupService(context: ctx).export()
+        let data = try BackupService(context: ctx).isolated(sandbox).export()
 
         // Write it to a real file, as the Settings export path does.
         let fileURL = tempDir.appendingPathComponent("fitlog-backup-test.json")
@@ -196,7 +201,7 @@ final class BodyweightMigrationTests: XCTestCase {
         let srcContainer = try ModelContainer(for: srcSchema, configurations: [srcConfig])
         let srcCtx = ModelContext(srcContainer)
         try seedV4Fixture(into: srcCtx)
-        let data = try BackupService(context: srcCtx).export()
+        let data = try BackupService(context: srcCtx).isolated(sandbox).export()
 
         // Fresh empty store → import.
         let dstSchema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
@@ -206,7 +211,7 @@ final class BodyweightMigrationTests: XCTestCase {
 
         XCTAssertEqual(try dstCtx.fetch(FetchDescriptor<WorkoutSession>()).count, 0, "Fresh store starts empty")
 
-        try BackupService(context: dstCtx).importData(from: data)
+        try BackupService(context: dstCtx).isolated(sandbox).importData(from: data)
 
         XCTAssertEqual(try dstCtx.fetch(FetchDescriptor<WorkoutSession>()).count, 4)
         XCTAssertEqual(try dstCtx.fetch(FetchDescriptor<WorkoutSet>()).count, 4)

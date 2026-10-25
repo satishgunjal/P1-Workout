@@ -5,6 +5,14 @@ import SwiftData
 /// Phase 4 Build 3a — backup/restore of CustomExercise (v10). A custom exercise with 2 dimensions +
 /// an archived one survive export→restore with dimension ORDER intact and archivedAt preserved.
 final class BackupCustomExerciseTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     private func makeStore() throws -> ModelContext {
         let schema = Schema(fitLogModels)
@@ -41,10 +49,10 @@ final class BackupCustomExerciseTests: XCTestCase {
         try src.save()
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src).exportContainer(to: container)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
 
         let dst = try makeStore()
-        try BackupService(context: dst).importContainer(at: container)
+        try BackupService(context: dst).isolated(sandbox).importContainer(at: container)
 
         let restored = try dst.fetch(FetchDescriptor<CustomExercise>())
         XCTAssertEqual(restored.count, 2)
@@ -88,9 +96,9 @@ final class BackupCustomExerciseTests: XCTestCase {
                             loadMode: LoadMode.external.rawValue))
         try b.save()
         let container = try makeTempDir().appendingPathComponent("c", isDirectory: true)
-        try BackupService(context: b).exportContainer(to: container)
+        try BackupService(context: b).isolated(sandbox).exportContainer(to: container)
 
-        try BackupService(context: a, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: a, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         let customs = try a.fetch(FetchDescriptor<CustomExercise>())

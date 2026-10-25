@@ -8,8 +8,9 @@ import SwiftData
 /// injected through `BackupService.fetchFault` for ONE model in ONE step, for each of the eight models
 /// in turn. "Unchanged" is checked on the restoring context AND on a fresh context over the same
 /// container (what is committed), then again after an extra `save()` standing in for the main
-/// context's autosave. In-memory stores + temp audio/snapshot dirs (`audioDirectoryOverride`), so the
-/// real `Application Support/` is never touched.
+/// context's autosave. In-memory stores + temp audio/snapshot dirs (`audioDirectoryOverride`) and the test's own
+/// settings suite — every service is `.isolated(sandbox)` ((ga)) — so the real `Application Support/` and the real
+/// settings are never touched.
 ///
 /// (dy), DATA SAFETY — IMPORT-MERGE is all-or-nothing too (the "Import-merge" section below): every
 /// "existing" fetch is strict, ONE save, a rollback on any throw, and the audio and the settings change
@@ -38,17 +39,14 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
     private let deviceSettings = Settings(unit: "lbs", appearance: "light", bar: 20.0)
     private let backupSettings = Settings(unit: "kg", appearance: "dark", bar: 15.0)
 
-    private let whitelistKeys = [UserDefaultsKeys.displayUnit, UserDefaultsKeys.appearance, UserDefaultsKeys.barWeightKg]
-    // The untrusted-snapshot list is global UserDefaults too.
-    override func setUp() {
-        super.setUp()
-        whitelistKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-        UserDefaults.standard.removeObject(forKey: BackupService.untrustedSnapshotsKey)
-    }
-    override func tearDown() {
-        whitelistKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-        UserDefaults.standard.removeObject(forKey: BackupService.untrustedSnapshotsKey)
-        super.tearDown()
+    /// This test's own settings suite (the whitelist AND the untrusted-snapshot list) and recordings and safety-copy
+    /// folders ((ga)) — every `BackupService` here is `.isolated(sandbox)`, so a test never reads or writes the app's
+    /// real settings or folders (on a phone, the user's). The suite starts empty, as the removed keys did.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
     }
 
     // MARK: - Helpers
@@ -77,14 +75,14 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
     }
 
     private func write(_ s: Settings) {
-        let d = UserDefaults.standard
+        let d = sandbox.defaults
         d.set(s.unit, forKey: UserDefaultsKeys.displayUnit)
         d.set(s.appearance, forKey: UserDefaultsKeys.appearance)
         d.set(s.bar, forKey: UserDefaultsKeys.barWeightKg)
     }
 
     private func readSettings() -> Settings {
-        let d = UserDefaults.standard
+        let d = sandbox.defaults
         return Settings(unit: d.string(forKey: UserDefaultsKeys.displayUnit),
                         appearance: d.string(forKey: UserDefaultsKeys.appearance),
                         bar: d.object(forKey: UserDefaultsKeys.barWeightKg) as? Double)
@@ -156,7 +154,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try seed(b, ids: ids, tag: "B", audioDir: bAudio)
         write(backupSettings)                       // the export reads the settings from UserDefaults
         let container = try makeTempDir().appendingPathComponent("container", isDirectory: true)
-        try BackupService(context: b, includeAudio: true, audioDirectoryOverride: bAudio).exportContainer(to: container)
+        try BackupService(context: b, includeAudio: true,
+                          audioDirectoryOverride: bAudio).isolated(sandbox).exportContainer(to: container)
 
         let a = try makeStore()
         let aAudio = try makeTempDir()
@@ -203,7 +202,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
             let store = try fingerprint(a), files = try audioFingerprint(aAudio)
             var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
-                                    preRestoreDirectoryOverride: try makeTempDir())
+                                    snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             svc.fetchFault = fault(model, in: .clear)
 
             XCTAssertThrowsError(try svc.restoreReplace(from: container), label) { assertApplyFailed($0, label) }
@@ -220,7 +219,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
             let store = try fingerprint(a), files = try audioFingerprint(aAudio)
             var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
-                                    preRestoreDirectoryOverride: try makeTempDir())
+                                    snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             svc.fetchFault = fault(model, in: .apply)
 
             XCTAssertThrowsError(try svc.restoreReplace(from: container), label) { assertApplyFailed($0, label) }
@@ -238,7 +237,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             let store = try fingerprint(a), files = try audioFingerprint(aAudio)
             let snapshots = try makeTempDir()
             var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
-                                    preRestoreDirectoryOverride: snapshots)
+                                    snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
             svc.fetchFault = fault(model, in: .payload)
 
             XCTAssertThrowsError(try svc.restoreReplace(from: container), label) { error in
@@ -267,7 +266,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
                        "test setup: the recording must be unreadable for the copy to fail")
 
         XCTAssertThrowsError(try BackupService(context: a, audioDirectoryOverride: aAudio,
-                                               preRestoreDirectoryOverride: try makeTempDir())
+                                               snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)) { error in
             guard case BackupService.RestoreError.seatbeltFailed = error else {
                 return XCTFail("expected seatbeltFailed, got \(error)")
@@ -289,7 +288,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         // The previous, complete snapshot.
         let snapshots = try makeTempDir()
         let previousName = "pre-restore-1000000000"
-        try BackupService(context: a, includeAudio: true, audioDirectoryOverride: aAudio)
+        try BackupService(context: a, includeAudio: true, audioDirectoryOverride: aAudio).isolated(sandbox)
             .exportContainer(to: snapshots.appendingPathComponent(previousName, isDirectory: true))
 
         let unreadable = aAudio.appendingPathComponent(ids.sessionAudio)
@@ -300,7 +299,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.isReadableFile(atPath: unreadable.path),
                        "test setup: the recording must be unreadable for the copy to fail")
 
-        let svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots)
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
         XCTAssertThrowsError(try svc.restoreReplace(from: container)) { error in
             guard case BackupService.RestoreError.seatbeltFailed = error else {
                 return XCTFail("expected seatbeltFailed, got \(error)")
@@ -337,8 +337,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
                                                               queue: nil) { _ in saves += 1 }
         let snapshots = try makeTempDir()
         let snapshot = try BackupService(context: a, audioDirectoryOverride: aAudio,
-                                         preRestoreDirectoryOverride: snapshots,
-                                         storeURLOverride: try cleanStoreURL()).restoreReplace(from: container)
+                                         snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                         storeURLOverride: try cleanStoreURL()).isolated(sandbox).restoreReplace(from: container)
         NotificationCenter.default.removeObserver(observer)
 
         XCTAssertEqual(saves, 1, "the clear and the apply are committed by ONE save")
@@ -376,7 +376,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
     /// A snapshots folder holding one previous, COMPLETE snapshot of `ctx`.
     private func snapshotsWithPreviousCopy(of ctx: ModelContext, audio: URL) throws -> URL {
         let snapshots = try makeTempDir()
-        try BackupService(context: ctx, includeAudio: true, audioDirectoryOverride: audio)
+        try BackupService(context: ctx, includeAudio: true, audioDirectoryOverride: audio).isolated(sandbox)
             .exportContainer(to: snapshots.appendingPathComponent(previousSnapshotName, isDirectory: true))
         return snapshots
     }
@@ -391,7 +391,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let store = try fingerprint(a), files = try audioFingerprint(aAudio)
         let snapshots = try snapshotsWithPreviousCopy(of: a, audio: aAudio)
 
-        var svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots)
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
         svc.fetchFault = fault(WorkoutSet.self, in: .clear)
         XCTAssertThrowsError(try svc.restoreReplace(from: container)) { assertApplyFailed($0, "apply") }
 
@@ -399,7 +400,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
                        "exactly the snapshots held before — the failed attempt's own copy is gone")
         XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_000_000_000))
         XCTAssertEqual(svc.latestPreRestoreSnapshotURL()?.lastPathComponent, previousSnapshotName)
-        XCTAssertNil(UserDefaults.standard.array(forKey: BackupService.untrustedSnapshotsKey),
+        XCTAssertNil(sandbox.defaults.array(forKey: BackupService.untrustedSnapshotsKey),
                      "nothing had to be marked untrusted")
         try assertNothingChanged(a, audio: aAudio, store: store, files: files, "apply failed")
     }
@@ -415,7 +416,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: snapshots.path)
         }
 
-        var svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots)
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
         svc.fetchFault = { model, step in
             guard ObjectIdentifier(model) == ObjectIdentifier(WorkoutSet.self), step == .clear else { return nil }
             try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: snapshots.path)
@@ -427,7 +429,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
 
         let leftover = try names(in: snapshots).filter { $0 != previousSnapshotName }
         XCTAssertEqual(leftover.count, 1, "the failed attempt's copy is still there (it couldn't be removed)")
-        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: BackupService.untrustedSnapshotsKey), leftover,
+        XCTAssertEqual(sandbox.defaults.stringArray(forKey: BackupService.untrustedSnapshotsKey), leftover,
                        "and its name is marked untrusted")
         XCTAssertEqual(svc.latestPreRestoreSnapshotDate(), Date(timeIntervalSince1970: 1_000_000_000),
                        "the 'Last pre-restore backup' line still reads the previous snapshot")
@@ -446,8 +448,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
         let original = try fingerprint(a), originalFiles = try audioFingerprint(aAudio)
         let snapshots = try makeTempDir()
-        let svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots,
-                                storeURLOverride: try cleanStoreURL())
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: snapshots),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
 
         let firstCopy = try svc.restoreReplace(from: container)              // the original data's copy
         XCTAssertNotEqual(try fingerprint(a), original, "test setup: the restore changed the data")
@@ -480,8 +482,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.isReadableFile(atPath: unreadable.path),
                        "test setup: the backup's recording must be unreadable for the copy to fail")
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: try cleanStoreURL())
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: try cleanStoreURL()).isolated(sandbox)
             .restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), [
@@ -512,9 +514,10 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             try Data("x".utf8).write(to: folder.appendingPathComponent("payload.json"))
         }
 
-        XCTAssertEqual(BackupService.removeIncompleteSnapshots(in: dir), [incomplete])
+        XCTAssertEqual(BackupService.removeIncompleteSnapshots(at: sandbox.snapshotLocation(at: dir)), [incomplete])
         XCTAssertEqual(try names(in: dir), kept.sorted(), "everything else is kept")
-        XCTAssertEqual(BackupService.removeIncompleteSnapshots(in: dir.appendingPathComponent("missing")), [],
+        XCTAssertEqual(BackupService.removeIncompleteSnapshots(
+            at: sandbox.snapshotLocation(at: dir.appendingPathComponent("missing"))), [],
                        "a missing folder is not an error")
     }
 
@@ -527,8 +530,27 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try Data("partial".utf8).write(to: leftover.appendingPathComponent("payload.json"))
 
         let snapshot = try BackupService(context: a, audioDirectoryOverride: aAudio,
-                                         preRestoreDirectoryOverride: snapshots).restoreReplace(from: container)
+                                         snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox).restoreReplace(from: container)
         XCTAssertEqual(try names(in: snapshots), [snapshot.lastPathComponent], "the crash leftover is gone")
+    }
+
+    /// (ga), DATA SAFETY — the untrusted list is pruned only against the folder it belongs to: a restore's safety-copy
+    /// write prunes the list in ITS OWN defaults against ITS OWN folder. A listed name whose folder is gone is dropped;
+    /// a listed name whose folder is still there stays. Pruned in the real defaults instead, this list would keep both
+    /// — and the real list would lose its names against a temp folder, so real untrusted copies would be trusted again.
+    func testRestore_safetyCopyWrite_prunesTheUntrustedListInItsOwnDefaults_againstItsOwnFolder() throws {
+        let ids = IDs()
+        let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
+        let snapshots = try makeTempDir()
+        let stillThere = "pre-restore-1000000000", gone = "pre-restore-999999999"
+        try FileManager.default.createDirectory(at: snapshots.appendingPathComponent(stillThere, isDirectory: true),
+                                                withIntermediateDirectories: true)
+        sandbox.defaults.set([stillThere, gone], forKey: BackupService.untrustedSnapshotsKey)
+
+        try BackupService(context: a, audioDirectoryOverride: aAudio,
+                          snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox).restoreReplace(from: container)
+        XCTAssertEqual(sandbox.defaults.stringArray(forKey: BackupService.untrustedSnapshotsKey), [stillThere],
+                       "the list in the service's own defaults was pruned against its own folder")
     }
 
     // MARK: - A symlinked recording in a backup is never imported
@@ -544,13 +566,14 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
 
         // Import (merge) into an empty device.
         let importAudio = try makeTempDir()
-        try BackupService(context: try makeStore(), audioDirectoryOverride: importAudio).importContainer(at: container)
+        try BackupService(context: try makeStore(),
+                          audioDirectoryOverride: importAudio).isolated(sandbox).importContainer(at: container)
         XCTAssertEqual(try names(in: importAudio), [ids.sessionAudio], "import: the symlinked entry is skipped")
 
         // Restore into an empty device.
         let restoreAudio = try makeTempDir()
         try BackupService(context: try makeStore(), audioDirectoryOverride: restoreAudio,
-                          preRestoreDirectoryOverride: try makeTempDir()).restoreReplace(from: container)
+                          snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox).restoreReplace(from: container)
         XCTAssertEqual(try names(in: restoreAudio), [ids.sessionAudio], "restore: the symlinked entry is skipped")
 
         XCTAssertEqual(try Data(contentsOf: target), Data("TARGET".utf8), "the link's target is untouched")
@@ -563,7 +586,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let (a, aAudio, container, _) = try makeDeviceAndBackup(ids: ids)
         let store = try fingerprint(a), files = try audioFingerprint(aAudio)
         let snapshots = try makeTempDir()
-        var svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots)
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
         svc.saveFault = { InjectedFault() }
 
         XCTAssertThrowsError(try svc.restoreReplace(from: container)) { assertApplyFailed($0, "save") }
@@ -583,7 +607,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try seed(b, ids: new, tag: "N", audioDir: bAudio)
         write(backupSettings)
         let container = try makeTempDir().appendingPathComponent("container", isDirectory: true)
-        try BackupService(context: b, includeAudio: true, audioDirectoryOverride: bAudio).exportContainer(to: container)
+        try BackupService(context: b, includeAudio: true,
+                          audioDirectoryOverride: bAudio).isolated(sandbox).exportContainer(to: container)
 
         let a = try makeStore()
         let aAudio = try makeTempDir()
@@ -612,7 +637,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             let label = "import's existing fetch of \(model)"
             let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: IDs(), new: IDs())
             let store = try fingerprint(a), files = try audioFingerprint(aAudio)
-            var svc = BackupService(context: a, audioDirectoryOverride: aAudio)
+            var svc = BackupService(context: a, audioDirectoryOverride: aAudio).isolated(sandbox)
             svc.fetchFault = fault(model, in: .apply)
 
             XCTAssertThrowsError(try svc.importContainer(at: container), "\(label): the import stops") {
@@ -627,7 +652,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
     func testImport_customExerciseFetchFails_neverOverwritesTheUsersCustomExercise() throws {
         let old = IDs()
         let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: old, new: IDs())
-        var svc = BackupService(context: a, audioDirectoryOverride: aAudio)
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio).isolated(sandbox)
         svc.fetchFault = fault(CustomExercise.self, in: .apply)
 
         XCTAssertThrowsError(try svc.importContainer(at: container)) { assertImportFailed($0, "custom fetch") }
@@ -643,7 +668,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         for form in ["container", "json"] {
             let (a, aAudio, container) = try makeDeviceAndMergeBackup(old: IDs(), new: IDs())
             let store = try fingerprint(a), files = try audioFingerprint(aAudio)
-            var svc = BackupService(context: a, audioDirectoryOverride: aAudio)
+            var svc = BackupService(context: a, audioDirectoryOverride: aAudio).isolated(sandbox)
             svc.saveFault = { InjectedFault() }
 
             if form == "container" {
@@ -682,7 +707,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         nonisolated(unsafe) var saves = 0
         let observer = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil,
                                                               queue: nil) { _ in saves += 1 }
-        try BackupService(context: a, audioDirectoryOverride: aAudio).importContainer(at: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio).isolated(sandbox).importContainer(at: container)
         NotificationCenter.default.removeObserver(observer)
 
         XCTAssertEqual(saves, 1, "the import's rows are committed by ONE save")
@@ -706,7 +731,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let deviceBytes = Data("the device's own recording".utf8)
         try deviceBytes.write(to: aAudio.appendingPathComponent(new.noteAudio))
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio).importContainer(at: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio).isolated(sandbox).importContainer(at: container)
 
         XCTAssertEqual(try Data(contentsOf: aAudio.appendingPathComponent(new.noteAudio)), deviceBytes,
                        "the existing same-name recording's bytes are untouched")
@@ -724,7 +749,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         XCTAssertEqual(BackupService.ImportError.applyFailed(InjectedFault()).localizedDescription,
                        "The backup couldn't be imported. Nothing was changed.")
         let a = try makeStore()
-        XCTAssertThrowsError(try BackupService(context: a).importData(from: Data("not a backup".utf8))) { error in
+        XCTAssertThrowsError(try BackupService(context: a).isolated(sandbox)
+            .importData(from: Data("not a backup".utf8))) { error in
             XCTAssertFalse(error is BackupService.ImportError, "an undecodable payload is not wrapped: \(error)")
             XCTAssertNotEqual(error.localizedDescription, "The backup couldn't be imported. Nothing was changed.")
         }
@@ -759,7 +785,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let snapshots = try makeTempDir()
 
         XCTAssertThrowsError(try BackupService(context: a, audioDirectoryOverride: aAudio,
-                                               preRestoreDirectoryOverride: snapshots)
+                                               snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
             .restoreReplace(from: container)) { assertWorkoutInProgress($0, "restore") }
         XCTAssertEqual(try names(in: snapshots), [], "no safety copy was written")
         XCTAssertEqual(try a.fetch(FetchDescriptor<WorkoutSession>(
@@ -774,7 +800,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try startWorkout(in: a)
         let store = try fingerprint(a), files = try audioFingerprint(aAudio)
 
-        let svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: snapshots)
+        let svc = BackupService(context: a, audioDirectoryOverride: aAudio,
+                                snapshotLocation: sandbox.snapshotLocation(at: snapshots)).isolated(sandbox)
         XCTAssertThrowsError(try svc.restoreFromLatestPreRestoreSnapshot()) { assertWorkoutInProgress($0, "undo") }
         XCTAssertEqual(try names(in: snapshots), [previousSnapshotName], "no new copy, nothing pruned")
         try assertNothingChanged(a, audio: aAudio, store: store, files: files, "undo, workout in progress")
@@ -784,17 +811,17 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
     /// (`SettingsView.restoreAllowed()` calls exactly this; the buttons' wiring itself is view code).
     func testEntryPointCheck_refusesOnlyWhileAWorkoutIsInProgress() throws {
         let ctx = try makeStore()
-        XCTAssertNoThrow(try BackupService(context: ctx).refuseIfWorkoutInProgress(), "an empty store")
+        XCTAssertNoThrow(try BackupService(context: ctx).isolated(sandbox).refuseIfWorkoutInProgress(), "an empty store")
         try seed(ctx, ids: IDs(), tag: "A", audioDir: try makeTempDir())
-        XCTAssertNoThrow(try BackupService(context: ctx).refuseIfWorkoutInProgress(), "finished workouts only")
+        XCTAssertNoThrow(try BackupService(context: ctx).isolated(sandbox).refuseIfWorkoutInProgress(), "finished workouts only")
 
         try startWorkout(in: ctx)
-        XCTAssertThrowsError(try BackupService(context: ctx).refuseIfWorkoutInProgress()) {
+        XCTAssertThrowsError(try BackupService(context: ctx).isolated(sandbox).refuseIfWorkoutInProgress()) {
             assertWorkoutInProgress($0, "entry point")
         }
 
         // Can't tell (the check's own fetch fails) → refused too, never let through.
-        var failing = BackupService(context: try makeStore())
+        var failing = BackupService(context: try makeStore()).isolated(sandbox)
         failing.fetchFault = fault(WorkoutSession.self, in: .preflight)
         XCTAssertThrowsError(try failing.refuseIfWorkoutInProgress()) { error in
             guard case BackupService.RestoreError.applyFailed = error else {
@@ -810,7 +837,7 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         expected["AgentTurn"] = try fingerprint(a)["AgentTurn"]
 
         XCTAssertNoThrow(try BackupService(context: a, audioDirectoryOverride: aAudio,
-                                           preRestoreDirectoryOverride: try makeTempDir())
+                                           snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container))
         XCTAssertEqual(try fingerprint(a), expected, "the backup replaced the data, as before")
     }
@@ -840,8 +867,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let unlisted = "\(UUID().uuidString).m4a"                // made after the recovery, owned by nothing
         try Data("unlisted".utf8).write(to: aAudio.appendingPathComponent(unlisted))
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: store).restoreReplace(from: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: store).isolated(sandbox).restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), [
             ids.sessionAudio: Data("audio session A".utf8),   // on the list: never replaced by the backup's copy
@@ -860,8 +887,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let unowned = "\(UUID().uuidString).m4a"
         try Data("unowned".utf8).write(to: aAudio.appendingPathComponent(unowned))
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: store).restoreReplace(from: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: store).isolated(sandbox).restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), [
             ids.sessionAudio: Data("audio session A".utf8),
@@ -882,8 +909,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let unowned = "\(UUID().uuidString).m4a"
         try Data("unowned".utf8).write(to: aAudio.appendingPathComponent(unowned))
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: store).restoreReplace(from: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: store).isolated(sandbox).restoreReplace(from: container)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: aAudio.appendingPathComponent(unowned).path))
     }
@@ -902,8 +929,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let store = try recoveredStoreFolder(listing: aAudio)
         try sessionTake.write(to: aAudio.appendingPathComponent(ids.sessionAudio))
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: store).restoreReplace(from: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: store).isolated(sandbox).restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), [
             ids.noteAudio: newer,                                   // listed: the device's newer take kept
@@ -925,8 +952,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try Data([0x02]).write(to: folder.appendingPathComponent("default.store.corrupt-1798000000"))   // no list
         let deviceFiles = try audioFingerprint(aAudio)
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: store).restoreReplace(from: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: store).isolated(sandbox).restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), deviceFiles,
                        "unsure: every device recording kept byte for byte — none replaced, none removed")
@@ -945,8 +972,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
             .appendingPathComponent("default.store.corrupt-1797000000.VoiceNotes/\(ids.noteAudio)")
         XCTAssertEqual(try Data(contentsOf: copy), setAsideTake, "test setup: the recovery copied the take")
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: store).restoreReplace(from: container)   // the note's owner is back
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: store).isolated(sandbox).restoreReplace(from: container)   // the note's owner is back
 
         // Re-record: the new take replaces the live file in one step.
         let temp = try makeTempDir().appendingPathComponent("take.m4a")
@@ -968,8 +995,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         let orphan = "\(UUID().uuidString).m4a"
         try Data("orphan".utf8).write(to: aAudio.appendingPathComponent(orphan))
         nonisolated(unsafe) var reads = 0
-        var svc = BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                                storeURLOverride: try cleanStoreURL())
+        var svc = BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                                storeURLOverride: try cleanStoreURL()).isolated(sandbox)
         svc.recoveryCheckReader = { _ in
             reads += 1
             return .clear(listed: [ids.noteAudio, orphan])   // as if a recovery had listed these two
@@ -995,8 +1022,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try Data([0x01]).write(to: store)
         try Data([0x02]).write(to: folder.appendingPathComponent("default.store.corrupt-1798000000"))   // no list
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: store).restoreReplace(from: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: store).isolated(sandbox).restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), [
             ids.sessionAudio: Data("audio session B".utf8),   // no file of that name: the backup's copy goes in
@@ -1018,8 +1045,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         XCTAssertEqual(RecoveryRecordingsList.check(storeURL: wrong), .unsure, "a missing store file is never clear")
         let deviceFiles = try audioFingerprint(aAudio)
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir(),
-                          storeURLOverride: wrong).restoreReplace(from: container)
+        try BackupService(context: a, audioDirectoryOverride: aAudio, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir()),
+                          storeURLOverride: wrong).isolated(sandbox).restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), deviceFiles,
                        "every device recording kept byte for byte — none replaced, none removed")
@@ -1038,7 +1065,8 @@ final class BackupRestoreAllOrNothingTests: XCTestCase {
         try Data("orphan".utf8).write(to: aAudio.appendingPathComponent(orphan))
         let deviceFiles = try audioFingerprint(aAudio)
 
-        try BackupService(context: a, audioDirectoryOverride: aAudio, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: a, audioDirectoryOverride: aAudio,
+                          snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         XCTAssertEqual(try audioFingerprint(aAudio), deviceFiles)

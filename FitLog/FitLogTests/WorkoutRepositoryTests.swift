@@ -1462,6 +1462,14 @@ final class HomeDerivationsTests: XCTestCase {
 /// reach this one** — which is why two warnings survived the first pass at the other nine files.
 @MainActor
 final class BackupServiceTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     private func makeContext() throws -> ModelContext {
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
@@ -1484,11 +1492,11 @@ final class BackupServiceTests: XCTestCase {
                                 text: "Paused reps felt strong", createdAt: makeDate("2026-06-01 11:00")))
         try src.save()
 
-        let data = try BackupService(context: src).export()
+        let data = try BackupService(context: src).isolated(sandbox).export()
 
         // Import into a fresh context.
         let dst = try makeContext()
-        try BackupService(context: dst).importData(from: data)
+        try BackupService(context: dst).isolated(sandbox).importData(from: data)
 
         let notes = try dst.fetch(FetchDescriptor<ExerciseNote>())
         XCTAssertEqual(notes.count, 1, "ExerciseNote preserved across export→import")
@@ -1506,12 +1514,12 @@ final class BackupServiceTests: XCTestCase {
         let noteID = UUID()
         src.insert(ExerciseNote(id: noteID, sessionID: sessionID, exerciseID: "squat", text: "beltless", createdAt: Date()))
         try src.save()
-        let data = try BackupService(context: src).export()
+        let data = try BackupService(context: src).isolated(sandbox).export()
 
         // Import twice into the same context — second import must not duplicate.
         let dst = try makeContext()
-        try BackupService(context: dst).importData(from: data)
-        try BackupService(context: dst).importData(from: data)
+        try BackupService(context: dst).isolated(sandbox).importData(from: data)
+        try BackupService(context: dst).isolated(sandbox).importData(from: data)
 
         XCTAssertEqual(try dst.fetch(FetchDescriptor<ExerciseNote>()).count, 1, "Duplicate note IDs skipped")
     }
@@ -1532,7 +1540,7 @@ final class BackupServiceTests: XCTestCase {
                               externalLoadKg: 80, reps: 5, orderIndex: 1))
         try ctx.save()
 
-        let data = try BackupService(context: ctx).export()
+        let data = try BackupService(context: ctx).isolated(sandbox).export()
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
         let payload = try decoder.decode(BackupPayload.self, from: data)
 
@@ -1551,7 +1559,7 @@ final class BackupServiceTests: XCTestCase {
                               externalLoadKg: 100, reps: 5, orderIndex: 1))
         try ctx.save()
 
-        let data = try BackupService(context: ctx).export()
+        let data = try BackupService(context: ctx).isolated(sandbox).export()
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
         let payload = try decoder.decode(BackupPayload.self, from: data)
 
@@ -1586,7 +1594,7 @@ final class BackupServiceTests: XCTestCase {
 
         // Must import cleanly (missing notes array treated as empty).
         let dst = try makeContext()
-        XCTAssertNoThrow(try BackupService(context: dst).importData(from: data))
+        XCTAssertNoThrow(try BackupService(context: dst).isolated(sandbox).importData(from: data))
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1)
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSet>()).count, 1)
         XCTAssertEqual(try dst.fetch(FetchDescriptor<ExerciseNote>()).count, 0, "No notes in an old backup")
@@ -1596,17 +1604,23 @@ final class BackupServiceTests: XCTestCase {
 // MARK: - Delete operation tests
 
 final class WorkoutDeleteTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
 
     var container: ModelContainer!
     var context: ModelContext!
     var repo: WorkoutRepository!
 
     override func setUpWithError() throws {
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
         let schema = Schema([WorkoutSession.self, WorkoutSet.self, ExerciseNote.self])
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         container = try ModelContainer(for: schema, configurations: [config])
         context = ModelContext(container)
         repo = WorkoutRepository(context: context)
+        repo.audioDirectoryOverride = sandbox.audio
     }
 
     override func tearDownWithError() throws {

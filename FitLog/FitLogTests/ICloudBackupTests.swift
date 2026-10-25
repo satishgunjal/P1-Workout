@@ -8,6 +8,14 @@ import SwiftData
 /// (reuse, not a reimplementation), that the iCloud-bound copy is NOT `.complete` (IC2, where
 /// observable), and the coordinated single-latest OVERWRITE (via local URLs — no iCloud needed).
 final class ICloudBackupTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     private func makeStore() throws -> ModelContext {
         let schema = Schema(fitLogModels)
@@ -44,7 +52,7 @@ final class ICloudBackupTests: XCTestCase {
         let tmp = try makeTempDir()
         // The helper builds the package by calling THIS exact API into a `.fitlogbackup` dir.
         let pkg = tmp.appendingPathComponent(ICloudBackup.backupPackageName, isDirectory: true)
-        try BackupService(context: ctx, includeAudio: false).exportContainer(to: pkg)
+        try BackupService(context: ctx, includeAudio: false).isolated(sandbox).exportContainer(to: pkg)
 
         let payload = pkg.appendingPathComponent(BackupService.payloadFilename)
         XCTAssertTrue(FileManager.default.fileExists(atPath: payload.path),
@@ -62,7 +70,7 @@ final class ICloudBackupTests: XCTestCase {
         let ctx = try makeStore()
         let tmp = try makeTempDir()
         let pkg = tmp.appendingPathComponent(ICloudBackup.backupPackageName, isDirectory: true)
-        try BackupService(context: ctx, includeAudio: false).exportContainer(to: pkg)
+        try BackupService(context: ctx, includeAudio: false).isolated(sandbox).exportContainer(to: pkg)
 
         let payload = pkg.appendingPathComponent(BackupService.payloadFilename)
         let prot = try FileManager.default.attributesOfItem(atPath: payload.path)[.protectionKey] as? FileProtectionType

@@ -117,6 +117,10 @@ final class CoachModel {
     /// ONLY so a test can drive the failed-write branch (there is no reachable save failure otherwise);
     /// nothing else overrides it, so the shipping write path is exactly the repository call.
     private let memoryWriter: (String) throws -> Void
+    /// The recordings folder a confirmed discard's delete removes from — a TEST SEAM ((ga)), handed to the confirm's
+    /// `WriteCommandExecutor`: unit tests run inside the app, so the default is the app's real
+    /// `Application Support/VoiceNotes/` — on a phone, the user's. nil in production → the real folder.
+    private let audioDirectoryOverride: URL?
     private var runTask: Task<Void, Never>?
     /// The write-proposal sink for the in-flight turn (write-tools Slice 1); read on settle, then cleared.
     private var pendingSink: WriteProposalSink?
@@ -538,8 +542,10 @@ final class CoachModel {
          // INJECTED write proposals for the `-uitestCoach…Proposal` capture seams (write-tools Slice 1;
          // N-per-turn since 3b-1c): seeds the settled exchange's `proposals` so the REAL cards render in
          // isolation. Empty on every normal launch — no effect unless a launch arg supplies some.
-         pendingWrites: [WriteProposal] = []) {
+         pendingWrites: [WriteProposal] = [],
+         audioDirectoryOverride: URL? = nil) {
         self.context = context
+        self.audioDirectoryOverride = audioDirectoryOverride
         self.consent = consent
         self.configuration = configuration
         self.makeProvider = makeProvider
@@ -735,7 +741,7 @@ final class CoachModel {
             return
         }
         do {
-            let executor = WriteCommandExecutor(context: context)
+            let executor = WriteCommandExecutor(context: context, audioDirectoryOverride: audioDirectoryOverride)
             switch proposal.payload {
             case .logSet(let args):
                 // A refused variationKey, a workout that is no longer ACTIVE, or one that no longer exists all throw a

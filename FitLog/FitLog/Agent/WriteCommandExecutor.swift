@@ -35,12 +35,23 @@ import SwiftData
 struct WriteCommandExecutor {
     private let context: ModelContext
     private let notifier: WorkoutNotifying
-    private var repository: WorkoutRepository { WorkoutRepository(context: context) }
+    /// The recordings folder a session or variation delete removes its owners' `.m4a` files from — a TEST SEAM ((ga)),
+    /// handed to the repository's own `audioDirectoryOverride`: unit tests run inside the app, so the default is the
+    /// app's real `Application Support/VoiceNotes/` — on a phone, the user's. nil in production → the real folder.
+    private let audioDirectoryOverride: URL?
+    private var repository: WorkoutRepository {
+        var repository = WorkoutRepository(context: context)
+        repository.audioDirectoryOverride = audioDirectoryOverride
+        return repository
+    }
 
-    /// `notifier` defaults to the live `NotificationService` calls; only a test passes another.
-    init(context: ModelContext, notifier: WorkoutNotifying = LiveWorkoutNotifier()) {
+    /// `notifier` defaults to the live `NotificationService` calls; only a test passes another — or an
+    /// `audioDirectoryOverride`.
+    init(context: ModelContext, notifier: WorkoutNotifying = LiveWorkoutNotifier(),
+         audioDirectoryOverride: URL? = nil) {
         self.context = context
         self.notifier = notifier
+        self.audioDirectoryOverride = audioDirectoryOverride
     }
 
     /// Follow-up (aw): an ACTIVE workout ended (finish or discard) → cancel both of its alerts. Called only after

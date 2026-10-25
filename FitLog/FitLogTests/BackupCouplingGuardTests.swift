@@ -25,6 +25,14 @@ import SwiftData
 /// state, which is intentionally NOT in `SessionBackup`; it still appears in the expected list
 /// because this guard pins the MODEL shape and forces a conscious include-or-exclude decision).
 final class BackupCouplingGuardTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     /// Persisted field names of a `@Model`, straight from the SwiftData schema entity.
     private func persistedFields<T: PersistentModel>(_ type: T.Type) -> Set<String> {
@@ -185,13 +193,13 @@ final class BackupCouplingGuardTests: XCTestCase {
         try Data([0x02, 0x03]).write(to: srcAudioDir.appendingPathComponent(nAudio))
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src, includeAudio: true, audioDirectoryOverride: srcAudioDir)
+        try BackupService(context: src, includeAudio: true, audioDirectoryOverride: srcAudioDir).isolated(sandbox)
             .exportContainer(to: container)
 
         // Restore into a fresh store (audio + snapshot dirs injected).
         let dst = try makeStore()
         try BackupService(context: dst, audioDirectoryOverride: try makeTempDir(),
-                          preRestoreDirectoryOverride: try makeTempDir())
+                          snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         // WorkoutSession — every backed-up field, plus the transient exclusion.
@@ -281,10 +289,10 @@ final class BackupCouplingGuardTests: XCTestCase {
         try src.save()
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src).exportContainer(to: container)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
 
         let dst = try makeStore()
-        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         for (id, expected) in cases {
@@ -315,10 +323,10 @@ final class BackupCouplingGuardTests: XCTestCase {
         XCTAssertEqual(try src.fetch(FetchDescriptor<AgentTurn>()).count, 1, "turn present before export")
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src).exportContainer(to: container)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
 
         let dst = try makeStore()
-        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         XCTAssertEqual(try dst.fetch(FetchDescriptor<AgentTurn>()).count, 0,
@@ -345,10 +353,10 @@ final class BackupCouplingGuardTests: XCTestCase {
         try src.save()
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src).exportContainer(to: container)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
 
         let dst = try makeStore()
-        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         let restored = try dst.fetch(FetchDescriptor<AgentMemory>())
@@ -371,7 +379,7 @@ final class BackupCouplingGuardTests: XCTestCase {
                                provenance: .userStated))
         try src.save()
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src).exportContainer(to: container)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
 
         // Destination store already has a DIFFERENT memory "stale" that is NOT in the backup.
         let dst = try makeStore()
@@ -379,7 +387,7 @@ final class BackupCouplingGuardTests: XCTestCase {
         try dst.save()
         XCTAssertEqual(try dst.fetch(FetchDescriptor<AgentMemory>()).count, 1)
 
-        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         let after = try dst.fetch(FetchDescriptor<AgentMemory>())

@@ -13,6 +13,14 @@ import SwiftData
 /// test is the correct isolation, not a suppression, and matches every test class written since.
 @MainActor
 final class BackupLoadModeTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     private func makeStore() throws -> ModelContext {
         let schema = Schema(fitLogModels)
@@ -69,7 +77,7 @@ final class BackupLoadModeTests: XCTestCase {
 
         let container = try writeContainer(payload)
         let dst = try makeStore()
-        try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+        try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container)
 
         func mode(_ id: UUID) throws -> String? {
@@ -111,10 +119,10 @@ final class BackupLoadModeTests: XCTestCase {
         try src.save()
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src).exportContainer(to: container)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
 
         let dst = try makeStore()
-        try BackupService(context: dst).importContainer(at: container)
+        try BackupService(context: dst).isolated(sandbox).importContainer(at: container)
 
         func set(_ id: UUID) throws -> WorkoutSet? {
             try dst.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == id })).first

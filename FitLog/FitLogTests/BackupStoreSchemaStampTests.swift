@@ -16,6 +16,14 @@ import SwiftData
 /// test is the correct isolation, not a suppression, and matches every test class written since.
 @MainActor
 final class BackupStoreSchemaStampTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     private func makeStore() throws -> ModelContext {
         let schema = Schema(fitLogModels)
@@ -63,7 +71,7 @@ final class BackupStoreSchemaStampTests: XCTestCase {
         try src.save()
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: src).exportContainer(to: container)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
 
         let payload = try decodePayload(container.appendingPathComponent("payload.json"))
         XCTAssertEqual(payload.storeSchemaVersion, fitLogStoreSchemaVersion)
@@ -109,7 +117,7 @@ final class BackupStoreSchemaStampTests: XCTestCase {
         XCTAssertNil(decoded.storeSchemaVersion, "no stamp present")
 
         let dst = try makeStore()
-        XCTAssertNoThrow(try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+        XCTAssertNoThrow(try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container))
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "restored despite no stamp")
     }
@@ -120,7 +128,7 @@ final class BackupStoreSchemaStampTests: XCTestCase {
         let container = try writeContainer(payload)
 
         let dst = try makeStore()
-        XCTAssertNoThrow(try BackupService(context: dst, preRestoreDirectoryOverride: try makeTempDir())
+        XCTAssertNoThrow(try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
             .restoreReplace(from: container))
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1,
                        "a future store-schema stamp is informational — restore proceeds")
@@ -137,7 +145,7 @@ final class BackupStoreSchemaStampTests: XCTestCase {
         XCTAssertNil(try dec.decode(BackupPayload.self, from: data).storeSchemaVersion)
 
         let dst = try makeStore()
-        XCTAssertNoThrow(try BackupService(context: dst).importData(from: data))
+        XCTAssertNoThrow(try BackupService(context: dst).isolated(sandbox).importData(from: data))
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "3.0 add/merge import unregressed")
     }
 }

@@ -46,15 +46,19 @@ enum ICloudBackup {
 
     /// Build the 4.0 container via the EXISTING export, then transport it into iCloud at the fixed
     /// name (single-latest overwrite). Throws `CloudError`. Runs on the main actor (SwiftData fetch).
+    /// `service` is a TEST SEAM ((ga)): it receives the export's `BackupService` and returns the one to use, so a test
+    /// can isolate it (`.isolated(sandbox)`) from the app's real settings and folders. Production passes nothing → the
+    /// service unchanged.
     @MainActor
-    static func backUp(context: ModelContext, includeAudio: Bool) async throws {
+    static func backUp(context: ModelContext, includeAudio: Bool,
+                       service: (BackupService) -> BackupService = { $0 }) async throws {
         guard FileManager.default.ubiquityIdentityToken != nil else { throw CloudError.notSignedIn }
 
         // 1. Build the container as a `.fitlogbackup` package in a temp dir — REUSE exportContainer verbatim.
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(backupPackageName, isDirectory: true)
         try? FileManager.default.removeItem(at: tmp)
         do {
-            try BackupService(context: context, includeAudio: includeAudio).exportContainer(to: tmp)
+            try service(BackupService(context: context, includeAudio: includeAudio)).exportContainer(to: tmp)
         } catch { throw CloudError.writeFailed }
 
         // 2. Resolve the ubiquity Documents dir (off-main).
@@ -79,8 +83,10 @@ enum ICloudBackup {
     /// download fail/timeout) throws BEFORE `restoreReplace` runs, so the store is never half-mutated.
     /// Throws `CloudError` for transport issues and `BackupService.RestoreError` (propagated) for a
     /// bad/old/corrupt container. Runs on the main actor (SwiftData work inside `restoreReplace`).
+    /// `service` is a TEST SEAM ((ga)), as in `backUp`: production passes nothing → the restore's service unchanged.
     @MainActor
-    static func restore(context: ModelContext) async throws {
+    static func restore(context: ModelContext,
+                        service: (BackupService) -> BackupService = { $0 }) async throws {
         guard FileManager.default.ubiquityIdentityToken != nil else { throw CloudError.notSignedIn }
         guard let container = await ubiquityContainerURL() else { throw CloudError.unavailable }
         let pkg = container.appendingPathComponent("Documents", isDirectory: true)
@@ -97,7 +103,7 @@ enum ICloudBackup {
         )
 
         // Fully local → reuse the existing restore-replace verbatim (seatbelt fires, source-agnostic).
-        try BackupService(context: context).restoreReplace(from: pkg)
+        try service(BackupService(context: context)).restoreReplace(from: pkg)
     }
 
     /// True iff the ubiquitous item exists — downloaded OR as a not-yet-downloaded `.<name>.icloud`

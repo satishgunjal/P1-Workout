@@ -9,6 +9,14 @@ import UIKit
 /// against its own temporary folder — never the app's real `tmp/` root.
 @MainActor
 final class TempFileSweeperTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     private let fm = FileManager.default
 
@@ -176,7 +184,7 @@ final class TempFileSweeperTests: XCTestCase {
         let schema = Schema(fitLogModels)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let ctx = ModelContext(try ModelContainer(for: schema, configurations: [config]))
-        let new = try BackupService(context: ctx, includeAudio: false).exportContainer(temporaryDirectory: dir)
+        let new = try BackupService(context: ctx, includeAudio: false).isolated(sandbox).exportContainer(temporaryDirectory: dir)
 
         XCTAssertFalse(exists(earlier), "an earlier export container is swept before the new export")
         XCTAssertFalse(exists(earlierJSON), "an older JSON export is swept before the new export")

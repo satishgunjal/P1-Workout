@@ -14,6 +14,14 @@ import SwiftData
 /// CODE-level; the PLANT line on each names the change that turns it red.
 @MainActor
 final class AgentCopyTieTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
 
     // MARK: - Harness
 
@@ -102,7 +110,8 @@ final class AgentCopyTieTests: XCTestCase {
                                   payload: .startSession(StartSessionArgs(sourceSessionID: source.uuidString)),
                                   summary: "Start workout")
         let m = CoachModel(context: ctx, consent: granted(), makeProvider: { provider },
-                           phase: .completed, answer: "ok", question: "copy my last workout", pendingWrites: [start])
+                           phase: .completed, answer: "ok", question: "copy my last workout", pendingWrites: [start],
+                           audioDirectoryOverride: sandbox.audio)
         m.confirmWrite(m.thread.last!.id, start.id)
         await wait { m.phase == .completed }
         return (m, try activeSessionID(ctx))
@@ -245,7 +254,8 @@ final class AgentCopyTieTests: XCTestCase {
         let stale = WriteProposal(command: .logSet, payload: .logSet(args), summary: "Log Bench Press",
                                   copyTie: WriteProposal.CopyTie(copyID: UUID(), index: 0))
         let m = CoachModel(context: ctx, consent: granted(), makeProvider: { provider },
-                           phase: .completed, answer: "ok", question: "copy", pendingWrites: [stale])
+                           phase: .completed, answer: "ok", question: "copy", pendingWrites: [stale],
+                           audioDirectoryOverride: sandbox.audio)
         let sent = provider.sendCount
         m.confirmWrite(m.thread.last!.id, stale.id)
         try? await Task.sleep(nanoseconds: 200_000_000)

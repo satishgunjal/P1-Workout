@@ -267,7 +267,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
     /// the main actor too, so the clean-up can never delete a safety copy while one is being written. A
     /// leftover is rare, so the start is normally just one folder listing.
     private func runIncompleteSafetyCopyCleanup() {
-        let removed = BackupService.removeIncompleteSnapshots(in: BackupService.preRestoreSnapshotsDirectory())
+        let removed = BackupService.removeIncompleteSnapshots(at: .real)
         if !removed.isEmpty { print("[FitLog] Removed \(removed.count) incomplete pre-restore safety-copy folder(s).") }
     }
 

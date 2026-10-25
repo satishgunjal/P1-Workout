@@ -543,6 +543,21 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   under the lock — → NO GUARD (device-verified at the CRUD-failure gate, `docs/decisions.md` 2026-08-06).
 - **The temp sweep deletes exactly its patterns and nothing else; the cutoff; the share-completion clean-up** →
   `TempFileSweeperTests`.
+- **Tests never read or write the app's real settings, untrusted list, recordings or safety copies** ((ga)). Unit
+  tests run inside the app, so `UserDefaults.standard` and `Application Support/` are the app's own — on a phone, the
+  user's. Every `BackupService` a test builds is `.isolated(sandbox)` (`FitLogTests/TestIsolation.swift`): its own
+  UserDefaults suite for the settings whitelist (`BackupService.defaults`), its own temp `audioDirectoryOverride`, and
+  its own `snapshotLocation`. A `SnapshotLocation` is ONE value — the safety-copy folder together with the defaults
+  holding that folder's untrusted list — so the list is only ever read, written or pruned against the folder it
+  belongs to: its initializer stops the process if the real list (`.standard`) is paired with any other folder, or the
+  real folder with any other list; production uses `.real` only, and `removeIncompleteSnapshots(at:)` takes the
+  location. `ICloudBackup.backUp` and `restore` take a `service:` transform, so a test can isolate their service too.
+  Never set or remove a real key in a test's `setUp` or `tearDown`. →
+  `BackupRestoreAllOrNothingTests.testRestore_safetyCopyWrite_prunesTheUntrustedListInItsOwnDefaults_againstItsOwnFolder`;
+  the tripwire, `armRealStateTripwire()`, which every backup test class calls first in `setUp`: it fails a test that
+  changes a real FitLog key, anything in the real `VoiceNotes/`, the real `PreRestoreSnapshots/` (two levels deep),
+  or a store recovery's set-asides beside the real store (`*.corrupt-*`, `*.recordings`, the `*.corrupt-*.VoiceNotes/`
+  copies). A test class that doesn't arm it is covered only by the next armed test's "changed since" check.
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testBackupDataCardDark`,
   `testCoachUsageCardDark`, …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`, `CoachDataScreenshotTests`,
   `AgentMemoryScreenshotTests`; regenerated with `scripts/regen-screenshots.sh`. Any screenshot target is brought fully

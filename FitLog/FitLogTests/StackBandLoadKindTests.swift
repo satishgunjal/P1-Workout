@@ -6,11 +6,16 @@ import SwiftData
 /// write-path invariant, the loadKind freeze, that existing data is unaffected, and that the (Build 1)
 /// metrics rules behave correctly once stack/band are reachable end-to-end.
 final class StackBandLoadKindTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
 
     private var ctx: ModelContext!
     private var repo: WorkoutRepository!
 
     override func setUpWithError() throws {
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
         let schema = Schema(fitLogModels)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         ctx = ModelContext(try ModelContainer(for: schema, configurations: [config]))
@@ -160,12 +165,12 @@ final class StackBandLoadKindTests: XCTestCase {
         try ctx.save()
 
         let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
-        try BackupService(context: ctx).exportContainer(to: container)
+        try BackupService(context: ctx).isolated(sandbox).exportContainer(to: container)
 
         let schema = Schema(fitLogModels)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         let dst = ModelContext(try ModelContainer(for: schema, configurations: [config]))
-        try BackupService(context: dst).importContainer(at: container)
+        try BackupService(context: dst).isolated(sandbox).importContainer(at: container)
 
         let stack = try XCTUnwrap(try dst.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == stackID })).first)
         XCTAssertEqual(stack.loadMode, LoadMode.stack.rawValue)

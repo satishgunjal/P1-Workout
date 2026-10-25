@@ -132,6 +132,36 @@ struct BackupPayload: Codable {
     var storeSchemaVersion: Int? = nil
 }
 
+// MARK: - SnapshotLocation
+
+/// Where pre-restore safety copies live, TOGETHER with the untrusted list that belongs to that folder ((ga)): one value,
+/// so a folder is never read, pruned or marked against another folder's list. The list is keyed by folder NAME
+/// (`BackupService.untrustedSnapshotsKey`), so pruning the REAL list against a temp folder would drop real untrusted
+/// names and trust those safety copies again. The real list (`.standard`) goes only with the real folder, and the real
+/// folder only with the real list — the initializer refuses any other pairing. Production uses `.real` only.
+struct SnapshotLocation {
+    /// The folder the `pre-restore-<ts>` safety copies are written to and read from.
+    let folder: URL
+    /// The defaults holding this folder's untrusted list.
+    let defaults: UserDefaults
+
+    /// The app's own safety copies (`Application Support/PreRestoreSnapshots/`) and their list in `.standard`.
+    static var real: SnapshotLocation {
+        SnapshotLocation(folder: BackupService.preRestoreSnapshotsDirectory(), defaults: .standard)
+    }
+
+    /// A test passes a temp folder with its own suite. Stops the process if the real list is paired with another
+    /// folder, or the real folder with another list (`.real` always passes).
+    init(folder: URL, defaults: UserDefaults) {
+        let isRealFolder = folder.standardizedFileURL.path
+            == BackupService.preRestoreSnapshotsDirectory().standardizedFileURL.path
+        precondition(isRealFolder == (defaults === UserDefaults.standard),
+                     "The real untrusted list belongs to the real safety-copy folder only, and that folder to it only.")
+        self.folder = folder
+        self.defaults = defaults
+    }
+}
+
 // MARK: - BackupService
 //
 // **Payload format v4.0** (distinct from the store schema version, currently v8). A 4.0 backup is
@@ -151,9 +181,14 @@ struct BackupService {
     /// `Application Support/VoiceNotes/`, which `VoiceNoteStore.directory()` is not injectable for).
     /// nil in production → the real store directory.
     var audioDirectoryOverride: URL? = nil
-    /// Pre-restore snapshot base directory override — for tests only (avoids writing the seatbelt
-    /// into the real `Application Support/PreRestoreSnapshots/`). nil in production.
-    var preRestoreDirectoryOverride: URL? = nil
+    /// Where the pre-restore safety copies and their untrusted list live — ONE value ((ga), `SnapshotLocation`). A TEST
+    /// SEAM: a test passes a temp folder with its own suite, so it never writes the seatbelt into the real
+    /// `Application Support/PreRestoreSnapshots/` nor touches the real list. Production → `.real`.
+    var snapshotLocation: SnapshotLocation = .real
+    /// Where the backed-up settings (`currentSettings` / `applySettings`) are read and written — a TEST SEAM ((ga)), the
+    /// `VoiceNoteStore.sweepOrphans(defaults:)` pattern: unit tests run inside the app, so `.standard` is the app's own
+    /// settings — on a phone, the user's. A test passes its own suite. Production passes nothing → `.standard`.
+    var defaults: UserDefaults = .standard
     /// The store file beside which a restore looks for a store recovery's set-aside stores and their recordings
     /// lists (`RecoveryRecordingsList`, (dm)) — for tests only. nil in production → the container's own store.
     var storeURLOverride: URL? = nil
@@ -334,7 +369,7 @@ struct BackupService {
     }
 
     private func currentSettings() -> SettingsBackup {
-        let d = UserDefaults.standard
+        let d = defaults
         return SettingsBackup(
             displayUnit: d.string(forKey: UserDefaultsKeys.displayUnit),
             appearance: d.string(forKey: UserDefaultsKeys.appearance),
@@ -518,7 +553,7 @@ struct BackupService {
     /// Settings whitelist import = OVERWRITE the present values (add/merge semantics: a backup's
     /// settings replace the current ones for the three whitelisted keys; absent values are left as-is).
     private func applySettings(_ s: SettingsBackup) {
-        let d = UserDefaults.standard
+        let d = defaults
         if let v = s.displayUnit { d.set(v, forKey: UserDefaultsKeys.displayUnit) }
         if let v = s.appearance { d.set(v, forKey: UserDefaultsKeys.appearance) }
         if let v = s.barWeightKg { d.set(v, forKey: UserDefaultsKeys.barWeightKg) }
@@ -646,11 +681,11 @@ struct BackupService {
     /// the undo's most-recent-URL lookup, and the pruner so all three see the same set. A folder named in
     /// the UNTRUSTED list (a failed restore's safety copy that couldn't be removed) is skipped by all three.
     private func preRestoreSnapshots() -> [(timestamp: TimeInterval, url: URL)] {
-        let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
+        let base = snapshotLocation.folder
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: base, includingPropertiesForKeys: nil) else { return [] }
         let prefix = "pre-restore-"
-        let untrusted = Self.untrustedSnapshotNames()
+        let untrusted = Self.untrustedSnapshotNames(in: snapshotLocation.defaults)
         return entries.compactMap { url -> (TimeInterval, URL)? in
             let name = url.lastPathComponent
             guard name.hasPrefix(prefix), let ts = TimeInterval(name.dropFirst(prefix.count)),
@@ -664,13 +699,13 @@ struct BackupService {
     /// folder NAME, not path, because an app's container path can change across updates.
     static let untrustedSnapshotsKey = "untrustedPreRestoreSnapshots"
 
-    private static func untrustedSnapshotNames() -> Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: untrustedSnapshotsKey) ?? [])
+    private static func untrustedSnapshotNames(in defaults: UserDefaults) -> Set<String> {
+        Set(defaults.stringArray(forKey: untrustedSnapshotsKey) ?? [])
     }
 
-    private static func setUntrustedSnapshotNames(_ names: Set<String>) {
-        if names.isEmpty { UserDefaults.standard.removeObject(forKey: untrustedSnapshotsKey) }
-        else { UserDefaults.standard.set(names.sorted(), forKey: untrustedSnapshotsKey) }
+    private static func setUntrustedSnapshotNames(_ names: Set<String>, in defaults: UserDefaults) {
+        if names.isEmpty { defaults.removeObject(forKey: untrustedSnapshotsKey) }
+        else { defaults.set(names.sorted(), forKey: untrustedSnapshotsKey) }
     }
 
     /// Timestamp of the MOST RECENT pre-restore snapshot, or nil if none exists yet. Surfaced in
@@ -816,7 +851,9 @@ struct BackupService {
             catch let removeError {
                 print("[FitLog] ⚠️ Restore failed; couldn't delete its safety copy "
                     + "\(snap.lastPathComponent) — it is marked untrusted and ignored: \(removeError)")
-                Self.setUntrustedSnapshotNames(Self.untrustedSnapshotNames().union([snap.lastPathComponent]))
+                Self.setUntrustedSnapshotNames(
+                    Self.untrustedSnapshotNames(in: snapshotLocation.defaults).union([snap.lastPathComponent]),
+                    in: snapshotLocation.defaults)
             }
             return
         }
@@ -824,16 +861,18 @@ struct BackupService {
         catch { print("[FitLog] ⚠️ Restore failed; couldn't delete its set-aside safety copy (the next clean-up retries): \(error)") }
     }
 
-    /// Remove every `incomplete-pre-restore-<UUID>` folder in `directory` — a safety copy whose write never
+    /// Remove every `incomplete-pre-restore-<UUID>` folder in `location`'s folder — a safety copy whose write never
     /// finished (a crash mid-write) or a failed restore's copy set aside; either holds a full copy of the
     /// user's data. EXACTLY that prefix followed by a UUID and nothing else; a `pre-restore-<timestamp>`
-    /// snapshot never matches. Also drops an untrusted name whose folder no longer exists. A missing
-    /// directory is not an error; a failed removal is logged, never fatal. Returns the names removed.
+    /// snapshot never matches. Also drops an untrusted name whose folder no longer exists — from the list belonging
+    /// to that folder (`location.defaults`; (ga): one value, so the pair can't be split; production passes `.real`). A
+    /// missing directory is not an error; a failed removal is logged, never fatal. Returns the names removed.
     /// Called at app startup and at the start of every safety-copy write — both on the main actor, like
     /// every restore, so it can never race a write in progress.
     @discardableResult
-    static func removeIncompleteSnapshots(in directory: URL) -> [String] {
+    static func removeIncompleteSnapshots(at location: SnapshotLocation) -> [String] {
         let fm = FileManager.default
+        let directory = location.folder, defaults = location.defaults
         guard fm.fileExists(atPath: directory.path) else { return [] }
         let names: [String]
         do { names = try fm.contentsOfDirectory(atPath: directory.path) }
@@ -844,9 +883,9 @@ struct BackupService {
             do { try fm.removeItem(at: directory.appendingPathComponent(name)); removed.append(name) }
             catch { print("[FitLog] ⚠️ Couldn't remove the incomplete safety copy \(name): \(error)") }
         }
-        let untrusted = untrustedSnapshotNames()
+        let untrusted = untrustedSnapshotNames(in: defaults)
         let stillThere = untrusted.filter { names.contains($0) }
-        if stillThere != untrusted { setUntrustedSnapshotNames(stillThere) }
+        if stillThere != untrusted { setUntrustedSnapshotNames(stillThere, in: defaults) }
         return removed
     }
 
@@ -882,9 +921,9 @@ struct BackupService {
     /// First clears any incomplete copy an earlier crash left (`removeIncompleteSnapshots`).
     private func writePreRestoreSnapshot() throws -> URL {
         let fm = FileManager.default
-        let base = preRestoreDirectoryOverride ?? Self.preRestoreSnapshotsDirectory()
+        let base = snapshotLocation.folder
         try fm.createDirectory(at: base, withIntermediateDirectories: true)
-        Self.removeIncompleteSnapshots(in: base)
+        Self.removeIncompleteSnapshots(at: snapshotLocation)
         let incomplete = base.appendingPathComponent(Self.incompleteSnapshotPrefix + UUID().uuidString,
                                                      isDirectory: true)
         var seatbelt = self

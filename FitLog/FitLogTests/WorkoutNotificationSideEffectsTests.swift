@@ -16,6 +16,20 @@ import SwiftData
 /// network. Every test is CODE-level; the PLANT line names the change that turns it red.
 @MainActor
 final class WorkoutNotificationSideEffectsTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
+
+    /// A write executor whose deletes use this test's own recordings folder ((ga)), never the real one.
+    private func executor(_ ctx: ModelContext, _ notifier: WorkoutNotifying? = nil) -> WriteCommandExecutor {
+        guard let notifier else { return WriteCommandExecutor(context: ctx, audioDirectoryOverride: sandbox.audio) }
+        return WriteCommandExecutor(context: ctx, notifier: notifier, audioDirectoryOverride: sandbox.audio)
+    }
 
     // MARK: - Harness
 
@@ -68,7 +82,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let id = s.id
         n.savedState = { !ctx.hasChanges && ((try? ctx.fetchCount(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.id == id }))) ?? 0) == 1 }
-        try WriteCommandExecutor(context: ctx, notifier: n).startSession(s, origin: .userUI)
+        try executor(ctx, n).startSession(s, origin: .userUI)
         XCTAssertEqual(n.calls, [.requestPermission, .scheduleStale])
         assertAllAfterTheSave(n)
     }
@@ -79,7 +93,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         n.savedState = { !ctx.hasChanges && ((try? ctx.fetchCount(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.status == "active" }))) ?? 0) == 1 }
         XCTAssertEqual(try ConfirmedAgentWrite.confirmStartSession(
-            context: ctx, executor: WriteCommandExecutor(context: ctx, notifier: n)), .started)
+            context: ctx, executor: executor(ctx, n)), .started)
         XCTAssertEqual(n.calls, [.requestPermission, .scheduleStale])
         assertAllAfterTheSave(n)
     }
@@ -90,7 +104,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let ctx = try freshStore(); let n = RecordingNotifier()
         let s = try session(ctx)
         n.savedState = { !ctx.hasChanges && s.status == "finished" }
-        try WriteCommandExecutor(context: ctx, notifier: n).finishSession(s, origin: .userUI)
+        try executor(ctx, n).finishSession(s, origin: .userUI)
         XCTAssertEqual(n.calls, [.cancelStale, .cancelRestDone])
         assertAllAfterTheSave(n)
     }
@@ -99,7 +113,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let ctx = try freshStore(); let n = RecordingNotifier()
         let s = try session(ctx)
         n.savedState = { !ctx.hasChanges && s.status == "finished" && s.note == "Good session" }
-        try WriteCommandExecutor(context: ctx, notifier: n).finishSession(
+        try executor(ctx, n).finishSession(
             s, note: "Good session", audioPath: nil, durationSec: nil, origin: .userUI)
         XCTAssertEqual(n.calls, [.cancelStale, .cancelRestDone])
         assertAllAfterTheSave(n)
@@ -111,7 +125,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         n.savedState = { !ctx.hasChanges && s.status == "finished" }
         XCTAssertEqual(try ConfirmedAgentWrite.confirmFinishSession(
             SessionTargetArgs(sessionID: s.id.uuidString), context: ctx,
-            executor: WriteCommandExecutor(context: ctx, notifier: n)), .finished)
+            executor: executor(ctx, n)), .finished)
         XCTAssertEqual(n.calls, [.cancelStale, .cancelRestDone])
         assertAllAfterTheSave(n)
     }
@@ -122,7 +136,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         n.savedState = { !ctx.hasChanges && s.status == "finished" && s.note == "Felt strong" }
         XCTAssertEqual(try ConfirmedAgentWrite.confirmFinishSession(
             SessionTargetArgs(sessionID: s.id.uuidString, note: "Felt strong"), context: ctx,
-            executor: WriteCommandExecutor(context: ctx, notifier: n)), .finished)
+            executor: executor(ctx, n)), .finished)
         XCTAssertEqual(n.calls, [.cancelStale, .cancelRestDone])
         assertAllAfterTheSave(n)
     }
@@ -133,7 +147,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let s = try session(ctx, status: "finished")
         if case .finished = try ConfirmedAgentWrite.confirmFinishSession(
             SessionTargetArgs(sessionID: s.id.uuidString), context: ctx,
-            executor: WriteCommandExecutor(context: ctx, notifier: n)) { XCTFail("a finished workout is not finished again") }
+            executor: executor(ctx, n)) { XCTFail("a finished workout is not finished again") }
         XCTAssertEqual(n.calls, [])
     }
 
@@ -143,7 +157,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let ctx = try freshStore(); let n = RecordingNotifier()
         let s = try session(ctx)
         n.savedState = { !ctx.hasChanges && ((try? ctx.fetchCount(FetchDescriptor<WorkoutSession>())) ?? -1) == 0 }
-        try WriteCommandExecutor(context: ctx, notifier: n).deleteSession(s, origin: .userUI)
+        try executor(ctx, n).deleteSession(s, origin: .userUI)
         XCTAssertEqual(n.calls, [.cancelStale, .cancelRestDone])
         assertAllAfterTheSave(n)
     }
@@ -154,7 +168,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         n.savedState = { !ctx.hasChanges && ((try? ctx.fetchCount(FetchDescriptor<WorkoutSession>())) ?? -1) == 0 }
         XCTAssertEqual(try ConfirmedAgentWrite.confirmDiscardSession(
             SessionTargetArgs(sessionID: s.id.uuidString), context: ctx,
-            executor: WriteCommandExecutor(context: ctx, notifier: n)), .discarded)
+            executor: executor(ctx, n)), .discarded)
         XCTAssertEqual(n.calls, [.cancelStale, .cancelRestDone])
         assertAllAfterTheSave(n)
     }
@@ -166,7 +180,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let ctx = try freshStore(); let n = RecordingNotifier()
         _ = try session(ctx)                                    // the workout in progress
         let finished = try session(ctx, status: "finished")
-        try WriteCommandExecutor(context: ctx, notifier: n).deleteSession(finished, origin: .userUI)
+        try executor(ctx, n).deleteSession(finished, origin: .userUI)
         XCTAssertEqual(try count(ctx, WorkoutSession.self), 1, "the finished workout was deleted")
         XCTAssertEqual(n.calls, [], "the current workout's alerts are left alone")
     }
@@ -177,7 +191,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let finished = try session(ctx, status: "finished")
         XCTAssertNotEqual(try ConfirmedAgentWrite.confirmDiscardSession(
             SessionTargetArgs(sessionID: finished.id.uuidString), context: ctx,
-            executor: WriteCommandExecutor(context: ctx, notifier: n)), .discarded)
+            executor: executor(ctx, n)), .discarded)
         XCTAssertEqual(n.calls, [])
     }
 
@@ -186,7 +200,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let ctx = try freshStore(); let n = RecordingNotifier()
         _ = try session(ctx)
         let ghost = try session(ctx, status: "discarded")
-        try WriteCommandExecutor(context: ctx, notifier: n).deleteSession(ghost, origin: .system)
+        try executor(ctx, n).deleteSession(ghost, origin: .system)
         XCTAssertEqual(n.calls, [])
     }
 
@@ -197,7 +211,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let s = try session(ctx)
         let set = try benchSet(ctx, in: s, saved: false)
         n.savedState = { !ctx.hasChanges && ((try? ctx.fetchCount(FetchDescriptor<WorkoutSet>())) ?? 0) == 1 }
-        try WriteCommandExecutor(context: ctx, notifier: n).logSet(set, in: s, origin: .userUI)
+        try executor(ctx, n).logSet(set, in: s, origin: .userUI)
         XCTAssertEqual(n.calls, [.scheduleStale])
         assertAllAfterTheSave(n)
     }
@@ -208,7 +222,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         n.savedState = { !ctx.hasChanges && ((try? ctx.fetchCount(FetchDescriptor<WorkoutSet>())) ?? 0) == 1 }
         let args = LogSetArgs(sessionID: s.id.uuidString, exerciseID: "bench_press", variationKey: flat,
                               reps: 5, rir: 2, setKind: "working", loadKg: 60)
-        _ = try ConfirmedAgentWrite.confirmLogSet(args, context: ctx, executor: WriteCommandExecutor(context: ctx, notifier: n))
+        _ = try ConfirmedAgentWrite.confirmLogSet(args, context: ctx, executor: executor(ctx, n))
         XCTAssertEqual(n.calls, [.scheduleStale])
         assertAllAfterTheSave(n)
     }
@@ -218,7 +232,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let s = try session(ctx)
         let set = try benchSet(ctx, in: s)
         n.savedState = { !ctx.hasChanges && set.reps == 8 }
-        try WriteCommandExecutor(context: ctx, notifier: n).updateSet(
+        try executor(ctx, n).updateSet(
             set, loadMode: "external", externalLoadKg: 60, stackPosition: nil, bandLabel: nil,
             reps: 8, setKind: "working", rir: 2, in: s, origin: .userUI)
         XCTAssertEqual(n.calls, [.scheduleStale])
@@ -233,7 +247,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
         let args = SetEditArgs(target: SetTargetArgs(setID: set.id.uuidString), loadKg: 62.5, reps: nil,
                                setKind: nil, loadMode: nil)
         XCTAssertEqual(try ConfirmedAgentWrite.confirmSetEdit(
-            args, context: ctx, executor: WriteCommandExecutor(context: ctx, notifier: n)), .wrote)
+            args, context: ctx, executor: executor(ctx, n)), .wrote)
         XCTAssertEqual(n.calls, [.scheduleStale])
         assertAllAfterTheSave(n)
     }
@@ -242,7 +256,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
     func testLogSet_inAFinishedWorkout_reschedulesNothing() throws {
         let ctx = try freshStore(); let n = RecordingNotifier()
         let s = try session(ctx, status: "finished")
-        try WriteCommandExecutor(context: ctx, notifier: n).logSet(try benchSet(ctx, in: s, saved: false), in: s, origin: .userUI)
+        try executor(ctx, n).logSet(try benchSet(ctx, in: s, saved: false), in: s, origin: .userUI)
         XCTAssertEqual(n.calls, [])
     }
 
@@ -254,7 +268,7 @@ final class WorkoutNotificationSideEffectsTests: XCTestCase {
     /// effect sits AFTER `try run(…)`, so any throw out of the write — the gate's or `context.save()`'s — skips it.
     func testAWriteThatThrows_makesNoNotifierCalls() throws {
         let ctx = try freshStore(); let n = RecordingNotifier()
-        let exec = WriteCommandExecutor(context: ctx, notifier: n)
+        let exec = executor(ctx, n)
         let active = try session(ctx)
         let set = try benchSet(ctx, in: active)
         XCTAssertThrowsError(try exec.startSession(WorkoutSession(dayKey: "2026-10-07"), origin: .agent))

@@ -77,25 +77,31 @@ final class AppLock {
     private var isAuthenticating = false
 
     private let auth: BiometricAuthenticating
+    /// Where the opt-in flag is read and written — a TEST SEAM ((ga)): unit tests run inside the app, so `.standard` is
+    /// the app's own settings, and on a phone a test writing the flag there would switch the user's Face ID lock on or
+    /// off. A test passes its own suite. Production passes nothing → `.standard`, the store Settings'
+    /// `@AppStorage(UserDefaultsKeys.lockEnabled)` reads (AK1).
+    private let defaults: UserDefaults
 
-    init(auth: BiometricAuthenticating = LABiometricAuth()) {
+    init(auth: BiometricAuthenticating = LABiometricAuth(), defaults: UserDefaults = .standard) {
         self.auth = auth
+        self.defaults = defaults
         // Cold launch ALWAYS locks when enabled (decisions 3–4).
-        self.isLocked = Self.lockEnabledAtLaunch
+        self.isLocked = Self.lockEnabledAtLaunch(defaults: defaults)
     }
 
     /// The persisted opt-in flag, honoring the DEBUG UITest force-off arg so the 24 UI smoke
     /// tests (which launch into the TabView) are never gated by a lock. The force-off exists only in DEBUG
     /// SIMULATOR builds (data safety, 2026-10-04): on a physical device the Face ID lock always applies.
-    static var lockEnabledAtLaunch: Bool {
+    static func lockEnabledAtLaunch(defaults: UserDefaults) -> Bool {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-uitestNoLock") { return false }
         #endif
-        return UserDefaults.standard.bool(forKey: UserDefaultsKeys.lockEnabled)
+        return defaults.bool(forKey: UserDefaultsKeys.lockEnabled)
     }
 
     /// Current opt-in state (read from UserDefaults; written only via `setEnabled`).
-    var lockEnabled: Bool { UserDefaults.standard.bool(forKey: UserDefaultsKeys.lockEnabled) }
+    var lockEnabled: Bool { defaults.bool(forKey: UserDefaultsKeys.lockEnabled) }
 
     // MARK: - Lifecycle (driven by the root scenePhase observer in ContentView)
 
@@ -151,11 +157,11 @@ final class AppLock {
         if desired {
             guard auth.canEvaluate() else { return .refusedNoPasscode }
             guard await auth.authenticate(reason: "Enable App Lock") else { return .authFailed }
-            UserDefaults.standard.set(true, forKey: UserDefaultsKeys.lockEnabled)
+            defaults.set(true, forKey: UserDefaultsKeys.lockEnabled)
             return .enabled
         } else {
             guard await auth.authenticate(reason: "Disable App Lock") else { return .authFailed }
-            UserDefaults.standard.set(false, forKey: UserDefaultsKeys.lockEnabled)
+            defaults.set(false, forKey: UserDefaultsKeys.lockEnabled)
             return .disabled
         }
     }

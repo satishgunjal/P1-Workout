@@ -14,6 +14,20 @@ import SwiftData
 /// the change that turns it red.
 @MainActor
 final class AgentCopyEndsWithWorkoutTests: XCTestCase {
+    /// This test's own settings suite and recordings and safety-copy folders ((ga)): unit tests run inside the app,
+    /// so the real ones are the user's on a phone.
+    private var sandbox: TestSandbox!
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        armRealStateTripwire()
+        sandbox = try makeTestSandbox()
+    }
+
+    /// A write executor whose deletes use this test's own recordings folder ((ga)), never the real one.
+    private func executor(_ ctx: ModelContext, _ notifier: WorkoutNotifying? = nil) -> WriteCommandExecutor {
+        guard let notifier else { return WriteCommandExecutor(context: ctx, audioDirectoryOverride: sandbox.audio) }
+        return WriteCommandExecutor(context: ctx, notifier: notifier, audioDirectoryOverride: sandbox.audio)
+    }
 
     // MARK: - Harness
 
@@ -84,7 +98,8 @@ final class AgentCopyEndsWithWorkoutTests: XCTestCase {
                                   payload: .startSession(StartSessionArgs(sourceSessionID: src.id.uuidString)),
                                   summary: "Start workout")
         let m = CoachModel(context: ctx, consent: granted(), makeProvider: { provider },
-                           phase: .completed, answer: "ok", question: "copy my last workout", pendingWrites: [start])
+                           phase: .completed, answer: "ok", question: "copy my last workout", pendingWrites: [start],
+                           audioDirectoryOverride: sandbox.audio)
         m.confirmWrite(m.thread.last!.id, start.id)
         await wait { m.phase == .completed }
         let active = try XCTUnwrap(ConfirmedAgentWrite.activeSession(in: ctx)).id
@@ -95,10 +110,10 @@ final class AgentCopyEndsWithWorkoutTests: XCTestCase {
 
     /// The user finishes the copy's workout on a SCREEN (Today / the finish sheet) — Coach is not involved.
     private func screenFinish(_ ctx: ModelContext, _ id: UUID) throws {
-        try WriteCommandExecutor(context: ctx).finishSession(try XCTUnwrap(try session(ctx, id)), origin: .userUI)
+        try executor(ctx).finishSession(try XCTUnwrap(try session(ctx, id)), origin: .userUI)
     }
     private func screenDiscard(_ ctx: ModelContext, _ id: UUID) throws {
-        try WriteCommandExecutor(context: ctx).deleteSession(try XCTUnwrap(try session(ctx, id)), origin: .userUI)
+        try executor(ctx).deleteSession(try XCTUnwrap(try session(ctx, id)), origin: .userUI)
     }
     private func shellOpening(_ m: CoachModel, _ ctx: ModelContext) -> AppShellModel {
         let shell = AppShellModel(makeCoach: { _ in m })
@@ -166,7 +181,7 @@ final class AgentCopyEndsWithWorkoutTests: XCTestCase {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, active) = try await pausedCopy(ctx, provider)
         try screenFinish(ctx, active)
-        try WriteCommandExecutor(context: ctx).startSession(SessionFactory.newSession(in: ctx), origin: .userUI)
+        try executor(ctx).startSession(SessionFactory.newSession(in: ctx), origin: .userUI)
         let sent = provider.sendCount, threadBefore = m.thread.count
         m.continueCopyTapped()
         try? await Task.sleep(nanoseconds: 300_000_000)
@@ -180,7 +195,7 @@ final class AgentCopyEndsWithWorkoutTests: XCTestCase {
         let ctx = try makeContext(); let provider = QueueProvider()
         let (m, active) = try await pausedCopy(ctx, provider)
         try screenFinish(ctx, active)
-        XCTAssertEqual(try ConfirmedAgentWrite.confirmStartSession(context: ctx, executor: WriteCommandExecutor(context: ctx)),
+        XCTAssertEqual(try ConfirmedAgentWrite.confirmStartSession(context: ctx, executor: executor(ctx)),
                        .started)
         let sent = provider.sendCount, threadBefore = m.thread.count
         m.continueCopyTapped()

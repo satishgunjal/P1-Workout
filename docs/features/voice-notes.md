@@ -662,6 +662,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Permissions, recording, transcription, playback and stop-on-leave on a real phone** (VN7–VN12, VN19). → NO GUARD;
   device-only (Phase 2b sign-off).
 - **The recording temp is swept only when older than launch** → `TempFileSweeperTests`.
+- **The backup, restore, import and delete tests never touch the real recordings folder** ((ga)). Unit tests run
+  inside the app, so `VoiceNoteStore.directory()` is the app's real `VoiceNotes/` — on a phone, the user's. Those tests
+  pass a temp folder of their own: `BackupService.isolated(sandbox)` (`FitLogTests/TestIsolation.swift`), the
+  repository's `audioDirectoryOverride`, `WriteCommandExecutor(context:notifier:audioDirectoryOverride:)`, or
+  `CoachModel(…, audioDirectoryOverride:)` for a confirmed discard. → `AgentDiscardSessionTests`
+  (`testDiscard_throughTheExecutorsAudioSeam_removesTheRecordingFromTheTestsFolder`,
+  `testDiscard_confirmedInCoach_throughCoachModelsAudioSeam_removesTheRecordingFromTheTestsFolder`: each seam's discard
+  removes a recording from the TEST's folder); the tripwire, `armRealStateTripwire()`, armed by those test classes: it
+  fails a test that changes anything in the real `VoiceNotes/` folder (a missing folder reads as an empty one) or in a
+  store recovery's set-asides beside the real store. Not yet every test: the other users of `WriteCommandExecutor` and
+  `CoachModel` (about 36 test files) still build them without the seam, so a delete there would use the real folder.
 
 ## Known issues
 
