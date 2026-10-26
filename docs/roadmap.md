@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(hc)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(hn)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(hd)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(ho)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,17 @@ follow-up is `(hd)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ### NEXT — in order
 
-Just done: **(du), a pre-restore safety copy is trusted only once the restore's save has succeeded** ✅ DONE
+Just done: **Phase 5.4, slice 1 — the Readiness engine: per-signal deviations, and training load** ✅ DONE
+(2026-10-25, 2dc10dc). Each of the nine Health signals gets a robust spread around its 60-day median — the MAD × 1.4826
+over the same window and 14-day floor, HRV on the log scale — with a polarity, a spread floor at its resolution, and a
+deviation measured only when a baseline exists (`HealthKitManager.deviations`, in memory; no view reads it yet).
+Training load, from FitLog's own data (`Utilities/TrainingLoad.swift`, `WorkoutRepository.loadSetRows`): the rolling
+7-day working-set count against the uncoupled average of the four weeks before it, a plain ratio with no thresholds;
+kg volume secondary, each side carrying its stack/band count, the kg ratio blank when a set couldn't be weighed;
+effort from RIR, a missing RIR never 0. Nothing on screen changed. HK6 amended in place and a new metrics.md lock,
+"Training load", operator-approved (`docs/decisions.md` 2026-10-25).
+
+Also done: **(du), a pre-restore safety copy is trusted only once the restore's save has succeeded** ✅ DONE
 (2026-10-24, 42fbaa2; DATA SAFETY — the last data-safety slice before features). Trust comes from the folder NAME alone: the
 copy is written `incomplete-…`, renamed to `pending-pre-restore-<UUID>` (trusted by no reader) once complete, and given
 its trusted `pre-restore-<seconds>` name only after the save succeeds — a crash during a restore leaves no trusted copy
@@ -160,7 +170,13 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    store file, and a wrong location fails safe); ~~**(ga)**~~ ✅ DONE (2026-10-24, 6f36532 — no unit test touches the
    app's real data); ~~**(du)**~~ ✅ DONE (2026-10-24, 42fbaa2 — a pre-restore safety copy is trusted only once the
    restore's save has succeeded). NEXT UP: data-safety hardening is STOPPED (operator, 2026-10-24). The FEATURES, in
-   order: **Phase 5.4 — the Readiness card, slice 1: baselines and deviations**; **Coach stalling
+   order: ~~**Phase 5.4 — the Readiness card, slice 1: baselines and deviations**~~ ✅ DONE (2026-10-25, 2dc10dc);
+   NEXT UP: **Phase 5.4 slice 2 — the card**: colour, verdict, reasons and suggestion, the raw numbers a tap away,
+   with (bz) foreground refresh, a "waiting for last night's data" state, and the HK1 amendment. Slice 2 also takes:
+   the view-layer `ReadinessDirection` duplicating the logic polarity — they disagree on wrist temperature and
+   respiratory rate; and the "last night" values of HRV, resting heart rate, respiratory rate and SpO2 being the
+   latest calendar-day average, while the baseline is all-day (both in `docs/features/healthkit.md` Known issues).
+   Then **Coach stalling
    on multi-step requests**; **editing finished workouts** (see "FEATURE — Edit finished workouts" below); and **the
    App Store release blockers**, the privacy manifest **(fu)** first.
    **Before autonomy** — needed for the Lead pilot, not for features: **(cw)**; and **R4 part 5**. (R4 part 4 ✅ DONE
@@ -334,6 +350,34 @@ One line or two each; the owner doc, where there is one, holds the detail.
   and the formatter's callers.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
+
+**Found 2026-10-25, Phase 5.4 slice 1 (the Readiness engine), its code reviews, its gate and its /plant**
+- (hd) PRIVACY — `screenshots/readiness/readiness-01-detail-connected-dark.png` and
+  `screenshots/home/home-06-readiness-connected-dark.png` are hand-captured screenshots, committed to the repo, against the `~/FitLog-Private` rule (CLAUDE.md "Data safety").
+  Replace them with seeded data — and git history keeps the old versions, which matters before the repo is ever
+  made public. Owner: `docs/features/healthkit.md` ("Screenshots").
+- (he) HRV's distance is measured from ln(raw median), while its MAD is centred on median(ln) — slightly different for
+  an even count. Owner: `docs/features/healthkit.md`.
+- (hf) No test covers HRV at 0 ms (`hrvLogInputFloorMs`). Owner: `docs/features/healthkit.md`.
+- (hg) A warm-up-only session counts its week toward the 2-week chronic minimum. Owner: `docs/metrics.md`.
+- (hh) `loadSetRows` and `summary` take separate `since` and calendar inputs, so a caller could cut the oldest
+  block. Owner: `docs/metrics.md`.
+- (hi) Today's partial bucket enters the baseline and spread for steps, active energy and exercise time (true before
+  slice 1 too). Owner: `docs/features/healthkit.md`.
+- (hj) The UI-test fixture sets `deviations` to empty while its signals are in state 1. Owner:
+  `docs/features/healthkit.md`.
+- (hk) `loadSetRows` fetches every set in the store. Owner: `docs/metrics.md`.
+- (hl) The stack/band-versus-fallback volume loop now exists in three copies (`sessionVolume`, `totalVolume`,
+  `TrainingLoadLogic.window`). Owner: `docs/metrics.md`.
+- (hm) The new tests force-unwrap figures (`dev.distance!`, `dev.spread!`), so a broken rule crashes a test and hides
+  its later assertions — use `XCTUnwrap`. Plus the second review's five small test and scale findings: the chronic
+  test doesn't pin the summing across blocks; the nil rule's "both sides used the fallback" case is untested; the
+  spread-window test's baseline assertion can't fail and the window's length is unpinned; the chronic excluded count
+  is a 28-day sum, not per week, beside per-week figures; and metrics.md numbers days from 1 while the tests count
+  from 0. Owner: `docs/metrics.md` and `docs/features/healthkit.md`.
+- (hn) TOOLING — `/brief` fails on this Mac's Python 3.9 (a backslash inside an f-string) and cuts a follow-up's first
+  sentence at a full stop inside a quote; and its output is over twice its 20 KB limit, from the follow-up list.
+  Owner: `.claude/commands/brief.md`.
 
 **Found 2026-10-24, the (du) trust-by-name slice, its code reviews, its gate and its /plant**
 - (gv) MEDIUM — if a saved restore's copy can't get its trusted name, "Restore Complete" still shows, and the "Last
@@ -833,11 +877,13 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
   - **Since the 5.3c close** — IN PROGRESS: the operator's sequence (NEXT, above; latest done: R4 part 3,
     2026-10-06); its finished items are in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
-  - **5.4 — the Readiness card, with Coach on top** — PLANNED, the first feature (NEXT item 4). REDEFINED 2026-10-25 as a Readiness
+  - **5.4 — the Readiness card, with Coach on top** — IN PROGRESS, the first feature (NEXT item 4); slice 1 ✅ DONE
+    (2026-10-25, 2dc10dc), slice 2 NEXT. REDEFINED 2026-10-25 as a Readiness
     card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
     `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
-    training load; (2) the card — colour, verdict, reasons, suggestion, raw numbers a tap away, with (bz)
-    foreground refresh and a "waiting for last night's data" state; (3) the strain and illness pattern, after
+    training load — ✅ DONE (2026-10-25, 2dc10dc); (2) the card — colour, verdict, reasons, suggestion, raw numbers a tap away, with (bz)
+    foreground refresh, a "waiting for last night's data" state and the HK1 amendment — also taking the duplicated
+    view-layer polarity and the "last night" daily-average values (NEXT item 4); (3) the strain and illness pattern, after
     fixing wrist temperature reading empty; (4) "ready to push" suggestions from lifting history; (5) Coach's
     Health tools and the separate Health permission. The daily stored card and the AI analysis join where they
     fit. BACKGROUND — the earlier plan (before 2026-10-25): read-only health tools and a per-day aligned

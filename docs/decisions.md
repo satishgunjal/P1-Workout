@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-25 — Phase 5.4, slice 1: the Readiness engine — per-signal deviations, and training load](#2026-10-25--phase-54-slice-1-the-readiness-engine--per-signal-deviations-and-training-load)
 - [2026-10-25 — Phase 5.4 redefined: a Readiness card that connects recovery to training, with Coach on top (operator decisions in principle)](#2026-10-25--phase-54-redefined-a-readiness-card-that-connects-recovery-to-training-with-coach-on-top-operator-decisions-in-principle)
 - [2026-10-24 — A pre-restore safety copy is trusted only once the restore's save has succeeded ((du), DATA SAFETY)](#2026-10-24--a-pre-restore-safety-copy-is-trusted-only-once-the-restores-save-has-succeeded-du-data-safety)
 - [2026-10-24 — No unit test touches the app's real data ((ga), TEST ISOLATION)](#2026-10-24--no-unit-test-touches-the-apps-real-data-ga-test-isolation)
@@ -346,9 +347,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 329 entries -->
+<!-- index: 330 entries -->
 
 ---
+
+## 2026-10-25 — Phase 5.4, slice 1: the Readiness engine — per-signal deviations, and training load
+WHAT: for each of the nine Health signals, a robust spread around the existing 60-day median — the median absolute deviation × 1.4826, over the same window and 14-day floor, HRV on the log scale — with a polarity, a spread floor at the signal's resolution, and a deviation measured only when a baseline exists. And training load from FitLog's own data: the rolling 7-day working-set count against the average of the four weeks before it, uncoupled; kg volume as a secondary figure carrying its excluded stack/band count, the ratio blank when a set couldn't be weighed; and effort from RIR, a missing RIR never 0. Nothing on screen changed — the card is slice 2.
+WHY THESE METHODS (Reader, 2026-10-25): median and MAD resist outlier nights and match HK6's median; a single day's reading uses a 1.0 robust-SD band, since the literature's 0.5 SD 'smallest worthwhile change' applies to a 7-day rolling mean; working sets are the only load figure that counts every load mode; the acute-to-chronic ratio is kept descriptive, with no thresholds, after published criticism of its injury predictions.
+LOCKS (operator-approved, 2026-10-25): HK6 AMENDED — the spread added; a NEW metrics.md lock, 'Training load'. HK6's ORIGINAL, verbatim (`git show be9259a:docs/features/healthkit.md`):
+
+> **HK6**
+>
+> **LOCKED — baseline = trailing 60-day rolling window, median, 14-day floor.**
+>    Compare each signal to the median of the trailing 60 days; require ≥14 days of
+>    data or show "no baseline yet." WHY: median resists outliers; 60 days tracks
+>    current fitness; the 14-day floor stops a misleading baseline from too little
+>    data.
+
+THE REVIEW: /code-review found one misleading figure — the kg-volume ratio's chronic side left out stack, band and unweightable sets without saying so, against the new lock — and one test that couldn't fail. Both fixed; a second review returned SAFE TO GATE.
+PROOF: gate PASS, 1,414 unit / 69 UI, ui-reviewer CONSISTENT; /plant R1–R5 and L1–L6 all RED.
 
 ## 2026-10-25 — Phase 5.4 redefined: a Readiness card that connects recovery to training, with Coach on top (operator decisions in principle)
 WHY: a user opens FitLog on every training day and Apple Health less often, so FitLog's card is where recovery guidance will actually be seen. Research (2026-10-25): recovery apps compare overnight HRV and resting heart rate with a personal baseline of about 60 days; Apple now ships its own Readiness score on Series 12 and Ultra 4, but it isn't exposed to third-party apps; iOS 27 adds an RMSSD HRV type; wearables can show early signs of illness, but detection varies widely between studies. FitLog's advantage is joining recovery with the user's actual lifting and notes.
