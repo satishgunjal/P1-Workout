@@ -89,14 +89,14 @@ and, when no sets remain, its whole session — rolling the context back on any 
 half-done delete; the recording files are removed only after that save succeeds. A failed discard in the finish sheet
 and a failed "Delete Workout" in History no longer end the workout or close the screen; the ghost clean-up logs its
 failures and retries at the next launch. VN4, VN18, LG18 and data-model's session-note delete rule amended to the new
-order (`docs/decisions.md` 2026-10-17). **Device check PENDING:** delete a throwaway workout that has a voice note.
+order (`docs/decisions.md` 2026-10-17). **Device-verified 2026-10-26.**
 
 Also done: **(dc), a re-record never loses the existing recording** ✅ DONE (2026-10-17, d45a2d1; DATA SAFETY). One
 shared helper, `VoiceNoteStore.placeRecording`, puts a recording in place — replacing an existing file in one step, or
 moving a new one in, never deleting the destination first — for both the re-record and the restore's audio import; on
 Apple's rare replace failure it moves the stranded original back, or else puts the new take in, and never deletes a
 recording that may be the only copy. The logger and the finish sheet stop on a failed placement. VN4 amended
-(`docs/decisions.md` 2026-10-17). **Device check PENDING:** re-record an existing voice note on the phone.
+(`docs/decisions.md` 2026-10-17). **Device-verified 2026-10-26.**
 
 Also done: **a restore is refused while a workout is in progress** ✅ DONE (2026-10-17, c11ab54; DATA SAFETY; new lock
 SE9). The safety copy holds finished workouts only, so a restore mid-workout lost the in-progress one for good. Each
@@ -129,8 +129,7 @@ Also done: **the simulator re-pin and the portrait lock** ✅ DONE (2026-10-12, 
 the pinned simulator is a new iPhone 17 on iOS 26.4 (`.claude/pinned-simulator.sh`). FitLog on iPhone is now
 PORTRAIT-ONLY (operator decision; iPad unchanged), which FIXES the long-running "frozen safe area" UI-test flake —
 it was a landscape test copy left by the template launch test, not a frozen or starved worker — guarded by
-`OrientationLockUITests` (`docs/decisions.md` 2026-10-12). **Device check PENDING:** rotate the phone sideways in
-FitLog → the app stays upright.
+`OrientationLockUITests` (`docs/decisions.md` 2026-10-12). **Device-verified 2026-10-26.**
 
 Also done: **the bug batch** (operator-approved 2026-10-05) is complete — (y), (aw), (bk), (bg) and (bh), all
 ✅ DONE (2026-10-06) and device-verified. The last, **(bh)** — a workout's start time reads in local time, on
@@ -140,11 +139,8 @@ pre-commit hook** ✅ DONE (2026-10-09, b750f5d) — the commit guard and the sc
 desktop app); the gate's step 4e fails if the hooks are off (`docs/decisions.md` 2026-10-09). And **FIX SLEEP
 COUNTING** ✅ DONE (2026-10-10, 53291da, operator-approved 2026-10-10) — "last night" is all asleep time in a 6 PM-to-6 PM
 sleep day, merged into a union, and "usual" uses the same per-sleep-day figure (`docs/decisions.md` 2026-10-10).
-**Device check PENDING (Tier 2 — real HealthKit values):** over a few mornings, compare FitLog's "last night" with
-Apple Health's — expect a match within a minute or two; on a broken night, FitLog shows the full night; "usual"
-looks plausible. And **the sleep info icon** ✅ DONE (2026-10-10, 2700405) — an ⓘ beside "Sleep" on the Readiness
-detail screen opens "How FitLog counts sleep" (`docs/decisions.md` 2026-10-10). **Device check PENDING:** tap the ⓘ
-on the phone → the explanation reads exactly as approved, legible in dark mode. And **(bs), FitLog cleans up its own
+**Device-verified 2026-10-26.** And **the sleep info icon** ✅ DONE (2026-10-10, 2700405) — an ⓘ beside "Sleep" on the Readiness
+detail screen opens "How FitLog counts sleep" (`docs/decisions.md` 2026-10-10). **Device-verified 2026-10-26.** And **(bs), FitLog cleans up its own
 temporary files** ✅ DONE (2026-10-10, a9640e9), with **(bt)** ✅ DONE (`docs/security.md`'s "self-healing" claim
 corrected) — `TempFileSweeper` deletes only FitLog's exact temp names directly in `tmp/`, at every launch, before
 each export, and after a share finishes (`docs/decisions.md` 2026-10-10). **Device-verified 2026-10-11** — the first
@@ -156,8 +152,8 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 2. ~~**A dedicated device sign-off session**~~ ✅ DONE (2026-10-12) — Phases 2, 2b and 3 are signed off (Phase 3 on
    2026-10-10, Phases 2 and 2b on 2026-10-12, operator decision) and their completed checklists archived verbatim in
    `docs/archive/device-signoff-phases-2-2b-3-2026-10-12.md` (`docs/decisions.md` 2026-10-12). The work since the
-   5.3c close still has five device checks pending — the sleep fix, the sleep ⓘ, the portrait lock, the re-record and
-   deleting a workout with a voice note (see "Just done" above).
+   5.3c close has no device checks pending — the last five (the sleep fix, the sleep ⓘ, the portrait lock, the
+   re-record and deleting a workout with a voice note) were device-verified 2026-10-26.
 3. ~~**(bs), the temp-folder clean-up**~~ ✅ DONE (2026-10-10, a9640e9; device-verified 2026-10-11).
 4. ~~**(dk), the restore made all-or-nothing**~~ ✅ DONE (2026-10-16, daa2ff6); ~~**the active-workout-during-restore
    decision**~~ ✅ DONE (2026-10-17, c11ab54 — a restore is refused while a workout is in progress, SE9) — see "Just
