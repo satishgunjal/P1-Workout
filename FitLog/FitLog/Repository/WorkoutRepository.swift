@@ -498,6 +498,33 @@ struct WorkoutRepository {
         return (volume, fallback, excludedNonKg)
     }
 
+    // MARK: - Training load rows (docs/metrics.md "Training load", LOCKED 2026-10-25)
+
+    /// Every set — warm-ups included, flagged — of every FINISHED session that started at or after `since`, as
+    /// `LoadSetRow`s for `TrainingLoadLogic`. Each row is keyed by the SESSION's start day in `calendar`, never the
+    /// set's own time; its kg is `movedLoadKg` (the locked volume rules: the dumbbell ×2, bodyweight + added, nil for
+    /// stack/band and for an unweightable set) and its kg-bearing flag is `resolvedLoadMode.isKgBearing`. A missing
+    /// RIR stays nil. No e1RM.
+    func loadSetRows(since: Date, calendar: Calendar) throws -> [LoadSetRow] {
+        let sessions = try context.fetch(
+            FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.status == "finished" })
+        ).filter { $0.startedAt >= since }
+        guard !sessions.isEmpty else { return [] }
+        let byID = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return try context.fetch(FetchDescriptor<WorkoutSet>()).compactMap { set in
+            guard let session = byID[set.sessionID] else { return nil }
+            return LoadSetRow(
+                sessionID: session.id,
+                day: calendar.startOfDay(for: session.startedAt),
+                isWorking: set.setKind == "working",
+                movedKg: movedLoadKg(for: set, bodyweightKg: session.bodyweightKg),
+                reps: set.reps,
+                rir: set.rir,
+                isKgBearing: set.resolvedLoadMode.isKgBearing
+            )
+        }
+    }
+
     /// Count of finished sessions whose `startedAt` falls within the window.
     func finishedSessionCount(range: DateInterval? = nil) throws -> Int {
         let sessions = try context.fetch(

@@ -6,9 +6,11 @@ signal's own recent "usual".
 
 ## Scope
 
-**Owns:** `HealthKitManager` (the read set, authorization, the fetch layer, `refresh()`, `accessState`); the pure logic
-in `Utilities/Readiness.swift` (`ReadinessLogic`: windows, the sleep day, baseline, the four states; the signal
-metadata and state-4 copy); the presentation layer (`ReadinessPresentation.swift`: direction and tint, the duration
+**Owns:** `HealthKitManager` (the read set, authorization, the fetch layer, `refresh()`, `deviations`, `accessState`);
+the pure logic in `Utilities/Readiness.swift` (`ReadinessLogic`: windows, the sleep day, the shared baseline window
+(`baselineWindow`), the baseline, the spread and each signal's deviation (`spread`, `deviation(from:history:asOf:calendar:)`,
+`SignalDeviation`), the four states; the signal metadata — polarity (`ReadinessPolarity`), spread floor — and state-4
+copy); the presentation layer (`ReadinessPresentation.swift`: direction and tint, the duration
 formatter, `ReadinessRow`, `HealthCopy`); the Today readiness card (`ReadinessCardView`) and its tap routing; the
 Readiness detail screen (`ReadinessDetailView`) and its Sleep ⓘ (`SleepCountingExplanation`); the Health primer
 (`HealthPrimerView`); the Settings "Apple Health" card's per-state content; the HealthKit entitlement and usage string;
@@ -21,6 +23,7 @@ data, so the agent layer can read Health through it rather than needing a retrof
 - That every `-uitest…` launch argument works only in DEBUG simulator builds → `docs/security.md` (threat model).
 - Real-device checks of Health values → `docs/device-signoff.md`.
 - Coach's future Apple Health tools (Phase 5.4) → `docs/roadmap.md`; the agent layer → `docs/features/agent-layer.md`.
+- Training load (`Utilities/TrainingLoad.swift`, `WorkoutRepository.loadSetRows`) → `docs/metrics.md` "Training load".
 - The icon rules the card and placeholders follow → CLAUDE.md Conventions ("Icons").
 
 ## Locked decisions
@@ -76,15 +79,24 @@ leading list marker, and any list inside it is kept byte-exact. Each lock's stat
 
 *formerly #5 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · status: TRUE*
 
-**HK6**
+**HK6** *(Amended 2026-10-25, operator-approved; original kept below.)*
 
 **LOCKED — baseline = trailing 60-day rolling window, median, 14-day floor.**
-   Compare each signal to the median of the trailing 60 days; require ≥14 days of
+   Compare each signal to the median of the trailing 60 days, and to its spread — the
+   median absolute deviation, scaled by 1.4826 — over the same days; require ≥14 days of
    data or show "no baseline yet." WHY: median resists outliers; 60 days tracks
    current fitness; the 14-day floor stops a misleading baseline from too little
    data.
 
-*formerly #6 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI) · status: TRUE*
+Original, verbatim:
+
+> **LOCKED — baseline = trailing 60-day rolling window, median, 14-day floor.**
+>    Compare each signal to the median of the trailing 60 days; require ≥14 days of
+>    data or show "no baseline yet." WHY: median resists outliers; 60 days tracks
+>    current fitness; the 14-day floor stops a misleading baseline from too little
+>    data.
+
+*formerly #6 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI) · amended 2026-10-25 by operator decision (the spread added, Phase 5.4 slice 1) · status: TRUE (as amended)*
 
 **HK7** *(Amended 2026-10-14, operator-approved; original kept below.)*
 
@@ -250,8 +262,9 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
 - **Last night and yesterday** (`ReadinessLogic.latest`, pure): last night = the most recent daily value within the
   last 36 hours (`lastNightLookback`) — overnight samples bucket to the PRIOR calendar day, so "today only" would miss
   them; none in 36 h → nil. Yesterday = the previous full calendar day's value.
-- **Refresh.** `refresh()` builds one `SignalDisplayState` per signal and sets `signals` and `lastRefreshed`; nothing
-  is persisted (HK3). It runs when Today appears and when its primer closes, when Settings appears and when its
+- **Refresh.** `refresh()` builds one `SignalDisplayState` per signal and, on each, one `SignalDeviation` from the same
+  history, and sets `signals`, `deviations` and `lastRefreshed`; nothing is persisted (HK3). No view reads
+  `deviations` yet; with the readiness fixture, or without Health, it is empty. It runs when Today appears and when its primer closes, when Settings appears and when its
   primer closes, and when the detail screen appears — each only once Health is available and has been asked. It does
   not run when the app returns to the foreground ((bz)).
 
@@ -275,11 +288,31 @@ Health shares).
 ### Baseline and the four states
 `ReadinessLogic.baseline` takes the trailing 60 days of history (`baselineWindowDays`), needs at least 14 DISTINCT
 calendar days (`baselineMinimumDays`), and returns their median (an even count → the mean of the middle two); under the
-floor → nil, and the value still shows (HK6). `displayState` picks one of four states (HK7, HK12): `valueWithBaseline`;
+floor → nil, and the value still shows (HK6). The in-window values come from ONE filter, `baselineWindow`, which the
+spread shares. `displayState` picks one of four states (HK7, HK12): `valueWithBaseline`;
 `valueNoBaseline`; `noReadingLastNight` (no current reading, but history exists); `signalUnavailable` (no current
 reading and no history over the lookback — which can mean the device can't produce the signal, the type is off for
 FitLog, or the query failed). A 0 is a real reading. `SignalDisplayState` carries the value, unit, baseline (only in
-state 1), distinct sample days, state and last reading date — no direction and no judgment.
+state 1), distinct sample days, state and last reading date; the signal's polarity and its deviation from usual live
+beside it, below.
+
+**Deviation from usual** (Phase 5.4 slice 1; no screen reads it yet). `ReadinessLogic.spread` is the robust spread over
+the SAME in-window values and 14-day floor as the baseline: the median absolute deviation × 1.4826
+(`madToStandardDeviation`), never below the signal's `spreadFloor`, at its measurement resolution — sleep 1 minute
+(1/60 h), HRV 0.02 on the ln scale (about 1 ms at a 50 ms usual), resting heart rate 1 bpm, respiratory rate
+0.5 br/min, wrist temperature 0.1 °C, active energy 1 kcal, exercise time 1 min, blood oxygen 0.5 %, steps 1 step;
+nil under the floor or when not finite (HK6). HRV's spread and distance are computed on ln(value), each value raised to
+at least 1 ms first (`hrvLogInputFloorMs`, so a 0 has a logarithm); its baseline is the median, unchanged.
+`deviation(from:history:asOf:calendar:)` is built ON a display state, so the two never disagree: state 1 → `.measured`,
+with the state's own value and baseline, the spread, the signed delta in the signal's unit, the percent of usual (nil for
+wrist temperature, whose °C has no true zero, and for a baseline of 0 or less) and the standardized distance —
+(value − baseline) ÷ spread, signed robust standard deviations; state 2 → `.noBaseline(sampleDays:)`; state 3 →
+`.noReading`; state 4 → `.unavailable`; state 1 with a spread or distance that isn't finite → `.noSpread`, reached only by
+a non-finite input, since every floor is positive. Every number is nil unless `.measured`. Today's reading is part of
+its own baseline and spread, as in `displayState`. The engine returns the continuous distance; the single-day band —
+1.0 robust SD — is one named constant, `singleDayDeviationBand`, used by no screen yet. Each signal's polarity
+(`ReadinessSignal.polarity`): lower is worse — sleep, HRV, blood oxygen; higher is worse — resting heart rate; either way —
+respiratory rate, wrist temperature; contextual — active energy, exercise time, steps.
 State-4 copy (`ReadinessSignal.unavailableCopy`): sleep → "No sleep data yet. Track sleep with Apple Watch or bedtime on
 iPhone."; steps → "No step data yet."; every other signal → "No data. Needs Apple Watch and this type on in Settings >
 Health."
@@ -342,6 +375,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 - **The 60-day median baseline with its 14-distinct-day floor; the four states; a 0 is a reading** (HK6, HK7, HK12). →
   `ReadinessLogicTests` (median, floor, window, each state, nil-vs-zero).
+- **The spread — MAD × 1.4826 over the same in-window values and 14-day floor as the baseline (one filter,
+  `baselineWindow`), never below each signal's floor, HRV on ln** (HK6). → `ReadinessDeviationTests`
+  (`testSpread_sharesTheBaselineWindowAndFloor`, `testSpreadFloor_bloodOxygenWithAMADOfZero_usesTheHalfPercentFloor`,
+  `testSpreadFloors_perSignal`, `testHRV_spreadOnTheLogScale_medianUnchanged`).
+- **A deviation is measured only in display state 1, built on that state; a 0 is a reading; the percent of usual is
+  left out for wrist temperature** → `ReadinessDeviationTests` (`testDeviation_state1_…` to `testDeviation_state4_…`,
+  `testDeviation_agreesWithItsDisplayState`, `testDeviation_zeroReading_isMeasured_neverMissing`,
+  `testDeviation_nonFiniteReading_isNoSpread`, `testPercentOfUsual_nilForWristTemperature`).
+- **Each signal's polarity; the single-day band and the MAD factor** → `ReadinessDeviationTests`
+  (`testPolarity_everySignal`, `testConstants_bandAndMADFactor`).
+- **`refresh()` fills `deviations` from the same history as `signals`, on each display state** → NO GUARD (no test
+  reaches `refresh()`, which needs a live Health store); keep the deviation built on the display state, never computed
+  separately.
 - **Last night = the most recent value within 36 h; yesterday = the previous calendar day; each signal's window** →
   `ReadinessLogicTests` (`testLatest_…`, `testSignalMetadata_windowsAndWatchDependence`).
 - **The sleep day and its union, the history dated at the waking day, the fetch margin** (HK11). →
@@ -373,6 +419,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   flash on Deny (Phase 2 item d, cosmetic)"
 - FitLog doesn't re-read Health when the app returns to the foreground, so a Watch batch that arrives later is missed
   until a screen that refreshes appears again. → roadmap: (bz)
+- Two polarity tables: the view layer's `ReadinessDirection` (the arrow tint) duplicates the logic layer's
+  `ReadinessSignal.polarity`, and they disagree on wrist temperature (contextual in the view, either way in the logic)
+  and on respiratory rate (lower is better in the view, either way in the logic). Phase 5.4 slice 2 makes the view
+  read the logic. → roadmap: Phase 5.4, slice 2
+- The "last night" value of HRV, resting heart rate, respiratory rate and blood oxygen is really the latest
+  calendar-day average (`ReadinessLogic.latest` over daily buckets) — overnight-weighted in the morning, but the whole
+  day's average by the evening — while the baseline averages whole days. Phase 5.4 slice 2. → roadmap: Phase 5.4,
+  slice 2
 - Code comments citing this doc's old labels or old facts, in `Utilities/Readiness.swift` and
   `Views/HealthPrimerView.swift` (the list is in the follow-up). → roadmap: (dh)
 - Not an issue, a planned feature: a composite readiness score above the raw signals, and an LLM verdict in the

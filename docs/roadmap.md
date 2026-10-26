@@ -15,7 +15,7 @@ follow-up is `(hd)`. Older, section-local series (Phase 2 "item a", Phase 4 "car
 
 ## Current phase
 
-**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phases 5.1–5.3c are closed (5.3c on 2026-09-24); the work since then runs as the operator's sequence below (set 2026-09-30; R4 parts 2 and 3 ✅ DONE (2026-10-06)), and Phase 5.4 (Apple Health tools) follows it, with a fresh design + Claude Code session pair.**
+**CURRENT PHASE: v2 Phase 5 (Agent layer) — sub-phases 5.1–5.3c are closed (5.3c on 2026-09-24); the work since then runs as the operator's sequence below (set 2026-09-30; R4 parts 2 and 3 ✅ DONE (2026-10-06)), and Phase 5.4 (the Readiness card, with Coach on top — redefined 2026-10-25) follows it, with a fresh design + Claude Code session pair.**
 
 ### NEXT — in order
 
@@ -190,7 +190,7 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
 **Parked — the operator will return to it:** a trial on an M1 MacBook Air (8 GB) — one full gate,
 watching its time and memory pressure — before any move.
 
-Phase 5.4 (Apple Health tools) is now the first feature — data-safety hardening is stopped; see item 4 (operator, 2026-10-24).
+Phase 5.4 (the Readiness card, with Coach on top) is now the first feature — data-safety hardening is stopped; see item 4 (operator, 2026-10-24).
 
 ## Open follow-ups
 
@@ -833,7 +833,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
   - **Since the 5.3c close** — IN PROGRESS: the operator's sequence (NEXT, above; latest done: R4 part 3,
     2026-10-06); its finished items are in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
-  - **5.4 — Apple Health tools** — PLANNED, the first feature (NEXT item 4). REDEFINED 2026-10-25 as a Readiness
+  - **5.4 — the Readiness card, with Coach on top** — PLANNED, the first feature (NEXT item 4). REDEFINED 2026-10-25 as a Readiness
     card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
     `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
     training load; (2) the card — colour, verdict, reasons, suggestion, raw numbers a tap away, with (bz)

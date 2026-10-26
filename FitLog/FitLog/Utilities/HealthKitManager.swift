@@ -39,6 +39,11 @@ final class HealthKitManager {
     /// populated by `refresh()`. Never persisted.
     private(set) var signals: [SignalDisplayState] = []
 
+    /// Each signal's deviation from its usual, built by `refresh()` from the same local history as `signals`
+    /// (`ReadinessLogic.deviation(from:…)`, on each display state). In memory only, never persisted; no view reads
+    /// it yet (Phase 5.4 slice 1).
+    private(set) var deviations: [SignalDeviation] = []
+
     /// When `signals` was last recomputed.
     private(set) var lastRefreshed: Date?
 
@@ -156,26 +161,30 @@ final class HealthKitManager {
 
     // MARK: - Refresh (orchestration: fetch → pure logic)
 
-    /// Fetch every signal and recompute `signals`. Device-only. Each signal's raw
+    /// Fetch every signal and recompute `signals` and `deviations`. Device-only. Each signal's raw
     /// samples are reduced here, then `ReadinessLogic.displayState(...)` (pure)
-    /// selects the baseline and state. Nothing is persisted.
+    /// selects the baseline and state, and `ReadinessLogic.deviation(from:...)` (pure) builds the
+    /// deviation on that state from the same history. Nothing is persisted.
     func refresh(asOf: Date = Date(), calendar: Calendar = .current) async {
         #if DEBUG && targetEnvironment(simulator)
         // UI-test fixture (`-uitestReadinessFixture`, simulator-only): fixed, plausible display states instead of a
         // HealthKit read, so the Readiness detail screen can be captured. No HealthKit call is made.
         if UITestSeed.readinessFixtureActive {
             signals = UITestSeed.readinessFixtureSignals(asOf: asOf)
+            deviations = []
             lastRefreshed = asOf
             return
         }
         #endif
         guard isHealthDataAvailable else {
             signals = []
+            deviations = []
             lastRefreshed = asOf
             return
         }
 
         var results: [SignalDisplayState] = []
+        var deviationResults: [SignalDeviation] = []
         for signal in ReadinessSignal.allCases {
             let history: [ReadingSample]
             let latest: ReadingSample?
@@ -187,18 +196,21 @@ final class HealthKitManager {
                 latest = ReadinessLogic.latest(from: history, window: signal.window, asOf: asOf, calendar: calendar)
             }
 
-            results.append(
-                ReadinessLogic.displayState(
-                    signal: signal,
-                    latest: latest,
-                    history: history,
-                    asOf: asOf,
-                    calendar: calendar
-                )
+            let display = ReadinessLogic.displayState(
+                signal: signal,
+                latest: latest,
+                history: history,
+                asOf: asOf,
+                calendar: calendar
+            )
+            results.append(display)
+            deviationResults.append(
+                ReadinessLogic.deviation(from: display, history: history, asOf: asOf, calendar: calendar)
             )
         }
 
         signals = results
+        deviations = deviationResults
         lastRefreshed = asOf
     }
 

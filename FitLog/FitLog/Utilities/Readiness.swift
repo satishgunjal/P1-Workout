@@ -4,8 +4,10 @@ import Foundation
 //
 // This file is the LOGIC layer for the readiness feature (v2 Phase 2 Stage 2).
 // It is deliberately FREE of any HealthKit dependency (no `import HealthKit`), so
-// the baseline math and missing-data-state selection are unit-testable without a
-// live Health store. The FETCH layer (HealthKitManager) reads raw Health samples,
+// the baseline math, the missing-data-state selection, and each signal's
+// DEVIATION from its usual (the robust spread, the signal's polarity, the
+// standardized distance — Phase 5.4 slice 1) are unit-testable without a live
+// Health store. The FETCH layer (HealthKitManager) reads raw Health samples,
 // reduces them to `ReadingSample`s, and calls into these pure functions.
 //
 // LOCKED (docs/features/healthkit.md): read-only, NOTHING is persisted. These are
@@ -86,6 +88,41 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Which way of moving from usual is the WORSE one, for the logic layer (docs/features/healthkit.md "Baseline
+    /// and the four states"). No screen reads it yet; the rows' arrow tint is `ReadinessDirection`, in the view layer.
+    var polarity: ReadinessPolarity {
+        switch self {
+        case .sleep, .hrv, .bloodOxygen:               return .lowerIsWorse
+        case .restingHeartRate:                        return .higherIsWorse
+        case .respiratoryRate, .wristTemperature:      return .eitherWay
+        case .activeEnergy, .exerciseTime, .steps:     return .contextual
+        }
+    }
+
+    /// The smallest spread the deviation may use, at the signal's measurement resolution, in the signal's unit
+    /// (HRV: on the natural-log scale its spread is computed on). It stops a signal whose 60 days barely vary
+    /// (a MAD of 0) from turning a one-step change into an endless distance.
+    var spreadFloor: Double {
+        switch self {
+        case .sleep:            return 1.0 / 60.0   // 1 minute, in hours
+        case .hrv:              return 0.02         // ln units — about 1 ms at a 50 ms usual
+        case .restingHeartRate: return 1.0          // bpm
+        case .respiratoryRate:  return 0.5          // br/min
+        case .wristTemperature: return 0.1          // °C
+        case .activeEnergy:     return 1.0          // kcal
+        case .exerciseTime:     return 1.0          // min
+        case .bloodOxygen:      return 0.5          // %
+        case .steps:            return 1.0          // steps
+        }
+    }
+
+    /// Whether the spread and the distance are computed on ln(value). HRV is right-skewed, so a change is read
+    /// as a ratio; its baseline (the median) is the same either way.
+    var spreadUsesLogScale: Bool { self == .hrv }
+
+    /// Whether "percent of usual" means anything: not for wrist temperature, whose °C has no true zero.
+    var hasMeaningfulPercentOfUsual: Bool { self != .wristTemperature }
+
     /// The one quiet explanatory line for state 4 (no reading found at all). An empty
     /// read is AMBIGUOUS — it can mean the device can't produce the signal, the data
     /// type is off for FitLog in Settings, or a query failed — so the copy must NOT
@@ -147,8 +184,21 @@ enum ReadinessDataState: Equatable {
     case signalUnavailable
 }
 
+/// Which way of moving from usual is the worse one (`ReadinessSignal.polarity`).
+enum ReadinessPolarity: Equatable {
+    /// Below usual is the worse way (sleep, HRV, blood oxygen).
+    case lowerIsWorse
+    /// Above usual is the worse way (resting heart rate).
+    case higherIsWorse
+    /// A move either way is worth noticing (respiratory rate, wrist temperature).
+    case eitherWay
+    /// Neither way is worse in itself — it depends on the day (active energy, exercise time, steps).
+    case contextual
+}
+
 /// The plain display-state value type produced per signal. DATA ONLY — it carries
-/// no arrow/color/good-bad judgment; direction and presentation are Stage 3's job.
+/// no arrow/color/good-bad judgment; the signal's polarity and its deviation from
+/// usual live beside it, in `ReadinessSignal.polarity` and `SignalDeviation`.
 struct SignalDisplayState: Identifiable, Equatable {
     let signal: ReadinessSignal
     /// The current reading (nil in states 3 and 4). May legitimately be 0.
@@ -162,6 +212,44 @@ struct SignalDisplayState: Identifiable, Equatable {
     /// Date of the most recent reading available (nil only when there is no history).
     let lastReadingDate: Date?
 
+    var id: String { signal.id }
+}
+
+/// How far a signal's current reading sits from its usual (Phase 5.4 slice 1). Built FROM a
+/// `SignalDisplayState` (`ReadinessLogic.deviation(from:history:asOf:calendar:)`), so the two never disagree: a
+/// deviation is MEASURED only in display state 1. Every number is nil unless `status == .measured`. No screen
+/// reads it yet.
+struct SignalDeviation: Identifiable, Equatable {
+    enum Status: Equatable {
+        /// State 1, and every number below is finite.
+        case measured
+        /// State 2: a reading, but fewer than 14 days of history.
+        case noBaseline(sampleDays: Int)
+        /// State 3: no current reading, though the signal has history.
+        case noReading
+        /// State 4: no reading and no history.
+        case unavailable
+        /// State 1, but the spread or the distance isn't a finite number — only a non-finite input reaches it,
+        /// since every spread floor is positive.
+        case noSpread
+    }
+
+    let signal: ReadinessSignal
+    let status: Status
+    /// The current reading, in the signal's unit (it may be 0 — a real reading, HK12).
+    let value: Double?
+    /// The 60-day median (HK6) — the same figure `SignalDisplayState.baseline` holds.
+    let baseline: Double?
+    /// The robust spread over the same days: MAD × 1.4826, never below `ReadinessSignal.spreadFloor`. HRV: on ln.
+    let spread: Double?
+    /// value − baseline, signed, in the signal's unit.
+    let delta: Double?
+    /// value ÷ baseline × 100; nil for wrist temperature and for a baseline of 0 or less.
+    let percentOfUsual: Double?
+    /// (value − baseline) ÷ spread — signed robust standard deviations from usual. HRV: ln(value) − ln(baseline).
+    let distance: Double?
+
+    var polarity: ReadinessPolarity { signal.polarity }
     var id: String { signal.id }
 }
 
@@ -220,6 +308,22 @@ enum ReadinessLogic {
         return (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
     }
 
+    /// The in-window values behind both the baseline and the spread — ONE filter, so the two always use the same
+    /// days: the samples dated after `asOf` − `baselineWindowDays` and at or before `asOf`, plus their DISTINCT
+    /// calendar-day count. nil only if the window start can't be computed.
+    static func baselineWindow(
+        history: [ReadingSample],
+        asOf: Date,
+        calendar: Calendar
+    ) -> (values: [Double], sampleDays: Int)? {
+        guard let windowStart = calendar.date(byAdding: .day, value: -baselineWindowDays, to: asOf) else {
+            return nil
+        }
+        let inWindow = history.filter { $0.date > windowStart && $0.date <= asOf }
+        let distinctDays = Set(inWindow.map { calendar.startOfDay(for: $0.date) })
+        return (inWindow.map(\.value), distinctDays.count)
+    }
+
     /// Baseline over the trailing `baselineWindowDays` of `history` as of `asOf`:
     /// the MEDIAN of in-window values, but only if at least `baselineMinimumDays`
     /// DISTINCT calendar days have data. Under the floor → baseline is nil.
@@ -229,14 +333,80 @@ enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> (baseline: Double?, sampleDays: Int) {
-        guard let windowStart = calendar.date(byAdding: .day, value: -baselineWindowDays, to: asOf) else {
-            return (nil, 0)
+        guard let window = baselineWindow(history: history, asOf: asOf, calendar: calendar) else { return (nil, 0) }
+        guard window.sampleDays >= baselineMinimumDays else { return (nil, window.sampleDays) }
+        return (median(window.values), window.sampleDays)
+    }
+
+    // MARK: - Deviation from usual (Phase 5.4 slice 1 — HK6 as amended 2026-10-25)
+
+    /// The factor that turns a median absolute deviation into a robust standard deviation (for normal data).
+    static let madToStandardDeviation = 1.4826
+    /// The band for a SINGLE day: a reading more than this many robust standard deviations from usual stands out.
+    /// The engine returns the continuous distance; nothing reads this yet.
+    static let singleDayDeviationBand = 1.0
+    /// HRV values below this (ms) are raised to it before the log, so a 0 reading (HK12) has a finite logarithm.
+    static let hrvLogInputFloorMs = 1.0
+
+    /// The median absolute deviation: the median of |x − median(x)|. nil for an empty list.
+    static func medianAbsoluteDeviation(_ values: [Double]) -> Double? {
+        guard let center = median(values) else { return nil }
+        return median(values.map { abs($0 - center) })
+    }
+
+    /// The scale a signal's spread and distance are computed on: ln for HRV (with `hrvLogInputFloorMs`), else
+    /// the value itself.
+    static func spreadScale(_ value: Double, for signal: ReadinessSignal) -> Double {
+        signal.spreadUsesLogScale ? log(max(value, hrvLogInputFloorMs)) : value
+    }
+
+    /// The robust SPREAD of `signal` over the SAME in-window values and 14-day floor as `baseline` — the MAD × 1.4826,
+    /// on ln(value) for HRV — never below `signal.spreadFloor`. nil under the floor, or when it isn't finite.
+    static func spread(
+        signal: ReadinessSignal,
+        history: [ReadingSample],
+        asOf: Date,
+        calendar: Calendar
+    ) -> Double? {
+        guard let window = baselineWindow(history: history, asOf: asOf, calendar: calendar),
+              window.sampleDays >= baselineMinimumDays,
+              let mad = medianAbsoluteDeviation(window.values.map { spreadScale($0, for: signal) }) else {
+            return nil
         }
-        let inWindow = history.filter { $0.date > windowStart && $0.date <= asOf }
-        let distinctDays = Set(inWindow.map { calendar.startOfDay(for: $0.date) })
-        let sampleDays = distinctDays.count
-        guard sampleDays >= baselineMinimumDays else { return (nil, sampleDays) }
-        return (median(inWindow.map(\.value)), sampleDays)
+        let spread = max(mad * madToStandardDeviation, signal.spreadFloor)
+        return spread.isFinite ? spread : nil
+    }
+
+    /// The deviation behind a display state, built ON it so the two never disagree: measured only in state 1, with
+    /// the state's own value and baseline and the spread of the same `history` the state was built from. A 0 is a
+    /// real reading (HK12); today's reading is part of its own baseline, as in `displayState`.
+    static func deviation(
+        from display: SignalDisplayState,
+        history: [ReadingSample],
+        asOf: Date,
+        calendar: Calendar
+    ) -> SignalDeviation {
+        let signal = display.signal
+        func unmeasured(_ status: SignalDeviation.Status) -> SignalDeviation {
+            SignalDeviation(signal: signal, status: status, value: nil, baseline: nil, spread: nil,
+                            delta: nil, percentOfUsual: nil, distance: nil)
+        }
+        switch display.state {
+        case .valueNoBaseline:    return unmeasured(.noBaseline(sampleDays: display.sampleDays))
+        case .noReadingLastNight: return unmeasured(.noReading)
+        case .signalUnavailable:  return unmeasured(.unavailable)
+        case .valueWithBaseline:  break
+        }
+        guard let value = display.value, let baseline = display.baseline,
+              let spread = spread(signal: signal, history: history, asOf: asOf, calendar: calendar) else {
+            return unmeasured(.noSpread)
+        }
+        let delta = value - baseline
+        let distance = (spreadScale(value, for: signal) - spreadScale(baseline, for: signal)) / spread
+        guard delta.isFinite, distance.isFinite else { return unmeasured(.noSpread) }
+        let percent = (signal.hasMeaningfulPercentOfUsual && baseline > 0) ? value / baseline * 100 : nil
+        return SignalDeviation(signal: signal, status: .measured, value: value, baseline: baseline, spread: spread,
+                               delta: delta, percentOfUsual: percent, distance: distance)
     }
 
     /// Select the display state for a signal from its current-window reading and its
