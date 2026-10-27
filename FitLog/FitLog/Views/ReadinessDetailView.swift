@@ -107,11 +107,12 @@ struct ReadinessDetailView: View {
                     if state.signal == .sleep {
                         ReadinessRow(
                             state: state,
+                            deviation: health.deviations.first { $0.signal == state.signal },
                             onInfo: { showSleepInfo = true },
                             infoAccessibilityLabel: SleepCountingExplanation.title
                         )
                     } else {
-                        ReadinessRow(state: state)
+                        ReadinessRow(state: state, deviation: health.deviations.first { $0.signal == state.signal })
                     }
                 }
             }

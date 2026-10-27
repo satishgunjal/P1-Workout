@@ -35,6 +35,9 @@ struct TodayView: View {
     @State private var elapsedSeconds: Int = 0
 
     @Environment(\.modelContext) private var modelContext
+    /// Readiness re-reads Health when the app returns to the foreground ((bz)): an app left in memory overnight
+    /// would otherwise keep showing yesterday's figures.
+    @Environment(\.scenePhase) private var scenePhase
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
 
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -109,6 +112,9 @@ struct TodayView: View {
                 ReadinessDetailView(health: health)
             }
             .task { await refreshReadiness() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await refreshReadiness() } }
+            }
             .onChange(of: showHealthPrimer) { _, isPresented in
                 // The user may have just granted access in the primer → refresh.
                 if !isPresented { Task { await refreshReadiness() } }

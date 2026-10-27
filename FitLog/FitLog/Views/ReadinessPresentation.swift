@@ -2,12 +2,13 @@ import SwiftUI
 
 // MARK: - Readiness PRESENTATION layer
 //
-// Direction meaning, formatting, and the shared signal row live HERE (the view
-// layer) — NOT in `Readiness.swift`, which stays a judgment-free data layer.
-// Both `ReadinessCardView` (Today) and `ReadinessDetailView` use this so the card
-// and detail render each signal identically.
+// The arrow tint, formatting, and the shared signal row live HERE (the view layer).
+// The tint has no polarity table of its own: it reads the logic layer's
+// `ReadinessSignal.polarity` and `SignalDeviation` (`ReadinessArrowTint`). Both
+// `ReadinessCardView` (Today) and `ReadinessDetailView` use this so the card and
+// detail render each signal identically.
 //
-// READ-ONLY: consumes in-memory `SignalDisplayState`s; persists nothing.
+// READ-ONLY: consumes in-memory `SignalDisplayState`s and `SignalDeviation`s; persists nothing.
 
 /// Copy shared across the readiness entry points (Today card + Settings card) so both
 /// say the same thing.
@@ -18,32 +19,40 @@ enum HealthCopy {
         "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."
 }
 
-/// Whether a higher or lower value is "better" for readiness — or neither.
-/// `contextual` = more/less is not inherently good or bad (Option A: show the
-/// value and the direction, but pass NO good/bad judgment via colour).
-enum ReadinessDirection {
-    case higherBetter
-    case lowerBetter
-    case contextual
-}
+/// The tint of a row's arrow, a PURE function of the logic layer's polarity and deviation — the view keeps no
+/// polarity table of its own. Tinted ONLY when the reading is MEASURED and lies beyond the single-day band
+/// (`ReadinessLogic.singleDayDeviationBand`, 1.0 robust SD); within the band, or for a signal whose polarity is
+/// either way or contextual, the arrow stays neutral grey.
+enum ReadinessArrowTint: Equatable {
+    /// Grey: no judgment.
+    case neutral
+    /// Beyond the band, the better way (green).
+    case better
+    /// Beyond the band, the worse way (orange).
+    case worse
 
-extension ReadinessSignal {
-    /// PRESENTATION direction. Sleep/HRV/blood-oxygen: higher is better. Resting HR /
-    /// respiratory rate: lower is better. Load (active energy, exercise time) and
-    /// activity (steps): contextual — shown with a neutral arrow, never green/orange.
-    /// Wrist temperature is handled as an absolute (see `isAbsoluteOnly`), so its
-    /// direction is not used.
-    var direction: ReadinessDirection {
-        switch self {
-        case .sleep, .hrv, .bloodOxygen:
-            return .higherBetter
-        case .restingHeartRate, .respiratoryRate:
-            return .lowerBetter
-        case .activeEnergy, .exerciseTime, .steps, .wristTemperature:
-            return .contextual
+    static func of(_ deviation: SignalDeviation) -> ReadinessArrowTint {
+        guard deviation.status == .measured, let distance = deviation.distance,
+              abs(distance) > ReadinessLogic.singleDayDeviationBand else {
+            return .neutral
+        }
+        switch deviation.polarity {
+        case .lowerIsWorse:            return distance < 0 ? .worse : .better
+        case .higherIsWorse:           return distance > 0 ? .worse : .better
+        case .eitherWay, .contextual:  return .neutral
         }
     }
 
+    var color: Color {
+        switch self {
+        case .neutral: return .secondary
+        case .better:  return .green
+        case .worse:   return .orange
+        }
+    }
+}
+
+extension ReadinessSignal {
     /// Time-based signals rendered as "Xh Ym" via the shared duration formatter
     /// (their `unit` string is not appended — the formatted value carries h/m).
     var isDurationSignal: Bool {
@@ -105,10 +114,13 @@ enum ReadinessFormat {
     }
 }
 
-/// One signal row, rendered per its Stage-2 `state`. Direction (arrow + tint) is
-/// computed here from the per-signal `direction`. Shared by card and detail.
+/// One signal row, rendered per its Stage-2 `state`. The arrow's direction is the reading against "usual"; its
+/// tint is `ReadinessArrowTint.of(deviation)`. Shared by card and detail.
 struct ReadinessRow: View {
     let state: SignalDisplayState
+    /// The signal's deviation from usual, built by the logic layer on `state` (`HealthKitManager.deviations`).
+    /// nil → a neutral arrow.
+    let deviation: SignalDeviation?
     /// An optional ⓘ beside the label (the Readiness detail screen's Sleep row, 2026-10-10). nil everywhere else —
     /// the Today card passes nothing, so its rows are unchanged.
     var onInfo: (() -> Void)? = nil
@@ -186,7 +198,7 @@ struct ReadinessRow: View {
                     .foregroundStyle(.secondary)
 
             case .signalUnavailable:
-                Text(state.signal.unavailableCopy)
+                Text(state.unavailableCopy)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -199,9 +211,9 @@ struct ReadinessRow: View {
     }
 
     /// Arrow (direction vs. usual) with a subtle tint. Honest: the arrow always
-    /// reflects up/down vs. usual; only the colour cue encodes good/bad, and ONLY for
-    /// signals with a good/bad direction. Contextual signals (load, steps) get a
-    /// NEUTRAL tint — showing the change without judging it (Option A).
+    /// reflects up/down vs. usual; only the colour cue encodes good/bad, and ONLY beyond
+    /// the single-day band for a signal with a worse way (`ReadinessArrowTint`). Either-way
+    /// and contextual signals stay NEUTRAL — showing the change without judging it (Option A).
     @ViewBuilder
     private func directionIndicator(value: Double, baseline: Double) -> some View {
         if value == baseline {
@@ -211,19 +223,8 @@ struct ReadinessRow: View {
             Image(systemName: isUp ? "arrow.up" : "arrow.down")
                 .font(.caption2)
                 .fontWeight(.semibold)
-                .foregroundStyle(tint(isUp: isUp))
+                .foregroundStyle(deviation.map { ReadinessArrowTint.of($0) }?.color ?? ReadinessArrowTint.neutral.color)
                 .accessibilityLabel(isUp ? "above usual" : "below usual")
-        }
-    }
-
-    private func tint(isUp: Bool) -> Color {
-        switch state.signal.direction {
-        case .contextual:
-            return .secondary
-        case .higherBetter:
-            return isUp ? .green : .orange
-        case .lowerBetter:
-            return isUp ? .orange : .green
         }
     }
 }

@@ -933,26 +933,54 @@ extension UITestSeed {
         ProcessInfo.processInfo.arguments.contains(readinessFixtureArgument)
     }
 
-    /// Plausible display states for every signal: the triad and five More signals with usuals, and wrist
-    /// temperature as the one "no reading".
-    static func readinessFixtureSignals(asOf: Date) -> [SignalDisplayState] {
-        func value(_ signal: ReadinessSignal, _ value: Double, usual: Double) -> SignalDisplayState {
-            SignalDisplayState(signal: signal, value: value, unit: signal.unit, baseline: usual,
-                               sampleDays: 30, state: .valueWithBaseline, lastReadingDate: asOf)
-        }
-        return [
-            value(.sleep, 7.2, usual: 6.9),
-            value(.hrv, 64, usual: 58),
-            value(.restingHeartRate, 54, usual: 56),
-            value(.respiratoryRate, 14.2, usual: 14.6),
-            SignalDisplayState(signal: .wristTemperature, value: nil, unit: ReadinessSignal.wristTemperature.unit,
-                               baseline: nil, sampleDays: 12, state: .noReadingLastNight,
-                               lastReadingDate: asOf.addingTimeInterval(-3 * 86_400)),
-            value(.activeEnergy, 612, usual: 540),
-            value(.exerciseTime, 34, usual: 28),
-            value(.bloodOxygen, 97, usual: 96),
-            value(.steps, 8420, usual: 7600)
+    /// The fixture's display states AND deviations, produced by the same pure logic a real refresh uses
+    /// (`ReadinessLogic.currentReading`, `displayState`, then `deviation(from:)`) from SYNTHETIC histories — never
+    /// hand-set — so the screenshots show real arrows. Each history holds 30 days around the signal's usual (10
+    /// below, 10 at, 10 above it — so the median is the usual and the MAD is the step) plus the current reading;
+    /// HRV's steps are on the ln scale its spread uses. The triad and five More signals read as state 1; wrist
+    /// temperature, its last reading 3 days old, is the one "no reading last night".
+    static func readinessFixture(asOf: Date, calendar: Calendar) -> (signals: [SignalDisplayState],
+                                                                     deviations: [SignalDeviation]) {
+        let today = calendar.startOfDay(for: asOf)
+        func day(_ daysBack: Int) -> Date { calendar.date(byAdding: .day, value: -daysBack, to: today) ?? today }
+
+        /// (current reading, usual, step); the step is ln-scale for HRV.
+        let figures: [ReadinessSignal: (value: Double, usual: Double, step: Double)] = [
+            .sleep:            (7.2, 6.9, 0.15),     // 1.35 robust SD above → beyond the band
+            .hrv:              (64, 58, 0.08),       // 0.83 robust SD above → within the band
+            .restingHeartRate: (54, 56, 1),          // 1.35 robust SD below → beyond the band
+            .respiratoryRate:  (14.2, 14.6, 0.3),    // either way → never tinted
+            .activeEnergy:     (612, 540, 60),
+            .exerciseTime:     (34, 28, 8),
+            .bloodOxygen:      (97, 96, 1),          // 0.67 robust SD above → within the band
+            .steps:            (8420, 7600, 1200)
         ]
+
+        var signals: [SignalDisplayState] = []
+        var deviations: [SignalDeviation] = []
+        for signal in ReadinessSignal.allCases {
+            let history: [ReadingSample]
+            if let figure = figures[signal] {
+                // A last-night signal's reading is today's; a yesterday signal's is yesterday's, its history before it.
+                let readingDay = signal.window == .lastNight ? 0 : 1
+                let past: [ReadingSample] = (1...30).map { n in
+                    let offset = Double(n % 3 - 1) * figure.step         // 0, +step, −step in turn
+                    let value = signal.spreadUsesLogScale ? figure.usual * exp(offset) : figure.usual + offset
+                    return ReadingSample(value: value, date: day(readingDay + n))
+                }
+                history = past + [ReadingSample(value: figure.value, date: day(readingDay))]
+            } else {
+                // Wrist temperature: 12 nights, the last 3 days ago — outside its 36-hour "last night" window.
+                history = (3...14).map { ReadingSample(value: 34.8, date: day($0)) }
+            }
+            // The same selector a real refresh uses.
+            let latest = ReadinessLogic.currentReading(for: signal, history: history, asOf: asOf, calendar: calendar)
+            let display = ReadinessLogic.displayState(signal: signal, latest: latest, history: history,
+                                                      asOf: asOf, calendar: calendar)
+            signals.append(display)
+            deviations.append(ReadinessLogic.deviation(from: display, history: history, asOf: asOf, calendar: calendar))
+        }
+        return (signals, deviations)
     }
 }
 #endif

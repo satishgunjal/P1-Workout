@@ -47,6 +47,10 @@ final class HealthKitManager {
     /// When `signals` was last recomputed.
     private(set) var lastRefreshed: Date?
 
+    /// Lets only one `refresh()` run at a time: Today's appearance and its return to the foreground can ask at
+    /// the same moment. A call made during a run is queued and runs once after it, on a fresh clock — never dropped.
+    @ObservationIgnored private let refreshGate = RefreshGate()
+
     /// Whether we have ever presented the Health authorization sheet. APP UI STATE
     /// (not a Health reading) — it decides whether the Today card shows the "Connect"
     /// prompt or the readiness triad. Persisted because iOS does not expose read-auth
@@ -162,16 +166,25 @@ final class HealthKitManager {
     // MARK: - Refresh (orchestration: fetch → pure logic)
 
     /// Fetch every signal and recompute `signals` and `deviations`. Device-only. Each signal's raw
-    /// samples are reduced here, then `ReadinessLogic.displayState(...)` (pure)
-    /// selects the baseline and state, and `ReadinessLogic.deviation(from:...)` (pure) builds the
-    /// deviation on that state from the same history. Nothing is persisted.
-    func refresh(asOf: Date = Date(), calendar: Calendar = .current) async {
+    /// samples are reduced by the PURE logic — sleep, HRV, respiratory rate, blood oxygen and wrist temperature per
+    /// 6 PM-to-6 PM sleep day (the night signals: the mean of the samples taken while asleep), the rest as daily
+    /// values — and `ReadinessLogic.currentReading` picks each current reading; then `ReadinessLogic.displayState(...)`
+    /// selects the baseline and state, and `ReadinessLogic.deviation(from:...)` builds the deviation on that state from
+    /// the same history. Nothing is persisted. The clock is the gate's (`RefreshGate`, `Date()`): a call made while
+    /// another is still running returns at once, and its refresh runs once that one ends, as of THEN.
+    func refresh(calendar: Calendar = .current) async {
+        await refreshGate.run { asOf in await self.performRefresh(asOf: asOf, calendar: calendar) }
+    }
+
+    private func performRefresh(asOf: Date, calendar: Calendar) async {
         #if DEBUG && targetEnvironment(simulator)
-        // UI-test fixture (`-uitestReadinessFixture`, simulator-only): fixed, plausible display states instead of a
-        // HealthKit read, so the Readiness detail screen can be captured. No HealthKit call is made.
+        // UI-test fixture (`-uitestReadinessFixture`, simulator-only): synthetic histories, put through the same
+        // pure logic as a real refresh, instead of a HealthKit read, so the Readiness screens can be captured with
+        // real arrows. No HealthKit call is made.
         if UITestSeed.readinessFixtureActive {
-            signals = UITestSeed.readinessFixtureSignals(asOf: asOf)
-            deviations = []
+            let fixture = UITestSeed.readinessFixture(asOf: asOf, calendar: calendar)
+            signals = fixture.signals
+            deviations = fixture.deviations
             lastRefreshed = asOf
             return
         }
@@ -183,25 +196,39 @@ final class HealthKitManager {
             return
         }
 
+        // One sleep read, shared: sleep's own figures and the asleep union each night signal is averaged inside.
+        let asleepSegments = await fetchAsleepSegments(asOf: asOf, calendar: calendar)
+
         var results: [SignalDisplayState] = []
         var deviationResults: [SignalDeviation] = []
         for signal in ReadinessSignal.allCases {
             let history: [ReadingSample]
-            let latest: ReadingSample?
-
-            if signal == .sleep {
-                (history, latest) = await fetchSleep(asOf: asOf, calendar: calendar)
-            } else {
+            var needsSleepTracking = false
+            switch signal {
+            case .sleep:
+                history = ReadinessLogic.sleepHistory(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar)
+            case .hrv, .respiratoryRate, .bloodOxygen:
+                let samples = await fetchRawSamples(for: signal, asOf: asOf, calendar: calendar)
+                history = ReadinessLogic.nightHistory(samples: samples, asleepSegments: asleepSegments,
+                                                      asOf: asOf, calendar: calendar)
+                needsSleepTracking = ReadinessLogic.needsSleepTracking(signal: signal, samples: samples,
+                                                                       asleepSegments: asleepSegments,
+                                                                       asOf: asOf, calendar: calendar)
+            case .wristTemperature:
+                let samples = await fetchRawSamples(for: signal, asOf: asOf, calendar: calendar)
+                history = ReadinessLogic.sleepDayHistory(samples: samples, asOf: asOf, calendar: calendar)
+            case .restingHeartRate, .activeEnergy, .exerciseTime, .steps:
                 history = await fetchDailyHistory(for: signal, asOf: asOf, calendar: calendar)
-                latest = ReadinessLogic.latest(from: history, window: signal.window, asOf: asOf, calendar: calendar)
             }
+            let latest = ReadinessLogic.currentReading(for: signal, history: history, asOf: asOf, calendar: calendar)
 
             let display = ReadinessLogic.displayState(
                 signal: signal,
                 latest: latest,
                 history: history,
                 asOf: asOf,
-                calendar: calendar
+                calendar: calendar,
+                needsSleepTracking: needsSleepTracking
             )
             results.append(display)
             deviationResults.append(
@@ -216,11 +243,50 @@ final class HealthKitManager {
 
     // MARK: - FETCH layer (thin, device-only — NO baseline/state logic here)
     //
-    // The current-window ("last night" / "yesterday") selection is PURE and lives in
-    // `ReadinessLogic.latest(...)` so it is unit-testable without a live Health store.
+    // The current-window ("last night" / "yesterday") selection is PURE and lives in `ReadinessLogic`
+    // (`currentReading`) so it is unit-testable without a live Health store.
+
+    /// The RAW quantity samples of a night signal (HRV, respiratory rate, blood oxygen) or of wrist temperature from
+    /// the sleep fetch's start to now — one `RawSample` per Health sample, dated at its start, in the signal's unit —
+    /// for the pure per-sleep-day mean (`ReadinessLogic.nightHistory`, `sleepDayHistory`). The same window as the
+    /// sleep fetch, so every history sleep day is covered. Uses the read types already requested — no new permission.
+    private func fetchRawSamples(
+        for signal: ReadinessSignal,
+        asOf: Date,
+        calendar: Calendar
+    ) async -> [RawSample] {
+        guard let identifier = Self.quantityIdentifiers[signal],
+              let quantityType = HKQuantityType.quantityType(forIdentifier: identifier),
+              let fetchStart = ReadinessLogic.sleepFetchStart(asOf: asOf, calendar: calendar) else {
+            return []
+        }
+        let unit = Self.hkUnit(for: signal)
+        let isPercent = signal == .bloodOxygen
+        let predicate = HKQuery.predicateForSamples(withStart: fetchStart, end: asOf, options: .strictStartDate)
+
+        return await withCheckedContinuation { continuation in
+            let query = HKSampleQuery(
+                sampleType: quantityType,
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+            ) { _, samples, error in
+                if let error {
+                    print("[FitLog][HealthKit] \(signal.rawValue) raw-sample query error: \(error.localizedDescription)")
+                }
+                let raw = (samples as? [HKQuantitySample] ?? []).map { sample in
+                    let value = sample.quantity.doubleValue(for: unit)
+                    return RawSample(value: isPercent ? value * 100 : value, date: sample.startDate) // fraction → %
+                }
+                continuation.resume(returning: raw)
+            }
+            store.execute(query)
+        }
+    }
 
     /// One value per day over the trailing baseline window for a quantity signal,
-    /// aggregated as sum (load) or average (discrete). Dated at the start of each day.
+    /// aggregated as sum (load) or average (discrete). Dated at the start of each day. Used for resting heart rate
+    /// (Apple's daily value) and the three load signals.
     private func fetchDailyHistory(
         for signal: ReadinessSignal,
         asOf: Date,
@@ -268,20 +334,19 @@ final class HealthKitManager {
         }
     }
 
-    /// Sleep: raw asleep segments over the trailing window → (per-sleep-day asleep-hours
-    /// history, last-night hours). Both figures are pure (`ReadinessLogic.sleepHistory` and
-    /// `ReadinessLogic.lastNightAsleepHours` — the 6 PM-to-6 PM sleep day, merged into a
-    /// union); this method only reads samples.
-    private func fetchSleep(
+    /// Sleep: the raw ASLEEP segments over the trailing window. Every figure built from them is pure
+    /// (`ReadinessLogic.sleepHistory` and the night signals' `nightHistory` — the 6 PM-to-6 PM sleep day, merged
+    /// into a union); this method only reads samples.
+    private func fetchAsleepSegments(
         asOf: Date,
         calendar: Calendar
-    ) async -> (history: [ReadingSample], latest: ReadingSample?) {
+    ) async -> [SleepSegment] {
         // The lower bound reaches `ReadinessLogic.sleepFetchMargin` (24 h) before the first history sleep
         // day's 6 PM start: the query filters on START date, so a sample that starts before that 6 PM but runs
         // into it would otherwise be missed.
         guard let sleepType = HKCategoryType.categoryType(forIdentifier: .sleepAnalysis),
               let fetchStart = ReadinessLogic.sleepFetchStart(asOf: asOf, calendar: calendar) else {
-            return ([], nil)
+            return []
         }
 
         let asleepValues: Set<Int> = [
@@ -292,7 +357,7 @@ final class HealthKitManager {
         ]
         let predicate = HKQuery.predicateForSamples(withStart: fetchStart, end: asOf, options: .strictStartDate)
 
-        let segments: [SleepSegment] = await withCheckedContinuation { continuation in
+        return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(
                 sampleType: sleepType,
                 predicate: predicate,
@@ -309,15 +374,45 @@ final class HealthKitManager {
             }
             store.execute(query)
         }
+    }
+}
 
-        let history = ReadinessLogic.sleepHistory(asleepSegments: segments, asOf: asOf, calendar: calendar)
-        let lastNightHours = ReadinessLogic.lastNightAsleepHours(
-            asleepSegments: segments,
-            asOf: asOf,
-            calendar: calendar
-        )
-        let latest = lastNightHours.map { ReadingSample(value: $0, date: calendar.startOfDay(for: asOf)) }
+/// Runs one async operation at a time, on the main actor, and never drops a newer request: a `run` made while an
+/// earlier one is in flight QUEUES its operation and returns at once; when the run in flight ends, the queued
+/// operation runs ONCE MORE, with a fresh `now()`. Several calls during one run coalesce into that one re-run (the
+/// latest call's operation). So a refresh suspended overnight can't leave yesterday's `asOf` on screen after the
+/// morning's foreground refresh arrived during it. Main-actor isolation makes the check-and-set atomic between
+/// suspension points.
+@MainActor
+final class RefreshGate {
+    typealias Operation = @MainActor (_ asOf: Date) async -> Void
 
-        return (history, latest)
+    private(set) var isRunning = false
+    /// The latest call's operation, made while a run was in flight; it runs once that run ends.
+    private var pending: Operation?
+    private let now: @MainActor () -> Date
+
+    init(now: @escaping @MainActor () -> Date = { Date() }) {
+        self.now = now
+    }
+
+    /// Runs `operation` with `now()`, then the operation queued meanwhile (if any), with a fresh `now()`, until none
+    /// is queued. A call made while a run is in flight queues its operation and returns false at once; otherwise it
+    /// returns true once everything has run.
+    @discardableResult
+    func run(_ operation: @escaping Operation) async -> Bool {
+        guard !isRunning else {
+            pending = operation
+            return false
+        }
+        isRunning = true
+        defer { isRunning = false }
+        var next: Operation? = operation
+        while let current = next {
+            await current(now())
+            next = pending
+            pending = nil
+        }
+        return true
     }
 }

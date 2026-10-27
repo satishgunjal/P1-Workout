@@ -109,7 +109,7 @@ struct ReadinessCardView: View {
         case .connected:
             VStack(spacing: 8) {
                 ForEach(triadStates) { state in
-                    ReadinessRow(state: state)
+                    ReadinessRow(state: state, deviation: health.deviations.first { $0.signal == state.signal })
                 }
             }
         }

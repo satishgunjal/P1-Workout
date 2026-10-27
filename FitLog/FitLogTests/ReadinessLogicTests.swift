@@ -351,36 +351,29 @@ final class ReadinessLogicTests: XCTestCase {
         XCTAssertEqual(Array(ReadinessSignal.allCases.prefix(3)), [.sleep, .hrv, .restingHeartRate])
     }
 
-    // MARK: - latest() overnight "last night" window
+    // MARK: - latest() "last night" window — today's sleep day only (HK14)
 
-    /// An overnight signal is written during sleep and buckets to the PRIOR day. A
-    /// sample dated yesterday (even at midnight, as daily buckets are) must be found as
-    /// "last night" — NOT missed because it isn't stamped today.
-    func testLatest_lastNight_findsYesterdayOvernightSample() {
-        let history = [ReadingSample(value: 34.8, date: daysBefore(1, at: "00:00:00"))]
-        let latest = ReadinessLogic.latest(from: history, window: .lastNight, asOf: asOf, calendar: cal)
-        XCTAssertEqual(latest?.value, 34.8)
+    /// "Last night" is the point dated on TODAY — today's sleep day, or the waking day. A point dated yesterday is
+    /// the PRIOR night, never last night, even within 36 hours (no lookback) → nil.
+    func testLatest_lastNight_neverYesterdaysPoint() {
+        for date in [daysBefore(1, at: "00:00:00"), d("2026-04-30 23:00:00")] {
+            XCTAssertNil(ReadinessLogic.latest(from: [ReadingSample(value: 34.8, date: date)], window: .lastNight,
+                                               asOf: asOf, calendar: cal))
+        }
     }
 
-    /// A sample stamped yesterday EVENING is also found (within the 36h lookback).
-    func testLatest_lastNight_findsYesterdayEveningSample() {
-        let history = [ReadingSample(value: 45, date: d("2026-04-30 23:00:00"))]
-        let latest = ReadinessLogic.latest(from: history, window: .lastNight, asOf: asOf, calendar: cal)
-        XCTAssertEqual(latest?.value, 45)
-    }
-
-    /// A stale sample (>36h old) is NOT treated as last night → nil (caller shows
+    /// A stale sample is NOT treated as last night → nil (caller shows
     /// "no reading last night", not a stale value).
     func testLatest_lastNight_ignoresStaleSample() {
         let history = [ReadingSample(value: 99, date: daysBefore(3))]
         XCTAssertNil(ReadinessLogic.latest(from: history, window: .lastNight, asOf: asOf, calendar: cal))
     }
 
-    /// With several recent samples, the MOST RECENT in-window one wins.
-    func testLatest_lastNight_picksMostRecent() {
+    /// With yesterday's and today's points, today's wins.
+    func testLatest_lastNight_picksTodaysPoint() {
         let history = [
             ReadingSample(value: 10, date: daysBefore(1, at: "00:00:00")),
-            ReadingSample(value: 20, date: d("2026-05-01 02:00:00")) // early today, most recent
+            ReadingSample(value: 20, date: d("2026-05-01 00:00:00")) // today's sleep day
         ]
         let latest = ReadinessLogic.latest(from: history, window: .lastNight, asOf: asOf, calendar: cal)
         XCTAssertEqual(latest?.value, 20)
@@ -396,15 +389,18 @@ final class ReadinessLogicTests: XCTestCase {
         XCTAssertEqual(latest?.value, 8000)
     }
 
-    /// End-to-end: a yesterday-bucketed overnight sample + ≥14 days of history resolves
-    /// to a VALUE (state 1), not the false "no reading last night" (state 3).
-    func testLatest_overnightSampleSurfacesAsValue_notNoReading() {
-        let history = (1...14).map { ReadingSample(value: 34.9, date: daysBefore($0, at: "00:00:00")) }
-        // daysBefore(1) is yesterday's overnight bucket — the "last night" reading.
+    /// End-to-end: today's point + ≥14 days of history resolves to a VALUE (state 1); with only yesterday's and
+    /// older points it is "no reading last night" (state 3) — never yesterday's value.
+    func testLatest_todaysPointSurfacesAsValue_yesterdaysAsNoReading() {
+        let history = (0...13).map { ReadingSample(value: 34.9, date: daysBefore($0, at: "00:00:00")) }
         let latest = ReadinessLogic.latest(from: history, window: .lastNight, asOf: asOf, calendar: cal)
         XCTAssertNotNil(latest)
         let s = ReadinessLogic.displayState(signal: .wristTemperature, latest: latest, history: history, asOf: asOf, calendar: cal)
         XCTAssertEqual(s.state, .valueWithBaseline)
-        XCTAssertNotEqual(s.state, .noReadingLastNight)
+        let older = Array(history.dropFirst())
+        let none = ReadinessLogic.latest(from: older, window: .lastNight, asOf: asOf, calendar: cal)
+        XCTAssertNil(none)
+        let s3 = ReadinessLogic.displayState(signal: .wristTemperature, latest: none, history: older, asOf: asOf, calendar: cal)
+        XCTAssertEqual(s3.state, .noReadingLastNight)
     }
 }

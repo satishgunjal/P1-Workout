@@ -88,8 +88,8 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Which way of moving from usual is the WORSE one, for the logic layer (docs/features/healthkit.md "Baseline
-    /// and the four states"). No screen reads it yet; the rows' arrow tint is `ReadinessDirection`, in the view layer.
+    /// Which way of moving from usual is the WORSE one (docs/features/healthkit.md "Baseline and the four states").
+    /// The ONE polarity table: the rows' arrow tint reads it, through `ReadinessArrowTint`, in the view layer.
     var polarity: ReadinessPolarity {
         switch self {
         case .sleep, .hrv, .bloodOxygen:               return .lowerIsWorse
@@ -128,7 +128,8 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
     /// type is off for FitLog in Settings, or a query failed — so the copy must NOT
     /// assert a single hardware cause. It states the requirements and points to
     /// Settings so the user can check. (Sleep/steps can come from iPhone, so they get
-    /// their own copy.)
+    /// their own copy.) A night signal with readings but no sleep tracked has its own copy instead
+    /// (`needsSleepTrackingCopy`, through `SignalDisplayState.unavailableCopy`, which the rows read).
     var unavailableCopy: String {
         switch self {
         case .sleep:
@@ -139,12 +140,27 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
             return "No data. Needs Apple Watch and this type on in Settings > Health."
         }
     }
+
+    /// The state-4 copy of a night signal (HRV, respiratory rate, blood oxygen) that HAS readings in its 60-day
+    /// history but no sleep tracked in it (operator-approved wording, 2026-10-27): its readings exist, but a night's
+    /// value needs a night's sleep (HK14). The same case arises when FitLog's Sleep access is off or the sleep read
+    /// fails, so the copy names both.
+    static let needsSleepTrackingCopy = "Needs sleep tracking on Apple Watch and Sleep on in Settings"
 }
 
 /// One raw reading reduced to a single value at a point in time. Value type; no
 /// HealthKit dependency. For daily-aggregated signals the FETCH layer emits one
 /// `ReadingSample` per day (dated at that day).
 struct ReadingSample: Equatable {
+    let value: Double
+    let date: Date
+}
+
+/// One RAW Health reading — a single quantity sample, not a daily statistic — for the night signals (HRV,
+/// respiratory rate, blood oxygen). `date` is the sample's START date: the reading is taken to happen then, and it
+/// counts toward a night only if that moment lies inside the night's asleep union (`ReadinessLogic.nightValue`).
+/// Value type; no HealthKit dependency.
+struct RawSample: Equatable {
     let value: Double
     let date: Date
 }
@@ -211,8 +227,17 @@ struct SignalDisplayState: Identifiable, Equatable {
     let state: ReadinessDataState
     /// Date of the most recent reading available (nil only when there is no history).
     let lastReadingDate: Date?
+    /// True only in state 4, for a night signal with readings but no sleep tracked in its 60-day history
+    /// (`ReadinessLogic.needsSleepTracking`).
+    var needsSleepTracking = false
 
     var id: String { signal.id }
+
+    /// The state-4 copy the rows show: `ReadinessSignal.needsSleepTrackingCopy` for a night signal with readings but
+    /// no sleep tracked (`needsSleepTracking`); every other case, the signal's own `unavailableCopy`.
+    var unavailableCopy: String {
+        needsSleepTracking ? ReadinessSignal.needsSleepTrackingCopy : signal.unavailableCopy
+    }
 }
 
 /// How far a signal's current reading sits from its usual (Phase 5.4 slice 1). Built FROM a
@@ -265,17 +290,33 @@ enum ReadinessLogic {
     /// How far before the first history sleep day's 6 PM start the sleep FETCH reaches, so a sample that
     /// starts before that 6 PM but runs into it is never missed (the fetch filters on START date).
     static let sleepFetchMargin: TimeInterval = 24 * 3600
-    /// Lookback for the `.lastNight` latest-reading window. Overnight signals (e.g.
-    /// wrist temperature) are written during sleep and bucket to the PRIOR calendar
-    /// day, so matching only "today" misses last night's sample. 36h covers the prior
-    /// overnight period even for a morning-after check.
-    static let lastNightLookback: TimeInterval = 36 * 3600
+    /// Before this hour (local, in the injected calendar), a core signal with no reading yet in today's sleep day
+    /// but one in the previous sleep day is WAITING for the Watch to sync, not missing (`isWaiting`).
+    static let waitingCutoffHour = 12
+    /// The core signals that can be waiting: the front triad (HK5).
+    static let waitingSignals: Set<ReadinessSignal> = [.sleep, .hrv, .restingHeartRate]
 
-    /// Pick the current-window reading out of daily `history` (PURE — no HealthKit).
-    /// - `.lastNight`: the most recent sample within the last `lastNightLookback` (36h),
-    ///   so an overnight sample stamped/bucketed to yesterday is still found as "last
-    ///   night" (fixes the false "no reading last night"). A truly stale signal (no
-    ///   sample in 36h) returns nil → the caller shows "no reading last night".
+    /// Every signal's CURRENT reading out of its `history` — the one selector `refresh()` uses (PURE): `latest`, over
+    /// the signal's window. "Last night" always means the current sleep day, never yesterday's figure (HK14):
+    /// - sleep, HRV, respiratory rate, blood oxygen, wrist temperature: the history point of TODAY's sleep day (their
+    ///   histories are per sleep day, dated at the waking day — `sleepHistory`, `nightHistory`,
+    ///   `sleepDayHistory`); for sleep it equals `lastNightAsleepHours`;
+    /// - resting heart rate: Apple's daily value for the WAKING day — the point dated on `asOf`'s calendar day;
+    /// - the three `.yesterday` signals: the previous calendar day's value.
+    /// No point for today → nil, never an earlier day's value and never 0.
+    static func currentReading(
+        for signal: ReadinessSignal,
+        history: [ReadingSample],
+        asOf: Date,
+        calendar: Calendar
+    ) -> ReadingSample? {
+        latest(from: history, window: signal.window, asOf: asOf, calendar: calendar)
+    }
+
+    /// Pick the current-window reading out of a per-day `history` (PURE — no HealthKit), through `currentReading`.
+    /// - `.lastNight`: the point dated on `asOf`'s day — today's sleep day (every per-sleep-day history is dated at
+    ///   the waking day's start) or, for resting heart rate, today's calendar day. There is no lookback: a point
+    ///   dated yesterday is the PRIOR night, never "last night" → nil, and the caller shows "no reading last night".
     /// - `.yesterday`: the sample bucketed to the previous full calendar day (daily
     ///   totals like steps / active energy / exercise time).
     /// A missing reading returns nil — never fabricated as 0.
@@ -287,15 +328,29 @@ enum ReadinessLogic {
     ) -> ReadingSample? {
         switch window {
         case .lastNight:
-            let cutoff = asOf.addingTimeInterval(-lastNightLookback)
-            return history
-                .filter { $0.date > cutoff && $0.date <= asOf }
-                .max { $0.date < $1.date }
+            return history.first { calendar.isDate($0.date, inSameDayAs: asOf) && $0.date <= asOf }
         case .yesterday:
             let startOfToday = calendar.startOfDay(for: asOf)
             guard let yesterday = calendar.date(byAdding: .day, value: -1, to: startOfToday) else { return nil }
             return history.first { calendar.isDate($0.date, inSameDayAs: yesterday) }
         }
+    }
+
+    /// Whether a core signal (`waitingSignals`) is WAITING for last night's data rather than missing it: it has no
+    /// reading in today's sleep day (display state 3), its most recent reading is from the PREVIOUS sleep day, and
+    /// `asOf` is before `waitingCutoffHour` (noon) in `calendar`. Otherwise a state-3 signal reads as "no reading
+    /// last night". A card-level outcome (Phase 5.4 slice 2b); the four display states (HK7) are unchanged. Every
+    /// history point of the core signals is dated at the start of its sleep day (or, for resting heart rate, its
+    /// calendar day), so the previous sleep day is the calendar day before `asOf`'s.
+    static func isWaiting(_ display: SignalDisplayState, asOf: Date, calendar: Calendar) -> Bool {
+        guard waitingSignals.contains(display.signal),
+              display.state == .noReadingLastNight,
+              let lastReading = display.lastReadingDate,
+              calendar.component(.hour, from: asOf) < waitingCutoffHour,
+              let previousDay = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: asOf)) else {
+            return false
+        }
+        return calendar.isDate(lastReading, inSameDayAs: previousDay)
     }
 
     /// Median of a value list. nil for an empty list. Even count → mean of the two
@@ -416,12 +471,15 @@ enum ReadinessLogic {
     ///   value of 0 is a REAL reading (present), never confused with nil.
     /// - `history`: the readings over the baseline lookback; emptiness across the
     ///   lookback is what distinguishes state 4 (unavailable) from state 3.
+    /// - `needsSleepTracking`: `ReadinessLogic.needsSleepTracking` for the signal; kept only in state 4, where it
+    ///   picks the state-4 copy (`SignalDisplayState.unavailableCopy`).
     static func displayState(
         signal: ReadinessSignal,
         latest: ReadingSample?,
         history: [ReadingSample],
         asOf: Date,
-        calendar: Calendar
+        calendar: Calendar,
+        needsSleepTracking: Bool = false
     ) -> SignalDisplayState {
         let (base, sampleDays) = baseline(history: history, asOf: asOf, calendar: calendar)
         let hasHistory = !history.isEmpty
@@ -443,7 +501,8 @@ enum ReadinessLogic {
             baseline: state == .valueWithBaseline ? base : nil,
             sampleDays: sampleDays,
             state: state,
-            lastReadingDate: latest?.date ?? mostRecentHistoryDate
+            lastReadingDate: latest?.date ?? mostRecentHistoryDate,
+            needsSleepTracking: state == .signalUnavailable && needsSleepTracking
         )
     }
 
@@ -463,10 +522,10 @@ enum ReadinessLogic {
         return DateInterval(start: start, end: end)
     }
 
-    /// Total asleep SECONDS inside `bounds`: every segment is CLIPPED to the bounds, then the clipped intervals
-    /// are MERGED into a union, so overlapping readings (two sources, or overlapping samples) never count
-    /// twice. Nothing is split into sessions and nothing is selected — all asleep time counts.
-    static func asleepSeconds(_ segments: [SleepSegment], within bounds: DateInterval) -> TimeInterval {
+    /// The ASLEEP UNION inside `bounds`: every segment is CLIPPED to the bounds, then the clipped intervals are
+    /// MERGED, so overlapping readings (two sources, or overlapping samples) never count twice. Sorted, disjoint
+    /// intervals. Nothing is split into sessions and nothing is selected — all asleep time counts.
+    static func asleepUnion(_ segments: [SleepSegment], within bounds: DateInterval) -> [DateInterval] {
         let clipped = segments
             .compactMap { segment -> (start: Date, end: Date)? in
                 let start = max(segment.start, bounds.start)
@@ -475,18 +534,35 @@ enum ReadinessLogic {
             }
             .sorted { $0.start < $1.start }
 
-        var total: TimeInterval = 0
+        var union: [DateInterval] = []
         var current: (start: Date, end: Date)?
         for interval in clipped {
             if let open = current, interval.start <= open.end {
                 current = (open.start, max(open.end, interval.end))       // overlapping or touching → one interval
             } else {
-                if let open = current { total += open.end.timeIntervalSince(open.start) }
+                if let open = current { union.append(DateInterval(start: open.start, end: open.end)) }
                 current = interval
             }
         }
-        if let open = current { total += open.end.timeIntervalSince(open.start) }
-        return total
+        if let open = current { union.append(DateInterval(start: open.start, end: open.end)) }
+        return union
+    }
+
+    /// Total asleep SECONDS inside `bounds`: the length of the asleep union (`asleepUnion`).
+    static func asleepSeconds(_ segments: [SleepSegment], within bounds: DateInterval) -> TimeInterval {
+        asleepUnion(segments, within: bounds).reduce(0) { $0 + $1.duration }
+    }
+
+    /// The asleep union of the sleep day named by `day`, up to `asOf` (a sleep day still in progress is clipped to
+    /// now). Empty when that sleep day hasn't started or holds no asleep time.
+    static func sleepDayAsleepUnion(
+        _ segments: [SleepSegment],
+        day: Date,
+        asOf: Date,
+        calendar: Calendar
+    ) -> [DateInterval] {
+        guard let bounds = sleepDayBounds(forDayOf: day, calendar: calendar), bounds.start < asOf else { return [] }
+        return asleepUnion(segments, within: DateInterval(start: bounds.start, end: min(bounds.end, asOf)))
     }
 
     /// Asleep HOURS in the sleep day named by `day`, counted up to `asOf` (a sleep day still in progress is
@@ -497,9 +573,8 @@ enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> Double? {
-        guard let bounds = sleepDayBounds(forDayOf: day, calendar: calendar), bounds.start < asOf else { return nil }
-        let upToNow = DateInterval(start: bounds.start, end: min(bounds.end, asOf))
-        let seconds = asleepSeconds(segments, within: upToNow)
+        let union = sleepDayAsleepUnion(segments, day: day, asOf: asOf, calendar: calendar)
+        let seconds = union.reduce(0) { $0 + $1.duration }
         return seconds > 0 ? seconds / 3600.0 : nil
     }
 
@@ -523,17 +598,107 @@ enum ReadinessLogic {
         asOf: Date,
         calendar: Calendar
     ) -> [ReadingSample] {
+        historySleepDays(asOf: asOf, calendar: calendar).compactMap { day in
+            sleepDayAsleepHours(asleepSegments, day: day, asOf: asOf, calendar: calendar)
+                .map { ReadingSample(value: $0, date: day) }
+        }
+    }
+
+    /// The sleep days behind every per-sleep-day history, oldest first: the start of each calendar day from
+    /// `baselineWindowDays` before `asOf`'s day up to and including today.
+    static func historySleepDays(asOf: Date, calendar: Calendar) -> [Date] {
         let today = calendar.startOfDay(for: asOf)
         guard var day = calendar.date(byAdding: .day, value: -baselineWindowDays, to: today) else { return [] }
-        var history: [ReadingSample] = []
+        var days: [Date] = []
         while day <= today {
-            if let hours = sleepDayAsleepHours(asleepSegments, day: day, asOf: asOf, calendar: calendar) {
-                history.append(ReadingSample(value: hours, date: day))
-            }
+            days.append(day)
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
-        return history
+        return days
+    }
+
+    // MARK: - Night values (Phase 5.4 slice 2a — HRV, respiratory rate, blood oxygen)
+
+    /// A NIGHT's value for HRV, respiratory rate or blood oxygen: the MEAN of the raw samples taken while asleep —
+    /// those whose date lies inside the asleep union of the sleep day named by `day` (`sleepDayAsleepUnion`, the
+    /// SAME merged intervals sleep counts), at or before `asOf`. A sleep day with no sleep tracked has NO reading,
+    /// and so does a night with no sample inside its union: nil, never 0. An interval holds its start, not its end.
+    static func nightValue(
+        samples: [RawSample],
+        asleepSegments: [SleepSegment],
+        day: Date,
+        asOf: Date,
+        calendar: Calendar
+    ) -> Double? {
+        let union = sleepDayAsleepUnion(asleepSegments, day: day, asOf: asOf, calendar: calendar)
+        guard !union.isEmpty else { return nil }
+        let asleep = samples.filter { sample in
+            sample.date <= asOf && union.contains { $0.start <= sample.date && sample.date < $0.end }
+        }
+        guard !asleep.isEmpty else { return nil }
+        return asleep.map(\.value).reduce(0, +) / Double(asleep.count)
+    }
+
+    /// The night HISTORY behind "usual" for HRV, respiratory rate and blood oxygen: one point per sleep day across
+    /// the trailing baseline window — the SAME per-night figure as "last night", which is this history's point for
+    /// today (`currentReading`) — dated at the start of the day the user woke, as `sleepHistory` dates it. Nights
+    /// with no reading are skipped; today's sleep day, up to `asOf`, is included.
+    static func nightHistory(
+        samples: [RawSample],
+        asleepSegments: [SleepSegment],
+        asOf: Date,
+        calendar: Calendar
+    ) -> [ReadingSample] {
+        historySleepDays(asOf: asOf, calendar: calendar).compactMap { day in
+            nightValue(samples: samples, asleepSegments: asleepSegments, day: day, asOf: asOf, calendar: calendar)
+                .map { ReadingSample(value: $0, date: day) }
+        }
+    }
+
+    /// The night signals: a reading of each is a night's value (HK14), so it needs sleep tracked.
+    static let nightSignals: Set<ReadinessSignal> = [.hrv, .respiratoryRate, .bloodOxygen]
+
+    /// Whether a night signal (`nightSignals`) HAS readings — a raw sample dated in the trailing
+    /// `baselineWindowDays`, up to `asOf` — but NO sleep tracked in its history (no asleep time in any history sleep
+    /// day, `sleepHistory`), so it can have no night's value at all. False for every other signal, and whenever
+    /// sleep was tracked or no sample exists. Picks the state-4 copy (`SignalDisplayState.unavailableCopy`).
+    static func needsSleepTracking(
+        signal: ReadinessSignal,
+        samples: [RawSample],
+        asleepSegments: [SleepSegment],
+        asOf: Date,
+        calendar: Calendar
+    ) -> Bool {
+        guard nightSignals.contains(signal),
+              let windowStart = calendar.date(byAdding: .day, value: -baselineWindowDays, to: asOf),
+              samples.contains(where: { $0.date > windowStart && $0.date <= asOf }) else {
+            return false
+        }
+        return sleepHistory(asleepSegments: asleepSegments, asOf: asOf, calendar: calendar).isEmpty
+    }
+
+    // MARK: - Wrist temperature by sleep day (Phase 5.4 slice 2a)
+
+    /// Wrist temperature's HISTORY: one point per sleep day across the trailing baseline window — the MEAN of the
+    /// raw samples whose date (a sample's START) lies in that 6 PM-to-6 PM sleep day (`sleepDayBounds`; it holds its
+    /// start, not its end), at or before `asOf` — dated at the start of the day the user woke, as `sleepHistory`
+    /// dates it. Apple's sleeping wrist temperature is one sample per sleep session, spanning it (Apple's model of
+    /// the type; not yet seen in FitLog's own read, which is empty — healthkit.md "Known issues"), so a night that
+    /// starts before midnight and one that starts after it both land in the sleep day the user woke on. Not limited
+    /// to the asleep union: the session can start before the first asleep segment. Sleep days with no sample are
+    /// skipped; today's point is "last night" (`currentReading`), and the prior night's never is.
+    static func sleepDayHistory(
+        samples: [RawSample],
+        asOf: Date,
+        calendar: Calendar
+    ) -> [ReadingSample] {
+        historySleepDays(asOf: asOf, calendar: calendar).compactMap { day in
+            guard let bounds = sleepDayBounds(forDayOf: day, calendar: calendar) else { return nil }
+            let inDay = samples.filter { $0.date >= bounds.start && $0.date < bounds.end && $0.date <= asOf }
+            guard !inDay.isEmpty else { return nil }
+            return ReadingSample(value: inDay.map(\.value).reduce(0, +) / Double(inDay.count), date: day)
+        }
     }
 
     /// The lower bound of the sleep FETCH: the first history sleep day's 6 PM start, less `sleepFetchMargin`.

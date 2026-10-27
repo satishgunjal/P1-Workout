@@ -6,12 +6,15 @@ signal's own recent "usual".
 
 ## Scope
 
-**Owns:** `HealthKitManager` (the read set, authorization, the fetch layer, `refresh()`, `deviations`, `accessState`);
-the pure logic in `Utilities/Readiness.swift` (`ReadinessLogic`: windows, the sleep day, the shared baseline window
-(`baselineWindow`), the baseline, the spread and each signal's deviation (`spread`, `deviation(from:history:asOf:calendar:)`,
-`SignalDeviation`), the four states; the signal metadata — polarity (`ReadinessPolarity`), spread floor — and state-4
-copy); the presentation layer (`ReadinessPresentation.swift`: direction and tint, the duration
-formatter, `ReadinessRow`, `HealthCopy`); the Today readiness card (`ReadinessCardView`) and its tap routing; the
+**Owns:** `HealthKitManager` (the read set, authorization, the fetch layer, `refresh()` and its one-at-a-time guard
+`RefreshGate`, `deviations`, `accessState`); the pure logic in `Utilities/Readiness.swift` (`ReadinessLogic`: windows,
+the current reading (`currentReading`), the sleep day and its asleep union, the night values (`nightValue`,
+`nightHistory`), wrist temperature by sleep day (`sleepDayHistory`), the no-sleep case (`needsSleepTracking`), waiting
+(`isWaiting`), the shared baseline window (`baselineWindow`), the baseline, the spread and each
+signal's deviation (`spread`, `deviation(from:history:asOf:calendar:)`, `SignalDeviation`), the four states; the signal
+metadata — polarity (`ReadinessPolarity`), spread floor — and state-4 copy); the presentation layer
+(`ReadinessPresentation.swift`: the arrow tint `ReadinessArrowTint`, the duration formatter, `ReadinessRow`,
+`HealthCopy`); Today's foreground refresh; the Today readiness card (`ReadinessCardView`) and its tap routing; the
 Readiness detail screen (`ReadinessDetailView`) and its Sleep ⓘ (`SleepCountingExplanation`); the Health primer
 (`HealthPrimerView`); the Settings "Apple Health" card's per-state content; the HealthKit entitlement and usage string;
 and the readiness UI-test fixture (`-uitestReadinessFixture`). `HealthKitManager` is the single interface for Health
@@ -98,19 +101,30 @@ Original, verbatim:
 
 *formerly #6 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI) · amended 2026-10-25 by operator decision (the spread added, Phase 5.4 slice 1) · status: TRUE (as amended)*
 
-**HK7** *(Amended 2026-10-14, operator-approved; original kept below.)*
+**HK7** *(Amended 2026-10-27, operator-approved; original kept below.)*
 
 **LOCKED — four missing-data states; never blank, never a fake zero:**
    (1) value + baseline (normal);
    (2) value present, **no baseline yet** (< 14 days of history);
-   (3) signal exists in history but **no reading last night** → a muted
-   "— no reading last night";
-   (4) no sample of that type in the 60-day lookback — the device may not produce it,
-   or the type isn't switched on → one quiet explanatory line; today's copy:
-   "No data. Needs Apple Watch and this type on in Settings > Health." — for sleep,
-   "No sleep data yet. Track sleep with Apple Watch or bedtime on iPhone." — for steps,
-   "No step data yet."
+   (3) no reading last night — the signal has readings in its history, but none for the
+   current night;
+   (4) signal unavailable — no reading of that signal in the 60-day history. For HRV,
+   respiratory rate and blood oxygen, a reading is a night's value (HK14).
    A missing reading is NEVER shown as 0.
+
+Before this amendment (as amended 2026-10-14), verbatim:
+
+> **LOCKED — four missing-data states; never blank, never a fake zero:**
+>    (1) value + baseline (normal);
+>    (2) value present, **no baseline yet** (< 14 days of history);
+>    (3) signal exists in history but **no reading last night** → a muted
+>    "— no reading last night";
+>    (4) no sample of that type in the 60-day lookback — the device may not produce it,
+>    or the type isn't switched on → one quiet explanatory line; today's copy:
+>    "No data. Needs Apple Watch and this type on in Settings > Health." — for sleep,
+>    "No sleep data yet. Track sleep with Apple Watch or bedtime on iPhone." — for steps,
+>    "No step data yet."
+>    A missing reading is NEVER shown as 0.
 
 Original, verbatim:
 
@@ -122,7 +136,7 @@ Original, verbatim:
 >    (4) device cannot produce the signal at all → one quiet explanatory line.
 >    A missing reading is NEVER shown as 0.
 
-*formerly #7 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp) · amended 2026-10-14 by operator decision (wording only) · status: TRUE (as amended)*
+*formerly #7 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp) · amended 2026-10-14 by operator decision (wording only) · amended 2026-10-27 by operator decision (states 3 and 4 reworded: a reading of HRV, respiratory rate or blood oxygen is a night's value, HK14 — Phase 5.4 slice 2a) · status: TRUE (as amended)*
 
 **HK8** *(Amended 2026-10-14, operator-approved; original kept below.)*
 
@@ -195,6 +209,12 @@ exercise minutes) is a real, present reading → state 1/2, never state 3. Only 
 
 *formerly "Stage 2" — nil-vs-zero (LOCKED) · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI) · status: TRUE*
 
+**HK14** *(New lock 2026-10-26, operator-approved.)*
+
+For HRV, respiratory rate and blood oxygen, a night's value is the average of that night's readings taken while
+asleep; a night with no sleep tracked has no reading. Resting heart rate is Apple's value for the waking day. 'Last
+night' always means the current sleep day — never yesterday's figure.
+
 ### Access
 
 **HK13**
@@ -245,28 +265,41 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
 | Signal | HK identifier | Unit | Daily value | Window |
 | --- | --- | --- | --- | --- |
 | Sleep | `sleepAnalysis` (asleepUnspecified, Core, Deep, REM) | hours | the sleep day's asleep union (HK11) | last night |
-| HRV | `heartRateVariabilitySDNN` | ms | average | last night |
-| Resting HR | `restingHeartRate` | bpm | average | last night |
-| Respiratory rate | `respiratoryRate` | br/min | average | last night |
-| Wrist temperature | `appleSleepingWristTemperature` | °C | average | last night |
+| HRV | `heartRateVariabilitySDNN` | ms | the mean of the raw samples taken while asleep in the sleep day (HK14) | last night (today's sleep day) |
+| Resting HR | `restingHeartRate` | bpm | Apple's daily value (the calendar day's average) (HK14) | the waking day |
+| Respiratory rate | `respiratoryRate` | br/min | the mean of the raw samples taken while asleep in the sleep day (HK14) | last night (today's sleep day) |
+| Wrist temperature | `appleSleepingWristTemperature` | °C | the mean of the raw samples whose start lies in the sleep day | last night (today's sleep day) |
 | Active energy | `activeEnergyBurned` | kcal | sum | yesterday |
 | Exercise time | `appleExerciseTime` | min | sum | yesterday |
-| Blood oxygen | `oxygenSaturation` | % (Health's 0–1 fraction × 100) | average | last night |
+| Blood oxygen | `oxygenSaturation` | % (Health's 0–1 fraction × 100) | the mean of the raw samples taken while asleep in the sleep day (HK14) | last night (today's sleep day) |
 | Steps | `stepCount` | steps | sum | yesterday |
 
-- **The fetch layer** (HK10): `fetchDailyHistory` runs one `HKStatisticsCollectionQuery` per quantity signal over the
-  trailing 60 days, in daily buckets (`.cumulativeSum` for the three sums, `.discreteAverage` otherwise), each value
-  dated at its day's start; `fetchSleep` runs an `HKSampleQuery` for asleep segments from `sleepFetchStart` (24 hours
-  before the first history sleep day's 6 PM start — the query filters on START date) to now. A query error is logged
-  (`[FitLog][HealthKit] … query error`), never shown; an empty result reads as no data.
-- **Last night and yesterday** (`ReadinessLogic.latest`, pure): last night = the most recent daily value within the
-  last 36 hours (`lastNightLookback`) — overnight samples bucket to the PRIOR calendar day, so "today only" would miss
-  them; none in 36 h → nil. Yesterday = the previous full calendar day's value.
+- **The fetch layer** (HK10): `fetchAsleepSegments` runs ONE `HKSampleQuery` for asleep segments from
+  `sleepFetchStart` (24 hours before the first history sleep day's 6 PM start — the query filters on START date) to
+  now, shared by sleep and the three night signals; `fetchRawSamples` runs an `HKSampleQuery` per night signal (HRV,
+  respiratory rate, blood oxygen) and for wrist temperature over the same window, one `RawSample` per Health sample,
+  dated at its START date, in the signal's unit; `fetchDailyHistory` runs one `HKStatisticsCollectionQuery` for each
+  of resting heart rate and the three load signals over the trailing 60 days, in midnight-to-midnight daily buckets
+  (`.cumulativeSum` for the three sums, `.discreteAverage` otherwise), each value dated at its day's start. The read
+  set is unchanged, so there is no new permission prompt. A query error is logged (`[FitLog][HealthKit] … query
+  error`), never shown; an empty result reads as no data.
+- **The current reading** (`ReadinessLogic.currentReading`, pure — the one selector `refresh()` uses; it reads
+  `latest` over the signal's window). "Last night" always means the current sleep day, never yesterday's figure
+  (HK14): for sleep, HRV, respiratory rate, blood oxygen and wrist temperature it is the history point of TODAY's
+  sleep day (dated at today's start); for resting heart rate, the daily point dated on today's calendar day — Apple's
+  value for the waking day, the average of the resting-HR samples whose START falls between midnight and now; no
+  point for today → nil, never yesterday's. There is no lookback: a point dated yesterday is the prior night. The
+  three load signals read yesterday — the previous full calendar day's value.
 - **Refresh.** `refresh()` builds one `SignalDisplayState` per signal and, on each, one `SignalDeviation` from the same
   history, and sets `signals`, `deviations` and `lastRefreshed`; nothing is persisted (HK3). No view reads
-  `deviations` yet; with the readiness fixture, or without Health, it is empty. It runs when Today appears and when its primer closes, when Settings appears and when its
-  primer closes, and when the detail screen appears — each only once Health is available and has been asked. It does
-  not run when the app returns to the foreground ((bz)).
+  `deviations` but the arrow tint (below); without Health it is empty. It runs when Today appears, when Today's app
+  returns to the foreground (`scenePhase` becomes `.active`), and when its primer closes; when Settings appears and
+  when its primer closes; and when the detail screen appears — each only once Health is available and has been asked.
+  Only one refresh runs at a time, and a newer request is never dropped (`RefreshGate`): a call that arrives while
+  another is still running returns at once, and once that run ends the refresh runs ONCE more, as of a fresh `Date()`
+  — several calls during one run coalesce into that one re-run. So a refresh suspended overnight can't leave
+  yesterday's night on screen as "last night" after the morning's foreground refresh arrived during it. The clock is
+  the gate's (`refresh()` takes no `asOf`).
 
 The `com.apple.developer.healthkit` entitlement is in both `FitLog/FitLog.entitlements` (Release) and
 `FitLog/FitLogDebug.entitlements` (Debug). For the simulator it embeds through Xcode's `*-Simulated.xcent`
@@ -283,7 +316,36 @@ zone — clipped to the day and to now, merged into a union so overlapping readi
 the user woke, skipping days with no sleep; today's sleep day, up to now, is part of its own history. Apple's Health
 app processes sleep in a way Apple does not publish, so its displayed total can differ from FitLog's by a minute or
 two (FitLog's figure is the exact asleep time in the samples
-Health shares).
+Health shares). The merged intervals are one function, `asleepUnion` (`sleepDayAsleepUnion` for a sleep day, up to
+now); `asleepSeconds` is its length, and the night values reuse it.
+
+### Night values (HRV, respiratory rate, blood oxygen)
+A night's value is the MEAN of the raw samples taken while asleep (HK14; `nightValue`): those whose date (a sample's
+START) lies inside the asleep union of that sleep day, up to now — an interval holds its start, not its end. A
+reading in the evening before sleep, in an awake gap or after waking is left out. A sleep day with no sleep tracked
+has no reading, and so does a night with no sample inside its union: nil, never 0. `nightHistory` gives one point per
+sleep day across the 60-day window, dated as `sleepHistory` dates it (the start of the day the user woke, so a
+daylight-saving change can't shift it), skipping nights with no reading; today's sleep day is included, and its
+point is "last night" (`currentReading`). So before the Watch syncs, "last night" is NO reading — never yesterday's
+night. The baseline is the median of these per-night values (HK6).
+
+### Wrist temperature by sleep day
+Wrist temperature is dated by SLEEP DAY, like the night signals, so "last night" is the current sleep day only
+(HK14; `sleepDayHistory`). Apple's sleeping wrist temperature is one sample per sleep session, spanning it (Apple's
+model of the type — not yet seen in FitLog's own read, which is empty; Known issues). A sample counts for the
+6 PM-to-6 PM sleep day its START lies in (the day holds its start, not its end), up to now: a session starting at
+11:30 PM and one starting at 12:20 AM both land in the sleep day the user woke on. Each sleep day's value is the mean
+of its samples (one, normally), dated at the waking day's start; days with no sample are skipped. It is not limited
+to the asleep union, since the session can start before the first asleep segment. Today's point is "last night"; the
+prior night's never is, however recent.
+
+### Waiting for last night's data
+`ReadinessLogic.isWaiting` (pure, the injected clock and calendar; no screen reads it yet — the card, in the rest of Phase 5.4
+slice 2): a
+core signal — sleep, HRV, resting heart rate (`waitingSignals`) — is WAITING when it has no reading in today's sleep
+day (display state 3), its most recent reading is from the PREVIOUS sleep day, and it is before 12:00 noon local time
+(`waitingCutoffHour`); otherwise a state-3 signal is "no reading last night". The four display states (HK7) are
+unchanged: waiting is a card-level outcome built on state 3.
 
 ### Baseline and the four states
 `ReadinessLogic.baseline` takes the trailing 60 days of history (`baselineWindowDays`), needs at least 14 DISTINCT
@@ -310,25 +372,34 @@ wrist temperature, whose °C has no true zero, and for a baseline of 0 or less) 
 `.noReading`; state 4 → `.unavailable`; state 1 with a spread or distance that isn't finite → `.noSpread`, reached only by
 a non-finite input, since every floor is positive. Every number is nil unless `.measured`. Today's reading is part of
 its own baseline and spread, as in `displayState`. The engine returns the continuous distance; the single-day band —
-1.0 robust SD — is one named constant, `singleDayDeviationBand`, used by no screen yet. Each signal's polarity
+1.0 robust SD — is one named constant, `singleDayDeviationBand`, which the arrow tint reads. Each signal's polarity
 (`ReadinessSignal.polarity`): lower is worse — sleep, HRV, blood oxygen; higher is worse — resting heart rate; either way —
 respiratory rate, wrist temperature; contextual — active energy, exercise time, steps.
-State-4 copy (`ReadinessSignal.unavailableCopy`): sleep → "No sleep data yet. Track sleep with Apple Watch or bedtime on
-iPhone."; steps → "No step data yet."; every other signal → "No data. Needs Apple Watch and this type on in Settings >
-Health."
+State-4 copy (`SignalDisplayState.unavailableCopy`, which the rows read): a night signal — HRV, respiratory rate, blood
+oxygen (`nightSignals`) — that HAS readings (a raw sample in the trailing 60 days) but no sleep tracked in its 60-day
+history (no asleep time in any history sleep day) → "Needs sleep tracking on Apple Watch and Sleep on in Settings"
+(`needsSleepTracking`, kept only in state 4; operator-approved wording, 2026-10-27 — the same case arises when
+FitLog's Sleep access is off or the sleep read fails). Every other case keeps the signal's own copy
+(`ReadinessSignal.unavailableCopy`): sleep → "No sleep data yet. Track sleep with Apple Watch or bedtime on iPhone.";
+steps → "No step data yet."; every other signal → "No data. Needs Apple Watch and this type on in Settings > Health."
 
 ### How a row reads
-`ReadinessRow` (card and detail): state 1 → value, "· usual N" and a direction arrow; state 2 → the value only, no
-arrow; state 3 → "— no reading last night", muted (`.secondary`); state 4 → the signal's state-4 copy, also muted.
-These are Health signals, not set or load notation, so `SetFormatting` deliberately does not apply. The arrow shows the honest direction
-against "usual" (none when equal); only its small glyph is tinted, and only for signals with a good direction:
+`ReadinessRow` (card and detail) takes the signal's display state and its deviation (`HealthKitManager.deviations`):
+state 1 → value, "· usual N" and a direction arrow; state 2 → the value only, no arrow; state 3 → "— no reading last
+night", muted (`.secondary`); state 4 → its state-4 copy (`SignalDisplayState.unavailableCopy`), also muted. These are Health signals, not set or
+load notation, so `SetFormatting` deliberately does not apply. The arrow shows the honest direction against "usual"
+(none when equal); only its small glyph is tinted, and the tint follows the engine: `ReadinessArrowTint.of(deviation)`
+is a pure function of the logic's polarity (`ReadinessSignal.polarity`, the one polarity table) and the
+`SignalDeviation`. It is tinted ONLY when the deviation is measured and its distance lies beyond the single-day band
+(more than 1.0 robust SD either side; the edge is inside the band); otherwise grey (`.secondary`):
 
-| Signal | Direction | Higher | Lower |
-| --- | --- | --- | --- |
-| Sleep, HRV, blood oxygen | higher is better | green | orange |
-| Resting HR, respiratory rate | lower is better | orange | green |
-| Active energy, exercise time, steps | contextual | neutral | neutral |
-| Wrist temperature | `.contextual` in code, but shown absolute (`isAbsoluteOnly`) | — | — |
+| Signal | Polarity | Beyond the band, higher | Beyond the band, lower | Within the band |
+| --- | --- | --- | --- | --- |
+| Sleep, HRV, blood oxygen | lower is worse | green | orange | grey |
+| Resting HR | higher is worse | orange | green | grey |
+| Respiratory rate | either way | grey | grey | grey |
+| Active energy, exercise time, steps | contextual | grey | grey | grey |
+| Wrist temperature | either way, but shown absolute (`isAbsoluteOnly`) — no arrow | — | — | — |
 
 Wrist temperature shows its absolute °C value labelled "(sleeping)", with no "usual" and no arrow
 (`isAbsoluteOnly`): HealthKit exposes only the absolute value, not Apple Health's own deviation, so FitLog does not
@@ -358,9 +429,13 @@ Files: `Views/ReadinessDetailView.swift`, `Views/ReadinessPresentation.swift`.
 
 ### The readiness fixture
 `-uitestReadinessFixture` (`UITestSeed`, DEBUG simulator builds only) makes `HealthKitManager` behave as connected in
-memory and makes `refresh()` return fixed, synthetic display states — the triad and five More signals with usuals,
-wrist temperature as the one "no reading" — with no HealthKit call and nothing written to UserDefaults. It exists so
-the detail screen and its ⓘ can be captured; the simulator has no real Health data.
+memory and makes `refresh()` return `UITestSeed.readinessFixture`: SYNTHETIC histories — 30 days around each usual
+(10 below, 10 at, 10 above it, a step apart; HRV's on the ln scale) plus the current reading — put through the same
+pure logic as a real refresh (`currentReading`, `displayState`, `deviation(from:)`), so its display states AND
+deviations are never hand-set and the arrows are real: sleep and resting heart rate lie beyond the band (green), HRV
+and blood oxygen within it (grey), respiratory rate and the load signals are never tinted, and wrist temperature,
+last read 3 days ago, is the one "no reading". No HealthKit call is made and nothing is written to UserDefaults. It
+exists so the detail screen and its ⓘ can be captured; the simulator has no real Health data.
 Files: `Utilities/UITestSeed.swift`, `Utilities/HealthKitManager.swift`.
 
 ### Screenshots
@@ -385,11 +460,42 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testDeviation_nonFiniteReading_isNoSpread`, `testPercentOfUsual_nilForWristTemperature`).
 - **Each signal's polarity; the single-day band and the MAD factor** → `ReadinessDeviationTests`
   (`testPolarity_everySignal`, `testConstants_bandAndMADFactor`).
-- **`refresh()` fills `deviations` from the same history as `signals`, on each display state** → NO GUARD (no test
-  reaches `refresh()`, which needs a live Health store); keep the deviation built on the display state, never computed
-  separately.
-- **Last night = the most recent value within 36 h; yesterday = the previous calendar day; each signal's window** →
-  `ReadinessLogicTests` (`testLatest_…`, `testSignalMetadata_windowsAndWatchDependence`).
+- **`refresh()` fills `deviations` from the same history as `signals`, on each display state, and picks every
+  current reading with `currentReading`** → NO GUARD (no test reaches `refresh()`, which needs a live Health store);
+  keep the deviation built on the display state, never computed separately, and keep the selection in the pure
+  `currentReading`.
+- **A night's value is the mean of the samples taken while asleep, in the sleep day's union; a night with no sleep
+  has no reading; the night history is dated at the waking day; resting heart rate reads the waking day; "last
+  night" is never yesterday's figure** (HK14). → `ReadinessNightTests`
+  (`testNightValue_samplesInsideTheAsleepUnionCount_outsideDoNot`, `testNightValue_theUnionHoldsItsStart_notItsEnd`,
+  `testNightValue_aNightWithNoSleepTracked_hasNoReading`, `testNightValue_sleepButNoSampleWhileAsleep_hasNoReading`,
+  `testNightHistory_datedAtTheWakingDay_acrossDaylightSaving`, `testCurrentReading_beforeTheWatchSyncs_isNotYesterdaysValue`,
+  `testNightValues_lastNightNotSyncedYet_noReading_andWaiting`, `testCurrentReading_sleep_equalsLastNightAsleepHours`,
+  `testCurrentReading_restingHeartRate_usesOnlyTheWakingDay`).
+- **Wrist temperature by sleep day — the prior night never shows as last night, no lookback; yesterday = the
+  previous calendar day; each signal's window** → `ReadinessNightTests`
+  (`testCurrentReading_wristTemperature_bySleepDay_thePriorNightNeverShowsAsLastNight`,
+  `testCurrentReading_loadSignals_readYesterday`), `ReadinessLogicTests` (`testLatest_…`,
+  `testSignalMetadata_windowsAndWatchDependence`).
+- **The state-4 copy: a night signal with readings but no sleep tracked → "Needs sleep tracking on Apple Watch and
+  Sleep on in Settings"; every other case keeps its copy** → `ReadinessNightTests`
+  (`testUnavailableCopy_nightSignalWithReadingsButNoSleep_needsSleepTracking`,
+  `testUnavailableCopy_everyOtherStateFourCase_keepsItsCurrentCopy`). That `refresh()` passes the flag, and that the
+  row reads `SignalDisplayState.unavailableCopy` → NO GUARD.
+- **Waiting: a core signal in state 3, its last reading from the previous sleep day, before noon local time** →
+  `ReadinessNightTests` (`testIsWaiting_beforeNoonVersusAfter`,
+  `testIsWaiting_previousDayVersusOlderData_andOnlyTheCoreSignalsInState3`).
+- **The arrow tint: the logic's polarity and deviation, tinted only beyond the band, either way and contextual grey**
+  → `ReadinessNightTests` (`testArrowTint_everyPolarity_insideAndBeyondTheBand`, `testArrowTint_unmeasured_isNeutral`).
+  That the rows pass each signal's own deviation → NO GUARD.
+- **One refresh at a time; a call during a run is queued and runs once after it, with a fresh clock; several
+  coalesce** → `ReadinessNightTests.testRefreshGate_aCallDuringARun_isQueued_andRunsOnceAfter_withTheLaterAsOf`
+  (`RefreshGate`). That `refresh()` goes through the gate and takes its clock → NO GUARD (no test reaches
+  `refresh()`).
+- **Today refreshes when the app returns to the foreground** → NO GUARD (`TodayView`'s `scenePhase` observer; a real
+  Watch batch arriving later is device-only).
+- **The fixture's display states and deviations come from the logic** → `ReadinessNightTests.
+  testReadinessFixture_deviationsComeFromTheLogic`.
 - **The sleep day and its union, the history dated at the waking day, the fetch margin** (HK11). →
   `ReadinessLogicTests` (`testLastNightSleep_…`, `testSleepDayBounds_…`, `testSleepHistory_…`,
   `testSleepFetchStart_…`). Every date decision takes the injected clock and calendar.
@@ -400,12 +506,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   and add no `@Model`, field or UserDefaults key for a reading.
 - **No baseline or state logic in the fetch layer** (HK10). → NO GUARD (structural); new logic goes in
   `ReadinessLogic`, where the tests reach it.
-- **The access-state derivation, the tap routing, the direction table and the state-4 copy** (HK13, HK5, HK9). → NO
-  GUARD; no test reads `accessState`, `ReadinessCardTapIntent`, `direction` or `unavailableCopy`.
+- **The access-state derivation, the tap routing and the signals' own state-4 copy** (HK13, HK5, HK9). → NO GUARD
+  beyond the state-4 copy tests above; no test reads `accessState` or `ReadinessCardTapIntent`.
 - **The fixture stays simulator-only and writes nothing** → NO GUARD beyond its `#if DEBUG && targetEnvironment(simulator)`
   condition (`docs/security.md`).
-- **Real Health values on a real phone** — the sleep figure against Apple Health, the Watch signals → device-only
-  (`docs/device-signoff.md`).
+- **Real Health values on a real phone** — the sleep figure against Apple Health, the Watch signals, the night values
+  against Health's own readings, whether Apple has written the waking day's resting heart rate by the morning, and the
+  foreground refresh picking up a later Watch batch → device-only (`docs/device-signoff.md`).
 
 ## Known issues
 
@@ -413,20 +520,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   resting HR, on the same path, returned 90. The cause is REOPENED (2026-10-10): the operator's Health export holds wrist-temperature samples, so the 0 comes from FitLog's own query or its permission, not from Health.
   Starting points: whether the type was in the read set at the FIRST authorization, and a clean reinstall with a fresh
   authorization — only after a JSON export. `authorizationStatus(for:)` reports SHARE status only, so it can't confirm
-  read access. The state-4 copy stays until the cause is found. → roadmap: "KNOWN ISSUE — the wrist-temperature read
+  read access. The state-4 copy stays until the cause is found. Since Phase 5.4 slice 2a the read is a raw
+  `HKSampleQuery` (`fetchRawSamples`), the shape of the direct query that returned 0, so no fix is assumed. → roadmap: "KNOWN ISSUE — the wrist-temperature read
   (Phase 2 item c)"
 - On Don't Allow, the primer briefly re-appears before Today shows (cosmetic). → roadmap: "KNOWN ISSUE — the primer
   flash on Deny (Phase 2 item d, cosmetic)"
-- FitLog doesn't re-read Health when the app returns to the foreground, so a Watch batch that arrives later is missed
-  until a screen that refreshes appears again. → roadmap: (bz)
-- Two polarity tables: the view layer's `ReadinessDirection` (the arrow tint) duplicates the logic layer's
-  `ReadinessSignal.polarity`, and they disagree on wrist temperature (contextual in the view, either way in the logic)
-  and on respiratory rate (lower is better in the view, either way in the logic). Phase 5.4 slice 2 makes the view
-  read the logic. → roadmap: Phase 5.4, slice 2
-- The "last night" value of HRV, resting heart rate, respiratory rate and blood oxygen is really the latest
-  calendar-day average (`ReadinessLogic.latest` over daily buckets) — overnight-weighted in the morning, but the whole
-  day's average by the evening — while the baseline averages whole days. Phase 5.4 slice 2. → roadmap: Phase 5.4,
-  slice 2
+- Resting heart rate's waking-day value appears only once Apple has written a resting-HR sample that STARTS today;
+  when Apple writes it in the morning is unpublished and not yet checked on a phone. Until then it reads "no reading
+  last night" (waiting, before noon, once slice 2b shows it) — never yesterday's. The day's value is the average of
+  that day's samples so far, so it can move during the day. → device check
+- `isWaiting` has no screen yet; the card shows it in the rest of slice 2. → roadmap: Phase 5.4, slice 2
 - Code comments citing this doc's old labels or old facts, in `Utilities/Readiness.swift` and
   `Views/HealthPrimerView.swift` (the list is in the follow-up). → roadmap: (dh)
 - Not an issue, a planned feature: a composite readiness score above the raw signals, and an LLM verdict in the
