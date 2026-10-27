@@ -62,15 +62,30 @@ the tiers when they are re-verified.
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
 | Phase 5 — work since the 5.3c close | **in progress** — 38 verifications recorded, 0 checks pending. On 2026-10-26, the last five were signed off on the phone: the sleep fix, the sleep info icon, the portrait lock, the re-record and deleting a workout with a voice note. On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
+| Phase 5.4 — the Readiness card | **in progress** — 0 verifications recorded, 4 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day) | Below |
 
 ## Pending checks
 
-No phase sign-off is open. Phases 2 and 2b were signed off on 2026-10-12 and Phase 3 on 2026-10-10; their
+One phase sign-off is open: Phase 5.4, with four checks pending (below). Phases 2 and 2b were signed off on
+2026-10-12 and Phase 3 on 2026-10-10; their
 completed checklists are archived verbatim in
 [`archive/device-signoff-phases-2-2b-3-2026-10-12.md`](archive/device-signoff-phases-2-2b-3-2026-10-12.md). The
 checks of the work since the 5.3c close are recorded in the next section. A check retired or moved out of a phase
 is listed, with its original wording, its reason, the date and its new home, under "Retired and moved checks" at
 the end of this file.
+
+### Phase 5.4 — the Readiness card
+
+Slice 2a (true night-time values, foreground refresh, waiting, and arrows that follow the engine — built 2026-10-27,
+36b77cf; `docs/decisions.md` 2026-10-27). Every check is on the operator's physical phone, against real Health data
+the simulator can't produce.
+
+- [ ] **[T2]** The night values: over a few nights, FitLog's night HRV, respiratory rate and blood oxygen look right
+  against Apple Health and Vitals.
+- [ ] **[T2]** Resting heart rate in the morning: when Apple writes the day's value, and what FitLog shows before then.
+- [ ] **[T2]** The foreground refresh: with FitLog left open overnight, returning to it in the morning picks up the
+  night's data after the Watch syncs.
+- [ ] **[T2]** Wrist temperature's sleep day: once wrist temperature reads, a real night lands on the right sleep day.
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 

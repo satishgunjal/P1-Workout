@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-27 — Phase 5.4, slice 2a: true night-time values, foreground refresh, waiting, and arrows that follow the engine](#2026-10-27--phase-54-slice-2a-true-night-time-values-foreground-refresh-waiting-and-arrows-that-follow-the-engine)
 - [2026-10-25 — Phase 5.4, slice 1: the Readiness engine — per-signal deviations, and training load](#2026-10-25--phase-54-slice-1-the-readiness-engine--per-signal-deviations-and-training-load)
 - [2026-10-25 — Phase 5.4 redefined: a Readiness card that connects recovery to training, with Coach on top (operator decisions in principle)](#2026-10-25--phase-54-redefined-a-readiness-card-that-connects-recovery-to-training-with-coach-on-top-operator-decisions-in-principle)
 - [2026-10-24 — A pre-restore safety copy is trusted only once the restore's save has succeeded ((du), DATA SAFETY)](#2026-10-24--a-pre-restore-safety-copy-is-trusted-only-once-the-restores-save-has-succeeded-du-data-safety)
@@ -347,9 +348,44 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 330 entries -->
+<!-- index: 331 entries -->
 
 ---
+
+## 2026-10-27 — Phase 5.4, slice 2a: true night-time values, foreground refresh, waiting, and arrows that follow the engine
+WHY: 'last night' for HRV, respiratory rate and blood oxygen was a CALENDAR-day average picked by a 36-hour lookback, so before the Watch synced, yesterday's whole-day average showed as last night until noon; in the evening it included daytime readings; and the baseline was all-day. A verdict built on that would be wrong every morning.
+THE FIX, operator-approved (2026-10-26/27): those signals come from RAW samples — a night's value is the mean of the samples taken while asleep, inside the sleep day's asleep union; a night with no sleep tracked has no reading; resting heart rate uses Apple's waking-day value only; wrist temperature is dated by sleep day too; and 'last night' is always the current sleep day — the 36-hour lookback is gone from the code. A waiting rule (logic only) marks a core signal with no reading yet, last read the previous sleep day, before noon. Today refreshes when the app returns to the foreground, through a gate that queues a call arriving mid-run and re-runs it with a fresh clock. The view's duplicate direction table is deleted: arrows follow the engine's polarity, tinted only beyond the 1.0 band. The readiness fixture builds its figures through the logic.
+LOCKS (operator-approved): NEW HK14 — 'For HRV, respiratory rate and blood oxygen, a night's value is the average of that night's readings taken while asleep; a night with no sleep tracked has no reading. Resting heart rate is Apple's value for the waking day. Last night always means the current sleep day — never yesterday's figure.' HK7 AMENDED — states 3 and 4 reworded so a night signal's reading is a night value. HK7's version before this amendment, verbatim (`git show 38aff7b:docs/features/healthkit.md`):
+
+> **HK7** *(Amended 2026-10-14, operator-approved; original kept below.)*
+>
+> **LOCKED — four missing-data states; never blank, never a fake zero:**
+>    (1) value + baseline (normal);
+>    (2) value present, **no baseline yet** (< 14 days of history);
+>    (3) signal exists in history but **no reading last night** → a muted
+>    "— no reading last night";
+>    (4) no sample of that type in the 60-day lookback — the device may not produce it,
+>    or the type isn't switched on → one quiet explanatory line; today's copy:
+>    "No data. Needs Apple Watch and this type on in Settings > Health." — for sleep,
+>    "No sleep data yet. Track sleep with Apple Watch or bedtime on iPhone." — for steps,
+>    "No step data yet."
+>    A missing reading is NEVER shown as 0.
+>
+> Original, verbatim:
+>
+> > **LOCKED — four missing-data states; never blank, never a fake zero:**
+> >    (1) value + baseline (normal);
+> >    (2) value present, **no baseline yet** (< 14 days of history);
+> >    (3) signal exists in history but **no reading last night** → a muted
+> >    "— no reading last night";
+> >    (4) device cannot produce the signal at all → one quiet explanatory line.
+> >    A missing reading is NEVER shown as 0.
+>
+> *formerly #7 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp) · amended 2026-10-14 by operator decision (wording only) · status: TRUE (as amended)*
+
+APPROVED WORDING: a night signal with readings but no sleep in its history reads 'Needs sleep tracking on Apple Watch and Sleep on in Settings'.
+THE REVIEWS: the first found a refresh could be lost overnight and show yesterday's night, wrist temperature kept the lookback against HK14, and a misleading message; the second, that the message also covered Sleep access being off. All fixed.
+PROOF: gate PASS, 1,432 unit / 69 UI; /plant N1–N10 all RED — with the lookback restored, four signals showed yesterday's value as last night.
 
 ## 2026-10-25 — Phase 5.4, slice 1: the Readiness engine — per-signal deviations, and training load
 WHAT: for each of the nine Health signals, a robust spread around the existing 60-day median — the median absolute deviation × 1.4826, over the same window and 14-day floor, HRV on the log scale — with a polarity, a spread floor at the signal's resolution, and a deviation measured only when a baseline exists. And training load from FitLog's own data: the rolling 7-day working-set count against the average of the four weeks before it, uncoupled; kg volume as a secondary figure carrying its excluded stack/band count, the ratio blank when a set couldn't be weighed; and effort from RIR, a missing RIR never 0. Nothing on screen changed — the card is slice 2.
