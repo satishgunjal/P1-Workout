@@ -10,7 +10,7 @@ record, superseded plan and dated gate result — is archived verbatim at
 **Labels.** A follow-up keeps its label for life: `(a)`…`(ih)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(ii)`. Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(ij)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -226,6 +226,9 @@ Phase 5.4 (the Readiness card, with Coach on top) is now the first feature — d
 ## Open follow-ups
 
 One line or two each; the owner doc, where there is one, holds the detail.
+
+**Label note (operator, 2026-10-28):** from the next label on, skip (ii), which reads like a roman numeral; the next new
+label is (ij).
 
 **Found 2026-10-01**
 - (a) Custom-exercise freeze gap for routine entries — dimensions freeze only on logged SETS, so a custom
