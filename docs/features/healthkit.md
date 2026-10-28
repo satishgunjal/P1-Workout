@@ -70,8 +70,16 @@ Original, verbatim:
 The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
 direction; sleep under 6 hours also flags. HRV and resting heart rate flagged together → Rest today; any other flag →
 Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
-waiting; fewer than two core signals measured last night → no verdict, with a note; resting heart rate missing → the
-verdict uses the other two. Training load never changes the colour.
+waiting; fewer than two core signals measured last night → 'Not enough data from last night', no verdict; one core
+signal not measured → the verdict uses the other two, and the note names it. Training load never changes the colour.
+
+Previous wording (the first amendment, 2026-10-28), verbatim:
+
+> The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
+> direction; sleep under 6 hours also flags. HRV and resting heart rate flagged together → Rest today; any other flag →
+> Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
+> waiting; fewer than two core signals measured last night → no verdict, with a note; resting heart rate missing → the
+> verdict uses the other two. Training load never changes the colour.
 
 Original, verbatim:
 
@@ -80,7 +88,7 @@ Original, verbatim:
 > Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
 > waiting; resting heart rate missing → the verdict uses the other two. Training load never changes the colour.
 
-*new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · status: TRUE (as amended)*
+*new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · amended again 2026-10-28 by operator decision (fewer than two measured → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two and the note names it — the lock now matches the code) · status: TRUE (as amended)*
 
 **HK3**
 

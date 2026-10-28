@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-28 — Phase 5.4, slice 2b: the Readiness card](#2026-10-28--phase-54-slice-2b-the-readiness-card)
 - [2026-10-27 — Phase 5.4, slice 2a: true night-time values, foreground refresh, waiting, and arrows that follow the engine](#2026-10-27--phase-54-slice-2a-true-night-time-values-foreground-refresh-waiting-and-arrows-that-follow-the-engine)
 - [2026-10-25 — Phase 5.4, slice 1: the Readiness engine — per-signal deviations, and training load](#2026-10-25--phase-54-slice-1-the-readiness-engine--per-signal-deviations-and-training-load)
 - [2026-10-25 — Phase 5.4 redefined: a Readiness card that connects recovery to training, with Coach on top (operator decisions in principle)](#2026-10-25--phase-54-redefined-a-readiness-card-that-connects-recovery-to-training-with-coach-on-top-operator-decisions-in-principle)
@@ -348,9 +349,28 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 331 entries -->
+<!-- index: 332 entries -->
 
 ---
+
+## 2026-10-28 — Phase 5.4, slice 2b: the Readiness card
+WHAT: Today's card and the detail screen now show a verdict — Ready to train, Take it easier or Rest today — each with an icon and label, its reasons and a suggestion; plus learning, waiting and 'Not enough data from last night' states; a training-context line stated as fact; and a 'How readiness works' ⓘ on the detail screen only, opening at full height. Everything is worked out on the phone; nothing is stored (HK3).
+THE RULE, new lock HK15: the core signals are sleep, HRV and resting heart rate; a signal flags beyond its usual range in its worse direction, and sleep under 6 hours also flags; HRV and resting heart rate together → Rest today; any other flag → Take it easier; none → Ready to train; a verdict needs at least two core signals measured last night; training load never changes the colour.
+LOCKS (operator-approved, 2026-10-26/28): HK1 AMENDED — a verdict allowed, no numeric score, never replacing the raw signals; NEW HK15, amended twice in the slice as the reviews sharpened it. HK1's ORIGINAL, verbatim (`git show 763090f:docs/features/healthkit.md`):
+
+> **HK1**
+>
+> **LOCKED — raw signals, NO score (Option A).** Readiness shows the raw Health
+>    signals and lets the user read their own state. No composite score, no verdict
+>    in this design. WHY: a single number hides what drives it and invites false
+>    precision; the signals themselves are the honest, debuggable foundation.
+>
+> *formerly #1 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · status: TRUE*
+
+WORDING: every string operator-approved, including the five 'How readiness works' paragraphs.
+PRIVACY: the hand-captured readiness-01 and home-06, are replaced by test-made shots — closing (hd).
+THE REVIEWS: three rounds — two sleep reasons at once, a green reason without a real comparison, an unbaselined signal silently ignored, and then a verdict possible with fewer than two signals measured. Each fixed; the last review returned SAFE TO GATE.
+PROOF: gate PASS, 1,454 unit / 78 UI; /plant V1–V12 RED.
 
 ## 2026-10-27 — Phase 5.4, slice 2a: true night-time values, foreground refresh, waiting, and arrows that follow the engine
 WHY: 'last night' for HRV, respiratory rate and blood oxygen was a CALENDAR-day average picked by a 36-hour lookback, so before the Watch synced, yesterday's whole-day average showed as last night until noon; in the evening it included daytime readings; and the baseline was all-day. A verdict built on that would be wrong every morning.
