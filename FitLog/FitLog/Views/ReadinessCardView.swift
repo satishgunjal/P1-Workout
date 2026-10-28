@@ -11,8 +11,16 @@ import SwiftUI
 /// **Direction is PRESENTATION, not stored data.** The judgment-free `SignalDisplayState`
 /// carries only value/baseline/state; the per-signal direction + formatting + row live in
 /// `ReadinessPresentation.swift` (shared with `ReadinessDetailView`).
+///
+/// **The verdict (Phase 5.4 slice 2b, HK1 as amended, HK15)** heads the connected card — its icon, label and colour,
+/// the reasons and the suggestion, or the learning / waiting line (`ReadinessSummaryView`, `.card`) — with the three
+/// raw rows kept beneath it (HK2). It is the pure `ReadinessVerdictLogic.assess` of the manager's signals and
+/// deviations, as of their refresh. Nothing is stored.
 struct ReadinessCardView: View {
     let health: HealthKitManager
+    /// The training load from FitLog's own sets (`TrainingLoadLogic.summary`), passed in by `TodayView`. It only fills
+    /// the training context — it never changes the verdict (HK15).
+    var trainingLoad: TrainingLoadSummary? = nil
     /// What tapping the card should do, resolved from the access state. The host
     /// (`TodayView`) owns the actual navigation/primer/Settings actions.
     let onTap: (ReadinessCardTapIntent) -> Void
@@ -31,6 +39,12 @@ struct ReadinessCardView: View {
         }
     }
 
+    /// The verdict, from the same signals and deviations the rows show, as of their refresh.
+    private var assessment: ReadinessAssessment {
+        ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations, trainingLoad: trainingLoad,
+                                     asOf: health.lastRefreshed ?? Date(), calendar: .current)
+    }
+
     var body: some View {
         Button(action: handleTap) {
             VStack(alignment: .leading, spacing: 12) {
@@ -46,6 +60,8 @@ struct ReadinessCardView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Readiness")
+        // VoiceOver reads the verdict's label, reasons, suggestion and note (the card is one element).
+        .accessibilityValue(cardState == .connected ? ReadinessSummaryView.spokenText(assessment) : "")
     }
 
     // MARK: - Header
@@ -107,6 +123,7 @@ struct ReadinessCardView: View {
                 .foregroundStyle(.secondary)
 
         case .connected:
+            ReadinessSummaryView(assessment: assessment, style: .card)
             VStack(spacing: 8) {
                 ForEach(triadStates) { state in
                     ReadinessRow(state: state, deviation: health.deviations.first { $0.signal == state.signal })

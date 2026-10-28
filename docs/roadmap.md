@@ -829,8 +829,8 @@ One line or two each; the owner doc, where there is one, holds the detail.
 - **CANDIDATE — docs staleness/consistency audit:** find drift (a doc claiming behaviour the code no longer
   has; two docs contradicting; the routing table incomplete), never trim `docs/decisions.md`. R4 parts 4–5
   are its current vehicle.
-- **FEATURE candidates (future):** a composite readiness score shown above the raw signals, its formula
-  published in-app; an LLM readiness verdict, landing in the placeholder card on the Readiness detail screen.
+- **FEATURE candidates (future):** an LLM readiness analysis above the verdict on the Readiness detail screen (HK2),
+  with Coach's Health tools (Phase 5.4 slice 5). HK1, as amended 2026-10-28, shows a verdict and no numeric score.
   Owner: `docs/features/healthkit.md`.
 - **CANDIDATE — Sign in with ChatGPT, as an optional extra for subscribers (operator, 2026-10-06).** Coach must
   be available to ALL users, so Sign in with ChatGPT — plan usage only for Plus and Pro subscribers, and

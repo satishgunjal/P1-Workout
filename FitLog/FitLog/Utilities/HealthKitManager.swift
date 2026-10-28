@@ -180,12 +180,13 @@ final class HealthKitManager {
         #if DEBUG && targetEnvironment(simulator)
         // UI-test fixture (`-uitestReadinessFixture`, simulator-only): synthetic histories, put through the same
         // pure logic as a real refresh, instead of a HealthKit read, so the Readiness screens can be captured with
-        // real arrows. No HealthKit call is made.
+        // real arrows and a real verdict. No HealthKit call is made. Its refresh time is the fixture's own clock
+        // (08:00 today), so "waiting" and every screenshot are the same whenever the test runs.
         if UITestSeed.readinessFixtureActive {
             let fixture = UITestSeed.readinessFixture(asOf: asOf, calendar: calendar)
             signals = fixture.signals
             deviations = fixture.deviations
-            lastRefreshed = asOf
+            lastRefreshed = fixture.asOf
             return
         }
         #endif

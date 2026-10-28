@@ -33,6 +33,10 @@ struct TodayView: View {
     @State private var showHealthPrimer = false
     @State private var showReadinessDetail = false
     @State private var elapsedSeconds: Int = 0
+    /// Training load from FitLog's own finished sets, for the readiness verdict's training context (Phase 5.4 slice
+    /// 2b). Recomputed with readiness and when a workout finishes — never per render, as the 1-second ticker
+    /// re-renders this view. It never changes the verdict (HK15).
+    @State private var trainingLoad: TrainingLoadSummary?
 
     @Environment(\.modelContext) private var modelContext
     /// Readiness re-reads Health when the app returns to the foreground ((bz)): an app left in memory overnight
@@ -62,7 +66,7 @@ struct TodayView: View {
                     }
 
                     streakCard
-                    ReadinessCardView(health: health, onTap: handleReadinessTap)
+                    ReadinessCardView(health: health, trainingLoad: trainingLoad, onTap: handleReadinessTap)
 
                     if finishedSessions.isEmpty && activeSessions.isEmpty {
                         emptyState
@@ -109,12 +113,13 @@ struct TodayView: View {
             }
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
             .navigationDestination(isPresented: $showReadinessDetail) {
-                ReadinessDetailView(health: health)
+                ReadinessDetailView(health: health, trainingLoad: trainingLoad)
             }
             .task { await refreshReadiness() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await refreshReadiness() } }
             }
+            .onChange(of: finishedSessions.count) { _, _ in refreshTrainingLoad() }
             .onChange(of: showHealthPrimer) { _, isPresented in
                 // The user may have just granted access in the primer → refresh.
                 if !isPresented { Task { await refreshReadiness() } }
@@ -326,8 +331,28 @@ struct TodayView: View {
 
     /// Recompute readiness signals if the user has connected Health. Read-only.
     private func refreshReadiness() async {
+        refreshTrainingLoad()
         guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
         await health.refresh()
+    }
+
+    /// The training load as of now (`TrainingLoadLogic.summary` over `WorkoutRepository.loadSetRows`, the 35 days it
+    /// reads). A read; on a failure it is logged and the training context is simply left out.
+    private func refreshTrainingLoad() {
+        let now = Date()
+        let calendar = Calendar.current
+        let days = TrainingLoadLogic.acuteDays * (TrainingLoadLogic.chronicWeeks + 1)
+        guard let since = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now)) else {
+            trainingLoad = nil
+            return
+        }
+        do {
+            let rows = try repo.loadSetRows(since: since, calendar: calendar)
+            trainingLoad = TrainingLoadLogic.summary(rows: rows, asOf: now, calendar: calendar)
+        } catch {
+            print("[FitLog] ⚠️ training load read failed: \(error)")
+            trainingLoad = nil
+        }
     }
 
     /// Route a readiness-card tap by its resolved intent. The primer opens ONLY on a

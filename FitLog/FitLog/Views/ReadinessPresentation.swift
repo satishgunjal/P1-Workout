@@ -2,7 +2,8 @@ import SwiftUI
 
 // MARK: - Readiness PRESENTATION layer
 //
-// The arrow tint, formatting, and the shared signal row live HERE (the view layer).
+// The arrow tint, formatting, the shared signal row and the verdict's headline (`ReadinessSummaryView`, with each
+// verdict's icon and colour) live HERE (the view layer).
 // The tint has no polarity table of its own: it reads the logic layer's
 // `ReadinessSignal.polarity` and `SignalDeviation` (`ReadinessArrowTint`). Both
 // `ReadinessCardView` (Today) and `ReadinessDetailView` use this so the card and
@@ -226,5 +227,152 @@ struct ReadinessRow: View {
                 .foregroundStyle(deviation.map { ReadinessArrowTint.of($0) }?.color ?? ReadinessArrowTint.neutral.color)
                 .accessibilityLabel(isUp ? "above usual" : "below usual")
         }
+    }
+}
+
+// MARK: - The verdict (Phase 5.4 slice 2b)
+
+extension ReadinessVerdict {
+    /// The verdict's colour — never alone: it always comes with `icon` and `label`. The system green, orange and red
+    /// clear the 4.5:1 contrast ratio on the card's dark background (`secondarySystemBackground`).
+    var color: Color {
+        switch self {
+        case .readyToTrain: return .green
+        case .takeItEasier: return .orange
+        case .restToday:    return .red
+        }
+    }
+
+    /// A shape for each verdict, so it reads without its colour: a check, a step down, a pause.
+    var icon: String {
+        switch self {
+        case .readyToTrain: return "checkmark.circle.fill"
+        case .takeItEasier: return "arrow.down.circle.fill"
+        case .restToday:    return "pause.circle.fill"
+        }
+    }
+}
+
+/// The readiness headline above the raw rows (HK1, HK2, HK15): the verdict — icon, label and colour — with its reasons
+/// and suggestion, or the learning, waiting or not-enough-data line. ONE view for the Today card and the detail screen,
+/// built from ONE `ReadinessAssessment`, so the two never disagree. The card shows the reasons on one line; the detail screen gives each reason with its figures, "Compared with
+/// your last 60 days", the training context, and the "How readiness works" ⓘ beside the headline.
+struct ReadinessSummaryView: View {
+    enum Style { case card, detail }
+
+    let assessment: ReadinessAssessment
+    let style: Style
+    /// The detail screen's ⓘ beside the headline; nil on the card.
+    var onInfo: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: style == .card ? 4 : 8) {
+            if let line = Self.headline(assessment.outcome) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: line.icon)
+                        .font(style == .card ? .subheadline : .headline)
+                        .foregroundStyle(line.color)
+                        .accessibilityHidden(true)
+                    Text(line.text)
+                        .font(line.isVerdict ? (style == .card ? .subheadline : .headline) : .subheadline)
+                        .fontWeight(line.isVerdict ? .semibold : .regular)
+                        .foregroundStyle(line.isVerdict ? line.color : .secondary)
+                        .accessibilityIdentifier("readinessHeadline")
+                    if let onInfo {
+                        Spacer()
+                        infoButton(onInfo)
+                    }
+                }
+            }
+            if case .verdict(let verdict) = assessment.outcome {
+                switch style {
+                case .card:   cardBody(verdict)
+                case .detail: detailBody(verdict)
+                }
+            }
+            if style == .detail, let training = ReadinessVerdictCopy.trainingContext(assessment.trainingContext) {
+                Text(training)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The headline line for an outcome; learning, waiting and not enough data are grey lines, never a verdict.
+    static func headline(_ outcome: ReadinessOutcome) -> (icon: String, text: String, color: Color, isVerdict: Bool)? {
+        switch outcome {
+        case .verdict(let verdict):   return (verdict.icon, verdict.label, verdict.color, true)
+        case .learning(let nights):   return ("hourglass", ReadinessVerdictCopy.learning(nights: nights), .secondary, false)
+        case .waiting:                return ("clock", ReadinessVerdictCopy.waiting, .secondary, false)
+        case .notEnoughData:          return ("moon.zzz", ReadinessVerdictCopy.notEnoughData, .secondary, false)
+        }
+    }
+
+    /// Everything the headline says, in reading order — the card's VoiceOver value (the card is one element).
+    static func spokenText(_ assessment: ReadinessAssessment) -> String {
+        var parts: [String] = []
+        if let line = headline(assessment.outcome) { parts.append(line.text) }
+        if case .verdict(let verdict) = assessment.outcome {
+            if let reasons = ReadinessVerdictCopy.cardReasons(assessment) { parts.append(reasons) }
+            parts.append(verdict.suggestion)
+            if let note = ReadinessVerdictCopy.basedOnNote(assessment) { parts.append(note) }
+        }
+        return parts.joined(separator: ". ")
+    }
+
+    @ViewBuilder
+    private func cardBody(_ verdict: ReadinessVerdict) -> some View {
+        if let reasons = ReadinessVerdictCopy.cardReasons(assessment) {
+            Text(reasons)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        Text(verdict.suggestion)
+            .font(.caption)
+        if let note = ReadinessVerdictCopy.basedOnNote(assessment) {
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func detailBody(_ verdict: ReadinessVerdict) -> some View {
+        Text(ReadinessVerdictCopy.comparedWith)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        if assessment.allInUsualRange {
+            Text(ReadinessVerdictCopy.allInUsualRange)
+                .font(.subheadline)
+        }
+        ForEach(Array(assessment.flags.enumerated()), id: \.offset) { _, flag in
+            Text(ReadinessVerdictCopy.detailReason(flag) { ReadinessFormat.text(for: $0, value: $1) })
+                .font(.subheadline)
+        }
+        Text(verdict.suggestion)
+            .font(.subheadline)
+            .fontWeight(.semibold)
+        if let note = ReadinessVerdictCopy.basedOnNote(assessment) {
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// The ⓘ, as the Sleep row's: a 44 × 44 pt target with a glyph-sized footprint.
+    private func infoButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "info.circle")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -14)
+        .padding(.horizontal, -12)
+        .accessibilityLabel(ReadinessVerdictCopy.howItWorksTitle)
+        .accessibilityIdentifier("readinessInfoButton-verdict")
     }
 }

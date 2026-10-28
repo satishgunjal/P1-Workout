@@ -392,12 +392,12 @@ final class ReadinessNightTests: XCTestCase {
     // MARK: - The fixture ((hj))
 
     #if DEBUG && targetEnvironment(simulator)
-    /// The readiness fixture's deviations come out of the logic, so its arrows are real: sleep and resting heart
+    /// The readiness fixture's (green variant's) deviations come out of the logic, so its arrows are real: sleep and resting heart
     /// rate beyond the band (better), HRV and blood oxygen within it, respiratory rate either way — all neutral —
     /// and wrist temperature the one "no reading".
     func testReadinessFixture_deviationsComeFromTheLogic() throws {
         let asOf = u("2026-05-01 08:00:00")
-        let fixture = UITestSeed.readinessFixture(asOf: asOf, calendar: utc)
+        let fixture = UITestSeed.readinessFixture(asOf: asOf, calendar: utc, variant: .green)
         XCTAssertEqual(fixture.signals.map(\.signal), ReadinessSignal.allCases)
         XCTAssertEqual(fixture.deviations.map(\.signal), ReadinessSignal.allCases)
         func dev(_ s: ReadinessSignal) throws -> SignalDeviation { try XCTUnwrap(fixture.deviations.first { $0.signal == s }) }

@@ -12,12 +12,16 @@ the current reading (`currentReading`), the sleep day and its asleep union, the 
 `nightHistory`), wrist temperature by sleep day (`sleepDayHistory`), the no-sleep case (`needsSleepTracking`), waiting
 (`isWaiting`), the shared baseline window (`baselineWindow`), the baseline, the spread and each
 signal's deviation (`spread`, `deviation(from:history:asOf:calendar:)`, `SignalDeviation`), the four states; the signal
-metadata — polarity (`ReadinessPolarity`), spread floor — and state-4 copy); the presentation layer
-(`ReadinessPresentation.swift`: the arrow tint `ReadinessArrowTint`, the duration formatter, `ReadinessRow`,
-`HealthCopy`); Today's foreground refresh; the Today readiness card (`ReadinessCardView`) and its tap routing; the
-Readiness detail screen (`ReadinessDetailView`) and its Sleep ⓘ (`SleepCountingExplanation`); the Health primer
+metadata — polarity (`ReadinessPolarity`), spread floor — and state-4 copy); the verdict
+(`Utilities/ReadinessVerdict.swift`, pure: `ReadinessVerdictLogic.assess`, `ReadinessAssessment`, its approved copy
+`ReadinessVerdictCopy`); the presentation layer (`ReadinessPresentation.swift`: the arrow tint `ReadinessArrowTint`, the
+duration formatter, `ReadinessRow`, the verdict's headline `ReadinessSummaryView` with its icons and colours,
+`HealthCopy`); Today's foreground refresh and the training load it passes in; the Today readiness card
+(`ReadinessCardView`) and its tap routing; the Readiness detail screen (`ReadinessDetailView`), its Sleep ⓘ
+(`SleepCountingExplanation`) and its "How readiness works" ⓘ (`ReadinessExplanationSheet`); the Health primer
 (`HealthPrimerView`); the Settings "Apple Health" card's per-state content; the HealthKit entitlement and usage string;
-and the readiness UI-test fixture (`-uitestReadinessFixture`). `HealthKitManager` is the single interface for Health
+and the readiness UI-test fixture (`-uitestReadinessFixture`, its named variants and the training seed).
+`HealthKitManager` is the single interface for Health
 data, so the agent layer can read Health through it rather than needing a retrofit.
 
 **Does not own** (each is a pointer, never restated here):
@@ -27,7 +31,7 @@ data, so the agent layer can read Health through it rather than needing a retrof
 - Real-device checks of Health values → `docs/device-signoff.md`.
 - Coach's future Apple Health tools (Phase 5.4) → `docs/roadmap.md`; the agent layer → `docs/features/agent-layer.md`.
 - Training load (`Utilities/TrainingLoad.swift`, `WorkoutRepository.loadSetRows`) → `docs/metrics.md` "Training load".
-- The icon rules the card and placeholders follow → CLAUDE.md Conventions ("Icons").
+- The icon rules the card and the verdict follow → CLAUDE.md Conventions ("Icons").
 
 ## Locked decisions
 
@@ -39,14 +43,19 @@ leading list marker, and any list inside it is kept byte-exact. Each lock's stat
 
 ### The design
 
-**HK1**
+**HK1** *(Amended 2026-10-28, operator-approved; original kept below.)*
 
-**LOCKED — raw signals, NO score (Option A).** Readiness shows the raw Health
-   signals and lets the user read their own state. No composite score, no verdict
-   in this design. WHY: a single number hides what drives it and invites false
-   precision; the signals themselves are the honest, debuggable foundation.
+FitLog shows a readiness verdict — one of three colours, with a label, its reasons and a suggestion — worked out on
+the phone from the core signals. No numeric score. The verdict never replaces the raw signals (HK2).
 
-*formerly #1 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · status: TRUE*
+Original, verbatim:
+
+> **LOCKED — raw signals, NO score (Option A).** Readiness shows the raw Health
+>    signals and lets the user read their own state. No composite score, no verdict
+>    in this design. WHY: a single number hides what drives it and invites false
+>    precision; the signals themselves are the honest, debuggable foundation.
+
+*formerly #1 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · amended 2026-10-28 by operator decision (a readiness verdict from the core signals, HK15 — Phase 5.4 slice 2b) · status: TRUE (as amended)*
 
 **HK2**
 
@@ -55,6 +64,23 @@ leading list marker, and any list inside it is kept byte-exact. Each lock's stat
    them (a headline), **never a replacement** and never hiding the raw signals.
 
 *formerly #2 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · status: TRUE*
+
+**HK15** *(Amended 2026-10-28, operator-approved; original kept below.)*
+
+The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
+direction; sleep under 6 hours also flags. HRV and resting heart rate flagged together → Rest today; any other flag →
+Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
+waiting; fewer than two core signals measured last night → no verdict, with a note; resting heart rate missing → the
+verdict uses the other two. Training load never changes the colour.
+
+Original, verbatim:
+
+> The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
+> direction; sleep under 6 hours also flags. HRV and resting heart rate flagged together → Rest today; any other flag →
+> Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
+> waiting; resting heart rate missing → the verdict uses the other two. Training load never changes the colour.
+
+*new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · status: TRUE (as amended)*
 
 **HK3**
 
@@ -231,13 +257,17 @@ line — accepted as the honest, non-misleading default.
 ## Current behaviour
 
 ### What the user sees
-- **Today's readiness card** (`ReadinessCardView`, header "Readiness" with `heart.text.square`) shows the front triad —
-  sleep, HRV, resting heart rate (HK5) — or, by access state: "Connect Apple Health to see how recovered you are before
+- **Today's readiness card** (`ReadinessCardView`, header "Readiness" with `heart.text.square`) shows, connected, the
+  verdict's headline — its icon and label in its colour, the reasons on one line, the suggestion and any "Based on…"
+  note, or the learning, waiting or not-enough-data line ("The verdict", below) — with the front triad beneath it — sleep, HRV, resting
+  heart rate (HK5, HK2); or, by access state: "Connect Apple Health to see how recovered you are before
   training." (not asked), "Reading Health…" (asked, first refresh not done), the access-off guidance line, or "Apple
   Health isn't available on this device.". The whole card is one tap target (routing below).
-- **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness"), top to bottom: a Readiness Score
-  placeholder and a Readiness Verdict placeholder (each `hourglass` + "Coming later", no number — HK1, HK2); the
-  "Readiness" section (the triad); the "More signals" section (respiratory rate, wrist temperature, active energy,
+- **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness"), top to bottom: the verdict card — its
+  icon and label with the "How readiness works" ⓘ beside it, "Compared with your last 60 days", each reason with its
+  figures, the suggestion, any "Based on…" note and the training context (no number — HK1, HK2) — or, without a
+  verdict, the learning, waiting or not-enough-data line with the ⓘ and the training context; the "Readiness"
+  section (the triad); the "More signals" section (respiratory rate, wrist temperature, active energy,
   exercise time, blood oxygen, steps).
 - **The primer** (`HealthPrimerView`): "Connect Apple Health", why FitLog reads Health, **Continue** (→ the system
   Health sheet), **Not Now** and **Cancel** (both just dismiss). With Health unavailable, Continue shows "Health
@@ -340,8 +370,7 @@ to the asleep union, since the session can start before the first asleep segment
 prior night's never is, however recent.
 
 ### Waiting for last night's data
-`ReadinessLogic.isWaiting` (pure, the injected clock and calendar; no screen reads it yet — the card, in the rest of Phase 5.4
-slice 2): a
+`ReadinessLogic.isWaiting` (pure, the injected clock and calendar; the verdict reads it — "The verdict", below): a
 core signal — sleep, HRV, resting heart rate (`waitingSignals`) — is WAITING when it has no reading in today's sleep
 day (display state 3), its most recent reading is from the PREVIOUS sleep day, and it is before 12:00 noon local time
 (`waitingCutoffHour`); otherwise a state-3 signal is "no reading last night". The four display states (HK7) are
@@ -419,10 +448,66 @@ not connected → `.connect` (the primer — its only path, so it appears once, 
 loading or unavailable → `.none`.
 Files: `Utilities/HealthKitManager.swift`, `Views/ReadinessCardView.swift`, `Views/TodayView.swift`.
 
+### The verdict
+`ReadinessVerdictLogic.assess` (pure, `Utilities/ReadinessVerdict.swift`; HK1, HK15) turns the engine's display states
+and deviations — as they are, no figure recomputed — into ONE `ReadinessAssessment`, which both the Today card and the
+detail screen show (`ReadinessSummaryView`, `.card` and `.detail`), as of the refresh they were computed at
+(`HealthKitManager.lastRefreshed`). Nothing is stored (HK3). After the card's access states, in order:
+1. **Learning** — fewer than two core signals (`coreSignals`: sleep, HRV, resting heart rate) have a baseline's worth of
+   days (`sampleDays` ≥ 14): "Learning your normal · N of 14 nights", N the second-highest day count among them (when it
+   reaches 14, two have a baseline).
+2. **Waiting** — sleep or HRV is waiting (`ReadinessLogic.isWaiting`: no reading in today's sleep day, last read the
+   previous one, before noon): "Waiting for last night's data". Resting heart rate waiting never holds the verdict back.
+3. **Not enough data** — fewer than two core signals are MEASURED against their usual last night (a `.measured`
+   deviation; `minimumMeasured`): "Not enough data from last night", grey (`moon.zzz`), with the raw rows beneath it
+   (HK2) and no reasons, suggestion or note. Learning counts days of history; this counts last night's comparisons — so
+   one signal alone, or sleep's 6-hour floor alone (it needs no usual, so it never counts toward the two), never makes a
+   verdict. It also covers no core reading at all.
+4. **The verdict**, from the core signals measured against a baseline (display state 1) — plus sleep with a reading
+   but no baseline yet, for its 6-hour floor (`usedSignals`). A signal FLAGS when its deviation is measured and beyond
+   the single-day band (more than 1.0 robust SD; the edge is inside) in its worse direction (`isWorseBeyondBand`: below
+   for sleep and HRV, above for resting heart rate — a better-way move never flags); sleep under 6 hours also flags
+   (`sleepFloorHours`, whatever its usual or baseline), and is then sleep's ONLY reason, even when sleep is also well
+   below its usual. HRV and resting heart rate flagged together → **Rest today**; any other flag → **Take it easier**;
+   none → **Ready to train**. With two of three measured, at most ONE core signal is left out, so the note has one
+   clause. A core signal with no reading is left out and named ("Based on sleep and HRV — no resting
+   heart rate last night"); resting heart rate waiting reads "Based on sleep and HRV — resting heart rate not in yet"; a
+   core signal with a reading but no baseline yet (`learningSignals`) is not judged and is named the same way ("Based
+   on sleep and HRV — still learning your normal resting heart rate"; sleep stays in "Based on…", for its floor). So
+   with resting heart rate not used, Rest today is impossible.
+Training load never changes the verdict: it only fills the training context, from `TrainingLoadLogic.summary` over
+FitLog's finished sets, which `TodayView` computes on appearing, on returning to the foreground, after the primer and
+when a workout finishes, and passes to the card and the detail screen.
+
+| Verdict | Icon | Colour | Suggestion |
+| --- | --- | --- | --- |
+| Ready to train | `checkmark.circle.fill` | green | "Train as planned" |
+| Take it easier | `arrow.down.circle.fill` | orange | "Keep your top set — cut the back-off sets" |
+| Rest today | `pause.circle.fill` | red | "Rest, or keep it to a short walk" |
+
+Learning shows `hourglass` and waiting `clock`, both grey. The colour is never alone: each verdict has its icon and its
+label, and the system green, orange and red clear 4.5:1 on the card's dark background. **The copy**
+(`ReadinessVerdictCopy`, operator-approved 2026-10-27, exactly): the card's reasons, joined by " · " — green "Sleep, HRV
+and resting heart rate at or better than your usual" (only when all three deviations are `.measured` — a real comparison
+with their usual, not merely display state 1 — and none flags),
+"HRV well below your usual", "Resting heart rate well above your usual", "Sleep well below your usual", "Sleep under 6
+hours"; the detail screen's reasons, one per line with their figures in the rows' formatting (`ReadinessFormat.text`) —
+"HRV 38 ms — well below your usual 52 ms", "Resting heart rate 61 bpm — well above your usual 55 bpm", "Sleep 5h 40m —
+under 6 hours" — beneath "Compared with your last 60 days"; the training context, a plain fact, "Last 7 days · N working
+sets · usual M" (M the chronic mean, rounded; "1 working set" for one; left out without a chronic baseline).
+**VoiceOver**: the card is one element labelled "Readiness" whose value reads the headline, reasons, suggestion and
+note (`ReadinessSummaryView.spokenText`); on the detail screen each line reads in turn, and the ⓘ is its own button.
+**"How readiness works"**: the detail screen ONLY, beside the verdict (`info.circle`, accessibility label "How readiness
+works", 44 × 44 pt), opens `ReadinessExplanationSheet` — the Sleep ⓘ's form, with a Done button, at FULL height
+(`.large` only, so all five paragraphs show at once) — titled "How readiness works", with the five approved paragraphs (`howItWorksParagraphs`). Change the rule
+and the text together.
+Files: `Utilities/ReadinessVerdict.swift`, `Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`,
+`Views/ReadinessDetailView.swift`, `Views/TodayView.swift`.
+
 ### The Sleep ⓘ
 The detail screen's Sleep row has an ⓘ (`info.circle`, accessibility label "How FitLog counts sleep", a 44 × 44 pt
 target; the row itself has no action). Today's card has none — the whole card is one tap target. It opens
-`SleepCountingExplanation`, a `.medium` sheet with a Done button, titled "How FitLog counts sleep", whose three
+`ReadinessExplanationSheet` with `SleepCountingExplanation`'s text, a `.medium` sheet with a Done button, titled "How FitLog counts sleep", whose three
 paragraphs explain HK11 in the operator-approved words (`docs/decisions.md` 2026-10-10, "The sleep explanation: an ⓘ
 on the Readiness detail screen"). Change the rule and the text together.
 Files: `Views/ReadinessDetailView.swift`, `Views/ReadinessPresentation.swift`.
@@ -432,17 +517,29 @@ Files: `Views/ReadinessDetailView.swift`, `Views/ReadinessPresentation.swift`.
 memory and makes `refresh()` return `UITestSeed.readinessFixture`: SYNTHETIC histories — 30 days around each usual
 (10 below, 10 at, 10 above it, a step apart; HRV's on the ln scale) plus the current reading — put through the same
 pure logic as a real refresh (`currentReading`, `displayState`, `deviation(from:)`), so its display states AND
-deviations are never hand-set and the arrows are real: sleep and resting heart rate lie beyond the band (green), HRV
-and blood oxygen within it (grey), respiratory rate and the load signals are never tinted, and wrist temperature,
-last read 3 days ago, is the one "no reading". No HealthKit call is made and nothing is written to UserDefaults. It
-exists so the detail screen and its ⓘ can be captured; the simulator has no real Health data.
+deviations are never hand-set and the arrows and the verdict are real. It runs on its own clock, 08:00 today
+(`readinessFixtureClock`), recorded as the refresh time, so waiting and every screenshot are the same whenever the test
+runs. Named variants (`ReadinessFixtureVariant`, `-uitestReadinessVariant<Name>`; none → green) change only the core
+signals: **green** — sleep and resting heart rate beyond the band the better way, HRV and blood oxygen within it →
+Ready to train; **orange** — HRV 46 ms against 58 → Take it easier; **red** — that and resting heart rate 61 bpm
+against 56 → Rest today; **learning** — HRV and resting heart rate with 10 nights each → "Learning your normal · 10 of
+14 nights"; **waiting** — no HRV last night, last read yesterday → "Waiting for last night's data"; **partial** — no
+resting heart rate last night, last read 2 days ago → Ready to train, "Based on sleep and HRV — no resting heart rate
+last night". In every variant respiratory rate and the load signals are never tinted, and wrist temperature, last read 3
+days ago, is "no reading". `-uitestSeedReadinessTraining` seeds finished bench workouts for the training context —
+"Last 7 days · 18 working sets · usual 12". No HealthKit call is made and nothing is written to UserDefaults beyond the
+seeds' usual bodyweight default. It exists so the card, the detail screen and their ⓘs can be captured; the simulator
+has no real Health data.
 Files: `Utilities/UITestSeed.swift`, `Utilities/HealthKitManager.swift`.
 
 ### Screenshots
-Connected-state shots need real Health data and were captured by hand on the operator's phone
-(`screenshots/home/home-06-readiness-connected-dark.png`, `screenshots/readiness/readiness-01-detail-connected-dark.png`;
-`screenshots/readiness/README.md`). The ⓘ shots come from `ReadinessScreenshotTests` with the fixture
-(`readiness-02-detail-sleep-info-icon-dark.png`, `readiness-03-sleep-info-explanation-dark.png`). The primer has none.
+Every connected-state shot is test-made with the fixture — none holds real data (`screenshots/readiness/README.md`).
+`ReadinessScreenshotTests`: the detail screen, green, with the training context (`readiness-01-detail-connected-dark`);
+the Sleep ⓘ and its explanation (`readiness-02`, `readiness-03`); the Today card in each variant (`readiness-04` to
+`readiness-09`: ready, take it easier, rest, learning, waiting, partial); the detail screen with an orange verdict and
+the "How readiness works" explanation (`readiness-10`, `readiness-11`). `HomeScreenshotTests.testHomeReadinessConnected`:
+Today with the connected card over the history seed (`screenshots/home/home-06-readiness-connected-dark.png`). The
+primer has none.
 
 ## Rules for changing it
 
@@ -499,6 +596,30 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The sleep day and its union, the history dated at the waking day, the fetch margin** (HK11). →
   `ReadinessLogicTests` (`testLastNightSleep_…`, `testSleepDayBounds_…`, `testSleepHistory_…`,
   `testSleepFetchStart_…`). Every date decision takes the injected clock and calendar.
+- **The verdict: every branch of the rule, the band's edge, a better-way move never flagging, the 6-hour sleep floor
+  (and its being sleep's only reason), the green reason needing every core deviation measured, an unbaselined core
+  signal not used and named in the note, a verdict needing two core signals measured last night (sleep's floor alone
+  never counting), the order learning → waiting → not enough data → verdict, learning before waiting, waiting for sleep or HRV but never resting heart rate, a missing resting heart rate making
+  Rest today impossible, no verdict without a core reading, training load never changing the colour, the training
+  context, and every approved string** (HK1, HK15) → `ReadinessVerdictTests`
+  (`testVerdict_noFlag_readyToTrain_withTheUsualRangeReason`, `testVerdict_hrvAndRestingHeartRateTogether_restToday`,
+  `testVerdict_anyOtherFlag_takeItEasier`, `testFlag_exactlyAtTheBand_neverFlags`,
+  `testFlag_aBetterDirectionMove_neverFlags`, `testSleepFloor_fiveFiftyNineFlags_sixHoursDoesNot`,
+  `testSleepWellBelowAndUnderSixHours_onlyTheUnderSixHoursReason`,
+  `testGreenReason_needsEveryCoreDeviationMeasured_noSpreadWithholdsIt`,
+  `testUnbaselinedCoreSignal_notUsed_andNamedInTheNote`, `testVerdict_needsTwoCoreSignalsMeasuredLastNight`,
+  `testOrder_learningThenWaitingThenNotEnoughData`,
+  `testLearning_zeroOneAndTwoBaselines`, `testWaiting_sleepOrHRV_butNotRestingHeartRate`,
+  `testOrder_learningBeforeWaiting`, `testRestingHeartRateMissing_restTodayImpossible_andTheNoteNamesTheSignalsUsed`,
+  `testNoCoreReading_noVerdict`, `testTrainingLoad_neverChangesTheColour`,
+  `testTrainingContext_wording_andOmittedWithoutAChronicBaseline`, `testApprovedStrings_…`).
+- **The fixture variants each give their headline through the logic** →
+  `ReadinessVerdictTests.testFixtureVariants_eachGivesItsHeadline_throughTheLogic`.
+- **The card and the detail screen show the verdict, and the detail's ⓘ opens "How readiness works"** →
+  `ReadinessScreenshotTests` (`testCard_…` read the card's VoiceOver value; `testDetailConnected_readyToTrain`,
+  `testDetailVerdict_andHowReadinessWorks` find the label, a reason with its figures, the suggestion, the training
+  context, the ⓘ's label and the sheet's title). That the card and the detail screen run the SAME assessment, and that
+  the icons, colours and contrast hold → NO GUARD beyond the screenshots; keep both on `ReadinessVerdictLogic.assess`.
 - **The Sleep ⓘ opens "How FitLog counts sleep" from the detail screen** → `ReadinessScreenshotTests.
   testDetailSleepInfoIcon_andExplanation` (the label, the title and Done). The three paragraphs matching the approved
   text, and matching HK11 → NO GUARD; change the rule and the text together.
@@ -527,13 +648,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   flash on Deny (Phase 2 item d, cosmetic)"
 - Resting heart rate's waking-day value appears only once Apple has written a resting-HR sample that STARTS today;
   when Apple writes it in the morning is unpublished and not yet checked on a phone. Until then it reads "no reading
-  last night" (waiting, before noon, once slice 2b shows it) — never yesterday's. The day's value is the average of
+  last night" — never yesterday's; before noon the verdict goes on without it, "resting heart rate not in yet". The day's value is the average of
   that day's samples so far, so it can move during the day. → device check
-- `isWaiting` has no screen yet; the card shows it in the rest of slice 2. → roadmap: Phase 5.4, slice 2
+- Settings' "Connected" row opens the detail screen without the training context: `SettingsView` doesn't pass the
+  training load (`SettingsView` was outside slice 2b). → a follow-up, labelled at the slice's commit
+- The two hand-captured screenshots (readiness-01, home-06) are replaced by test-made ones. → roadmap: (hd)
 - Code comments citing this doc's old labels or old facts, in `Utilities/Readiness.swift` and
   `Views/HealthPrimerView.swift` (the list is in the follow-up). → roadmap: (dh)
-- Not an issue, a planned feature: a composite readiness score above the raw signals, and an LLM verdict in the
-  placeholder card (HK1, HK2). → roadmap: "FEATURE candidates (future)"
+- Not an issue, a planned feature: an LLM analysis above the verdict (HK2), with Coach's Health tools, later in Phase
+  5.4; there is no numeric score (HK1). → roadmap: Phase 5.4
 
 ## History
 

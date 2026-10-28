@@ -1,9 +1,10 @@
 import XCTest
 
-/// Screenshot driver for the Readiness detail screen's Sleep ⓘ (2026-10-10). The simulator has no real HealthKit
-/// data, so `-uitestReadinessFixture` (simulator-only, `UITestSeed`) feeds FIXED, synthetic readiness values; the
-/// connected detail screen with REAL values is the hand-captured `readiness-01` (see `screenshots/readiness/README.md`).
-/// Shot names match `screenshots/readiness/readiness-NN-*.png`.
+/// Screenshot driver for the Readiness card and detail screen. The simulator has no real HealthKit data, so
+/// `-uitestReadinessFixture` (simulator-only, `UITestSeed`) feeds SYNTHETIC readiness values, built through the logic;
+/// `-uitestReadinessVariant<Name>` picks a named variant (green by default) and `-uitestSeedReadinessTraining` seeds the
+/// workouts behind the training context. Every shot is test-made — none holds real data. Shot names match
+/// `screenshots/readiness/readiness-NN-*.png`.
 final class ReadinessScreenshotTests: XCTestCase {
 
     override func setUpWithError() throws {
@@ -35,6 +36,92 @@ final class ReadinessScreenshotTests: XCTestCase {
         XCTAssertTrue(app.buttons["Done"].exists, "the explanation can be dismissed")
         sleep(1)   // let the sheet settle at its detent
         shot("readiness-03-sleep-info-explanation-dark", app)
+    }
+
+    // MARK: - The verdict (Phase 5.4 slice 2b)
+
+    /// The connected detail screen: the verdict (green), its reason, suggestion and training context, then both signal
+    /// sections — replacing the old hand-captured shot.
+    @MainActor func testDetailConnected_readyToTrain() throws {
+        let app = launch(variant: "Green", training: true)
+        openDetail(app)
+        XCTAssertTrue(app.staticTexts["Ready to train"].waitForExistence(timeout: UITestWait.element), "the verdict")
+        XCTAssertTrue(app.staticTexts["Compared with your last 60 days"].exists)
+        XCTAssertTrue(app.staticTexts["Last 7 days · 18 working sets · usual 12"].exists, "the training context")
+        shot("readiness-01-detail-connected-dark", app)
+    }
+
+    /// The detail screen with an orange verdict and its figure, then the "How readiness works" ⓘ's explanation.
+    @MainActor func testDetailVerdict_andHowReadinessWorks() throws {
+        let app = launch(variant: "Orange", training: true)
+        openDetail(app)
+        XCTAssertTrue(app.staticTexts["Take it easier"].waitForExistence(timeout: UITestWait.element), "the verdict")
+        XCTAssertTrue(app.staticTexts["HRV 46 ms — well below your usual 58 ms"].exists, "the reason, with its figures")
+        XCTAssertTrue(app.staticTexts["Keep your top set — cut the back-off sets"].exists, "the suggestion")
+        let info = app.buttons["readinessInfoButton-verdict"]
+        XCTAssertTrue(info.exists, "the ⓘ beside the verdict")
+        XCTAssertEqual(info.label, "How readiness works", "the ⓘ's accessibility label")
+        shot("readiness-10-detail-verdict-dark", app)
+
+        info.tap()
+        XCTAssertTrue(app.staticTexts["How readiness works"].waitForExistence(timeout: UITestWait.nav),
+                      "the explanation opened with its approved title")
+        XCTAssertTrue(app.buttons["Done"].exists, "the explanation can be dismissed")
+        sleep(1)   // let the sheet settle at its detent
+        shot("readiness-11-how-readiness-works-dark", app)
+    }
+
+    /// The Today card in each fixture state: the verdict's label leads what VoiceOver reads.
+    @MainActor func testCard_readyToTrain() throws { captureCard("Green", "Ready to train", "readiness-04-card-ready-dark") }
+    @MainActor func testCard_takeItEasier() throws {
+        captureCard("Orange", "Take it easier", "readiness-05-card-take-it-easier-dark")
+    }
+    @MainActor func testCard_restToday() throws { captureCard("Red", "Rest today", "readiness-06-card-rest-dark") }
+    @MainActor func testCard_learning() throws {
+        captureCard("Learning", "Learning your normal · 10 of 14 nights", "readiness-07-card-learning-dark")
+    }
+    @MainActor func testCard_waiting() throws {
+        captureCard("Waiting", "Waiting for last night's data", "readiness-08-card-waiting-dark")
+    }
+    @MainActor func testCard_partial() throws {
+        captureCard("Partial", "Ready to train", "readiness-09-card-partial-dark",
+                    contains: "Based on sleep and HRV — no resting heart rate last night")
+    }
+
+    // MARK: - Helpers
+
+    @MainActor private func launch(variant: String, training: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestReadinessFixture", "-uitestReadinessVariant\(variant)", "-uitestDark"]
+            + (training ? ["-uitestSeedReadinessTraining"] : [])
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appeared")
+        return app
+    }
+
+    @MainActor private func card(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Readiness")).firstMatch
+    }
+
+    @MainActor private func openDetail(_ app: XCUIApplication) {
+        let card = card(app)
+        XCTAssertTrue(card.waitForExistence(timeout: UITestWait.element), "the readiness card")
+        card.tap()
+        XCTAssertTrue(app.navigationBars["Readiness"].waitForExistence(timeout: UITestWait.nav), "the detail screen")
+    }
+
+    @MainActor private func captureCard(_ variant: String, _ headline: String, _ name: String, contains: String? = nil) {
+        let app = launch(variant: variant)
+        let card = card(app)
+        XCTAssertTrue(card.waitForExistence(timeout: UITestWait.element), "the readiness card")
+        let spoken = NSPredicate(format: "value BEGINSWITH %@", headline)
+        expectation(for: spoken, evaluatedWith: card)
+        waitForExpectations(timeout: UITestWait.element)
+        if let contains {
+            XCTAssertTrue((card.value as? String)?.contains(contains) == true, "the card reads \(contains)")
+        }
+        sleep(1)   // let the card settle
+        shot(name, app)
     }
 
     @MainActor private func shot(_ name: String, _ app: XCUIApplication) {

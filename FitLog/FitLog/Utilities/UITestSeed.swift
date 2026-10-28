@@ -286,6 +286,10 @@ enum UITestSeed {
             seedHistory(into: container)
             return
         }
+        if arguments.contains("-uitestSeedReadinessTraining") {
+            seedReadinessTraining(into: container)
+            return
+        }
         if arguments.contains("-uitestSeedActiveHome") {
             seedActiveHome(into: container, stale: false)
             return
@@ -933,28 +937,88 @@ extension UITestSeed {
         ProcessInfo.processInfo.arguments.contains(readinessFixtureArgument)
     }
 
+    /// The named fixture variants (Phase 5.4 slice 2b), one per readiness headline, each chosen by a launch argument
+    /// `-uitestReadinessVariant<Name>` beside `-uitestReadinessFixture` (`-uitestReadinessVariantOrange`, …); none →
+    /// `.green`. Every variant's figures go through the logic — never hand-set.
+    enum ReadinessFixtureVariant: String, CaseIterable {
+        /// Sleep and resting heart rate better than usual, HRV within the band → Ready to train.
+        case green
+        /// HRV well below its usual → Take it easier.
+        case orange
+        /// HRV well below and resting heart rate well above, together → Rest today.
+        case red
+        /// HRV and resting heart rate with only 10 nights each → Learning your normal · 10 of 14 nights.
+        case learning
+        /// No HRV last night, last read yesterday, before noon → Waiting for last night's data.
+        case waiting
+        /// No resting heart rate last night, last read 2 days ago → a verdict from sleep and HRV, with its note.
+        case partial
+    }
+
+    static let readinessVariantArgumentPrefix = "-uitestReadinessVariant"
+
+    /// The variant this launch asked for; `.green` when none is named.
+    static var readinessFixtureVariant: ReadinessFixtureVariant {
+        for argument in ProcessInfo.processInfo.arguments where argument.hasPrefix(readinessVariantArgumentPrefix) {
+            let name = argument.dropFirst(readinessVariantArgumentPrefix.count).lowercased()
+            if let variant = ReadinessFixtureVariant(rawValue: name) { return variant }
+        }
+        return .green
+    }
+
+    /// The fixture's clock: 08:00 on `asOf`'s day, so "waiting" (before noon) and every screenshot are the same
+    /// whenever the test runs. `HealthKitManager` records it as the refresh time.
+    static func readinessFixtureClock(asOf: Date, calendar: Calendar) -> Date {
+        calendar.date(bySettingHour: 8, minute: 0, second: 0, of: asOf) ?? asOf
+    }
+
     /// The fixture's display states AND deviations, produced by the same pure logic a real refresh uses
     /// (`ReadinessLogic.currentReading`, `displayState`, then `deviation(from:)`) from SYNTHETIC histories — never
-    /// hand-set — so the screenshots show real arrows. Each history holds 30 days around the signal's usual (10
-    /// below, 10 at, 10 above it — so the median is the usual and the MAD is the step) plus the current reading;
-    /// HRV's steps are on the ln scale its spread uses. The triad and five More signals read as state 1; wrist
-    /// temperature, its last reading 3 days old, is the one "no reading last night".
-    static func readinessFixture(asOf: Date, calendar: Calendar) -> (signals: [SignalDisplayState],
-                                                                     deviations: [SignalDeviation]) {
+    /// hand-set — so the screenshots show real arrows and a real verdict. Each history holds 30 nights around the
+    /// signal's usual (10 below, 10 at, 10 above it — so the median is the usual and the MAD is the step) plus the
+    /// current reading; HRV's steps are on the ln scale its spread uses. In `.green`, the triad and five More signals
+    /// read as state 1; wrist temperature, its last reading 3 days old, is the one "no reading last night". The other
+    /// variants change only the core signals (`ReadinessFixtureVariant`). Computed as of `readinessFixtureClock`,
+    /// returned as `asOf`.
+    static func readinessFixture(
+        asOf now: Date,
+        calendar: Calendar,
+        variant: ReadinessFixtureVariant = readinessFixtureVariant
+    ) -> (signals: [SignalDisplayState], deviations: [SignalDeviation], asOf: Date) {
+        let asOf = readinessFixtureClock(asOf: now, calendar: calendar)
         let today = calendar.startOfDay(for: asOf)
         func day(_ daysBack: Int) -> Date { calendar.date(byAdding: .day, value: -daysBack, to: today) ?? today }
 
-        /// (current reading, usual, step); the step is ln-scale for HRV.
-        let figures: [ReadinessSignal: (value: Double, usual: Double, step: Double)] = [
-            .sleep:            (7.2, 6.9, 0.15),     // 1.35 robust SD above → beyond the band
-            .hrv:              (64, 58, 0.08),       // 0.83 robust SD above → within the band
-            .restingHeartRate: (54, 56, 1),          // 1.35 robust SD below → beyond the band
-            .respiratoryRate:  (14.2, 14.6, 0.3),    // either way → never tinted
-            .activeEnergy:     (612, 540, 60),
-            .exerciseTime:     (34, 28, 8),
-            .bloodOxygen:      (97, 96, 1),          // 0.67 robust SD above → within the band
-            .steps:            (8420, 7600, 1200)
+        /// The current reading (nil = none last night), the usual, the step (ln-scale for HRV), how many past nights,
+        /// and how many days back the most recent past night is.
+        struct Figure { var value: Double?; let usual: Double; let step: Double; var nights = 30; var newest = 1 }
+        var figures: [ReadinessSignal: Figure] = [
+            .sleep:            Figure(value: 7.2, usual: 6.9, step: 0.15),     // 1.35 robust SD above → beyond the band
+            .hrv:              Figure(value: 64, usual: 58, step: 0.08),       // 0.83 robust SD above → within the band
+            .restingHeartRate: Figure(value: 54, usual: 56, step: 1),          // 1.35 robust SD below → beyond the band
+            .respiratoryRate:  Figure(value: 14.2, usual: 14.6, step: 0.3),    // either way → never tinted
+            .activeEnergy:     Figure(value: 612, usual: 540, step: 60),
+            .exerciseTime:     Figure(value: 34, usual: 28, step: 8),
+            .bloodOxygen:      Figure(value: 97, usual: 96, step: 1),          // 0.67 robust SD above → within the band
+            .steps:            Figure(value: 8420, usual: 7600, step: 1200)
         ]
+        switch variant {
+        case .green:
+            break
+        case .orange:
+            figures[.hrv]?.value = 46                                          // 1.96 robust SD below
+        case .red:
+            figures[.hrv]?.value = 46
+            figures[.restingHeartRate]?.value = 61                             // 3.37 robust SD above
+        case .learning:
+            figures[.hrv]?.nights = 9                                          // 10 nights with last night's
+            figures[.restingHeartRate]?.nights = 9
+        case .waiting:
+            figures[.hrv]?.value = nil                                         // last read yesterday
+        case .partial:
+            figures[.restingHeartRate]?.value = nil                            // last read 2 days ago
+            figures[.restingHeartRate]?.newest = 2
+        }
 
         var signals: [SignalDisplayState] = []
         var deviations: [SignalDeviation] = []
@@ -963,14 +1027,14 @@ extension UITestSeed {
             if let figure = figures[signal] {
                 // A last-night signal's reading is today's; a yesterday signal's is yesterday's, its history before it.
                 let readingDay = signal.window == .lastNight ? 0 : 1
-                let past: [ReadingSample] = (1...30).map { n in
-                    let offset = Double(n % 3 - 1) * figure.step         // 0, +step, −step in turn
+                let past: [ReadingSample] = (0..<figure.nights).map { n in
+                    let offset = Double((n + 1) % 3 - 1) * figure.step   // 0, +step, −step in turn
                     let value = signal.spreadUsesLogScale ? figure.usual * exp(offset) : figure.usual + offset
-                    return ReadingSample(value: value, date: day(readingDay + n))
+                    return ReadingSample(value: value, date: day(readingDay + figure.newest + n))
                 }
-                history = past + [ReadingSample(value: figure.value, date: day(readingDay))]
+                history = past + (figure.value.map { [ReadingSample(value: $0, date: day(readingDay))] } ?? [])
             } else {
-                // Wrist temperature: 12 nights, the last 3 days ago — outside its 36-hour "last night" window.
+                // Wrist temperature: 12 nights, the last 3 days ago — never "last night" (today's sleep day only).
                 history = (3...14).map { ReadingSample(value: 34.8, date: day($0)) }
             }
             // The same selector a real refresh uses.
@@ -980,7 +1044,27 @@ extension UITestSeed {
             signals.append(display)
             deviations.append(ReadinessLogic.deviation(from: display, history: history, asOf: asOf, calendar: calendar))
         }
-        return (signals, deviations)
+        return (signals, deviations, asOf)
+    }
+
+    /// `-uitestSeedReadinessTraining`: finished bench sessions for the verdict's training context — three in the last
+    /// 7 days (18 working sets) and two a week in the 4 weeks before (12 a week) → "Last 7 days · 18 working sets ·
+    /// usual 12". Relative to now; clean slate first.
+    static func seedReadinessTraining(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+        for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+        for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+        let lb = { (x: Double) in x / 2.20462 }
+        for daysAgo in [1, 3, 5, 8, 10, 15, 17, 22, 24, 29, 31] {
+            let session = makeSession(context, daysAgo: daysAgo, durationMin: 50, bodyweightKg: 80)
+            addSets(context, session: session, exerciseID: "bench_press",
+                    variationKey: "bench_press|angle=flat|equipment=barbell",
+                    attributes: ["angle": "Flat", "equipment": "Barbell"],
+                    entries: Array(repeating: (lb(135), 8, 2), count: 6), startOrder: 1)
+        }
+        try? context.save()
+        UserDefaults.standard.set(80.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
     }
 }
 #endif
