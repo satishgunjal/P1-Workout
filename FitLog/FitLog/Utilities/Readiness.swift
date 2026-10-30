@@ -684,7 +684,8 @@ enum ReadinessLogic {
     /// raw samples whose date (a sample's START) lies in that 6 PM-to-6 PM sleep day (`sleepDayBounds`; it holds its
     /// start, not its end), at or before `asOf` — dated at the start of the day the user woke, as `sleepHistory`
     /// dates it. Apple's sleeping wrist temperature is one sample per sleep session, spanning it (Apple's model of
-    /// the type; not yet seen in FitLog's own read, which is empty — healthkit.md "Known issues"), so a night that
+    /// the type; FitLog's read returns readings on the operator's phone as of 2026-10-29 — probably since slice 2a's
+    /// raw-sample query, not yet device-checked — healthkit.md "Known issues"), so a night that
     /// starts before midnight and one that starts after it both land in the sleep day the user woke on. Not limited
     /// to the asleep union: the session can start before the first asleep segment. Sleep days with no sample are
     /// skipped; today's point is "last night" (`currentReading`), and the prior night's never is.

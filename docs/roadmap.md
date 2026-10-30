@@ -409,7 +409,8 @@ label is (ij).
 - (hq) A question for the operator: when readings exist and sleep is tracked but no sample falls while asleep, the row
   says "No data". Owner: `docs/features/healthkit.md`.
 - (hr) Wrist temperature is dated by its sample's start, so a night starting before 6 PM lands on the previous sleep
-  day — dormant while the read is empty. Owner: `docs/features/healthkit.md`.
+  day — no longer dormant: wrist temperature reads on the operator's phone as of 2026-10-29. Owner:
+  `docs/features/healthkit.md`.
 - (hs) Stale comments — `HealthKitManager` ~:43, `Readiness` ~:229 and ~:400, `UITestSeed` ~:973 ("36-hour"); and
   `fetchDailyHistory`'s blood-oxygen ×100 line is now dead code. Owner: `docs/features/healthkit.md`.
 - (ht) Test gaps — the DST 6 PM boundary, the 00:xx waiting edge, the before-sync test's literal nil, and the
@@ -667,8 +668,8 @@ label is (ij).
 
 **Found 2026-10-14, docs restructure R4 part 4 (batch 4: settings-export, healthkit)**
 - (dh) Code comments citing old facts or section names, found by batch 4. `Utilities/Readiness.swift` ~:137
-  ("healthkit.md #7", now HK7), ~:63 ("any °F display conversion is Stage 3's job" — no conversion exists; wrist
-  temperature shows °C) and ~:78–79 (`isWatchDependent` "drives the state-4 explanatory copy" — it doesn't;
+  ("healthkit.md #7", now HK7), ~:63 ("any °F display conversion is Stage 3's job" — the conversion now exists, in the view
+  layer's `ReadinessFormat.text` (Phase 5.4 slice 3a); only the "Stage 3" label is stale) and ~:78–79 (`isWatchDependent` "drives the state-4 explanatory copy" — it doesn't;
   `unavailableCopy` switches on the signal). `Views/HealthPrimerView.swift` ~:8, :77 and :89 (backing out "returns to
   Today" — it returns to wherever the primer was opened, Today or Settings). `Repository/BackupService.swift`
   `restoreReplace`'s comment ("Clear all 6 tables" — it clears eight models) and ~:136–139 (the store schema
@@ -815,10 +816,12 @@ label is (ij).
 
 ## Known limitations, features, deferred work and candidates
 
-- **KNOWN ISSUE — the wrist-temperature read (Phase 2 item c).** Real nightly wrist-temperature data exists in
-  Apple Health, but a direct query returns count=0 to the app (resting HR, on the same path, returns a value).
-  **CAUSE REOPENED (2026-10-10):** the operator's Health export holds wrist-temperature samples, so the data exists; FitLog's count of 0 comes from its own query or its permission, not from
-  Health — the earlier "external read access, not a FitLog bug" reading no longer holds. On 2026-10-06 (operator decision) it absorbed, as one item, the four
+- **KNOWN ISSUE — the wrist-temperature read (Phase 2 item c).** Wrist temperature now READS on the operator's
+  phone (operator, 2026-10-29), after reading empty since Phase 2, when a direct query returned count=0 while the
+  operator's Health export held samples. The probable cause of the change is Phase 5.4 slice
+  2a's move to a raw-sample query (`fetchRawSamples`) — not proven. It stays OPEN until the device check passes
+  (`docs/device-signoff.md`, "Wrist temperature's sleep day"); with readings arriving, (hr) is no longer dormant.
+  On 2026-10-06 (operator decision) it absorbed, as one item, the four
   wrist-temperature device checks — the read-access check, "Wrist temp reads as a sensible absolute",
   "Wrist temp shows a value…" and the wrist half of the overnight-window check; their wording is kept in
   `docs/device-signoff.md` → "Retired and moved checks". Owner: `docs/features/healthkit.md` (KNOWN ISSUE).

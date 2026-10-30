@@ -2,9 +2,9 @@ import XCTest
 @testable import FitLog
 
 /// Phase 5.4 slice 2b — the readiness verdict (HK1 as amended, HK15): every branch of the rule, the band's edge, the
-/// 6-hour sleep floor, learning, waiting, a missing resting heart rate, training load never changing the colour, and
-/// every approved string, exactly. Pure inputs (display states and deviations built directly), an injected clock and
-/// calendar; no HealthKit.
+/// 6-hour sleep line and its note (slice 3a: a note that never changes the colour, unless sleep also flags), learning,
+/// waiting, a missing resting heart rate, training load never changing the colour, and every approved string, exactly.
+/// Pure inputs (display states and deviations built directly), an injected clock and calendar; no HealthKit.
 @MainActor
 final class ReadinessVerdictTests: XCTestCase {
 
@@ -113,13 +113,13 @@ final class ReadinessVerdictTests: XCTestCase {
                        .restToday)
     }
 
-    /// Any other flag → Take it easier: HRV alone, resting heart rate alone, sleep below usual alone, sleep under 6
-    /// hours alone, and sleep with HRV.
+    /// Any other flag → Take it easier: HRV alone, resting heart rate alone, sleep below usual alone, sleep below usual
+    /// AND under 6 hours alone, and sleep with HRV.
     func testVerdict_anyOtherFlag_takeItEasier() {
         let lowHRV = Core(value: 38, usual: 52, distance: -2.1)
         let highRHR = Core(value: 61, usual: 55, distance: 2.4)
         let lowSleep = Core(value: 6.2, usual: 7.4, distance: -1.6)
-        let shortSleep = Core(value: 5.9, usual: 6.0, distance: -0.2)
+        let shortSleep = Core(value: 5.4, usual: 7.0, distance: -1.8)
         XCTAssertEqual(verdict(assess(hrv: lowHRV)), .takeItEasier)
         XCTAssertEqual(verdict(assess(rhr: highRHR)), .takeItEasier)
         XCTAssertEqual(verdict(assess(sleep: lowSleep)), .takeItEasier)
@@ -143,6 +143,10 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(ReadinessVerdictCopy.cardReasons(alone), "Sleep under 6 hours")
         XCTAssertEqual(alone.flags.map { ReadinessVerdictCopy.detailReason($0, format: format) },
                        ["Sleep 5h 20m — under 6 hours"])
+        // A reason, so not also a note.
+        XCTAssertNil(alone.shortSleepNoteHours)
+        XCTAssertNil(ReadinessVerdictCopy.cardShortSleepNote(alone))
+        XCTAssertNil(ReadinessVerdictCopy.detailShortSleepNote(alone, format: format))
 
         let rest = assess(sleep: shortAndLow, hrv: Core(value: 38, usual: 52, distance: -2.1),
                           rhr: Core(value: 61, usual: 55, distance: 2.4))
@@ -176,7 +180,8 @@ final class ReadinessVerdictTests: XCTestCase {
     }
 
     /// A core signal with a reading but no baseline yet is NOT used — it can't flag, and a verdict without it can't
-    /// claim it — and the note names it as still being learned. Sleep without a baseline is still used, for its floor.
+    /// claim it — and the note names it as still being learned. Sleep included: under 6 hours is only a note, so an
+    /// unbaselined sleep judges nothing.
     func testUnbaselinedCoreSignal_notUsed_andNamedInTheNote() {
         let newRHR = Core(value: 72, usual: 0, distance: nil, days: 5)
         let a = assess(rhr: newRHR)
@@ -197,10 +202,10 @@ final class ReadinessVerdictTests: XCTestCase {
                        "Based on sleep and resting heart rate — still learning your normal HRV")
 
         let newSleep = assess(sleep: Core(value: 7.5, usual: 0, distance: nil, days: 6))
-        XCTAssertEqual(newSleep.usedSignals, [.sleep, .hrv, .restingHeartRate])
+        XCTAssertEqual(newSleep.usedSignals, [.hrv, .restingHeartRate])
         XCTAssertEqual(newSleep.learningSignals, [.sleep])
         XCTAssertEqual(ReadinessVerdictCopy.basedOnNote(newSleep),
-                       "Based on sleep, HRV and resting heart rate — still learning your normal sleep")
+                       "Based on HRV and resting heart rate — still learning your normal sleep")
 
         // The only reading is an unbaselined resting heart rate: nothing is measured, so no verdict.
         let none = Core(value: nil, usual: 50, distance: nil, lastReading: "2026-04-25 00:00:00")
@@ -208,7 +213,7 @@ final class ReadinessVerdictTests: XCTestCase {
     }
 
     /// A verdict needs at least TWO core signals measured against their usual last night (a `.measured` deviation);
-    /// sleep's 6-hour floor alone never counts toward the two. Fewer → "Not enough data from last night".
+    /// sleep under 6 hours with no baseline never counts toward the two. Fewer → "Not enough data from last night".
     func testVerdict_needsTwoCoreSignalsMeasuredLastNight() {
         let noReading = Core(value: nil, usual: 55, distance: nil, lastReading: "2026-04-29 00:00:00")
         // Two measured (sleep and HRV; no resting heart rate) → a verdict.
@@ -217,11 +222,10 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(assess(sleep: noReading, rhr: noReading).outcome, .notEnoughData)
         // HRV and resting heart rate with no reading after noon, sleep measured → no verdict.
         XCTAssertEqual(assess(hrv: noReading, rhr: noReading).outcome, .notEnoughData)
-        // Sleep under 6 hours with no baseline (its floor) beside ONE measured signal → no verdict: the floor
-        // doesn't count toward the two.
+        // Sleep under 6 hours with no baseline beside ONE measured signal → no verdict: it doesn't count toward the two.
         let shortNewSleep = Core(value: 5.0, usual: 0, distance: nil, days: 8)
         XCTAssertEqual(assess(sleep: shortNewSleep, rhr: noReading).outcome, .notEnoughData)
-        // Sleep's floor alone: nothing measured → no verdict, whatever the floor says.
+        // Sleep under 6 hours alone: nothing measured → no verdict.
         XCTAssertEqual(assess(sleep: shortNewSleep, hrv: noReading, rhr: noReading).outcome, .notEnoughData)
         // A `.noSpread` deviation isn't measured either: with one other signal missing, no verdict.
         let noSpreadHRV = Core(value: 54, usual: 52, distance: nil)
@@ -268,17 +272,72 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertTrue(a.flags.isEmpty)
     }
 
-    /// Sleep at 5 h 59 flags as under 6 hours; at 6 h 00 it doesn't — whatever its usual.
-    func testSleepFloor_fiveFiftyNineFlags_sixHoursDoesNot() {
-        let under = assess(sleep: Core(value: 5 + 59.0 / 60, usual: 6.0, distance: 0))
-        XCTAssertEqual(under.outcome, .verdict(.takeItEasier))
-        XCTAssertEqual(under.flags, [ReadinessFlag(signal: .sleep, reason: .sleepUnderSixHours, value: 5 + 59.0 / 60,
-                                                   usual: nil)])
+    /// The 6-hour line: 5 h 59 is under 6 hours, 6 h 00 is not — whatever its usual. Within its usual it is a NOTE
+    /// (no flag); beyond its usual the worse way it is the one reason, "Sleep under 6 hours"; at 6 h 00 beyond its
+    /// usual the reason is "well below your usual". With no baseline yet, it is still noted — the note needs no usual.
+    func testSleepFloor_fiveFiftyNineIsUnderSixHours_sixHoursIsNot() {
+        let fiveFiftyNine = 5 + 59.0 / 60
+        let under = assess(sleep: Core(value: fiveFiftyNine, usual: 6.0, distance: 0))
+        XCTAssertEqual(under.outcome, .verdict(.readyToTrain))
+        XCTAssertTrue(under.flags.isEmpty)
+        XCTAssertEqual(under.shortSleepNoteHours, fiveFiftyNine)
         let six = assess(sleep: Core(value: 6.0, usual: 6.0, distance: 0))
         XCTAssertEqual(six.outcome, .verdict(.readyToTrain))
-        // With no baseline yet, the floor still applies — it needs no usual.
+        XCTAssertNil(six.shortSleepNoteHours)
+        XCTAssertNil(ReadinessVerdictCopy.cardShortSleepNote(six))
+
+        let underAndLow = assess(sleep: Core(value: fiveFiftyNine, usual: 7.5, distance: -1.2))
+        XCTAssertEqual(underAndLow.outcome, .verdict(.takeItEasier))
+        XCTAssertEqual(underAndLow.flags, [ReadinessFlag(signal: .sleep, reason: .sleepUnderSixHours,
+                                                         value: fiveFiftyNine, usual: nil)])
+        XCTAssertNil(underAndLow.shortSleepNoteHours)
+        let sixAndLow = assess(sleep: Core(value: 6.0, usual: 7.5, distance: -1.2))
+        XCTAssertEqual(sixAndLow.flags, [ReadinessFlag(signal: .sleep, reason: .wellBelowUsual, value: 6.0, usual: 7.5)])
+
         let noBaseline = assess(sleep: Core(value: 5.5, usual: 0, distance: nil, days: 8))
-        XCTAssertEqual(noBaseline.outcome, .verdict(.takeItEasier))
+        XCTAssertEqual(noBaseline.outcome, .verdict(.readyToTrain))
+        XCTAssertTrue(noBaseline.flags.isEmpty)
+        XCTAssertEqual(noBaseline.shortSleepNoteHours, 5.5)
+    }
+
+    /// Sleep under 6 hours but within its usual range, HRV and resting heart rate within theirs → Ready to train, with
+    /// the note: "Sleep under 6 hours" on the card, "Sleep 4h 19m — under 6 hours" on the detail screen — never a
+    /// reason (the green reason still shows), and read by VoiceOver after the suggestion.
+    func testShortSleepWithinItsUsual_readyToTrain_withTheNote() {
+        let format: (ReadinessSignal, Double) -> String = { ReadinessFormat.text(for: $0, value: $1) }
+        let a = assess(sleep: Core(value: 4 + 19.0 / 60, usual: 4.5, distance: -0.6))
+        XCTAssertEqual(a.outcome, .verdict(.readyToTrain))
+        XCTAssertTrue(a.flags.isEmpty)
+        XCTAssertTrue(a.allInUsualRange)
+        XCTAssertEqual(ReadinessVerdictCopy.cardReasons(a), "Sleep, HRV and resting heart rate at or better than your usual")
+        XCTAssertEqual(ReadinessVerdictCopy.cardShortSleepNote(a), "Sleep under 6 hours")
+        XCTAssertEqual(ReadinessVerdictCopy.detailShortSleepNote(a, format: format), "Sleep 4h 19m — under 6 hours")
+        XCTAssertNil(ReadinessVerdictCopy.basedOnNote(a))
+        XCTAssertEqual(ReadinessSummaryView.spokenText(a),
+                       "Ready to train. Sleep, HRV and resting heart rate at or better than your usual. Train as planned. Sleep under 6 hours")
+        // No verdict, no note.
+        let noReading = Core(value: nil, usual: 55, distance: nil, lastReading: "2026-04-29 00:00:00")
+        let none = assess(sleep: Core(value: 4.5, usual: 4.6, distance: -0.2), hrv: noReading, rhr: noReading)
+        XCTAssertEqual(none.outcome, .notEnoughData)
+        XCTAssertNil(none.shortSleepNoteHours)
+        XCTAssertNil(ReadinessVerdictCopy.cardShortSleepNote(none))
+    }
+
+    /// The note NEVER changes the colour: for every rule branch, sleep under 6 hours within its usual gives the same
+    /// verdict and the same flags as a full night within its usual.
+    func testShortSleepNote_neverChangesTheColour() {
+        let fullNight = Core(value: 7.2, usual: 7.0, distance: 0.3)
+        let shortNight = Core(value: 5.0, usual: 5.2, distance: -0.4)
+        let lowHRV = Core(value: 38, usual: 52, distance: -2.1)
+        let highRHR = Core(value: 61, usual: 55, distance: 2.4)
+        for (hrv, rhr) in [(normalHRV, normalRHR), (lowHRV, normalRHR), (normalHRV, highRHR), (lowHRV, highRHR)] {
+            let full = assess(sleep: fullNight, hrv: hrv, rhr: rhr)
+            let short = assess(sleep: shortNight, hrv: hrv, rhr: rhr)
+            XCTAssertEqual(short.outcome, full.outcome, "the note changed the verdict")
+            XCTAssertEqual(short.flags, full.flags, "the note became a flag")
+            XCTAssertEqual(short.shortSleepNoteHours, 5.0)
+            XCTAssertNil(full.shortSleepNoteHours)
+        }
     }
 
     // MARK: - Learning and waiting
@@ -431,7 +490,7 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(ReadinessVerdictCopy.howItWorksParagraphs, [
             "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.",
             "A change counts only when it's bigger than your normal night-to-night swing. Small wobbles are ignored.",
-            "Ready to train: all three are at or better than your usual. Take it easier: one or two are well off your usual, or you slept under 6 hours. Rest today: HRV is down and resting heart rate is up together — a sign of strain.",
+            "Ready to train: all three are at or better than your usual. Take it easier: one or two are well off your usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is always noted, but on its own doesn't change the colour.",
             "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
             "These are signs, not a diagnosis. If you feel unwell, rest."
         ])
@@ -444,7 +503,8 @@ final class ReadinessVerdictTests: XCTestCase {
     func testFixtureVariants_eachGivesItsHeadline_throughTheLogic() {
         let expected: [UITestSeed.ReadinessFixtureVariant: ReadinessOutcome] = [
             .green: .verdict(.readyToTrain), .orange: .verdict(.takeItEasier), .red: .verdict(.restToday),
-            .learning: .learning(nights: 10), .waiting: .waiting, .partial: .verdict(.readyToTrain)
+            .learning: .learning(nights: 10), .waiting: .waiting, .partial: .verdict(.readyToTrain),
+            .shortSleep: .verdict(.readyToTrain)
         ]
         for variant in UITestSeed.ReadinessFixtureVariant.allCases {
             let fixture = UITestSeed.readinessFixture(asOf: u("2026-05-01 19:30:00"), calendar: utc, variant: variant)
@@ -452,7 +512,20 @@ final class ReadinessVerdictTests: XCTestCase {
             let a = ReadinessVerdictLogic.assess(signals: fixture.signals, deviations: fixture.deviations,
                                                  trainingLoad: nil, asOf: fixture.asOf, calendar: utc)
             XCTAssertEqual(a.outcome, expected[variant], "\(variant)")
+            if variant != .shortSleep {
+                XCTAssertNil(a.shortSleepNoteHours, "\(variant): no short-sleep note")
+            }
         }
+        // Short sleep: under 6 hours but within its usual, so Ready to train with the note — and the green reason.
+        let short = UITestSeed.readinessFixture(asOf: morning, calendar: utc, variant: .shortSleep)
+        let shortAssessment = ReadinessVerdictLogic.assess(signals: short.signals, deviations: short.deviations,
+                                                           trainingLoad: nil, asOf: short.asOf, calendar: utc)
+        XCTAssertTrue(shortAssessment.flags.isEmpty)
+        XCTAssertTrue(shortAssessment.allInUsualRange)
+        XCTAssertEqual(ReadinessVerdictCopy.cardShortSleepNote(shortAssessment), "Sleep under 6 hours")
+        XCTAssertEqual(ReadinessVerdictCopy.detailShortSleepNote(shortAssessment,
+                                                                 format: { ReadinessFormat.text(for: $0, value: $1) }),
+                       "Sleep 5h 30m — under 6 hours")
         let green = UITestSeed.readinessFixture(asOf: morning, calendar: utc, variant: .green)
         XCTAssertTrue(ReadinessVerdictLogic.assess(signals: green.signals, deviations: green.deviations, trainingLoad: nil,
                                                    asOf: green.asOf, calendar: utc).allInUsualRange)

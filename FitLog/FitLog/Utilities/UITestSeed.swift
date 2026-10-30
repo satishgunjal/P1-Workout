@@ -937,7 +937,8 @@ extension UITestSeed {
         ProcessInfo.processInfo.arguments.contains(readinessFixtureArgument)
     }
 
-    /// The named fixture variants (Phase 5.4 slice 2b), one per readiness headline, each chosen by a launch argument
+    /// The named fixture variants (Phase 5.4 slice 2b), one per readiness headline, plus the short-sleep note (slice 3a),
+    /// each chosen by a launch argument
     /// `-uitestReadinessVariant<Name>` beside `-uitestReadinessFixture` (`-uitestReadinessVariantOrange`, …); none →
     /// `.green`. Every variant's figures go through the logic — never hand-set.
     enum ReadinessFixtureVariant: String, CaseIterable {
@@ -953,6 +954,9 @@ extension UITestSeed {
         case waiting
         /// No resting heart rate last night, last read 2 days ago → a verdict from sleep and HRV, with its note.
         case partial
+        /// Sleep under 6 hours but within its usual range, HRV and resting heart rate within theirs → Ready to train,
+        /// with the "Sleep under 6 hours" note (`-uitestReadinessVariantShortSleep`; lowercase, as the argument is read).
+        case shortSleep = "shortsleep"
     }
 
     static let readinessVariantArgumentPrefix = "-uitestReadinessVariant"
@@ -1018,6 +1022,9 @@ extension UITestSeed {
         case .partial:
             figures[.restingHeartRate]?.value = nil                            // last read 2 days ago
             figures[.restingHeartRate]?.newest = 2
+        case .shortSleep:
+            figures[.sleep] = Figure(value: 5.5, usual: 5.6, step: 0.15)      // 5h 30m: 0.45 robust SD below → within
+            figures[.restingHeartRate]?.value = 55                             // 0.67 robust SD below → within
         }
 
         var signals: [SignalDisplayState] = []

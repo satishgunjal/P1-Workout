@@ -87,6 +87,11 @@ final class ReadinessScreenshotTests: XCTestCase {
         captureCard("Partial", "Ready to train", "readiness-09-card-partial-dark",
                     contains: "Based on sleep and HRV — no resting heart rate last night")
     }
+    /// Sleep under 6 hours but within its usual: Ready to train, with the note (Phase 5.4 slice 3a).
+    @MainActor func testCard_shortSleepNote() throws {
+        captureCard("ShortSleep", "Ready to train", "readiness-12-card-short-sleep-note-dark",
+                    contains: "Sleep under 6 hours")
+    }
 
     // MARK: - Helpers
 

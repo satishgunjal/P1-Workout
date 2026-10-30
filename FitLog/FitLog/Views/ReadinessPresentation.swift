@@ -95,8 +95,10 @@ enum ReadinessFormat {
     }
 
     /// The formatted current/baseline value for a signal (value carries its own unit
-    /// where a plain unit doesn't read well: duration → h/m, %, °C).
-    static func text(for signal: ReadinessSignal, value: Double) -> String {
+    /// where a plain unit doesn't read well: duration → h/m, %, °C or °F). `value` is in the signal's ENGINE unit
+    /// (`ReadinessSignal.unit` — wrist temperature in °C); `locale` (the user's by default) picks only the unit a
+    /// temperature is SHOWN in.
+    static func text(for signal: ReadinessSignal, value: Double, locale: Locale = .current) -> String {
         switch signal {
         case .sleep:
             return duration(hours: value)
@@ -107,7 +109,11 @@ enum ReadinessFormat {
         case .bloodOxygen:
             return "\(Int(value.rounded()))\(signal.unit)"          // "98%"
         case .wristTemperature:
-            return String(format: "%.1f%@", value, signal.unit)     // "34.8°C"
+            // Computed in °C (CLAUDE.md rule #4); converted ONCE, here, to the locale's unit for a person's temperature
+            // — which follows the user's Temperature setting — and formatted in the unit it converted to.
+            let shown = Measurement(value: value, unit: UnitTemperature.celsius)
+                .converted(to: UnitTemperature(forLocale: locale, usage: .person))
+            return String(format: "%.1f%@", shown.value, shown.unit.symbol)     // "34.8°C", "94.6°F"
         case .activeEnergy, .steps:
             let n = grouping.string(from: NSNumber(value: Int(value.rounded()))) ?? "\(Int(value.rounded()))"
             return "\(n) \(signal.unit)"
@@ -256,7 +262,8 @@ extension ReadinessVerdict {
 /// The readiness headline above the raw rows (HK1, HK2, HK15): the verdict — icon, label and colour — with its reasons
 /// and suggestion, or the learning, waiting or not-enough-data line. ONE view for the Today card and the detail screen,
 /// built from ONE `ReadinessAssessment`, so the two never disagree. The card shows the reasons on one line; the detail screen gives each reason with its figures, "Compared with
-/// your last 60 days", the training context, and the "How readiness works" ⓘ beside the headline.
+/// your last 60 days", the training context, and the "How readiness works" ⓘ beside the headline. Below the
+/// suggestion, both show the notes: sleep under 6 hours that didn't flag, then "Based on…".
 struct ReadinessSummaryView: View {
     enum Style { case card, detail }
 
@@ -316,6 +323,7 @@ struct ReadinessSummaryView: View {
         if case .verdict(let verdict) = assessment.outcome {
             if let reasons = ReadinessVerdictCopy.cardReasons(assessment) { parts.append(reasons) }
             parts.append(verdict.suggestion)
+            if let note = ReadinessVerdictCopy.cardShortSleepNote(assessment) { parts.append(note) }
             if let note = ReadinessVerdictCopy.basedOnNote(assessment) { parts.append(note) }
         }
         return parts.joined(separator: ". ")
@@ -330,6 +338,12 @@ struct ReadinessSummaryView: View {
         }
         Text(verdict.suggestion)
             .font(.caption)
+        // Sleep under 6 hours that didn't flag: a note, styled as one — never a reason.
+        if let note = ReadinessVerdictCopy.cardShortSleepNote(assessment) {
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         if let note = ReadinessVerdictCopy.basedOnNote(assessment) {
             Text(note)
                 .font(.caption)
@@ -353,6 +367,13 @@ struct ReadinessSummaryView: View {
         Text(verdict.suggestion)
             .font(.subheadline)
             .fontWeight(.semibold)
+        // Sleep under 6 hours that didn't flag: the reason's own line with its figure, styled as a note.
+        if let note = ReadinessVerdictCopy.detailShortSleepNote(assessment,
+                                                                 format: { ReadinessFormat.text(for: $0, value: $1) }) {
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
         if let note = ReadinessVerdictCopy.basedOnNote(assessment) {
             Text(note)
                 .font(.caption)
