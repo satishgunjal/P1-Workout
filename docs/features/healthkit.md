@@ -689,8 +689,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   last night" — never yesterday's; before noon the verdict goes on without it, "resting heart rate not in yet". The day's value is the average of
   that day's samples so far, so it can move during the day. → device check
 - Settings' "Connected" row opens the detail screen without the training context: `SettingsView` doesn't pass the
-  training load (`SettingsView` was outside slice 2b). → a follow-up, labelled at the slice's commit
-- The two hand-captured screenshots (readiness-01, home-06) are replaced by test-made ones. → roadmap: (hd)
+  training load (`SettingsView` was outside slice 2b). → roadmap: (hz)
+- The two hand-captured screenshots (readiness-01, home-06) are replaced by test-made ones. → roadmap: (hx)
 - Code comments citing this doc's old labels or old facts, in `Utilities/Readiness.swift` and
   `Views/HealthPrimerView.swift` (the list is in the follow-up). → roadmap: (dh)
 - Not an issue, a planned feature: an LLM analysis above the verdict (HK2), with Coach's Health tools, later in Phase

@@ -62,11 +62,11 @@ the tiers when they are re-verified.
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
 | Phase 5 — work since the 5.3c close | **in progress** — 38 verifications recorded, 0 checks pending. On 2026-10-26, the last five were signed off on the phone: the sleep fix, the sleep info icon, the portrait lock, the re-record and deleting a workout with a voice note. On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
-| Phase 5.4 — the Readiness card | **in progress** — 0 verifications recorded, 7 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone) | Below |
+| Phase 5.4 — the Readiness card | **in progress** — 0 verifications recorded, 8 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting) | Below |
 
 ## Pending checks
 
-One phase sign-off is open: Phase 5.4, with seven checks pending (below). Phases 2 and 2b were signed off on
+One phase sign-off is open: Phase 5.4, with eight checks pending (below). Phases 2 and 2b were signed off on
 2026-10-12 and Phase 3 on 2026-10-10; their
 completed checklists are archived verbatim in
 [`archive/device-signoff-phases-2-2b-3-2026-10-12.md`](archive/device-signoff-phases-2-2b-3-2026-10-12.md). The
@@ -93,6 +93,12 @@ dd6bc43; `docs/decisions.md` 2026-10-28). Every check is on the operator's physi
 - [ ] **[T2]** The verdicts: over a week, the card's verdicts look plausible against how the operator feels.
 - [ ] **[T2]** Waiting: a morning "Waiting for last night's data" turns into a verdict once the Watch syncs.
 - [ ] **[T2]** Every card state and the "How readiness works" sheet read well on the phone, in dark mode.
+
+Slice 3a (temperature in the user's own unit, and the sleep floor as a note — built 2026-10-29, bcf2347;
+`docs/decisions.md` 2026-10-29). On the operator's physical phone.
+
+- [ ] **[T2]** The temperature unit: with the iPhone's Temperature setting switched between °C and °F, FitLog's wrist
+  temperature follows it, including after returning to the app.
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 

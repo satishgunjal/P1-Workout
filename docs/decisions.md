@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-29 — Phase 5.4, slice 3a: temperature in the user's own unit, and the sleep floor as a note](#2026-10-29--phase-54-slice-3a-temperature-in-the-users-own-unit-and-the-sleep-floor-as-a-note)
 - [2026-10-28 — Phase 5.4, slice 2b: the Readiness card](#2026-10-28--phase-54-slice-2b-the-readiness-card)
 - [2026-10-27 — Phase 5.4, slice 2a: true night-time values, foreground refresh, waiting, and arrows that follow the engine](#2026-10-27--phase-54-slice-2a-true-night-time-values-foreground-refresh-waiting-and-arrows-that-follow-the-engine)
 - [2026-10-25 — Phase 5.4, slice 1: the Readiness engine — per-signal deviations, and training load](#2026-10-25--phase-54-slice-1-the-readiness-engine--per-signal-deviations-and-training-load)
@@ -349,9 +350,28 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 332 entries -->
+<!-- index: 333 entries -->
 
 ---
+
+## 2026-10-29 — Phase 5.4, slice 3a: temperature in the user's own unit, and the sleep floor as a note
+WHY: wrist temperature was hard-coded in °C; and for a person whose usual sleep is under 6 hours, HK15's 'sleep under 6 hours also flags' would have turned the card to 'Take it easier' most mornings, whatever HRV and resting heart rate said.
+THE FIX, operator-approved (2026-10-29): wrist temperature is converted once, for display only, with UnitTemperature(forLocale:usage: .person), following the iPhone's own setting — the engine stays in °C — and CLAUDE.md rule #4 now covers temperatures. Sleep flags only when it is beyond its usual range in the worse direction, like every other signal; a short night that doesn't flag shows 'Sleep under 6 hours' as a NOTE that never changes the colour.
+LOCKS AND RULES AMENDED (operator-approved): HK15's sleep clause; 'How readiness works' paragraph 3; CLAUDE.md rule #4. HK15's previous wording, verbatim (`git show a90eefc:docs/features/healthkit.md`):
+
+> The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
+> direction; sleep under 6 hours also flags. HRV and resting heart rate flagged together → Rest today; any other flag →
+> Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
+> waiting; fewer than two core signals measured last night → 'Not enough data from last night', no verdict; one core
+> signal not measured → the verdict uses the other two, and the note names it. Training load never changes the colour.
+
+Rule #4's previous wording, verbatim (`git show a90eefc:CLAUDE.md`):
+
+> 4. **Internal unit is kg.** `externalLoadKg: Double?` always kg. **Display conversion (kg→user unit) happens at the view layer AND in the agent tool layer** (amended 2026-08-18, Phase 5.1 Build I): agent tool output is copied verbatim by the model into text the user reads, so it is a DISPLAY surface and must be in the user's unit — the registry reads the display-unit preference through an injectable seam and returns every weight figure in that unit (unit-named fields + a unit token in notation). Internal STORAGE stays kg; nothing else converts. This rule is the owner; the tool-layer implementation is in docs/features/agent-layer.md ("Read tools"). See docs/decisions.md 2026-08-18.
+
+ALSO: wrist temperature now READS on the operator's phone — probably thanks to slice 2a's raw-sample query; the Known issue stays open until the device check passes.
+THE GATE: ui-reviewer scored the green reason 'at or better than your usual', shown beside a slightly-short night, at 15–20 — over the line of 8. It was introduced in slice 2b, not 3a, so 3a was committed as tested, and the wording is fixed in the next slice (operator, 2026-10-29).
+PROOF: gate PASS, 1,460 unit / 79 UI; /plant T1–T6 all RED.
 
 ## 2026-10-28 — Phase 5.4, slice 2b: the Readiness card
 WHAT: Today's card and the detail screen now show a verdict — Ready to train, Take it easier or Rest today — each with an icon and label, its reasons and a suggestion; plus learning, waiting and 'Not enough data from last night' states; a training-context line stated as fact; and a 'How readiness works' ⓘ on the detail screen only, opening at full height. Everything is worked out on the phone; nothing is stored (HK3).
