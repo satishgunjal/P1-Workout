@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-29 — Phase 5.4, slice 3b: signs of strain over several nights](#2026-10-29--phase-54-slice-3b-signs-of-strain-over-several-nights)
 - [2026-10-29 — The green reason reads truthfully on a slightly-short night ((hy))](#2026-10-29--the-green-reason-reads-truthfully-on-a-slightly-short-night-hy)
 - [2026-10-29 — Phase 5.4, slice 3a: temperature in the user's own unit, and the sleep floor as a note](#2026-10-29--phase-54-slice-3a-temperature-in-the-users-own-unit-and-the-sleep-floor-as-a-note)
 - [2026-10-28 — Phase 5.4, slice 2b: the Readiness card](#2026-10-28--phase-54-slice-2b-the-readiness-card)
@@ -351,9 +352,24 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 334 entries -->
+<!-- index: 335 entries -->
 
 ---
+
+## 2026-10-29 — Phase 5.4, slice 3b: signs of strain over several nights
+WHAT: a new lock, HK16. Four signals — resting heart rate up, HRV down, respiratory rate up, wrist temperature up — each judged on the mean of its last 7 sleep days, with at least 4 nights of readings, against its HK6 usual; a signal is off beyond half its normal spread in that direction. Two or more off = signs of strain: its own line on the card, the detail screen's figures, and a colour raised to at least Take it easier — never lowered, never from training load. It shows alone while the verdict is learning, waiting or has not enough data. Nothing is stored.
+WHY THIS DESIGN (Reader, 2026-10-29): illness and strain build over several nights — the published detectors (Alavi, Miller, Mason) and Oura's Symptom Radar use multi-night baselines; Apple Vitals uses 'two or more' signals out of range. The 0.5 band is the convention for a 7-day mean, where one noisy night barely moves the average.
+WORDING, operator-approved: the card line 'Signs of strain over the last few nights', its signals, the four detail lines, 'These are signs, not a diagnosis — they can come from illness, poor sleep, stress, alcohol or travel.', and a new 'How readiness works' paragraph.
+LOCKS (operator-approved, 2026-10-29): NEW HK16; HK15 AMENDED — strain raises the colour. HK15's previous wording, verbatim (`git show 620d761:docs/features/healthkit.md`):
+
+> The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
+> direction; sleep under 6 hours is shown as a note, and changes the colour only when sleep is also beyond its usual
+> range. HRV and resting heart rate flagged together → Rest today; any other flag → Take it easier; none → Ready to
+> train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting → waiting; fewer than two core
+> signals measured last night → 'Not enough data from last night', no verdict; one core signal not measured → the
+> verdict uses the other two, and the note names it. Training load never changes the colour.
+
+PROOF: gate PASS, 1,478 unit / 81 UI; /plant S1–S10 all RED — with the °F offset back, a +1 °C change read as 33.8 °F and a +0.333 °C change as 32.6 °F.
 
 ## 2026-10-29 — The green reason reads truthfully on a slightly-short night ((hy))
 WHY: 'Sleep, HRV and resting heart rate at or better than your usual' showed beside a night slightly below its usual but within its normal swing — with a downward arrow — which read as untrue; ui-reviewer scored it 15–20 at the slice 3a gate, over the finding score's line of 8, since for the operator it happens often.

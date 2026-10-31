@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(it)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(jb)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(iu)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(jc)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -19,7 +19,14 @@ follow-up is `(iu)` — (ii) is skipped (see the note under "Open follow-ups"). 
 
 ### NEXT — in order
 
-Just done: **(hy), the green reason reads truthfully on a slightly-short night** ✅ DONE (2026-10-29, 2b795bc). The
+Just done: **Phase 5.4, slice 3b — signs of strain over several nights** ✅ DONE (2026-10-29, 313f935). Resting heart
+rate, HRV, respiratory rate and wrist temperature are each judged on the mean of their last 7 sleep days (at least 4
+nights with readings) against their usual; two or more off in their worse direction show "Signs of strain over the last
+few nights" on the card, the per-signal figures on the detail screen, and raise the colour to at least Take it easier —
+never lowering it, never from training load. New lock HK16; HK15 amended; wording operator-approved
+(`docs/decisions.md` 2026-10-29). Nothing is stored.
+
+Also done: **(hy), the green reason reads truthfully on a slightly-short night** ✅ DONE (2026-10-29, 2b795bc). The
 green reason is now "Sleep, HRV and resting heart rate in your normal range or better", and "How readiness works"
 paragraph 3 begins "Ready to train: all three are in your normal range or better." — so the card and its explanation
 agree. Wording operator-approved; no logic changed (`docs/decisions.md` 2026-10-29).
@@ -203,7 +210,8 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    colour, verdict, reasons, suggestion and "How readiness works"; (hd) closed for the working tree);
    ~~**Phase 5.4 slice 3a — temperature in the user's own unit, and the sleep floor as a note**~~ ✅ DONE (2026-10-29,
    bcf2347); ~~**(hy)** — the green reason reads truthfully on a slightly-short night~~ ✅ DONE (2026-10-29, 2b795bc);
-   NEXT UP: **Phase 5.4 slice 3b — the strain and illness pattern**.
+   ~~**Phase 5.4 slice 3b — signs of strain over several nights**~~ ✅ DONE (2026-10-29, 313f935);
+   NEXT UP: **Phase 5.4 slice 4 — "ready to push" suggestions from lifting history**.
    Then **Coach stalling
    on multi-step requests**; **editing finished workouts** (see "FEATURE — Edit finished workouts" below); and **the
    App Store release blockers**, the privacy manifest **(fu)** first.
@@ -381,6 +389,26 @@ label is (ij).
   and the formatter's callers.
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
+
+**Found 2026-10-29, Phase 5.4 slice 3b (signs of strain over several nights), its code review and its gate**
+- (iu) Rounding can make a strain line read "averaging 55 bpm …, usual 55" while saying it's up — a small spread and a
+  usual ending in .5 (code review, scored 6). Owner: `docs/features/healthkit.md`.
+- (iv) Tests — no test checks the card's VISIBLE strain line, only the spoken text, so it could vanish while learning or
+  waiting unnoticed (code review, scored 6). Owner: `docs/features/healthkit.md`.
+- (iw) When strain alone raises the colour, the detail screen shows "Compared with your last 60 days" with no reason
+  beneath it (code review, scored 6). Owner: `docs/features/healthkit.md`.
+- (ix) The fixture rebuilds strain with its own copy of the code, so no test covers the real refresh path (code review,
+  scored 4). Owner: `docs/features/healthkit.md`.
+- (iy) In time zones where daylight saving starts at midnight — the Azores, Havana, Santiago — the window drops its
+  seventh night on the change day (code review, scored 3). Owner: `docs/features/healthkit.md`.
+- (iz) The per-night averaging is untested, and the temperature-unit choice is worked out in two places (code review,
+  scored 2). Owner: `docs/features/healthkit.md`.
+- (ja) `ReadinessStrain.none` could raise a compiler warning and upset the gate's warning count (unscored); the detail
+  screen works out the verdict twice per draw; each strain reading stores a direction its signal already implies
+  (scored 1). Owner: `docs/features/healthkit.md`.
+- (jb) Screenshots: none of strain before a verdict, the strain section on Rest today, or "HRV down"; the card's signal
+  list wraps inside "Wrist temperature up" (ui-reviewer, the slice 3b capture and gate). Owner:
+  `screenshots/readiness/README.md` and `docs/features/healthkit.md`.
 
 **Found 2026-10-29, the (hy) fix and its gate**
 - (ir) The change-variation sheet's header joins a variation's parts with a space instead of " · " ("LAST TIME · FLAT
@@ -980,7 +1008,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
   - **5.4 — the Readiness card, with Coach on top** — IN PROGRESS, the first feature (NEXT item 4); slice 1 ✅ DONE
     (2026-10-25, 2dc10dc), slice 2a ✅ DONE (2026-10-27, 36b77cf), slice 2b ✅ DONE (2026-10-28, dd6bc43), slice 3a ✅ DONE
-    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc); NEXT slice 3b. REDEFINED 2026-10-25 as a Readiness
+    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935); NEXT slice 4. REDEFINED 2026-10-25 as a Readiness
     card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
     `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
     training load — ✅ DONE (2026-10-25, 2dc10dc); (2) the card — 2a ✅ DONE (2026-10-27, 36b77cf): true night-time values, (bz)
