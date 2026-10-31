@@ -97,7 +97,7 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(a.outcome, .verdict(.readyToTrain))
         XCTAssertTrue(a.flags.isEmpty)
         XCTAssertTrue(a.allInUsualRange)
-        XCTAssertEqual(ReadinessVerdictCopy.cardReasons(a), "Sleep, HRV and resting heart rate at or better than your usual")
+        XCTAssertEqual(ReadinessVerdictCopy.cardReasons(a), "Sleep, HRV and resting heart rate in your normal range or better")
         XCTAssertNil(ReadinessVerdictCopy.basedOnNote(a))
     }
 
@@ -309,12 +309,12 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(a.outcome, .verdict(.readyToTrain))
         XCTAssertTrue(a.flags.isEmpty)
         XCTAssertTrue(a.allInUsualRange)
-        XCTAssertEqual(ReadinessVerdictCopy.cardReasons(a), "Sleep, HRV and resting heart rate at or better than your usual")
+        XCTAssertEqual(ReadinessVerdictCopy.cardReasons(a), "Sleep, HRV and resting heart rate in your normal range or better")
         XCTAssertEqual(ReadinessVerdictCopy.cardShortSleepNote(a), "Sleep under 6 hours")
         XCTAssertEqual(ReadinessVerdictCopy.detailShortSleepNote(a, format: format), "Sleep 4h 19m — under 6 hours")
         XCTAssertNil(ReadinessVerdictCopy.basedOnNote(a))
         XCTAssertEqual(ReadinessSummaryView.spokenText(a),
-                       "Ready to train. Sleep, HRV and resting heart rate at or better than your usual. Train as planned. Sleep under 6 hours")
+                       "Ready to train. Sleep, HRV and resting heart rate in your normal range or better. Train as planned. Sleep under 6 hours")
         // No verdict, no note.
         let noReading = Core(value: nil, usual: 55, distance: nil, lastReading: "2026-04-29 00:00:00")
         let none = assess(sleep: Core(value: 4.5, usual: 4.6, distance: -0.2), hrv: noReading, rhr: noReading)
@@ -463,7 +463,7 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(ReadinessVerdictCopy.learning(nights: 3), "Learning your normal · 3 of 14 nights")
         XCTAssertEqual(ReadinessVerdictCopy.waiting, "Waiting for last night's data")
         XCTAssertEqual(ReadinessVerdictCopy.notEnoughData, "Not enough data from last night")
-        XCTAssertEqual(ReadinessVerdictCopy.allInUsualRange, "Sleep, HRV and resting heart rate at or better than your usual")
+        XCTAssertEqual(ReadinessVerdictCopy.allInUsualRange, "Sleep, HRV and resting heart rate in your normal range or better")
         XCTAssertEqual(ReadinessVerdictCopy.comparedWith, "Compared with your last 60 days")
     }
 
@@ -490,7 +490,7 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(ReadinessVerdictCopy.howItWorksParagraphs, [
             "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.",
             "A change counts only when it's bigger than your normal night-to-night swing. Small wobbles are ignored.",
-            "Ready to train: all three are at or better than your usual. Take it easier: one or two are well off your usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is always noted, but on its own doesn't change the colour.",
+            "Ready to train: all three are in your normal range or better. Take it easier: one or two are well off your usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is always noted, but on its own doesn't change the colour.",
             "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
             "These are signs, not a diagnosis. If you feel unwell, rest."
         ])

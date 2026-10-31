@@ -103,7 +103,7 @@ struct ReadinessAssessment: Equatable {
     /// Resting heart rate is waiting (Apple hasn't written the waking day's value yet); only with a verdict.
     let restingHeartRateNotInYet: Bool
     /// True when all three core signals have a deviation that is `.measured` (a real comparison with their usual) and
-    /// none flags — the green reason, "at or better than your usual".
+    /// none flags — the green reason, "in your normal range or better".
     let allInUsualRange: Bool
     let trainingContext: ReadinessTrainingContext?
 }
@@ -228,7 +228,7 @@ enum ReadinessVerdictLogic {
 enum ReadinessVerdictCopy {
     static let waiting = "Waiting for last night's data"
     static let notEnoughData = "Not enough data from last night"
-    static let allInUsualRange = "Sleep, HRV and resting heart rate at or better than your usual"
+    static let allInUsualRange = "Sleep, HRV and resting heart rate in your normal range or better"
     static let comparedWith = "Compared with your last 60 days"
     /// The card's reasons and the training context join their parts with the middle dot.
     static let separator = " · "
@@ -335,7 +335,7 @@ enum ReadinessVerdictCopy {
     static let howItWorksParagraphs = [
         "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.",
         "A change counts only when it's bigger than your normal night-to-night swing. Small wobbles are ignored.",
-        "Ready to train: all three are at or better than your usual. Take it easier: one or two are well off your usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is always noted, but on its own doesn't change the colour.",
+        "Ready to train: all three are in your normal range or better. Take it easier: one or two are well off your usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is always noted, but on its own doesn't change the colour.",
         "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
         "These are signs, not a diagnosis. If you feel unwell, rest."
     ]

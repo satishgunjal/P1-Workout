@@ -512,7 +512,7 @@ when a workout finishes, and passes to the card and the detail screen.
 Learning shows `hourglass` and waiting `clock`, both grey. The colour is never alone: each verdict has its icon and its
 label, and the system green, orange and red clear 4.5:1 on the card's dark background. **The copy**
 (`ReadinessVerdictCopy`, operator-approved 2026-10-27, exactly): the card's reasons, joined by " · " — green "Sleep, HRV
-and resting heart rate at or better than your usual" (only when all three deviations are `.measured` — a real comparison
+and resting heart rate in your normal range or better" (operator-approved 2026-10-29; only when all three deviations are `.measured` — a real comparison
 with their usual, not merely display state 1 — and none flags),
 "HRV well below your usual", "Resting heart rate well above your usual", "Sleep well below your usual", "Sleep under 6
 hours"; the detail screen's reasons, one per line with their figures in the rows' formatting (`ReadinessFormat.text`) —
@@ -527,7 +527,7 @@ note (`ReadinessSummaryView.spokenText`); on the detail screen each line reads i
 **"How readiness works"**: the detail screen ONLY, beside the verdict (`info.circle`, accessibility label "How readiness
 works", 44 × 44 pt), opens `ReadinessExplanationSheet` — the Sleep ⓘ's form, with a Done button, at FULL height
 (`.large` only, so all five paragraphs show at once) — titled "How readiness works", with the five approved paragraphs (`howItWorksParagraphs`; paragraph 3, operator-approved
-2026-10-29: "Ready to train: all three are at or better than your usual. Take it easier: one or two are well off your
+2026-10-29: "Ready to train: all three are in your normal range or better. Take it easier: one or two are well off your
 usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is
 always noted, but on its own doesn't change the colour."). Change the rule and the text together.
 Files: `Utilities/ReadinessVerdict.swift`, `Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`,
