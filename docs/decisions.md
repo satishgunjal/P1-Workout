@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-29 — The green reason reads truthfully on a slightly-short night ((hy))](#2026-10-29--the-green-reason-reads-truthfully-on-a-slightly-short-night-hy)
 - [2026-10-29 — Phase 5.4, slice 3a: temperature in the user's own unit, and the sleep floor as a note](#2026-10-29--phase-54-slice-3a-temperature-in-the-users-own-unit-and-the-sleep-floor-as-a-note)
 - [2026-10-28 — Phase 5.4, slice 2b: the Readiness card](#2026-10-28--phase-54-slice-2b-the-readiness-card)
 - [2026-10-27 — Phase 5.4, slice 2a: true night-time values, foreground refresh, waiting, and arrows that follow the engine](#2026-10-27--phase-54-slice-2a-true-night-time-values-foreground-refresh-waiting-and-arrows-that-follow-the-engine)
@@ -350,9 +351,14 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 333 entries -->
+<!-- index: 334 entries -->
 
 ---
+
+## 2026-10-29 — The green reason reads truthfully on a slightly-short night ((hy))
+WHY: 'Sleep, HRV and resting heart rate at or better than your usual' showed beside a night slightly below its usual but within its normal swing — with a downward arrow — which read as untrue; ui-reviewer scored it 15–20 at the slice 3a gate, over the finding score's line of 8, since for the operator it happens often.
+THE FIX, wording operator-approved (2026-10-29): the green reason is now 'Sleep, HRV and resting heart rate in your normal range or better', and 'How readiness works' paragraph 3 begins 'Ready to train: all three are in your normal range or better.' — so the card and its explanation agree. No logic changed, so no Reader review.
+PROOF: gate PASS, 1,460 unit / 79 UI; /plant H1–H2 RED.
 
 ## 2026-10-29 — Phase 5.4, slice 3a: temperature in the user's own unit, and the sleep floor as a note
 WHY: wrist temperature was hard-coded in °C; and for a person whose usual sleep is under 6 hours, HK15's 'sleep under 6 hours also flags' would have turned the card to 'Take it easier' most mornings, whatever HRV and resting heart rate said.
