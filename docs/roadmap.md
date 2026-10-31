@@ -19,6 +19,11 @@ follow-up is `(jc)` — (ii) is skipped (see the note under "Open follow-ups"). 
 
 ### NEXT — in order
 
+Re-planned (operator, 2026-10-31): **Phase 5.4 slice 4, "ready to push", is PARKED in its RIR form** — for a user who trains near failure it would never fire, FitLog has no target rep range or RIR, and it can't tell
+which exercise is planned today. NEXT, in order: (1) the operator's week of phone checks on the current build; (2) the
+daily history; (3) routines linked to weekdays; (4) slice 4, redesigned on double progression; (5) slice 5 — Coach's
+Health tools. See `docs/decisions.md` 2026-10-31 and NEXT item 4 below.
+
 Just done: **Phase 5.4, slice 3b — signs of strain over several nights** ✅ DONE (2026-10-29, 313f935). Resting heart
 rate, HRV, respiratory rate and wrist temperature are each judged on the mean of their last 7 sleep days (at least 4
 nights with readings) against their usual; two or more off in their worse direction show "Signs of strain over the last
@@ -211,7 +216,14 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    ~~**Phase 5.4 slice 3a — temperature in the user's own unit, and the sleep floor as a note**~~ ✅ DONE (2026-10-29,
    bcf2347); ~~**(hy)** — the green reason reads truthfully on a slightly-short night~~ ✅ DONE (2026-10-29, 2b795bc);
    ~~**Phase 5.4 slice 3b — signs of strain over several nights**~~ ✅ DONE (2026-10-29, 313f935);
-   NEXT UP: **Phase 5.4 slice 4 — "ready to push" suggestions from lifting history**.
+   ~~**Phase 5.4 slice 4 — "ready to push" suggestions from lifting history**~~ PARKED in its RIR form (operator,
+   2026-10-31 — it would never fire for a user who trains near failure, FitLog has no target rep range or RIR, and it
+   can't tell today's planned exercise; `docs/decisions.md` 2026-10-31). NEXT UP, in order (operator, 2026-10-31):
+   (1) **the operator's week of phone checks on the current build** (`docs/device-signoff.md`, Phase 5.4); (2) **the
+   daily history** — each morning's card stored on the phone, never raw Health readings; (3) **routines linked to
+   weekdays** (see "FEATURE — Routines linked to weekdays" below); (4) **Phase 5.4 slice 4, redesigned** — "ready to
+   push" for today's planned exercise, on green days, from double progression; (5) **Phase 5.4 slice 5 — Coach's
+   Health tools**, behind a separate Health permission.
    Then **Coach stalling
    on multi-step requests**; **editing finished workouts** (see "FEATURE — Edit finished workouts" below); and **the
    App Store release blockers**, the privacy manifest **(fu)** first.
@@ -901,6 +913,11 @@ label is (ij).
   workout and its date. Design first: whether `finished` is terminal in code; PRs and analytics shifting for
   past dates; a workout already sent to Apple Health; the logger UI for a past workout. Requires
   per-workflow id-source scoping first (below). Until it ships, Coach must not edit finished workouts.
+- **FEATURE (operator-approved 2026-10-31; NEXT item 4, third) — Routines linked to weekdays.** A routine can be
+  assigned to weekdays, so FitLog knows today's planned exercises — many people follow a fixed weekly
+  plan. It unblocks Phase 5.4 slice 4, redesigned. A small Routines feature WITH a schema change, under the usual
+  migration routine (sim + JSON backup); its design, locks and wording come to the operator. Owner:
+  `docs/features/routines.md`. See `docs/decisions.md` 2026-10-31.
 - **DEFERRED — Copy-time overrides (Fix 2).** Apply a requested change during the copy. Sequence it only
   after "Edit finished workouts" is scoped; requires the copy overrideGuard to become conditional first
   (below).
@@ -1008,14 +1025,15 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
   - **5.4 — the Readiness card, with Coach on top** — IN PROGRESS, the first feature (NEXT item 4); slice 1 ✅ DONE
     (2026-10-25, 2dc10dc), slice 2a ✅ DONE (2026-10-27, 36b77cf), slice 2b ✅ DONE (2026-10-28, dd6bc43), slice 3a ✅ DONE
-    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935); NEXT slice 4. REDEFINED 2026-10-25 as a Readiness
+    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935), slice 4 PARKED in its RIR form (2026-10-31, `docs/decisions.md` 2026-10-31); NEXT the operator's week of phone checks, then the daily history, routines linked to weekdays, slice 4 redesigned and slice 5. REDEFINED 2026-10-25 as a Readiness
     card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
     `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
     training load — ✅ DONE (2026-10-25, 2dc10dc); (2) the card — 2a ✅ DONE (2026-10-27, 36b77cf): true night-time values, (bz)
     foreground refresh, waiting (logic only) and arrows that follow the engine; 2b NEXT: colour, verdict, reasons,
     suggestion, raw numbers a tap away, the waiting state on the card, the "How readiness works" ⓘ and the HK1
     amendment (NEXT item 4); (3) the strain and illness pattern, after
-    fixing wrist temperature reading empty; (4) "ready to push" suggestions from lifting history; (5) Coach's
+    fixing wrist temperature reading empty; (4) "ready to push" suggestions from lifting history — PARKED in its RIR form (2026-10-31), to be redesigned on double
+    progression for today's planned exercise once routines are linked to weekdays; (5) Coach's
     Health tools and the separate Health permission. The daily stored card and the AI analysis join where they
     fit. BACKGROUND — the earlier plan (before 2026-10-25): read-only health tools and a per-day aligned
     training-plus-health series; no schema change (health is never stored). CANDIDATES, ranked, from the

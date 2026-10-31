@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-10-31 — Phase 5.4 re-planned: slice 4 parked, a weekday link for routines, and the daily history next (operator decisions)](#2026-10-31--phase-54-re-planned-slice-4-parked-a-weekday-link-for-routines-and-the-daily-history-next-operator-decisions)
 - [2026-10-29 — Phase 5.4, slice 3b: signs of strain over several nights](#2026-10-29--phase-54-slice-3b-signs-of-strain-over-several-nights)
 - [2026-10-29 — The green reason reads truthfully on a slightly-short night ((hy))](#2026-10-29--the-green-reason-reads-truthfully-on-a-slightly-short-night-hy)
 - [2026-10-29 — Phase 5.4, slice 3a: temperature in the user's own unit, and the sleep floor as a note](#2026-10-29--phase-54-slice-3a-temperature-in-the-users-own-unit-and-the-sleep-floor-as-a-note)
@@ -352,9 +353,18 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 335 entries -->
+<!-- index: 336 entries -->
 
 ---
+
+## 2026-10-31 — Phase 5.4 re-planned: slice 4 parked, a weekday link for routines, and the daily history next (operator decisions)
+WHY: the Reader's slice-4 investigation (2026-10-31) found that 'ready to push' as designed couldn't work: (1) for a user who trains near failure, 'add weight when sets felt easy' would never fire; (2) every coaching method compares against a target rep range or RIR, and FitLog deliberately has neither; (3) FitLog can't tell what the user will train today — routines aren't linked to days or saved with sessions — so the card couldn't name the right exercise.
+DECISIONS (operator, 2026-10-31):
+1. SLICE 4 PARKED, in its RIR-based form.
+2. ROUTINES LINKED TO WEEKDAYS — many people follow a fixed weekly plan. A routine can be assigned to weekdays, so FitLog knows today's planned exercises. A small Routines feature with a schema change, under the usual migration routine; its design, locks and wording come to the operator.
+3. SLICE 4 REDESIGNED, after the weekday link: 'ready to push' for TODAY's planned exercise, on green days, based on double progression — reps climbing at the same weight — not on RIR.
+4. THE DAILY HISTORY, in principle — each morning's card (colour, verdict, reasons) stored on the phone; raw Health readings never stored. Included in the iPhone's own device backup (Apple's encrypted backup, which carries it to a new phone); EXCLUDED from FitLog's own iCloud backup (Apple 5.1.3(ii)) and, in the operator's current lean, from FitLog's backup file too, since both share one format. Past cards can largely be rebuilt from Apple Health. Exact design and wording come to the operator.
+ORDER: (1) the operator's week of phone checks on the current build; (2) the daily history; (3) routines linked to weekdays; (4) slice 4, redesigned; (5) slice 5 — Coach's Health tools, behind a separate Health permission.
 
 ## 2026-10-29 — Phase 5.4, slice 3b: signs of strain over several nights
 WHAT: a new lock, HK16. Four signals — resting heart rate up, HRV down, respiratory rate up, wrist temperature up — each judged on the mean of its last 7 sleep days, with at least 4 nights of readings, against its HK6 usual; a signal is off beyond half its normal spread in that direction. Two or more off = signs of strain: its own line on the card, the detail screen's figures, and a colour raised to at least Take it easier — never lowered, never from training load. It shows alone while the verdict is learning, waiting or has not enough data. Nothing is stored.
