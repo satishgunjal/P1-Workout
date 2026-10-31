@@ -44,6 +44,10 @@ final class HealthKitManager {
     /// it yet (Phase 5.4 slice 1).
     private(set) var deviations: [SignalDeviation] = []
 
+    /// Signs of strain over the last few nights (HK16, Phase 5.4 slice 3b), from the same histories as `signals` —
+    /// `ReadinessLogic.strain`. In memory only, never persisted (HK3).
+    private(set) var strain: ReadinessStrain = .none
+
     /// When `signals` was last recomputed.
     private(set) var lastRefreshed: Date?
 
@@ -186,6 +190,7 @@ final class HealthKitManager {
             let fixture = UITestSeed.readinessFixture(asOf: asOf, calendar: calendar)
             signals = fixture.signals
             deviations = fixture.deviations
+            strain = fixture.strain
             lastRefreshed = fixture.asOf
             return
         }
@@ -193,6 +198,7 @@ final class HealthKitManager {
         guard isHealthDataAvailable else {
             signals = []
             deviations = []
+            strain = .none
             lastRefreshed = asOf
             return
         }
@@ -202,6 +208,7 @@ final class HealthKitManager {
 
         var results: [SignalDisplayState] = []
         var deviationResults: [SignalDeviation] = []
+        var strainHistories: [ReadinessSignal: [ReadingSample]] = [:]
         for signal in ReadinessSignal.allCases {
             let history: [ReadingSample]
             var needsSleepTracking = false
@@ -221,6 +228,7 @@ final class HealthKitManager {
             case .restingHeartRate, .activeEnergy, .exerciseTime, .steps:
                 history = await fetchDailyHistory(for: signal, asOf: asOf, calendar: calendar)
             }
+            if signal.strainDirection != nil { strainHistories[signal] = history }
             let latest = ReadinessLogic.currentReading(for: signal, history: history, asOf: asOf, calendar: calendar)
 
             let display = ReadinessLogic.displayState(
@@ -239,6 +247,7 @@ final class HealthKitManager {
 
         signals = results
         deviations = deviationResults
+        strain = ReadinessLogic.strain(histories: strainHistories, asOf: asOf, calendar: calendar)
         lastRefreshed = asOf
     }
 

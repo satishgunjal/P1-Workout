@@ -278,6 +278,57 @@ struct SignalDeviation: Identifiable, Equatable {
     var id: String { signal.id }
 }
 
+/// The way a strain signal moves when the body is under strain (HK16): resting heart rate, respiratory rate and wrist
+/// temperature UP, HRV DOWN. For strain only — it is not the signal's polarity, which the arrow tint reads, so
+/// respiratory rate's and wrist temperature's arrows stay grey.
+enum StrainDirection: Equatable {
+    case up
+    case down
+}
+
+/// One strain signal's last `ReadinessLogic.strainWindowNights` sleep days against its usual (Phase 5.4 slice 3b,
+/// HK16) — built only when the signal can be counted: a baseline and a spread (HK6) and at least
+/// `ReadinessLogic.strainMinimumNights` nights with a reading.
+struct StrainSignalReading: Equatable {
+    let signal: ReadinessSignal
+    let direction: StrainDirection
+    /// The mean of its nights' readings in the window, in the signal's unit.
+    let mean: Double
+    /// How many sleep days in the window had a reading.
+    let nights: Int
+    /// The HK6 usual — the 60-day median — and slice 1's spread (HRV: on ln).
+    let usual: Double
+    let spread: Double
+    /// (mean − usual) ÷ spread, signed; HRV: ln(mean) − ln(usual), as the deviation computes it.
+    let distance: Double
+    /// Beyond `ReadinessLogic.strainBand` in `direction` — the edge is inside the band.
+    let isOff: Bool
+}
+
+/// The signs-of-strain check over several nights (HK16): every strain signal that could be counted, and which are off.
+struct ReadinessStrain: Equatable {
+    /// Each strain signal that could be counted, in `ReadinessLogic.strainSignals` order.
+    let counted: [StrainSignalReading]
+
+    /// The counted signals beyond the band in their strain direction.
+    var offSignals: [StrainSignalReading] { counted.filter(\.isOff) }
+    /// Signs of strain: `ReadinessLogic.strainMinimumSignals` (two) or more signals off.
+    var isStrain: Bool { offSignals.count >= ReadinessLogic.strainMinimumSignals }
+
+    static let none = ReadinessStrain(counted: [])
+}
+
+extension ReadinessSignal {
+    /// The way this signal moves under strain (HK16); nil for a signal the strain check doesn't read.
+    var strainDirection: StrainDirection? {
+        switch self {
+        case .restingHeartRate, .respiratoryRate, .wristTemperature: return .up
+        case .hrv:                                                   return .down
+        case .sleep, .activeEnergy, .exerciseTime, .bloodOxygen, .steps: return nil
+        }
+    }
+}
+
 // MARK: - Pure logic
 
 enum ReadinessLogic {
@@ -700,6 +751,68 @@ enum ReadinessLogic {
             guard !inDay.isEmpty else { return nil }
             return ReadingSample(value: inDay.map(\.value).reduce(0, +) / Double(inDay.count), date: day)
         }
+    }
+
+    // MARK: - Signs of strain over several nights (Phase 5.4 slice 3b — HK16)
+
+    /// The strain signals, in the order the card names them.
+    static let strainSignals: [ReadinessSignal] = [.restingHeartRate, .hrv, .respiratoryRate, .wristTemperature]
+    /// The window: today's sleep day and the six before it.
+    static let strainWindowNights = 7
+    /// The nights in the window that must have a reading for a signal to be counted. Last night is not required.
+    static let strainMinimumNights = 4
+    /// A signal is OFF when its window mean lies more than this many robust standard deviations from its usual, in
+    /// its strain direction; the edge is inside.
+    static let strainBand = 0.5
+    /// Signs of strain: this many signals off, or more.
+    static let strainMinimumSignals = 2
+
+    /// One strain signal over the window (PURE): its readings dated on today's sleep day or the six before it (each
+    /// per-sleep-day and daily history is dated at the start of its day, so a daylight-saving change can't move the
+    /// edge, and the 6 PM boundary is the history's own), at or before `asOf`. Counted only with a baseline and a
+    /// spread from the SAME history (HK6, slice 1) and at least `strainMinimumNights` nights with a reading; nil
+    /// otherwise — never treated as off. Its mean is the mean of its nights' values (one per night, each night's own
+    /// mean if it holds more than one); its distance is computed as the deviation's is — HRV on ln.
+    static func strainReading(
+        signal: ReadinessSignal,
+        history: [ReadingSample],
+        asOf: Date,
+        calendar: Calendar
+    ) -> StrainSignalReading? {
+        guard let direction = signal.strainDirection,
+              let usual = baseline(history: history, asOf: asOf, calendar: calendar).baseline,
+              let spread = spread(signal: signal, history: history, asOf: asOf, calendar: calendar) else {
+            return nil
+        }
+        let today = calendar.startOfDay(for: asOf)
+        guard let firstNight = calendar.date(byAdding: .day, value: -(strainWindowNights - 1), to: today) else {
+            return nil
+        }
+        let inWindow = history.filter { sample in
+            let night = calendar.startOfDay(for: sample.date)
+            return night >= firstNight && night <= today && sample.date <= asOf
+        }
+        let byNight = Dictionary(grouping: inWindow) { calendar.startOfDay(for: $0.date) }
+        guard byNight.count >= strainMinimumNights else { return nil }
+        let nightValues = byNight.values.map { samples in samples.map(\.value).reduce(0, +) / Double(samples.count) }
+        let mean = nightValues.reduce(0, +) / Double(nightValues.count)
+        let distance = (spreadScale(mean, for: signal) - spreadScale(usual, for: signal)) / spread
+        guard mean.isFinite, distance.isFinite else { return nil }
+        let isOff = direction == .up ? distance > strainBand : distance < -strainBand
+        return StrainSignalReading(signal: signal, direction: direction, mean: mean, nights: byNight.count,
+                                   usual: usual, spread: spread, distance: distance, isOff: isOff)
+    }
+
+    /// The signs-of-strain check (PURE, HK16) over each strain signal's history — the same per-sleep-day and daily
+    /// histories a refresh builds. A signal with no history given is not counted.
+    static func strain(
+        histories: [ReadinessSignal: [ReadingSample]],
+        asOf: Date,
+        calendar: Calendar
+    ) -> ReadinessStrain {
+        ReadinessStrain(counted: strainSignals.compactMap { signal in
+            histories[signal].flatMap { strainReading(signal: signal, history: $0, asOf: asOf, calendar: calendar) }
+        })
     }
 
     /// The lower bound of the sleep FETCH: the first history sleep day's 6 PM start, less `sleepFetchMargin`.

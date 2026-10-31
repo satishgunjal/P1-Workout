@@ -14,6 +14,11 @@ import Foundation
 // one signal missing, not in yet or still being learned is named in the note — with resting heart rate not used, Rest
 // today is impossible. Training load is a plain fact beside the verdict and NEVER changes its colour.
 //
+// Signs of strain over several nights (HK16, slice 3b; `ReadinessLogic.strain`): two or more of resting heart rate,
+// HRV, respiratory rate and wrist temperature off their usual over the last 7 sleep days add their own line, and raise
+// the verdict to AT LEAST Take it easier — never lowering it. During learning, waiting or not enough data the line
+// shows alone, with no colour.
+//
 // Built from the engine's display states and deviations as they are — this file computes no new figure. Nothing is
 // stored (HK3). The copy is the operator-approved wording (2026-10-26/27), in `ReadinessVerdictCopy`.
 
@@ -102,10 +107,14 @@ struct ReadinessAssessment: Equatable {
     let shortSleepNoteHours: Double?
     /// Resting heart rate is waiting (Apple hasn't written the waking day's value yet); only with a verdict.
     let restingHeartRateNotInYet: Bool
-    /// True when all three core signals have a deviation that is `.measured` (a real comparison with their usual) and
-    /// none flags — the green reason, "in your normal range or better".
+    /// True when all three core signals have a deviation that is `.measured` (a real comparison with their usual), none
+    /// flags, and there are no signs of strain — the green reason, "in your normal range or better", which never shows
+    /// under a colour strain raised.
     let allInUsualRange: Bool
     let trainingContext: ReadinessTrainingContext?
+    /// The strain signals off their usual over the last few nights, when there are signs of strain (two or more,
+    /// HK16) — in every outcome, the verdict's or not; empty otherwise.
+    let strainSignals: [StrainSignalReading]
 }
 
 enum ReadinessVerdictLogic {
@@ -133,10 +142,12 @@ enum ReadinessVerdictLogic {
     }
 
     /// The assessment from the engine's display states and deviations (`HealthKitManager.signals`, `.deviations`) as
-    /// of `asOf` (the refresh they were computed at) in `calendar`. `trainingLoad` only fills the training context.
+    /// of `asOf` (the refresh they were computed at) in `calendar`. `strain` (`HealthKitManager.strain`) adds its line
+    /// and raises a verdict to at least Take it easier (HK16); `trainingLoad` only fills the training context.
     static func assess(
         signals: [SignalDisplayState],
         deviations: [SignalDeviation],
+        strain: ReadinessStrain = .none,
         trainingLoad: TrainingLoadSummary?,
         asOf: Date,
         calendar: Calendar
@@ -145,11 +156,13 @@ enum ReadinessVerdictLogic {
             load.chronic.map { ReadinessTrainingContext(workingSets: load.acute.workingSets,
                                                         usualWorkingSets: $0.workingSetsPerWeek) }
         }
+        // Signs of strain show in every outcome — the line alone, with no colour, before a verdict.
+        let strainSignals = strain.isStrain ? strain.offSignals : []
         func display(_ signal: ReadinessSignal) -> SignalDisplayState? { signals.first { $0.signal == signal } }
         func headline(_ outcome: ReadinessOutcome) -> ReadinessAssessment {
             ReadinessAssessment(outcome: outcome, flags: [], usedSignals: [], missingSignals: [], learningSignals: [],
                                 shortSleepNoteHours: nil, restingHeartRateNotInYet: false, allInUsualRange: false,
-                                trainingContext: context)
+                                trainingContext: context, strainSignals: strainSignals)
         }
 
         // 1. Learning: fewer than two core signals with a baseline's worth of days.
@@ -208,7 +221,8 @@ enum ReadinessVerdictLogic {
         let verdict: ReadinessVerdict
         if flagged.contains(.hrv) && flagged.contains(.restingHeartRate) {
             verdict = .restToday
-        } else if !flags.isEmpty {
+        } else if !flags.isEmpty || !strainSignals.isEmpty {
+            // Signs of strain raise the verdict to AT LEAST Take it easier — never lowering Rest today (HK16).
             verdict = .takeItEasier
         } else {
             verdict = .readyToTrain
@@ -219,7 +233,8 @@ enum ReadinessVerdictLogic {
         return ReadinessAssessment(outcome: .verdict(verdict), flags: flags, usedSignals: used, missingSignals: missing,
                                    learningSignals: learningSignals, shortSleepNoteHours: shortSleepNote,
                                    restingHeartRateNotInYet: restingNotInYet,
-                                   allInUsualRange: flags.isEmpty && allMeasured, trainingContext: context)
+                                   allInUsualRange: flags.isEmpty && allMeasured && strainSignals.isEmpty,
+                                   trainingContext: context, strainSignals: strainSignals)
     }
 }
 
@@ -243,6 +258,8 @@ enum ReadinessVerdictCopy {
         case .sleep:            return "Sleep"
         case .hrv:              return "HRV"
         case .restingHeartRate: return "Resting heart rate"
+        case .respiratoryRate:  return "Respiratory rate"
+        case .wristTemperature: return "Wrist temperature"
         default:                return signal.displayName
         }
     }
@@ -330,12 +347,57 @@ enum ReadinessVerdictCopy {
         return ["Last 7 days", sets, "usual \(Int(context.usualWorkingSets.rounded()))"].joined(separator: separator)
     }
 
-    /// "How readiness works" — the detail screen's ⓘ, beside the verdict (paragraph 3 operator-approved 2026-10-29).
+    // MARK: Signs of strain (HK16) — operator-approved wording, 2026-10-29
+
+    /// The strain line, on the card and heading the detail screen's strain section.
+    static let strainLine = "Signs of strain over the last few nights"
+    /// Beneath the detail screen's strain lines.
+    static let strainDisclaimer =
+        "These are signs, not a diagnosis — they can come from illness, poor sleep, stress, alcohol or travel."
+
+    /// One off signal on the card: "Resting heart rate up", "HRV down", "Respiratory rate up", "Wrist temperature up".
+    static func strainCardSignal(_ reading: StrainSignalReading) -> String {
+        "\(leadingName(reading.signal)) \(reading.direction == .up ? "up" : "down")"
+    }
+
+    /// The card's off signals beneath the strain line, joined by the middle dot; nil without signs of strain.
+    static func strainCardSignals(_ assessment: ReadinessAssessment) -> String? {
+        assessment.strainSignals.isEmpty ? nil
+            : assessment.strainSignals.map { strainCardSignal($0) }.joined(separator: separator)
+    }
+
+    /// One off signal on the detail screen, with its figures: "Resting heart rate — averaging 59 bpm over 5 nights,
+    /// usual 55"; "HRV — averaging 52 ms over 5 nights, usual 61"; "Respiratory rate — averaging 14.6 over 5 nights,
+    /// usual 13.8"; "Wrist temperature — averaging 0.6 °F above your usual over 5 nights". `format` is the rows'
+    /// value formatter, `number` a usual without its unit, `decimal` a one-decimal figure without its unit and
+    /// `temperatureChange` a °C change in the user's unit — all from the presentation layer.
+    static func strainDetailLine(
+        _ reading: StrainSignalReading,
+        format: (ReadinessSignal, Double) -> String,
+        number: (Double) -> String,
+        decimal: (Double) -> String,
+        temperatureChange: (Double) -> String
+    ) -> String {
+        let name = leadingName(reading.signal)
+        let nights = "over \(reading.nights) nights"
+        switch reading.signal {
+        case .wristTemperature:
+            return "\(name) — averaging \(temperatureChange(reading.mean - reading.usual)) above your usual \(nights)"
+        case .respiratoryRate:
+            return "\(name) — averaging \(decimal(reading.mean)) \(nights), usual \(decimal(reading.usual))"
+        default:
+            return "\(name) — averaging \(format(reading.signal, reading.mean)) \(nights), usual \(number(reading.usual))"
+        }
+    }
+
+    /// "How readiness works" — the detail screen's ⓘ, beside the verdict (paragraph 3 operator-approved 2026-10-29;
+    /// paragraph 4, signs of strain, operator-approved 2026-10-29).
     static let howItWorksTitle = "How readiness works"
     static let howItWorksParagraphs = [
         "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.",
         "A change counts only when it's bigger than your normal night-to-night swing. Small wobbles are ignored.",
         "Ready to train: all three are in your normal range or better. Take it easier: one or two are well off your usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is always noted, but on its own doesn't change the colour.",
+        "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay off your usual for several nights, FitLog says so — and the card is at least Take it easier.",
         "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
         "These are signs, not a diagnosis. If you feel unwell, rest."
     ]

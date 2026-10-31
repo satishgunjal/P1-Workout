@@ -92,6 +92,27 @@ final class ReadinessScreenshotTests: XCTestCase {
         captureCard("ShortSleep", "Ready to train", "readiness-12-card-short-sleep-note-dark",
                     contains: "Sleep under 6 hours")
     }
+    /// Signs of strain over several nights raise the card to Take it easier, with the line and the signals off
+    /// (Phase 5.4 slice 3b, HK16).
+    @MainActor func testCard_signsOfStrain() throws {
+        captureCard("Strain", "Take it easier", "readiness-13-card-signs-of-strain-dark",
+                    contains: "Signs of strain over the last few nights. Resting heart rate up · Respiratory rate up · Wrist temperature up")
+    }
+
+    /// The detail screen's strain section: the line, each signal off with its figures, and the reminder beneath.
+    @MainActor func testDetailSignsOfStrain() throws {
+        let app = launch(variant: "Strain")
+        openDetail(app)
+        XCTAssertTrue(app.staticTexts["Take it easier"].waitForExistence(timeout: UITestWait.element), "the verdict")
+        XCTAssertTrue(app.staticTexts["Signs of strain over the last few nights"].exists, "the strain line")
+        XCTAssertTrue(app.staticTexts["Resting heart rate — averaging 58 bpm over 7 nights, usual 56"].exists,
+                      "a strain line with its figures")
+        XCTAssertTrue(app.staticTexts["Respiratory rate — averaging 15.3 over 7 nights, usual 14.6"].exists)
+        XCTAssertTrue(app.staticTexts["These are signs, not a diagnosis — they can come from illness, poor sleep, stress, alcohol or travel."].exists,
+                      "the reminder beneath")
+        sleep(1)   // let the screen settle
+        shot("readiness-14-detail-signs-of-strain-dark", app)
+    }
 
     // MARK: - Helpers
 

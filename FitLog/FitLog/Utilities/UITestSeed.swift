@@ -957,6 +957,10 @@ extension UITestSeed {
         /// Sleep under 6 hours but within its usual range, HRV and resting heart rate within theirs → Ready to train,
         /// with the "Sleep under 6 hours" note (`-uitestReadinessVariantShortSleep`; lowercase, as the argument is read).
         case shortSleep = "shortsleep"
+        /// Signs of strain (HK16, slice 3b): resting heart rate, respiratory rate and wrist temperature up over the last
+        /// several nights, last night's core signals within their bands → Take it easier, raised by strain alone. The
+        /// one variant whose wrist temperature has a reading last night and a history long enough for a baseline.
+        case strain
     }
 
     static let readinessVariantArgumentPrefix = "-uitestReadinessVariant"
@@ -982,20 +986,26 @@ extension UITestSeed {
     /// signal's usual (10 below, 10 at, 10 above it — so the median is the usual and the MAD is the step) plus the
     /// current reading; HRV's steps are on the ln scale its spread uses. In `.green`, the triad and five More signals
     /// read as state 1; wrist temperature, its last reading 3 days old, is the one "no reading last night". The other
-    /// variants change only the core signals (`ReadinessFixtureVariant`). Computed as of `readinessFixtureClock`,
-    /// returned as `asOf`.
+    /// variants change only the core signals (`ReadinessFixtureVariant`) — except `.strain`, which shifts the most
+    /// recent nights of resting heart rate, respiratory rate and wrist temperature and gives wrist temperature a
+    /// history. The signs-of-strain check (`ReadinessLogic.strain`) runs on the same histories. Computed as of
+    /// `readinessFixtureClock`, returned as `asOf`.
     static func readinessFixture(
         asOf now: Date,
         calendar: Calendar,
         variant: ReadinessFixtureVariant = readinessFixtureVariant
-    ) -> (signals: [SignalDisplayState], deviations: [SignalDeviation], asOf: Date) {
+    ) -> (signals: [SignalDisplayState], deviations: [SignalDeviation], strain: ReadinessStrain, asOf: Date) {
         let asOf = readinessFixtureClock(asOf: now, calendar: calendar)
         let today = calendar.startOfDay(for: asOf)
         func day(_ daysBack: Int) -> Date { calendar.date(byAdding: .day, value: -daysBack, to: today) ?? today }
 
         /// The current reading (nil = none last night), the usual, the step (ln-scale for HRV), how many past nights,
-        /// and how many days back the most recent past night is.
-        struct Figure { var value: Double?; let usual: Double; let step: Double; var nights = 30; var newest = 1 }
+        /// how many days back the most recent past night is, and a shift added to the most recent `shiftedNights` past
+        /// nights (the strain variant's run of nights off usual).
+        struct Figure {
+            var value: Double?; let usual: Double; let step: Double; var nights = 30; var newest = 1
+            var shift = 0.0; var shiftedNights = 0
+        }
         var figures: [ReadinessSignal: Figure] = [
             .sleep:            Figure(value: 7.2, usual: 6.9, step: 0.15),     // 1.35 robust SD above → beyond the band
             .hrv:              Figure(value: 64, usual: 58, step: 0.08),       // 0.83 robust SD above → within the band
@@ -1025,10 +1035,16 @@ extension UITestSeed {
         case .shortSleep:
             figures[.sleep] = Figure(value: 5.5, usual: 5.6, step: 0.15)      // 5h 30m: 0.45 robust SD below → within
             figures[.restingHeartRate]?.value = 55                             // 0.67 robust SD below → within
+        case .strain:
+            // Last night within the single-day band; the 7-night means beyond the strain band (0.5 robust SD) above.
+            figures[.restingHeartRate] = Figure(value: 57, usual: 56, step: 1, shift: 2, shiftedNights: 5)
+            figures[.respiratoryRate] = Figure(value: 15.4, usual: 14.6, step: 0.3, shift: 0.8, shiftedNights: 5)
+            figures[.wristTemperature] = Figure(value: 35.1, usual: 34.8, step: 0.1, shift: 0.3, shiftedNights: 5)
         }
 
         var signals: [SignalDisplayState] = []
         var deviations: [SignalDeviation] = []
+        var strainHistories: [ReadinessSignal: [ReadingSample]] = [:]
         for signal in ReadinessSignal.allCases {
             let history: [ReadingSample]
             if let figure = figures[signal] {
@@ -1037,13 +1053,15 @@ extension UITestSeed {
                 let past: [ReadingSample] = (0..<figure.nights).map { n in
                     let offset = Double((n + 1) % 3 - 1) * figure.step   // 0, +step, −step in turn
                     let value = signal.spreadUsesLogScale ? figure.usual * exp(offset) : figure.usual + offset
-                    return ReadingSample(value: value, date: day(readingDay + figure.newest + n))
+                    let shift = n < figure.shiftedNights ? figure.shift : 0
+                    return ReadingSample(value: value + shift, date: day(readingDay + figure.newest + n))
                 }
                 history = past + (figure.value.map { [ReadingSample(value: $0, date: day(readingDay))] } ?? [])
             } else {
                 // Wrist temperature: 12 nights, the last 3 days ago — never "last night" (today's sleep day only).
                 history = (3...14).map { ReadingSample(value: 34.8, date: day($0)) }
             }
+            if signal.strainDirection != nil { strainHistories[signal] = history }
             // The same selector a real refresh uses.
             let latest = ReadinessLogic.currentReading(for: signal, history: history, asOf: asOf, calendar: calendar)
             let display = ReadinessLogic.displayState(signal: signal, latest: latest, history: history,
@@ -1051,7 +1069,8 @@ extension UITestSeed {
             signals.append(display)
             deviations.append(ReadinessLogic.deviation(from: display, history: history, asOf: asOf, calendar: calendar))
         }
-        return (signals, deviations, asOf)
+        return (signals, deviations, ReadinessLogic.strain(histories: strainHistories, asOf: asOf, calendar: calendar),
+                asOf)
     }
 
     /// `-uitestSeedReadinessTraining`: finished bench sessions for the verdict's training context — three in the last

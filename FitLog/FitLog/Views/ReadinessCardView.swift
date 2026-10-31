@@ -13,9 +13,9 @@ import SwiftUI
 /// `ReadinessPresentation.swift` (shared with `ReadinessDetailView`).
 ///
 /// **The verdict (Phase 5.4 slice 2b, HK1 as amended, HK15)** heads the connected card — its icon, label and colour,
-/// the reasons and the suggestion, or the learning / waiting line (`ReadinessSummaryView`, `.card`) — with the three
-/// raw rows kept beneath it (HK2). It is the pure `ReadinessVerdictLogic.assess` of the manager's signals and
-/// deviations, as of their refresh. Nothing is stored.
+/// the reasons, any signs of strain (HK16) and the suggestion, or the learning / waiting line (`ReadinessSummaryView`,
+/// `.card`) — with the three raw rows kept beneath it (HK2). It is the pure `ReadinessVerdictLogic.assess` of the
+/// manager's signals, deviations and strain, as of their refresh. Nothing is stored.
 struct ReadinessCardView: View {
     let health: HealthKitManager
     /// The training load from FitLog's own sets (`TrainingLoadLogic.summary`), passed in by `TodayView`. It only fills
@@ -41,8 +41,8 @@ struct ReadinessCardView: View {
 
     /// The verdict, from the same signals and deviations the rows show, as of their refresh.
     private var assessment: ReadinessAssessment {
-        ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations, trainingLoad: trainingLoad,
-                                     asOf: health.lastRefreshed ?? Date(), calendar: .current)
+        ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations, strain: health.strain,
+                                     trainingLoad: trainingLoad, asOf: health.lastRefreshed ?? Date(), calendar: .current)
     }
 
     var body: some View {

@@ -5,7 +5,7 @@ import SwiftUI
 /// icon, label and colour, "Compared with your last 60 days", each reason with its figures, the suggestion, the
 /// training context, and the "How readiness works" ⓘ beside it (`ReadinessSummaryView`, `.detail`); then the front
 /// triad + the "show more" signals, each via the shared `ReadinessRow` — the raw signals stay visible beneath the
-/// verdict (HK2).
+/// verdict (HK2). With signs of strain (HK16, slice 3b), their own section sits between the verdict and the triad.
 ///
 /// READ-ONLY: consumes the `@Observable` manager's in-memory `signals`; persists nothing.
 struct ReadinessDetailView: View {
@@ -31,6 +31,7 @@ struct ReadinessDetailView: View {
             VStack(spacing: 16) {
                 // The verdict: a layer ABOVE the raw signals, never replacing them (HK2).
                 verdictCard
+                strainSection
 
                 section(title: "Readiness", signals: Self.triad)
                 section(title: "More signals", signals: Self.more)
@@ -57,8 +58,8 @@ struct ReadinessDetailView: View {
     /// The verdict, from the same signals and deviations the rows below show, as of their refresh — the same pure
     /// assessment as the Today card's.
     private var assessment: ReadinessAssessment {
-        ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations, trainingLoad: trainingLoad,
-                                     asOf: health.lastRefreshed ?? Date(), calendar: .current)
+        ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations, strain: health.strain,
+                                     trainingLoad: trainingLoad, asOf: health.lastRefreshed ?? Date(), calendar: .current)
     }
 
     private var verdictCard: some View {
@@ -67,6 +68,36 @@ struct ReadinessDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(.secondarySystemBackground))
             .cornerRadius(14)
+    }
+
+    // MARK: - Signs of strain (HK16)
+
+    /// The strain section: the line, each signal off with its figures, then the reminder that these are signs, not a
+    /// diagnosis. Shown with any outcome — learning, waiting and not enough data included — and only with signs of
+    /// strain.
+    @ViewBuilder
+    private var strainSection: some View {
+        let readings = assessment.strainSignals
+        if !readings.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(ReadinessVerdictCopy.strainLine)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                ForEach(readings, id: \.signal) { reading in
+                    Text(ReadinessFormat.strainDetailLine(reading))
+                        .font(.subheadline)
+                }
+                Text(ReadinessVerdictCopy.strainDisclaimer)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(14)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("readiness-strain-section")
+        }
     }
 
     // MARK: - Signal sections
@@ -129,7 +160,7 @@ enum SleepCountingExplanation {
 /// A Readiness explanation — the Sleep ⓘ's "How FitLog counts sleep" and the verdict ⓘ's "How readiness works": a
 /// title and approved paragraphs in a dismissable sheet, in the app's existing short-sheet form (`RoutineNameSheet`: a
 /// NavigationStack, a toolbar button). Its height is the caller's `detents`: the Sleep ⓘ uses the default `.medium`;
-/// "How readiness works" opens at full height (`.large`), so all five paragraphs show at once. Read-only.
+/// "How readiness works" opens at full height (`.large`), so all six paragraphs show at once. Read-only.
 private struct ReadinessExplanationSheet: View {
     @Environment(\.dismiss) private var dismiss
 

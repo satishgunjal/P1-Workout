@@ -4,7 +4,8 @@ import XCTest
 /// Phase 5.4 slice 2b — the readiness verdict (HK1 as amended, HK15): every branch of the rule, the band's edge, the
 /// 6-hour sleep line and its note (slice 3a: a note that never changes the colour, unless sleep also flags), learning,
 /// waiting, a missing resting heart rate, training load never changing the colour, and every approved string, exactly.
-/// Pure inputs (display states and deviations built directly), an injected clock and calendar; no HealthKit.
+/// Slice 3b: signs of strain (HK16) — their line in every outcome, and the raise to at least Take it easier, never
+/// lowering. Pure inputs (display states and deviations built directly), an injected clock and calendar; no HealthKit.
 @MainActor
 final class ReadinessVerdictTests: XCTestCase {
 
@@ -75,13 +76,33 @@ final class ReadinessVerdictTests: XCTestCase {
     private let normalHRV = Core(value: 54, usual: 52, distance: 0.4)
     private let normalRHR = Core(value: 55, usual: 55, distance: 0)
 
-    private func assess(sleep: Core? = nil, hrv: Core? = nil, rhr: Core? = nil,
+    private func assess(sleep: Core? = nil, hrv: Core? = nil, rhr: Core? = nil, strain: ReadinessStrain? = nil,
                         trainingLoad: TrainingLoadSummary? = nil, asOf: Date? = nil) -> ReadinessAssessment {
         let cores: [(ReadinessSignal, Core)] = [(.sleep, sleep ?? normalSleep), (.hrv, hrv ?? normalHRV),
                                                 (.restingHeartRate, rhr ?? normalRHR)]
         return ReadinessVerdictLogic.assess(signals: cores.map { state($0.0, $0.1) },
-                                            deviations: cores.map { deviation($0.0, $0.1) },
+                                            deviations: cores.map { deviation($0.0, $0.1) }, strain: strain ?? .none,
                                             trainingLoad: trainingLoad, asOf: asOf ?? afternoon, calendar: utc)
+    }
+
+    /// A strain reading as the engine builds it, off or not.
+    private func strainReading(_ signal: ReadinessSignal, mean: Double, usual: Double, nights: Int = 5,
+                               off: Bool = true) -> StrainSignalReading {
+        StrainSignalReading(signal: signal, direction: signal.strainDirection ?? .up, mean: mean, nights: nights,
+                            usual: usual, spread: 1, distance: off ? 1 : 0.2, isOff: off)
+    }
+
+    /// Signs of strain: resting heart rate and respiratory rate off (and HRV counted, not off).
+    private var strain: ReadinessStrain {
+        ReadinessStrain(counted: [strainReading(.restingHeartRate, mean: 59, usual: 55),
+                                  strainReading(.hrv, mean: 60, usual: 61, off: false),
+                                  strainReading(.respiratoryRate, mean: 14.6, usual: 13.8)])
+    }
+
+    /// One signal off: not strain.
+    private var oneSignalOff: ReadinessStrain {
+        ReadinessStrain(counted: [strainReading(.restingHeartRate, mean: 59, usual: 55),
+                                  strainReading(.hrv, mean: 60, usual: 61, off: false)])
     }
 
     private func verdict(_ assessment: ReadinessAssessment) -> ReadinessVerdict? {
@@ -451,6 +472,78 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertNil(ReadinessVerdictCopy.trainingContext(nil))
     }
 
+    // MARK: - Signs of strain (HK16)
+
+    /// Signs of strain raise Ready to train to Take it easier — with no flag, so no reason and no green reason — and
+    /// add their line; one signal off is not strain and raises nothing.
+    func testStrain_raisesReadyToTrain_toTakeItEasier_withItsLine_andNoGreenReason() {
+        let plain = assess()
+        XCTAssertEqual(plain.outcome, .verdict(.readyToTrain))
+        XCTAssertTrue(plain.strainSignals.isEmpty)
+        let strained = assess(strain: strain)
+        XCTAssertEqual(strained.outcome, .verdict(.takeItEasier))
+        XCTAssertTrue(strained.flags.isEmpty, "strain is not a flag")
+        XCTAssertFalse(strained.allInUsualRange, "no green reason under a colour strain raised")
+        XCTAssertNil(ReadinessVerdictCopy.cardReasons(strained))
+        XCTAssertEqual(strained.strainSignals.map(\.signal), [.restingHeartRate, .respiratoryRate], "the off signals only")
+        let one = assess(strain: oneSignalOff)
+        XCTAssertEqual(one.outcome, .verdict(.readyToTrain))
+        XCTAssertTrue(one.strainSignals.isEmpty)
+        XCTAssertTrue(one.allInUsualRange)
+    }
+
+    /// Strain NEVER lowers a colour: Take it easier and Rest today stay as they are, with the line added.
+    func testStrain_neverLowersTheColour() {
+        let lowHRV = Core(value: 38, usual: 52, distance: -2.1)
+        let highRHR = Core(value: 61, usual: 55, distance: 2.4)
+        XCTAssertEqual(assess(hrv: lowHRV, strain: strain).outcome, .verdict(.takeItEasier))
+        XCTAssertEqual(assess(hrv: lowHRV, rhr: highRHR).outcome, .verdict(.restToday))
+        let rest = assess(hrv: lowHRV, rhr: highRHR, strain: strain)
+        XCTAssertEqual(rest.outcome, .verdict(.restToday), "strain never lowers Rest today")
+        XCTAssertEqual(rest.flags.map(\.signal), [.hrv, .restingHeartRate])
+        XCTAssertFalse(rest.strainSignals.isEmpty)
+        // For every rule branch, strain gives the same colour or a higher one — never a lower one.
+        let rank: [ReadinessVerdict: Int] = [.readyToTrain: 0, .takeItEasier: 1, .restToday: 2]
+        for (hrv, rhr) in [(normalHRV, normalRHR), (lowHRV, normalRHR), (normalHRV, highRHR), (lowHRV, highRHR)] {
+            guard let without = verdict(assess(hrv: hrv, rhr: rhr)),
+                  let with = verdict(assess(hrv: hrv, rhr: rhr, strain: strain)) else {
+                return XCTFail("expected verdicts")
+            }
+            XCTAssertGreaterThanOrEqual(rank[with] ?? -1, max(rank[without] ?? 0, 1), "\(without) → \(with)")
+        }
+    }
+
+    /// Training load never raises the colour, with strain or without.
+    func testStrain_trainingLoadNeverRaisesTheColour() {
+        let loads: [TrainingLoadSummary?] = [nil, load(acute: 120, chronicPerWeek: 20), load(acute: 0, chronicPerWeek: 40)]
+        for trainingLoad in loads {
+            XCTAssertEqual(assess(trainingLoad: trainingLoad).outcome, .verdict(.readyToTrain))
+            XCTAssertEqual(assess(strain: strain, trainingLoad: trainingLoad).outcome, .verdict(.takeItEasier))
+        }
+    }
+
+    /// During learning, waiting and not enough data, strain shows its line alone — the outcome, and so the colour,
+    /// unchanged.
+    func testStrain_shownDuringLearningWaitingAndNotEnoughData_withNoColour() {
+        let waiting = Core(value: nil, usual: 7, distance: nil, lastReading: "2026-04-30 00:00:00")
+        let noReading = Core(value: nil, usual: 55, distance: nil, lastReading: "2026-04-29 00:00:00")
+        let learning = assess(sleep: Core(value: nil, usual: 7, distance: nil, days: 5, lastReading: "2026-04-29 00:00:00"),
+                              hrv: Core(value: 50, usual: 0, distance: nil, days: 6), rhr: noReading, strain: strain)
+        let waitingNow = assess(sleep: waiting, rhr: noReading, strain: strain, asOf: morning)
+        let notEnough = assess(sleep: waiting, rhr: noReading, strain: strain, asOf: afternoon)
+        XCTAssertEqual(learning.outcome, .learning(nights: 6))
+        XCTAssertEqual(waitingNow.outcome, .waiting)
+        XCTAssertEqual(notEnough.outcome, .notEnoughData)
+        for a in [learning, waitingNow, notEnough] {
+            XCTAssertEqual(a.strainSignals.map(\.signal), [.restingHeartRate, .respiratoryRate], "\(a.outcome)")
+            XCTAssertTrue(a.flags.isEmpty)
+            XCTAssertEqual(ReadinessVerdictCopy.strainCardSignals(a), "Resting heart rate up · Respiratory rate up")
+        }
+        XCTAssertEqual(ReadinessSummaryView.spokenText(waitingNow),
+                       "Waiting for last night's data. Signs of strain over the last few nights. Resting heart rate up · Respiratory rate up")
+        XCTAssertTrue(assess(sleep: waiting, rhr: noReading, asOf: morning).strainSignals.isEmpty, "no strain, no line")
+    }
+
     // MARK: - The approved strings, exactly
 
     func testApprovedStrings_verdictsSuggestionsAndStates() {
@@ -491,9 +584,44 @@ final class ReadinessVerdictTests: XCTestCase {
             "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.",
             "A change counts only when it's bigger than your normal night-to-night swing. Small wobbles are ignored.",
             "Ready to train: all three are in your normal range or better. Take it easier: one or two are well off your usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is always noted, but on its own doesn't change the colour.",
+            "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay off your usual for several nights, FitLog says so — and the card is at least Take it easier.",
             "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
             "These are signs, not a diagnosis. If you feel unwell, rest."
         ])
+    }
+
+    /// Signs of strain: the card's line and signals, each detail line with its figures (the temperature as a change in
+    /// the user's unit), the reminder beneath, and the card's VoiceOver value — the operator-approved wording
+    /// (2026-10-29), exactly.
+    func testApprovedStrings_signsOfStrain() {
+        XCTAssertEqual(ReadinessVerdictCopy.strainLine, "Signs of strain over the last few nights")
+        XCTAssertEqual(ReadinessVerdictCopy.strainDisclaimer,
+                       "These are signs, not a diagnosis — they can come from illness, poor sleep, stress, alcohol or travel.")
+        let rhr = strainReading(.restingHeartRate, mean: 59.2, usual: 55)
+        let hrv = strainReading(.hrv, mean: 52.4, usual: 61)
+        let rr = strainReading(.respiratoryRate, mean: 14.6, usual: 13.8)
+        let wrist = strainReading(.wristTemperature, mean: 35.133, usual: 34.8)   // 0.333 °C up
+        XCTAssertEqual(ReadinessVerdictCopy.strainCardSignal(rhr), "Resting heart rate up")
+        XCTAssertEqual(ReadinessVerdictCopy.strainCardSignal(hrv), "HRV down")
+        XCTAssertEqual(ReadinessVerdictCopy.strainCardSignal(rr), "Respiratory rate up")
+        XCTAssertEqual(ReadinessVerdictCopy.strainCardSignal(wrist), "Wrist temperature up")
+        let us = Locale(identifier: "en_US")
+        let gb = Locale(identifier: "en_GB")
+        XCTAssertEqual(ReadinessFormat.strainDetailLine(rhr, locale: us),
+                       "Resting heart rate — averaging 59 bpm over 5 nights, usual 55")
+        XCTAssertEqual(ReadinessFormat.strainDetailLine(hrv, locale: us), "HRV — averaging 52 ms over 5 nights, usual 61")
+        XCTAssertEqual(ReadinessFormat.strainDetailLine(rr, locale: us),
+                       "Respiratory rate — averaging 14.6 over 5 nights, usual 13.8")
+        XCTAssertEqual(ReadinessFormat.strainDetailLine(wrist, locale: us),
+                       "Wrist temperature — averaging 0.6 °F above your usual over 5 nights")
+        XCTAssertEqual(ReadinessFormat.strainDetailLine(wrist, locale: gb),
+                       "Wrist temperature — averaging 0.3 °C above your usual over 5 nights")
+        let all = assess(strain: ReadinessStrain(counted: [rhr, hrv, rr, wrist]))
+        XCTAssertEqual(ReadinessVerdictCopy.strainCardSignals(all),
+                       "Resting heart rate up · HRV down · Respiratory rate up · Wrist temperature up")
+        XCTAssertEqual(ReadinessSummaryView.spokenText(all),
+                       "Take it easier. Signs of strain over the last few nights. Resting heart rate up · HRV down · Respiratory rate up · Wrist temperature up. Keep your top set — cut the back-off sets")
+        XCTAssertNil(ReadinessVerdictCopy.strainCardSignals(assess()), "no strain, no line")
     }
 
     // MARK: - The fixture variants
@@ -504,18 +632,33 @@ final class ReadinessVerdictTests: XCTestCase {
         let expected: [UITestSeed.ReadinessFixtureVariant: ReadinessOutcome] = [
             .green: .verdict(.readyToTrain), .orange: .verdict(.takeItEasier), .red: .verdict(.restToday),
             .learning: .learning(nights: 10), .waiting: .waiting, .partial: .verdict(.readyToTrain),
-            .shortSleep: .verdict(.readyToTrain)
+            .shortSleep: .verdict(.readyToTrain), .strain: .verdict(.takeItEasier)
         ]
         for variant in UITestSeed.ReadinessFixtureVariant.allCases {
             let fixture = UITestSeed.readinessFixture(asOf: u("2026-05-01 19:30:00"), calendar: utc, variant: variant)
             XCTAssertEqual(fixture.asOf, u("2026-05-01 08:00:00"), "the fixture's own clock")
             let a = ReadinessVerdictLogic.assess(signals: fixture.signals, deviations: fixture.deviations,
-                                                 trainingLoad: nil, asOf: fixture.asOf, calendar: utc)
+                                                 strain: fixture.strain, trainingLoad: nil, asOf: fixture.asOf,
+                                                 calendar: utc)
             XCTAssertEqual(a.outcome, expected[variant], "\(variant)")
             if variant != .shortSleep {
                 XCTAssertNil(a.shortSleepNoteHours, "\(variant): no short-sleep note")
             }
+            XCTAssertEqual(fixture.strain.isStrain, variant == .strain, "\(variant): signs of strain only in .strain")
         }
+        // Strain: last night's core signals within their bands, so Take it easier comes from strain alone — resting
+        // heart rate, respiratory rate and wrist temperature off; wrist temperature with a reading and a baseline.
+        let strained = UITestSeed.readinessFixture(asOf: morning, calendar: utc, variant: .strain)
+        let strainedAssessment = ReadinessVerdictLogic.assess(signals: strained.signals, deviations: strained.deviations,
+                                                              strain: strained.strain, trainingLoad: nil,
+                                                              asOf: strained.asOf, calendar: utc)
+        XCTAssertEqual(strainedAssessment.outcome, .verdict(.takeItEasier))
+        XCTAssertTrue(strainedAssessment.flags.isEmpty)
+        XCTAssertEqual(strainedAssessment.strainSignals.map(\.signal), [.restingHeartRate, .respiratoryRate, .wristTemperature])
+        XCTAssertEqual(strained.signals.first { $0.signal == .wristTemperature }?.state, .valueWithBaseline)
+        XCTAssertEqual(ReadinessVerdictLogic.assess(signals: strained.signals, deviations: strained.deviations,
+                                                    trainingLoad: nil, asOf: strained.asOf, calendar: utc).outcome,
+                       .verdict(.readyToTrain), "without strain the same night is Ready to train")
         // Short sleep: under 6 hours but within its usual, so Ready to train with the note — and the green reason.
         let short = UITestSeed.readinessFixture(asOf: morning, calendar: utc, variant: .shortSleep)
         let shortAssessment = ReadinessVerdictLogic.assess(signals: short.signals, deviations: short.deviations,

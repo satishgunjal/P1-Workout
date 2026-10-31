@@ -855,6 +855,7 @@ label is (ij).
   operator's Health export held samples. The probable cause of the change is Phase 5.4 slice
   2a's move to a raw-sample query (`fetchRawSamples`) — not proven. It stays OPEN until the device check passes
   (`docs/device-signoff.md`, "Wrist temperature's sleep day"); with readings arriving, (hr) is no longer dormant.
+  Since Phase 5.4 slice 3b wrist temperature also feeds signs of strain (HK16), so its read can change a colour.
   On 2026-10-06 (operator decision) it absorbed, as one item, the four
   wrist-temperature device checks — the read-access check, "Wrist temp reads as a sensible absolute",
   "Wrist temp shows a value…" and the wrist half of the overnight-window check; their wording is kept in

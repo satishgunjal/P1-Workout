@@ -12,7 +12,8 @@ the current reading (`currentReading`), the sleep day and its asleep union, the 
 `nightHistory`), wrist temperature by sleep day (`sleepDayHistory`), the no-sleep case (`needsSleepTracking`), waiting
 (`isWaiting`), the shared baseline window (`baselineWindow`), the baseline, the spread and each
 signal's deviation (`spread`, `deviation(from:history:asOf:calendar:)`, `SignalDeviation`), the four states; the signal
-metadata — polarity (`ReadinessPolarity`), spread floor — and state-4 copy); the verdict
+metadata — polarity (`ReadinessPolarity`), spread floor — and state-4 copy); signs of strain over several nights (`ReadinessLogic.strain`,
+`strainReading`, `ReadinessStrain`, `StrainSignalReading`, `StrainDirection`, and `HealthKitManager.strain`); the verdict
 (`Utilities/ReadinessVerdict.swift`, pure: `ReadinessVerdictLogic.assess`, `ReadinessAssessment`, its approved copy
 `ReadinessVerdictCopy`); the presentation layer (`ReadinessPresentation.swift`: the arrow tint `ReadinessArrowTint`, the
 duration formatter, `ReadinessRow`, the verdict's headline `ReadinessSummaryView` with its icons and colours,
@@ -70,9 +71,19 @@ Original, verbatim:
 The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
 direction; sleep under 6 hours is shown as a note, and changes the colour only when sleep is also beyond its usual
 range. HRV and resting heart rate flagged together → Rest today; any other flag → Take it easier; none → Ready to
-train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting → waiting; fewer than two core
-signals measured last night → 'Not enough data from last night', no verdict; one core signal not measured → the
-verdict uses the other two, and the note names it. Training load never changes the colour.
+train; signs of strain (HK16) raise the colour to at least Take it easier. Fewer than two core signals with a baseline
+→ learning; sleep or HRV waiting → waiting; fewer than two core signals measured last night → 'Not enough data from
+last night', no verdict; one core signal not measured → the verdict uses the other two, and the note names it.
+Training load never changes the colour.
+
+Previous wording (the third amendment, 2026-10-29, Phase 5.4 slice 3a), verbatim:
+
+> The core signals are sleep, HRV and resting heart rate. A signal flags when it is beyond its usual range in its worse
+> direction; sleep under 6 hours is shown as a note, and changes the colour only when sleep is also beyond its usual
+> range. HRV and resting heart rate flagged together → Rest today; any other flag → Take it easier; none → Ready to
+> train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting → waiting; fewer than two core
+> signals measured last night → 'Not enough data from last night', no verdict; one core signal not measured → the
+> verdict uses the other two, and the note names it. Training load never changes the colour.
 
 Previous wording (the second amendment, 2026-10-28), verbatim:
 
@@ -97,7 +108,20 @@ Original, verbatim:
 > Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
 > waiting; resting heart rate missing → the verdict uses the other two. Training load never changes the colour.
 
-*new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · amended again 2026-10-28 by operator decision (fewer than two measured → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two and the note names it — the lock now matches the code) · amended 2026-10-29 by operator decision (sleep under 6 hours is a note, and changes the colour only when sleep is also beyond its usual range — Phase 5.4 slice 3a) · status: TRUE (as amended)*
+*new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · amended again 2026-10-28 by operator decision (fewer than two measured → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two and the note names it — the lock now matches the code) · amended 2026-10-29 by operator decision (sleep under 6 hours is a note, and changes the colour only when sleep is also beyond its usual range — Phase 5.4 slice 3a) · amended again 2026-10-29 by operator decision (signs of strain, HK16, raise the colour to at least Take it easier — Phase 5.4 slice 3b) · status: TRUE (as amended)*
+
+**HK16** *(New lock 2026-10-29, operator-approved.)*
+
+Signs of strain read four signals over several nights: resting heart rate UP, HRV DOWN, respiratory rate UP, wrist
+temperature UP. For each, the mean of its last 7 sleep days — the existing night and daily histories — needing at
+least 4 of those 7 nights with readings; last night is not required. A signal is OFF when its 7-night mean is beyond
+0.5 × its spread (HK6) from its usual, in that worse direction; HRV on ln. Signs of strain = two or more signals off. A
+signal without its baseline, or without 4 nights, is not counted, and never treated as off. Strain adds its own line,
+and raises the verdict to AT LEAST Take it easier — never lowering it. It shows even when the card is learning,
+waiting or 'Not enough data' — the line alone, no colour change. Training load still never changes the colour.
+Respiratory rate's and wrist temperature's arrows stay grey: their 'up' direction is for strain only.
+
+*new lock 2026-10-29 (Phase 5.4 slice 3b) · status: TRUE*
 
 **HK3**
 
@@ -275,16 +299,18 @@ line — accepted as the honest, non-misleading default.
 
 ### What the user sees
 - **Today's readiness card** (`ReadinessCardView`, header "Readiness" with `heart.text.square`) shows, connected, the
-  verdict's headline — its icon and label in its colour, the reasons on one line, the suggestion and any "Based on…"
-  note, or the learning, waiting or not-enough-data line ("The verdict", below) — with the front triad beneath it — sleep, HRV, resting
+  verdict's headline — its icon and label in its colour, the reasons on one line, any signs of strain (their line and
+  the signals off), the suggestion and any "Based on…" note, or the learning, waiting or not-enough-data line, with
+  any signs of strain beneath it ("The verdict", "Signs of strain", below) — with the front triad beneath it — sleep, HRV, resting
   heart rate (HK5, HK2); or, by access state: "Connect Apple Health to see how recovered you are before
   training." (not asked), "Reading Health…" (asked, first refresh not done), the access-off guidance line, or "Apple
   Health isn't available on this device.". The whole card is one tap target (routing below).
 - **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness"), top to bottom: the verdict card — its
   icon and label with the "How readiness works" ⓘ beside it, "Compared with your last 60 days", each reason with its
   figures, the suggestion, any "Based on…" note and the training context (no number — HK1, HK2) — or, without a
-  verdict, the learning, waiting or not-enough-data line with the ⓘ and the training context; the "Readiness"
-  section (the triad); the "More signals" section (respiratory rate, wrist temperature, active energy,
+  verdict, the learning, waiting or not-enough-data line with the ⓘ and the training context; with signs of strain,
+  their section (the line, each signal off with its figures, and the reminder beneath); the "Readiness" section (the
+  triad); the "More signals" section (respiratory rate, wrist temperature, active energy,
   exercise time, blood oxygen, steps).
 - **The primer** (`HealthPrimerView`): "Connect Apple Health", why FitLog reads Health, **Continue** (→ the system
   Health sheet), **Not Now** and **Cancel** (both just dismiss). With Health unavailable, Continue shows "Health
@@ -493,7 +519,8 @@ detail screen show (`ReadinessSummaryView`, `.card` and `.detail`), as of the re
    usual or baseline) is shown as a NOTE (`shortSleepNoteHours`) — never a reason, never changing the colour — and
    changes the colour only when sleep also flags; it is then sleep's ONE reason, "Sleep under 6 hours", in place of
    "Sleep well below your usual", and there is no note. HRV and resting heart rate flagged together → **Rest today**;
-   any other flag → **Take it easier**; none → **Ready to train**. With two of three measured, at most ONE core signal is left out, so the note has one
+   any other flag → **Take it easier**; none → **Ready to train**. Signs of strain (HK16, below) raise Ready to train
+   to Take it easier, and never lower Take it easier or Rest today. With two of three measured, at most ONE core signal is left out, so the note has one
    clause. A core signal with no reading is left out and named ("Based on sleep and HRV — no resting
    heart rate last night"); resting heart rate waiting reads "Based on sleep and HRV — resting heart rate not in yet"; a
    core signal with a reading but no baseline yet (`learningSignals`) — sleep included — is not judged and is named the
@@ -513,7 +540,8 @@ Learning shows `hourglass` and waiting `clock`, both grey. The colour is never a
 label, and the system green, orange and red clear 4.5:1 on the card's dark background. **The copy**
 (`ReadinessVerdictCopy`, operator-approved 2026-10-27, exactly): the card's reasons, joined by " · " — green "Sleep, HRV
 and resting heart rate in your normal range or better" (operator-approved 2026-10-29; only when all three deviations are `.measured` — a real comparison
-with their usual, not merely display state 1 — and none flags),
+with their usual, not merely display state 1 — none flags, and there are no signs of strain, so it never shows under a
+colour strain raised),
 "HRV well below your usual", "Resting heart rate well above your usual", "Sleep well below your usual", "Sleep under 6
 hours"; the detail screen's reasons, one per line with their figures in the rows' formatting (`ReadinessFormat.text`) —
 "HRV 38 ms — well below your usual 52 ms", "Resting heart rate 61 bpm — well above your usual 55 bpm", "Sleep 5h 40m —
@@ -526,12 +554,53 @@ sets · usual M" (M the chronic mean, rounded; "1 working set" for one; left out
 note (`ReadinessSummaryView.spokenText`); on the detail screen each line reads in turn, and the ⓘ is its own button.
 **"How readiness works"**: the detail screen ONLY, beside the verdict (`info.circle`, accessibility label "How readiness
 works", 44 × 44 pt), opens `ReadinessExplanationSheet` — the Sleep ⓘ's form, with a Done button, at FULL height
-(`.large` only, so all five paragraphs show at once) — titled "How readiness works", with the five approved paragraphs (`howItWorksParagraphs`; paragraph 3, operator-approved
+(`.large` only, so all six paragraphs show at once) — titled "How readiness works", with the six approved paragraphs (`howItWorksParagraphs`; paragraph 3, operator-approved
 2026-10-29: "Ready to train: all three are in your normal range or better. Take it easier: one or two are well off your
 usual. Rest today: HRV is down and resting heart rate is up together — a sign of strain. A night under 6 hours is
-always noted, but on its own doesn't change the colour."). Change the rule and the text together.
+always noted, but on its own doesn't change the colour."; paragraph 4, operator-approved 2026-10-29: "Signs of strain:
+when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay off your usual for several
+nights, FitLog says so — and the card is at least Take it easier."). Change the rule and the text together.
 Files: `Utilities/ReadinessVerdict.swift`, `Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`,
 `Views/ReadinessDetailView.swift`, `Views/TodayView.swift`.
+
+### Signs of strain over several nights
+`ReadinessLogic.strain` (pure, HK16, the injected clock and calendar) reads the strain signals (`strainSignals`, in the
+card's order) — resting heart rate UP, HRV DOWN, respiratory rate UP, wrist temperature UP (`strainDirection`; NOT the
+polarity, so the arrow tint is unchanged and respiratory rate's and wrist temperature's arrows stay grey) — each from
+the SAME history a refresh builds (`nightHistory`, `sleepDayHistory`, the daily history). `strainReading`, per signal:
+its points dated on today's sleep day or the six before it (`strainWindowNights` = 7; every history point is dated at
+the start of its day, so a daylight-saving change can't move the edge, and the 6 PM boundary is the history's own), at
+or before `asOf`; at least `strainMinimumNights` = 4 nights with a reading, last night not required; the mean of its
+nights' values (each night's own mean if it holds more than one); its usual and spread are the HK6 baseline and slice
+1's spread of the same history; its distance is (mean − usual) ÷ spread, HRV on ln, as the deviation computes it. It
+is OFF beyond `strainBand` = 0.5 in its strain direction — the edge is inside; a move the better way never counts.
+No baseline, no spread, or fewer than 4 nights → not counted (nil), never off. Signs of strain (`ReadinessStrain.isStrain`)
+= `strainMinimumSignals` = 2 or more off. Because it is a mean, one extreme night can move one signal off on its own;
+one signal off is never strain. `HealthKitManager.refresh()` builds it from the strain signals' histories and keeps it
+in memory (`strain`; HK3); the fixture builds it the same way.
+
+`ReadinessVerdictLogic.assess(…, strain:)` carries the off signals (`ReadinessAssessment.strainSignals`, only with signs
+of strain) in EVERY outcome, and raises Ready to train to Take it easier — never lowering Take it easier or Rest today.
+Strain is not a flag: a colour raised by strain alone has no reason and no green reason; its suggestion is the
+verdict's own. Before a verdict — learning, waiting, not enough data — the line shows alone, with no colour. Training
+load never changes the colour.
+
+**The copy** (`ReadinessVerdictCopy`, operator-approved 2026-10-29, exactly): on the card, after the reasons (or after
+the learning, waiting or not-enough-data line), "Signs of strain over the last few nights" and beneath it the signals
+off, joined by " · " — "Resting heart rate up", "HRV down", "Respiratory rate up", "Wrist temperature up"; both also in
+the card's VoiceOver value, after the reasons. On the detail screen, their own section between the verdict and the
+triad (`ReadinessDetailView.strainSection`), headed by the same line: one line per signal off with its figures —
+"Resting heart rate — averaging 59 bpm over 5 nights, usual 55"; "HRV — averaging 52 ms over 5 nights, usual 61";
+"Respiratory rate — averaging 14.6 over 5 nights, usual 13.8"; "Wrist temperature — averaging 0.6 °F above your usual
+over 5 nights" — then "These are signs, not a diagnosis — they can come from illness, poor sleep, stress, alcohol or
+travel." The figures (`ReadinessFormat.strainDetailLine`): resting heart rate's and HRV's mean in the rows' format
+(`ReadinessFormat.text`, "59 bpm"), their usual a whole number with no unit (`wholeNumber`); respiratory rate's mean and
+usual to one decimal with no unit (`oneDecimal`) — both as the approved wording shows them, unlike the rows; wrist
+temperature as a CHANGE in the user's unit (`ReadinessFormat.temperatureChange`): the °C change, in the unit
+`UnitTemperature(forLocale:usage: .person)` picks for a reading, × 1.8 with NO offset for °F, to one decimal with a
+space before the unit — "0.3 °C", "0.6 °F" (CLAUDE.md rule #4: converted once, at display).
+Files: `Utilities/Readiness.swift`, `Utilities/ReadinessVerdict.swift`, `Utilities/HealthKitManager.swift`,
+`Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`.
 
 ### The Sleep ⓘ
 The detail screen's Sleep row has an ⓘ (`info.circle`, accessibility label "How FitLog counts sleep", a 44 × 44 pt
@@ -556,8 +625,13 @@ against 56 → Rest today; **learning** — HRV and resting heart rate with 10 n
 resting heart rate last night, last read 2 days ago → Ready to train, "Based on sleep and HRV — no resting heart rate
 last night"; **shortsleep** (`-uitestReadinessVariantShortSleep`) — sleep 5h 30m against a usual of 5h 36m (within the
 band, under 6 hours) and resting heart rate 55 bpm against 56 (within it), HRV as green → Ready to train, with the
-"Sleep under 6 hours" note. In every variant respiratory rate and the load signals are never tinted, and wrist temperature, last read 3
-days ago, is "no reading". `-uitestSeedReadinessTraining` seeds finished bench workouts for the training context —
+"Sleep under 6 hours" note; **strain** (`-uitestReadinessVariantStrain`) — the five most recent past nights of resting
+heart rate (+2 bpm), respiratory rate (+0.8) and wrist temperature (+0.3 °C) shifted up, last night's resting heart
+rate 57 against 56 (within the single-day band) → resting heart rate, respiratory rate and wrist temperature off over
+7 nights, Take it easier raised by strain alone. The fixture's signs of strain come from the logic
+(`ReadinessLogic.strain`, on the same histories); only the strain variant has them. In every variant respiratory rate
+and the load signals are never tinted, and wrist temperature, last read 3 days ago, is "no reading" — except in the
+strain variant, where it has a reading last night and a 30-night history. `-uitestSeedReadinessTraining` seeds finished bench workouts for the training context —
 "Last 7 days · 18 working sets · usual 12". No HealthKit call is made and nothing is written to UserDefaults beyond the
 seeds' usual bodyweight default. It exists so the card, the detail screen and their ⓘs can be captured; the simulator
 has no real Health data.
@@ -568,8 +642,9 @@ Every connected-state shot is test-made with the fixture — none holds real dat
 `ReadinessScreenshotTests`: the detail screen, green, with the training context (`readiness-01-detail-connected-dark`);
 the Sleep ⓘ and its explanation (`readiness-02`, `readiness-03`); the Today card in each variant (`readiness-04` to
 `readiness-09`: ready, take it easier, rest, learning, waiting, partial; `readiness-12`: Ready to train with the
-short-sleep note); the detail screen with an orange verdict and
-the "How readiness works" explanation (`readiness-10`, `readiness-11`). `HomeScreenshotTests.testHomeReadinessConnected`:
+short-sleep note; `readiness-13`: Take it easier with signs of strain); the detail screen with an orange verdict and
+the "How readiness works" explanation (`readiness-10`, `readiness-11`); the detail screen's strain section
+(`readiness-14`). `HomeScreenshotTests.testHomeReadinessConnected`:
 Today with the connected card over the history seed (`screenshots/home/home-06-readiness-connected-dark.png`). The
 primer has none.
 
@@ -646,8 +721,30 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testOrder_learningBeforeWaiting`, `testRestingHeartRateMissing_restTodayImpossible_andTheNoteNamesTheSignalsUsed`,
   `testNoCoreReading_noVerdict`, `testTrainingLoad_neverChangesTheColour`,
   `testTrainingContext_wording_andOmittedWithoutAChronicBaseline`, `testApprovedStrings_…`).
-- **The fixture variants each give their headline through the logic, and only shortsleep carries the note** →
-  `ReadinessVerdictTests.testFixtureVariants_eachGivesItsHeadline_throughTheLogic`.
+- **The fixture variants each give their headline through the logic, only shortsleep carries the note, and only strain
+  has signs of strain** → `ReadinessVerdictTests.testFixtureVariants_eachGivesItsHeadline_throughTheLogic`.
+- **Signs of strain (HK16): the four signals and their strain directions (not the polarity); the 7-night window —
+  today's sleep day and the six before it, by calendar day across daylight saving, the 6 PM boundary the sleep day's
+  own; 4 nights, last night not required; the band's edge (exactly 0.5) inside; each signal's worse way, a better
+  move never counting; HRV on ln; a signal with no baseline or no history never counted; one, two and three signals;
+  one extreme night moving a mean** → `ReadinessStrainTests` (`testConstants_andTheFourSignalsWithTheirStrainDirections`,
+  `testWindow_todayAndTheSixNightsBefore_theSeventhBackIsOut`, `testWindow_acrossDaylightSaving_isSevenCalendarDays`,
+  `testWindow_theSixPMBoundary_throughTheSleepDayHistory`, `testMinimumNights_threeAreNotCounted_fourAre`,
+  `testBand_exactlyHalfASpreadIsInside_justBeyondIsOff`, `testReading_meanUsualAndSpread_areTheEnginesOwn`,
+  `testDirection_eachSignalsWorseWay_aBetterMoveNeverCounts`, `testUncounted_noBaselineOrNoHistory_neverOff`,
+  `testStrain_oneSignalIsNot_twoAndThreeAre`, `testOneExtremeNight_movesItsSignalsMean_butOneSignalIsNeverStrain`).
+- **Strain raises Ready to train to Take it easier, never lowers a colour, never comes from training load, withholds
+  the green reason, and shows its line alone during learning, waiting and not enough data; every strain string** →
+  `ReadinessVerdictTests` (`testStrain_raisesReadyToTrain_toTakeItEasier_withItsLine_andNoGreenReason`,
+  `testStrain_neverLowersTheColour`, `testStrain_trainingLoadNeverRaisesTheColour`,
+  `testStrain_shownDuringLearningWaitingAndNotEnoughData_withNoColour`, `testApprovedStrings_signsOfStrain`,
+  `testApprovedStrings_howReadinessWorks`).
+- **A temperature change: × 1.8 for °F with no offset, one decimal, the same unit as the reading** →
+  `ReadinessFormatTests` (`testTemperatureChange_celsiusAndFahrenheit_noOffset`,
+  `testTemperatureChange_followsTheSameUnitAsTheReading`).
+- **`refresh()` builds `strain` from the same histories as `signals`, and the card and the detail screen pass it to
+  `assess`** → NO GUARD (no test reaches `refresh()`); `ReadinessScreenshotTests` (`testCard_signsOfStrain`,
+  `testDetailSignsOfStrain`) show the fixture's path end to end.
 - **Temperature is computed in °C and converted once, at display, to the given locale's unit for a person, one decimal,
   formatted in the unit it converted to; no other signal changes with the locale** (CLAUDE.md rule #4) →
   `ReadinessFormatTests` (`testWristTemperature_followsTheInjectedLocale_celsiusAndFahrenheit`,
@@ -680,8 +777,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   direct 90-day query returned 0 samples while the operator's Health export held wrist-temperature samples. The probable cause of the change is Phase 5.4 slice 2a's move to a raw-sample query
   (`fetchRawSamples`); it is not proven — the 2026-10-10 direct query that returned 0 was also a raw sample query. The
   issue stays OPEN until the device check passes (`docs/device-signoff.md`, "Wrist temperature's sleep day"). With
-  readings arriving, the sleep-day dating by a sample's start ((hr)) is no longer dormant. → roadmap: "KNOWN ISSUE —
-  the wrist-temperature read (Phase 2 item c)"
+  readings arriving, the sleep-day dating by a sample's start ((hr)) is no longer dormant. Since Phase 5.4 slice 3b
+  wrist temperature also feeds signs of strain (HK16), so its read can change a colour, not only a row. → roadmap:
+  "KNOWN ISSUE — the wrist-temperature read (Phase 2 item c)"
 - On Don't Allow, the primer briefly re-appears before Today shows (cosmetic). → roadmap: "KNOWN ISSUE — the primer
   flash on Deny (Phase 2 item d, cosmetic)"
 - Resting heart rate's waking-day value appears only once Apple has written a resting-HR sample that STARTS today;

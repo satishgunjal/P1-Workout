@@ -119,6 +119,31 @@ enum ReadinessFormat {
             return "\(n) \(signal.unit)"
         }
     }
+
+    /// A temperature CHANGE (a difference, never a reading) given in °C, shown in the unit `locale` shows a person's
+    /// temperature in — the same unit `text` picks — to one decimal: "0.3 °C", "0.6 °F" (operator-approved wording,
+    /// 2026-10-29, with its space). A change has no zero point to move, so °F is the °C change × 1.8 with NO offset
+    /// (CLAUDE.md rule #4: converted once, here, at display).
+    static func temperatureChange(celsius change: Double, locale: Locale = .current) -> String {
+        let isFahrenheit = UnitTemperature(forLocale: locale, usage: .person) == UnitTemperature.fahrenheit
+        let unit: UnitTemperature = isFahrenheit ? .fahrenheit : .celsius
+        return String(format: "%.1f %@", isFahrenheit ? change * 1.8 : change, unit.symbol)
+    }
+
+    /// A whole number without its unit — a strain line's usual: "55".
+    static func wholeNumber(_ value: Double) -> String { "\(Int(value.rounded()))" }
+
+    /// One decimal without a unit — respiratory rate's strain figures: "14.6".
+    static func oneDecimal(_ value: Double) -> String { String(format: "%.1f", value) }
+
+    /// One strain signal's detail line, with the rows' formatting and the user's temperature unit.
+    static func strainDetailLine(_ reading: StrainSignalReading, locale: Locale = .current) -> String {
+        ReadinessVerdictCopy.strainDetailLine(reading,
+                                              format: { text(for: $0, value: $1, locale: locale) },
+                                              number: { wholeNumber($0) },
+                                              decimal: { oneDecimal($0) },
+                                              temperatureChange: { temperatureChange(celsius: $0, locale: locale) })
+    }
 }
 
 /// One signal row, rendered per its Stage-2 `state`. The arrow's direction is the reading against "usual"; its
@@ -263,7 +288,9 @@ extension ReadinessVerdict {
 /// and suggestion, or the learning, waiting or not-enough-data line. ONE view for the Today card and the detail screen,
 /// built from ONE `ReadinessAssessment`, so the two never disagree. The card shows the reasons on one line; the detail screen gives each reason with its figures, "Compared with
 /// your last 60 days", the training context, and the "How readiness works" ⓘ beside the headline. Below the
-/// suggestion, both show the notes: sleep under 6 hours that didn't flag, then "Based on…".
+/// suggestion, both show the notes: sleep under 6 hours that didn't flag, then "Based on…". The card also shows signs
+/// of strain (HK16) — its line and the signals off — after the reasons, or after the headline when there is no verdict;
+/// the detail screen shows them in their own section (`ReadinessDetailView`).
 struct ReadinessSummaryView: View {
     enum Style { case card, detail }
 
@@ -296,6 +323,9 @@ struct ReadinessSummaryView: View {
                 case .card:   cardBody(verdict)
                 case .detail: detailBody(verdict)
                 }
+            } else if style == .card {
+                // Learning, waiting or not enough data: the strain line alone, with no colour (HK16).
+                cardStrain
             }
             if style == .detail, let training = ReadinessVerdictCopy.trainingContext(assessment.trainingContext) {
                 Text(training)
@@ -322,11 +352,36 @@ struct ReadinessSummaryView: View {
         if let line = headline(assessment.outcome) { parts.append(line.text) }
         if case .verdict(let verdict) = assessment.outcome {
             if let reasons = ReadinessVerdictCopy.cardReasons(assessment) { parts.append(reasons) }
+            parts += strainParts(assessment)
             parts.append(verdict.suggestion)
             if let note = ReadinessVerdictCopy.cardShortSleepNote(assessment) { parts.append(note) }
             if let note = ReadinessVerdictCopy.basedOnNote(assessment) { parts.append(note) }
+        } else {
+            parts += strainParts(assessment)
         }
         return parts.joined(separator: ". ")
+    }
+
+    /// The strain line and the signals off, as the card reads them; empty without signs of strain.
+    private static func strainParts(_ assessment: ReadinessAssessment) -> [String] {
+        guard let signals = ReadinessVerdictCopy.strainCardSignals(assessment) else { return [] }
+        return [ReadinessVerdictCopy.strainLine, signals]
+    }
+
+    /// The card's signs of strain: the line, and beneath it the signals off, joined by " · ".
+    @ViewBuilder
+    private var cardStrain: some View {
+        if let signals = ReadinessVerdictCopy.strainCardSignals(assessment) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ReadinessVerdictCopy.strainLine)
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                Text(signals)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityIdentifier("readinessStrain")
+        }
     }
 
     @ViewBuilder
@@ -336,6 +391,7 @@ struct ReadinessSummaryView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        cardStrain
         Text(verdict.suggestion)
             .font(.caption)
         // Sleep under 6 hours that didn't flag: a note, styled as one — never a reason.

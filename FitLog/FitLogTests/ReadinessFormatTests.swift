@@ -49,4 +49,33 @@ final class ReadinessFormatTests: XCTestCase {
                            ReadinessFormat.text(for: signal, value: value, locale: gb), "\(signal)")
         }
     }
+
+    // MARK: - A temperature CHANGE (Phase 5.4 slice 3b, signs of strain)
+
+    private func change(_ celsius: Double, _ localeID: String) -> String {
+        ReadinessFormat.temperatureChange(celsius: celsius, locale: Locale(identifier: localeID))
+    }
+
+    /// A change is converted with NO offset: × 1.8 for °F, as is for °C — so 1 °C is 1.8 °F (never 33.8 °F) and no
+    /// change is 0.0 °F (never 32.0 °F). One decimal, a space before the unit (the approved wording).
+    func testTemperatureChange_celsiusAndFahrenheit_noOffset() {
+        XCTAssertEqual(change(0.3, "en_GB"), "0.3 °C")
+        XCTAssertEqual(change(0.3, "de_DE"), "0.3 °C")
+        XCTAssertEqual(change(1.0, "en_US"), "1.8 °F")
+        XCTAssertEqual(change(0.0, "en_US"), "0.0 °F")
+        XCTAssertEqual(change(0.333, "en_US"), "0.6 °F")
+        XCTAssertEqual(change(0.333, "en_GB"), "0.3 °C")
+    }
+
+    /// The change follows the same unit as the reading for the same locale — including a Temperature setting that
+    /// overrides its region.
+    func testTemperatureChange_followsTheSameUnitAsTheReading() {
+        for id in ["en_GB", "en_US", "en_GB@mu=fahrenhe", "en_US@mu=celsius"] {
+            let reading = temperature(36.0, id)
+            let delta = change(0.5, id)
+            XCTAssertEqual(String(reading.suffix(2)), String(delta.suffix(2)), id)
+        }
+        XCTAssertEqual(change(0.5, "en_GB@mu=fahrenhe"), "0.9 °F")
+        XCTAssertEqual(change(0.5, "en_US@mu=celsius"), "0.5 °C")
+    }
 }
