@@ -62,11 +62,11 @@ the tiers when they are re-verified.
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
 | Phase 5 — work since the 5.3c close | **in progress** — 38 verifications recorded, 0 checks pending. On 2026-10-26, the last five were signed off on the phone: the sleep fix, the sleep info icon, the portrait lock, the re-record and deleting a workout with a voice note. On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
-| Phase 5.4 — the Readiness card | **in progress** — 0 verifications recorded, 10 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire) | Below |
+| Phase 5.4 — the Readiness card | **in progress** — 0 verifications recorded, 16 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store, a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver) | Below |
 
 ## Pending checks
 
-One phase sign-off is open: Phase 5.4, with ten checks pending (below). Phases 2 and 2b were signed off on
+One phase sign-off is open: Phase 5.4, with sixteen checks pending (below). Phases 2 and 2b were signed off on
 2026-10-12 and Phase 3 on 2026-10-10; their
 completed checklists are archived verbatim in
 [`archive/device-signoff-phases-2-2b-3-2026-10-12.md`](archive/device-signoff-phases-2-2b-3-2026-10-12.md). The
@@ -106,6 +106,17 @@ operator's physical phone, against real Health data.
 - [ ] **[T2]** Signs of strain over real nights: they appear when the operator feels run-down or unwell, and not
   otherwise.
 - [ ] **[T2]** False alarms: over an ordinary fortnight, how often signs of strain fire.
+
+The daily readiness history (schema v13 — built 2026-11-01, 75b4c48; `docs/decisions.md` 2026-11-01). The T2 checks
+are on the operator's physical phone, against the real store and real Health data.
+
+- [ ] **[T2]** After installing, the v13 migration ran on the real store — every workout, routine, note and recording
+  still there.
+- [ ] **[T2]** A record appears each morning and survives a relaunch.
+- [ ] **[T2]** A late Watch sync updates that day's record before 6 PM.
+- [ ] **[T2]** An exported FitLog backup holds no history — inspect `payload.json`.
+- [ ] **[T2]** A FitLog restore leaves the history in place.
+- [ ] **[T1]** The strip, its cells and VoiceOver.
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 

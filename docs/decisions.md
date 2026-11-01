@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-01 — Phase 5.4: the daily readiness history; schema v13](#2026-11-01--phase-54-the-daily-readiness-history-schema-v13)
 - [2026-10-31 — Phase 5.4 re-planned: slice 4 parked, a weekday link for routines, and the daily history next (operator decisions)](#2026-10-31--phase-54-re-planned-slice-4-parked-a-weekday-link-for-routines-and-the-daily-history-next-operator-decisions)
 - [2026-10-29 — Phase 5.4, slice 3b: signs of strain over several nights](#2026-10-29--phase-54-slice-3b-signs-of-strain-over-several-nights)
 - [2026-10-29 — The green reason reads truthfully on a slightly-short night ((hy))](#2026-10-29--the-green-reason-reads-truthfully-on-a-slightly-short-night-hy)
@@ -353,9 +354,39 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 336 entries -->
+<!-- index: 337 entries -->
 
 ---
+
+## 2026-11-01 — Phase 5.4: the daily readiness history; schema v13
+WHAT: one new standalone model, ReadinessDay — one record per sleep day holding what the Readiness card showed: its outcome, verdict, flagged signals and strain signals, with the figures behind each reason, in internal units and a rule version. Never Health's individual samples. Written from one place, TodayView after its refresh, until 6 PM on its waking day, then final; learning, waiting and not-enough-data days recorded too. A 7-day strip on the detail screen. Old days redraw in today's wording and the user's units, from codes and figures — never stored sentences.
+BACKUPS (operator, 2026-11-01): out of FitLog's backup file, its iCloud backup and the pre-restore safety copy; restore and import never touch it; it stays in the iPhone's own device backup.
+THE iCLOUD QUESTION: Apple's 5.1.3(ii) — apps 'may not store personal health information in iCloud' — has no stated exception, and whether it reaches an iPhone's own iCloud device backup is unsettled among developers. The operator ACCEPTED the device backup, because FitLog's whole store — workouts, weigh-ins and notes — already rides in it; excluding only the history wouldn't settle the question, and excluding everything would lose a user's workouts on a new phone. To be stated plainly in the privacy policy, and revisited as a RELEASE-REVIEW RISK before the App Store.
+WORDING (operator-approved): HK3 AMENDED and SE5 AMENDED; the primer now reads 'FitLog only reads this. It keeps a short daily readiness summary on your iPhone — not your full Health data.'; the Health usage string's second sentence 'It's only read — FitLog keeps a short daily readiness summary on your iPhone, not your full Health data.' — after the review found 'never your raw Health readings' too strong, since each day keeps figures such as Apple's own resting-heart-rate value. HK3's ORIGINAL, verbatim (`git show b0fd9dd:docs/features/healthkit.md`):
+
+> **LOCKED — read-only, no storage, no schema.** FitLog requests READ access
+>    only (`toShare: []`), never writes back to HealthKit, and **never persists any
+>    Health reading** in SwiftData or UserDefaults. No `@Model`, field, or table is
+>    added for readiness. WHY: Health owns the data and already keeps its own
+>    history; a second copy would only drift. Because nothing is stored, there is
+>    no migration.
+
+SE5's version before this amendment, verbatim (`git show b0fd9dd:docs/features/settings-export.md`):
+
+> **THE RULE (LOCKED):** any NEW `@Model` field must be added to its backup DTO
+>     **AND** to the guard's expected list — UNLESS it is deliberately transient and backup-excluded, in
+>     which case keep it in the expected list and document the exclusion. The guard covers EIGHT backed-up
+>     models, each with its DTO: `WorkoutSession` (`SessionBackup`), `WorkoutSet` (`SetBackup`),
+>     `ExerciseNote` (`NoteBackup`), `BodyweightEntry` (`BodyweightEntryBackup`), `Routine` (`RoutineBackup`),
+>     `RoutineExercise` (`RoutineExerciseBackup`), `CustomExercise` (`CustomExerciseBackup`) and
+>     `AgentMemory` (`AgentMemoryBackup`). **`AgentTurn`** is deliberately excluded from backup (a diagnostic
+>     log, no DTO); the guard pins its shape too. Today the ONLY excluded field is
+>     **`WorkoutSession.restEndsAt`** (rest-timer state; intentionally not in `SessionBackup`) — it appears
+>     in the expected list because the guard pins the MODEL shape and forces a conscious include-or-exclude
+>     decision on every field-add.
+
+THE SCHEMA RITUAL: a migration test reads every row of the store-v12 fixture — a copy of the operator's real data — straight from SQLite BEFORE SwiftData opens it, and compares every field afterwards: 20 sessions, 180 sets, 6 routines, 22 routine exercises, 3 custom exercises, 1 memory, 1 weigh-in, 19 notes. schema-guard-clear.sh passed all nine migration classes, and the operator exported a fresh backup before the commit.
+PROOF: gate PASS, 1,493 unit / 83 UI; /plant P1–P8 all RED — including a single deleted set row caught by the migration test.
 
 ## 2026-10-31 — Phase 5.4 re-planned: slice 4 parked, a weekday link for routines, and the daily history next (operator decisions)
 WHY: the Reader's slice-4 investigation (2026-10-31) found that 'ready to push' as designed couldn't work: (1) for a user who trains near failure, 'add weight when sets felt easy' would never fire; (2) every coaching method compares against a target rep range or RIR, and FitLog deliberately has neither; (3) FitLog can't tell what the user will train today — routines aren't linked to days or saved with sessions — so the card couldn't name the right exercise.
