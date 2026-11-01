@@ -252,6 +252,11 @@ enum UITestSeed {
         if arguments.contains("-uitestSeedPreRestore") {
             seedPreRestoreSnapshotFolder()
         }
+        // COMPOSING (not early-returning, like -uitestDark): the daily readiness history behind the detail screen's
+        // "Last 7 days" strip (Phase 5.4) — pairs with `-uitestReadinessFixture`. UI-test store only.
+        if arguments.contains(readinessHistoryArgument) {
+            seedReadinessHistory(into: container)
+        }
         if arguments.contains("-uitestSeedVoiceNote") {
             seedVoiceNote(into: container)
             return
@@ -1071,6 +1076,56 @@ extension UITestSeed {
         }
         return (signals, deviations, ReadinessLogic.strain(histories: strainHistories, asOf: asOf, calendar: calendar),
                 asOf)
+    }
+
+    /// `-uitestHealthNotAsked`: Health behaves as NEVER ASKED, in memory only (`HealthKitManager`'s "have we asked?"
+    /// bit), so the Today card offers "Connect Apple Health" and its tap opens the primer for its screenshot — whatever
+    /// an earlier launch on this simulator wrote to UserDefaults. Nothing is written.
+    static let healthNotAskedArgument = "-uitestHealthNotAsked"
+
+    static var healthNotAskedActive: Bool {
+        ProcessInfo.processInfo.arguments.contains(healthNotAskedArgument)
+    }
+
+    /// `-uitestSeedReadinessHistory`: the daily readiness history behind the detail screen's "Last 7 days" strip — one
+    /// record of each kind but today's over the six sleep days before today, and a gap: 1 day back Take it easier, 2
+    /// Rest today, 3 none (an empty cell), 4 learning, 5 waiting, 6 not enough data. Today's cell is the live card's
+    /// (the fixture's). Each record goes through the real coding (`ReadinessRecordCoding`). SYNTHETIC figures.
+    static let readinessHistoryArgument = "-uitestSeedReadinessHistory"
+
+    static func seedReadinessHistory(into container: ModelContainer, now: Date = Date(), calendar: Calendar = .current) {
+        let context = ModelContext(container)
+        let today = calendar.startOfDay(for: now)
+        let hrvLow = ReadinessFlag(signal: .hrv, reason: .wellBelowUsual, value: 46, usual: 58)
+        let restingHigh = ReadinessFlag(signal: .restingHeartRate, reason: .wellAboveUsual, value: 61, usual: 56)
+        let days: [(back: Int, outcome: ReadinessOutcome, flags: [ReadinessFlag])] = [
+            (1, .verdict(.takeItEasier), [hrvLow]),
+            (2, .verdict(.restToday), [hrvLow, restingHigh]),
+            (4, .learning(nights: 9), []),
+            (5, .waiting, []),
+            (6, .notEnoughData, [])
+        ]
+        for entry in days {
+            guard let day = calendar.date(byAdding: .day, value: -entry.back, to: today) else { continue }
+            let isVerdict: Bool
+            if case .verdict = entry.outcome { isVerdict = true } else { isVerdict = false }
+            let assessment = ReadinessAssessment(
+                outcome: entry.outcome, flags: entry.flags,
+                usedSignals: isVerdict ? [.sleep, .hrv, .restingHeartRate] : [], missingSignals: [],
+                learningSignals: [], shortSleepNoteHours: nil, restingHeartRateNotInYet: false,
+                allInUsualRange: false, trainingContext: nil, strainSignals: [])
+            guard let fields = try? ReadinessRecordCoding.fields(for: assessment),
+                  let recordedAt = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day) else { continue }
+            context.insert(ReadinessDay(dayKey: ReadinessRecordCoding.dayKey(for: day, calendar: calendar), day: day,
+                                        recordedAt: recordedAt, ruleVersion: ReadinessRecordCoding.ruleVersion,
+                                        outcomeCode: fields.outcomeCode, verdictCode: fields.verdictCode,
+                                        learningNights: fields.learningNights, detailJSON: fields.detailJSON))
+        }
+        do {
+            try context.save()
+        } catch {
+            print("[FitLog] ⚠️ UI-test readiness history seed failed: \(error)")
+        }
     }
 
     /// `-uitestSeedReadinessTraining`: finished bench sessions for the verdict's training context — three in the last

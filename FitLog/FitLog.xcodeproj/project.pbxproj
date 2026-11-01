@@ -414,7 +414,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FitLog/Info.plist;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitLog uses Face ID to lock the app so only you can open your workout history.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitLog reads your sleep, heart rate, and recovery data to show how recovered you are before training. This data is only read — never stored or shared.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitLog reads your sleep, heart rate, and recovery data to show how recovered you are before training. It's only read — FitLog keeps a short daily readiness summary on your iPhone, not your full Health data.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FitLog records a short voice note for a set when you tap the microphone. Audio stays on your device.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "FitLog transcribes your voice note into text on your device. Recognition runs on-device and the audio is never sent anywhere.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -452,7 +452,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = FitLog/Info.plist;
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitLog uses Face ID to lock the app so only you can open your workout history.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitLog reads your sleep, heart rate, and recovery data to show how recovered you are before training. This data is only read — never stored or shared.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitLog reads your sleep, heart rate, and recovery data to show how recovered you are before training. It's only read — FitLog keeps a short daily readiness summary on your iPhone, not your full Health data.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "FitLog records a short voice note for a set when you tap the microphone. Audio stays on your device.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "FitLog transcribes your voice note into text on your device. Recognition runs on-device and the audio is never sent anywhere.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

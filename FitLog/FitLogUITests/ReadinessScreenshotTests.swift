@@ -114,6 +114,56 @@ final class ReadinessScreenshotTests: XCTestCase {
         shot("readiness-14-detail-signs-of-strain-dark", app)
     }
 
+    // MARK: - The daily readiness history (Phase 5.4)
+
+    /// The detail screen's "Last 7 days" strip, between the verdict and the signals: a seeded record of each kind and
+    /// a gap over the six days before today (`-uitestSeedReadinessHistory`), today's cell from the live card (green).
+    @MainActor func testDetailHistoryStrip() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestReadinessFixture", "-uitestReadinessVariantGreen", "-uitestSeedReadinessHistory",
+                               "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appeared")
+        openDetail(app)
+        XCTAssertTrue(app.staticTexts["Ready to train"].waitForExistence(timeout: UITestWait.element), "the verdict")
+        XCTAssertTrue(app.staticTexts["Last 7 days"].exists, "the strip's heading")
+        let labels = (0..<7).map { app.descendants(matching: .any)["readiness-history-cell-\($0)"].label }
+        XCTAssertTrue(labels[0].hasSuffix(", Not enough data from last night"), labels[0])
+        XCTAssertTrue(labels[1].hasSuffix(", Waiting for last night's data"), labels[1])
+        XCTAssertTrue(labels[2].hasSuffix(", Learning your normal · 9 of 14 nights"), labels[2])
+        XCTAssertTrue(labels[3].hasSuffix(", no record"), "the gap is an empty cell: \(labels[3])")
+        XCTAssertTrue(labels[4].hasSuffix(", Rest today"), labels[4])
+        XCTAssertTrue(labels[5].hasSuffix(", Take it easier"), labels[5])
+        XCTAssertTrue(labels[6].hasSuffix(", Ready to train"), "today, from the live card: \(labels[6])")
+        sleep(1)   // let the screen settle
+        shot("readiness-15-detail-history-strip-dark", app)
+    }
+
+    /// The Health primer, opened from the Today card when Health has never been asked (`-uitestHealthNotAsked`, in
+    /// memory only) — with its sentence on the daily summary. Nothing is tapped past it, so nothing is asked.
+    @MainActor func testHealthPrimer() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestHealthNotAsked", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appeared")
+        let card = card(app)
+        XCTAssertTrue(card.waitForExistence(timeout: UITestWait.element), "the readiness card")
+        card.tap()
+        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: UITestWait.nav), "the primer")
+        // The EXACT text, matched by label: XCUITest refuses a subscript lookup by a string this long.
+        let sentence = "FitLog reads your sleep, HRV, and heart rate to show how recovered you are before training. "
+            + "FitLog only reads this. It keeps a short daily readiness summary on your iPhone — not your full Health data."
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", sentence)).firstMatch
+                        .waitForExistence(timeout: UITestWait.element),
+                      "the primer's sentence on the daily summary, exactly")
+        XCTAssertTrue(app.buttons["Not Now"].exists)
+        // The sheet has settled once its Continue button takes taps.
+        let continueButton = app.buttons["Continue"]
+        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: continueButton)
+        waitForExpectations(timeout: UITestWait.element)
+        shot("readiness-16-health-primer-dark", app)
+    }
+
     // MARK: - Helpers
 
     @MainActor private func launch(variant: String, training: Bool = false) -> XCUIApplication {

@@ -16,4 +16,4 @@ import Foundation
 /// NOTE: this constant lives in its own file (not `FitLogSchema.swift`) deliberately — the
 /// schema-guard edit interlock locks `FitLogSchema.swift`/`Models/*.swift`, and stamping a
 /// version number is not itself a schema change. It stays adjacent to the schema in `Data/`.
-let fitLogStoreSchemaVersion = 12
+let fitLogStoreSchemaVersion = 13

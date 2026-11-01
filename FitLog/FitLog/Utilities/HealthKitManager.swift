@@ -14,11 +14,13 @@ import HealthKit
 /// (`signals`, `lastRefreshed`) that Stage 3's UI will read. `@Observable` also
 /// avoids the MainActor-isolation conflict `ObservableObject` hit in Stage 1.
 ///
-/// **LOCKED — read-only, no storage, no schema (docs/features/healthkit.md):**
+/// **LOCKED — read-only, never a raw reading stored (docs/features/healthkit.md HK3, as amended 2026-11-01):**
 /// FitLog requests READ access only (`toShare: []`), never writes back to HealthKit,
-/// and NEVER persists any Health reading. Readings are plain in-memory value types
-/// for display — Health owns the data and already keeps its own history, so a second
-/// copy would only drift.
+/// and NEVER stores a raw Health reading. Readings are plain in-memory value types
+/// for display — Health owns the data and already keeps its own history. This manager
+/// persists nothing; the one stored thing, a daily summary of what the Readiness card
+/// showed (`ReadinessDay`), is written by `TodayView` through `ReadinessHistoryStore`,
+/// never by this fetch layer (HK10).
 @MainActor
 @Observable
 final class HealthKitManager {
@@ -36,7 +38,7 @@ final class HealthKitManager {
     // MARK: - Observed state (for Stage 3 UI)
 
     /// The most recently computed per-signal display states. Read-only to callers;
-    /// populated by `refresh()`. Never persisted.
+    /// populated by `refresh()`. In memory only; never persisted.
     private(set) var signals: [SignalDisplayState] = []
 
     /// Each signal's deviation from its usual, built by `refresh()` from the same local history as `signals`
@@ -45,7 +47,8 @@ final class HealthKitManager {
     private(set) var deviations: [SignalDeviation] = []
 
     /// Signs of strain over the last few nights (HK16, Phase 5.4 slice 3b), from the same histories as `signals` —
-    /// `ReadinessLogic.strain`. In memory only, never persisted (HK3).
+    /// `ReadinessLogic.strain`. In memory here; only the card's summary of it is recorded, by `TodayView` (the daily
+    /// readiness history, HK3).
     private(set) var strain: ReadinessStrain = .none
 
     /// When `signals` was last recomputed.
@@ -66,6 +69,8 @@ final class HealthKitManager {
         // UI-test fixture (`-uitestReadinessFixture`, simulator-only): behave as connected, IN MEMORY only — nothing is
         // written to UserDefaults, so no later test launch inherits it.
         if UITestSeed.readinessFixtureActive { return true }
+        // UI-test primer shot (`-uitestHealthNotAsked`): behave as never asked, IN MEMORY only.
+        if UITestSeed.healthNotAskedActive { return false }
         #endif
         return UserDefaults.standard.bool(forKey: UserDefaultsKeys.hasRequestedHealthAuth)
     }
@@ -174,7 +179,7 @@ final class HealthKitManager {
     /// 6 PM-to-6 PM sleep day (the night signals: the mean of the samples taken while asleep), the rest as daily
     /// values — and `ReadinessLogic.currentReading` picks each current reading; then `ReadinessLogic.displayState(...)`
     /// selects the baseline and state, and `ReadinessLogic.deviation(from:...)` builds the deviation on that state from
-    /// the same history. Nothing is persisted. The clock is the gate's (`RefreshGate`, `Date()`): a call made while
+    /// the same history. This persists nothing (the daily readiness history is written by `TodayView`, HK10). The clock is the gate's (`RefreshGate`, `Date()`): a call made while
     /// another is still running returns at once, and its refresh runs once that one ends, as of THEN.
     func refresh(calendar: Calendar = .current) async {
         await refreshGate.run { asOf in await self.performRefresh(asOf: asOf, calendar: calendar) }

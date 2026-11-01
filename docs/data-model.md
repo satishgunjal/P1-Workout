@@ -146,9 +146,31 @@ shape and the round-trip). **Written ONLY on an explicit user statement or a use
 delimited as DATA in the prompt (R6). `AgentMemoryProvenance` is a String-backed enum. Owner doc:
 `docs/features/agent-layer.md`.
 
+### ReadinessDay (@Model) — schema v13
+```
+dayKey: String (@unique)        // the waking day, local "yyyy-MM-dd" — ONE record per sleep day (HK11)
+day: Date                       // that waking day's start, in the device's calendar
+recordedAt: Date                // when it was last written — the refresh time it describes
+ruleVersion: Int                // the readiness rule version it was worked out under (ReadinessRecordCoding.ruleVersion)
+outcomeCode: String             // learning | waiting | verdict | notEnoughData (ReadinessRecordCodes)
+verdictCode: String?            // readyToTrain | takeItEasier | restToday — only with a verdict
+learningNights: Int?            // the "N of 14 nights" — only while learning
+detailJSON: String              // ONE JSON string (ReadinessRecordDetail): the flags (signal, reason, value, usual), the
+                                //   used/missing/learning signal codes, the short-sleep note, resting-heart-rate-not-in-yet,
+                                //   allInUsualRange, the strain readings (signal, direction, mean, nights, usual). No child model.
+```
+The daily readiness history (Phase 5.4) — what the Readiness card showed for one sleep day, as its MEANING: codes from
+one stable table (`ReadinessRecordCodes`, never an enum's raw value) and figures in internal units (°C, hours, ms, bpm),
+redrawn at display with today's copy and formatting. NEVER a raw Health reading, the training context, a score or an AI
+analysis (`docs/features/healthkit.md` HK3 as amended 2026-11-01). **STANDALONE: no relationships to any model.**
+Written ONLY by `ReadinessHistoryStore` (called from `TodayView`), upserted until 6 PM on its waking day, then final.
+Like `AgentTurn`, it is **EXCLUDED from backup** (no DTO — not in the export, the iCloud backup or the pre-restore safety
+copy; `clearAllData` and an import never touch it; SE5) — it stays in the iPhone's own device backup. An unknown stored
+code reads as an empty cell, never a crash. Owner doc: `docs/features/healthkit.md` ("The daily readiness history").
+
 ## Schema versioning (copied from Extensibility principles — CLAUDE.md remains authoritative for the principle itself)
 
-- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v12 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01; v8: Routine + RoutineExercise — routines/templates, Phase 2b 2026-08-02 — two NEW models, lightweight migration like the v5 model-add, proven by RoutineMigrationTests against a committed store-v7.sqlite; v9: WorkoutSet.loadMode/stackPosition/bandLabel — explicit load mode, Phase 4 Build 1 2026-08-09 — three OPTIONAL field-adds (lightweight, v6/v7 pattern, pre-v9 rows migrate nil) PLUS a guarded one-time launch backfill (`LoadModeBackfill.run`, flag `didBackfillLoadModeV9`) resolving loadMode via the shared `resolveLoadMode`, proven by `LoadModeMigrationTests` against the committed real-device store-v8.sqlite. `fitLogStoreSchemaVersion` = 9, drift-guarded by StoreSchemaStampTests; v10: CustomExercise — user-defined exercises, Phase 4 Build 3a 2026-08-09 — ONE NEW model (lightweight migration, v5/v8 model-add pattern; no field-add, no plan, no backfill; pre-v10 stores gain one empty table), proven by `CustomExerciseMigrationTests` against the DERIVED store-v9.sqlite; `fitLogStoreSchemaVersion` = 10; v11: AgentTurn — agent turn/action log, Phase 5.1 Build A 2026-08-15 — ONE NEW model (lightweight migration, same v5/v8/v10 model-add pattern; no field-add, no plan, no backfill; pre-v11 stores gain one empty table), a STANDALONE log with no relationships, EXCLUDED from backup, proven by `AgentTurnMigrationTests` against a committed store-v10.sqlite fixture; `fitLogStoreSchemaVersion` = 11, drift-guarded by `BackupStoreSchemaStampTests` (per-model attribute counts, total 70 across eight models); v12: AgentMemory — durable user-stated facts, Phase 5.2 Build 8 2026-08-24 — ONE NEW model (lightweight migration, same v5/v8/v10/v11 model-add pattern; no field-add, no plan, no backfill; pre-v12 stores gain one empty table), a STANDALONE model with no relationships, INCLUDED in backup (USER DATA, unlike AgentTurn), proven by `AgentMemoryMigrationTests` against a committed store-v11.sqlite fixture; `fitLogStoreSchemaVersion` = 12, drift-guarded by `BackupStoreSchemaStampTests` (per-model attribute counts, total 74 across nine models)). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
+- **Schema versioning is deliberate.** Schema is versioned and migrated intentionally via SwiftData lightweight migration. Currently at v13 (v1→v2: columns→attributes + rir; v3: restEndsAt; v4: ExerciseNote.variationKey; v5: BodyweightEntry — standalone weigh-in log, shipped Phase 1 2026-07-25; v6: ExerciseNote.audioPath + durationSec — voice notes, Phase 2b 2026-08-01; v7: WorkoutSession.audioPath + durationSec — session-level voice note, Phase 2b 2026-08-01; v8: Routine + RoutineExercise — routines/templates, Phase 2b 2026-08-02 — two NEW models, lightweight migration like the v5 model-add, proven by RoutineMigrationTests against a committed store-v7.sqlite; v9: WorkoutSet.loadMode/stackPosition/bandLabel — explicit load mode, Phase 4 Build 1 2026-08-09 — three OPTIONAL field-adds (lightweight, v6/v7 pattern, pre-v9 rows migrate nil) PLUS a guarded one-time launch backfill (`LoadModeBackfill.run`, flag `didBackfillLoadModeV9`) resolving loadMode via the shared `resolveLoadMode`, proven by `LoadModeMigrationTests` against the committed real-device store-v8.sqlite. `fitLogStoreSchemaVersion` = 9, drift-guarded by StoreSchemaStampTests; v10: CustomExercise — user-defined exercises, Phase 4 Build 3a 2026-08-09 — ONE NEW model (lightweight migration, v5/v8 model-add pattern; no field-add, no plan, no backfill; pre-v10 stores gain one empty table), proven by `CustomExerciseMigrationTests` against the DERIVED store-v9.sqlite; `fitLogStoreSchemaVersion` = 10; v11: AgentTurn — agent turn/action log, Phase 5.1 Build A 2026-08-15 — ONE NEW model (lightweight migration, same v5/v8/v10 model-add pattern; no field-add, no plan, no backfill; pre-v11 stores gain one empty table), a STANDALONE log with no relationships, EXCLUDED from backup, proven by `AgentTurnMigrationTests` against a committed store-v10.sqlite fixture; `fitLogStoreSchemaVersion` = 11, drift-guarded by `BackupStoreSchemaStampTests` (per-model attribute counts, total 70 across eight models); v12: AgentMemory — durable user-stated facts, Phase 5.2 Build 8 2026-08-24 — ONE NEW model (lightweight migration, same v5/v8/v10/v11 model-add pattern; no field-add, no plan, no backfill; pre-v12 stores gain one empty table), a STANDALONE model with no relationships, INCLUDED in backup (USER DATA, unlike AgentTurn), proven by `AgentMemoryMigrationTests` against a committed store-v11.sqlite fixture; `fitLogStoreSchemaVersion` = 12, drift-guarded by `BackupStoreSchemaStampTests` (per-model attribute counts, total 74 across nine models); v13: ReadinessDay — the daily readiness history, Phase 5.4 2026-11-01 — ONE NEW model (lightweight migration, same v5/v8/v10/v11/v12 model-add pattern; no field-add, no plan, no backfill; pre-v13 stores gain one empty table), a STANDALONE model with no relationships, one record per sleep day (`dayKey` unique), EXCLUDED from backup (like AgentTurn — it stays in the iPhone's own device backup), proven by `ReadinessDayMigrationTests` against the committed store-v12.sqlite fixture (every existing row's fields compared with the raw SQLite file before the migration); `fitLogStoreSchemaVersion` = 13, drift-guarded by `BackupStoreSchemaStampTests` (per-model attribute counts, total 82 across ten models)). Adding the v5 `@Model` was a lightweight migration; the per-session `bodyweightKg`→`BodyweightEntry` copy is a guarded one-time launch pass (`BodyweightBackfill.run`, flag `didBackfillBodyweightV5`), not a custom migration stage, and `bodyweightKg` stays on `WorkoutSession`. v6 and v7 each add two OPTIONAL fields (lightweight, no plan, no backfill; pre-migration rows migrate nil) — proven by `VoiceNoteMigrationTests` (against `FitLogTests/Fixtures/store-v5.sqlite`) and `SessionVoiceNoteMigrationTests` (against `store-v6.sqlite`). All future schema changes follow the same pattern — stamp, migrate, test against real data (each field-add needs its OWN captured store fixture + test; the exclude-a-model sim trick does not generalize to field-adds).
 
 ### Migration-test fixtures (`FitLogTests/Fixtures/`)
 
@@ -205,9 +227,12 @@ Committed pre-migration store snapshots, each opened by its migration test after
   excluded from backup). This is the fixture the golden set (`golden-set-4`) is pinned to — the **2026-08-29
   snapshot** — and the one the 11c harness runs against; it is the counterpart the case-vs-fixture
   reconciliation needed (`docs/testing-the-agent.md` §5). **NOT repo-reproducible** — the raw backup is the
-  operator's real data + audio, kept OUT of git (same status as `store-v8`). No migration test consumes it (a
-  v12→v13 test would be its future consumer); it exists for the harness. See `docs/decisions.md` 2026-08-29
-  (store-v12 fixture capture).
+  operator's real data + audio, kept OUT of git (same status as `store-v8`). It exists for the harness, and is also
+  the v12→v13 migration's fixture: `ReadinessDayMigrationTests` (Phase 5.4, the `ReadinessDay` model-add) copies it to
+  a temp folder, reads every existing row straight from the SQLite file, opens the copy under the v13 schema and
+  compares — so this file is never opened, and the harness's frozen shape (`GoldenFixtureReset.referenceShape`) is
+  unchanged. Its first migration consumer. Its own coverage gap (measured with `sqlite3`, 2026-11-01): no active
+  session, no assisted (negative) or nil load, and no stack or band set. See `docs/decisions.md` 2026-08-29 (store-v12 fixture capture).
 
 ## Bundled catalog
 
@@ -228,15 +253,15 @@ Single continuous signed scale; bodyweight is the zero point.
 ## Backup payload format (distinct from the store schema version)
 
 The exported **backup payload format** is versioned SEPARATELY from the SwiftData store schema
-(store is at v12). It is now **`"4.0"`** (Phase 3, Backup gate B1) — a CONTAINER (a directory:
+(store is at v13). It is now **`"4.0"`** (Phase 3, Backup gate B1) — a CONTAINER (a directory:
 `payload.json` + optional `VoiceNotes/*.m4a`) carrying all six models + optional audio + a
 `{displayUnit, appearance, barWeightKg}` settings whitelist. 3.0 (single `.json`, history-only)
 still imports (back-compat). Full detail lives in `docs/features/settings-export.md` (the owner
-doc). Do NOT conflate `schemaVersion "4.0"` (payload) with the store schema `v12`.
+doc). Do NOT conflate `schemaVersion "4.0"` (payload) with the store schema `v13`.
 
 **Store-schema stamp (Phase 4, Build 0).** The payload ALSO carries an optional, informational
 `storeSchemaVersion: Int?` — the store schema version at export time, sourced from the single
-constant `fitLogStoreSchemaVersion` (`Data/StoreSchemaVersion.swift`, currently 12; bump it in
+constant `fitLogStoreSchemaVersion` (`Data/StoreSchemaVersion.swift`, currently 13; bump it in
 lockstep with `fitLogModels`). It does NOT bump the payload format (still `"4.0"`) and restore
 never gates on it (read + logged only). It exists so a future restore can tell which store schema
 produced a backup. Separately, a test guard (`BackupCouplingGuardTests`) fails if any `@Model`

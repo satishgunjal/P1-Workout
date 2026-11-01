@@ -49,6 +49,12 @@ import SwiftData
 ///          with NO relationships and — unlike AgentTurn — is INCLUDED in backup (user data). Proven by
 ///          AgentMemoryMigrationTests against a committed store-v11.sqlite fixture (its own fixture,
 ///          derived from store-v10 under the v11 schema; see docs/data-model.md).
+///   v13.0 — ReadinessDay (the daily readiness history, Phase 5.4). Adding ONE new model is a lightweight migration
+///          (the same v5/v8/v10/v11/v12 model-add pattern) — no field-add on an existing model, no plan, no backfill;
+///          pre-v13 stores gain one empty table. ReadinessDay is standalone with NO relationships, one record per sleep
+///          day (`dayKey` unique), and — like AgentTurn — EXCLUDED from backup (no DTO): it stays in the iPhone's own
+///          device backup only. Proven by ReadinessDayMigrationTests against the committed store-v12.sqlite fixture
+///          (its first migration consumer; see docs/data-model.md).
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,
@@ -59,4 +65,5 @@ let fitLogModels: [any PersistentModel.Type] = [
     CustomExercise.self,
     AgentTurn.self,
     AgentMemory.self,
+    ReadinessDay.self,
 ]

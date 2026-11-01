@@ -4,8 +4,8 @@ import SwiftUI
 /// Apple Health" placeholder with the real front-triad card — **sleep last night,
 /// HRV, resting heart rate** — driven by the `@Observable` `HealthKitManager`.
 ///
-/// READ-ONLY: consumes the in-memory `SignalDisplayState`s from Stage 2 and persists
-/// nothing. This card shows HEALTH signals (not set/load notation), so `SetFormatting`
+/// READ-ONLY: consumes the in-memory `SignalDisplayState`s from Stage 2 and writes
+/// nothing itself (`TodayView` records what it shows in the daily readiness history). This card shows HEALTH signals (not set/load notation), so `SetFormatting`
 /// deliberately does not apply here.
 ///
 /// **Direction is PRESENTATION, not stored data.** The judgment-free `SignalDisplayState`
@@ -15,7 +15,8 @@ import SwiftUI
 /// **The verdict (Phase 5.4 slice 2b, HK1 as amended, HK15)** heads the connected card — its icon, label and colour,
 /// the reasons, any signs of strain (HK16) and the suggestion, or the learning / waiting line (`ReadinessSummaryView`,
 /// `.card`) — with the three raw rows kept beneath it (HK2). It is the pure `ReadinessVerdictLogic.assess` of the
-/// manager's signals, deviations and strain, as of their refresh. Nothing is stored.
+/// manager's signals, deviations and strain, as of their refresh. `TodayView` records the same assessment as the
+/// day's `ReadinessDay` (the daily readiness history) — never a raw reading.
 struct ReadinessCardView: View {
     let health: HealthKitManager
     /// The training load from FitLog's own sets (`TrainingLoadLogic.summary`), passed in by `TodayView`. It only fills

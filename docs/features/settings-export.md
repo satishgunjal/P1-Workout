@@ -143,7 +143,7 @@ Earlier original (before 2026-10-16), verbatim:
 
 ### The backup's shape
 
-**SE5** *(Amended 2026-10-14, operator-approved; original kept below.)*
+**SE5** *(Amended 2026-11-01, operator-approved; the previous wording and the original kept below.)*
 
 **THE RULE (LOCKED):** any NEW `@Model` field must be added to its backup DTO
     **AND** to the guard's expected list — UNLESS it is deliberately transient and backup-excluded, in
@@ -151,11 +151,26 @@ Earlier original (before 2026-10-16), verbatim:
     models, each with its DTO: `WorkoutSession` (`SessionBackup`), `WorkoutSet` (`SetBackup`),
     `ExerciseNote` (`NoteBackup`), `BodyweightEntry` (`BodyweightEntryBackup`), `Routine` (`RoutineBackup`),
     `RoutineExercise` (`RoutineExerciseBackup`), `CustomExercise` (`CustomExerciseBackup`) and
-    `AgentMemory` (`AgentMemoryBackup`). **`AgentTurn`** is deliberately excluded from backup (a diagnostic
-    log, no DTO); the guard pins its shape too. Today the ONLY excluded field is
+    `AgentMemory` (`AgentMemoryBackup`). **`AgentTurn`** (a diagnostic log) and **`ReadinessDay`** (the
+    daily readiness history, which stays in the iPhone's own backup) are deliberately excluded from backup
+    (no DTO); the guard pins their shapes too. Today the ONLY excluded field is
     **`WorkoutSession.restEndsAt`** (rest-timer state; intentionally not in `SessionBackup`) — it appears
     in the expected list because the guard pins the MODEL shape and forces a conscious include-or-exclude
     decision on every field-add.
+
+Previous wording (the first amendment, 2026-10-14), verbatim:
+
+> **THE RULE (LOCKED):** any NEW `@Model` field must be added to its backup DTO
+>     **AND** to the guard's expected list — UNLESS it is deliberately transient and backup-excluded, in
+>     which case keep it in the expected list and document the exclusion. The guard covers EIGHT backed-up
+>     models, each with its DTO: `WorkoutSession` (`SessionBackup`), `WorkoutSet` (`SetBackup`),
+>     `ExerciseNote` (`NoteBackup`), `BodyweightEntry` (`BodyweightEntryBackup`), `Routine` (`RoutineBackup`),
+>     `RoutineExercise` (`RoutineExerciseBackup`), `CustomExercise` (`CustomExerciseBackup`) and
+>     `AgentMemory` (`AgentMemoryBackup`). **`AgentTurn`** is deliberately excluded from backup (a diagnostic
+>     log, no DTO); the guard pins its shape too. Today the ONLY excluded field is
+>     **`WorkoutSession.restEndsAt`** (rest-timer state; intentionally not in `SessionBackup`) — it appears
+>     in the expected list because the guard pins the MODEL shape and forces a conscious include-or-exclude
+>     decision on every field-add.
 
 Original, verbatim:
 
@@ -167,7 +182,7 @@ Original, verbatim:
 >     in the expected list because the guard pins the MODEL shape and forces a conscious include-or-exclude
 >     decision on every field-add.
 
-*formerly "Backup coupling guard" — THE RULE (LOCKED) · decisions.md: 2026-08-08 — Phase 4 Build 0: backup coupling guard + informational store-schema stamp · amended 2026-10-14 by operator decision (wording only) · status: TRUE (as amended)*
+*formerly "Backup coupling guard" — THE RULE (LOCKED) · decisions.md: 2026-08-08 — Phase 4 Build 0: backup coupling guard + informational store-schema stamp · amended 2026-10-14 by operator decision (wording only) · amended 2026-11-01 by operator decision (ReadinessDay, the daily readiness history, named as excluded beside AgentTurn — Phase 5.4, schema v13) · status: TRUE (as amended)*
 
 ### iCloud
 
@@ -282,11 +297,13 @@ rather than a zip, because Foundation has no dependency-free unzip. The payload 
 - `settings` — `displayUnit`, `appearance` and `barWeightKg` only;
 - the audio references on sessions and notes (`audioFilename` `"<owner id>.m4a"`, `audioDurationSec`) — only with the
   audio toggle on (VN14); off, they are nil and no `.m4a` is copied;
-- `storeSchemaVersion` — the store schema at export (`fitLogStoreSchemaVersion`, 12 today), informational only;
+- `storeSchemaVersion` — the store schema at export (`fitLogStoreSchemaVersion`, 13 today), informational only;
 - `schemaVersion` and `exportedAt`.
 
-Never in it: the Coach turn log (`AgentTurn`, a diagnostic log), the App Lock flag, `hasRequestedHealthAuth`, the last
-selected exercise, one-time flags, and the API key.
+Never in it: the Coach turn log (`AgentTurn`, a diagnostic log), the daily readiness history (`ReadinessDay` — it stays
+in the iPhone's own device backup, `docs/features/healthkit.md` HK3), the App Lock flag, `hasRequestedHealthAuth`, the last
+selected exercise, one-time flags, and the API key. So neither the iCloud backup (the same container) nor the
+pre-restore safety copy (the same payload) holds the history either.
 
 **Export.** Export Workout Data builds `tmp/fitlog-backup-<yyyy-MM-dd>/` with `BackupService.exportContainer()` — which
 first sweeps earlier export copies from `tmp/` — and presents it with `ExportShareSheet`. A failed export shows nothing
@@ -319,6 +336,8 @@ unrelated unsaved edit; that is rare, since FitLog saves almost everything immed
 to the backup's data. In order: the rows and their one save; then, only after it, the audio (a container only); then
 the settings. A failed import leaves the store, the audio and the settings exactly as they were. A recording that
 fails to copy after the save is logged and skipped — its note keeps its text — and the import still succeeds.
+An import never touches the daily readiness history: the payload has none, and nothing in the import reads or writes
+`ReadinessDay`.
 Code: `BackupService.importContainer`, `importData`, `applyPayload`.
 
 Files: `Repository/BackupService.swift`, `Views/SettingsView.swift`, `Utilities/ExportShareSheet.swift`.
@@ -387,7 +406,8 @@ undone from within the app.", Continue or Cancel — sets the importer to restor
    exactly `pending-pre-restore-<UUID>` deletes nothing; after a clean-up it keeps only the names still there, and is
    removed when none is. The snapshot folder (but for a copy that couldn't be deleted), the store, the audio and the
    settings are exactly as before, and the alert reads "Restore Failed" — "The backup couldn't be applied. Nothing was
-   changed." (`RestoreError.applyFailed`). Nothing after this step throws. The turn log is not touched.
+   changed." (`RestoreError.applyFailed`). Nothing after this step throws. The turn log and the daily readiness
+   history (`ReadinessDay`) are not touched — `clearAllData` never fetches them, and the payload carries neither.
 
    **The old untrusted list.** Before (du), a failed restore's copy that couldn't be deleted had its `pre-restore-<ts>`
    name recorded in UserDefaults `untrustedPreRestoreSnapshots`. That list is still READ — every name on it stays
@@ -448,7 +468,10 @@ A `@Model` can gain a field while its backup DTO does not, and nothing else woul
 on unknown keys — so the field would silently drop out of every export and restore. `BackupCouplingGuardTests` reads each backed-up model's persisted fields from the SwiftData schema entity
 (not `Mirror`, which sees only the macro's hidden storage) and compares them with a literal list: `WorkoutSession`,
 `WorkoutSet`, `ExerciseNote`, `BodyweightEntry`, `Routine`, `RoutineExercise`, `CustomExercise`, `AgentMemory` — and
-`AgentTurn`, pinned as excluded (no DTO). The one field deliberately left out of a DTO is `WorkoutSession.restEndsAt`
+`AgentTurn` and `ReadinessDay`, pinned as excluded (no DTO). Each exclusion is also proven end to end: no turn survives
+an export and restore; and for the daily readiness history, `payload.json` holds none, a restore leaves the device's
+history rows exactly as they were and adds none, the restore's safety copy holds none, and an import leaves them
+untouched (SE5). The one field deliberately left out of a DTO is `WorkoutSession.restEndsAt`
 (rest-timer state). Per-model round-trips back the shape check, including the signed loads 0, +N, −N and nil (SE5).
 The payload's `storeSchemaVersion` comes from the single constant `fitLogStoreSchemaVersion`; it is optional, so older
 payloads decode it as nil, and restore only logs it.
@@ -594,6 +617,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   app writes these names).
 - **Every `@Model` field is in its DTO or deliberately excluded** (SE5). → `BackupCouplingGuardTests`: a field-add fails
   until it is added to the DTO AND the test's list.
+- **The daily readiness history is never in a backup — the export, the iCloud backup, the safety copy — and a restore or
+  an import never touches it** (SE5; `docs/features/healthkit.md` HK3) → `BackupCouplingGuardTests`
+  (`testReadinessDayShape_excludedFromBackup`,
+  `testReadinessDay_excludedFromBackupRoundTrip_restoreLeavesItUntouched_safetyCopyHoldsNone`,
+  `testReadinessDay_importLeavesItUntouched`). Never add a `ReadinessDay` DTO, and never fetch it in `clearAllData`.
 - **The store-schema stamp is informational and never gates a restore** → `BackupStoreSchemaStampTests`.
 - **One `.fileImporter` on the Settings view** (SE4). → NO GUARD; a second one compiles and silently shadows the first.
 - **The store is never mirrored to CloudKit** (SE6). → NO GUARD; keep `cloudKitDatabase: .none`.

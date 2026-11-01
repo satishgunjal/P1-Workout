@@ -42,6 +42,9 @@ final class UITestLaunchIsolationTests: XCTestCase {
         ctx.insert(AgentTurn(userText: "q", responseText: "a", status: AgentTurnStatus.completed.rawValue,
                              modelId: "m", reasoningEffort: "low", promptVersion: "v"))
         ctx.insert(AgentMemory(text: "left over fact", provenance: .userStated))
+        ctx.insert(ReadinessDay(dayKey: "2026-10-04", day: Date(timeIntervalSince1970: 1_791_100_000),
+                                recordedAt: Date(timeIntervalSince1970: 1_791_130_000), ruleVersion: 1,
+                                outcomeCode: "waiting", verdictCode: nil, learningNights: nil, detailJSON: "{}"))
         try ctx.save()
     }
 
@@ -69,6 +72,7 @@ final class UITestLaunchIsolationTests: XCTestCase {
         XCTAssertEqual(try count(CustomExercise.self, container), 0)
         XCTAssertEqual(try count(AgentTurn.self, container), 0)
         XCTAssertEqual(try count(AgentMemory.self, container), 0)
+        XCTAssertEqual(try count(ReadinessDay.self, container), 0)
         let routines = try ModelContext(container).fetch(FetchDescriptor<Routine>(sortBy: [SortDescriptor(\.sortOrder)]))
         XCTAssertEqual(routines.map(\.name), ["Pull Day", "Push Day"], "only the seeded routines")
         XCTAssertEqual(try count(RoutineExercise.self, container), 6, "only the seeded entries (4 + 2)")
@@ -90,6 +94,7 @@ final class UITestLaunchIsolationTests: XCTestCase {
         XCTAssertEqual(try count(CustomExercise.self, container), 1)
         XCTAssertEqual(try count(AgentTurn.self, container), 1)
         XCTAssertEqual(try count(AgentMemory.self, container), 1)
+        XCTAssertEqual(try count(ReadinessDay.self, container), 1)
     }
 
     /// COMPLETE by construction: the purge empties EVERY model in `fitLogModels` (a model added later is covered the
@@ -97,6 +102,12 @@ final class UITestLaunchIsolationTests: XCTestCase {
     func testPurge_emptiesEveryModelInTheSchema() throws {
         let container = try makeContainer()
         try seedOneOfEverything(container)
+        // Precondition: every model has a row, so an empty table after the purge proves the purge reached it.
+        let before = ModelContext(container)
+        func seeded<T: PersistentModel>(_ t: T.Type) -> Int { (try? before.fetchCount(FetchDescriptor<T>())) ?? -1 }
+        for model in fitLogModels {
+            XCTAssertGreaterThan(seeded(model), 0, "\(model) has no row before the purge")
+        }
 
         UITestSeed.purgeAllModels(in: container)
 
@@ -118,6 +129,7 @@ final class UITestLaunchIsolationTests: XCTestCase {
         XCTAssertEqual(try count(WorkoutSession.self, container), 1, "nothing purged")
         XCTAssertEqual(try count(Routine.self, container), 1)
         XCTAssertEqual(try count(AgentMemory.self, container), 1)
+        XCTAssertEqual(try count(ReadinessDay.self, container), 1)
     }
 
     /// Which launches count as UI-test launches.

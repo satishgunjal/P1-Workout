@@ -10,8 +10,9 @@ import Foundation
 // Health store. The FETCH layer (HealthKitManager) reads raw Health samples,
 // reduces them to `ReadingSample`s, and calls into these pure functions.
 //
-// LOCKED (docs/features/healthkit.md): read-only, NOTHING is persisted. These are
-// plain in-memory value types for display; no @Model, no SwiftData, no UserDefaults.
+// LOCKED (docs/features/healthkit.md HK3, as amended 2026-11-01): read-only, and a raw Health reading is NEVER
+// stored. These are plain in-memory value types for display; no @Model, no SwiftData, no UserDefaults here. The one
+// stored thing is the card's daily summary (`ReadinessDay`, written by `ReadinessHistoryStore`).
 
 /// The nine readiness signals (front triad first, then show-more).
 enum ReadinessSignal: String, CaseIterable, Identifiable {

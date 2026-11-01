@@ -5,9 +5,11 @@ import SwiftUI
 /// icon, label and colour, "Compared with your last 60 days", each reason with its figures, the suggestion, the
 /// training context, and the "How readiness works" ⓘ beside it (`ReadinessSummaryView`, `.detail`); then the front
 /// triad + the "show more" signals, each via the shared `ReadinessRow` — the raw signals stay visible beneath the
-/// verdict (HK2). With signs of strain (HK16, slice 3b), their own section sits between the verdict and the triad.
+/// verdict (HK2). Beneath the verdict, the "Last 7 days" strip (`ReadinessHistoryStripView`, the daily readiness
+/// history); with signs of strain (HK16, slice 3b), their own section follows it, before the triad.
 ///
-/// READ-ONLY: consumes the `@Observable` manager's in-memory `signals`; persists nothing.
+/// Reads the `@Observable` manager's in-memory `signals` and the stored daily records; writes nothing — the one writer
+/// of the history is `ReadinessHistoryStore`, called from `TodayView`.
 struct ReadinessDetailView: View {
     let health: HealthKitManager
     /// The training load from FitLog's own sets, passed in by `TodayView`; nil → no training context line.
@@ -31,6 +33,9 @@ struct ReadinessDetailView: View {
             VStack(spacing: 16) {
                 // The verdict: a layer ABOVE the raw signals, never replacing them (HK2).
                 verdictCard
+                // The last seven sleep days (the daily readiness history), today's from the live card.
+                ReadinessHistoryStripView(today: health.lastRefreshed ?? Date(),
+                                          todayOutcome: health.accessState == .connected ? assessment.outcome : nil)
                 strainSection
 
                 section(title: "Readiness", signals: Self.triad)

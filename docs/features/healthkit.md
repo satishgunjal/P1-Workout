@@ -1,8 +1,9 @@
 # HealthKit & readiness
 
 Apple Health integration and the pre-training readiness view: FitLog reads recovery and load signals from Health,
-read-only and never stored, and shows them raw — a card on Today and a Readiness detail screen — against each
-signal's own recent "usual".
+read-only, never storing a raw reading, and shows them raw — a card on Today and a Readiness detail screen — against
+each signal's own recent "usual"; it keeps one short record per sleep day of what the card showed (the daily readiness
+history, HK3).
 
 ## Scope
 
@@ -21,7 +22,12 @@ duration formatter, `ReadinessRow`, the verdict's headline `ReadinessSummaryView
 (`ReadinessCardView`) and its tap routing; the Readiness detail screen (`ReadinessDetailView`), its Sleep ⓘ
 (`SleepCountingExplanation`) and its "How readiness works" ⓘ (`ReadinessExplanationSheet`); the Health primer
 (`HealthPrimerView`); the Settings "Apple Health" card's per-state content; the HealthKit entitlement and usage string;
-and the readiness UI-test fixture (`-uitestReadinessFixture`, its named variants and the training seed).
+the daily readiness history — the `ReadinessDay` model's meaning, its record coding and stable code table
+(`Utilities/ReadinessRecord.swift`: `ReadinessRecordCoding`, `ReadinessRecordCodes`, `ReadinessRecordDetail`), its write
+window and its one writer (`Utilities/ReadinessHistoryStore.swift`: `ReadinessHistoryPolicy`, `ReadinessHistoryStore`,
+called from `TodayView`), and the detail screen's "Last 7 days" strip (`ReadinessHistoryStrip`,
+`Views/ReadinessHistoryStripView.swift`); and the readiness UI-test fixture (`-uitestReadinessFixture`, its named
+variants, the training and history seeds, and `-uitestHealthNotAsked`).
 `HealthKitManager` is the single interface for Health
 data, so the agent layer can read Health through it rather than needing a retrofit.
 
@@ -30,6 +36,8 @@ data, so the agent layer can read Health through it rather than needing a retrof
   screen".
 - That every `-uitest…` launch argument works only in DEBUG simulator builds → `docs/security.md` (threat model).
 - Real-device checks of Health values → `docs/device-signoff.md`.
+- `ReadinessDay`'s fields, schema version and migration → `docs/data-model.md`; its exclusion from FitLog's backup
+  (SE5) → `docs/features/settings-export.md`.
 - Coach's future Apple Health tools (Phase 5.4) → `docs/roadmap.md`; the agent layer → `docs/features/agent-layer.md`.
 - Training load (`Utilities/TrainingLoad.swift`, `WorkoutRepository.loadSetRows`) → `docs/metrics.md` "Training load".
 - The icon rules the card and the verdict follow → CLAUDE.md Conventions ("Icons").
@@ -123,16 +131,24 @@ Respiratory rate's and wrist temperature's arrows stay grey: their 'up' directio
 
 *new lock 2026-10-29 (Phase 5.4 slice 3b) · status: TRUE*
 
-**HK3**
+**HK3** *(Amended 2026-11-01, operator-approved; original kept below.)*
 
-**LOCKED — read-only, no storage, no schema.** FitLog requests READ access
-   only (`toShare: []`), never writes back to HealthKit, and **never persists any
-   Health reading** in SwiftData or UserDefaults. No `@Model`, field, or table is
-   added for readiness. WHY: Health owns the data and already keeps its own
-   history; a second copy would only drift. Because nothing is stored, there is
-   no migration.
+FitLog requests read access only, never writes back to HealthKit, and never stores Health's individual samples. It
+stores exactly one record per sleep day — what the Readiness card showed: its outcome, verdict, flagged signals and
+strain signals, with the figures behind each reason — on the iPhone and in the iPhone's own backup, never in FitLog's
+backup file or its iCloud backup; the daily summary holds only the figures behind each reason. WHY: Health owns the
+readings and keeps their history; this record keeps only what the card told the user.
 
-*formerly #3 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · status: TRUE*
+Original, verbatim:
+
+> **LOCKED — read-only, no storage, no schema.** FitLog requests READ access
+>    only (`toShare: []`), never writes back to HealthKit, and **never persists any
+>    Health reading** in SwiftData or UserDefaults. No `@Model`, field, or table is
+>    added for readiness. WHY: Health owns the data and already keeps its own
+>    history; a second copy would only drift. Because nothing is stored, there is
+>    no migration.
+
+*formerly #3 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · amended 2026-11-01 by operator decision (the daily readiness history: one record per sleep day of what the card showed, never a raw reading — Phase 5.4, schema v13) · status: TRUE (as amended)*
 
 **HK4**
 
@@ -308,11 +324,15 @@ line — accepted as the honest, non-misleading default.
 - **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness"), top to bottom: the verdict card — its
   icon and label with the "How readiness works" ⓘ beside it, "Compared with your last 60 days", each reason with its
   figures, the suggestion, any "Based on…" note and the training context (no number — HK1, HK2) — or, without a
-  verdict, the learning, waiting or not-enough-data line with the ⓘ and the training context; with signs of strain,
+  verdict, the learning, waiting or not-enough-data line with the ⓘ and the training context; the "Last 7 days" strip
+  ("The daily readiness history", below); with signs of strain,
   their section (the line, each signal off with its figures, and the reminder beneath); the "Readiness" section (the
   triad); the "More signals" section (respiratory rate, wrist temperature, active energy,
   exercise time, blood oxygen, steps).
-- **The primer** (`HealthPrimerView`): "Connect Apple Health", why FitLog reads Health, **Continue** (→ the system
+- **The primer** (`HealthPrimerView`): "Connect Apple Health", why FitLog reads Health — "FitLog reads your sleep, HRV,
+  and heart rate to show how recovered you are before training. FitLog only reads this. It keeps a short daily
+  readiness summary on your iPhone — not your full Health data." (the second and third sentences
+  operator-approved 2026-11-01) — **Continue** (→ the system
   Health sheet), **Not Now** and **Cancel** (both just dismiss). With Health unavailable, Continue shows "Health
   Unavailable" — "This device can't provide Apple Health data." — and dismisses (HK9).
 - **Settings' "Apple Health" card**, by `accessState`: not connected → "Connect Apple Health" · "Read sleep, HRV, and
@@ -364,7 +384,8 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   point for today → nil, never yesterday's. There is no lookback: a point dated yesterday is the prior night. The
   three load signals read yesterday — the previous full calendar day's value.
 - **Refresh.** `refresh()` builds one `SignalDisplayState` per signal and, on each, one `SignalDeviation` from the same
-  history, and sets `signals`, `deviations` and `lastRefreshed`; nothing is persisted (HK3). No view reads
+  history, and sets `signals`, `deviations` and `lastRefreshed`; the manager persists nothing (HK3, HK10) — after
+  Today's refresh, `TodayView` records the card's assessment ("The daily readiness history", below). No view reads
   `deviations` but the arrow tint (below); without Health it is empty. It runs when Today appears, when Today's app
   returns to the foreground (`scenePhase` becomes `.active`), and when its primer closes; when Settings appears and
   when its primer closes; and when the detail screen appears — each only once Health is available and has been asked.
@@ -377,7 +398,11 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
 The `com.apple.developer.healthkit` entitlement is in both `FitLog/FitLog.entitlements` (Release) and
 `FitLog/FitLogDebug.entitlements` (Debug). For the simulator it embeds through Xcode's `*-Simulated.xcent`
 (`__TEXT __entitlements`); the `codesign` blob is empty under the ad-hoc "Sign to Run Locally" identity — expected,
-not a misconfiguration. The read usage string is the build setting `INFOPLIST_KEY_NSHealthShareUsageDescription` (HK4).
+not a misconfiguration. The read usage string is the build setting `INFOPLIST_KEY_NSHealthShareUsageDescription` (HK4),
+the same in Debug and Release, shown on the system Health sheet after the primer's Continue: "FitLog reads your sleep,
+heart rate, and recovery data to show how recovered you are before training. It's only read — FitLog keeps a short
+daily readiness summary on your iPhone, not your full Health data." (its second sentence operator-approved
+2026-11-01, matching the primer and HK3). Change it with the primer and HK3, in both configurations.
 Files: `Utilities/HealthKitManager.swift`, `Utilities/Readiness.swift`, `FitLog/FitLog.entitlements`,
 `FitLog/FitLogDebug.entitlements`.
 
@@ -501,7 +526,8 @@ Files: `Utilities/HealthKitManager.swift`, `Views/ReadinessCardView.swift`, `Vie
 `ReadinessVerdictLogic.assess` (pure, `Utilities/ReadinessVerdict.swift`; HK1, HK15) turns the engine's display states
 and deviations — as they are, no figure recomputed — into ONE `ReadinessAssessment`, which both the Today card and the
 detail screen show (`ReadinessSummaryView`, `.card` and `.detail`), as of the refresh they were computed at
-(`HealthKitManager.lastRefreshed`). Nothing is stored (HK3). After the card's access states, in order:
+(`HealthKitManager.lastRefreshed`). Today's refresh records it as the day's `ReadinessDay` ("The daily readiness
+history", below; HK3). After the card's access states, in order:
 1. **Learning** — fewer than two core signals (`coreSignals`: sleep, HRV, resting heart rate) have a baseline's worth of
    days (`sampleDays` ≥ 14): "Learning your normal · N of 14 nights", N the second-highest day count among them (when it
    reaches 14, two have a baseline).
@@ -577,7 +603,8 @@ is OFF beyond `strainBand` = 0.5 in its strain direction — the edge is inside;
 No baseline, no spread, or fewer than 4 nights → not counted (nil), never off. Signs of strain (`ReadinessStrain.isStrain`)
 = `strainMinimumSignals` = 2 or more off. Because it is a mean, one extreme night can move one signal off on its own;
 one signal off is never strain. `HealthKitManager.refresh()` builds it from the strain signals' histories and keeps it
-in memory (`strain`; HK3); the fixture builds it the same way.
+in memory (`strain`); only the card's summary of it — each off signal's mean, nights and usual — is recorded, in the
+day's `ReadinessDay` (HK3). The fixture builds it the same way.
 
 `ReadinessVerdictLogic.assess(…, strain:)` carries the off signals (`ReadinessAssessment.strainSignals`, only with signs
 of strain) in EVERY outcome, and raises Ready to train to Take it easier — never lowering Take it easier or Rest today.
@@ -601,6 +628,47 @@ temperature as a CHANGE in the user's unit (`ReadinessFormat.temperatureChange`)
 space before the unit — "0.3 °C", "0.6 °F" (CLAUDE.md rule #4: converted once, at display).
 Files: `Utilities/Readiness.swift`, `Utilities/ReadinessVerdict.swift`, `Utilities/HealthKitManager.swift`,
 `Views/ReadinessPresentation.swift`, `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`.
+
+### The daily readiness history
+**What is stored** (HK3 as amended 2026-11-01; schema v13 — `ReadinessDay`, its fields in `docs/data-model.md`): ONE
+record per sleep day (HK11), keyed by its waking day (`dayKey`, local "yyyy-MM-dd", unique; `day`, that day's start),
+holding what the Readiness card showed — its MEANING, as codes and figures in internal units (°C, hours, ms, bpm): the
+outcome, the verdict, the learning nights, and one JSON detail (`ReadinessRecordDetail`) with the flags (signal, reason,
+value, usual), the used, missing and learning signals, the short-sleep note's hours, resting-heart-rate-not-in-yet,
+allInUsualRange and the strain readings (signal, direction, mean, nights, usual); plus when it was written
+(`recordedAt`, the refresh time) and the rule version (`ReadinessRecordCoding.ruleVersion`, 1). NOT stored: a raw
+reading, the training context (recomputed), a strain reading's spread and distance (nothing draws them), any score, the
+AI analysis. Every code goes through ONE stable table written out literally (`ReadinessRecordCodes`), never an enum's
+raw value. A record is read back (`ReadinessRecordCoding.outcome`, `.assessment(from:)`) and redrawn with today's
+`ReadinessVerdictCopy` and `ReadinessFormat`, so a temperature is converted only at display (CLAUDE.md rule #4). An
+unknown code, or a detail that won't decode, reads as nil — an empty cell, never a crash.
+
+**When it is written.** The ONE writer is `ReadinessHistoryStore.record`, which `TodayView` calls after each readiness
+refresh (on appearing, on returning to the foreground, after the primer), with the same `assess` the card runs, as of
+`HealthKitManager.lastRefreshed` — never the fetch layer (HK10); the detail screen and Settings refresh but never write.
+`ReadinessHistoryPolicy.dayToWrite` allows a write only while connected (`accessState` is `.connected` — never while not
+connected, loading, off or unavailable) and only before 6 PM local on the waking day — the sleep day's own end
+(`ReadinessLogic.sleepDayBoundaryHour`, wall clock, so daylight saving can't move it); from 6 PM that day's record is
+final. Each refresh before then upserts: the day's record is overwritten, never duplicated. Learning, waiting and
+not-enough-data days are recorded. The store writes through its OWN `ModelContext` on the app's container (autosave
+off), so a failed write leaves nothing pending in the main context; a failure is logged (`[FitLog] ⚠️ readiness history
+write failed …`), with no toast — it is recomputable, and the next refresh writes it again (CLAUDE.md "CRUD-failure
+surfacing", the transient class).
+
+**Where it lives.** On the iPhone, in the app's store — and so in the iPhone's own device backup. It is excluded from
+FitLog's backup (no DTO; SE5): never in the export, the iCloud backup or the pre-restore safety copy, and a restore
+(`clearAllData`) or an import never touches it. The UI-test launch reset clears it (UI-test store only).
+
+**The strip.** On the detail screen, between the verdict card and the strain section, a card headed "Last 7 days" with
+seven cells — the last seven sleep days, oldest first, by calendar day (`ReadinessHistoryStrip.cells`): the six before
+today from their records, and today's from the live card (its assessment, only while connected). Each cell shows the
+verdict's icon in its colour (the table in "The verdict"), or the learning (`hourglass`), waiting (`clock`) or
+not-enough-data (`moon.zzz`) icon in grey, above the weekday's short name (today's in bold); a day with no record — or
+one this app can't read — is an EMPTY ring, never a colour it didn't have. The cells are not tappable. VoiceOver reads
+each cell as one element, "<weekday>, <the headline's own words>" — "Monday, Take it easier", "Saturday, Learning your
+normal · 9 of 14 nights" — or "Tuesday, no record". The Today card is unchanged.
+Files: `Models/ReadinessDay.swift`, `Utilities/ReadinessRecord.swift`, `Utilities/ReadinessHistoryStore.swift`,
+`Views/ReadinessHistoryStripView.swift`, `Views/ReadinessDetailView.swift`, `Views/TodayView.swift`.
 
 ### The Sleep ⓘ
 The detail screen's Sleep row has an ⓘ (`info.circle`, accessibility label "How FitLog counts sleep", a 44 × 44 pt
@@ -632,7 +700,11 @@ rate 57 against 56 (within the single-day band) → resting heart rate, respirat
 (`ReadinessLogic.strain`, on the same histories); only the strain variant has them. In every variant respiratory rate
 and the load signals are never tinted, and wrist temperature, last read 3 days ago, is "no reading" — except in the
 strain variant, where it has a reading last night and a 30-night history. `-uitestSeedReadinessTraining` seeds finished bench workouts for the training context —
-"Last 7 days · 18 working sets · usual 12". No HealthKit call is made and nothing is written to UserDefaults beyond the
+"Last 7 days · 18 working sets · usual 12". `-uitestSeedReadinessHistory` (composing) seeds the daily readiness
+history over the six days before today through the real record coding — 1 day back Take it easier, 2 Rest today, 3 no
+record, 4 learning (9 nights), 5 waiting, 6 not enough data — so the strip shows every kind of cell and a gap; with the
+fixture's own refresh, Today also writes today's record. `-uitestHealthNotAsked` makes Health read as never asked, in
+memory only, so the Today card opens the primer. No HealthKit call is made and nothing is written to UserDefaults beyond the
 seeds' usual bodyweight default. It exists so the card, the detail screen and their ⓘs can be captured; the simulator
 has no real Health data.
 Files: `Utilities/UITestSeed.swift`, `Utilities/HealthKitManager.swift`.
@@ -644,9 +716,10 @@ the Sleep ⓘ and its explanation (`readiness-02`, `readiness-03`); the Today ca
 `readiness-09`: ready, take it easier, rest, learning, waiting, partial; `readiness-12`: Ready to train with the
 short-sleep note; `readiness-13`: Take it easier with signs of strain); the detail screen with an orange verdict and
 the "How readiness works" explanation (`readiness-10`, `readiness-11`); the detail screen's strain section
-(`readiness-14`). `HomeScreenshotTests.testHomeReadinessConnected`:
-Today with the connected card over the history seed (`screenshots/home/home-06-readiness-connected-dark.png`). The
-primer has none.
+(`readiness-14`); the detail screen's "Last 7 days" strip over the history seed (`readiness-15`,
+`testDetailHistoryStrip`); the Health primer (`readiness-16`, `testHealthPrimer`). Every detail-screen shot shows the
+strip. `HomeScreenshotTests.testHomeReadinessConnected`:
+Today with the connected card over the history seed (`screenshots/home/home-06-readiness-connected-dark.png`).
 
 ## Rules for changing it
 
@@ -759,8 +832,32 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The Sleep ⓘ opens "How FitLog counts sleep" from the detail screen** → `ReadinessScreenshotTests.
   testDetailSleepInfoIcon_andExplanation` (the label, the title and Done). The three paragraphs matching the approved
   text, and matching HK11 → NO GUARD; change the rule and the text together.
-- **Read-only (`toShare: []`), nothing persisted, no update usage key** (HK3, HK4). → NO GUARD; keep `toShare` empty
-  and add no `@Model`, field or UserDefaults key for a reading.
+- **Read-only (`toShare: []`), no raw reading stored, no update usage key** (HK3, HK4). → NO GUARD; keep `toShare`
+  empty and add no `@Model`, field or UserDefaults key for a raw reading.
+- **The daily record holds only what the card showed, as stable codes and internal-unit figures, and redraws
+  identically: every outcome, flag reason, note and strain line; °C stored, converted at display; the training context
+  never stored; the code table pinned; an unknown code an empty cell, never a crash** (HK3) → `ReadinessHistoryTests`
+  (`testRoundTrip_everyOutcomeFlagReasonNoteAndStrainLine_identical`,
+  `testFields_outcomeVerdictAndLearningNights_trainingContextNeverStored`,
+  `testWristTemperature_storedInCelsius_convertedOnlyAtDisplay`, `testCodeTable_isStable_everyCaseBothWays`,
+  `testUnknownCodes_degradeToANeutralCell_neverACrash`). Never write an enum's raw value as a code; add a code, never
+  change one.
+- **One record per sleep day, overwritten until 6 PM on its waking day, then final; none while not connected, loading,
+  off or unavailable; calendar days across daylight saving** → `ReadinessHistoryTests`
+  (`testWritePolicy_oneRecordPerDay_overwrittenByALaterRefresh`, `testWritePolicy_frozenFromSixPM_onItsWakingDay`,
+  `testWritePolicy_noRecordInTheExcludedStates`, `testWritePolicy_acrossDaylightSaving`,
+  `testDayKey_localDayInTheCalendarsZone`). That `TodayView` is the ONE writer, that it passes the card's own
+  assessment and `lastRefreshed`, and that a failed write is logged only → NO GUARD; keep every write in
+  `ReadinessHistoryStore`, never in `HealthKitManager` (HK10).
+- **The strip: seven calendar days, today's from the live card, an empty cell for a day with no record, its VoiceOver
+  text** → `ReadinessHistoryTests.testStripCells_sevenDays_todayFromTheLiveCard_aGapIsEmpty`;
+  `ReadinessScreenshotTests.testDetailHistoryStrip` (each cell's label, end to end). The icons and colours → NO GUARD
+  beyond the screenshot.
+- **The history is never in FitLog's backup — not the export, the iCloud backup or the safety copy — and a restore or
+  an import never touches it** (SE5) → `BackupCouplingGuardTests` (`testReadinessDayShape_excludedFromBackup`,
+  `testReadinessDay_excludedFromBackupRoundTrip_restoreLeavesItUntouched_safetyCopyHoldsNone`,
+  `testReadinessDay_importLeavesItUntouched`); the migration → `ReadinessDayMigrationTests` (`docs/data-model.md`).
+- **The primer's sentence** → `ReadinessScreenshotTests.testHealthPrimer` (the exact text).
 - **No baseline or state logic in the fetch layer** (HK10). → NO GUARD (structural); new logic goes in
   `ReadinessLogic`, where the tests reach it.
 - **The access-state derivation, the tap routing and the signals' own state-4 copy** (HK13, HK5, HK9). → NO GUARD

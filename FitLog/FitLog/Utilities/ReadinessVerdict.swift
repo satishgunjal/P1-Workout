@@ -19,8 +19,8 @@ import Foundation
 // the verdict to AT LEAST Take it easier — never lowering it. During learning, waiting or not enough data the line
 // shows alone, with no colour.
 //
-// Built from the engine's display states and deviations as they are — this file computes no new figure. Nothing is
-// stored (HK3). The copy is the operator-approved wording (2026-10-26/27), in `ReadinessVerdictCopy`.
+// Built from the engine's display states and deviations as they are — this file computes no new figure and stores
+// nothing; `TodayView` records each day's assessment as a `ReadinessDay` (HK3, as amended 2026-11-01). The copy is the operator-approved wording (2026-10-26/27), in `ReadinessVerdictCopy`.
 
 /// The three verdicts.
 enum ReadinessVerdict: Equatable, CaseIterable {

@@ -46,7 +46,8 @@ struct TodayView: View {
 
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    /// Shared readiness source (Stage 2/3). Read-only; nothing persisted.
+    /// Shared readiness source (Stage 2/3). Reads Health only; the card's daily summary is recorded by
+    /// `recordReadinessDay` (the daily readiness history), never a raw reading.
     private let health = HealthKitManager.shared
     /// Bridge for notification-tap routing (Notifications Stage 2).
     private let router = AppRouter.shared
@@ -329,11 +330,26 @@ struct TodayView: View {
 
     // MARK: - Readiness refresh + routing
 
-    /// Recompute readiness signals if the user has connected Health. Read-only.
+    /// Recompute readiness signals if the user has connected Health, then record what the card shows as the current
+    /// sleep day's record in the daily readiness history — the ONE writer (`ReadinessHistoryStore`; never the fetch
+    /// layer, HK10). The store writes only while connected and before 6 PM on the waking day; a failed write is logged
+    /// only.
     private func refreshReadiness() async {
         refreshTrainingLoad()
         guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
         await health.refresh()
+        recordReadinessDay()
+    }
+
+    /// The card's assessment — the same pure `assess` the card runs, as of the refresh — into the history.
+    private func recordReadinessDay() {
+        guard let asOf = health.lastRefreshed else { return }
+        let calendar = Calendar.current
+        let assessment = ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations,
+                                                      strain: health.strain, trainingLoad: trainingLoad,
+                                                      asOf: asOf, calendar: calendar)
+        ReadinessHistoryStore(container: modelContext.container)
+            .record(assessment, accessState: health.accessState, asOf: asOf, calendar: calendar)
     }
 
     /// The training load as of now (`TrainingLoadLogic.summary` over `WorkoutRepository.loadSetRows`, the 35 days it

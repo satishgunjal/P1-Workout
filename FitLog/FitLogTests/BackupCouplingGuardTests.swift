@@ -121,6 +121,18 @@ final class BackupCouplingGuardTests: XCTestCase {
         ], dto: "NONE — AgentTurn is intentionally excluded from backup (diagnostic log, not user data)")
     }
 
+    /// ReadinessDay (schema v13, the daily readiness history) is DELIBERATELY EXCLUDED from backup, like AgentTurn:
+    /// there is NO DTO, so it is in neither the export, the iCloud backup (the same container) nor the pre-restore
+    /// safety copy, and a restore's `clearAllData` and an import never touch it — it stays in the iPhone's own device
+    /// backup (docs/features/healthkit.md HK3, settings-export.md SE5, both as amended 2026-11-01). This pins the
+    /// model's shape so a future field-add forces a conscious include-or-exclude decision; the behavioural proofs are
+    /// `testReadinessDay_…` below.
+    func testReadinessDayShape_excludedFromBackup() {
+        assertModelShape(ReadinessDay.self, expected: [
+            "dayKey", "day", "recordedAt", "ruleVersion", "outcomeCode", "verdictCode", "learningNights", "detailJSON",
+        ], dto: "NONE — ReadinessDay is intentionally excluded from backup (it stays in the iPhone's own backup)")
+    }
+
     // MARK: - Value round-trip — every DTO-carried field survives export → restore, field by field
 
     private func makeStore() throws -> ModelContext {
@@ -333,6 +345,93 @@ final class BackupCouplingGuardTests: XCTestCase {
                        "AgentTurn is excluded from backup — none restored")
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1,
                        "user data still round-trips")
+    }
+
+    // MARK: - ReadinessDay exclusion — the history never enters a backup, and a restore or an import leaves it alone
+
+    /// A daily readiness record with a distinctive day key and detail, so its absence from a payload can be read.
+    private func readinessDay(_ dayKey: String, outcome: String = "verdict", verdict: String? = "takeItEasier",
+                              marker: Double = 41.75) -> ReadinessDay {
+        ReadinessDay(dayKey: dayKey, day: Date(timeIntervalSince1970: 1_800_000_000),
+                     recordedAt: Date(timeIntervalSince1970: 1_800_028_800), ruleVersion: 1,
+                     outcomeCode: outcome, verdictCode: verdict, learningNights: nil,
+                     detailJSON: "{\"allInUsualRange\":false,\"flags\":[{\"reason\":\"wellBelowUsual\",\"signal\":\"hrv\",\"usual\":58,\"value\":\(marker)}],\"learning\":[],\"missing\":[],\"restingHeartRateNotInYet\":false,\"strain\":[],\"used\":[\"sleep\",\"hrv\",\"restingHeartRate\"]}")
+    }
+
+    private func historySnapshot(_ ctx: ModelContext) throws -> [String] {
+        try ctx.fetch(FetchDescriptor<ReadinessDay>(sortBy: [SortDescriptor(\.dayKey)])).map {
+            [$0.dayKey, "\($0.day.timeIntervalSince1970)", "\($0.recordedAt.timeIntervalSince1970)", "\($0.ruleVersion)",
+             $0.outcomeCode, $0.verdictCode ?? "nil", $0.learningNights.map { "\($0)" } ?? "nil", $0.detailJSON]
+                .joined(separator: "|")
+        }
+    }
+
+    /// Export → restore: the payload carries no history; the restore leaves the destination's history rows exactly as
+    /// they were (its `clearAllData` never reaches them) and adds none of the source's; and the restore's own safety
+    /// copy holds none of the destination's history. PLANTS: put ReadinessDay into the payload → RED (the payload's
+    /// text, and a restored source row); let `clearAllData` delete it → RED (the destination's rows gone).
+    func testReadinessDay_excludedFromBackupRoundTrip_restoreLeavesItUntouched_safetyCopyHoldsNone() throws {
+        let src = try makeStore()
+        src.insert(WorkoutSession(id: UUID(), startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                                  finishedAt: Date(timeIntervalSince1970: 1_800_003_600),
+                                  dayKey: "2026-06-04", status: "finished"))
+        src.insert(readinessDay("2031-01-15", marker: 41.75))
+        try src.save()
+
+        let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
+        let payloadText = try String(contentsOf: container.appendingPathComponent("payload.json"), encoding: .utf8)
+        XCTAssertFalse(payloadText.contains("2031-01-15"), "the history's day is not in payload.json")
+        XCTAssertFalse(payloadText.contains("41.75"), "the history's figures are not in payload.json")
+        for key in ["outcomeCode", "verdictCode", "detailJSON", "ruleVersion", "readiness", "Readiness"] {
+            XCTAssertFalse(payloadText.contains(key), "payload.json carries no \(key)")
+        }
+
+        // The destination already has its own history.
+        let dst = try makeStore()
+        dst.insert(readinessDay("2031-02-01", marker: 37.25))
+        dst.insert(readinessDay("2031-02-02", outcome: "learning", verdict: nil, marker: 33.5))
+        try dst.save()
+        let before = try historySnapshot(dst)
+        XCTAssertEqual(before.count, 2)
+
+        let snapshots = try makeTempDir()
+        let service = BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: snapshots))
+            .isolated(sandbox)
+        try service.restoreReplace(from: container)
+
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "user data still round-trips")
+        XCTAssertEqual(try historySnapshot(dst), before,
+                       "the restore left the history exactly as it was — clearAllData never touches it")
+        XCTAssertFalse(try historySnapshot(dst).contains { $0.hasPrefix("2031-01-15") }, "no history came from the backup")
+
+        let safetyCopy = try XCTUnwrap(service.latestPreRestoreSnapshotURL(), "the restore wrote its safety copy")
+        let copyText = try String(contentsOf: safetyCopy.appendingPathComponent("payload.json"), encoding: .utf8)
+        for marker in ["2031-02-01", "2031-02-02", "37.25", "33.5", "outcomeCode", "detailJSON"] {
+            XCTAssertFalse(copyText.contains(marker), "the safety copy holds no history (\(marker))")
+        }
+    }
+
+    /// An import (add/merge) never touches the history: the device's rows stay exactly as they were.
+    func testReadinessDay_importLeavesItUntouched() throws {
+        let src = try makeStore()
+        src.insert(WorkoutSession(id: UUID(), startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                                  finishedAt: Date(timeIntervalSince1970: 1_800_003_600),
+                                  dayKey: "2026-06-05", status: "finished"))
+        src.insert(readinessDay("2031-03-01", marker: 29.5))
+        try src.save()
+        let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
+
+        let dst = try makeStore()
+        dst.insert(readinessDay("2031-02-01", marker: 37.25))
+        try dst.save()
+        let before = try historySnapshot(dst)
+
+        try BackupService(context: dst).isolated(sandbox).importBackup(at: container)
+
+        XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "the import added the workout")
+        XCTAssertEqual(try historySnapshot(dst), before, "the import left the history exactly as it was")
     }
 
     /// AgentMemory (schema v12) is USER DATA — unlike AgentTurn it IS backed up, via `AgentMemoryBackup`.

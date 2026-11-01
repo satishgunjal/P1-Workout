@@ -283,8 +283,9 @@ label is (ij).
 - (i) Widen `NameRuleTests.testKey_agreesWithTheExerciseMatcher`'s samples to accented and other non-ASCII
   letters and digits (agreement holds by construction; the test is the backup).
 - (j) Readiness / Apple Health screens have no TEST-produced screenshots (`ReadinessCardView`, `ReadinessDetailView`,
-  `HealthPrimerView`) — best handled with Phase 5.4. The connected card and the detail screen now have
-  hand-captured shots (2026-10-10, a995219; `screenshots/readiness/README.md`); the primer still has none.
+  `HealthPrimerView`) — best handled with Phase 5.4. The card and the detail screen are test-made since slice 2b
+  (`screenshots/readiness/README.md`); the primer's first test-made shot comes with the daily readiness history
+  (`readiness-16`, `ReadinessScreenshotTests.testHealthPrimer`, through `-uitestHealthNotAsked`).
 
 **Found 2026-10-04**
 - (l) `response.incomplete` is counted as completed, so a truncated answer settles as complete. Owner:
@@ -1044,7 +1045,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
   - **5.5 — Rollups** — PLANNED, DEFERRED until data volume justifies it: a monthly rollup store, generated
     lazily, each rollup straight from raw notes (never a summary of a summary), no model-produced number,
     retrieval-by-narrowing, regenerated when an old note is edited (store enough to detect the edit);
-    schema v13.
+    a schema change (v14 or later — v13 is the daily readiness history, Phase 5.4).
 
 ## Closed follow-up labels
 

@@ -68,7 +68,8 @@ struct SettingsView: View {
     @State private var feedbackFilter = FeedbackExportFilter()
     #endif
 
-    /// Shared readiness source (Stage 5 entry point). Read-only; nothing persisted.
+    /// Shared readiness source (Stage 5 entry point). Reads Health only; Settings records nothing (the daily readiness
+    /// history is written by `TodayView`).
     private let health = HealthKitManager.shared
     /// Root app-lock controller — the toggle routes enable/disable through its auth gate.
     private let lock = AppLock.shared
