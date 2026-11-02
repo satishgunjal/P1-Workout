@@ -1082,7 +1082,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
   - **5.5 — Rollups** — PLANNED, DEFERRED until data volume justifies it: a monthly rollup store, generated
     lazily, each rollup straight from raw notes (never a summary of a summary), no model-produced number,
     retrieval-by-narrowing, regenerated when an old note is edited (store enough to detect the edit);
-    a schema change (v14 or later — v13 is the daily readiness history, Phase 5.4).
+    a schema change (v15 or later — v13 is the daily readiness history and v14 routines linked to weekdays, Phase 5.4).
 
 ## Closed follow-up labels
 

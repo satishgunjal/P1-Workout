@@ -68,6 +68,7 @@ struct TodayView: View {
 
                     streakCard
                     ReadinessCardView(health: health, trainingLoad: trainingLoad, onTap: handleReadinessTap)
+                    todaysRoutineRows
 
                     if finishedSessions.isEmpty && activeSessions.isEmpty {
                         emptyState
@@ -617,6 +618,41 @@ struct TodayView: View {
     /// Routines that have at least one entry — only these can seed a start order.
     private var startableRoutines: [Routine] {
         routines.filter { r in routineEntries.contains { $0.routineID == r.id } }
+    }
+
+    /// Today's routines (v14, routines linked to weekdays; routines.md RT14): the routines assigned to today's
+    /// CALENDAR weekday that have exercises, in `sortOrder` — none while a workout is active or once one was
+    /// finished today. Chosen by the one pure `RoutineWeekdays.todaysRoutines`.
+    private var todaysRoutineOffers: [RoutineWeekdays.TodayOffer] {
+        var counts: [UUID: Int] = [:]
+        for entry in routineEntries { counts[entry.routineID, default: 0] += 1 }
+        return RoutineWeekdays.todaysRoutines(routines, exerciseCounts: counts, hasActiveWorkout: !activeSessions.isEmpty,
+                                              finishedAt: finishedSessions.compactMap(\.finishedAt),
+                                              date: Date(), calendar: .current)
+    }
+
+    /// One row per routine offered today, just below the Readiness card: "Today · <name>", its exercise count, and a
+    /// Start button that calls `startFromRoutine` — the same start as the + menu's routine item.
+    private var todaysRoutineRows: some View {
+        ForEach(todaysRoutineOffers) { offer in
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Today · \(offer.routine.name)")
+                        .font(.headline)
+                    Text(offer.exerciseCount == 1 ? "1 exercise" : "\(offer.exerciseCount) exercises")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Button("Start") { startFromRoutine(offer.routine) }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityLabel("Start the \(offer.routine.name) routine")
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemBackground))
+            .cornerRadius(14)
+        }
     }
 
     /// Shared circular "+" FAB label (used by both the plain button and the routine menu).

@@ -63,6 +63,9 @@ struct RoutineBackup: Codable {
     let name: String
     let createdAt: Date
     let sortOrder: Int
+    // v14 — the routine's weekdays (`Routine.weekdayMask`). Optional + defaulted → an older payload decodes nil and
+    // restores the routine with no weekdays. Payload format stays "4.0" (an additive optional field).
+    var weekdayMask: Int? = nil
 }
 
 struct RoutineExerciseBackup: Codable {
@@ -352,7 +355,8 @@ struct BackupService {
                 BodyweightEntryBackup(id: $0.id, weightKg: $0.weightKg, loggedAt: $0.loggedAt, note: $0.note)
             },
             routines: routines.map {
-                RoutineBackup(id: $0.id, name: $0.name, createdAt: $0.createdAt, sortOrder: $0.sortOrder)
+                RoutineBackup(id: $0.id, name: $0.name, createdAt: $0.createdAt, sortOrder: $0.sortOrder,
+                              weekdayMask: $0.weekdayMask)
             },
             routineExercises: routineEx.map {
                 RoutineExerciseBackup(id: $0.id, routineID: $0.routineID, orderIndex: $0.orderIndex,
@@ -535,8 +539,12 @@ struct BackupService {
         let routineBackups = payload.routines ?? []
         if !routineBackups.isEmpty {
             let existing = Set(try fetchAll(FetchDescriptor<Routine>(), step: .apply, strict: true).map { $0.id })
+            // A routine already on the device is skipped whole, so an import keeps the device's weekdays. The mask
+            // goes through `storedMask`, so a 0 or a stray bit in the file never lands in the store.
             for r in routineBackups where !existing.contains(r.id) {
-                context.insert(Routine(id: r.id, name: r.name, createdAt: r.createdAt, sortOrder: r.sortOrder))
+                let mask = RoutineWeekdays.storedMask(RoutineWeekdays.weekdays(fromMask: r.weekdayMask))
+                context.insert(Routine(id: r.id, name: r.name, createdAt: r.createdAt, sortOrder: r.sortOrder,
+                                       weekdayMask: mask))
             }
         }
         let routineExBackups = payload.routineExercises ?? []

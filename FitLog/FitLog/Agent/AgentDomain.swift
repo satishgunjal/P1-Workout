@@ -337,14 +337,21 @@ struct AgentTrend {
 /// volume, counts, PRs, or any performance figure. It also carries no link to any past session: nothing
 /// in the data records which routine a workout came from (LOCKED #9), so there is no such field to encode.
 /// Both facts are stated in the tool DESCRIPTION so the model does not invent either.
+///
+/// `weekdays` (v14) — the weekdays the user says the routine is usually done on, as FULL day names in week order
+/// ("Monday, Thursday"), never mask bits; the key is LEFT OUT for a routine with none, so a routine's output is
+/// unchanged until the user names its days. A note of when it's usually done, never a schedule (routines.md RT14).
 struct AgentRoutine {
     let id: UUID
     let name: String
+    var weekdays: String = ""
     let entries: [AgentRoutineEntry]
 
     var jsonObject: [String: Any] {
-        ["id": id.uuidString, "name": name, "entryCount": entries.count,
-         "entries": entries.map { $0.jsonObject }]
+        var object: [String: Any] = ["id": id.uuidString, "name": name, "entryCount": entries.count,
+                                     "entries": entries.map { $0.jsonObject }]
+        if !weekdays.isEmpty { object["weekdays"] = weekdays }
+        return object
     }
 }
 

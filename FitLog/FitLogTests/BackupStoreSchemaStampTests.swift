@@ -75,7 +75,7 @@ final class BackupStoreSchemaStampTests: XCTestCase {
 
         let payload = try decodePayload(container.appendingPathComponent("payload.json"))
         XCTAssertEqual(payload.storeSchemaVersion, fitLogStoreSchemaVersion)
-        XCTAssertEqual(payload.storeSchemaVersion, 13, "current store schema is v13")
+        XCTAssertEqual(payload.storeSchemaVersion, 14, "current store schema is v14")
         XCTAssertEqual(payload.schemaVersion, "4.0", "payload FORMAT version is unchanged by the stamp")
     }
 
@@ -85,19 +85,19 @@ final class BackupStoreSchemaStampTests: XCTestCase {
     // persisted-attribute shape of the models: any field add/remove changes a count below, failing
     // this test and FORCING a conscious version bump. (Field RENAMES are caught separately by
     // BackupCouplingGuardTests' per-model name lists.)
-    func testStoreSchemaStamp_matchesSchemaShape_v13() {
-        XCTAssertEqual(fitLogStoreSchemaVersion, 13,
+    func testStoreSchemaStamp_matchesSchemaShape_v14() {
+        XCTAssertEqual(fitLogStoreSchemaVersion, 14,
                        "If the schema shape changed, bump fitLogStoreSchemaVersion AND the counts below.")
         let schema = Schema(fitLogModels)
         func attrCount(_ name: String) -> Int {
             schema.entities.first { $0.name == name }?.attributes.count ?? -1
         }
-        // Persisted-attribute counts per model at v13 (includes the model's own `id`; ReadinessDay's key is `dayKey`).
+        // Persisted-attribute counts per model at v14 (includes the model's own `id`; ReadinessDay's key is `dayKey`).
         XCTAssertEqual(attrCount("WorkoutSession"), 11)
         XCTAssertEqual(attrCount("WorkoutSet"), 14, "11 v8 fields + loadMode/stackPosition/bandLabel")
         XCTAssertEqual(attrCount("ExerciseNote"), 8)
         XCTAssertEqual(attrCount("BodyweightEntry"), 4)
-        XCTAssertEqual(attrCount("Routine"), 4)
+        XCTAssertEqual(attrCount("Routine"), 5, "4 v8 fields + v14 weekdayMask")
         XCTAssertEqual(attrCount("RoutineExercise"), 5)
         XCTAssertEqual(attrCount("CustomExercise"), 9, "v10 new model")
         XCTAssertEqual(attrCount("AgentTurn"), 15, "v11 new model (agent turn log)")
@@ -106,8 +106,8 @@ final class BackupStoreSchemaStampTests: XCTestCase {
                        "v13 new model (dayKey, day, recordedAt, ruleVersion, outcomeCode, verdictCode, learningNights, detailJSON)")
         let names = ["WorkoutSession", "WorkoutSet", "ExerciseNote", "BodyweightEntry",
                      "Routine", "RoutineExercise", "CustomExercise", "AgentTurn", "AgentMemory", "ReadinessDay"]
-        XCTAssertEqual(names.map(attrCount).reduce(0, +), 82,
-                       "total persisted attributes across all ten models at v13")
+        XCTAssertEqual(names.map(attrCount).reduce(0, +), 83,
+                       "total persisted attributes across all ten models at v14")
         XCTAssertEqual(schema.entities.count, names.count, "every model in fitLogModels is counted here")
     }
 

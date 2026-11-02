@@ -7,7 +7,8 @@ used to start a workout whose exercises are queued in order.
 
 **Owns:** the `Routine` and `RoutineExercise` models and their repository methods; the routines screens
 (`RoutinesView`, `RoutineDetailView`, `VariationPickerSheet`, `RoutineNameSheet`); unique routine names; starting a
-workout from a routine — the Today menu, the transient queue and the logger's "Next in routine" cue.
+workout from a routine — the Today menu, the transient queue and the logger's "Next in routine" cue; a routine's
+weekdays (`Routine.weekdayMask`, schema v14) — the routine screen's "Days" section and Today's routine shortcut.
 
 **Does not own** (each is a pointer, never restated here):
 - The logger itself — its resume seed, `selectExercise`, the single representation of the variation, and its
@@ -174,27 +175,46 @@ Original, verbatim:
 
 *formerly #13 · decisions.md: 2026-10-02 — Routine names are unique, through Coach and on the routines screen (LOCKED #13); 2026-10-02 — Exercise and routine names are unique under one shared rule; the B3 'duplicate custom-exercise names allowed' rule is REVERSED*
 
+**RT14** *(New lock 2026-11-01, operator-approved.)*
+
+A routine's weekdays say only when it's usually done — never a schedule. FitLog offers today's routine on Today; it never starts, reminds or enforces one.
+
+*decisions.md: 2026-11-01 — routines linked to weekdays; schema v14*
+
 ## Current behaviour
 
 ### Managing routines
 Settings → the "Routines" card → **Manage Routines** pushes `RoutinesView` (RT8). The list shows the routines in
-`sortOrder` (ties broken by `createdAt`); you can create, rename (both in `RoutineNameSheet`, RT13 — rename opens
-pre-filled with the routine's current name), delete (with a confirmation) and reorder them. Opening a routine shows its entries in `orderIndex` order: add an exercise (pick the
+`sortOrder` (ties broken by `createdAt`), each row the name and beneath it the routine's days, if any, then its
+exercise count — "Mon, Thu · 6 exercises" (the approved "Push · Mon, Thu · 6 exercises", on the row's two lines;
+`RoutinesView.rowDetail`); you can create, rename (both in `RoutineNameSheet`, RT13 — rename opens
+pre-filled with the routine's current name), delete (with a confirmation) and reorder them. Opening a routine shows,
+at the top, its **Days** section — all seven days in the phone's short names, ordered by `Calendar.current.firstWeekday`,
+each a toggle (VoiceOver reads the full day name, "Selected" when on); several days may be chosen and two routines may
+share one (RT14). It is shown in the empty-routine state too. A tap saves at once through
+`WriteCommandExecutor.setRoutineWeekdays`. Below it, its entries in `orderIndex` order: add an exercise (pick the
 exercise, then its variation in `VariationPickerSheet`, which starts from each dimension's default; a zero-dimension
 exercise such as dip adds directly), remove entries and reorder them. An empty routine is valid (RT5) and shows an
 "add your first exercise" state. Each entry's subtitle is recovered from its `variationKey` by `VariationFormatting`
 (`Flat · Barbell`; empty for a zero-dimension exercise).
-Files: `Views/RoutinesView.swift`, `Views/RoutineNameSheet.swift`, `Views/SettingsView.swift`,
-`Utilities/VariationFormatting.swift`.
+Files: `Views/RoutinesView.swift` (`RoutineDaysPicker`, `rowDetail`), `Views/RoutineNameSheet.swift`,
+`Views/SettingsView.swift`, `Utilities/VariationFormatting.swift`, `Utilities/RoutineWeekdays.swift`.
 
 ### The data and repository
-`Routine` (`id`, `name`, `createdAt`, `sortOrder`) and `RoutineExercise` (`id`, `routineID`, `orderIndex`,
+`Routine` (`id`, `name`, `createdAt`, `sortOrder`, and since v14 `weekdayMask`) and `RoutineExercise` (`id`, `routineID`, `orderIndex`,
 `exerciseID`, `variationKey`), linked by `routineID` only (RT2). `WorkoutRepository`: `allRoutines()`,
 `createRoutine(name:)` (next `sortOrder`), `renameRoutine(_:to:)`, `reorderRoutines(_:)` and `reorderEntries(_:)`
 (reassign by position), `deleteRoutine(_:)` (entries first, then the routine — RT3), `entries(for:)`,
 `addEntry(to:exerciseID:variationKey:)` (max `orderIndex` + 1, so a removal never causes a collision) and
 `removeEntry(_:)`. Nothing on `WorkoutSession` records which routine a workout came from.
-Files: `Models/Routine.swift`, `Models/RoutineExercise.swift`, `Repository/WorkoutRepository.swift`.
+`weekdayMask: Int?` is a 7-bit mask, bit n−1 = Calendar weekday n (1 = Sunday … 7 = Saturday), read through the
+computed `weekdays: Set<Int>`. nil = no weekdays — every routine from before v14, and a new one. The ONE writer is
+`RoutineWeekdays.storedMask`, which turns "none" into nil, never 0 (and drops a number outside 1…7); it is called by
+`WriteCommandExecutor.setRoutineWeekdays` (a UI command only — no Coach write tool names it) and by the backup's
+import. A failed save there puts the previous value back and rethrows, so the Days section never shows unsaved days;
+the screen shows "Couldn't save — please try again".
+Files: `Models/Routine.swift`, `Models/RoutineExercise.swift`, `Repository/WorkoutRepository.swift`,
+`Utilities/RoutineWeekdays.swift`, `Agent/WriteCommandExecutor.swift`.
 
 ### Unique names
 `RoutineNameRule` (`key`, `conflict`, `decision`, `takenMessage`) is a routine adapter over the shared `NameRule`,
@@ -214,18 +234,30 @@ no sets logged yet, the logger seeds the queue's first entry through `selectQueu
 sets that entry's variation; once sets exist, the logger's own resume seed applies (`docs/features/logger.md`). The
 cue "Next in routine: <label>", labelled by `VariationFormatting.entryLabel` (RT10), jumps to the next queued entry
 on tap. Nothing is restricted and nothing advances on its own (RT10).
-Files: `Views/TodayView.swift` (`startableRoutines`, `startFromRoutine`, `startSession(routineQueue:)`),
+
+**Today's routine** (RT14). Just below the Readiness card, Today shows one row per routine assigned to today —
+"Today · <routine name>", beneath it the exercise count, and a **Start** button (VoiceOver "Start the <routine name>
+routine") that calls `startFromRoutine(_:)` exactly as the + menu's routine item does. The choice is ONE pure function,
+`RoutineWeekdays.todaysRoutines(_:exerciseCounts:hasActiveWorkout:finishedAt:date:calendar:)`: the routines whose
+weekdays include the CALENDAR weekday of the date (in the calendar's time zone — never the readiness sleep day), in
+`sortOrder` (ties by `createdAt`), leaving out a routine with no exercises; nothing while a workout is active, and
+nothing once a workout has been finished that day. The + menu is unchanged. Nothing starts, reminds or notifies on its
+own.
+Files: `Views/TodayView.swift` (`startableRoutines`, `todaysRoutineOffers`, `todaysRoutineRows`, `startFromRoutine`,
+`startSession(routineQueue:)`), `Utilities/RoutineWeekdays.swift`,
 `Views/ActiveWorkoutView.swift` (`routineQueue`, `selectQueueEntry`, the cue), `Views/RoutinesView.swift`
 (`RoutineQueueEntry`).
 
 ### Backup
 The 4.0 backup carries routines and their entries: export writes them, import adds those not already present (by
-id), and restore replaces them (RT7; the format is owned by `docs/features/settings-export.md`).
+id), and restore replaces them (RT7; the format is owned by `docs/features/settings-export.md`). Each routine carries
+its weekdays (`RoutineBackup.weekdayMask`, optional — the format stays "4.0"): an older backup restores its routines
+with no weekdays, and an import that skips a routine already on the device keeps the device's weekdays.
 Files: `Repository/BackupService.swift`.
 
 ### Failures
 A failed save on the routines screen shows "Couldn't save — please try again" (create, rename, reorder routines, add
-an entry two ways, reorder entries); a failed delete shows "Couldn't delete — please try again" (delete a routine,
+an entry two ways, reorder entries, set its days); a failed delete shows "Couldn't delete — please try again" (delete a routine,
 remove entries). The `[FitLog] ⚠️` log keeps the raw error.
 
 ## Rules for changing it
@@ -246,10 +278,31 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Coach's routine and entry writes** → `AgentRoutineWritesB1Tests`, `AgentRoutineEntryWritesB2Tests` (owned by
   `docs/features/agent-layer.md`).
 - **The queue is transient, seeds once only with no sets logged, goes through `selectExercise`, and never restricts**
-  (RT9, RT10, RT12). → NO GUARD: no test references `RoutineQueueEntry`, the seed or the cue;
+  (RT9, RT10, RT12). → Mostly NO GUARD: no test references `RoutineQueueEntry`;
   `RoutinesScreenshotTests.testStartFromRoutineMenu` asserts only that the "Start Workout" button exists — not the
-  menu or the queue.
+  menu or the queue. Since v14, `RoutinesScreenshotTests.testTodayShortcut_startOpensTheLoggerOnTheRoutinesFirstEntry`
+  checks one thing: a start from Today's shortcut opens the logger on the routine's first entry (the cue names the
+  second). The seed-once rule, the transient queue and never-restricting stay unguarded.
 - **No warm-up flag on entries; nothing records a session's routine** (RT11, RT6). → NO GUARD.
+- **The v14 migration opens a v13 store with every row unchanged and every routine without weekdays; a weekday write
+  survives reopening.** → `RoutineWeekdaysMigrationTests` (against `store-v13.sqlite`).
+- **"None" is stored as nil, never 0; the mask round-trips, Sunday and Saturday at the edges; the editor's order
+  follows the first weekday** (RT14). → `RoutineWeekdaysTests` (`testMask_noneIsNil_neverZero`,
+  `testMask_setToMaskAndBack_sundayAndSaturdayAtTheEdges`, `testPickerOrder_firstWeekdaySundayAndMonday`,
+  `testExecutor_setWeekdays_writesTheMask_andClearingStoresNil`).
+- **Today offers only today's calendar weekday's routines with exercises, in `sortOrder`, never during an active
+  workout or after one finished today** (RT14). → `RoutineWeekdaysTests` (`testTodaysRoutines_*`); UI
+  `RoutinesScreenshotTests.testTodayShortcut_startOpensTheLoggerOnTheRoutinesFirstEntry`.
+- **A failed weekday save throws and leaves the saved days; no Coach write sets them.** → `RoutineWeekdaysTests`
+  (`testExecutor_setWeekdays_saveFails_throws_andTheSavedDaysStay`, `testExecutor_setWeekdays_isNotACoachWrite`).
+- **Toggled days survive leaving and reopening the routine.** → UI
+  `RoutinesScreenshotTests.testRoutineDays_toggledDaysSurviveLeavingAndReopening`.
+- **The weekdays are in the backup; an older backup restores none; an import keeps the device's.** →
+  `BackupCouplingGuardTests` (`testRoutineShape`, the full round trip,
+  `testRoutineWeekdays_olderPayloadWithoutTheField_restoresWithNoWeekdays`,
+  `testRoutineWeekdays_importSkippingAnExistingRoutine_keepsTheDevicesDays`).
+- **Coach reads the weekdays as full day names, absent when none** → `AgentLibraryToolsTests`
+  (`testRoutine_weekdays_asFullDayNames_absentWhenNone`; owned by `docs/features/agent-layer.md`).
 - **Failure toasts on the routines screen.** → NO GUARD.
 
 ## Known issues
@@ -271,7 +324,7 @@ changelog and no build-by-build narrative here.
 | "Backup" (routines OUT; Phase 3 gate) | Current behaviour "Backup" (follows the code); RT7, amended 2026-10-12 (routines always in the backup) |
 | "Edge cases & nuances" (the name sheet, reorder, `addEntry`, variation display) | Current behaviour; the v8 fixture capture → the archive |
 | "Open items" — device sign-off | retired — fulfilled (Phase 2b signed off 2026-10-12) |
-| "Open items" — not modeled (targets, per-entry warm-up flag, days, supersets, progression) | RT10, RT11; CLAUDE.md architecture #6 |
+| "Open items" — not modeled (targets, per-entry warm-up flag, days, supersets, progression) | RT10, RT11; CLAUDE.md architecture #6 — except days, modeled since v14 (2026-11-01) as a routine's weekdays: RT14 |
 | "Open items" — backup scope at the Phase 3 gate | retired — fulfilled (the 4.0 backup includes routines; RT7 amended 2026-10-12) |
 | "Error surfacing" | Current behaviour "Failures"; mechanism → `docs/features/settings-export.md` |
 | "Agent access" (read and write tools; "LOCKED #3", "#4", "#6", "#9", "#13" there) | `docs/features/agent-layer.md` (A34–A39); the routine locks it cites are RT3, RT4, RT6, RT9, RT13 — except "`resolve_exercise`, LOCKED #6", which is agent-layer's old #6, now A28 |

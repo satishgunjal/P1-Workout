@@ -3,13 +3,19 @@ import XCTest
 /// Screenshot driver for the Routines screens (schema v8, Phase 2b) — list + detail, the
 /// start-from-routine FAB menu, and (2026-10-01) the RoutineNameSheet duplicate-name + rename states. Uses the `-uitestSeedRoutines` seed (Pull Day: three pull-up grips
 /// + a dip; Push Day) + `-uitestDark`. Shot names match `screenshots/routines/routines-NN-*.png`.
+/// v14 (routines linked to weekdays): `-uitestRoutineWeekdays` gives Push Day Monday and Thursday (the list row and the
+/// Days section); `-uitestRoutineOnToday` puts Pull Day on the launch date's weekday (Today's shortcut, home-07). Each
+/// test launches with only the flags it needs, so a test without them never sees Today offer a routine.
 final class RoutinesScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
 
     override func setUpWithError() throws {
         continueAfterFailure = true
-        app.launchArguments = ["-uitestSeedRoutines", "-uitestDark"]
+    }
+
+    @MainActor private func launch(_ extra: [String] = []) {
+        app.launchArguments = ["-uitestSeedRoutines", "-uitestDark"] + extra
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 10))
     }
@@ -19,6 +25,7 @@ final class RoutinesScreenshotTests: XCTestCase {
     /// suite, so the former 4s waits timed out mid-navigation and cascaded to row-not-found / tap failures
     /// (2026-09-18 gate flake). The elements are present; only the waits were too tight.
     @MainActor func testRoutinesListAndDetail() throws {
+        launch(["-uitestRoutineWeekdays"])
         openRoutines()
         XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: 10))
         shot("routines-01-list")
@@ -32,6 +39,7 @@ final class RoutinesScreenshotTests: XCTestCase {
 
     /// The Today FAB is a menu when a startable routine exists ("Empty Workout" + per-routine items).
     @MainActor func testStartFromRoutineMenu() throws {
+        launch()
         let fab = app.buttons["Start Workout"]
         XCTAssertTrue(fab.waitForExistence(timeout: UITestWait.element))
         fab.tap()
@@ -47,6 +55,7 @@ final class RoutinesScreenshotTests: XCTestCase {
     /// (they pin `RoutineNameRule.decision`, not that the sheet renders it). Every state is ASSERTED before the
     /// capture, so a missing message or an enabled Create fails the test rather than producing a misleading shot.
     @MainActor func testNewRoutine_duplicateName_showsInlineMessage_andDisablesCreate() throws {
+        launch()
         openRoutines()
         XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: UITestWait.nav))
         let plus = app.buttons["New Routine"].firstMatch
@@ -84,6 +93,7 @@ final class RoutinesScreenshotTests: XCTestCase {
     /// The RENAME sheet opens pre-filled with the routine's current name, and Save is enabled (a routine's own name is
     /// not a conflict). Asserted before the capture.
     @MainActor func testRenameRoutine_sheetOpensPrefilledWithCurrentName() throws {
+        launch()
         openRoutines()
         XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: UITestWait.nav))
         let push = elementContaining("Push Day")
@@ -109,6 +119,77 @@ final class RoutinesScreenshotTests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: UITestWait.element), "the sheet's Save button")
         XCTAssertTrue(save.isEnabled, "Save is enabled for the routine's own (unchanged) name")
         shot("routines-05-rename-sheet")
+    }
+
+    // MARK: - Routines linked to weekdays (v14)
+
+    /// The routine's "Days" section, at the top of its screen: Push Day's seeded Monday and Thursday are selected
+    /// (routines-06). Toggling Tuesday on and Monday off, leaving the screen and opening it again keeps the new days,
+    /// and the list row shows them.
+    @MainActor func testRoutineDays_toggledDaysSurviveLeavingAndReopening() throws {
+        launch(["-uitestRoutineWeekdays"])
+        openRoutines()
+        XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: UITestWait.nav))
+        let push = elementContaining("Push Day")
+        XCTAssertTrue(push.waitForExistence(timeout: UITestWait.element), "Push Day routine row not found")
+        push.tap()
+        XCTAssertTrue(app.navigationBars["Push Day"].waitForExistence(timeout: UITestWait.nav), "the Push Day screen")
+
+        let monday = app.buttons["routineDay-2"], tuesday = app.buttons["routineDay-3"]
+        let thursday = app.buttons["routineDay-5"]
+        XCTAssertTrue(monday.waitForExistence(timeout: UITestWait.element), "the Days section's Monday")
+        for weekday in 1...7 {
+            XCTAssertTrue(app.buttons["routineDay-\(weekday)"].exists, "all seven days are shown (\(weekday))")
+        }
+        XCTAssertTrue(monday.isSelected, "seeded Monday is selected")
+        XCTAssertTrue(thursday.isSelected, "seeded Thursday is selected")
+        XCTAssertFalse(tuesday.isSelected, "Tuesday is not")
+        shot("routines-06-days")
+
+        tuesday.tap()
+        monday.tap()
+        XCTAssertTrue(waitUntil { tuesday.isSelected && !monday.isSelected }, "the taps toggle the days")
+
+        let back = app.navigationBars["Push Day"].buttons["Routines"]
+        XCTAssertTrue(back.waitForExistence(timeout: UITestWait.element), "the back button to the list")
+        back.tap()
+        XCTAssertTrue(app.navigationBars["Routines"].waitForExistence(timeout: UITestWait.nav))
+        XCTAssertTrue(elementContaining("Tue, Thu · 2 exercises").waitForExistence(timeout: UITestWait.element),
+                      "the list row shows the new days")
+
+        elementContaining("Push Day").tap()
+        XCTAssertTrue(app.navigationBars["Push Day"].waitForExistence(timeout: UITestWait.nav), "reopened")
+        XCTAssertTrue(tuesday.waitForExistence(timeout: UITestWait.element))
+        XCTAssertTrue(tuesday.isSelected, "Tuesday survived leaving and reopening")
+        XCTAssertTrue(thursday.isSelected, "Thursday survived")
+        XCTAssertFalse(monday.isSelected, "Monday stayed off")
+    }
+
+    /// Today's shortcut: Pull Day is on the launch date's weekday, so Today offers it just below the Readiness card
+    /// (home-07); its Start opens the logger on the routine's FIRST entry — the cue names the second.
+    @MainActor func testTodayShortcut_startOpensTheLoggerOnTheRoutinesFirstEntry() throws {
+        launch(["-uitestRoutineOnToday"])
+        let title = app.staticTexts["Today · Pull Day"]
+        XCTAssertTrue(title.waitForExistence(timeout: UITestWait.element), "Today offers today's routine")
+        XCTAssertTrue(app.staticTexts["4 exercises"].exists, "with its exercise count")
+        XCTAssertFalse(elementContaining("Today · Push Day").exists, "a routine without today's weekday isn't offered")
+        XCTAssertTrue(app.buttons["Start Workout"].exists, "the + menu is still there")
+        let start = app.buttons["Start the Pull Day routine"]
+        XCTAssertTrue(start.waitForExistence(timeout: UITestWait.element), "the Start button, by its VoiceOver label")
+        shot("home-07-routine-today-dark")
+
+        start.tap()
+        XCTAssertTrue(app.buttons["Finish"].waitForExistence(timeout: UITestWait.nav), "the logger opened")
+        XCTAssertTrue(elementContaining("Next in routine: Pull-up · Standard · Overhand")
+                        .waitForExistence(timeout: UITestWait.element),
+                      "the logger is on the routine's first entry — its cue names the second")
+    }
+
+    /// Polls `condition` until it holds or the element wait runs out.
+    @MainActor private func waitUntil(_ condition: @escaping () -> Bool) -> Bool {
+        let predicate = NSPredicate { _, _ in condition() }
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
+        return XCTWaiter().wait(for: [expectation], timeout: UITestWait.element) == .completed
     }
 
     // MARK: - Helpers

@@ -55,6 +55,10 @@ import SwiftData
 ///          day (`dayKey` unique), and — like AgentTurn — EXCLUDED from backup (no DTO): it stays in the iPhone's own
 ///          device backup only. Proven by ReadinessDayMigrationTests against the committed store-v12.sqlite fixture
 ///          (its first migration consumer; see docs/data-model.md).
+///   v14.0 — Routine.weekdayMask: Int? (routines linked to weekdays). ONE optional field-add = a lightweight migration
+///          (the v6/v7/v9 field-add pattern) — no plan, no backfill; every pre-v14 routine migrates nil (no weekdays).
+///          Proven by RoutineWeekdaysMigrationTests against its own committed store-v13.sqlite fixture (store-v12
+///          opened once under the v13 schema; see docs/data-model.md).
 let fitLogModels: [any PersistentModel.Type] = [
     WorkoutSession.self,
     WorkoutSet.self,

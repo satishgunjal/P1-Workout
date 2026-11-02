@@ -39,6 +39,8 @@ struct WriteCommandExecutor {
     /// handed to the repository's own `audioDirectoryOverride`: unit tests run inside the app, so the default is the
     /// app's real `Application Support/VoiceNotes/` — on a phone, the user's. nil in production → the real folder.
     private let audioDirectoryOverride: URL?
+    /// A TEST SEAM: makes `setRoutineWeekdays`' save fail (a real SwiftData save error can't be forced). nil in production.
+    var weekdaysSaveFault: (() -> Error?)? = nil
     private var repository: WorkoutRepository {
         var repository = WorkoutRepository(context: context)
         repository.audioDirectoryOverride = audioDirectoryOverride
@@ -143,6 +145,25 @@ struct WriteCommandExecutor {
 
     func reorderEntries(_ ordered: [RoutineExercise], origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.reorderRoutineEntries, origin: origin, confirmed: confirmed) { try repository.reorderEntries(ordered) }
+    }
+
+    /// Set a routine's weekdays (v14, routines linked to weekdays; routines.md RT14) — from the routine's "Days"
+    /// section only: no Coach write tool names `.setRoutineWeekdays`. The stored value comes from
+    /// `RoutineWeekdays.storedMask`, so "none" is nil, never 0. A failed save puts the previous value back before
+    /// rethrowing, so the editor never shows days that weren't saved; the caller shows the failure toast.
+    func setRoutineWeekdays(_ routine: Routine, to weekdays: Set<Int>, origin: WriteOrigin,
+                            confirmed: ConfirmedAgentWrite? = nil) throws {
+        try run(.setRoutineWeekdays, origin: origin, confirmed: confirmed) {
+            let previous = routine.weekdayMask
+            routine.weekdayMask = RoutineWeekdays.storedMask(weekdays)
+            do {
+                if let fault = weekdaysSaveFault?() { throw fault }
+                try context.save()
+            } catch {
+                routine.weekdayMask = previous
+                throw error
+            }
+        }
     }
 
     // MARK: - Custom exercises

@@ -91,6 +91,7 @@ final class BackupCouplingGuardTests: XCTestCase {
     func testRoutineShape() {
         assertModelShape(Routine.self, expected: [
             "id", "name", "createdAt", "sortOrder",
+            "weekdayMask",   // v14 routines linked to weekdays
         ], dto: "RoutineBackup")
     }
 
@@ -190,7 +191,8 @@ final class BackupCouplingGuardTests: XCTestCase {
 
         let routineID = UUID()
         let routine = Routine(id: routineID, name: "Pull Day",
-                              createdAt: Date(timeIntervalSince1970: 1_798_000_000), sortOrder: 2)
+                              createdAt: Date(timeIntervalSince1970: 1_798_000_000), sortOrder: 2,
+                              weekdayMask: 0b0010010)   // Monday and Thursday (v14)
         src.insert(routine)
 
         let reID = UUID()
@@ -266,6 +268,8 @@ final class BackupCouplingGuardTests: XCTestCase {
         XCTAssertEqual(rRoutine.name, "Pull Day")
         XCTAssertEqual(rRoutine.createdAt, routine.createdAt)
         XCTAssertEqual(rRoutine.sortOrder, 2)
+        XCTAssertEqual(rRoutine.weekdayMask, 0b0010010, "the routine's weekdays survive the round trip")
+        XCTAssertEqual(rRoutine.weekdays, [2, 5])
 
         // RoutineExercise
         let rRe = try XCTUnwrap(try dst.fetch(FetchDescriptor<RoutineExercise>()).first)
@@ -432,6 +436,66 @@ final class BackupCouplingGuardTests: XCTestCase {
 
         XCTAssertEqual(try dst.fetch(FetchDescriptor<WorkoutSession>()).count, 1, "the import added the workout")
         XCTAssertEqual(try historySnapshot(dst), before, "the import left the history exactly as it was")
+    }
+
+    // MARK: - Routine weekdays (v14)
+
+    /// A backup made before v14 has no `weekdayMask` key: its routines restore with NO weekdays (nil, never 0). Proven
+    /// with a real export whose `payload.json` has the key taken out, so the file is exactly an older one.
+    func testRoutineWeekdays_olderPayloadWithoutTheField_restoresWithNoWeekdays() throws {
+        let src = try makeStore()
+        let routineID = UUID()
+        src.insert(Routine(id: routineID, name: "Push Day", createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+                           sortOrder: 0, weekdayMask: 0b0000010))
+        try src.save()
+        let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
+
+        // Take the field out of the file, as an older FitLog wrote it.
+        let payloadURL = container.appendingPathComponent(BackupService.payloadFilename)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: payloadURL)) as? [String: Any])
+        var routines = try XCTUnwrap(json["routines"] as? [[String: Any]])
+        XCTAssertNotNil(routines.first?["weekdayMask"], "precondition: today's export writes the field")
+        routines = routines.map { var r = $0; r.removeValue(forKey: "weekdayMask"); return r }
+        json["routines"] = routines
+        try JSONSerialization.data(withJSONObject: json).write(to: payloadURL)
+
+        let dst = try makeStore()
+        try BackupService(context: dst, snapshotLocation: sandbox.snapshotLocation(at: try makeTempDir())).isolated(sandbox)
+            .restoreReplace(from: container)
+
+        let restored = try XCTUnwrap(try dst.fetch(FetchDescriptor<Routine>()).first)
+        XCTAssertEqual(restored.id, routineID)
+        XCTAssertEqual(restored.name, "Push Day")
+        XCTAssertNil(restored.weekdayMask, "an older backup's routine has no weekdays — nil, never 0")
+        XCTAssertEqual(restored.weekdays, [])
+    }
+
+    /// An import skips a routine already on the device (by id), so the DEVICE's weekdays stay — the backup's
+    /// different days for the same routine never overwrite them; a routine new to the device brings its own days.
+    func testRoutineWeekdays_importSkippingAnExistingRoutine_keepsTheDevicesDays() throws {
+        let sharedID = UUID(), newID = UUID()
+        let created = Date(timeIntervalSince1970: 1_800_000_000)
+        let src = try makeStore()
+        src.insert(Routine(id: sharedID, name: "Push Day", createdAt: created, sortOrder: 0,
+                           weekdayMask: RoutineWeekdays.storedMask([3, 6])))   // Tuesday, Friday in the backup
+        src.insert(Routine(id: newID, name: "Legs", createdAt: created, sortOrder: 1,
+                           weekdayMask: RoutineWeekdays.storedMask([7])))
+        try src.save()
+        let container = try makeTempDir().appendingPathComponent("backup", isDirectory: true)
+        try BackupService(context: src).isolated(sandbox).exportContainer(to: container)
+
+        let dst = try makeStore()
+        dst.insert(Routine(id: sharedID, name: "Push Day", createdAt: created, sortOrder: 0,
+                           weekdayMask: RoutineWeekdays.storedMask([2, 5])))   // Monday, Thursday on the device
+        try dst.save()
+
+        try BackupService(context: dst).isolated(sandbox).importBackup(at: container)
+
+        let byID = Dictionary(uniqueKeysWithValues: try dst.fetch(FetchDescriptor<Routine>()).map { ($0.id, $0) })
+        XCTAssertEqual(byID.count, 2, "the new routine was added")
+        XCTAssertEqual(byID[sharedID]?.weekdays, [2, 5], "the device's days stay — the import skipped the routine")
+        XCTAssertEqual(byID[newID]?.weekdays, [7], "a routine new to the device brings its days")
     }
 
     /// AgentMemory (schema v12) is USER DATA — unlike AgentTurn it IS backed up, via `AgentMemoryBackup`.

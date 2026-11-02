@@ -290,14 +290,17 @@ rather than a zip, because Foundation has no dependency-free unzip. The payload 
 **What `payload.json` carries** (`BackupPayload`):
 - `sessions`, `sets` and `notes` — FINISHED workouts only, with their sets and notes (`status == "finished"`; HI6);
 - `bodyweightEntries` — every weigh-in;
-- `routines` and `routineExercises` — every routine and entry (RT7);
+- `routines` and `routineExercises` — every routine and entry (RT7); each routine `id`, `name`, `createdAt`,
+  `sortOrder` and, since v14, `weekdayMask` — its weekdays (optional and nil by default: an older backup restores its
+  routines with no weekdays; an import that skips a routine already on the device keeps the device's weekdays; a 0 or
+  stray bit in a file goes through `RoutineWeekdays.storedMask`, so none is stored as nil);
 - `customExercises` — every custom exercise, archived ones included (dimensions JSON verbatim, load type and kind,
   defaults, `archivedAt`);
 - `memories` — every Coach memory fact (`AgentMemory`);
 - `settings` — `displayUnit`, `appearance` and `barWeightKg` only;
 - the audio references on sessions and notes (`audioFilename` `"<owner id>.m4a"`, `audioDurationSec`) — only with the
   audio toggle on (VN14); off, they are nil and no `.m4a` is copied;
-- `storeSchemaVersion` — the store schema at export (`fitLogStoreSchemaVersion`, 13 today), informational only;
+- `storeSchemaVersion` — the store schema at export (`fitLogStoreSchemaVersion`, 14 today), informational only;
 - `schemaVersion` and `exportedAt`.
 
 Never in it: the Coach turn log (`AgentTurn`, a diagnostic log), the daily readiness history (`ReadinessDay` — it stays

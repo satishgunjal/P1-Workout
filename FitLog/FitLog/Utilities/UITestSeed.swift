@@ -310,7 +310,8 @@ enum UITestSeed {
             return
         }
         if arguments.contains("-uitestSeedRoutines") {
-            seedRoutines(into: container)
+            seedRoutines(into: container, weekdays: arguments.contains(routineWeekdaysArgument),
+                         onToday: arguments.contains(routineOnTodayArgument))
             return
         }
         if arguments.contains("-uitestSeedCustomExercises") {
@@ -781,16 +782,28 @@ enum UITestSeed {
 
     // MARK: - Routines seed (`-uitestSeedRoutines`) — Phase 2b close screenshots
 
+    /// With `-uitestSeedRoutines`: Push Day gets Monday and Thursday (v14) — the routines list row and the Days
+    /// section with days chosen. Fixed days, so a test without it never sees Today offer a routine.
+    static let routineWeekdaysArgument = "-uitestRoutineWeekdays"
+    /// With `-uitestSeedRoutines`: Pull Day gets the LAUNCH date's weekday (v14), so Today offers it — Today's
+    /// routine shortcut, whatever day the test runs.
+    static let routineOnTodayArgument = "-uitestRoutineOnToday"
+
     /// Two routines so the LIST shows multiple, and a "Pull Day" whose DETAIL exercises
     /// same-exercise-different-variation entries (the three pull-up grips → distinct variation
     /// labels) plus a dip (the bare-`dip` case, empty variation). Deterministic; clean slate first.
-    private static func seedRoutines(into container: ModelContainer) {
+    /// No weekdays unless `weekdays` (Push Day: Monday, Thursday) or `onToday` (Pull Day: `now`'s weekday).
+    static func seedRoutines(into container: ModelContainer, weekdays: Bool = false, onToday: Bool = false,
+                             now: Date = Date(), calendar: Calendar = .current) {
         let context = ModelContext(container)
         for e in (try? context.fetch(FetchDescriptor<RoutineExercise>())) ?? [] { context.delete(e) }
         for r in (try? context.fetch(FetchDescriptor<Routine>())) ?? [] { context.delete(r) }
 
-        let pull = Routine(name: "Pull Day", sortOrder: 0)
-        let push = Routine(name: "Push Day", sortOrder: 1)
+        let pull = Routine(name: "Pull Day", sortOrder: 0,
+                           weekdayMask: onToday
+                               ? RoutineWeekdays.storedMask([calendar.component(.weekday, from: now)]) : nil)
+        let push = Routine(name: "Push Day", sortOrder: 1,
+                           weekdayMask: weekdays ? RoutineWeekdays.storedMask([2, 5]) : nil)
         context.insert(pull)
         context.insert(push)
 

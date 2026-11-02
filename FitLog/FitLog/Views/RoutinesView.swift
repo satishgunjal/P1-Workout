@@ -10,12 +10,12 @@ struct RoutineQueueEntry: Equatable {
     let variationKey: String
 }
 
-/// Routines management (schema v8, Phase 2b — Build 1: CRUD only).
+/// Routines management (schema v8, Phase 2b — Build 1: CRUD only; v14 adds each routine's weekdays).
 ///
 /// Pushed from Settings' existing NavigationStack (no new tab). Create / rename / delete /
-/// reorder routines; each routine has an ordered entry list you can add to / remove from /
-/// reorder. Empty routines are valid. There is deliberately NO "Start" action here —
-/// start-from-routine is Build 2.
+/// reorder routines; each routine has its weekdays ("Days") and an ordered entry list you can add
+/// to / remove from / reorder. Empty routines are valid. There is deliberately NO "Start" action
+/// here — a workout starts from a routine on Today.
 struct RoutinesView: View {
     @Query(sort: \Routine.sortOrder) private var routines: [Routine]
     @Query private var allEntries: [RoutineExercise]
@@ -88,16 +88,26 @@ struct RoutinesView: View {
         }
     }
 
+    /// The name, and beneath it the routine's days (if any) then its exercise count, middle-dot separated —
+    /// "Mon, Thu · 6 exercises" (v14; the approved "Push · Mon, Thu · 6 exercises", on the row's two lines).
     private func routineRow(_ routine: Routine) -> some View {
-        let count = allEntries.filter { $0.routineID == routine.id }.count
-        return VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(routine.name)
                 .font(.body)
                 .foregroundStyle(.primary)
-            Text(count == 1 ? "1 exercise" : "\(count) exercises")
+            Text(Self.rowDetail(weekdays: routine.weekdays,
+                                count: allEntries.filter { $0.routineID == routine.id }.count,
+                                calendar: .current))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// The row's second line: "Mon, Thu · 6 exercises", or just "6 exercises" for a routine with no days.
+    static func rowDetail(weekdays: Set<Int>, count: Int, calendar: Calendar) -> String {
+        let exercises = count == 1 ? "1 exercise" : "\(count) exercises"
+        let days = RoutineWeekdays.shortNames(weekdays, calendar: calendar)
+        return days.isEmpty ? exercises : "\(days) · \(exercises)"
     }
 
     private var deleteAlertBinding: Binding<Bool> {
@@ -147,18 +157,28 @@ struct RoutineDetailView: View {
     }
 
     var body: some View {
-        Group {
+        List {
+            // The routine's weekdays (v14, RT14) — at the top, in the empty state too.
+            Section {
+                RoutineDaysPicker(selected: routine.weekdays, calendar: .current) { weekdays in
+                    setWeekdays(weekdays)
+                }
+            } header: {
+                Text("Days")
+            }
             if entries.isEmpty {
-                ContentUnavailableView {
-                    Label("No Exercises", systemImage: "dumbbell")
-                } description: {
-                    Text("Add your first exercise to this routine.")
-                } actions: {
-                    Button("Add Exercise") { showExercisePicker = true }
-                        .buttonStyle(.borderedProminent)
+                Section {
+                    ContentUnavailableView {
+                        Label("No Exercises", systemImage: "dumbbell")
+                    } description: {
+                        Text("Add your first exercise to this routine.")
+                    } actions: {
+                        Button("Add Exercise") { showExercisePicker = true }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
             } else {
-                List {
+                Section {
                     ForEach(entries) { entry in
                         entryRow(entry)
                     }
@@ -243,6 +263,17 @@ struct RoutineDetailView: View {
         }
     }
 
+    /// Saves the routine's weekdays through the executor; a failure shows the save toast and leaves the routine's
+    /// saved days in place (the executor puts them back), so the picker shows what is really stored.
+    private func setWeekdays(_ weekdays: Set<Int>) {
+        do {
+            try WriteCommandExecutor(context: modelContext).setRoutineWeekdays(routine, to: weekdays, origin: .userUI)
+        } catch {
+            print("[FitLog] ⚠️ Failed to save routine days. Error: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
+    }
+
     /// `name` is already trimmed and checked by `RoutineNameRule` (the sheet only calls back for an available name).
     private func renameRoutine(_ name: String) {
         do {
@@ -277,6 +308,44 @@ struct RoutineDetailView: View {
             print("[FitLog] ⚠️ Failed to reorder routine entries. Error: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
         }
+    }
+}
+
+// MARK: - Days picker (v14, routines linked to weekdays)
+
+/// The routine screen's seven day buttons, in the phone's short names, ordered by the calendar's first weekday. Each
+/// tap toggles one day and hands the whole new set to `onChange`. VoiceOver reads the full day name, with "Selected"
+/// on the chosen days.
+struct RoutineDaysPicker: View {
+    let selected: Set<Int>
+    let calendar: Calendar
+    let onChange: (Set<Int>) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(RoutineWeekdays.weekOrder(firstWeekday: calendar.firstWeekday), id: \.self) { weekday in
+                let isOn = selected.contains(weekday)
+                Button {
+                    var next = selected
+                    if isOn { next.remove(weekday) } else { next.insert(weekday) }
+                    onChange(next)
+                } label: {
+                    Text(calendar.shortWeekdaySymbols[weekday - 1])
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(isOn ? Color.accentColor : Color(.tertiarySystemFill))
+                        .foregroundStyle(isOn ? Color.white : Color.primary)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(calendar.standaloneWeekdaySymbols[weekday - 1])
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+                .accessibilityIdentifier("routineDay-\(weekday)")
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

@@ -340,7 +340,10 @@ struct AgentToolRegistry: ToolExecutor {
                     label: VariationFormatting.entryLabel(exerciseID: entry.exerciseID,
                                                         variationKey: entry.variationKey))
             }
-            return AgentRoutine(id: routine.id, name: routine.name, entries: entries)
+            return AgentRoutine(id: routine.id, name: routine.name,
+                                weekdays: RoutineWeekdays.fullNames(routine.weekdays,
+                                                                    firstWeekday: Calendar.current.firstWeekday),
+                                entries: entries)
         }
         return ToolResult.data(["routines": values.map { $0.jsonObject }, "routineCount": values.count])
     }
@@ -715,7 +718,7 @@ struct AgentToolRegistry: ToolExecutor {
             parametersJSON: #"{"type":"object","properties":{"exerciseId":{"type":"string"},"variationKey":{"type":"string"},"metric":{"type":"string","enum":["e1RM","heaviest_load","volume"]},"range":{"type":"string","enum":["last_month","last_3_months","last_6_months","last_year","all"]}},"required":["exerciseId","variationKey","metric","range"],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "list_routines",
-            description: "List the user's saved routines (reusable workout TEMPLATES), each with its ordered exercises. A routine is a PLAN, not history: it holds no logged sets, so this returns NO volume, counts, PRs, or any performance figure — never describe a routine as performed or completed. Nothing in the data records which routine a past session came from, so you CANNOT say a given workout or session used a particular routine — do not infer it from an exercise match. Each entry has exerciseId, variationKey, and a display label. To discuss how the user is actually progressing on a routine's exercises, use the metric tools (get_variation_trend, get_noted_sessions) over their LOGGED history, which is separate from the routine.",
+            description: "List the user's saved routines (reusable workout TEMPLATES), each with its ordered exercises. A routine is a PLAN, not history: it holds no logged sets, so this returns NO volume, counts, PRs, or any performance figure — never describe a routine as performed or completed. Nothing in the data records which routine a past session came from, so you CANNOT say a given workout or session used a particular routine — do not infer it from an exercise match. Each entry has exerciseId, variationKey, and a display label. A routine the user has linked to weekdays carries `weekdays` — full day names, e.g. \"Monday, Thursday\"; a routine without it has none. Weekdays say only when the user usually does the routine — they are not a schedule, and the app never starts or reminds about one. You can't set or change a routine's weekdays yet — the user does that on the routine's screen in the app. To discuss how the user is actually progressing on a routine's exercises, use the metric tools (get_variation_trend, get_noted_sessions) over their LOGGED history, which is separate from the routine.",
             parametersJSON: #"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "list_exercise_library",

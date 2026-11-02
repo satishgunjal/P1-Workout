@@ -386,7 +386,11 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
 - `get_variation_trend(exerciseId, variationKey, metric, range)` — `e1RM`, `heaviest_load` or `volume` over
   time; an unknown exercise id or e1RM on a bodyweight-added exercise returns `unavailable`.
 - `list_routines` — routines with ordered entries (each with its id and label); no performance figure, and no
-  link from a session to a routine. Zero routines → `empty`, never an error.
+  link from a session to a routine. Zero routines → `empty`, never an error. Since v14 a routine the user linked to
+  weekdays carries `weekdays` — FULL English day names in week order ("Monday, Thursday", `RoutineWeekdays.fullNames`),
+  never mask bits; the key is absent for a routine with none, so output for routines without days is unchanged. The
+  description says weekdays are not a schedule and that Coach can't set them yet (no write tool does —
+  `setRoutineWeekdays` is a UI command; routines.md RT14).
 - `list_exercise_library` — built-in and custom, logged or not, active or archived, with `isCustom`,
   `isArchived` and `setsLogged`. Never `empty` (the built-in six always exist).
 - `get_personal_records(exerciseId?)` — the four PR kinds per variation from `WorkoutRepository.personalRecords`;

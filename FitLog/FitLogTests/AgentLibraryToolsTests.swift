@@ -89,6 +89,21 @@ final class AgentLibraryToolsTests: XCTestCase {
         XCTAssertEqual((first?["entries"] as? [[String: Any]])?.count, 0)
     }
 
+    /// v14: a routine's weekdays come back as FULL day names in week order — "Monday, Thursday" — never mask bits;
+    /// a routine with none has no `weekdays` key at all (so a routine's output is unchanged until days are named).
+    func testRoutine_weekdays_asFullDayNames_absentWhenNone() async throws {
+        let push = try repo.createRoutine(name: "Push Day")
+        try WriteCommandExecutor(context: ctx).setRoutineWeekdays(push, to: [5, 2], origin: .userUI)
+        try repo.createRoutine(name: "Blank")
+
+        let out = decode(try await registry().execute(name: "list_routines", argumentsJSON: "{}"))
+        let routines = out["routines"] as? [[String: Any]] ?? []
+        XCTAssertEqual(routines.map { $0["name"] as? String }, ["Push Day", "Blank"])
+        XCTAssertEqual(routines.first?["weekdays"] as? String, "Monday, Thursday", "full day names, never mask bits")
+        XCTAssertNil(routines.first?["weekdayMask"], "the stored mask is never returned")
+        XCTAssertNil(routines.last?["weekdays"], "a routine with no weekdays carries no weekdays key")
+    }
+
     func testRoutine_none_returnsEmptyNotError() async throws {
         let out = decode(try await registry().execute(name: "list_routines", argumentsJSON: "{}"))
         XCTAssertEqual(out["status"] as? String, "empty", "zero routines is the normal new-user state")
