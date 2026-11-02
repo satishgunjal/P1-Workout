@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-01 — Routines linked to weekdays; schema v14](#2026-11-01--routines-linked-to-weekdays-schema-v14)
 - [2026-11-01 — Phase 5.4: the daily readiness history; schema v13](#2026-11-01--phase-54-the-daily-readiness-history-schema-v13)
 - [2026-10-31 — Phase 5.4 re-planned: slice 4 parked, a weekday link for routines, and the daily history next (operator decisions)](#2026-10-31--phase-54-re-planned-slice-4-parked-a-weekday-link-for-routines-and-the-daily-history-next-operator-decisions)
 - [2026-10-29 — Phase 5.4, slice 3b: signs of strain over several nights](#2026-10-29--phase-54-slice-3b-signs-of-strain-over-several-nights)
@@ -354,9 +355,19 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 337 entries -->
+<!-- index: 338 entries -->
 
 ---
+
+## 2026-11-01 — Routines linked to weekdays; schema v14
+WHY: many people follow a fixed weekly plan, so FitLog should know today's planned exercises — for a shortcut on Today now, and later for slice 4's plan-aware 'ready to push'.
+WHAT: Routine gains one optional Int weekday mask — bit n−1 = Calendar weekday n, nil for none, written by one function that never stores 0 — so the stored days don't depend on the locale. A routine may have several days, and two may share one. The routine screen gains a 'Days' section; the list row shows the days; Today shows each routine assigned to the calendar day just below the Readiness card — 'Today · <name>', the exercise count and 'Start', which calls the unchanged startFromRoutine(_:) — hidden during a workout, once one finished today, and for an empty routine. The backup carries the days, format still '4.0'. Coach reads them as full day names; there is no Coach write yet.
+LOCKS AND RULES (operator-approved, 2026-11-01): CLAUDE.md rule #6 AMENDED — the frozen rule said routines carry 'no days … or schedule'; NEW lock RT14. Rule #6's previous wording, verbatim (`git show 3d9af97:CLAUDE.md`):
+
+> 6. **Routines are templates, not plans.** A workout starts empty or from a routine; routines carry no days, targets or schedule (docs/features/routines.md). (Amended 2026-10-04, operator-approved; original in docs/decisions.md.)
+
+THE SCHEMA RITUAL: a store-v13 fixture was captured from store-v12 under v13 code BEFORE the model edit — a field-add's fixture can't be made afterwards — and a migration test reads every row straight from SQLite before the open and compares every field after; all six routines open with no weekdays. schema-guard-clear.sh passed, after a fresh backup export.
+PROOF: gate PASS, 1,510 unit / 85 UI; /plant W1–W9 all RED — with the mask leaking, Coach would have read '18' instead of 'Monday, Thursday'.
 
 ## 2026-11-01 — Phase 5.4: the daily readiness history; schema v13
 WHAT: one new standalone model, ReadinessDay — one record per sleep day holding what the Readiness card showed: its outcome, verdict, flagged signals and strain signals, with the figures behind each reason, in internal units and a rule version. Never Health's individual samples. Written from one place, TodayView after its refresh, until 6 PM on its waking day, then final; learning, waiting and not-enough-data days recorded too. A 7-day strip on the detail screen. Old days redraw in today's wording and the user's units, from codes and figures — never stored sentences.
