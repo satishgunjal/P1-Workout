@@ -62,11 +62,11 @@ the tiers when they are re-verified.
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
 | Phase 5 — work since the 5.3c close | **in progress** — 38 verifications recorded, 0 checks pending. On 2026-10-26, the last five were signed off on the phone: the sleep fix, the sleep info icon, the portrait lock, the re-record and deleting a workout with a voice note. On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
-| Phase 5.4 — the Readiness card | **in progress** — 1 verification recorded, 19 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store, Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text) | Below |
+| Phase 5.4 — the Readiness card | **in progress** — 1 verification recorded, 21 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store, Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text; variation titles, built 2026-11-02, e63467a: History's barbell and dumbbell weeks on the phone, and "+1 more" whole on a three-exercise session) | Below |
 
 ## Pending checks
 
-One phase sign-off is open: Phase 5.4, with nineteen checks pending (below). Phases 2 and 2b were signed off on
+One phase sign-off is open: Phase 5.4, with twenty-one checks pending (below). Phases 2 and 2b were signed off on
 2026-10-12 and Phase 3 on 2026-10-10; their
 completed checklists are archived verbatim in
 [`archive/device-signoff-phases-2-2b-3-2026-10-12.md`](archive/device-signoff-phases-2-2b-3-2026-10-12.md). The
@@ -128,6 +128,12 @@ on the operator's physical phone, against the real store.
 - [ ] **[T2]** Today left open across midnight.
 - [ ] **[T1]** The Days picker and Today's row, in Monday-first and Sunday-first locales, and at large Dynamic Type
   sizes.
+
+Variation titles (each exercise's shared variation parts in session titles — built 2026-11-02, e63467a;
+`docs/decisions.md` 2026-11-02). On the operator's physical phone, against the real store.
+
+- [ ] **[T2]** History shows "Bench Press · Dumbbell" and "Bench Press · Barbell" for the right weeks.
+- [ ] **[T2]** A session with three exercises shows "+1 more" whole.
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 

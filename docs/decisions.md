@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-02 — Session titles show each exercise's shared variation parts (HI7 amended)](#2026-11-02--session-titles-show-each-exercises-shared-variation-parts-hi7-amended)
 - [2026-11-01 — Routines linked to weekdays; schema v14](#2026-11-01--routines-linked-to-weekdays-schema-v14)
 - [2026-11-01 — Phase 5.4: the daily readiness history; schema v13](#2026-11-01--phase-54-the-daily-readiness-history-schema-v13)
 - [2026-10-31 — Phase 5.4 re-planned: slice 4 parked, a weekday link for routines, and the daily history next (operator decisions)](#2026-10-31--phase-54-re-planned-slice-4-parked-a-weekday-link-for-routines-and-the-daily-history-next-operator-decisions)
@@ -355,9 +356,19 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 338 entries -->
+<!-- index: 339 entries -->
 
 ---
+
+## 2026-11-02 — Session titles show each exercise's shared variation parts (HI7 amended)
+WHY: a user can alternate barbell and dumbbell bench — but every title read 'Pull-up, Bench Press', so the two sessions couldn't be told apart without opening each session. The logger and History's detail cards already showed variations; only the one-line titles didn't.
+WHAT: one entry per exercise, as before, followed by ' · ' and the variation parts EVERY one of its sets in that session shares, in catalog order, read from the variationKey — never set.attributes; nothing shared → the bare name. It depends only on that session. One shared function feeds the History list, the detail header, Today's Last Workout and active and stale cards, and the finish sheet's chips, so Home and History read identically. 'Pull-up, Bench Press · Dumbbell' and 'Pull-up, Bench Press · Barbell' now differ.
+THE REVIEW: one-line titles grew long enough to cut off '· +N more', hiding a third exercise (scored 18). Fixed: the marker is its own text, never truncated, and only the names shorten — still one line, the text unchanged. Then the new UI test's blind scroll on a one-row list left an animation running and stalled the run by 4.5 minutes; it now scrolls only if needed — 11 seconds.
+LOCK (operator-approved, 2026-11-02): HI7 AMENDED. Its previous wording, verbatim (`git show 9bb01a1:docs/features/history.md`):
+
+> - **HI7** — Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically. *(Amended 2026-10-18, operator-approved; original kept below.)*
+
+PROOF: gate PASS, 1,522 unit / 86 UI; /plant T1–T7 all RED.
 
 ## 2026-11-01 — Routines linked to weekdays; schema v14
 WHY: many people follow a fixed weekly plan, so FitLog should know today's planned exercises — for a shortcut on Today now, and later for slice 4's plan-aware 'ready to push'.
