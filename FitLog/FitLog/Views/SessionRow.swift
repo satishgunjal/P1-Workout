@@ -17,11 +17,10 @@ struct SessionRow: View {
             Text(dateString)
                 .font(.subheadline).fontWeight(.semibold)
                 .foregroundStyle(.primary)
-            if !exerciseList.isEmpty {
-                Text(exerciseList)
+            if !exerciseEntries.isEmpty {
+                SessionTitleLine(entries: exerciseEntries)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
             }
             Text(statLine)
                 .font(.caption)
@@ -42,8 +41,9 @@ struct SessionRow: View {
         SessionFormatting.dateLabel(session.startedAt)
     }
 
-    private var exerciseList: String {
-        SessionFormatting.exerciseTitle((try? repo.exerciseNames(sessionID: session.id)) ?? [])
+    /// The title's exercise entries (HI7), drawn by `SessionTitleLine`.
+    private var exerciseEntries: [String] {
+        (try? repo.exerciseNames(sessionID: session.id)) ?? []
     }
 
     private var statLine: String {

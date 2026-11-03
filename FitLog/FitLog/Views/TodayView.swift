@@ -194,12 +194,11 @@ struct TodayView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                let names = activeExerciseNames(session: session)
-                if !names.isEmpty {
-                    Text(names)
+                let entries = activeExerciseEntries(session: session)
+                if !entries.isEmpty {
+                    SessionTitleLine(entries: entries)
                         .font(.subheadline)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
                 }
                 Text(formattedElapsed + " elapsed")
                     .font(.subheadline)
@@ -236,12 +235,11 @@ struct TodayView: View {
             Text("Started \(startedAgoText(session: session))")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            let names = activeExerciseNames(session: session)
-            if !names.isEmpty {
-                Text(names)
+            let entries = activeExerciseEntries(session: session)
+            if !entries.isEmpty {
+                SessionTitleLine(entries: entries)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
             }
             HStack(spacing: 10) {
                 Button("Resume") { showActiveWorkout = true }
@@ -422,12 +420,11 @@ struct TodayView: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
-            let title = SessionFormatting.exerciseTitle((try? repo.exerciseNames(sessionID: session.id)) ?? [])
-            if !title.isEmpty {
-                Text(title)
+            let entries = (try? repo.exerciseNames(sessionID: session.id)) ?? []
+            if !entries.isEmpty {
+                SessionTitleLine(entries: entries)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
             }
             Text(lastWorkoutStatLine(session: session))
                 .font(.caption)
@@ -563,17 +560,25 @@ struct TodayView: View {
         return "\(m) min ago"
     }
 
-    private func activeExerciseNames(session: WorkoutSession) -> String {
+    /// The active/stale card's title entries, drawn by `SessionTitleLine` (cap-at-2 and "· +N more" there).
+    private func activeExerciseEntries(session: WorkoutSession) -> [String] {
+        // Which exercises, and their order: the session's WORKING sets, as before (known issue (bu)). Each one's label
+        // — its name and the variation parts all its sets share (HI7) — from ALL its sets, through the same shared
+        // function as SessionRow / History, so a named exercise reads exactly as it will once the workout finishes.
+        let labels = Dictionary(
+            VariationFormatting.sessionExerciseEntries((try? repo.orderedSets(forSessionID: session.id)) ?? [])
+                .map { ($0.exerciseID, $0.label) },
+            uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         let names = allWorkingSets
             .filter { $0.sessionID == session.id }
             .sorted { $0.orderIndex < $1.orderIndex }
             .compactMap { set -> String? in
-                guard seen.insert(set.exerciseID).inserted else { return nil }
-                return ExerciseCatalog.exercise(id: set.exerciseID)?.name
+                guard seen.insert(set.exerciseID).inserted,
+                      ExerciseCatalog.exercise(id: set.exerciseID) != nil else { return nil }
+                return labels[set.exerciseID]
             }
-        // Cap-at-2 via the shared title formatter, matching SessionRow / History / the detail header.
-        return SessionFormatting.exerciseTitle(names)
+        return names
     }
 
     private func activeSetCount(session: WorkoutSession) -> Int {

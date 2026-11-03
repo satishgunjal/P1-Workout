@@ -1084,7 +1084,8 @@ final class HistoryDerivationsTests: XCTestCase {
         insert(session: s, exerciseID: "bench_press", variationKey: inclineBarbell, load: 80, reps: 6, order: 3)
         try context.save()
 
-        XCTAssertEqual(try repo.exerciseNames(sessionID: s), ["Bench Press", "Dip"])
+        // One entry per exercise, first-appearance order; bench's two angles share only "Barbell" (HI7, 2026-11-02).
+        XCTAssertEqual(try repo.exerciseNames(sessionID: s), ["Bench Press · Barbell", "Dip"])
         XCTAssertEqual(try repo.distinctLiftCount(sessionID: s), 2)
     }
 

@@ -155,7 +155,10 @@ Recording, transcription and playback are owned by `docs/features/voice-notes.md
 Files: `Views/ActiveWorkoutView.swift` (`loadAllNotes`, `saveNote`, `flushAllNotes`).
 
 ### Finishing and discarding
-Finish opens `FinishWorkoutSheet` (session note, voice note, Save, Discard). Save finishes through
+Finish opens `FinishWorkoutSheet` (exercise chips, session note, voice note, Save, Discard). Each chip names an
+exercise as the session title does — its name and the variation parts all its sets in the session share
+(`VariationFormatting.sessionExerciseEntries`, rule owned by `docs/features/history.md` HI7) — with its working-set
+count; the chips are sorted by exercise name (known issue (cc)). Save finishes through
 `WriteCommandExecutor.finishSession`; Discard asks once, then deletes through `deleteSession` (owned by
 `docs/features/history.md` HI2). Both call `onEnded` (LG18). Today's card also has a one-tap Finish. An empty
 workout gets the LG20 choice from either entry. Today closes the cover when the active session disappears (LG19).

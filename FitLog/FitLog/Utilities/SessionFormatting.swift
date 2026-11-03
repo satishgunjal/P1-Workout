@@ -4,18 +4,29 @@ import Foundation
 /// (`TodayView`, `SessionRow`) and History so the two screens read identically.
 ///
 /// LOCKED session-title rule (see docs/features/history.md §"Session title"):
-/// the title is derived at display time — cap exercise names at 2, then
-/// "· +N more"; the date line is weekday-prefixed ("Wed · Jul 22"). Not stored,
-/// not a routine name. Uses the LOCKED separator ` · ` (U+00B7, single space).
+/// the title is derived at display time — cap exercises at 2, then "· +N more",
+/// each exercise followed by the variation parts all its sets in that session
+/// share (amended 2026-11-02; the entries come from
+/// `VariationFormatting.sessionExerciseEntries`); the date line is
+/// weekday-prefixed ("Wed · Jul 22"). Not stored, not a routine name. Uses the
+/// LOCKED separator ` · ` (U+00B7, single space).
 enum SessionFormatting {
 
-    /// "Bench Press" / "Bench Press, Squat" (≤2) or "Bench Press, Squat · +1 more"
-    /// (>2). Empty string when there are no names.
+    /// The exercise line from a session's title entries (each already carrying its shared variation parts):
+    /// "Pull-up" / "Pull-up, Bench Press · Dumbbell" (≤2) or "Pull-up, Bench Press · Dumbbell · +1 more" (>2),
+    /// joined by ", " in the order given. Empty string when there are no entries.
     static func exerciseTitle(_ names: [String]) -> String {
-        guard !names.isEmpty else { return "" }
-        if names.count <= 2 { return names.joined(separator: ", ") }
-        let shown = names.prefix(2).joined(separator: ", ")
-        return "\(shown) · +\(names.count - 2) more"
+        let parts = exerciseTitleParts(names)
+        guard let more = parts.more else { return parts.names }
+        return "\(parts.names) \(more)"
+    }
+
+    /// The exercise line in its two pieces, for drawing (`SessionTitleLine`): the names — the first 2 entries joined
+    /// by ", ", the piece that may shorten — and the cap marker "· +N more", which is NEVER cut off (nil at ≤2
+    /// entries). `exerciseTitle` is the two joined by one space, so the text is the same either way.
+    static func exerciseTitleParts(_ names: [String]) -> (names: String, more: String?) {
+        guard names.count > 2 else { return (names.joined(separator: ", "), nil) }
+        return (names.prefix(2).joined(separator: ", "), "· +\(names.count - 2) more")
     }
 
     /// Weekday-prefixed short date joined by the LOCKED ` · ` separator, e.g. "Wed · Jul 22" — with the year

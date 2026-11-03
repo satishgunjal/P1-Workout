@@ -880,16 +880,12 @@ struct WorkoutRepository {
                 sortBy: [SortDescriptor(\.orderIndex)]))
     }
 
-    /// Distinct exercise display names in a session, ordered by first appearance
-    /// (lowest orderIndex). Drives the derived exercise list ("Bench Press, Dip").
+    /// A session's exercises as its title names them, from ALL its sets (working + warm-up), ordered by first
+    /// appearance (lowest orderIndex): each name followed by the variation parts all its sets share
+    /// (`VariationFormatting.sessionExerciseEntries`, HI7) — "Pull-up", "Bench Press · Dumbbell". Drives the derived
+    /// exercise line ("Pull-up, Bench Press · Dumbbell").
     func exerciseNames(sessionID: UUID) throws -> [String] {
-        let sets = try orderedSets(forSessionID: sessionID)
-        var seen = Set<String>()
-        var names: [String] = []
-        for set in sets where seen.insert(set.exerciseID).inserted {
-            names.append(ExerciseCatalog.exercise(id: set.exerciseID)?.name ?? set.exerciseID)
-        }
-        return names
+        VariationFormatting.sessionExerciseEntries(try orderedSets(forSessionID: sessionID)).map(\.label)
     }
 
     /// Number of distinct exercises trained in a session.

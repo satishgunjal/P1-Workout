@@ -41,7 +41,9 @@ final class HistoryScreenshotTests: XCTestCase {
         //    `history-04b-bench-note-and-incline` was a byte-identical duplicate — `scrollDown()`
         //    had nowhere to scroll. This frame already proves both claims (both variations, and
         //    the note present on Flat / absent on Incline), so 04b was removed rather than renamed.
-        openSession(labelContains: "Bench Press")
+        //    Matched by its title, "Bench Press · Barbell" (HI7: both angles are barbell), so the dumbbell session's
+        //    row (step 8) is never the one opened.
+        openSession(labelContains: "Bench Press · Barbell")
         assertTitleIsTheDateLine()
         shot("history-04-bench-two-variations")
         back()
@@ -60,6 +62,45 @@ final class HistoryScreenshotTests: XCTestCase {
         openSession(labelContains: "Dip")
         shot("history-07-nil-bodyweight-dip")
         back()
+
+        // 8) Barbell weeks and dumbbell weeks read apart (HI7, amended 2026-11-02): each row names an exercise with
+        //    the variation parts all its sets share — the barbell session "Bench Press · Barbell", the dumbbell one
+        //    (pull-ups in two grips, then flat and incline dumbbell bench) "Pull-up, Bench Press · Dumbbell".
+        scrollToTop()
+        scrollDown()
+        for title in ["Bench Press · Barbell", "Pull-up, Bench Press · Dumbbell"] {
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch
+                .waitForExistence(timeout: UITestWait.element), "a History row reads exactly '\(title)'")
+        }
+        openSession(labelContains: "Pull-up, Bench Press · Dumbbell")
+        shot("history-08-dumbbell-bench-title")
+        back()
+    }
+
+    /// A capped title too long for one line (HI7; `SessionTitleLine`): the names shorten and "· +1 more" stays whole,
+    /// on Today's Last Workout card and the History row. Each line is ONE static text reading the whole title, with
+    /// the count — what VoiceOver reads. That the marker is never cut off is a layout property accessibility can't
+    /// see (a truncated text still reports its full label), so the two screenshots show it.
+    @MainActor
+    func testCappedTitle_moreMarkerStaysWhole_onTodayAndHistory() throws {
+        app.launchArguments = ["-uitestSeedCappedTitle", "-uitestDark"]
+        app.launch()
+        let full = "Bench Press · Flat · Barbell, Squat · Low bar · +1 more"
+        let line = app.staticTexts.matching(NSPredicate(format: "label == %@", full)).firstMatch
+
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appeared")
+        XCTAssertTrue(line.waitForExistence(timeout: UITestWait.element), "Today's Last Workout reads '\(full)'")
+        sleep(1)   // let the readiness card settle
+        shot("home-08-capped-title-dark")
+
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.staticTexts["History"].waitForExistence(timeout: UITestWait.nav))
+        // No blind swipe: the ONE seeded row is already on screen, and swiping a list shorter than the screen left
+        // an animation that never finished (three 60 s idle timeouts, the shot taken mid-transition). The shared
+        // helper swipes only if the row is NOT fully visible, and fails the test if it can't get there.
+        XCTAssertTrue(line.waitForExistence(timeout: UITestWait.element), "the History row reads '\(full)'")
+        scrollUntilFullyVisible(line, in: app)
+        shot("history-09-capped-title")
     }
 
     // MARK: - Helpers

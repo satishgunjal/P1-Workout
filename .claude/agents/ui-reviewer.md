@@ -107,9 +107,14 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   reverted; see docs/features/logger.md + docs/decisions.md 2026-07-25). Bar
   weight is never auto-added; the user logs the **total**.
 - Session titles are **derived** at display via `SessionFormatting` — the
-  exercise line caps names at 2 then "· +N more" (e.g. "Bench Press, Squat · +1
-  more"); the date line is weekday-prefixed ("Wed · Jul 22"). Not stored, not a
-  routine name.
+  exercise line caps at 2 then "· +N more"; each exercise is followed by the
+  variation parts all its sets in that session share, in catalog order (e.g.
+  "Pull-up, Bench Press · Dumbbell") — every title line (`SessionRow`, the
+  session-detail header, Today's Last Workout, active and stale cards) and the
+  finish sheet's chips through ONE shared function,
+  `VariationFormatting.sessionExerciseEntries`; the date line is
+  weekday-prefixed ("Wed · Jul 22"). Not stored, not a routine name
+  (docs/features/history.md HI7, amended 2026-11-02).
 - **Two separators, two jobs** (CLAUDE.md Conventions, LOCKED 2026-09-30): the
   middle dot ` · ` (U+00B7) joins ELEMENTS within a line (set fields, variation
   parts); the spaced em-dash ` — ` (U+2014) joins CLAUSES (a Coach confirmed row's

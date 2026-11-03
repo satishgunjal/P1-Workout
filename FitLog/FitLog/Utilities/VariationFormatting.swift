@@ -47,6 +47,37 @@ enum VariationFormatting {
         return subtitle.isEmpty ? name : "\(name) · \(subtitle)"
     }
 
+    /// One exercise as a session's title names it: its id and its label.
+    struct SessionExerciseEntry: Equatable {
+        let exerciseID: String
+        let label: String
+    }
+
+    /// THE session-title entries (HI7, amended 2026-11-02): one per EXERCISE among `sets`, in first-appearance order
+    /// (ascending `orderIndex`), each its name followed by " · " and the variation parts EVERY one of its sets shares,
+    /// in catalog dimension order — "Bench Press · Dumbbell". A part that differs between its sets is dropped; nothing
+    /// shared, or no dimensions, → the bare name. Read from each set's `variationKey` (the source of truth), never
+    /// `set.attributes`. Built-in and custom exercises alike, archived customs included (`ExerciseCatalog.exercise`).
+    static func sessionExerciseEntries(_ sets: [WorkoutSet]) -> [SessionExerciseEntry] {
+        var order: [String] = []
+        var keys: [String: [String]] = [:]
+        for set in sets.sorted(by: { $0.orderIndex < $1.orderIndex }) {
+            if keys[set.exerciseID] == nil { order.append(set.exerciseID) }
+            keys[set.exerciseID, default: []].append(set.variationKey)
+        }
+        return order.map { id in
+            let name = exerciseName(id)
+            guard let exercise = ExerciseCatalog.exercise(id: id) else { return SessionExerciseEntry(exerciseID: id, label: name) }
+            let resolved = (keys[id] ?? []).map { attributes(exerciseID: id, variationKey: $0) }
+            let shared: [String] = exercise.dimensions.compactMap { dim in
+                guard let first = resolved.first?[dim.key],
+                      resolved.allSatisfy({ $0[dim.key] == first }) else { return nil }
+                return first
+            }
+            return SessionExerciseEntry(exerciseID: id, label: ([name] + shared).joined(separator: " · "))
+        }
+    }
+
     private static func normalize(_ v: String) -> String {
         v.lowercased().replacingOccurrences(of: " ", with: "_")
     }

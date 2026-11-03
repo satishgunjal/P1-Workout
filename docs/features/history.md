@@ -43,9 +43,10 @@ authoritative docs/ system; CLAUDE.md becomes lean index + rules.
   *formerly "Delete & Discard" bullet 4 · decisions.md: none — v1*
 - **HI6** — Export (BackupService) filters to status=="finished" and scopes sets/notes to finished session IDs.
   *formerly "Delete & Discard" bullet 5 · decisions.md: none — v1*
-- **HI7** — Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically. *(Amended 2026-10-18, operator-approved; original kept below.)*
+- **HI7** — Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap at 2, then `· +N more`; each exercise is followed by the variation parts all its sets in that session share, in catalog order — e.g. `Pull-up, Bench Press · Dumbbell`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically. *(Amended 2026-11-02, operator-approved; original kept below.)*
+  Previous wording (the first amendment, 2026-10-18), verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
   Original, verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
-  *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run) · amended 2026-10-18 by operator decision (wording approved)*
+  *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run) · amended 2026-10-18 by operator decision (wording approved) · amended 2026-11-02 by operator decision (wording approved): each exercise in the exercise line is followed by the variation parts all its sets in that session share, read from the variationKey — Home, History and the finish sheet's chips alike; the previous wording and the original are kept above*
 
 ## Current behaviour
 
@@ -57,9 +58,34 @@ note when a workout mixes kg with stack or band sets. Rows have no delete contro
 session detail.
 Files: `Views/HistoryView.swift`, `Views/SessionRow.swift`, `Utilities/SessionFormatting.swift`.
 
+### The exercise line (HI7)
+One shared function names a session's exercises: `VariationFormatting.sessionExerciseEntries`, over ALL the session's
+sets (working and warm-up), taken in `orderIndex` order. One entry per exercise, in first-appearance order; each is
+the exercise's name, then ` · ` and the variation parts EVERY one of its sets in that session shares, in the catalog's
+dimension order (`docs/features/exercise-catalog.md` EC2) — read from each set's `variationKey` (CLAUDE.md
+architecture #3), never `set.attributes`. A part that differs between its
+sets is dropped; when nothing is shared, or the exercise has no dimensions (Dip), the entry is the bare name. Built-in
+and custom exercises alike, archived customs included. `SessionFormatting.exerciseTitle` then joins the entries with
+`, `, caps them at 2 and adds `· +N more`. A session of pull-ups in three grips and flat, incline and decline dumbbell
+bench reads `Pull-up, Bench Press · Dumbbell`; the same with barbell, `Pull-up, Bench Press · Barbell`.
+Every title line goes through it — `SessionRow` (the History list and Today's "Earlier"), the session-detail header,
+Today's "Last Workout" card (these three through `WorkoutRepository.exerciseNames`, which feeds it the session's
+`orderedSets`) and Today's active and stale cards — and so do the logger's finish-sheet chips (owned by
+`docs/features/logger.md`).
+On ONE line — `SessionRow`, Today's "Last Workout", active and stale cards — the line is drawn by ONE shared view,
+`SessionTitleLine`, so Home and History stay identical. A capped title is drawn in two pieces
+(`SessionFormatting.exerciseTitleParts`): the names, which shorten with "…" when the line is too narrow, and the cap
+marker `· +N more`, which is never cut off — "Bench Press · Flat · Barbell, Squat · Low b… · +1 more", never
+"…Squat · Low b…" with the third exercise gone. The text is unchanged: the two pieces joined by one space are
+`exerciseTitle`. VoiceOver reads the line as one static text, the whole title with the count. The session-detail
+header has no line limit — it wraps — so it keeps its single `exerciseTitle` text.
+Files: `Utilities/VariationFormatting.swift`, `Utilities/SessionFormatting.swift`, `Views/SessionTitleLine.swift`,
+`Repository/WorkoutRepository.swift` (`exerciseNames`).
+
 ### Session detail
 Opened from a History row or from Today's "Last Workout" card — one shared view, `SessionDetailView`. The header
-shows the exercise line through `SessionFormatting.exerciseTitle` (HI7), the date as HI7's date line —
+shows the exercise line through `SessionFormatting.exerciseTitle` (HI7, in its existing uppercase caption style —
+"PULL-UP, BENCH PRESS · DUMBBELL"), the date as HI7's date line —
 `SessionFormatting.dateLabel`, "Tue · Aug 18" (with the year only outside the current year), on both the screen's
 title and the header — and a totals strip —
 volume · set count · "N exercises" (the logger's strip has no exercise count, LG10) — with the excluded-volume
@@ -105,11 +131,13 @@ Files: `Views/HistoryView.swift`, `Agent/WriteCommandExecutor.swift`, `Repositor
 Files: `Repository/BackupService.swift`, `Repository/WorkoutRepository.swift`.
 
 ### The session title on Today
-Today's "Workout in Progress" card names its exercises through `SessionFormatting.exerciseTitle`, and its "Last
-Workout" card uses the same title with the stat line `count · volume · minutes · Top: <top set>` — the same
+Today's "Workout in Progress" card (and its stale form) names its exercises through `SessionFormatting.exerciseTitle`:
+WHICH exercises, and their order, come from the session's working sets only (known issue (bu)); each one's entry —
+its name and shared parts — comes from `sessionExerciseEntries` over ALL the session's sets, so an exercise it names
+reads exactly as it will once the workout is finished. Its "Last Workout" card uses the same title with the stat line `count · volume · minutes · Top: <top set>` — the same
 volume as `SessionRow` and the detail header, with `—` when only reps-only sets contributed — plus the
 excluded-volume note on its own line when it applies.
-Files: `Views/TodayView.swift` (`activeExerciseNames`, `lastWorkoutStatLine`).
+Files: `Views/TodayView.swift` (`activeExerciseEntries`, `lastWorkoutStatLine`), `Views/SessionTitleLine.swift`.
 
 ## Rules for changing it
 
@@ -140,9 +168,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   verify-fitlog step 3 (the `status == "finished"` filter in `BackupService`).
 - **History cards are first-appearance** (HI1). → NO UNIT GUARD (ui-reviewer checks it); the repository's ordering
   helper → `WorkoutRepositoryTests.testExerciseNames_distinctInFirstAppearanceOrder`.
-- **One title formatter on every surface** (HI7). → NO GUARD for `SessionFormatting` itself (ui-reviewer checks the
-  cap-at-2 and date forms); `SessionFormatting.dateLabel` is exercised by Coach's card tests
+- **One title formatter on every surface** (HI7). → NO GUARD that each site calls it (ui-reviewer checks the sites,
+  the cap-at-2 and the date forms); `SessionFormatting.dateLabel` is exercised by Coach's card tests
   (`AgentConfirmCardDetailTests`, `AgentDiscardSessionTests`).
+- **Each exercise entry is its name plus the parts ALL its sets share, from the key, in catalog order** (HI7, amended
+  2026-11-02). → `SessionExerciseEntriesTests`: four typical sessions exactly
+  (`testOperatorsSessions_exactTitles`), a shared part kept and a differing one dropped
+  (`testSharedPartKept_differingPartDropped`), nothing shared → the bare name, a dimensionless exercise, empty
+  `set.attributes` still labelled from the key (`testEmptyAttributes_stillLabelledFromTheKey`), catalog order
+  (`testParts_inCatalogDimensionOrder`), warm-ups counted, first-appearance order, custom and archived exercises, and
+  the cap with longer entries; `WorkoutRepositoryTests.testExerciseNames_distinctInFirstAppearanceOrder` (through the
+  repository); UI `HistoryScreenshotTests.testHistoryStates` step 8 (a barbell row and a dumbbell row, each exactly).
+  Never read `set.attributes` here — it can be empty; the `variationKey` is the source of truth (CLAUDE.md
+  architecture #3).
 - **A failed delete shows the toast.** → NO GUARD (device-verified with the CRUD-UX gate, 2026-08-08).
 
 ## Known issues

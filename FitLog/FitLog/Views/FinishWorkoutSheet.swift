@@ -230,16 +230,23 @@ struct FinishWorkoutSheet: View {
         let setCount: Int
     }
 
+    /// One chip per exercise: its name and the variation parts all its sets share — the session title's rule (HI7,
+    /// `VariationFormatting.sessionExerciseEntries`, over ALL the session's sets). Still sorted by the bare exercise
+    /// name, and still counting working sets (both known issue (cc)).
     private var exerciseSummaries: [ExerciseSummary] {
         let grouped = Dictionary(grouping: allSets) { $0.exerciseID }
-        return grouped.map { id, sets in
+        let labels = Dictionary(
+            VariationFormatting.sessionExerciseEntries(allSets).map { ($0.exerciseID, $0.label) },
+            uniquingKeysWith: { first, _ in first })
+        let bareName: (String) -> String = { ExerciseCatalog.exercise(id: $0)?.name ?? $0 }
+        let sorted: [(key: String, value: [WorkoutSet])] = grouped.sorted { bareName($0.key) < bareName($1.key) }
+        return sorted.map { id, sets in
             ExerciseSummary(
                 id: id,
-                name: ExerciseCatalog.exercise(id: id)?.name ?? id,
+                name: labels[id] ?? bareName(id),
                 setCount: sets.filter { $0.setKind == "working" }.count
             )
         }
-        .sorted { $0.name < $1.name }
     }
 
     // MARK: - Actions

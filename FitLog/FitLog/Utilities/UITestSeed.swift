@@ -287,6 +287,9 @@ enum UITestSeed {
             seedRestLowData(into: container)
             return
         }
+        if arguments.contains(cappedTitleArgument) {
+            seedCappedTitle(into: container)
+        }
         if arguments.contains("-uitestSeedHistory") {
             seedHistory(into: container)
             return
@@ -421,6 +424,27 @@ enum UITestSeed {
                 attributes: ["grip_width": "Standard", "grip_direction": "Neutral"],
                 entries: [(0, 8, 1), (lb(25), 5, 0), (lb(-20), 6, 2)], startOrder: 1)
 
+        // S6 — pull-up in two grips, then DUMBBELL bench in two angles: the title keeps only what each exercise's sets
+        // share — "Pull-up, Bench Press · Dumbbell" — beside S1's "Bench Press · Barbell" (HI7). (10 days ago: after
+        // S3, so a row matched by "Pull-up" is still S3's.)
+        let s6 = makeSession(context, daysAgo: 10, durationMin: 58, bodyweightKg: 80)
+        addSets(context, session: s6, exerciseID: "pull_up",
+                variationKey: "pull_up|grip_direction=overhand|grip_width=wide",
+                attributes: ["grip_width": "Wide", "grip_direction": "Overhand"],
+                entries: [(0, 8, 2), (0, 7, 1)], startOrder: 1)
+        addSets(context, session: s6, exerciseID: "pull_up",
+                variationKey: "pull_up|grip_direction=neutral|grip_width=standard",
+                attributes: ["grip_width": "Standard", "grip_direction": "Neutral"],
+                entries: [(0, 9, 1)], startOrder: 3)
+        addSets(context, session: s6, exerciseID: "bench_press",
+                variationKey: "bench_press|angle=flat|equipment=dumbbell",
+                attributes: ["angle": "Flat", "equipment": "Dumbbell"],
+                entries: [(lb(50), 10, 2), (lb(55), 8, 1)], startOrder: 4)
+        addSets(context, session: s6, exerciseID: "bench_press",
+                variationKey: "bench_press|angle=incline|equipment=dumbbell",
+                attributes: ["angle": "Incline", "equipment": "Dumbbell"],
+                entries: [(lb(45), 10, 2)], startOrder: 6)
+
         // S4 — dip with NIL bodyweight (should render "BW —", no volume). (12 days ago)
         let s4 = makeSession(context, daysAgo: 12, durationMin: 35, bodyweightKg: nil)
         addSets(context, session: s4, exerciseID: "dip",
@@ -434,6 +458,37 @@ enum UITestSeed {
                 attributes: ["angle": "Flat", "equipment": "Barbell"],
                 entries: [(lb(125), 8, 2)], startOrder: 1)
 
+        try? context.save()
+        UserDefaults.standard.set(80.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
+    }
+
+    // MARK: - Capped-title seed (`-uitestSeedCappedTitle`)
+
+    /// One finished session of THREE exercises whose title is too long for one line — "Bench Press · Flat · Barbell,
+    /// Squat · Low bar · +1 more" — so a screenshot shows the names shortening while "· +1 more" stays whole
+    /// (`SessionTitleLine`, HI7), on Today's Last Workout card and the History row. Yesterday; nothing else seeded.
+    static let cappedTitleArgument = "-uitestSeedCappedTitle"
+
+    static func seedCappedTitle(into container: ModelContainer) {
+        let context = ModelContext(container)
+        for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
+        for set in (try? context.fetch(FetchDescriptor<WorkoutSet>())) ?? [] { context.delete(set) }
+        for session in (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [] { context.delete(session) }
+
+        let lb = { (x: Double) in x / 2.20462 }
+        let session = makeSession(context, daysAgo: 1, durationMin: 70, bodyweightKg: 80)
+        addSets(context, session: session, exerciseID: "bench_press",
+                variationKey: "bench_press|angle=flat|equipment=barbell",
+                attributes: ["angle": "Flat", "equipment": "Barbell"],
+                entries: [(lb(135), 8, 2), (lb(145), 6, 1)], startOrder: 1)
+        addSets(context, session: session, exerciseID: "squat",
+                variationKey: "squat|bar_position=low_bar",
+                attributes: ["bar_position": "Low bar"],
+                entries: [(lb(225), 5, 2), (lb(245), 3, 1)], startOrder: 3)
+        addSets(context, session: session, exerciseID: "deadlift",
+                variationKey: "deadlift|bar_type=standard",
+                attributes: ["bar_type": "Standard"],
+                entries: [(lb(315), 3, 1)], startOrder: 5)
         try? context.save()
         UserDefaults.standard.set(80.0, forKey: UserDefaultsKeys.defaultBodyweightKg)
     }
