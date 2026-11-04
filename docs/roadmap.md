@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(kh)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(lg)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(ki)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(lh)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -23,12 +23,27 @@ Re-planned (operator, 2026-10-31): **Phase 5.4 slice 4, "ready to push", is PARK
 which exercise is planned today. NEXT, in order: (1) the operator's week of phone checks on the current build; (2) the
 daily history; (3) routines linked to weekdays; (4) slice 4, redesigned on double progression; (5) slice 5 — Coach's
 Health tools. See `docs/decisions.md` 2026-10-31 and NEXT item 4 below. The daily history ✅ DONE (2026-11-01,
-75b4c48); routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9); variation titles ✅ DONE (2026-11-02, e63467a).
-NEXT (operator, 2026-11-02): (1) Progress's overview charts each exercise's catalog-default variation — investigation
-first (done; option (b), operator-approved 2026-11-04, in build: each row charts the variation trained most in the
-range, `docs/features/progress.md` PR1); (2) the alternation helper — which of two same-day routines is due; (3) slice 4 redesigned; (4) slice 5.
+75b4c48); routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9); variation titles ✅ DONE (2026-11-02, e63467a);
+Progress's most-trained variation (PR1), the bar weight following a unit flip ((dl)) and the logger's "Last time" block
+✅ DONE (2026-11-04, 10974b6). NEXT (operator, 2026-11-04): (1) the inputs follow the HIGHLIGHTED set — set 1 pre-fills last
+time's set 1 — amending CLAUDE.md rule #5, as its own slice; (2) the alternation helper — which of two same-day
+routines is due — which ALSO puts the most probable routine FIRST and highlighted in the + menu: by weekday, then the
+least-recently-done candidate, so barbell and dumbbell bench alternate (operator, 2026-11-03, reversing "the + menu
+stays as it is"); (3) slice 4 redesigned; (4) slice 5.
 
-Just done: **Variation titles — each exercise's shared variation parts in session titles** ✅ DONE (2026-11-02,
+Just done: **Three slices from one gate** ✅ DONE (2026-11-04, 10974b6), committed together — the pre-commit hook blocks a
+second gated commit from one gate ((lg)).
+- **Progress charts each exercise's most-trained variation (PR1).** Each overview row charts the variation with the
+  most finished working sets in the range — a tie goes to the default, then to the most recent; none → the default,
+  "No data in range" — and the detail opens on it. New `docs/features/progress.md` with lock PR1.
+- **The bar-weight field follows a unit flip ((dl)).** Flipping the unit re-expresses the field's number, so Done no
+  longer saves "45" lbs as 45 kg; stored values are not repaired — the operator checks theirs once.
+- **The logger's "Last time" block replaces the target line.** "Last time · <weekday> · <month day>" and every working
+  set of the last finished session of this variation, the next set to beat highlighted; "First time with this
+  variation" otherwise. Also the same-day tie-break (the later session counts), the sheet's recap header in " · "
+  (closing (ir)), and the smart default surviving opening. `docs/decisions.md` 2026-11-04. No schema change.
+
+Also done: **Variation titles — each exercise's shared variation parts in session titles** ✅ DONE (2026-11-02,
 e63467a). Every session title names each exercise followed by the variation parts all its sets in that session share,
 in catalog order, read from the `variationKey` — "Pull-up, Bench Press · Dumbbell" and "Pull-up, Bench Press ·
 Barbell" now differ; nothing shared → the bare name. One shared function feeds the History list, the detail header,
@@ -249,13 +264,14 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    ~~(2) **the daily history**~~ ✅ DONE (2026-11-01, 75b4c48 — one record per sleep day of what the card showed;
    schema v13). ~~(3) **routines linked to weekdays**~~ ✅ DONE (2026-11-01, 5f77be9 — schema v14; "FEATURE — Routines
    linked to weekdays" below). ~~**Variation names in session titles**~~ ✅ DONE (2026-11-02, e63467a — "Bench
-   Press · Dumbbell"; HI7 amended). NEXT UP, in order (operator, 2026-11-02): (1) **Progress's overview charts each
-   exercise's CATALOG-DEFAULT variation** — for example, Squat's default is Low bar while a user squats High bar,
-   and Pull-up's is Standard · Neutral, logged once — so those rows likely show "No data in range" though trained
-   weekly (the Reader, scored 40); investigation first — done (the Reader, 2026-11-04: every row, and the detail, open
-   on the default); option (b), operator-approved 2026-11-04, in build — each row charts the variation with the most
-   finished working sets in the range (`docs/features/progress.md` PR1); (2) **the alternation helper** — which of two same-day routines is due, worked out from the exercises and
-   variations logged, since sessions don't record their routine (RT9) — investigation first; (3) **Phase 5.4 slice 4,
+   Press · Dumbbell"; HI7 amended). ~~**Progress's overview charts each exercise's CATALOG-DEFAULT variation**~~ ✅ DONE
+   (2026-11-04, 10974b6 — each row charts its most-trained variation, PR1), with ~~**(dl)**~~ the bar weight and
+   ~~**the "Last time" block**~~ in the same commit. NEXT UP, in order (operator, 2026-11-04): (1) **the inputs follow the
+   HIGHLIGHTED set** — set 1 pre-fills last time's set 1 — amending CLAUDE.md rule #5, as its own slice; (2) **the
+   alternation helper** — which of two same-day routines is due, worked out from the exercises and variations logged,
+   since sessions don't record their routine (RT9) — investigation first; it ALSO puts the most probable routine FIRST
+   and highlighted in the + menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench
+   alternate (operator, 2026-11-03, reversing "the + menu stays as it is"); (3) **Phase 5.4 slice 4,
    redesigned** — "ready to push" for today's planned exercise, on green days, from double progression; (4) **Phase
    5.4 slice 5 — Coach's Health tools**, behind a separate Health permission.
    Then **Coach stalling
@@ -437,6 +453,64 @@ label is (ij).
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-11-04, Progress (PR1), the bar weight and "Last time" — the Reader's code reviews (Progress: eight findings;
+the bar weight and "Last time": ten; all below 8), captures, ui-reviewer, gate and /plant**
+- (ki) A chosen key that lacks a dimension or holds a value no longer in the catalog: the row's subtitle names the
+  default-filled variation while it charts that key, and the detail rebuilds a different key and opens on another
+  variation (the Reader, scored 5; the build's own estimate 4). Owner: `docs/features/progress.md`.
+- (kj) The Progress overview's all-time `@Query` of working sets re-runs the whole overview — chooser and every row's
+  reads — on every set or session save (scored 6; not confirmed that the hidden tab re-renders). Owner:
+  `docs/features/progress.md`.
+- (kk) No test fails if a row's series, delta or headline go back to the default key while its subtitle stays on the
+  chosen one; the chooser's range-start boundary is untested (scored 5). Owner: `docs/features/progress.md`.
+- (kl) The chooser and each row take their own `Date()` for the range, so their windows can differ at the start
+  boundary (scored 2). Owner: `docs/features/progress.md`.
+- (km) Small, Progress: the chooser rescans every working set once per exercise (scored 2); `chosenAttributes` is
+  computed twice per row (scored 2); the detail's `onAppear` empty-attributes fallback is now dead (scored 1). Owner:
+  `docs/features/progress.md`.
+- (kn) The Pull-up overview row sits behind the tab bar in both `progress-01` and `progress-02`, so no picture shows a
+  row on a non-default grip (scored 1). Owner: `docs/features/progress.md`.
+- (ko) PR tiles credit a different tied session depending on fetch order, so displayed dates depend on load order
+  (seen in the re-captured `progress-03b` / `progress-06b`; unscored). Owner: `docs/metrics.md`.
+- (kp) A comma decimal such as "20,5" in the bar-weight field makes Done silently save nothing (scored 6). Owner:
+  `docs/features/settings-export.md`.
+- (kq) In kg, opening Settings and tapping Done turns 20.41 into 20.5 (display rounding saved back; scored 1). Owner:
+  `docs/features/settings-export.md`.
+- (kr) A bar flipped there and back drifts — 35 lbs → "16" kg → "35.5" lbs, saved by Done — since each flip converts
+  the rounded text, not the stored kg (scored 6). Owner: `docs/features/settings-export.md`.
+- (ks) A restore or import inside Settings doesn't reload the bar field, so Done writes the old value back over the
+  restored one (scored 6; mostly older than this slice). Owner: `docs/features/settings-export.md`.
+- (kt) The Body Weight field beside it has the same unit-flip bug: a typed number is logged in the new unit (scored 5).
+  Owner: `docs/features/settings-export.md`.
+- (ku) `BarWeightUnitFlipUITests` passes even if Done saves nothing (scored 2), and its teardown resets to lbs / 45
+  rather than restoring what was there (scored 2). Owner: `docs/features/settings-export.md`.
+- (kv) A wrapped "Last time" line can end with a dangling " ·" (`logger-13`; scored 4). Owner: `docs/features/logger.md`.
+- (kw) The "Last time" block is hard-coded blue, as the old banner was, not the app accent (unscored). Owner:
+  `docs/features/logger.md`.
+- (kx) `logger-01`'s RIR is tapped after the log, and `logger-07` ("edit-sheet-rir") shows "+ RIR" — the tests'
+  intent doesn't match the shots; no logger shot shows a filled RIR pill (unscored). Owner: `docs/features/logger.md`.
+- (ky) No screenshot shows "Last time · Today", a band exercise, an edit in progress or a large-text wrap (unscored).
+  Owner: `docs/features/logger.md`.
+- (kz) Sessions are ordered by local day before start time, so after travel across time zones the wrong session can
+  count as last time; identical start times fall to fetch order (scored 3). Owner: `docs/features/logger.md`.
+- (la) Each exercise switch now looks history up twice (`selectExercise` and the `.task` re-seed; scored 3). Owner:
+  `docs/features/logger.md`.
+- (lb) The block's heading (the session's start) and the variation sheet's recap (its finish) can show different days
+  for a session crossing midnight (scored 2). Owner: `docs/features/logger.md`.
+- (lc) `LastTimeRecap.doneCount` is used only by tests (scored 1). Owner: `docs/features/logger.md`.
+- (ld) An OLDER force-unwrap, `set.bandLabel!` at `SetFormatting.swift` ~:17, which CLAUDE.md forbids — and the gate's
+  force-unwrap check (verify-fitlog 4a) did not catch it (unscored). Owner: `docs/features/load-model.md` and
+  `.claude/agents/verify-fitlog.md`.
+- (le) The logger card's and History card's subtitles and History's delete dialog read `set.attributes` through
+  `SetFormatting.variationSubtitle(for:)`, not the `variationKey` (`ActiveWorkoutView` ~:1574, `HistoryView` ~:617,
+  ~:467) (unscored). Owner: `docs/features/history.md`.
+- (lf) A question for the operator: LM8 (`docs/features/load-model.md`, LOCKED) still calls the hand-captured
+  `screenshots/load-model/` frames "the reference", while ui-reviewer now treats their drift as an observation only.
+- (lg) TOOLING: the pre-commit hook's check (c) — HEAD must equal the marker's `headSha` — blocks a second gated
+  commit from one gate even when every staged blob equals the tested tree, so /stage step 5's "separate gated commits
+  per concern" can't work; fix the hook, or /stage's text (2026-11-04, three slices committed together). Owner:
+  `.claude/hooks/guard-core.sh` and `.claude/commands/stage.md`.
+
 **Found 2026-11-02, variation titles — the Reader's code review (two rounds), captures, gate and /plant**
 - (jx) The "marker never cut off" rule has no line in history.md's guard list or the ui-reviewer checklist, and the UI
   test checks only the full text — only the screenshots prove it (scored 6). Owner: `docs/features/history.md`.
@@ -531,8 +605,6 @@ label is (ij).
   `screenshots/readiness/README.md` and `docs/features/healthkit.md`.
 
 **Found 2026-10-29, the (hy) fix and its gate**
-- (ir) The change-variation sheet's header joins a variation's parts with a space instead of " · " ("LAST TIME · FLAT
-  BARBELL"; `ActiveWorkoutView` ~:465–467; ui-reviewer, the (hy) gate, scored 3). Owner: `docs/features/logger.md`.
 - (is) Extends (ce): set-count wording not built through `SetFormatting.setCountLabel` also at `ReadinessVerdict`
   ~:329 (ui-reviewer, the (hy) gate). Owner: `docs/features/healthkit.md`.
 - (it) R4 PART 5 EVIDENCE, extending (em): at the (hy) gate, ui-reviewer skipped readiness-02 and -03, saying they
@@ -668,7 +740,10 @@ label is (ij).
 - (gr) The UI-test seed `-uitestSeedPreRestore` leaves empty, trusted `pre-restore-<ts>` folders in the simulator app,
   never removed (`Utilities/UITestSeed.swift` ~:869). Owner: `docs/features/settings-export.md`.
 - (gs) Progress's range total shows "0 lbs" where other screens show "—" when only stack or band sets contributed
-  (`ProgressChartView` ~:163-167; ui-reviewer, the (ga) gate). Owner: `docs/metrics.md`.
+  (`ProgressChartView` ~:163-167; ui-reviewer, the (ga) gate). It now reads STALE BY CODE (ui-reviewer, the 2026-11-04
+  gate): `totalVolume` sets the fallback for such sets (`WorkoutRepository` ~:501-503) and the strip then shows "—"
+  (`ProgressChartView` ~:199-203); unconfirmed on screen, since no seed logs stack or band sets ((cf)). Owner:
+  `docs/metrics.md`.
 - (gt) Settings' row icons use `.blue` while the Health rows use the accent colour (`SettingsView` ~:357–851 vs
   ~:701, ~:749; ui-reviewer, the (ga) gate). Owner: `docs/features/settings-export.md`.
 - (gu) A workout with only warm-up sets shows "0 sets" and no exercise on Today's active card (`TodayView` ~:518-529;
@@ -775,8 +850,9 @@ label is (ij).
 - (fe) `logger-07` is mislabelled — its test taps RIR "2" after logging, which selects the NEXT set's choice
   (`LoggerScreenshotTests.testRecaptureLogger` ~:95), so 07 and 07b show the same nil state. Owner:
   `docs/features/logger.md`.
-- (ff) A question for the operator: should the "Set N target" banner stay visible while a set is being edited
-  (`ActiveWorkoutView` ~:495–503)?
+- (ff) A question for the operator: the "Set N target" banner it asked about is gone — the "Last time" block replaced
+  it (2026-11-04, 10974b6). Should the block stay visible while a set is being edited? Today it does, with its highlight
+  unchanged (`ActiveWorkoutView` `lastTimeBlock`).
 
 **Found 2026-10-17, the (dz) delete slice, its reviews and its gate**
 - (ep) VN4's wording still says `deleteVariation` has "both note-delete loops" — it now has one — and names the
@@ -863,9 +939,6 @@ label is (ij).
 - (dj) A bar-weight edit in Settings is saved only by **Done**; closing Settings by swiping the sheet down discards it
   (`SettingsView` — `saveBarWeight()` runs only from the Done button). Found by reading the code; not observed on a
   device. Owner: `docs/features/settings-export.md`.
-- (dl) Changing the unit in Settings doesn't reload the bar-weight field (`SettingsView` ~:1180–1192), so lbs → kg
-  then Done saves the old "45" as 45 kg. Found by reading the code; not observed. Owner:
-  `docs/features/settings-export.md`.
 
 **Found 2026-10-12, the re-pin gate and the portrait lock**
 - (de) The deferred three-worker gate trial's premise is re-opened — the frozen-safe-area flake it feared is fixed
@@ -1135,7 +1208,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
   - **5.4 — the Readiness card, with Coach on top** — IN PROGRESS, the first feature (NEXT item 4); slice 1 ✅ DONE
     (2026-10-25, 2dc10dc), slice 2a ✅ DONE (2026-10-27, 36b77cf), slice 2b ✅ DONE (2026-10-28, dd6bc43), slice 3a ✅ DONE
-    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935), slice 4 PARKED in its RIR form (2026-10-31, `docs/decisions.md` 2026-10-31), the daily history ✅ DONE (2026-11-01, 75b4c48 — schema v13), routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9 — schema v14), variation titles ✅ DONE (2026-11-02, e63467a); NEXT Progress's catalog-default overview (investigation first), then the alternation helper, then slice 4 redesigned, then slice 5. REDEFINED 2026-10-25 as a Readiness
+    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935), slice 4 PARKED in its RIR form (2026-10-31, `docs/decisions.md` 2026-10-31), the daily history ✅ DONE (2026-11-01, 75b4c48 — schema v13), routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9 — schema v14), variation titles ✅ DONE (2026-11-02, e63467a), Progress's most-trained variation (PR1), the bar weight ((dl)) and the "Last time" block ✅ DONE (2026-11-04, 10974b6); NEXT the inputs follow the highlighted set (amending rule #5), then the alternation helper, then slice 4 redesigned, then slice 5. REDEFINED 2026-10-25 as a Readiness
     card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
     `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
     training load — ✅ DONE (2026-10-25, 2dc10dc); (2) the card — 2a ✅ DONE (2026-10-27, 36b77cf): true night-time values, (bz)
@@ -1158,4 +1231,4 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
 
 ## Closed follow-up labels
 
-Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · (dc) (fixed 2026-10-17, d45a2d1 — a re-record never loses the existing recording: one shared helper, `VoiceNoteStore.placeRecording`, replaces in one step and never deletes first; VN4 amended in place, operator-approved, with the original kept; device check pending) · (dz) (fixed 2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing: one save per delete, a rollback on any failure, the recordings removed only after the save; VN4, VN18, LG18 and data-model's session-note delete rule amended in place, operator-approved, with the originals kept; device check pending) · (dy) (fixed 2026-10-18, c782439 — import-merge is all-or-nothing: strict "existing" fetches, one save with a rollback, audio and settings only after the save, a refusing move so an import never overwrites a recording, "Nothing was changed." on a rolled-back failure) · (dt) (fixed 2026-10-18, 116fe36 — leftover staging files are swept at launch: once per launch, at startup, only exactly-named `.<UUID>.restoring` regular files directly in `VoiceNotes/` whose change time is before the launch; never a symlink or a folder; one shared staging name) · (eo) (fixed 2026-10-19, 7f882e2 — every /plant and /capture test run, and the schema guard's migration run, goes through `scripts/run-named-tests.sh`, which fails a run that executed nothing or not every named test) · (dm) (fixed 2026-10-19, 74caf5f — a store recovery writes a strict, versioned list of every recording and clones each one beside the set-aside store; the sweep and a restore never delete or replace a listed name, and anything that destroys a recording the set-aside store may own clones it first; VN6 and VN4 amended in place, operator-approved, with the originals kept) · (dn) (fixed 2026-10-24, 3f8e46b — the store's configuration is one shared static, opened through `FitLogApp.openStore`, at the location every recovery lookup uses; a proof test reads a probe back through the file at that location; a missing or non-regular store file reads as unsure, never clear; VN6 amended in place, operator-approved, with the original kept) · (ga) (fixed 2026-10-24, 6f36532 — no unit test touches the app's real data: settings, App Lock, untrusted-list, safety-copy and recordings seams that default to the real ones, `SnapshotLocation` pairing a safety-copy folder with its own list, every test's own settings and folders, and a read-only tripwire in 18 test classes) · (du) (fixed 2026-10-24, 42fbaa2 — a pre-restore safety copy is trusted only once the restore's save has succeeded, by its name alone: `pending-pre-restore-<UUID>` until the save, an atomic discard marker for a failed restore's undeletable copy, an unmarked pending copy never deleted, the old untrusted list still honoured and never written, monotonic trusted names, and the Undo's own copy never pruned; SE7 amended in place, operator-approved) · (bz) (fixed 2026-10-27, 36b77cf, Phase 5.4 slice 2a — Today re-reads Health when the app returns to the foreground, one refresh at a time; device check pending) · (hj) (fixed 2026-10-27, 36b77cf, Phase 5.4 slice 2a — the readiness fixture's display states and deviations come from the logic, from synthetic histories) · (hd) (fixed 2026-10-28, dd6bc43, Phase 5.4 slice 2b — the hand-captured readiness-01 and home-06 replaced by test-made shots holding only fixture data, for the working tree; see (hx)) · (hy) (fixed 2026-10-29, 2b795bc — the green reason reads "Sleep, HRV and resting heart rate in your normal range or better", and "How readiness works" paragraph 3 begins "Ready to train: all three are in your normal range or better."; wording operator-approved) · (iq) (fixed 2026-10-29, Phase 5.4 slice 3a's docs commit — `docs/features/healthkit.md`'s Known issues cited the closed (hd) and "a follow-up, labelled at the slice's commit"; they now point at (hx) and (hz)) · (ch) (fixed 2026-10-18, c782439 — Progress's Added-load readout in the locked notation; the axis keeps plain numbers) · (dd) (fixed 2026-10-18, c782439 — the edit-mode buttons equal width) · (dr) (fixed 2026-10-18, c782439 — a session's volume shows "—" when nothing contributed kg, on History, Today and Analytics; AN27 amended in place, operator-approved, with the original kept) · (bw) (fixed 2026-10-18, c782439 — History's detail uses the shared date line, which shows the year only outside the current year; HI7 amended in place, operator-approved, with the original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`) · (jw) (met 2026-11-01 — the Reader's reminder that RT14 and rule #6 cited a decisions entry not yet written, scored 2; `docs/decisions.md` 2026-11-01, routines linked to weekdays, quotes rule #6's previous wording) · (jp) (accepted 2026-11-02 — a workout counts for the day it FINISHES, and few people train past midnight, so the hide check's finish day stays; scored 4 by the review, 1 in the operator's list).
+Closed — detail in the archive and `docs/decisions.md`; never reused: (f), (h), (o), (r), (s), (aa), (ae), (aj) · (y) (fixed 2026-10-06, 5642db9; device-verified 2026-10-06 — every copy card is tied to its source set) · (aw) (fixed 2026-10-06, 145d5c3; device-verified 2026-10-06 — workout notifications in one shared place) · (bk) (fixed 2026-10-06, 57e96f5; device-verified 2026-10-06 — a copy ends when its workout ends anywhere) · (bg) (fixed 2026-10-06, e8a3dca; device-verified 2026-10-06 — custom-exercise defaults in the user's unit, within the screen's ranges) · (bh) (fixed 2026-10-06, 78639f3; device-verified 2026-10-06 — a workout's start time reads in local time) · (ca) (fixed 2026-10-10, 2700405 — every set count reads "1 set", through one helper) · (bs) (fixed 2026-10-10, a9640e9; device-verified 2026-10-11 — FitLog cleans up its own temporary files) · (bt) (fixed 2026-10-10, a9640e9 — `docs/security.md`'s "self-healing" claim corrected; checked with (bs)'s device check, 2026-10-11) · (db) (fixed 2026-10-14, e556d44; device-verified 2026-10-14 — Coach's OpenAI traffic is never written to disk; the old network cache is removed at launch) · (cz) (fixed 2026-10-12, R4 batch 3 — VN14 (meaning, operator-approved: audio in the backup when opted in), VN4 and VN21 amended in place with the originals kept; unique custom-exercise names promoted to EC6) · (cq) (fixed 2026-10-12, R4 batch 2 — RT7 (meaning, operator-approved: routines always in the backup), RT8, RT9 and LM5 amended in place with the originals kept; its stale code comments moved to (cp)) · (cv) (fixed 2026-10-12, R4 batch 2 — the per-load-mode metric rules' one home is `docs/metrics.md`; load-model.md LM7 points there) · (bm) (fixed 2026-10-12, R4 batch 2 — load-model.md's Current behaviour now follows the code: Progress excludes stack and band exercises) · (co) (fixed 2026-10-12, R4 batch 1 — the out-of-date wording of LG6, LG17, NO9, AK11 and AK12 amended in place, operator-approved, with each original kept) · (di) (fixed 2026-10-14, R4 batch 4 — SE5, HK7, HK8 and HK9 amended in place, operator-approved, with each original kept) · (dk) (fixed 2026-10-16, daa2ff6 — a restore is all-or-nothing: strict fetches, one save, a rollback that also discards the attempt's own safety copy, audio and settings only after the save; SE7 and VN4 amended in place, operator-approved, with the originals kept) · (dc) (fixed 2026-10-17, d45a2d1 — a re-record never loses the existing recording: one shared helper, `VoiceNoteStore.placeRecording`, replaces in one step and never deletes first; VN4 amended in place, operator-approved, with the original kept; device check pending) · (dz) (fixed 2026-10-17, 9cfd7dc — deleting a workout or an exercise is all-or-nothing: one save per delete, a rollback on any failure, the recordings removed only after the save; VN4, VN18, LG18 and data-model's session-note delete rule amended in place, operator-approved, with the originals kept; device check pending) · (dy) (fixed 2026-10-18, c782439 — import-merge is all-or-nothing: strict "existing" fetches, one save with a rollback, audio and settings only after the save, a refusing move so an import never overwrites a recording, "Nothing was changed." on a rolled-back failure) · (dt) (fixed 2026-10-18, 116fe36 — leftover staging files are swept at launch: once per launch, at startup, only exactly-named `.<UUID>.restoring` regular files directly in `VoiceNotes/` whose change time is before the launch; never a symlink or a folder; one shared staging name) · (eo) (fixed 2026-10-19, 7f882e2 — every /plant and /capture test run, and the schema guard's migration run, goes through `scripts/run-named-tests.sh`, which fails a run that executed nothing or not every named test) · (dm) (fixed 2026-10-19, 74caf5f — a store recovery writes a strict, versioned list of every recording and clones each one beside the set-aside store; the sweep and a restore never delete or replace a listed name, and anything that destroys a recording the set-aside store may own clones it first; VN6 and VN4 amended in place, operator-approved, with the originals kept) · (dn) (fixed 2026-10-24, 3f8e46b — the store's configuration is one shared static, opened through `FitLogApp.openStore`, at the location every recovery lookup uses; a proof test reads a probe back through the file at that location; a missing or non-regular store file reads as unsure, never clear; VN6 amended in place, operator-approved, with the original kept) · (ga) (fixed 2026-10-24, 6f36532 — no unit test touches the app's real data: settings, App Lock, untrusted-list, safety-copy and recordings seams that default to the real ones, `SnapshotLocation` pairing a safety-copy folder with its own list, every test's own settings and folders, and a read-only tripwire in 18 test classes) · (du) (fixed 2026-10-24, 42fbaa2 — a pre-restore safety copy is trusted only once the restore's save has succeeded, by its name alone: `pending-pre-restore-<UUID>` until the save, an atomic discard marker for a failed restore's undeletable copy, an unmarked pending copy never deleted, the old untrusted list still honoured and never written, monotonic trusted names, and the Undo's own copy never pruned; SE7 amended in place, operator-approved) · (bz) (fixed 2026-10-27, 36b77cf, Phase 5.4 slice 2a — Today re-reads Health when the app returns to the foreground, one refresh at a time; device check pending) · (hj) (fixed 2026-10-27, 36b77cf, Phase 5.4 slice 2a — the readiness fixture's display states and deviations come from the logic, from synthetic histories) · (hd) (fixed 2026-10-28, dd6bc43, Phase 5.4 slice 2b — the hand-captured readiness-01 and home-06 replaced by test-made shots holding only fixture data, for the working tree; see (hx)) · (hy) (fixed 2026-10-29, 2b795bc — the green reason reads "Sleep, HRV and resting heart rate in your normal range or better", and "How readiness works" paragraph 3 begins "Ready to train: all three are in your normal range or better."; wording operator-approved) · (iq) (fixed 2026-10-29, Phase 5.4 slice 3a's docs commit — `docs/features/healthkit.md`'s Known issues cited the closed (hd) and "a follow-up, labelled at the slice's commit"; they now point at (hx) and (hz)) · (ch) (fixed 2026-10-18, c782439 — Progress's Added-load readout in the locked notation; the axis keeps plain numbers) · (dd) (fixed 2026-10-18, c782439 — the edit-mode buttons equal width) · (dr) (fixed 2026-10-18, c782439 — a session's volume shows "—" when nothing contributed kg, on History, Today and Analytics; AN27 amended in place, operator-approved, with the original kept) · (bw) (fixed 2026-10-18, c782439 — History's detail uses the shared date line, which shows the year only outside the current year; HI7 amended in place, operator-approved, with the original kept) · Q7 (closed 2026-10-06: the deployment target is iOS 26.4 and the docs say so — R1 removed the "docs say iOS 18+" premise) · 5.3c follow-ups (a), (b), (d) · 5.3 SEED items (a)–(d) · Phase 2 item b (fixed 2026-08-22, 3d5c117 — Build 6b: the test-target isolation warnings) · Phase 2 item a (done 2026-10-10, a995219 — the connected-state screenshots, captured by hand) · Phase 2 item e · Phase 2b item a · Phase 3 items 1 and 3, security deferral (ii) · Issue 1, Issue A, Bugs A–D · 5.3 carries: the `AgentToolRegistry.notationWithUnit` hand-roll and `TodayView.activeExerciseNames` cap-at-2 (fixed 2026-09-21, 0f4adbb), the logger's per-exercise volume labels (fixed 2026-09-21, c41644e) · Fix 1 (built 2026-09-24; its device check is pending in `docs/device-signoff.md`) · (jw) (met 2026-11-01 — the Reader's reminder that RT14 and rule #6 cited a decisions entry not yet written, scored 2; `docs/decisions.md` 2026-11-01, routines linked to weekdays, quotes rule #6's previous wording) · (jp) (accepted 2026-11-02 — a workout counts for the day it FINISHES, and few people train past midnight, so the hide check's finish day stays; scored 4 by the review, 1 in the operator's list) · (dl) (fixed 2026-11-04, 10974b6 — the bar-weight field re-expresses its number on a unit flip, so Done saves the shown value in the new unit; stored values not repaired; device check pending) · (ir) (fixed 2026-11-04, 10974b6 — the variation sheet's "LAST TIME · …" header joins the variation's parts with " · ").

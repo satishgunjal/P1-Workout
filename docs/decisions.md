@@ -16,6 +16,9 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-04 — Progress charts each exercise's most-trained variation (PR1)](#2026-11-04--progress-charts-each-exercises-most-trained-variation-pr1)
+- [2026-11-04 — The bar-weight field follows a unit flip ((dl))](#2026-11-04--the-bar-weight-field-follows-a-unit-flip-dl)
+- [2026-11-04 — The logger's 'Last time' block replaces the target line](#2026-11-04--the-loggers-last-time-block-replaces-the-target-line)
 - [2026-11-02 — Session titles show each exercise's shared variation parts (HI7 amended)](#2026-11-02--session-titles-show-each-exercises-shared-variation-parts-hi7-amended)
 - [2026-11-01 — Routines linked to weekdays; schema v14](#2026-11-01--routines-linked-to-weekdays-schema-v14)
 - [2026-11-01 — Phase 5.4: the daily readiness history; schema v13](#2026-11-01--phase-54-the-daily-readiness-history-schema-v13)
@@ -356,9 +359,26 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 339 entries -->
+<!-- index: 342 entries -->
 
 ---
+
+## 2026-11-04 — Progress charts each exercise's most-trained variation (PR1)
+WHY: every overview row charted the catalog DEFAULT variation, so for a user who trains another variation the row read 'No data in range' in every range, and their details opened on the wrong variation (the Reader, scored 40).
+WHAT, option (b), operator-approved: from the exercise's finished working sets in the range, the variation with the most sets; a tie goes to the default, then to the most recent; none → the default. One variation per row (metrics.md); the detail opens on it. Worked out at query time; nothing stored. Progress gains its own feature doc, docs/features/progress.md, with the new lock PR1.
+PROOF: gate PASS, 1,551 unit / 89 UI; /plant PR-a to PR-f RED.
+
+## 2026-11-04 — The bar-weight field follows a unit flip ((dl))
+WHY: flipping the display unit and tapping Done saved the SHOWN number in the NEW unit — '45' lbs became 45 kg — without the user touching the field (ui-reviewer, scored 12). Display-only: no set or metric uses the bar weight, but a backup carries it.
+WHAT: the field re-expresses its text on a unit flip, keeping an unsaved edit. No automatic repair of stored values — the operator checks theirs once.
+PROOF: /plant BW-a and BW-b RED.
+
+## 2026-11-04 — The logger's 'Last time' block replaces the target line
+WHY: the target line ('Set 1 target · … beat … last set') never advanced after a log, always said 'First time — set your baseline' for stack and band, and the operator — who varies weight between sets — never found it useful; what they needed was their last session's sets, which they checked in History.
+WHAT, operator-approved: 'Last time · <weekday> · <month day>' and every working set of the last finished session of this variation, in logged order, through the locked notation, at most four per line and never truncated, with the next set to beat highlighted; 'First time with this variation' otherwise. Both bugs disappear by construction. Also: a same-day tie-break — the later session counts as last time (scored 8); the variation sheet's recap header joins with ' · ' — closing (ir); and the smart default now survives opening — the weight had reset to 0 (ui-reviewer, scored 15–20; older than this slice). ui-reviewer now treats the hand-captured screenshots/load-model/ as observations only.
+NEXT, operator-approved in principle: the inputs follow the HIGHLIGHTED set — set 1 pre-fills last time's set 1 — amending CLAUDE.md rule #5, as its own slice.
+Committed together with the Progress and bar-weight slices in one commit, since the hook blocks a second gated commit from one gate.
+PROOF: /plant LT1 to LT6 RED.
 
 ## 2026-11-02 — Session titles show each exercise's shared variation parts (HI7 amended)
 WHY: a user can alternate barbell and dumbbell bench — but every title read 'Pull-up, Bench Press', so the two sessions couldn't be told apart without opening each session. The logger and History's detail cards already showed variations; only the one-line titles didn't.
