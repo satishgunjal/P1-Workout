@@ -27,6 +27,9 @@ captures of it.
 `load-model-04d-session-total-excluded-note-dark.png` shows the pre-Phase-5.2 **four-slot** tab bar
 (`Today · History · Progress · Analytics`) instead of today's five slots with **Stats** and **Coach**.
 Read the load-mode content; ignore the tab bar.
+The five logger frames (`01a`, `02b`, `03c`, `03d`, `05e`) also show the logger's old target line ("First time — set
+your baseline"), which the "Last time" block replaced on 2026-11-04 (`docs/features/logger.md`) — out of date in the
+same way; ignore it.
 It also shows History's old long date in the session detail's title and header ("Aug 10, 2026" / "Monday, August 10, 2026"), not HI7's current "Mon · Aug 10" form (recorded 2026-10-18) — out of date like the tab bar, and not what this frame documents; ignore it.
 
 ## Why they are not simply regenerated
@@ -49,3 +52,7 @@ folder covers the Phase 4 load model.
 Until that suite exists, this is a **decided, stable state with a reopen condition** — not an open
 question. A reviewer flagging the stale tab bar here is observing something already recorded, not
 finding something new.
+
+**These frames are HAND-CAPTURED, so their drift is an OBSERVATION, never a violation** (operator,
+2026-11-04; the rule is in `.claude/agents/ui-reviewer.md`): stale chrome or stale content here is
+reported as a coverage note, and the load-mode behaviour itself is judged from the code.

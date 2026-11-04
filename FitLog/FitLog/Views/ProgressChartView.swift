@@ -73,6 +73,39 @@ enum ProgressUI {
         Dictionary(uniqueKeysWithValues: ex.dimensions.map { ($0.key, $0.defaultValue) })
     }
 
+    /// THE overview row's variation (docs/features/progress.md PR1): among `ex`'s WORKING sets of FINISHED sessions
+    /// logged inside `range` (nil = all time), the variationKey with the most sets. A tie goes to the catalog default
+    /// when it is among the tied, otherwise to the tied key logged most recently. No such set → the catalog default,
+    /// so the row still reads "No data in range". Worked out at read time (CLAUDE.md #5) — nothing is stored. An
+    /// active session's sets and warm-ups never count. `range` is matched on `loggedAt`, as `progressSeries` does.
+    static func chosenVariationKey(for ex: ExerciseDefinition, sets: [WorkoutSet],
+                                   finishedSessionIDs: Set<UUID>, range: DateInterval?) -> String {
+        let fallback = defaultVariationKey(ex)
+        var counts: [String: Int] = [:]
+        var latest: [String: Date] = [:]
+        for set in sets where set.exerciseID == ex.id && set.setKind == "working"
+            && finishedSessionIDs.contains(set.sessionID) && (range?.contains(set.loggedAt) ?? true) {
+            counts[set.variationKey, default: 0] += 1
+            latest[set.variationKey] = max(latest[set.variationKey] ?? .distantPast, set.loggedAt)
+        }
+        guard let most = counts.values.max() else { return fallback }
+        let tied = counts.filter { $0.value == most }.map(\.key)
+        if tied.contains(fallback) { return fallback }
+        // The most recent of the tied; equal times fall to key order, so the answer never depends on hashing.
+        return tied.max { a, b in
+            let (da, db) = (latest[a] ?? .distantPast, latest[b] ?? .distantPast)
+            return da == db ? a > b : da < db
+        } ?? fallback
+    }
+
+    /// The attributes of a chosen `variationKey` — the row's subtitle and the detail's initial pickers — read from the
+    /// key (`VariationFormatting.attributes`), with the catalog default filling any dimension the key lacks.
+    static func chosenAttributes(for ex: ExerciseDefinition, variationKey: String) -> [String: String] {
+        defaultAttributes(ex).merging(VariationFormatting.attributes(exerciseID: ex.id, variationKey: variationKey)) {
+            _, chosen in chosen
+        }
+    }
+
     /// "Flat · Barbell" — ordered by catalog dimensions, middle-dot to match the logger.
     static func variationSubtitle(exercise: ExerciseDefinition, attributes: [String: String]) -> String {
         exercise.dimensions
@@ -109,6 +142,9 @@ struct ProgressChartView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
     @State private var range: ProgressRange = .threeMonths
+    // What each row's variation is chosen from (PR1): the working sets and the finished sessions, read live.
+    @Query(filter: #Predicate<WorkoutSet> { $0.setKind == "working" }) private var workingSets: [WorkoutSet]
+    @Query(filter: #Predicate<WorkoutSession> { $0.status == "finished" }) private var finishedSessions: [WorkoutSession]
 
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
     private var interval: DateInterval? { range.interval() }
@@ -206,11 +242,17 @@ struct ProgressChartView: View {
                 .font(.headline)
                 .padding(.horizontal)
 
+            let finishedIDs = Set(finishedSessions.map(\.id))
             ForEach(lifts) { lift in
+                // ONE variation per row (PR1): the key, headline, sparkline, delta and subtitle all read it, and the
+                // detail opens on it.
+                let key = ProgressUI.chosenVariationKey(for: lift, sets: workingSets,
+                                                        finishedSessionIDs: finishedIDs, range: interval)
                 NavigationLink {
-                    ProgressDeepView(exerciseID: lift.id, initialRange: range)
+                    ProgressDeepView(exerciseID: lift.id, initialRange: range,
+                                     initialAttributes: ProgressUI.chosenAttributes(for: lift, variationKey: key))
                 } label: {
-                    LiftOverviewRow(lift: lift, range: range)
+                    LiftOverviewRow(lift: lift, range: range, variationKey: key)
                 }
                 .buttonStyle(.plain)
             }
@@ -223,16 +265,18 @@ struct ProgressChartView: View {
 private struct LiftOverviewRow: View {
     let lift: ExerciseDefinition
     let range: ProgressRange
+    /// The row's ONE variation (`ProgressUI.chosenVariationKey`, PR1).
+    let variationKey: String
 
     @Environment(\.modelContext) private var modelContext
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
 
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
     private var interval: DateInterval? { range.interval() }
-    private var variationKey: String { ProgressUI.defaultVariationKey(lift) }
     private var primaryMetric: ProgressMetric { ProgressUI.metricOptions(for: lift)[0] }
     private var subtitle: String {
-        ProgressUI.variationSubtitle(exercise: lift, attributes: ProgressUI.defaultAttributes(lift))
+        ProgressUI.variationSubtitle(exercise: lift,
+                                     attributes: ProgressUI.chosenAttributes(for: lift, variationKey: variationKey))
     }
 
     private var series: [Double] {
@@ -334,13 +378,16 @@ struct ProgressDeepView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
 
-    @State private var selectedAttributes: [String: String] = [:]
+    @State private var selectedAttributes: [String: String]
     @State private var metric: ProgressMetric = .e1RM
     @State private var range: ProgressRange
 
-    init(exerciseID: String, initialRange: ProgressRange) {
+    /// Opens on the overview row's variation (`initialAttributes`, PR1). A picker change here stays here — it never
+    /// flows back to the row.
+    init(exerciseID: String, initialRange: ProgressRange, initialAttributes: [String: String]) {
         self.exerciseID = exerciseID
         _range = State(initialValue: initialRange)
+        _selectedAttributes = State(initialValue: initialAttributes)
     }
 
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }

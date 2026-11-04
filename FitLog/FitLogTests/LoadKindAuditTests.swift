@@ -13,7 +13,7 @@ import SwiftData
 /// The dumbbell ×2 path (the one LEGITIMATE loadType consumer) is asserted untouched.
 ///
 /// View-private helpers re-keyed by this build have no testable seam and are NOT covered here:
-/// `ActiveWorkoutView.isBodyweightLoadKind` / `LoggerVariationCard.showsE1RM` (SwiftUI computed vars)
+/// `LoggerVariationCard.showsE1RM` (a SwiftUI computed var)
 /// and `HistoryView.VariationCard.isBodyweightLoadKind` / `isNonKg`. Their basis is the same
 /// `loadKind == "externalAdded"` / `loadKind == "external"` rule proven below via ProgressUI + repo.
 final class LoadKindAuditTests: XCTestCase {

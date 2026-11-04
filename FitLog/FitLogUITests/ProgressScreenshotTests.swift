@@ -18,11 +18,13 @@ final class ProgressScreenshotTests: XCTestCase {
         app.tabBars.buttons["Progress"].tap()
         XCTAssertTrue(app.staticTexts["Progress"].waitForExistence(timeout: 5))
 
-        // 1) Overview at default 3M — squat should show NO delta chip (1 in-window point)
+        // 1) Overview at default 3M — each row charts the variation with the most sets in the range (PR1): squat on
+        //    High bar with NO delta chip (1 in-window point), pull-up on Narrow · Neutral
         scrollToTop()
         shot("progress-01-overview-3M")
 
-        // 2) Switch to 1Y — summary + sparklines + deltas change (in-window, not all-time)
+        // 2) Switch to 1Y — summary + sparklines + deltas change (in-window, not all-time); squat's row is Low bar,
+        //    trained more often but only before the last 3M
         if app.buttons["1Y"].waitForExistence(timeout: 3) { app.buttons["1Y"].tap() }
         usleep(400_000)
         shot("progress-02-overview-1Y")
@@ -53,7 +55,8 @@ final class ProgressScreenshotTests: XCTestCase {
         shot("progress-05b-bench-incline-prs")
         back()
 
-        // 6) Pull-up deep view — Added load / Volume toggle (NO Est. 1RM), bodyweight PRs
+        // 6) Pull-up deep view — opens on the row's Narrow · Neutral; Added load / Volume toggle (NO Est. 1RM),
+        //    bodyweight PRs
         openLift("Pull-up")
         scrollToTop()
         // (ch) The Added-load readout reads in the LOCKED notation — "BW", or a signed "+N" / "−N" (U+2212) with its
@@ -69,7 +72,49 @@ final class ProgressScreenshotTests: XCTestCase {
         back()
     }
 
+    /// PR1: each overview row names the variation it charts — the one with the most sets in the range, not the catalog
+    /// default — and its detail opens on that same variation (the segment selected), at 3M and again at 1Y.
+    @MainActor
+    func testOverviewRow_andDetail_readTheChosenVariation() throws {
+        app.launchArguments = ["-uitestSeedProgress", "-uitestDark"]
+        app.launch()
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.staticTexts["Progress"].waitForExistence(timeout: UITestWait.nav))
+
+        // 3M: squat on High bar, pull-up on Narrow · Neutral — never the defaults (Low bar; Standard · Neutral).
+        XCTAssertTrue(app.staticTexts["High bar"].waitForExistence(timeout: UITestWait.element), "squat's row reads High bar")
+        XCTAssertTrue(app.staticTexts["Narrow · Neutral"].exists, "pull-up's row reads Narrow · Neutral")
+        XCTAssertFalse(app.staticTexts["Low bar"].exists, "squat's row is not on the default")
+        XCTAssertFalse(app.staticTexts["Standard · Neutral"].exists, "pull-up's row is not on the default")
+
+        openLift("Squat")
+        assertSelected("High bar", notSelected: "Low bar")
+        back()
+        openLift("Pull-up")
+        assertSelected("Narrow", notSelected: "Standard")
+        back()
+
+        // 1Y: Low bar, trained more often but only before the last 3M, takes squat's row — and its detail.
+        scrollToTop()
+        XCTAssertTrue(app.buttons["1Y"].waitForExistence(timeout: UITestWait.element))
+        app.buttons["1Y"].tap()
+        XCTAssertTrue(app.staticTexts["Low bar"].waitForExistence(timeout: UITestWait.element), "squat's row reads Low bar at 1Y")
+        XCTAssertFalse(app.staticTexts["High bar"].exists, "squat's row at 1Y is not High bar")
+        openLift("Squat")
+        assertSelected("Low bar", notSelected: "High bar")
+        back()
+    }
+
     // MARK: - Helpers
+
+    /// The detail's variation picker has `selected` on and `other` off.
+    @MainActor private func assertSelected(_ selected: String, notSelected other: String,
+                                           file: StaticString = #filePath, line: UInt = #line) {
+        let on = app.buttons[selected]
+        XCTAssertTrue(on.waitForExistence(timeout: UITestWait.element), "the detail shows '\(selected)'", file: file, line: line)
+        XCTAssertTrue(on.isSelected, "the detail opens on '\(selected)'", file: file, line: line)
+        XCTAssertFalse(app.buttons[other].isSelected, "the detail does not open on '\(other)'", file: file, line: line)
+    }
 
     @MainActor private func openLift(_ name: String) {
         scrollToTop()

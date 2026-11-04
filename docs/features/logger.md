@@ -95,7 +95,7 @@ becomes lean index + rules.
 
 ### Layout and order
 The active workout is a full-screen cover on Today. From the top: Close · elapsed time · Finish; the rest card when
-resting (LG12); the exercise picker; the variation summary with Change; the target line ("Set N target · …");
+resting (LG12); the exercise picker; the variation summary with Change; the "Last time" block (below);
 Working / Warmup; the load and reps controls; the RIR chips; Log Set. Below the input card: the totals strip
 (LG10) — with the excluded-volume note `SetFormatting.excludedVolumeNote` on its own line when stack or band sets
 are left out of the volume, on the strip and on each variation card — then one card per variation in recency-first order (LG1), each with its volume, best
@@ -116,7 +116,7 @@ Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `en
 Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
 Update, three equal-width buttons on one row — each label carries the full-width frame (`EditModeButtonsUITests`). The row's trash button deletes that set at once (LG14). Both deletes go through
 `WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest; deleting the set being edited
-cancels the edit. Volume, e1RM and the target line recompute from the live set query.
+cancels the edit. Volume, e1RM and the "Last time" block's highlight recompute from the live set query.
 Files: `Views/ActiveWorkoutView.swift` (`deleteSet`), `Agent/WriteCommandExecutor.swift`.
 
 ### Load entry
@@ -125,11 +125,38 @@ a total-weight field (per hand when a dumbbell-capable exercise has Dumbbell sel
 LG16 sheet, a stack stepper, or a band label field with quick-pick chips of the exercise's earlier labels (Log Set
 stays disabled until a band label is entered). The barbell hint reads "Enter total incl. <bar> <unit> bar" from
 `barWeightKg` in the display unit — for example "Enter total incl. 45 lbs bar" (LG17). The live input echo for
-bodyweight loads goes through `SetFormatting.loadLabel`, like every other set display. The smart default and the
-last-time recap come from the last working set for the exercise and variation (`WorkoutRepository.lastWorkingSet`),
-including stack positions and band labels.
+bodyweight loads goes through `SetFormatting.loadLabel`, like every other set display. The smart default — the
+load and reps the input card opens on (CLAUDE.md architecture #5) — comes from the last working set for the
+variation (`WorkoutRepository.lastWorkingSet`: this session's latest, else the most recent finished session's),
+including stack positions and band labels. The "Last time" block and the variation sheet's recap come from
+`WorkoutRepository.previousWorkoutSets` instead, never from `lastWorkingSet`. Both pick "the most recent finished
+session" by `dayKey`, and two on one day by `startedAt` — the later start wins (`WorkoutRepository.isOlderSession`).
 Files: `Views/ActiveWorkoutView.swift`, `Utilities/LoadMode.swift`, `Utilities/BodyweightLoadInput.swift`,
 `Repository/WorkoutRepository.swift`.
+
+### The "Last time" block
+In the input card's slot above Working / Warmup, a clock-with-arrow icon (`clock.arrow.circlepath`) and:
+- **With history** — a heading "Last time · <weekday> · <month day>" from the last finished session's START
+  (`SessionFormatting.dateLabel`, middle dots, the year only outside the current year — "Last time · Tue · Oct 28"),
+  or "Last time · Today" for an earlier session today; beneath it, every WORKING set of that session of this exact
+  `variationKey`, in logged order, each through `SetFormatting.notation` with bare numbers ("175 × 7", "+25 × 6",
+  "Stack 7 × 10", "Green × 12"), joined by " · ", with no set numbers. At most four to a line, wrapping earlier when
+  the items are wide or the text is large (`LastTimeWrapLayout`), never truncated — no line limit, no scaling.
+- **The highlight** — N is today's WORKING sets of the current variation (`workingSetsThisVariation`, live from the
+  session's set query). Last time's (N+1)th set is highlighted with a tinted capsule AND semibold; the sets before it
+  are dimmed (`.secondary`); after it, normal. Warm-ups never count, so it stays on the next working set while Warmup
+  is selected and while a set is being edited; an edit to warm-up or a delete moves it back. With N at or past last
+  time's count, every set is dimmed and nothing else is shown.
+- **First time** — with no earlier session of this variation, one line: "First time with this variation".
+- **VoiceOver** — the block is one element whose label is built from words: "Last time, Tuesday, October 28. 4 sets:
+  175 pounds for 7, 175 pounds for 6, 155 pounds for 6, 155 pounds for 5. Next: set 2." — the unit as a word; with
+  none left, no "Next". The first-time line reads as written.
+
+The content comes from `contextSets` / `contextStartedAt` (loaded with the variation sheet's recap in
+`refreshDefaults` → `loadContextRecap`); the pure part is `LastTimeRecap` (the marks, the heading, the label, the line
+breaks). The variation sheet's own "LAST TIME · …" recap stays, its header joining the variation's parts with " · ".
+Files: `Views/ActiveWorkoutView.swift` (`lastTimeBlock`, `lastTimeItem`), `Utilities/LastTimeRecap.swift`,
+`Repository/WorkoutRepository.swift` (`previousWorkoutSets`, `isOlderSession`).
 
 ### Opening: the resume seed
 The logger seeds its exercise once per presentation (`didSeedInitialExercise`), through `LoggerResumeSeed`: with
@@ -137,6 +164,9 @@ at least one logged set, the most recent set's exercise — whoever logged it, C
 `lastSelectedExerciseID`, else `ExerciseCatalog.defaultExerciseID`. `lastSelectedExerciseID` still tracks the in-logger
 selection after opening (through `selectExercise`), and stays the zero-set fallback. The same seed then sets the variation from that
 exercise's most recent set's `variationKey` (not its stored attributes). A mid-session switch is not re-seeded.
+Selecting an exercise — on opening as well as from the picker — resets the inputs and then re-applies the smart
+default for the variation it lands on (`seedInputsFromHistory`, the same seeding `refreshDefaults` runs on every
+variation change), so opening on the initial exercise and variation keeps last time's load and reps instead of 0.
 Files: `Views/ActiveWorkoutView.swift` (the view and `LoggerResumeSeed`).
 
 ### One representation of the current variation
@@ -178,6 +208,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `LoggerVariationChoicesTests`. The text check misses a mutation split across lines, one inside a helper reached
   by another name, and the initial value reverting to `[:]`.
 - **The resume seed picks the latest set's exercise and variation** → `LoggerResumeSeedTests`.
+- **The smart default survives opening** (CLAUDE.md #5) — the input card opens on the last performed working set even
+  when the logger opens on its initial exercise and variation → UI `LoggerScreenshotTests/testLastTimeBlock` (the
+  weight reads 155, last time's last working set).
+- **The "Last time" block** — the highlight on last time's (N+1)th set, N counting working sets of this variation only
+  (warm-ups, other variations, an edit to warm-up and a delete), every load mode through `SetFormatting.notation`,
+  the heading's middle dots and "Today" in an injected calendar and locale, the VoiceOver label and the line breaks →
+  `LastTimeRecapTests`; the block on screen (the day, the sets, the next set, after a log, a wrap and a stack
+  exercise) → UI `LoggerScreenshotTests/testLastTimeBlock`. That the view feeds the block from
+  `previousWorkoutSets` and the live set query → NO UNIT GUARD (the view is not unit-testable; the UI test covers it).
+- **"Last time" is the later of two same-day sessions** (the recap and the smart default) →
+  `LastTimeRecapTests.testSameDay_laterSessionWins`, `testIsOlderSession_dayThenStart`.
 - **The bodyweight sheet's sign comes from the mode** (LG16) → `BodyweightLoadInputTests`.
 - **Stack and band carry forward; the load control follows `loadKind`** → `StackBandEntryTests`.
 - **The excluded-volume count matches every other surface** → `ExcludedWorkingSetCountTests`.

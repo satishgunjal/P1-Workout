@@ -95,6 +95,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | Load mode (external/bodyweight/added/assisted/stack/band), `WorkoutSet.loadMode`/`stackPosition`/`bandLabel`, `resolveLoadMode`, load-mode backfill, per-mode volume/e1RM/PR rules | docs/features/load-model.md |
 | Volume/e1RM/PR/analytics code | docs/metrics.md |
 | Analytics tab, weigh-in log, BodyweightEntry, bodyweight backfill | docs/features/analytics.md |
+| Progress tab — the overview rows, which variation each row charts, the detail view, the range control (ProgressChartView, ProgressUI, ProgressRange) | docs/features/progress.md |
 | HealthKit, readiness, HealthKitManager, Health primer, readiness card/detail | docs/features/healthkit.md |
 | Notifications, NotificationService, rest-done/stale alerts, willPresent, rest-timer scheduling seams | docs/features/notifications.md |
 | App lock / Face ID / lock gate / LocalAuthentication, AppLock, LockScreenView, privacy cover, root scenePhase seam | docs/features/app-lock.md |

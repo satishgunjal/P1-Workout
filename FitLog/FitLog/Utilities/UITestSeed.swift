@@ -496,9 +496,10 @@ enum UITestSeed {
     // MARK: - Progress seed (`-uitestSeedProgress`)
 
     /// Finished sessions spread across ~10 months so range windows differ (3M vs 1Y
-    /// produce different deltas). Covers: bench Flat (4 points) + Incline (2 points),
-    /// squat (1 point in the last 3M — no-delta edge), OHP (2 points), pull-up
-    /// (bodyweight, 3 points, rising added load), plus single deadlift & dip rows.
+    /// produce different deltas). Covers: bench Flat (4 points) + Incline (2 points — tied with Flat inside 3M, so the
+    /// default wins the row), squat (High bar: 1 point in the last 3M — no-delta edge; Low bar: 2 points older than
+    /// 3M, the row's variation at 1Y), OHP (2 points), pull-up (bodyweight, Narrow · Neutral, 3 points, rising added
+    /// load), plus single deadlift & dip rows.
     static func seedProgress(into container: ModelContainer) {
         let context = ModelContext(container)
         for note in (try? context.fetch(FetchDescriptor<ExerciseNote>())) ?? [] { context.delete(note) }
@@ -526,14 +527,17 @@ enum UITestSeed {
         bench(40, incline, inclineAttrs, 105, 8, rir: 2)
         bench(12, incline, inclineAttrs, 115, 6, rir: 1)
 
-        // Squat — one point in the last 3M (no-delta edge), one older (visible at 1Y).
-        func squat(_ daysAgo: Int, _ load: Double, _ reps: Int, rir: Int) {
+        // Squat — the row charts the variation with the most sets in the range (PR1): High bar, NOT the catalog default,
+        // inside 3M (one point — the no-delta edge); Low bar only older than 3M, two points, so at 1Y Low bar wins.
+        func squat(_ daysAgo: Int, _ barPosition: String, _ load: Double, _ reps: Int, rir: Int) {
             let s = makeSession(context, daysAgo: daysAgo, durationMin: 70, bodyweightKg: 82)
-            addSets(context, session: s, exerciseID: "squat", variationKey: "squat|bar_position=low_bar",
-                    attributes: ["bar_position": "Low bar"], entries: [(lb(load), reps, rir)], startOrder: 1)
+            addSets(context, session: s, exerciseID: "squat",
+                    variationKey: VariationKeyGenerator.key(exerciseID: "squat", attributes: ["bar_position": barPosition]),
+                    attributes: ["bar_position": barPosition], entries: [(lb(load), reps, rir)], startOrder: 1)
         }
-        squat(240, 225, 5, rir: 2)
-        squat(20, 245, 5, rir: 1)
+        squat(240, "Low bar", 225, 5, rir: 2)
+        squat(150, "Low bar", 235, 5, rir: 2)
+        squat(20, "High bar", 205, 5, rir: 1)
 
         // Deadlift — single session (row with data, no delta).
         let dl = makeSession(context, daysAgo: 30, durationMin: 55, bodyweightKg: 82)
@@ -551,9 +555,10 @@ enum UITestSeed {
         ohp(25, 95, 5, rir: 2)
         ohp(5, 100, 5, rir: 1)
 
-        // Pull-up (bodyweight) — rising added load across ~3+ months.
-        let pk = "pull_up|grip_direction=neutral|grip_width=standard"
-        let pAttrs = ["grip_width": "Standard", "grip_direction": "Neutral"]
+        // Pull-up (bodyweight) — rising added load across ~3+ months, on a NON-default grip (Narrow · Neutral; the
+        // catalog default is Standard · Neutral), so the row and the detail read the grip actually trained (PR1).
+        let pk = "pull_up|grip_direction=neutral|grip_width=narrow"
+        let pAttrs = ["grip_width": "Narrow", "grip_direction": "Neutral"]
         func pull(_ daysAgo: Int, _ entries: [(Double, Int, Int)]) {
             let s = makeSession(context, daysAgo: daysAgo, durationMin: 40, bodyweightKg: 82)
             addSets(context, session: s, exerciseID: "pull_up", variationKey: pk, attributes: pAttrs,

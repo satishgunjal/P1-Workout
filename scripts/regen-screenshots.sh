@@ -77,10 +77,9 @@
 #     session. This script therefore CANNOT regenerate them and does not pretend to — passing
 #     `load-model` aborts with this explanation. Recapturing them is a manual pass until someone
 #     writes a load-model screenshot suite.
-#   * logger-08 / logger-09 — they come from `testAllExerciseStates`, which this run EXCLUDES.
-#     A mapping was added and then RETRACTED on 2026-08-20: the frames are right but that test
-#     captures in LIGHT mode while both files are `-dark`. Fix the test's appearance first — see
-#     the note in loggerShot() below. Still not regenerable today, and now says so.
+#   * logger-08 / logger-09 — they come from `testAllExerciseStates`. Its mapping was retracted on
+#     2026-08-20 because that test captured in LIGHT mode while both files are `-dark`; the test now
+#     launches with `-uitestDark` (2026-11-04), so the mapping is back — see loggerShot() below.
 #
 # Tooling/asset only: no app behavior, no schema. Simulator destination overridable
 # via REGEN_DEST.
@@ -123,17 +122,15 @@ loggerShot() {
     logger-06-squat-empty)       echo "logger-squat-empty" ;;
     logger-07-edit-sheet-rir)    echo "logger-edit-sheet-rir" ;;
     logger-07b-edit-sheet-rir-nil) echo "logger-edit-sheet-rir-nil" ;;
-    # 08/09 — MAPPING ATTEMPTED 2026-08-20 AND RETRACTED. `testAllExerciseStates` does emit
-    # `logger-bench-default` / `logger-dip-default`, and the frames are correct (bench with its
-    # variation chip; dip with none). But that test sets NO appearance, so it captures in the
-    # simulator default — LIGHT — while both committed files are dark (measured mean luminance
-    # ~20 committed vs ~244 regenerated; 94.9% of pixels changed). Mapping them therefore
-    # silently converts two `-dark` files to light-mode captures, which is worse than leaving
-    # them unregenerated. THE FIX is in the test, not here: have `testAllExerciseStates` set
-    # `XCUIDevice.shared.appearance = .dark` (as every other screenshot suite does), then restore
-    # the two lines below. Until then these two files stay hand-frozen.
-    #   logger-08-default-selection-bench-dark) echo "logger-bench-default" ;;
-    #   logger-09-dip-no-chip-dark)             echo "logger-dip-default" ;;
+    # 08/09 — from `testAllExerciseStates` (bench with its variation chip; dip with none). Retracted
+    # 2026-08-20 while that test captured LIGHT; restored 2026-11-04 once it launches `-uitestDark`.
+    logger-08-default-selection-bench-dark) echo "logger-bench-default" ;;
+    logger-09-dip-no-chip-dark)             echo "logger-dip-default" ;;
+    # 11–14 — the "Last time" block, from `testLastTimeBlock` (shot names = file names).
+    logger-11-last-time-before-set-1-dark)  echo "logger-11-last-time-before-set-1-dark" ;;
+    logger-12-last-time-after-one-log-dark) echo "logger-12-last-time-after-one-log-dark" ;;
+    logger-13-last-time-wrap-dark)          echo "logger-13-last-time-wrap-dark" ;;
+    logger-14-last-time-stack-dark)         echo "logger-14-last-time-stack-dark" ;;
     *) echo "" ;;
   esac
 }
@@ -153,7 +150,7 @@ suitesFor() {
     analytics)   echo "AnalyticsScreenshotTests" ;;
     history)     echo "HistoryScreenshotTests" ;;
     progress)    echo "ProgressScreenshotTests" ;;
-    logger)      echo "LoggerScreenshotTests/testRecaptureLogger" ;;   # testAllExerciseStates: see the 08/09 note above
+    logger)      echo "LoggerScreenshotTests/testRecaptureLogger LoggerScreenshotTests/testAllExerciseStates LoggerScreenshotTests/testLastTimeBlock" ;;
     settings)    echo "SettingsScreenshotTests AgentKeyScreenshotTests" ;;
     home)        echo "HomeScreenshotTests" ;;
     routines)    echo "RoutinesScreenshotTests" ;;
@@ -211,8 +208,8 @@ echo "suites:      $SUITES"
 echo
 
 # --- 1. run ONLY the screenshot suites into a temp .xcresult ---
-# Explicitly INCLUDE Logger/testRecaptureLogger (the /gate excludes it) and
-# EXCLUDE Logger/testAllExerciseStates (emits uncommitted shots).
+# Explicitly INCLUDE Logger/testRecaptureLogger and Logger/testAllExerciseStates (the /gate excludes
+# both); testAllExerciseStates also emits shots with no committed file, reported as unmapped.
 echo "[1/4] running screenshot UI suites (boots a simulator; slow)…"
 # shellcheck disable=SC2086  # ONLY_TESTING is a deliberately word-split flag list
 ( cd "$REPO_ROOT/FitLog" && xcodebuild -scheme FitLog -destination "$DEST" \

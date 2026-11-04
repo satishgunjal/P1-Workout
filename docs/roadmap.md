@@ -25,7 +25,8 @@ daily history; (3) routines linked to weekdays; (4) slice 4, redesigned on doubl
 Health tools. See `docs/decisions.md` 2026-10-31 and NEXT item 4 below. The daily history ✅ DONE (2026-11-01,
 75b4c48); routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9); variation titles ✅ DONE (2026-11-02, e63467a).
 NEXT (operator, 2026-11-02): (1) Progress's overview charts each exercise's catalog-default variation — investigation
-first; (2) the alternation helper — which of two same-day routines is due; (3) slice 4 redesigned; (4) slice 5.
+first (done; option (b), operator-approved 2026-11-04, in build: each row charts the variation trained most in the
+range, `docs/features/progress.md` PR1); (2) the alternation helper — which of two same-day routines is due; (3) slice 4 redesigned; (4) slice 5.
 
 Just done: **Variation titles — each exercise's shared variation parts in session titles** ✅ DONE (2026-11-02,
 e63467a). Every session title names each exercise followed by the variation parts all its sets in that session share,
@@ -251,7 +252,9 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    Press · Dumbbell"; HI7 amended). NEXT UP, in order (operator, 2026-11-02): (1) **Progress's overview charts each
    exercise's CATALOG-DEFAULT variation** — for example, Squat's default is Low bar while a user squats High bar,
    and Pull-up's is Standard · Neutral, logged once — so those rows likely show "No data in range" though trained
-   weekly (the Reader, scored 40); investigation first; (2) **the alternation helper** — which of two same-day routines is due, worked out from the exercises and
+   weekly (the Reader, scored 40); investigation first — done (the Reader, 2026-11-04: every row, and the detail, open
+   on the default); option (b), operator-approved 2026-11-04, in build — each row charts the variation with the most
+   finished working sets in the range (`docs/features/progress.md` PR1); (2) **the alternation helper** — which of two same-day routines is due, worked out from the exercises and
    variations logged, since sessions don't record their routine (RT9) — investigation first; (3) **Phase 5.4 slice 4,
    redesigned** — "ready to push" for today's planned exercise, on green days, from double progression; (4) **Phase
    5.4 slice 5 — Coach's Health tools**, behind a separate Health permission.
@@ -868,7 +871,8 @@ label is (ij).
 - (de) The deferred three-worker gate trial's premise is re-opened — the frozen-safe-area flake it feared is fixed
   (it was a landscape test copy). See (ab) (`docs/decisions.md` 2026-10-12).
 - (df) A question for the operator: the Progress charts draw smoothed curves (`.catmullRom`,
-  `Views/ProgressChartView.swift` ~:287, :460), which can bulge above or below the real points.
+  `Views/ProgressChartView.swift` ~:287, :460), which can bulge above or below the real points. Owner:
+  `docs/features/progress.md`.
 
 **Found 2026-10-12, the (db) fix**
 - (dg) LOW — `AgentTurn.errorMessage` stores raw HTTP error bodies, up to 4,000 characters

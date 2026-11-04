@@ -50,17 +50,24 @@ struct WorkoutRepository {
         let filteredSets = candidateSets.filter { eligibleSessionIDs.contains($0.sessionID) }
         guard !filteredSets.isEmpty else { return [] }
 
-        // Find the session with the highest dayKey that has matching sets
+        // Find the session with the highest dayKey that has matching sets — two on one day: the later START wins
+        // (`isOlderSession`; the fetch is unsorted, so `max` alone would pick either).
         let sessionIDsWithSets = Set(filteredSets.map { $0.sessionID })
         guard let bestSession = eligibleSessions
             .filter({ sessionIDsWithSets.contains($0.id) })
-            .max(by: { $0.dayKey < $1.dayKey }) else {
+            .max(by: Self.isOlderSession) else {
             return []
         }
 
         return filteredSets
             .filter { $0.sessionID == bestSession.id }
             .sorted { $0.orderIndex < $1.orderIndex }
+    }
+
+    /// Orders sessions oldest → newest for "the most recent finished session": by `dayKey`, and on the same day by
+    /// `startedAt` (the later start wins). Used by `previousWorkoutSets` and `lastWorkingSet`.
+    nonisolated static func isOlderSession(_ a: WorkoutSession, _ b: WorkoutSession) -> Bool {
+        a.dayKey != b.dayKey ? a.dayKey < b.dayKey : a.startedAt < b.startedAt
     }
 
     // MARK: - Query 2: Smart Default
@@ -92,7 +99,7 @@ struct WorkoutRepository {
         let sessionIDsWithHistory = Set(historySets.map { $0.sessionID })
         guard let bestSession = finishedSessions
             .filter({ sessionIDsWithHistory.contains($0.id) })
-            .max(by: { $0.dayKey < $1.dayKey }) else { return nil }
+            .max(by: Self.isOlderSession) else { return nil }
         return historySets
             .filter { $0.sessionID == bestSession.id }
             .max(by: { $0.orderIndex < $1.orderIndex })

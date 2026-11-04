@@ -96,11 +96,9 @@ struct ActiveWorkoutView: View {
     @State private var inputRIR: Int? = nil           // edit-only; nil = "not recorded" (≠ 0)
     @State private var contextSets: [WorkoutSet] = []
     @State private var contextDate: Date? = nil       // date of the last-time session (variation recap)
+    @State private var contextStartedAt: Date? = nil  // its START — the "Last time" block's heading
     @State private var contextNote: String? = nil     // its per-exercise text note, if any
     @State private var editingSet: WorkoutSet? = nil
-
-    @State private var targetLoadKg: Double? = nil
-    @State private var targetReps: Int? = nil
 
     // Per-variation note dictionaries (keyed by variationKey)
     @State private var noteTexts: [String: String] = [:]
@@ -168,7 +166,7 @@ struct ActiveWorkoutView: View {
                         exercisePickerRow
                         routineNextCue
                         if hasDimensions { variationChip }
-                        targetLineView
+                        lastTimeBlock
                         inputCard
                         if !loggedVariationGroups.isEmpty { exerciseTotalsStrip }
                         ForEach(loggedVariationGroups, id: \.variationKey) { group in
@@ -463,7 +461,7 @@ struct ActiveWorkoutView: View {
     }
 
     private var variationComboUppercased: String {
-        displayedChoices.joined(separator: " ").uppercased()
+        displayedChoices.joined(separator: " · ").uppercased()
     }
 
     /// The displayed variation values, in dimension order — the SAME complete `selectedAttributes` the key and the
@@ -473,33 +471,66 @@ struct ActiveWorkoutView: View {
         return LoggerVariationChoices.displayed(selectedAttributes, for: exercise)
     }
 
-    // MARK: - Target line (slim, one line, no metrics)
+    // MARK: - "Last time" block (docs/features/logger.md, "The Last time block")
 
-    private var targetLineView: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "target")
+    /// The block's content: last time's working sets of this exact variation (`contextSets`, from
+    /// `previousWorkoutSets`), marked against today's working sets of it — live from the session's set query, so the
+    /// highlight moves on every log, edit and delete. nil → this variation's first time.
+    private var lastTimeRecap: LastTimeRecap.Recap? {
+        LastTimeRecap.recap(lastSets: contextSets, startedAt: contextStartedAt,
+                            done: workingSetsThisVariation.count,
+                            displayUnit: displayUnit)
+    }
+
+    private var lastTimeBlock: some View {
+        let recap = lastTimeRecap
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "clock.arrow.circlepath")
                 .font(.caption)
                 .foregroundStyle(.blue)
-            Text(targetSummary)
-                .font(.subheadline)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer()
+            if let recap {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(recap.heading)
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                    LastTimeWrapLayout(maxPerLine: 4, spacing: 4, lineSpacing: 6) {
+                        ForEach(Array(recap.items.enumerated()), id: \.offset) { index, item in
+                            lastTimeItem(item, isLast: index == recap.items.count - 1)
+                        }
+                    }
+                }
+            } else {
+                Text(LastTimeRecap.firstTimeLine)
+                    .font(.subheadline)
+            }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Color.blue.opacity(0.08))
         .cornerRadius(10)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(recap?.accessibilityLabel ?? LastTimeRecap.firstTimeLine)
+        .accessibilityIdentifier("lastTimeBlock")
     }
 
-    private var targetSummary: String {
-        guard let reps = targetReps, let loadKg = targetLoadKg else {
-            return "First time — set your baseline"
+    /// One of last time's sets, with the " · " that follows it: done → dimmed; next → a tinted capsule AND semibold;
+    /// ahead → normal. Every item keeps the capsule's padding, so the highlight moving never reflows the lines.
+    private func lastTimeItem(_ item: LastTimeRecap.Item, isLast: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(item.text)
+                .font(.subheadline)
+                .fontWeight(item.mark == .next ? .semibold : .regular)
+                .foregroundStyle(item.mark == .done ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(item.mark == .next ? Color.blue.opacity(0.25) : Color.clear))
+            if !isLast {
+                Text("·")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
-        let setN = workingSetsThisVariation.count + 1
-        let target = compactSet(loadKg: loadKg, reps: reps + 1)
-        let last = compactSet(loadKg: loadKg, reps: reps)
-        return "Set \(setN) target · \(target) · beat \(last) last set"
     }
 
     // MARK: - Exercise totals strip
@@ -871,13 +902,6 @@ struct ActiveWorkoutView: View {
         displayedChoices.joined(separator: " · ")
     }
 
-    /// Bodyweight-base (BW±) lift for the target-line label? Keys off `loadKind`, NOT `loadType`
-    /// (Build 3e audit — the name states its basis). No-op for bundled; stack/band never reach the
-    /// caller (their `targetLoadKg` is nil).
-    private var isBodyweightLoadKind: Bool {
-        currentExercise?.loadKind == "externalAdded"
-    }
-
     /// Entry style for the current exercise — keyed off `loadKind` (Build 3d; the shared
     /// `LoadEntryStyle` lives in LoadMode.swift). Distinct from the persisted `LoadMode`. loadType is
     /// only consulted for the external kg → barbell/dumbbell split (equipment), never for stack/band.
@@ -942,16 +966,6 @@ struct ActiveWorkoutView: View {
             label = "\(v) \(displayUnit)"
         }
         return (working.count, label, excluded)
-    }
-
-    private var lastSetThisSession: String {
-        guard let set = loggedSetsForExercise.last else { return "None yet" }
-        return SetFormatting.notation(for: set, displayUnit: displayUnit)
-    }
-
-    private var previousWorkoutSummary: String {
-        guard !contextSets.isEmpty else { return "First time" }
-        return SetFormatting.recap(contextSets, displayUnit: displayUnit)
     }
 
     private var bodyweightInputLabel: String {
@@ -1052,14 +1066,9 @@ struct ActiveWorkoutView: View {
         return "Enter total incl. \(bar) \(displayUnit) bar"
     }
 
-    /// Compact "load × reps" with no trailing unit (e.g. "185 × 8", "BW × 8") for the target line.
-    private func compactSet(loadKg: Double, reps: Int) -> String {
-        let load = SetFormatting.loadLabel(kg: loadKg, isBodyweight: isBodyweightLoadKind, displayUnit: displayUnit)
-        return "\(load) × \(reps)"
-    }
-
+    /// Today's working sets of the current variation — N for the "Last time" block's highlight.
     private var workingSetsThisVariation: [WorkoutSet] {
-        loggedSetsForExercise.filter { $0.variationKey == currentVariationKey && $0.setKind == "working" }
+        LastTimeRecap.todaysWorkingSets(loggedSetsForExercise, variationKey: currentVariationKey)
     }
 
     // MARK: - Formatting helpers
@@ -1155,6 +1164,10 @@ struct ActiveWorkoutView: View {
         inputWeightDisplay = 0
         weightText = "0"
         inputReps = 5
+        // Re-seed from history AFTER the reset: `.task(id: currentVariationKey)` re-runs `refreshDefaults` only when
+        // the key changes, so opening on the initial exercise and variation would otherwise keep the reset 0 —
+        // the smart default lost (CLAUDE.md #5). A key change re-seeds again there, to the same values.
+        seedInputsFromHistory()
     }
 
     private func attributeBinding(for key: String, default defaultValue: String) -> Binding<String> {
@@ -1178,7 +1191,14 @@ struct ActiveWorkoutView: View {
 
         contextSets = (try? repo.previousWorkoutSets(variationKey: vk, beforeDayKey: dayKey)) ?? []
         loadContextRecap()
+        seedInputsFromHistory()
+    }
 
+    /// The smart default (CLAUDE.md #5): the input card takes the last performed working set of the CURRENT variation
+    /// — this session's latest, else the most recent finished session's (`lastWorkingSet`) — or a fresh state with no
+    /// history. Never while a set is being edited. Called by `refreshDefaults` and, after its reset, `selectExercise`.
+    private func seedInputsFromHistory() {
+        let vk = currentVariationKey
         guard editingSet == nil else { return }
 
         // Reset carry-forward inputs so a variation/equipment/exercise switch never bleeds the prior
@@ -1191,24 +1211,18 @@ struct ActiveWorkoutView: View {
             switch last.resolvedLoadMode {
             case .stack:
                 inputStackPosition = last.stackPosition ?? 1
-                targetLoadKg = nil; targetReps = last.reps
             case .band:
                 inputBandLabel = last.bandLabel ?? ""
-                targetLoadKg = nil; targetReps = last.reps
             case .external, .bodyweight, .added, .assisted:
                 let load = last.externalLoadKg ?? 0
                 inputWeightDisplay = UnitConversion.toDisplay(load, unit: displayUnit)
                 weightText = UnitConversion.formatValue(inputWeightDisplay)
-                targetLoadKg = last.externalLoadKg
-                targetReps = last.reps
             }
         } else {
             // No history for this variation — reset to a fresh state.
             inputWeightDisplay = 0
             weightText = "0"
             inputReps = 5
-            targetLoadKg = nil
-            targetReps = nil
         }
     }
 
@@ -1344,6 +1358,7 @@ struct ActiveWorkoutView: View {
     private func loadContextRecap() {
         guard let first = contextSets.first else {
             contextDate = nil
+            contextStartedAt = nil
             contextNote = nil
             return
         }
@@ -1353,6 +1368,7 @@ struct ActiveWorkoutView: View {
             FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.id == psid })
         ).first
         contextDate = session?.finishedAt ?? session?.startedAt
+        contextStartedAt = session?.startedAt
         let note = try? modelContext.fetch(
             FetchDescriptor<ExerciseNote>(predicate: #Predicate { $0.sessionID == psid && $0.exerciseID == eid })
         ).first

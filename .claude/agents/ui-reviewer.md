@@ -86,6 +86,14 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   (`restEndsAt`). No auto-scroll after logging.
 - Edit mode = 3 equal buttons (Cancel · Delete · Update); Update filled blue,
   Delete red text, delete requires confirmation.
+- The "Last time" block (`docs/features/logger.md` "The Last time block"), above
+  Working / Warmup: a clock-with-arrow icon (never the target symbol); the heading
+  "Last time · <weekday> · <month day>" or "Last time · Today" — middle dots, never
+  a comma; every WORKING set of last time through `SetFormatting.notation`, joined
+  by " · ", no set numbers, at most four to a line, never truncated; the (N+1)th
+  set highlighted by a tinted capsule AND semibold (never colour alone), earlier
+  sets dimmed; "First time with this variation" (never "lift") with no history.
+  The variation sheet's "LAST TIME · …" header joins the parts with " · ".
 
 ### F. Metrics correctness (spot-check the UI wiring)
 - e1RM shown for **kg-bearing loaded lifts only**, per `variationKey`, never cross-variation;
@@ -204,8 +212,9 @@ fall back to a **code-only** review of that screen — do not regenerate it.
 `docs/features/load-model.md`, the bullet "The `screenshots/load-model/` captures are HAND-MADE
 ARTIFACTS", LM8).** Their CONTENT is authoritative; their surrounding SHELL CHROME (tab bar,
 status bar) is not, and will stay stale — `load-model-04d`, for example, shows the old four-slot tab
-bar. Report stale chrome in that folder as a ⚠️ coverage note, not drift. Stale CONTENT there (a
-load-mode element that no longer matches the code) is still real drift.
+bar. **That folder is HAND-CAPTURED (operator, 2026-11-04): report ANY drift in it — stale chrome
+or stale content, such as its logger frames still showing the old target line — as an OBSERVATION
+(a ⚠️ coverage note), never as a violation.** Judge the load-mode behaviour itself from the code.
 
 ## Reporting format
 

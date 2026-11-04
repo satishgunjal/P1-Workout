@@ -23,7 +23,8 @@ final class LoggerScreenshotTests: XCTestCase {
     /// bodyweight load range (BW / +added / −assisted), rest timer + RIR, dumbbell per-hand.
     @MainActor
     func testAllExerciseStates() throws {
-        app.launchArguments = ["-uitestSeedBench"]
+        // Dark, like every committed logger shot — `logger-08` / `logger-09` come from this test.
+        app.launchArguments = ["-uitestSeedBench", "-uitestDark"]
         app.launch()
 
         startOrResume()
@@ -121,6 +122,53 @@ final class LoggerScreenshotTests: XCTestCase {
         scrollDown(); app.staticTexts["135 × 5"].tap()
         XCTAssertTrue(app.buttons["Update"].waitForExistence(timeout: 3))
         scrollToTop(); shot("logger-edit-sheet-rir-nil")
+    }
+
+    /// The "Last time" block (docs/features/logger.md): bench's four sets from three days ago with set 1 next, then set 2
+    /// after one log; the pull-up's five, wrapping onto a second line; a stack exercise's. The block is ONE VoiceOver
+    /// element, so its label carries what it shows — the day, the sets in words and the set that is next.
+    @MainActor
+    func testLastTimeBlock() throws {
+        app.launchArguments = ["-uitestSeedLastTime", "-uitestDark"]
+        app.launch()
+        startOrResume()
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: UITestWait.nav))
+        let block = app.descendants(matching: .any)["lastTimeBlock"]
+
+        // Bench, before set 1.
+        scrollToTop()
+        XCTAssertTrue(block.waitForExistence(timeout: UITestWait.element), "the Last time block")
+        XCTAssertTrue(block.label.hasPrefix("Last time, "), "names the day, got '\(block.label)'")
+        XCTAssertTrue(block.label.contains("4 sets: 175 pounds for 7, 175 pounds for 6, 155 pounds for 6, 155 pounds for 5."),
+                      "last time's four working sets, the warm-up left out, got '\(block.label)'")
+        XCTAssertTrue(block.label.hasSuffix("Next: set 1."), "set 1 is next, got '\(block.label)'")
+        // The smart default survives opening (CLAUDE.md #5): the input card opens on the last PERFORMED working set of
+        // this variation — last time's 155 × 5 — not on the reset 0, though the logger opened on its initial exercise.
+        let weight = app.textFields.element(boundBy: 0)
+        XCTAssertEqual(weight.value as? String, "155", "the weight opens on last time's last working set")
+        shot("logger-11-last-time-before-set-1-dark")
+
+        // One working set logged → set 2 is next.
+        app.buttons["Log Set"].tap()
+        if app.buttons["Skip"].waitForExistence(timeout: UITestWait.element) { app.buttons["Skip"].tap() }
+        scrollToTop()
+        XCTAssertTrue(block.label.hasSuffix("Next: set 2."), "after one log, set 2 is next, got '\(block.label)'")
+        XCTAssertEqual(weight.value as? String, "155", "the weight stays on the set just logged")
+        shot("logger-12-last-time-after-one-log-dark")
+
+        // Pull-up: five sets, so the line wraps (at most four to a line).
+        selectExercise(to: "Pull-up", from: "Bench Press")
+        scrollToTop()
+        XCTAssertTrue(block.label.contains("5 sets: bodyweight for 10, bodyweight plus 25 pounds for 6"),
+                      "the pull-up's five sets, got '\(block.label)'")
+        shot("logger-13-last-time-wrap-dark")
+
+        // A stack exercise.
+        selectExercise(to: "Lat Pulldown", from: "Pull-up")
+        scrollToTop()
+        XCTAssertTrue(block.label.contains("3 sets: stack 7 for 10, stack 8 for 8, stack 8 for 7."),
+                      "the stack exercise's sets, got '\(block.label)'")
+        shot("logger-14-last-time-stack-dark")
     }
 
     // MARK: - Helpers

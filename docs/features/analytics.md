@@ -13,8 +13,7 @@ workout duration and density, RIR trend, and note ↔ performance — with their
 - The tab's slot and its "Stats" label → `docs/features/coach.md` (C2).
 - Volume (`sessionVolume`, the reps-only fallback) and e1RM → `docs/metrics.md`; volume per load mode and the
   excluded-volume note → `docs/features/load-model.md` (LM7).
-- The 1M/3M/6M/1Y/All range control, shared with Progress → `Views/ProgressChartView.swift` (Progress has no feature
-  doc).
+- The 1M/3M/6M/1Y/All range control, shared with Progress → `docs/features/progress.md`.
 - Coach's analysis of notes → `docs/features/coach.md` (C6) and `docs/features/agent-layer.md` (A7).
 - Coach's `log_bodyweight` → `docs/features/agent-layer.md`.
 - Display-unit conversion → CLAUDE.md architecture #4.

@@ -30,8 +30,7 @@ enum SetFormatting {
         return loadLabel(kg: set.externalLoadKg, isBodyweight: isBodyweight, displayUnit: displayUnit)
     }
 
-    /// Load label for a raw signed kg value (used by the logger input + target banner
-    /// where there is no `WorkoutSet` yet).
+    /// Load label for a raw signed kg value (used by the logger's input echo, where there is no `WorkoutSet` yet).
     static func loadLabel(kg: Double?, isBodyweight: Bool, displayUnit: String) -> String {
         guard let kg = kg else { return "—" }
         if isBodyweight {

@@ -228,7 +228,10 @@ Debug**.
 - **Security:** one row, the **App Lock** toggle — "App Lock" · "Require Face ID or your passcode to open FitLog".
 - **Profile:** Body Weight (log a weigh-in); Bar Weight — typed in the display unit and stored in kg as `barWeightKg`
   (default `defaultBarWeightKg`, 20.41 kg ≈ 45 lb), with the unit beside it. It is loaded when Settings appears and
-  saved by **Done** only ((dj), (dl)).
+  saved by **Done** only ((dj)), in the unit shown at that moment. A Weight Unit flip re-expresses the field's number
+  in the new unit (`SettingsView`'s `.onChange(of: displayUnit)` → `BarWeightInput.reexpress`, with the display
+  rounding: "45" lbs → "20.5" kg, "20.5" kg → "45" lbs), keeping an unsaved edit; text that isn't a number above 0 is
+  left as typed. Stored values are never repaired.
 - **On This Device:** Export Workout Data · Import Workout Data · Restore from a File (its caption: "Replaces all
   current data with a backup file — your current data is backed up first") · the **Include voice recordings in
   backup** toggle ("Off = text and transcripts only. On = also copy the audio files (larger backup).") — it governs
@@ -649,6 +652,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   changes a real FitLog key, anything in the real `VoiceNotes/`, the real `PreRestoreSnapshots/` (two levels deep),
   or a store recovery's set-asides beside the real store (`*.corrupt-*`, `*.recordings`, the `*.corrupt-*.VoiceNotes/`
   copies). A test class that doesn't arm it is covered only by the next armed test's "changed since" check.
+- **The bar-weight field follows a unit flip** — its number is re-expressed in the new unit (display rounding; a
+  non-number, 0 or below, or the same unit, left as typed) → `BarWeightInputTests`; that Settings re-expresses it on
+  the flip and **Done** saves the shown value in the new unit → `BarWeightUnitFlipUITests` (lbs 45 → kg "20.5", kept
+  after Done and reopening; it sets and restores lbs / 45 through Settings itself).
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testBackupDataCardDark`,
   `testCoachUsageCardDark`, …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`, `CoachDataScreenshotTests`,
   `AgentMemoryScreenshotTests`; regenerated with `scripts/regen-screenshots.sh`. Any screenshot target is brought fully
@@ -664,8 +671,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   deliberately doesn't match that name. → roadmap: (cg)
 - A bar-weight edit is saved only by **Done**; closing Settings by swiping it down discards it (from reading the code;
   not observed). → roadmap: (dj)
-- Changing the unit doesn't reload the bar-weight field (`SettingsView` ~:1180–1192), so lbs → kg then **Done** saves
-  the old "45" as 45 kg (from reading the code; not observed). → roadmap: (dl)
 - Code comments citing old facts or section names (in `BackupService`, `SettingsView` and `BackupCouplingGuardTests`;
   the list is in the follow-up). → roadmap: (dh)
 - A device with a store set aside by a recovery from before the recordings list existed (before 2026-10-19) has no

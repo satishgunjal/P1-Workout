@@ -184,6 +184,10 @@ struct SettingsView: View {
                 if !presented { Task { await refreshHealth() } }
             }
             .onAppear { loadBarWeight(); refreshLastSnapshotDate(); iCloudAvailable = ICloudBackup.isAvailable }
+            // The bar-weight field follows a unit flip — Done saves it in the unit shown then (an unsaved edit is kept).
+            .onChange(of: displayUnit) { old, new in
+                barWeightText = BarWeightInput.reexpress(barWeightText, from: old, to: new)
+            }
             // Mid-session iCloud sign-in/out (IC5): re-gate the row live.
             .onReceive(NotificationCenter.default.publisher(for: .NSUbiquityIdentityDidChange)) { _ in
                 iCloudAvailable = ICloudBackup.isAvailable
