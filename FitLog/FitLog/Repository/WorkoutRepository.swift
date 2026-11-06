@@ -105,6 +105,21 @@ struct WorkoutRepository {
             .max(by: { $0.orderIndex < $1.orderIndex })
     }
 
+    /// The set the logger's inputs pre-fill from (CLAUDE.md #5, docs/features/logger.md "Load entry"): last time's
+    /// matching set — the (N+1)th working set of the last finished session of this variation (`previousWorkoutSets`,
+    /// the "Last time" block's source), N being this session's WORKING sets of the key — the set the block
+    /// highlights. Past last time's count, or with no history, `lastWorkingSet`. N is a STORE FETCH, never the view's
+    /// set query, so a seed right after an exercise change can't read the previous exercise's sets.
+    func inputSeedSet(variationKey: String, currentSessionID: UUID, dayKey: String) throws -> WorkoutSet? {
+        let last = try previousWorkoutSets(variationKey: variationKey, beforeDayKey: dayKey)
+        let vk = variationKey
+        let csid = currentSessionID
+        let done = try context.fetchCount(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { $0.sessionID == csid && $0.variationKey == vk && $0.setKind == "working" }))
+        if done < last.count { return last[done] }
+        return try lastWorkingSet(variationKey: variationKey, currentSessionID: currentSessionID)
+    }
+
     /// kg-only smart default (unchanged API) — delegates to `lastWorkingSet` and returns its kg load.
     /// nil when there is no history OR the last set carries no kg (stack/band): kg callers use this;
     /// stack/band carry-forward reads `lastWorkingSet` directly.

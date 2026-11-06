@@ -126,7 +126,8 @@ final class LoggerScreenshotTests: XCTestCase {
 
     /// The "Last time" block (docs/features/logger.md): bench's four sets from three days ago with set 1 next, then set 2
     /// after one log; the pull-up's five, wrapping onto a second line; a stack exercise's. The block is ONE VoiceOver
-    /// element, so its label carries what it shows — the day, the sets in words and the set that is next.
+    /// element, so its label carries what it shows — the day, the sets in words and the set that is next. The inputs
+    /// follow the highlighted set (CLAUDE.md #5): on opening, after a log, and when an edit is cancelled.
     @MainActor
     func testLastTimeBlock() throws {
         app.launchArguments = ["-uitestSeedLastTime", "-uitestDark"]
@@ -142,10 +143,14 @@ final class LoggerScreenshotTests: XCTestCase {
         XCTAssertTrue(block.label.contains("4 sets: 175 pounds for 7, 175 pounds for 6, 155 pounds for 6, 155 pounds for 5."),
                       "last time's four working sets, the warm-up left out, got '\(block.label)'")
         XCTAssertTrue(block.label.hasSuffix("Next: set 1."), "set 1 is next, got '\(block.label)'")
-        // The smart default survives opening (CLAUDE.md #5): the input card opens on the last PERFORMED working set of
-        // this variation — last time's 155 × 5 — not on the reset 0, though the logger opened on its initial exercise.
-        let weight = app.textFields.element(boundBy: 0)
-        XCTAssertEqual(weight.value as? String, "155", "the weight opens on last time's last working set")
+        // The smart default survives opening (CLAUDE.md #5): the input card opens on the highlighted set — last time's
+        // set 1, 175 × 7 — not on the reset 0, though the logger opened on its initial exercise.
+        // The input card's figures and the logged rows by identifier: the block shows the same notation as a row.
+        let weight = app.textFields["weightValue"]
+        let reps = app.staticTexts["repsValue"]
+        XCTAssertTrue(weight.waitForExistence(timeout: UITestWait.element), "the weight field")
+        XCTAssertEqual(weight.value as? String, "175", "the weight opens on last time's set 1")
+        XCTAssertEqual(reps.label, "7", "the reps open on last time's set 1")
         shot("logger-11-last-time-before-set-1-dark")
 
         // One working set logged → set 2 is next.
@@ -153,8 +158,23 @@ final class LoggerScreenshotTests: XCTestCase {
         if app.buttons["Skip"].waitForExistence(timeout: UITestWait.element) { app.buttons["Skip"].tap() }
         scrollToTop()
         XCTAssertTrue(block.label.hasSuffix("Next: set 2."), "after one log, set 2 is next, got '\(block.label)'")
-        XCTAssertEqual(weight.value as? String, "155", "the weight stays on the set just logged")
+        XCTAssertEqual(weight.value as? String, "175", "after one log, the weight follows last time's set 2")
+        XCTAssertEqual(reps.label, "6", "after one log, the reps follow last time's set 2")
         shot("logger-12-last-time-after-one-log-dark")
+
+        // An edit loads the logged set (175 × 7); cancelling it returns the inputs to the highlighted set 2 (175 × 6).
+        let loggedSet1 = app.staticTexts["loggedSetRow-bench_press|angle=flat|equipment=barbell-1"]
+        scrollDown()
+        XCTAssertTrue(loggedSet1.waitForExistence(timeout: UITestWait.element), "the logged set's row")
+        XCTAssertEqual(loggedSet1.label, "175 × 7", "the row is the set just logged")
+        loggedSet1.tap()
+        XCTAssertTrue(app.buttons["Update"].waitForExistence(timeout: UITestWait.element), "edit mode")
+        scrollToTop()
+        XCTAssertEqual(reps.label, "7", "the edit loads the logged set's reps")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: UITestWait.element), "the edit ended")
+        XCTAssertEqual(weight.value as? String, "175", "after a cancelled edit, the weight follows set 2")
+        XCTAssertEqual(reps.label, "6", "after a cancelled edit, the reps follow set 2")
 
         // Pull-up: five sets, so the line wraps (at most four to a line).
         selectExercise(to: "Pull-up", from: "Bench Press")

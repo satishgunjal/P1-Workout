@@ -93,6 +93,8 @@ either confirm ✅ or report ❌ with `file:line` and the exact discrepancy.
   by " · ", no set numbers, at most four to a line, never truncated; the (N+1)th
   set highlighted by a tinted capsule AND semibold (never colour alone), earlier
   sets dimmed; "First time with this variation" (never "lift") with no history.
+  The inputs match the highlighted set: the load and reps shown are that set's
+  (past last time's count, the last performed working set's).
   The variation sheet's "LAST TIME · …" header joins the parts with " · ".
 
 ### F. Metrics correctness (spot-check the UI wiring)

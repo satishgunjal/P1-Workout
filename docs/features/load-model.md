@@ -196,8 +196,9 @@ Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Agent/Confi
 dumbbell-capable exercise has Dumbbell selected — loadType's only entry role, LM1); `externalAdded` → the BW± control;
 `stack` → a stepper (minimum 1, no upper cap; never converted); `band` → a text field with quick-pick chips of that
 exercise's earlier labels (`WorkoutRepository.distinctBandLabels`, newest first, deduplicated ignoring case; the
-typed spelling is kept). Log Set and Update stay disabled until a band label is entered. The last working set for
-the exercise and variation (`lastWorkingSet`) seeds the stack position or band label, like kg loads. On the custom
+typed spelling is kept). Log Set and Update stay disabled until a band label is entered. The set the inputs pre-fill
+(`inputSeedSet`: last time's matching set, else `lastWorkingSet` — owned by `docs/features/logger.md` "Load entry")
+seeds the stack position or band label, like kg loads. On the custom
 exercise screen, the load-type captions read "A pin-selected weight stack — you log the pin position." (stack) and "A
 resistance band, identified by its colour or label." (band) — `Utilities/CustomExerciseInput.swift`.
 Files: `Utilities/LoadMode.swift`, `Views/ActiveWorkoutView.swift`, `Repository/WorkoutRepository.swift`,

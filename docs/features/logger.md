@@ -107,7 +107,8 @@ Files: `Views/ActiveWorkoutView.swift`, `Utilities/SetFormatting.swift`, `Reposi
 ### Logging, RIR and rest
 Log Set writes the set through `WriteCommandExecutor.logSet`, resets the input RIR to nil (LG7) and, for a WORKING
 set only, starts the rest timer: `restEndsAt` = now + the exercise's `defaultRestSeconds` (120 s if none), persisted
-on the session. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
+on the session. After a working set SAVES, the load and reps re-seed to the next highlighted set (see "Load entry");
+a failed save or a warm-up leaves them as they are. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
 (LG8). Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
 (LG6, path 2).
 Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `endRest`, `LoggedSetRow`).
@@ -116,7 +117,9 @@ Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `en
 Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
 Update, three equal-width buttons on one row — each label carries the full-width frame (`EditModeButtonsUITests`). The row's trash button deletes that set at once (LG14). Both deletes go through
 `WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest; deleting the set being edited
-cancels the edit. Volume, e1RM and the "Last time" block's highlight recompute from the live set query.
+cancels the edit. Volume, e1RM and the "Last time" block's highlight recompute from the live set query. When an edit
+ends by Cancel, or by an Update that saves, the load and reps re-seed to the highlighted set; a delete, from the row or
+the edit card, does not re-seed, and neither does the Working / Warmup toggle.
 Files: `Views/ActiveWorkoutView.swift` (`deleteSet`), `Agent/WriteCommandExecutor.swift`.
 
 ### Load entry
@@ -126,11 +129,18 @@ LG16 sheet, a stack stepper, or a band label field with quick-pick chips of the 
 stays disabled until a band label is entered). The barbell hint reads "Enter total incl. <bar> <unit> bar" from
 `barWeightKg` in the display unit — for example "Enter total incl. 45 lbs bar" (LG17). The live input echo for
 bodyweight loads goes through `SetFormatting.loadLabel`, like every other set display. The smart default — the
-load and reps the input card opens on (CLAUDE.md architecture #5) — comes from the last working set for the
-variation (`WorkoutRepository.lastWorkingSet`: this session's latest, else the most recent finished session's),
-including stack positions and band labels. The "Last time" block and the variation sheet's recap come from
-`WorkoutRepository.previousWorkoutSets` instead, never from `lastWorkingSet`. Both pick "the most recent finished
-session" by `dayKey`, and two on one day by `startedAt` — the later start wins (`WorkoutRepository.isOlderSession`).
+load and reps the input card pre-fills (CLAUDE.md architecture #5) — is last time's matching set, the set the
+"Last time" block highlights: the (N+1)th working set of the last finished session of the variation
+(`WorkoutRepository.previousWorkoutSets`), N being this session's working sets of the variation. It follows last time
+even when today departed from it: last time 175 × 7 · 175 × 6, today 180 × 7 logged → set 2 pre-fills 175 × 6. Past
+last time's count, or with no last time, it is the last performed working set (`WorkoutRepository.lastWorkingSet`:
+this session's latest, else the most recent finished session's). One method chooses — `WorkoutRepository.inputSeedSet`
+— and it counts N with its OWN store fetch, never the view's set query or `contextSets`, so a seed right after an
+exercise change (before the view reloads its recap) can't read the previous exercise's last time. The seed carries the
+reps plus the stack position, band label or signed kg; RIR is never seeded (LG7). It runs on opening, on an exercise or
+variation change, after a working set saves, and when an edit ends by Cancel or a saved Update — never while editing,
+on a delete or on the Working / Warmup toggle. Both repository queries pick "the most recent finished session" by
+`dayKey`, and two on one day by `startedAt` — the later start wins (`WorkoutRepository.isOlderSession`).
 Files: `Views/ActiveWorkoutView.swift`, `Utilities/LoadMode.swift`, `Utilities/BodyweightLoadInput.swift`,
 `Repository/WorkoutRepository.swift`.
 
@@ -146,7 +156,8 @@ In the input card's slot above Working / Warmup, a clock-with-arrow icon (`clock
   session's set query). Last time's (N+1)th set is highlighted with a tinted capsule AND semibold; the sets before it
   are dimmed (`.secondary`); after it, normal. Warm-ups never count, so it stays on the next working set while Warmup
   is selected and while a set is being edited; an edit to warm-up or a delete moves it back. With N at or past last
-  time's count, every set is dimmed and nothing else is shown.
+  time's count, every set is dimmed and nothing else is shown. The load and reps pre-fill the highlighted set (see
+  "Load entry"); past last time's count they fall back to the last performed working set.
 - **First time** — with no earlier session of this variation, one line: "First time with this variation".
 - **VoiceOver** — the block is one element whose label is built from words: "Last time, Tuesday, October 28. 4 sets:
   175 pounds for 7, 175 pounds for 6, 155 pounds for 6, 155 pounds for 5. Next: set 2." — the unit as a word; with
@@ -166,7 +177,7 @@ selection after opening (through `selectExercise`), and stays the zero-set fallb
 exercise's most recent set's `variationKey` (not its stored attributes). A mid-session switch is not re-seeded.
 Selecting an exercise — on opening as well as from the picker — resets the inputs and then re-applies the smart
 default for the variation it lands on (`seedInputsFromHistory`, the same seeding `refreshDefaults` runs on every
-variation change), so opening on the initial exercise and variation keeps last time's load and reps instead of 0.
+variation change), so opening on the initial exercise and variation pre-fills the highlighted set instead of 0.
 Files: `Views/ActiveWorkoutView.swift` (the view and `LoggerResumeSeed`).
 
 ### One representation of the current variation
@@ -208,9 +219,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `LoggerVariationChoicesTests`. The text check misses a mutation split across lines, one inside a helper reached
   by another name, and the initial value reverting to `[:]`.
 - **The resume seed picks the latest set's exercise and variation** → `LoggerResumeSeedTests`.
-- **The smart default survives opening** (CLAUDE.md #5) — the input card opens on the last performed working set even
-  when the logger opens on its initial exercise and variation → UI `LoggerScreenshotTests/testLastTimeBlock` (the
-  weight reads 155, last time's last working set).
+- **The inputs follow the highlighted set** (CLAUDE.md #5) — last time's (N+1)th working set, N counted from the store
+  (working sets of this key only; an edit to warm-up and a delete move it back), every load mode (stack position, band
+  label, signed bodyweight), the later of two same-day sessions, a different exercise's own last time, and past the
+  count or with no history the `lastWorkingSet` fallback → `InputSeedSetTests`. On screen — opening on the initial
+  exercise and variation, after one log, and after a cancelled edit → UI `LoggerScreenshotTests/testLastTimeBlock`
+  (175 and 7 on opening, last time's set 1; 175 and 6 after one log and after Cancel, set 2). That the view re-seeds
+  after a saved working set and at an edit's end, and not after a failed save, a warm-up, a delete or the toggle → NO
+  UNIT GUARD (the view is not unit-testable; the UI test covers the log and Cancel).
 - **The "Last time" block** — the highlight on last time's (N+1)th set, N counting working sets of this variation only
   (warm-ups, other variations, an edit to warm-up and a delete), every load mode through `SetFormatting.notation`,
   the heading's middle dots and "Today" in an injected calendar and locale, the VoiceOver label and the line breaks →
@@ -218,7 +234,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   exercise) → UI `LoggerScreenshotTests/testLastTimeBlock`. That the view feeds the block from
   `previousWorkoutSets` and the live set query → NO UNIT GUARD (the view is not unit-testable; the UI test covers it).
 - **"Last time" is the later of two same-day sessions** (the recap and the smart default) →
-  `LastTimeRecapTests.testSameDay_laterSessionWins`, `testIsOlderSession_dayThenStart`.
+  `LastTimeRecapTests.testSameDay_laterSessionWins`, `testIsOlderSession_dayThenStart`;
+  `InputSeedSetTests.testSameDay_laterSessionWins` for the seed.
 - **The bodyweight sheet's sign comes from the mode** (LG16) → `BodyweightLoadInputTests`.
 - **Stack and band carry forward; the load control follows `loadKind`** → `StackBandEntryTests`.
 - **The excluded-volume count matches every other surface** → `ExcludedWorkingSetCountTests`.

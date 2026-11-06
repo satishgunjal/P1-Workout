@@ -660,7 +660,7 @@ struct ActiveWorkoutView: View {
                 if let editing = editingSet {
                     HStack(spacing: 12) {
                         // The full-width frame sits INSIDE each label, so the three buttons are equal (LG13).
-                        Button { cancelEditing() } label: {
+                        Button { endEditingAndReseed() } label: {
                             Text("Cancel")
                                 .frame(maxWidth: .infinity)
                         }
@@ -784,6 +784,7 @@ struct ActiveWorkoutView: View {
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .onSubmit { commitWeightText() }
+                        .accessibilityIdentifier("weightValue")   // UI tests only; never read aloud
                 }
 
                 Button { adjustWeight(by: weightStep) }
@@ -828,6 +829,7 @@ struct ActiveWorkoutView: View {
                     .font(.title3)
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("repsValue")   // UI tests only; never read aloud
 
                 Button { inputReps += 1 }
                     label: { Image(systemName: "plus.circle.fill").font(.title2) }
@@ -1194,9 +1196,11 @@ struct ActiveWorkoutView: View {
         seedInputsFromHistory()
     }
 
-    /// The smart default (CLAUDE.md #5): the input card takes the last performed working set of the CURRENT variation
-    /// — this session's latest, else the most recent finished session's (`lastWorkingSet`) — or a fresh state with no
-    /// history. Never while a set is being edited. Called by `refreshDefaults` and, after its reset, `selectExercise`.
+    /// The smart default (CLAUDE.md #5): the input card takes last time's matching set of the CURRENT variation — the
+    /// set the "Last time" block highlights — and past its count, or with no last time, the last performed working set
+    /// (`WorkoutRepository.inputSeedSet`); a fresh state with no history. RIR is never seeded (LG7). Never while a set
+    /// is being edited. Called by `refreshDefaults`, `selectExercise` after its reset, a successful working-set log,
+    /// and the end of an edit (Update or Cancel) — never by a delete or the Working / Warmup toggle.
     private func seedInputsFromHistory() {
         let vk = currentVariationKey
         guard editingSet == nil else { return }
@@ -1206,7 +1210,7 @@ struct ActiveWorkoutView: View {
         inputStackPosition = 1
         inputBandLabel = ""
 
-        if let last = try? repo.lastWorkingSet(variationKey: vk, currentSessionID: session.id) {
+        if let last = try? repo.inputSeedSet(variationKey: vk, currentSessionID: session.id, dayKey: session.dayKey) {
             inputReps = last.reps
             switch last.resolvedLoadMode {
             case .stack:
@@ -1241,17 +1245,22 @@ struct ActiveWorkoutView: View {
             let mode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg)
             let fields = mode.normalizedLoadFields(
                 externalLoadKg: kg, stackPosition: inputStackPosition, bandLabel: trimmedBandLabel)
+            var saved = false
             do {
                 try WriteCommandExecutor(context: modelContext).updateSet(
                     existing, loadMode: mode.rawValue, externalLoadKg: fields.externalLoadKg,
                     stackPosition: fields.stackPosition, bandLabel: fields.bandLabel,
                     reps: inputReps, setKind: inputSetKind, rir: inputRIR, in: session, origin: .userUI)
+                saved = true
             } catch {
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
             }
             // The stale-workout alert is rescheduled by the executor's updateSet after a successful save (aw).
             cancelEditing()
+            // The edit ended: the inputs follow the highlight again (an edit to warm-up moves it back). Not after a
+            // failed save, as for a new set.
+            if saved { seedInputsFromHistory() }
         } else {
             // Write-path normalizer keeps only the field for this mode (kg → position/label nil;
             // stack → stackPosition; band → bandLabel). See docs/features/load-model.md.
@@ -1273,8 +1282,10 @@ struct ActiveWorkoutView: View {
                 stackPosition: fields.stackPosition,
                 bandLabel: fields.bandLabel
             )
+            var saved = false
             do {
                 try WriteCommandExecutor(context: modelContext).logSet(set, in: session, origin: .userUI)
+                saved = true
             } catch {
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
@@ -1282,6 +1293,9 @@ struct ActiveWorkoutView: View {
             // The stale-workout alert is rescheduled by the executor's logSet after a successful save (aw).
             inputRIR = nil
             startRest(for: set)
+            // The next working set pre-fills last time's matching set (CLAUDE.md #5) — only after a SAVED working
+            // set: a failed save, or a warm-up, leaves the inputs as they are.
+            if saved && set.setKind == "working" { seedInputsFromHistory() }
         }
     }
 
@@ -1300,6 +1314,13 @@ struct ActiveWorkoutView: View {
         editingSet = nil
         inputSetKind = "working"
         inputRIR = nil
+    }
+
+    /// The edit card's Cancel: the edit ends and the inputs follow the "Last time" highlight again. A delete ends an
+    /// edit through `cancelEditing` alone — no re-seed.
+    private func endEditingAndReseed() {
+        cancelEditing()
+        seedInputsFromHistory()
     }
 
     private func deleteSet(_ set: WorkoutSet) {
@@ -1822,6 +1843,9 @@ private struct LoggedSetRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(SetFormatting.notation(for: set, displayUnit: displayUnit))
                         .fontWeight(.medium)
+                        // The row's identifier, for UI tests only (never read aloud): the "Last time" block shows the
+                        // same notation, so a test taps the row by this, never by its text. Tapping it edits the set.
+                        .accessibilityIdentifier("loggedSetRow-\(set.variationKey)-\(position)")
                     if set.setKind == "warmup" {
                         Text("Warmup")
                             .font(.caption2)
