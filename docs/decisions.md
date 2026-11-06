@@ -16,6 +16,9 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-05 — Readiness tuned on the operator's real history (bundle B6)](#2026-11-05--readiness-tuned-on-the-operators-real-history-bundle-b6)
+- [2026-11-05 — Resting heart rate arrives in the evening: a night-time measure proposed (F3)](#2026-11-05--resting-heart-rate-arrives-in-the-evening-a-night-time-measure-proposed-f3)
+- [2026-11-05 — File-size limits for the codebase (operator decision)](#2026-11-05--file-size-limits-for-the-codebase-operator-decision)
 - [2026-11-04 — Progress charts each exercise's most-trained variation (PR1)](#2026-11-04--progress-charts-each-exercises-most-trained-variation-pr1)
 - [2026-11-04 — The bar-weight field follows a unit flip ((dl))](#2026-11-04--the-bar-weight-field-follows-a-unit-flip-dl)
 - [2026-11-04 — The logger's 'Last time' block replaces the target line](#2026-11-04--the-loggers-last-time-block-replaces-the-target-line)
@@ -359,9 +362,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 342 entries -->
+<!-- index: 345 entries -->
 
 ---
+
+## 2026-11-05 — Readiness tuned on the operator's real history (bundle B6)
+WHY: the card said Rest today too easily. The method amplified small changes: a steady whole-bpm resting heart rate gives a ~1.48 bpm spread, so +2 bpm flagged; and strain fired on very small shifts.
+THE REPLAY: past days replayed under candidate fixes. B6 cut strain days and Rest today, while still catching every day that should flag. The HRV options all added false Rest days, so HRV is unchanged.
+WHAT, operator-approved: resting heart rate's spread floor 2 bpm — shared, so strain uses it too; signs of strain count resting heart rate only with a 7-night shift of at least +2 bpm, and wrist temperature at least +0.2 °C. The daily record's rule version becomes 2; finished days keep version 1. The minimums were tuned on a small sample.
+LOCK: HK16 AMENDED. Its original, verbatim (`git show f9ddaff:docs/features/healthkit.md`):
+
+> Signs of strain read four signals over several nights: resting heart rate UP, HRV DOWN, respiratory rate UP, wrist
+> temperature UP. For each, the mean of its last 7 sleep days — the existing night and daily histories — needing at
+> least 4 of those 7 nights with readings; last night is not required. A signal is OFF when its 7-night mean is beyond
+> 0.5 × its spread (HK6) from its usual, in that worse direction; HRV on ln. Signs of strain = two or more signals off. A
+> signal without its baseline, or without 4 nights, is not counted, and never treated as off. Strain adds its own line,
+> and raises the verdict to AT LEAST Take it easier — never lowering it. It shows even when the card is learning,
+> waiting or 'Not enough data' — the line alone, no colour change. Training load still never changes the colour.
+> Respiratory rate's and wrist temperature's arrows stay grey: their 'up' direction is for strain only.
+
+PROOF: gate PASS, 1,556 unit / 89 UI; /plant B6-1 to B6-5 RED.
+
+## 2026-11-05 — Resting heart rate arrives in the evening: a night-time measure proposed (F3)
+WHAT THE REPLAY FOUND: Apple writes the day's resting heart rate mostly in the EVENING — so the morning card almost never has it, and Rest today is almost always an evening verdict. Scored 45, the biggest remaining problem.
+PROPOSED, for the operator's decision: a NIGHT-TIME resting heart rate — the calmest 30 minutes of heart rate while asleep — ready on waking, as Oura does. It needs a new heart-rate Health permission (HK9 — existing users see the primer and sheet again) and amends HK14. Its own design slice.
+
+## 2026-11-05 — File-size limits for the codebase (operator decision)
+WHY: large files are harder for people and coding agents alike; SwiftLint's standard defaults warn at 400 lines and error at 1,000, and current agent practice says every rule needs an enforcement layer, not just text.
+DECISION: app Swift files — 500 lines is a SOFT limit, reported by the gate, and the Writer prefers a new focused file over growing one past it; 1,000 lines is a HARD limit — the gate FAILS. Files ALREADY over 1,000 get a recorded ceiling they may never exceed — a ratchet — and are split in planned slices, one at a time. Test files get a higher limit or are exempt — decided in the build. The new gate check is proven by a plant. Also queued: an audit of CLAUDE.md's own length — Anthropic's guidance targets under 200 lines.
 
 ## 2026-11-04 — Progress charts each exercise's most-trained variation (PR1)
 WHY: every overview row charted the catalog DEFAULT variation, so for a user who trains another variation the row read 'No data in range' in every range, and their details opened on the wrong variation (the Reader, scored 40).

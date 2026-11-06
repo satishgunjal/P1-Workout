@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(lg)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(lm)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(lh)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(ln)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -25,13 +25,22 @@ daily history; (3) routines linked to weekdays; (4) slice 4, redesigned on doubl
 Health tools. See `docs/decisions.md` 2026-10-31 and NEXT item 4 below. The daily history ✅ DONE (2026-11-01,
 75b4c48); routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9); variation titles ✅ DONE (2026-11-02, e63467a);
 Progress's most-trained variation (PR1), the bar weight following a unit flip ((dl)) and the logger's "Last time" block
-✅ DONE (2026-11-04, 10974b6). NEXT (operator, 2026-11-04): (1) the inputs follow the HIGHLIGHTED set — set 1 pre-fills last
-time's set 1 — amending CLAUDE.md rule #5, as its own slice; (2) the alternation helper — which of two same-day
-routines is due — which ALSO puts the most probable routine FIRST and highlighted in the + menu: by weekday, then the
-least-recently-done candidate, so barbell and dumbbell bench alternate (operator, 2026-11-03, reversing "the + menu
-stays as it is"); (3) slice 4 redesigned; (4) slice 5.
+✅ DONE (2026-11-04, 10974b6); bundle B6 — the Readiness method tuned on the operator's real history ✅ DONE
+(2026-11-05, d06811b). NEXT (operator, 2026-11-05):
+(1) the inputs follow the HIGHLIGHTED set — set 1 pre-fills last time's set 1 — amending CLAUDE.md rule #5, as its own
+slice; (2) the file-size limits — a tooling slice (`docs/decisions.md` 2026-11-05); (3) the night-time resting heart
+rate — design, awaiting the operator's decision ((F3), `docs/decisions.md` 2026-11-05); (4) the alternation helper —
+which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the + menu:
+by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator, 2026-11-03,
+reversing "the + menu stays as it is"); (5) slice 4 redesigned; (6) slice 5.
 
-Just done: **Three slices from one gate** ✅ DONE (2026-11-04, 10974b6), committed together — the pre-commit hook blocks a
+Just done: **Phase 5.4 — bundle B6, the Readiness method tuned on the operator's real history** ✅ DONE (2026-11-05,
+d06811b). Resting heart rate's spread floor is 2 bpm — whole-bpm readings had a ~1.48 bpm spread after steady days, so
++2 bpm flagged — and signs of strain count resting heart rate only with a 7-night shift of at least +2 bpm, and wrist
+temperature at least +0.2 °C. Replayed over past days: fewer strain days and fewer Rest today, and every day that should flag still does. HRV unchanged. The daily record's rule version is 2. HK16 amended
+(`docs/decisions.md` 2026-11-05). No schema change.
+
+Also done: **Three slices from one gate** ✅ DONE (2026-11-04, 10974b6), committed together — the pre-commit hook blocks a
 second gated commit from one gate ((lg)).
 - **Progress charts each exercise's most-trained variation (PR1).** Each overview row charts the variation with the
   most finished working sets in the range — a tie goes to the default, then to the most recent; none → the default,
@@ -266,14 +275,19 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    linked to weekdays" below). ~~**Variation names in session titles**~~ ✅ DONE (2026-11-02, e63467a — "Bench
    Press · Dumbbell"; HI7 amended). ~~**Progress's overview charts each exercise's CATALOG-DEFAULT variation**~~ ✅ DONE
    (2026-11-04, 10974b6 — each row charts its most-trained variation, PR1), with ~~**(dl)**~~ the bar weight and
-   ~~**the "Last time" block**~~ in the same commit. NEXT UP, in order (operator, 2026-11-04): (1) **the inputs follow the
-   HIGHLIGHTED set** — set 1 pre-fills last time's set 1 — amending CLAUDE.md rule #5, as its own slice; (2) **the
-   alternation helper** — which of two same-day routines is due, worked out from the exercises and variations logged,
-   since sessions don't record their routine (RT9) — investigation first; it ALSO puts the most probable routine FIRST
-   and highlighted in the + menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench
-   alternate (operator, 2026-11-03, reversing "the + menu stays as it is"); (3) **Phase 5.4 slice 4,
-   redesigned** — "ready to push" for today's planned exercise, on green days, from double progression; (4) **Phase
-   5.4 slice 5 — Coach's Health tools**, behind a separate Health permission.
+   ~~**the "Last time" block**~~ in the same commit. ~~**Bundle B6 — the Readiness method tuned on real history**~~ ✅ DONE
+   (2026-11-05, d06811b). NEXT UP, in order (operator, 2026-11-05): (1) **the inputs follow the HIGHLIGHTED set** — set 1
+   pre-fills last time's set 1 — amending CLAUDE.md rule #5, as its own slice; (2) **the file-size limits** — a tooling
+   slice: app Swift files soft 500 lines, hard 1,000 (the gate fails), a ratchet for files already over, test files
+   decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); (3) **the night-time resting
+   heart rate** — the calmest 30 minutes of sleep, ready on waking — design, awaiting the operator's decision (a new
+   heart-rate permission, HK9; HK14 amended; `docs/decisions.md` 2026-11-05, F3); (4) **the alternation helper** — which
+   of two same-day routines is due, worked out from the exercises and variations logged, since sessions don't record
+   their routine (RT9) — investigation first; it ALSO puts the most probable routine FIRST and highlighted in the + menu:
+   by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator, 2026-11-03,
+   reversing "the + menu stays as it is"); (5) **Phase 5.4 slice 4, redesigned** — "ready to push" for today's planned
+   exercise, on green days, from double progression; (6) **Phase 5.4 slice 5 — Coach's Health tools**, behind a
+   separate Health permission.
    Then **Coach stalling
    on multi-step requests**; **editing finished workouts** (see "FEATURE — Edit finished workouts" below); and **the
    App Store release blockers**, the privacy manifest **(fu)** first.
@@ -453,6 +467,21 @@ label is (ij).
 - (bo) The custom-exercise screen's default increment of 2.5 kg shows as 5.5 lbs, a value its whole-pound
   stepper cannot set — the screen holds a value it couldn't produce. Owner: `docs/features/exercise-catalog.md`.
 
+**Found 2026-11-05, bundle B6 — the Reader's code review (fix first once, scored 20, fixed: the rule version), the replay,
+captures, gate and /plant**
+- (lh) No test of a strain shift that meets its minimum but stays inside the 0.5 band (scored 6). Owner:
+  `docs/features/healthkit.md`.
+- (li) `StrainSignalReading.isOff`'s and `ReadinessStrain.offSignals`' doc comments still describe the band alone
+  (scored 1). Owner: `docs/features/healthkit.md`.
+- (lj) healthkit.md ~:474 carries change history ("raised from 1 bpm on 2026-11-05") inside Current behaviour (scored 1).
+  Owner: `docs/features/healthkit.md`.
+- (lk) `strainMinimumShift` sits on `ReadinessLogic` beside the strain constants rather than on `ReadinessSignal` with
+  `spreadFloor` (scored 1). Owner: `docs/features/healthkit.md`.
+- (ll) Audit CLAUDE.md's own length — Anthropic's guidance targets under 200 lines (`docs/decisions.md` 2026-11-05,
+  file-size limits). Owner: CLAUDE.md.
+- (lm) Thin HRV nights — a night with few HRV samples counts as fully as a well-sampled one (the replay's F4, scored 2);
+  the B6 minimums were tuned on a small sample. Owner: `docs/features/healthkit.md`.
+
 **Found 2026-11-04, Progress (PR1), the bar weight and "Last time" — the Reader's code reviews (Progress: eight findings;
 the bar weight and "Last time": ten; all below 8), captures, ui-reviewer, gate and /plant**
 - (ki) A chosen key that lacks a dimension or holds a value no longer in the catalog: the row's subtitle names the
@@ -496,7 +525,9 @@ the bar weight and "Last time": ten; all below 8), captures, ui-reviewer, gate a
 - (la) Each exercise switch now looks history up twice (`selectExercise` and the `.task` re-seed; scored 3). Owner:
   `docs/features/logger.md`.
 - (lb) The block's heading (the session's start) and the variation sheet's recap (its finish) can show different days
-  for a session crossing midnight (scored 2). Owner: `docs/features/logger.md`.
+  for a session crossing midnight (scored 2). EXTENDED (ui-reviewer, the B6 gate): the sheet's recap dates by FINISH with
+  a relative "3 Days Ago · Nov 1" (`RelativeDateTimeFormatter`, capitalized), while the "Last time" block dates by START
+  with the shared date line (`ActiveWorkoutView` ~:1088-1094, ~:1370-1371). Owner: `docs/features/logger.md`.
 - (lc) `LastTimeRecap.doneCount` is used only by tests (scored 1). Owner: `docs/features/logger.md`.
 - (ld) An OLDER force-unwrap, `set.bandLabel!` at `SetFormatting.swift` ~:17, which CLAUDE.md forbids — and the gate's
   force-unwrap check (verify-fitlog 4a) did not catch it (unscored). Owner: `docs/features/load-model.md` and
@@ -1208,7 +1239,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
   - **5.4 — the Readiness card, with Coach on top** — IN PROGRESS, the first feature (NEXT item 4); slice 1 ✅ DONE
     (2026-10-25, 2dc10dc), slice 2a ✅ DONE (2026-10-27, 36b77cf), slice 2b ✅ DONE (2026-10-28, dd6bc43), slice 3a ✅ DONE
-    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935), slice 4 PARKED in its RIR form (2026-10-31, `docs/decisions.md` 2026-10-31), the daily history ✅ DONE (2026-11-01, 75b4c48 — schema v13), routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9 — schema v14), variation titles ✅ DONE (2026-11-02, e63467a), Progress's most-trained variation (PR1), the bar weight ((dl)) and the "Last time" block ✅ DONE (2026-11-04, 10974b6); NEXT the inputs follow the highlighted set (amending rule #5), then the alternation helper, then slice 4 redesigned, then slice 5. REDEFINED 2026-10-25 as a Readiness
+    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935), slice 4 PARKED in its RIR form (2026-10-31, `docs/decisions.md` 2026-10-31), the daily history ✅ DONE (2026-11-01, 75b4c48 — schema v13), routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9 — schema v14), variation titles ✅ DONE (2026-11-02, e63467a), Progress's most-trained variation (PR1), the bar weight ((dl)) and the "Last time" block ✅ DONE (2026-11-04, 10974b6), bundle B6 ✅ DONE (2026-11-05, d06811b); NEXT the inputs follow the highlighted set (amending rule #5), then the file-size limits, then the night-time resting heart rate (design), then the alternation helper, then slice 4 redesigned, then slice 5. REDEFINED 2026-10-25 as a Readiness
     card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
     `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
     training load — ✅ DONE (2026-10-25, 2dc10dc); (2) the card — 2a ✅ DONE (2026-10-27, 36b77cf): true night-time values, (bz)
