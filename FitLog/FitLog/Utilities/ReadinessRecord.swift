@@ -132,9 +132,15 @@ struct ReadinessRecordFields: Equatable {
 }
 
 enum ReadinessRecordCoding {
-    /// The readiness rule version stamped on every record (`ReadinessDay.ruleVersion`): the rules of HK15 and HK16 as
-    /// of 2026-11-01. Bump it when a rule that decides the card changes, so an old record can be told apart.
-    static let ruleVersion = 1
+    /// The readiness rule version stamped on every record (`ReadinessDay.ruleVersion`). Bump it when a rule that decides
+    /// the card changes, so an old record can be told apart. A record keeps the version it was written under: a final
+    /// day is never rewritten, and only the still-open day's record is overwritten whole, with the version of the rules
+    /// that decided its new content.
+    /// - 1: the rules of HK15 and HK16 as of 2026-11-01.
+    /// - 2 (2026-11-05, bundle B6): resting heart rate's spread floor 2 bpm (was 1), and signs of strain counting
+    ///   resting heart rate and wrist temperature only with a 7-night shift of at least +2 bpm and +0.2 °C (HK16 as
+    ///   amended).
+    static let ruleVersion = 2
 
     /// An assessment as a record's columns. Throws only when a figure can't be written as JSON (not finite).
     static func fields(for assessment: ReadinessAssessment) throws -> ReadinessRecordFields {

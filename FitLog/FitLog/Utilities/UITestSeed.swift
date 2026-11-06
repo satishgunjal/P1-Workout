@@ -1087,7 +1087,7 @@ extension UITestSeed {
         var figures: [ReadinessSignal: Figure] = [
             .sleep:            Figure(value: 7.2, usual: 6.9, step: 0.15),     // 1.35 robust SD above → beyond the band
             .hrv:              Figure(value: 64, usual: 58, step: 0.08),       // 0.83 robust SD above → within the band
-            .restingHeartRate: Figure(value: 54, usual: 56, step: 1),          // 1.35 robust SD below → beyond the band
+            .restingHeartRate: Figure(value: 53, usual: 56, step: 1),          // 1.5 robust SD below (its 2 bpm floor) → beyond
             .respiratoryRate:  Figure(value: 14.2, usual: 14.6, step: 0.3),    // either way → never tinted
             .activeEnergy:     Figure(value: 612, usual: 540, step: 60),
             .exerciseTime:     Figure(value: 34, usual: 28, step: 8),
@@ -1101,7 +1101,7 @@ extension UITestSeed {
             figures[.hrv]?.value = 46                                          // 1.96 robust SD below
         case .red:
             figures[.hrv]?.value = 46
-            figures[.restingHeartRate]?.value = 61                             // 3.37 robust SD above
+            figures[.restingHeartRate]?.value = 61                             // 2.5 robust SD above
         case .learning:
             figures[.hrv]?.nights = 9                                          // 10 nights with last night's
             figures[.restingHeartRate]?.nights = 9
@@ -1112,10 +1112,12 @@ extension UITestSeed {
             figures[.restingHeartRate]?.newest = 2
         case .shortSleep:
             figures[.sleep] = Figure(value: 5.5, usual: 5.6, step: 0.15)      // 5h 30m: 0.45 robust SD below → within
-            figures[.restingHeartRate]?.value = 55                             // 0.67 robust SD below → within
+            figures[.restingHeartRate]?.value = 55                             // 0.5 robust SD below → within
         case .strain:
-            // Last night within the single-day band; the 7-night means beyond the strain band (0.5 robust SD) above.
-            figures[.restingHeartRate] = Figure(value: 57, usual: 56, step: 1, shift: 2, shiftedNights: 5)
+            // Last night within the single-day band; the 7-night means beyond the strain band (0.5 robust SD) above,
+            // and resting heart rate's and wrist temperature's at least their minimum shifts (+2 bpm: +2.29; +0.2 °C:
+            // +0.26 — HK16 as amended 2026-11-05).
+            figures[.restingHeartRate] = Figure(value: 57, usual: 56, step: 1, shift: 3, shiftedNights: 5)
             figures[.respiratoryRate] = Figure(value: 15.4, usual: 14.6, step: 0.3, shift: 0.8, shiftedNights: 5)
             figures[.wristTemperature] = Figure(value: 35.1, usual: 34.8, step: 0.1, shift: 0.3, shiftedNights: 5)
         }

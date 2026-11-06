@@ -118,18 +118,30 @@ Original, verbatim:
 
 *new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · amended again 2026-10-28 by operator decision (fewer than two measured → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two and the note names it — the lock now matches the code) · amended 2026-10-29 by operator decision (sleep under 6 hours is a note, and changes the colour only when sleep is also beyond its usual range — Phase 5.4 slice 3a) · amended again 2026-10-29 by operator decision (signs of strain, HK16, raise the colour to at least Take it easier — Phase 5.4 slice 3b) · status: TRUE (as amended)*
 
-**HK16** *(New lock 2026-10-29, operator-approved.)*
+**HK16** *(Amended 2026-11-05, operator-approved; original kept below.)*
 
 Signs of strain read four signals over several nights: resting heart rate UP, HRV DOWN, respiratory rate UP, wrist
 temperature UP. For each, the mean of its last 7 sleep days — the existing night and daily histories — needing at
 least 4 of those 7 nights with readings; last night is not required. A signal is OFF when its 7-night mean is beyond
-0.5 × its spread (HK6) from its usual, in that worse direction; HRV on ln. Signs of strain = two or more signals off. A
-signal without its baseline, or without 4 nights, is not counted, and never treated as off. Strain adds its own line,
+0.5 × its spread (HK6) from its usual, in that worse direction; HRV on ln; and for resting heart
+rate and wrist temperature, the 7-night shift must also be at least +2 bpm and +0.2 °C.
+Signs of strain = two or more signals off. A signal without its baseline, or without 4 nights, is not counted, and never treated as off. Strain adds its own line,
 and raises the verdict to AT LEAST Take it easier — never lowering it. It shows even when the card is learning,
 waiting or 'Not enough data' — the line alone, no colour change. Training load still never changes the colour.
 Respiratory rate's and wrist temperature's arrows stay grey: their 'up' direction is for strain only.
 
-*new lock 2026-10-29 (Phase 5.4 slice 3b) · status: TRUE*
+Original, verbatim:
+
+> Signs of strain read four signals over several nights: resting heart rate UP, HRV DOWN, respiratory rate UP, wrist
+> temperature UP. For each, the mean of its last 7 sleep days — the existing night and daily histories — needing at
+> least 4 of those 7 nights with readings; last night is not required. A signal is OFF when its 7-night mean is beyond
+> 0.5 × its spread (HK6) from its usual, in that worse direction; HRV on ln. Signs of strain = two or more signals off. A
+> signal without its baseline, or without 4 nights, is not counted, and never treated as off. Strain adds its own line,
+> and raises the verdict to AT LEAST Take it easier — never lowering it. It shows even when the card is learning,
+> waiting or 'Not enough data' — the line alone, no colour change. Training load still never changes the colour.
+> Respiratory rate's and wrist temperature's arrows stay grey: their 'up' direction is for strain only.
+
+*new lock 2026-10-29 (Phase 5.4 slice 3b) · amended 2026-11-05 by operator decision (bundle B6, from a replay of past days: for resting heart rate and wrist temperature the 7-night shift must also be at least +2 bpm and +0.2 °C — signs of strain had fired on very small shifts; resting heart rate's spread floor raised to 2 bpm with it) · status: TRUE (as amended)*
 
 **HK3** *(Amended 2026-11-01, operator-approved; original kept below.)*
 
@@ -459,7 +471,9 @@ beside it, below.
 **Deviation from usual** (Phase 5.4 slice 1; no screen reads it yet). `ReadinessLogic.spread` is the robust spread over
 the SAME in-window values and 14-day floor as the baseline: the median absolute deviation × 1.4826
 (`madToStandardDeviation`), never below the signal's `spreadFloor`, at its measurement resolution — sleep 1 minute
-(1/60 h), HRV 0.02 on the ln scale (about 1 ms at a 50 ms usual), resting heart rate 1 bpm, respiratory rate
+(1/60 h), HRV 0.02 on the ln scale (about 1 ms at a 50 ms usual), resting heart rate 2 bpm (raised from 1 bpm on
+2026-11-05: Apple writes it in whole bpm, and after a steady stretch its spread fell to ~1.5 bpm, so +2 bpm flagged; the
+one floor, read by both the single-day deviation and signs of strain), respiratory rate
 0.5 br/min, wrist temperature 0.1 °C, active energy 1 kcal, exercise time 1 min, blood oxygen 0.5 %, steps 1 step;
 nil under the floor or when not finite (HK6). HRV's spread and distance are computed on ln(value), each value raised to
 at least 1 ms first (`hrvLogInputFloorMs`, so a 0 has a logarithm); its baseline is the median, unchanged.
@@ -599,7 +613,11 @@ the start of its day, so a daylight-saving change can't move the edge, and the 6
 or before `asOf`; at least `strainMinimumNights` = 4 nights with a reading, last night not required; the mean of its
 nights' values (each night's own mean if it holds more than one); its usual and spread are the HK6 baseline and slice
 1's spread of the same history; its distance is (mean − usual) ÷ spread, HRV on ln, as the deviation computes it. It
-is OFF beyond `strainBand` = 0.5 in its strain direction — the edge is inside; a move the better way never counts.
+is OFF beyond `strainBand` = 0.5 in its strain direction — the edge is inside; a move the better way never counts —
+and, for resting heart rate and wrist temperature, only when its 7-night shift (mean − usual, in the signal's own unit;
+°C, never converted) is ALSO at least `strainMinimumShift`: +2 bpm and +0.2 °C, "at least" so the edge counts, with a
+1e-9 rounding allowance (`strainShiftTolerance`) so a computed +0.2 °C that lands a hair short still counts; HRV and
+respiratory rate have no minimum (HK16 as amended 2026-11-05).
 No baseline, no spread, or fewer than 4 nights → not counted (nil), never off. Signs of strain (`ReadinessStrain.isStrain`)
 = `strainMinimumSignals` = 2 or more off. Because it is a mean, one extreme night can move one signal off on its own;
 one signal off is never strain. `HealthKitManager.refresh()` builds it from the strain signals' histories and keeps it
@@ -636,7 +654,9 @@ holding what the Readiness card showed — its MEANING, as codes and figures in 
 outcome, the verdict, the learning nights, and one JSON detail (`ReadinessRecordDetail`) with the flags (signal, reason,
 value, usual), the used, missing and learning signals, the short-sleep note's hours, resting-heart-rate-not-in-yet,
 allInUsualRange and the strain readings (signal, direction, mean, nights, usual); plus when it was written
-(`recordedAt`, the refresh time) and the rule version (`ReadinessRecordCoding.ruleVersion`, 1). NOT stored: a raw
+(`recordedAt`, the refresh time) and the rule version (`ReadinessRecordCoding.ruleVersion`, now 2 — 1: the rules of
+HK15 and HK16 as of 2026-11-01; 2: bundle B6, 2026-11-05 — resting heart rate's 2 bpm spread floor and signs of strain's
++2 bpm and +0.2 °C minimum shifts; a stored record keeps its version, never rewritten once final). NOT stored: a raw
 reading, the training context (recomputed), a strain reading's spread and distance (nothing draws them), any score, the
 AI analysis. Every code goes through ONE stable table written out literally (`ReadinessRecordCodes`), never an enum's
 raw value. A record is read back (`ReadinessRecordCoding.outcome`, `.assessment(from:)`) and redrawn with today's
@@ -686,7 +706,8 @@ pure logic as a real refresh (`currentReading`, `displayState`, `deviation(from:
 deviations are never hand-set and the arrows and the verdict are real. It runs on its own clock, 08:00 today
 (`readinessFixtureClock`), recorded as the refresh time, so waiting and every screenshot are the same whenever the test
 runs. Named variants (`ReadinessFixtureVariant`, `-uitestReadinessVariant<Name>`; none → green) change only the core
-signals: **green** — sleep and resting heart rate beyond the band the better way, HRV and blood oxygen within it →
+signals: **green** — sleep and resting heart rate (53 bpm against 56, at its 2 bpm floor) beyond the band the better
+way, HRV and blood oxygen within it →
 Ready to train; **orange** — HRV 46 ms against 58 → Take it easier; **red** — that and resting heart rate 61 bpm
 against 56 → Rest today; **learning** — HRV and resting heart rate with 10 nights each → "Learning your normal · 10 of
 14 nights"; **waiting** — no HRV last night, last read yesterday → "Waiting for last night's data"; **partial** — no
@@ -694,9 +715,9 @@ resting heart rate last night, last read 2 days ago → Ready to train, "Based o
 last night"; **shortsleep** (`-uitestReadinessVariantShortSleep`) — sleep 5h 30m against a usual of 5h 36m (within the
 band, under 6 hours) and resting heart rate 55 bpm against 56 (within it), HRV as green → Ready to train, with the
 "Sleep under 6 hours" note; **strain** (`-uitestReadinessVariantStrain`) — the five most recent past nights of resting
-heart rate (+2 bpm), respiratory rate (+0.8) and wrist temperature (+0.3 °C) shifted up, last night's resting heart
-rate 57 against 56 (within the single-day band) → resting heart rate, respiratory rate and wrist temperature off over
-7 nights, Take it easier raised by strain alone. The fixture's signs of strain come from the logic
+heart rate (+3 bpm), respiratory rate (+0.8) and wrist temperature (+0.3 °C) shifted up, last night's resting heart
+rate 57 against 56 (within the single-day band) → resting heart rate (a 7-night shift of +2.29 bpm), respiratory rate
+and wrist temperature (+0.26 °C) off over 7 nights, Take it easier raised by strain alone. The fixture's signs of strain come from the logic
 (`ReadinessLogic.strain`, on the same histories); only the strain variant has them. In every variant respiratory rate
 and the load signals are never tinted, and wrist temperature, last read 3 days ago, is "no reading" — except in the
 strain variant, where it has a reading last night and a 30-night history. `-uitestSeedReadinessTraining` seeds finished bench workouts for the training context —
@@ -803,9 +824,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   one extreme night moving a mean** → `ReadinessStrainTests` (`testConstants_andTheFourSignalsWithTheirStrainDirections`,
   `testWindow_todayAndTheSixNightsBefore_theSeventhBackIsOut`, `testWindow_acrossDaylightSaving_isSevenCalendarDays`,
   `testWindow_theSixPMBoundary_throughTheSleepDayHistory`, `testMinimumNights_threeAreNotCounted_fourAre`,
-  `testBand_exactlyHalfASpreadIsInside_justBeyondIsOff`, `testReading_meanUsualAndSpread_areTheEnginesOwn`,
+  `testBand_exactlyHalfASpreadIsInside_justBeyondIsOff` (on respiratory rate, which has no minimum shift),
+  `testReading_meanUsualAndSpread_areTheEnginesOwn`,
   `testDirection_eachSignalsWorseWay_aBetterMoveNeverCounts`, `testUncounted_noBaselineOrNoHistory_neverOff`,
   `testStrain_oneSignalIsNot_twoAndThreeAre`, `testOneExtremeNight_movesItsSignalsMean_butOneSignalIsNeverStrain`).
+- **Signs of strain's minimum shifts (HK16 as amended 2026-11-05): resting heart rate off only at +2 bpm or more over
+  usual (+1.9 not, +2.0 yes), wrist temperature only at +0.2 °C or more (+0.19 not, +0.20 yes, and a +0.2 the arithmetic
+  lands a hair under), HRV and respiratory rate with none** → `ReadinessStrainTests`
+  (`testMinimumShift_constants_onlyRestingHeartRateAndWristTemperature`,
+  `testMinimumShift_restingHeartRate_onePointNineIsNotOff_twoIs`,
+  `testMinimumShift_wristTemperature_pointOneNineIsNotOff_pointTwoIs`, `testMinimumShift_hrvAndRespiratoryRate_unchanged`).
+- **Resting heart rate's spread floor is 2 bpm: +2 bpm at a 1.48 bpm MAD-spread does not flag, +3 does; every
+  signal's floor** → `ReadinessDeviationTests` (`testRestingHeartRate_spreadFloor_twoBpm`, `testSpreadFloors_perSignal`).
 - **Strain raises Ready to train to Take it easier, never lowers a colour, never comes from training load, withholds
   the green reason, and shows its line alone during learning, waiting and not enough data; every strain string** →
   `ReadinessVerdictTests` (`testStrain_raisesReadyToTrain_toTakeItEasier_withItsLine_andNoGreenReason`,

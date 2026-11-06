@@ -36,18 +36,19 @@ final class ReadinessDeviationTests: XCTestCase {
 
     // MARK: - the four states
 
-    /// State 1 → measured: resting HR with a median of 60 and a MAD of 1 → spread 1.4826; 63 bpm is +3 bpm, 105 %,
-    /// +2.02 robust SD.
+    /// State 1 → measured: resting HR with a median of 60 and a MAD of 2 → spread 2.9652, above its 2 bpm floor (a MAD
+    /// of 1, 1.4826, would now sit under the floor — `testRestingHeartRate_spreadFloor_twoBpm`); 63 bpm is +3 bpm,
+    /// 105 %, +1.01 robust SD.
     func testDeviation_state1_isMeasured_withEveryFigure() {
-        let h = history([58, 59, 60, 60, 60, 61, 62, 58, 59, 60, 60, 60, 61, 62])
+        let h = history([56, 58, 60, 60, 60, 62, 64, 56, 58, 60, 60, 60, 62, 64])
         let dev = deviation(.restingHeartRate, latest: 63, history: h)
         XCTAssertEqual(dev.status, .measured)
         XCTAssertEqual(dev.value, 63)
         XCTAssertEqual(dev.baseline, 60)
-        XCTAssertEqual(dev.spread!, 1.4826, accuracy: 1e-9)
+        XCTAssertEqual(dev.spread!, 2 * 1.4826, accuracy: 1e-9)
         XCTAssertEqual(dev.delta, 3)
         XCTAssertEqual(dev.percentOfUsual!, 105, accuracy: 1e-9)
-        XCTAssertEqual(dev.distance!, 3 / 1.4826, accuracy: 1e-9)
+        XCTAssertEqual(dev.distance!, 3 / (2 * 1.4826), accuracy: 1e-9)
         XCTAssertEqual(dev.polarity, .higherIsWorse)
     }
 
@@ -112,10 +113,47 @@ final class ReadinessDeviationTests: XCTestCase {
         XCTAssertEqual(dev.delta, -1)
     }
 
+    /// Resting heart rate's spread floor is 2 bpm (raised from 1, 2026-11-05): Apple writes it in whole bpm, and after
+    /// a steady stretch its MAD-spread falls to ~1.48 bpm (a MAD of 1). With that history a day +2 bpm over usual is
+    /// exactly 1.0 robust SD — inside the single-day band, so it does NOT flag (at the old 1 bpm floor it was 1.35 and
+    /// flagged "well above usual"); +3 bpm is 1.5 and flags.
+    func testRestingHeartRate_spreadFloor_twoBpm() {
+        let h = history([58, 59, 60, 60, 60, 61, 62, 58, 59, 60, 60, 60, 61, 62])
+        XCTAssertEqual(ReadinessLogic.medianAbsoluteDeviation(h.map(\.value)), 1)
+        XCTAssertEqual(ReadinessLogic.spread(signal: .restingHeartRate, history: h, asOf: asOf, calendar: cal), 2,
+                       "a 1.48 bpm MAD-spread is raised to the 2 bpm floor")
+
+        func assessment(restingHeartRate latest: Double) -> ReadinessAssessment {
+            let cores: [(ReadinessSignal, Double, [ReadingSample])] = [
+                (.sleep, 7.0, history(Array(repeating: 7.0, count: 14))),
+                (.hrv, 50, history(Array(repeating: 50, count: 14))),
+                (.restingHeartRate, latest, h),
+            ]
+            var signals: [SignalDisplayState] = []
+            var deviations: [SignalDeviation] = []
+            for (signal, value, history) in cores {
+                let display = ReadinessLogic.displayState(
+                    signal: signal, latest: ReadingSample(value: value, date: cal.startOfDay(for: asOf)),
+                    history: history, asOf: asOf, calendar: cal)
+                signals.append(display)
+                deviations.append(ReadinessLogic.deviation(from: display, history: history, asOf: asOf, calendar: cal))
+            }
+            return ReadinessVerdictLogic.assess(signals: signals, deviations: deviations, trainingLoad: nil,
+                                                asOf: asOf, calendar: cal)
+        }
+
+        let plusTwo = assessment(restingHeartRate: 62)
+        XCTAssertTrue(plusTwo.flags.isEmpty, "+2 bpm at a 1.48 bpm spread is inside the band")
+        XCTAssertEqual(plusTwo.outcome, .verdict(.readyToTrain))
+        let plusThree = assessment(restingHeartRate: 63)
+        XCTAssertEqual(plusThree.flags.map(\.signal), [.restingHeartRate], "+3 bpm flags")
+        XCTAssertEqual(plusThree.flags.first?.reason, .wellAboveUsual)
+    }
+
     /// Every signal's floor, at its measurement resolution.
     func testSpreadFloors_perSignal() {
         let floors: [ReadinessSignal: Double] = [
-            .sleep: 1.0 / 60.0, .hrv: 0.02, .restingHeartRate: 1, .respiratoryRate: 0.5, .wristTemperature: 0.1,
+            .sleep: 1.0 / 60.0, .hrv: 0.02, .restingHeartRate: 2, .respiratoryRate: 0.5, .wristTemperature: 0.1,
             .activeEnergy: 1, .exerciseTime: 1, .bloodOxygen: 0.5, .steps: 1,
         ]
         for signal in ReadinessSignal.allCases {
@@ -126,7 +164,7 @@ final class ReadinessDeviationTests: XCTestCase {
 
     /// The spread uses the SAME window and floor as the baseline. In the window: 14 days alternating 58 / 62 bpm —
     /// median 60, MAD 2, spread 2.9652. Outside it (61–90 days back): 30 days at exactly 60, which WOULD pull the MAD
-    /// to 0 (the 1 bpm floor) if the window were ignored. And 13 in-window days plus 30 older ones → no spread, since
+    /// to 0 (the 2 bpm floor) if the window were ignored. And 13 in-window days plus 30 older ones → no spread, since
     /// the 14-day floor counts in-window days only.
     func testSpread_sharesTheBaselineWindowAndFloor() {
         let inWindow = (1...14).map { ReadingSample(value: $0 % 2 == 0 ? 58 : 62, date: daysBefore($0)) }

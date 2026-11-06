@@ -102,12 +102,15 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
 
     /// The smallest spread the deviation may use, at the signal's measurement resolution, in the signal's unit
     /// (HRV: on the natural-log scale its spread is computed on). It stops a signal whose 60 days barely vary
-    /// (a MAD of 0) from turning a one-step change into an endless distance.
+    /// (a MAD of 0) from turning a one-step change into an endless distance. Resting heart rate's is 2 bpm (raised
+    /// from 1 bpm, 2026-11-05): Apple writes it in whole bpm, and after a steady stretch its spread fell to ~1.5 bpm,
+    /// so a +2 bpm day read as "well above usual". The ONE floor — the single-day deviation and signs of strain both
+    /// read it through `spread`.
     var spreadFloor: Double {
         switch self {
         case .sleep:            return 1.0 / 60.0   // 1 minute, in hours
         case .hrv:              return 0.02         // ln units — about 1 ms at a 50 ms usual
-        case .restingHeartRate: return 1.0          // bpm
+        case .restingHeartRate: return 2.0          // bpm
         case .respiratoryRate:  return 0.5          // br/min
         case .wristTemperature: return 0.1          // °C
         case .activeEnergy:     return 1.0          // kcal
@@ -767,13 +770,27 @@ enum ReadinessLogic {
     static let strainBand = 0.5
     /// Signs of strain: this many signals off, or more.
     static let strainMinimumSignals = 2
+    /// The smallest 7-night shift from usual, in the signal's own unit and strain direction, for it to count as off —
+    /// beside `strainBand` (HK16, amended 2026-11-05): resting heart rate +2 bpm, wrist temperature +0.2 °C (internal
+    /// °C, never converted). "At least": the edge counts. nil → the band alone (HRV, respiratory rate).
+    static func strainMinimumShift(_ signal: ReadinessSignal) -> Double? {
+        switch signal {
+        case .restingHeartRate: return 2.0
+        case .wristTemperature: return 0.2
+        case .sleep, .hrv, .respiratoryRate, .activeEnergy, .exerciseTime, .bloodOxygen, .steps: return nil
+        }
+    }
+    /// The rounding allowance for "at least" on a computed mean, so a shift of exactly +0.2 °C counts even where the
+    /// arithmetic falls a hair short (34.9 − 34.7 = 0.19999999999999574).
+    static let strainShiftTolerance = 1e-9
 
     /// One strain signal over the window (PURE): its readings dated on today's sleep day or the six before it (each
     /// per-sleep-day and daily history is dated at the start of its day, so a daylight-saving change can't move the
     /// edge, and the 6 PM boundary is the history's own), at or before `asOf`. Counted only with a baseline and a
     /// spread from the SAME history (HK6, slice 1) and at least `strainMinimumNights` nights with a reading; nil
     /// otherwise — never treated as off. Its mean is the mean of its nights' values (one per night, each night's own
-    /// mean if it holds more than one); its distance is computed as the deviation's is — HRV on ln.
+    /// mean if it holds more than one); its distance is computed as the deviation's is — HRV on ln. OFF only when the
+    /// distance is beyond `strainBand` AND the shift reaches `strainMinimumShift` where the signal has one.
     static func strainReading(
         signal: ReadinessSignal,
         history: [ReadingSample],
@@ -799,7 +816,10 @@ enum ReadinessLogic {
         let mean = nightValues.reduce(0, +) / Double(nightValues.count)
         let distance = (spreadScale(mean, for: signal) - spreadScale(usual, for: signal)) / spread
         guard mean.isFinite, distance.isFinite else { return nil }
-        let isOff = direction == .up ? distance > strainBand : distance < -strainBand
+        let beyondBand = direction == .up ? distance > strainBand : distance < -strainBand
+        let shift = direction == .up ? mean - usual : usual - mean
+        let shiftEnough = strainMinimumShift(signal).map { shift >= $0 - strainShiftTolerance } ?? true
+        let isOff = beyondBand && shiftEnough
         return StrainSignalReading(signal: signal, direction: direction, mean: mean, nights: byNight.count,
                                    usual: usual, spread: spread, distance: distance, isOff: isOff)
     }

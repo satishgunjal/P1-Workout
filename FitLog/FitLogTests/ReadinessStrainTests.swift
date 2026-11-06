@@ -4,7 +4,8 @@ import XCTest
 /// Phase 5.4 slice 3b — signs of strain over several nights (HK16), the pure rule in `ReadinessLogic.strain`: four
 /// signals — resting heart rate UP, HRV DOWN, respiratory rate UP, wrist temperature UP — each the mean of its last 7
 /// sleep days (today's and the six before), needing 4 nights with a reading (last night not required), OFF beyond 0.5 ×
-/// its spread from its HK6 usual in that direction (the edge inside; HRV on ln). Strain = two or more off. A signal
+/// its spread from its HK6 usual in that direction (the edge inside; HRV on ln) — and, for resting heart rate and wrist
+/// temperature, a shift of at least +2 bpm / +0.2 °C (amended 2026-11-05). Strain = two or more off. A signal
 /// without a baseline or without 4 nights is not counted, and never treated as off. Pure inputs, an injected clock and
 /// calendar; no HealthKit.
 @MainActor
@@ -148,15 +149,63 @@ final class ReadinessStrainTests: XCTestCase {
 
     // MARK: - The band
 
-    /// A mean exactly 0.5 × the spread from usual is INSIDE the band; just beyond it is off. Resting heart rate's
-    /// spread is its 1 bpm floor here, so 56.5 against 56 is exactly 0.5.
+    /// A mean exactly 0.5 × the spread from usual is INSIDE the band; just beyond it is off. Respiratory rate — which
+    /// has no minimum shift, so the band alone decides — has its 0.5 br/min floor here, so 14.25 against 14 is exactly
+    /// 0.5. (Resting heart rate also needs +2 bpm since 2026-11-05: `testMinimumShift_restingHeartRate_…`.)
     func testBand_exactlyHalfASpreadIsInside_justBeyondIsOff() throws {
-        let edge = try XCTUnwrap(reading(.restingHeartRate, history(usual: 56, window: nights([0, 1, 2, 3], 56.5))))
-        XCTAssertEqual(edge.spread, 1.0)
+        let edge = try XCTUnwrap(reading(.respiratoryRate, history(usual: 14, window: nights([0, 1, 2, 3], 14.25))))
+        XCTAssertEqual(edge.spread, 0.5)
         XCTAssertEqual(edge.distance, 0.5)
         XCTAssertFalse(edge.isOff, "the edge is inside")
-        let beyond = try XCTUnwrap(reading(.restingHeartRate, history(usual: 56, window: nights([0, 1, 2, 3], 56.6))))
+        let beyond = try XCTUnwrap(reading(.respiratoryRate, history(usual: 14, window: nights([0, 1, 2, 3], 14.3))))
         XCTAssertTrue(beyond.isOff)
+    }
+
+    // MARK: - The minimum shifts (HK16, amended 2026-11-05)
+
+    func testMinimumShift_constants_onlyRestingHeartRateAndWristTemperature() {
+        XCTAssertEqual(ReadinessLogic.strainMinimumShift(.restingHeartRate), 2.0)
+        XCTAssertEqual(ReadinessLogic.strainMinimumShift(.wristTemperature), 0.2)
+        for signal in ReadinessSignal.allCases where signal != .restingHeartRate && signal != .wristTemperature {
+            XCTAssertNil(ReadinessLogic.strainMinimumShift(signal), "\(signal): the band alone")
+        }
+    }
+
+    /// Resting heart rate counts as off only when its 7-night mean is ALSO at least +2 bpm over usual — "at least", so
+    /// +2.0 counts. With 45 nights at 56 its spread is the 2 bpm floor: +1.9 is 0.95 robust SD — beyond the 0.5 band,
+    /// but under +2 bpm, so not off.
+    func testMinimumShift_restingHeartRate_onePointNineIsNotOff_twoIs() throws {
+        let short = try XCTUnwrap(reading(.restingHeartRate, history(usual: 56, window: nights([0, 1, 2, 3], 57.9))))
+        XCTAssertEqual(short.spread, 2.0)
+        XCTAssertGreaterThan(short.distance, ReadinessLogic.strainBand, "beyond the band")
+        XCTAssertFalse(short.isOff, "+1.9 bpm is under the +2 bpm minimum")
+        let enough = try XCTUnwrap(reading(.restingHeartRate, history(usual: 56, window: nights([0, 1, 2, 3], 58.0))))
+        XCTAssertEqual(enough.mean - enough.usual, 2.0, accuracy: 1e-9)
+        XCTAssertTrue(enough.isOff, "+2.0 bpm counts — at least")
+    }
+
+    /// Wrist temperature counts as off only when its 7-night mean is ALSO at least +0.2 °C over usual (internal °C,
+    /// never converted). With 45 nights at 34.8 its spread is the 0.1 °C floor: +0.19 is 1.9 robust SD, under +0.2.
+    /// "At least" holds even where the arithmetic falls a hair short of 0.2 (34.9 − 34.7).
+    func testMinimumShift_wristTemperature_pointOneNineIsNotOff_pointTwoIs() throws {
+        let short = try XCTUnwrap(reading(.wristTemperature, history(usual: 34.8, window: nights([0, 1, 2, 3], 34.99))))
+        XCTAssertGreaterThan(short.distance, ReadinessLogic.strainBand, "beyond the band")
+        XCTAssertFalse(short.isOff, "+0.19 °C is under the +0.2 °C minimum")
+        let enough = try XCTUnwrap(reading(.wristTemperature, history(usual: 34.8, window: nights([0, 1, 2, 3], 35.0))))
+        XCTAssertTrue(enough.isOff, "+0.20 °C counts — at least")
+        let hair = try XCTUnwrap(reading(.wristTemperature, history(usual: 34.7, window: nights([0, 1, 2, 3], 34.9))))
+        XCTAssertLessThan(hair.mean - hair.usual, 0.2, "the subtraction lands just under 0.2")
+        XCTAssertTrue(hair.isOff, "still +0.2 °C — at least")
+    }
+
+    /// HRV and respiratory rate have no minimum shift: a small move beyond the band still counts, as before.
+    func testMinimumShift_hrvAndRespiratoryRate_unchanged() throws {
+        let rr = try XCTUnwrap(reading(.respiratoryRate, history(usual: 14, window: nights([0, 1, 2, 3], 14.3))))
+        XCTAssertEqual(rr.mean - rr.usual, 0.3, accuracy: 1e-9)
+        XCTAssertTrue(rr.isOff, "respiratory rate +0.3 br/min, 0.6 robust SD: off")
+        let hrv = try XCTUnwrap(reading(.hrv, history(usual: 50, window: nights([0, 1, 2, 3], 49))))
+        XCTAssertEqual(hrv.distance, log(49.0 / 50.0) / 0.02, accuracy: 1e-9)
+        XCTAssertTrue(hrv.isOff, "HRV −1 ms, about −1 robust SD on ln: off")
     }
 
     /// The mean, usual and spread are the HK6 ones: the 60-day median and slice 1's spread of the SAME history.
