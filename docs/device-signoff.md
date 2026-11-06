@@ -62,11 +62,11 @@ the tiers when they are re-verified.
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
 | Phase 5 — work since the 5.3c close | **in progress** — 38 verifications recorded, 0 checks pending. On 2026-10-26, the last five were signed off on the phone: the sleep fix, the sleep info icon, the portrait lock, the re-record and deleting a workout with a voice note. On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
-| Phase 5.4 — the Readiness card | **in progress** — 2 verifications recorded, 28 checks pending (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store (signed off 2026-11-03), Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text; variation titles, built 2026-11-02, e63467a: History's barbell and dumbbell weeks on the phone, and "+1 more" whole on a three-exercise session; Progress, the bar weight and "Last time", built 2026-11-04, 10974b6: Squat and Pull-up on their trained variations with the details matching, the bar field converting on a unit flip with the stored bar weight checked, and the "Last time" block, its highlight and the seeded weight; bundle B6, built 2026-11-05, d06811b: the strain line only at the new minimum shifts, a +2 bpm day with low HRV reading Take it easier, a big jump still Rest today, when Apple's resting heart rate arrives, and past history days unchanged) | Below |
+| Phase 5.4 — the Readiness card | **in progress** — 8 verifications recorded, 24 checks pending. On 2026-11-04, the operator's phone testing of build f9ddaff signed off six checks (recorded afterwards): Today offering a real weekday's routine, the Days picker and Today's row at large text (the locale order stays pending), History's barbell and dumbbell weeks, Squat and Pull-up on their trained variations, the bar field on a unit flip, and the "Last time" block (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store (signed off 2026-11-03), Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text; variation titles, built 2026-11-02, e63467a: History's barbell and dumbbell weeks on the phone, and "+1 more" whole on a three-exercise session; Progress, the bar weight and "Last time", built 2026-11-04, 10974b6: Squat and Pull-up on their trained variations with the details matching, the bar field converting on a unit flip with the stored bar weight checked, and the "Last time" block, its highlight and the seeded weight; bundle B6, built 2026-11-05, d06811b: the strain line only at the new minimum shifts, a +2 bpm day with low HRV reading Take it easier, a big jump still Rest today, when Apple's resting heart rate arrives, and past history days unchanged; the inputs follow the "Last time" highlight, built 2026-11-05, 798ce79: the weight and reps matching the highlighted set and moving with it) | Below |
 
 ## Pending checks
 
-One phase sign-off is open: Phase 5.4, with twenty-eight checks pending (below). Phases 2 and 2b were signed off on
+One phase sign-off is open: Phase 5.4, with twenty-four checks pending (below). Phases 2 and 2b were signed off on
 2026-10-12 and Phase 3 on 2026-10-10; their
 completed checklists are archived verbatim in
 [`archive/device-signoff-phases-2-2b-3-2026-10-12.md`](archive/device-signoff-phases-2-2b-3-2026-10-12.md). The
@@ -125,26 +125,33 @@ on the operator's physical phone, against the real store.
 - [x] **[T2]** After installing this build, the v14 migration ran on the real store — the six routines open with no
   days, and everything else is intact.
   signed off: 2026-11-03 / operator's physical device — all routines present, with their days
-- [ ] **[T2]** On a real weekday, Today offers the routine assigned to it.
+- [x] **[T2]** On a real weekday, Today offers the routine assigned to it.
+  signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards; Start opened it on the routine's first exercise
 - [ ] **[T2]** Today left open across midnight.
-- [ ] **[T1]** The Days picker and Today's row, in Monday-first and Sunday-first locales, and at large Dynamic Type
-  sizes.
+- [x] **[T1]** The Days picker and Today's row at large Dynamic Type sizes.
+  signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards; split from the original check "The Days picker and Today's row, in Monday-first and Sunday-first locales, and
+  at large Dynamic Type sizes" — the locale order was not checked and stays pending below
+- [ ] **[T1]** The Days picker and Today's row in Monday-first and Sunday-first locales (the weekday order).
 
 Variation titles (each exercise's shared variation parts in session titles — built 2026-11-02, e63467a;
 `docs/decisions.md` 2026-11-02). On the operator's physical phone, against the real store.
 
-- [ ] **[T2]** History shows "Bench Press · Dumbbell" and "Bench Press · Barbell" for the right weeks.
+- [x] **[T2]** History shows "Bench Press · Dumbbell" and "Bench Press · Barbell" for the right weeks.
+  signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards
 - [ ] **[T2]** A session with three exercises shows "+1 more" whole.
 
 Progress, the bar weight and the logger's "Last time" block (built 2026-11-04, 10974b6; `docs/decisions.md` 2026-11-04).
 On the operator's physical phone, against the real store.
 
-- [ ] **[T2]** Progress shows Squat on High bar and Pull-up on Narrow · Neutral, and each detail opens on the same
+- [x] **[T2]** Progress shows Squat on High bar and Pull-up on Narrow · Neutral, and each detail opens on the same
   variation.
-- [ ] **[T2]** Flipping kg ↔ lbs in Settings converts the bar-weight field, and the operator's stored bar weight is
+  signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards
+- [x] **[T2]** Flipping kg ↔ lbs in Settings converts the bar-weight field, and the operator's stored bar weight is
   checked (it may have been saved in the wrong unit before the fix).
-- [ ] **[T2]** The logger's "Last time" block shows the last session's sets, the highlight moves as sets are logged,
+  signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards
+- [x] **[T2]** The logger's "Last time" block shows the last session's sets, the highlight moves as sets are logged,
   and the weight opens seeded — never 0.
+  signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards
 
 Bundle B6 — the Readiness method tuned on the operator's real history (built 2026-11-05, d06811b; `docs/decisions.md`
 2026-11-05). On the operator's physical phone, against real Health data, over one to two weeks.
@@ -155,6 +162,11 @@ Bundle B6 — the Readiness method tuned on the operator's real history (built 2
 - [ ] **[T2]** A big resting-heart-rate jump with low HRV still reads Rest today.
 - [ ] **[T2]** The time Apple's resting heart rate arrives each day, and how often the morning card says it's not in yet.
 - [ ] **[T2]** Past days in the history strip are unchanged.
+
+The logger's inputs follow the "Last time" highlight (built 2026-11-05, 798ce79; `docs/decisions.md` 2026-11-05). On the
+operator's physical phone, against the real store.
+
+- [ ] **[T2]** Opening bench, the weight and reps match the highlighted set, and move with it after each log.
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 

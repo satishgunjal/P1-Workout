@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-05 — The logger's inputs follow the 'Last time' highlight (rule #5 amended)](#2026-11-05--the-loggers-inputs-follow-the-last-time-highlight-rule-5-amended)
 - [2026-11-05 — Readiness tuned on the operator's real history (bundle B6)](#2026-11-05--readiness-tuned-on-the-operators-real-history-bundle-b6)
 - [2026-11-05 — Resting heart rate arrives in the evening: a night-time measure proposed (F3)](#2026-11-05--resting-heart-rate-arrives-in-the-evening-a-night-time-measure-proposed-f3)
 - [2026-11-05 — File-size limits for the codebase (operator decision)](#2026-11-05--file-size-limits-for-the-codebase-operator-decision)
@@ -362,9 +363,18 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 345 entries -->
+<!-- index: 346 entries -->
 
 ---
+
+## 2026-11-05 — The logger's inputs follow the 'Last time' highlight (rule #5 amended)
+WHY: the operator varies weight between sets; the inputs opened on last time's LAST set while the block highlighted its FIRST, so every set had to be retyped (operator, phone testing, 2026-11-04).
+WHAT, operator-approved: the next working set pre-fills last time's matching set — the (N+1)th working set of the last finished session of this variation, N from a store fetch of this session's working sets of the key; past its count, or with no history, the last performed working set, as before. It seeds on opening, an exercise or variation change, after a SAVED working-set log, and when an edit ends; never after a failed save, a warm-up log, a delete or the warm-up toggle. It follows last time even when today departed from it. RIR is never seeded (LG7). The seed fetches its own last-time sets, so it can never show another exercise's figures — a trap the Reader found before the build (scored 50). The UI test gained stable accessibility identifiers, after reading by position and an ambiguous tap proved fragile.
+RULE AMENDED (operator-approved): CLAUDE.md rule #5's last sentence. Its previous wording, verbatim (`git show 4c7fe90:CLAUDE.md`):
+
+> 5. **Smart defaults from history, AT QUERY TIME.** No cached weights/combos in UserDefaults. Last performed working set matching the key wins.
+
+PROOF: gate PASS, 1,565 unit / 89 UI; /plant IS1 to IS6 RED — counting other exercises' sets would have opened squat at 235 × 3 instead of its own 225 × 5.
 
 ## 2026-11-05 — Readiness tuned on the operator's real history (bundle B6)
 WHY: the card said Rest today too easily. The method amplified small changes: a steady whole-bpm resting heart rate gives a ~1.48 bpm spread, so +2 bpm flagged; and strain fired on very small shifts.
