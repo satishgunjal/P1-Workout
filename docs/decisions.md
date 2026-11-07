@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-07 — File-size limits enforced: gate step 4g](#2026-11-07--file-size-limits-enforced-gate-step-4g)
 - [2026-11-07 — Xcode 27.2 adopted on the new Mac](#2026-11-07--xcode-272-adopted-on-the-new-mac)
 - [2026-11-07 — FitLog moves to a new development Mac](#2026-11-07--fitlog-moves-to-a-new-development-mac)
 - [2026-11-05 — The logger's inputs follow the 'Last time' highlight (rule #5 amended)](#2026-11-05--the-loggers-inputs-follow-the-last-time-highlight-rule-5-amended)
@@ -365,9 +366,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 348 entries -->
+<!-- index: 349 entries -->
 
 ---
+
+## 2026-11-07 — File-size limits enforced: gate step 4g
+WHY: carries out the operator's decision of 2026-11-05, "File-size limits for the codebase". Built in ad3b640.
+DECISION (operator-approved 2026-11-07; LOCKED in CLAUDE.md's Code style):
+- Every Swift file is measured in all lines, counted with awk. Not code-only: comments are part of what a person or an agent loads, and code-only counting would have put 5 of the 8 largest files under 1,000.
+- App files — every Swift file outside FitLog/FitLogTests/ and FitLog/FitLogUITests/, so UITestSeed.swift and tools/ too — have a soft limit of 500, shown as an ℹ️ line that never changes the verdict, and a hard limit of 1,000, where the gate fails. A ⚠️ soft limit was rejected: with 10 files between 500 and 1,000, every gate would read "PASS (with warnings)". Test files have a hard limit of 2,000, with no soft limit and no ceilings. They are not exempt, because agents read them too.
+- The ratchet: scripts/file-size-ceilings.txt lists the 8 app files over 1,000 at their exact sizes — ActiveWorkoutView 1,925, CoachModel 1,900, ConfirmedAgentWrite 1,412, WorkoutRepository 1,408, SettingsView 1,368, UITestSeed 1,226, BackupService 1,133, WriteToolExecutor 1,098. A file that shrinks must lower its ceiling to its new size, and an entry goes once its file is at or under 1,000. The file lives outside docs/, because a docs-only commit skips the gate.
+- Rule f compares the ceiling file with HEAD's copy, so no gated build can raise or add a ceiling. Raising or adding one is the operator's decision alone, recorded in this log and committed on its own with GATE_OVERRIDE=1.
+- The check runs in gate step 4g only, through scripts/check-file-sizes.sh, with no pre-commit copy: the commit guard already ties every normal commit to a green gate. The script runs its own 20-case self-test on every run, and it fails when it counts no files.
+- Files are listed through git, untracked files included, plus the git-ignored Swift files inside the folders Xcode compiles (SYNC_ROOTS, taken from project.pbxproj), because Xcode compiles those whether git ignores them or not. tools/*/.build/ is left out on purpose: it holds SwiftPM's dependency sources.
+REVIEW: two /code-review rounds. Round 1 found that git-ignored Swift files were never measured; one fix-up fixed it. Round 2 found that SYNC_ROOTS is a hand-kept list and scored it 2 × 5 = 10. The operator re-scored it 1 × 5 = 5, because it needs two unlikely events together — a new Xcode target, and a git-ignored Swift file inside it — and it became a follow-up. Findings are scored from realistic use, not from what is merely possible. The two rounds left ten follow-ups, (ma)–(mj).
+PROOF: gate PASS on tested tree 85057809d3f4 — 1,565 unit / 89 UI; 4g: 0 violations, 8 at ceiling, 10 over 500, self-test 20/20, rule f skipped on its first run. /plant FS-a to FS-g were all RED for the intended rule. Until the ceiling file is in HEAD, rule f is proven by the self-test's four rule-f cases.
+ALTERNATIVES REJECTED: code-only counting; exempt test files; a ⚠️ soft limit; a pre-commit copy of the check; ceilings with slack ("never above"); a ceiling file under docs/.
 
 ## 2026-11-07 — Xcode 27.2 adopted on the new Mac
 WHAT: after the new Mac was proven on Xcode 27.1, the operator switched to Xcode 27.2 (27B52, Swift 6.4.2), and a second gate ran on the UNCHANGED code at fc3d075: PASS, HEALTHY and CONSISTENT, 1,565 unit / 89 UI, three expected App Intents warnings — identical to 27.1. Each change — the machine, then the Xcode version — was proven on its own. Xcode 27.1 is no longer needed.

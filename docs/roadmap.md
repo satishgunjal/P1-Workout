@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(lz)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(mj)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(ma)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(mk)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -29,16 +29,19 @@ Progress's most-trained variation (PR1), the bar weight following a unit flip ((
 (2026-11-05, d06811b); the inputs follow the "Last time" highlight ✅ DONE (2026-11-05, 798ce79); the move to the new
 development Mac, closing (br) ✅ DONE (2026-11-07, e3036ff — `docs/decisions.md` 2026-11-07). NEXT (operator,
 2026-11-07), before the queued features: ~~(a) switch to Xcode 27.2 and run a second gate on unchanged code~~ ✅ DONE
-(2026-11-07 — second gate PASS on Xcode 27.2, `docs/decisions.md` 2026-11-07); (b) the first phone install from the new
-Mac, after a fresh backup; ~~(c) check for git-ignored files on the old Mac that the new one needs~~ ✅ DONE (2026-11-07 —
+(2026-11-07 — second gate PASS on Xcode 27.2, `docs/decisions.md` 2026-11-07); ~~(b) the first phone install from the new
+Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh backup, kept in the operator's private folder, FitLog was
+installed from Xcode 27.2, and the operator checked every feature on the phone); ~~(c) check for git-ignored files on the old Mac that the new one needs~~ ✅ DONE (2026-11-07 —
 no secret among them; where Coach's API key lives is (lz)); (d) clear the project's files from the old Mac. Then the queued
-NEXT (operator, 2026-11-05): (1) the file-size limits — a tooling slice (`docs/decisions.md` 2026-11-05); (2) the night-time resting
+NEXT (operator, 2026-11-05): ~~(1) the file-size limits~~ ✅ DONE (2026-11-07, ad3b640) — a tooling slice (`docs/decisions.md` 2026-11-05); (2) the night-time resting
 heart rate — design, awaiting the operator's decision ((F3), `docs/decisions.md` 2026-11-05); (3) the alternation
 helper — which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the
 + menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator,
 2026-11-03, reversing "the + menu stays as it is"); (4) slice 4 redesigned; (5) slice 5.
 
-Just done: **The logger's inputs follow the "Last time" highlight** ✅ DONE (2026-11-05, 798ce79). The next working set
+Just done: **File-size limits enforced — gate step 4g** ✅ DONE (2026-11-07, ad3b640). Every Swift file is measured in all lines: app files have a soft limit of 500 (information only) and a hard limit of 1,000; test files a hard limit of 2,000. The 8 app files over 1,000 are listed in `scripts/file-size-ceilings.txt` at their exact sizes and may only shrink; the gate fails any ceiling above HEAD's — raising one is the operator's decision alone. CLAUDE.md gains a LOCKED Code style bullet (`docs/decisions.md` 2026-11-07). No app code changed. Also: **the first phone install from the new Mac** ✅ DONE (2026-11-07) — after a fresh backup, kept in the operator's private folder, FitLog was installed from Xcode 27.2, and the operator checked every feature on the phone.
+
+Also done: **The logger's inputs follow the "Last time" highlight** ✅ DONE (2026-11-05, 798ce79). The next working set
 pre-fills last time's matching set — the (N+1)th working set of the last finished session of the variation, N counted
 from the store — and past its count, or with no last time, the last performed working set, as before. It re-seeds after
 a saved working-set log and when an edit ends; never after a failed save, a warm-up log, a delete or the warm-up
@@ -289,9 +292,11 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    (2026-11-05, d06811b). ~~**The inputs follow the HIGHLIGHTED set**~~ ✅ DONE (2026-11-05, 798ce79 — CLAUDE.md rule #5
    amended). ~~**The move to the new development Mac**~~ ✅ DONE (2026-11-07, e3036ff — closes (br)). FIRST (operator,
    2026-11-07), before the queued features: ~~(a) Xcode 27.2 and a second gate on unchanged code~~ ✅ DONE (2026-11-07,
-   PASS); (b) the first phone install from the new Mac, after a fresh backup; ~~(c) git-ignored files the new Mac needs
+   PASS); ~~(b) the first phone install from the new Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh
+   backup, kept in the operator's private folder, FitLog was installed from Xcode 27.2, and the operator checked every
+   feature on the phone); ~~(c) git-ignored files the new Mac needs
    from the old one~~ ✅ DONE (2026-11-07 — none holds a secret; Coach's API key is (lz)); (d) the project's files cleared from the old Mac.
-   NEXT UP, in order (operator, 2026-11-05): (1) **the file-size limits** — a tooling
+   NEXT UP, in order (operator, 2026-11-05): ~~(1) **the file-size limits**~~ ✅ DONE (2026-11-07, ad3b640) — a tooling
    slice: app Swift files soft 500 lines, hard 1,000 (the gate fails), a ratchet for files already over, test files
    decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); (2) **the night-time resting
    heart rate** — the calmest 30 minutes of sleep, ready on waking — design, awaiting the operator's decision (a new
@@ -493,6 +498,18 @@ label is (ij).
   before Coach's evaluations next run on the new Mac. The old Mac's git-ignored files hold no secret: only .DS_Store
   files, the gate and schema-guard records, Xcode's per-user state, a build folder, and `.claude/settings.local.json`,
   which is not carried over (operator, 2026-11-07). Owner: `docs/testing-the-agent.md`.
+
+**Found 2026-11-07, the file-size check's two reviews**
+- (ma) TOOLING — rule f's first-run skip never expires: if the ceiling file leaves HEAD (for example through `git rm --cached`), raises and new entries go unchecked; skip only when the file has never existed in git history (`scripts/check-file-sizes.sh` ~:166; scored 7). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (mb) TOOLING — a Swift file path containing a newline splits its sizes record, so that file escapes measurement (`scripts/check-file-sizes.sh` ~:82; scored 5). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (mc) TOOLING — the real run repeats `run_check`'s counts-to-exit logic instead of calling it, so the self-test never covers that copy (`scripts/check-file-sizes.sh` ~:309; scored 4). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (md) TOOLING — step 4g relies on `$ROOT` set by 4e, as 4f does; run in its own shell it exits 127, a false red (`.claude/agents/verify-fitlog.md` ~:556; scored 4). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (me) TOOLING — the self-test's fixture repos still read some global git settings (`core.excludesFile`, `core.fsmonitor`), a possible false red (`scripts/check-file-sizes.sh` ~:202; scored 3). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (mf) CLAUDE.md's file-size bullet doesn't say that a ceiling raise is committed with `GATE_OVERRIDE=1` (the gate always fails it under rule f), nor that a new entry follows the same rule (CLAUDE.md ~:57; LOCKED wording, the operator's call; scored 2). Owner: `CLAUDE.md`.
+- (mg) TOOLING — `SYNC_ROOTS` is a hand-kept copy of project.pbxproj's synchronized roots, so a new target's root would leave its git-ignored Swift files unmeasured (`scripts/check-file-sizes.sh` ~:48; review round 2 scored it 2 × 5 = 10, re-scored 1 × 5 = 5 by the operator — it needs a new target AND a git-ignored Swift file inside it). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (mh) TOOLING — the ignored-file self-test covers only a direct child ignored by name: no nested file, no folder ignored as a whole, no test root (`scripts/check-file-sizes.sh` ~:321; scored 5). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (mi) TOOLING — the self-test passes its own root list (`ST_ROOTS`), so a typo in the real `SYNC_ROOTS` isn't caught (`scripts/check-file-sizes.sh` ~:222; scored 4). Owner: `.claude/agents/verify-fitlog.md` step 4g.
+- (mj) CLAUDE.md's "Every Swift file is measured" doesn't mention that git-ignored files outside the folders Xcode compiles are left out (CLAUDE.md ~:57; LOCKED wording, the operator's call; scored 4). Owner: `CLAUDE.md`.
 
 **Found 2026-11-05, the inputs follow the "Last time" highlight — the Reader's code review (SAFE TO GATE; eight findings,
 all below 8), /capture, ui-reviewer and the gate**
