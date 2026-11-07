@@ -54,6 +54,7 @@ Swift (Swift 5 language mode, built with the Swift 6.4 compiler), SwiftUI, Swift
 ## Code style
 
 camelCase props / PascalCase types; one model/view per file; `@Query` for data-bound views, `@State` for local; computed over stored duplicates; short testable functions; no force-unwraps in production.
+- **File-size limits (LOCKED, operator, 2026-11-07).** Every Swift file is measured in all lines. App files — every Swift file outside `FitLog/FitLogTests/` and `FitLog/FitLogUITests/` — have a soft limit of 500 lines, reported by the gate for information, and a hard limit of 1,000, where the gate fails; past 500, prefer a new focused file over growing the old one. Test files have a hard limit of 2,000. The app files already over 1,000 are listed in `scripts/file-size-ceilings.txt` at their exact size: they may only shrink, and a build that shortens one lowers its ceiling to the new size, or removes the entry once the file is at or under 1,000. Raising or adding a ceiling is the operator's decision alone, recorded in docs/decisions.md and committed on its own — the gate fails any ceiling above HEAD's. Enforced by `scripts/check-file-sizes.sh`, gate step 4g.
 
 ## Conventions (LOCKED)
 - **Separator** is the middle dot `·` (U+00B7) with surrounding spaces everywhere (`BW × 8 · +25 × 5`, `Bench, Deadlift · Wed`). Not a hyphen, comma, or period.
@@ -106,6 +107,7 @@ camelCase props / PascalCase types; one model/view per file; `@Query` for data-b
 | Device sign-off, phase-close verification, gate-can't-prove items | docs/device-signoff.md |
 | Security reviews, threat model, deferred hardening, file-protection classes | docs/security.md |
 | Schema-guard hook, schema-edit interlock, clear-script, the commit guard, the git pre-commit hook | `.githooks/pre-commit` + `.claude/hooks/guard-core.sh` + `.claude/hooks/schema-guard*.sh` + docs/decisions.md 2026-07-30 |
+| File-size limits, the ceiling file, gate step 4g | `scripts/check-file-sizes.sh` + `scripts/file-size-ceilings.txt` + `.claude/agents/verify-fitlog.md` step 4g + docs/decisions.md 2026-11-05 |
 
 Before modifying any listed area, READ its docs file. If a task spans areas, read all matching files.
 

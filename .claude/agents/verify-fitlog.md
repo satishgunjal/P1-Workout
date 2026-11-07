@@ -50,9 +50,10 @@ order (1, 2, 3, 4, 5).
 
 WHY this order is safe (adopted 2026-10-05, to save the ~1.5 minutes steps 3–4 took on their own):
 - **Steps 3–4 need no simulator and no test output.** They are `grep`/`awk` text checks over the
-  Swift sources (3.1 reads the test SOURCES, not results), plus 4d's and 4f's own sample files in `$TMPDIR`.
+  Swift sources (3.1 reads the test SOURCES, not results), plus 4d's and 4f's own sample files in `$TMPDIR`
+  and 4g's own folder there (`fitlog-4g.*`, its self-test's git fixtures included, removed when it exits).
   They boot nothing, run no `xcodebuild`, and read nothing step 5 writes (`fitlog-ui.log`,
-  `fitlog-verify.xcresult`, `fitlog-ui.exit`).
+  `fitlog-verify.xcresult`, `fitlog-ui.exit`) — 4g included.
 - **Steps 2 and 5 both use the simulator, so they never overlap.** Start 5a only after step 2's
   `xcodebuild` has exited and its counts are read. Step 1 builds into its own DerivedData and runs no
   tests, so it never competes with either.
@@ -241,8 +242,9 @@ assertion and depends on you reading its output.
 
 ### 4. Invariant grep (CLAUDE.md + docs/ invariants)
 Report any 4a/4b hit as a WARNING (a human decides), not an automatic fail. **4c (absent), 4d (any hit, or a
-failed 4d self-test), 4e (the git hooks not switched on) and 4f (any shared-URLSession hit, a grep error, or a
-failed 4f self-test) are FAILS (❌ → verdict BROKEN)** — they are mechanical rules with no judgement call:
+failed 4d self-test), 4e (the git hooks not switched on), 4f (any shared-URLSession hit, a grep error, or a
+failed 4f self-test) and 4g (a file-size violation, a tool error or a failed self-test) are FAILS (❌ → verdict
+BROKEN)** — they are mechanical rules with no judgement call. 4g's soft ℹ️ line never changes the verdict:
 ```bash
 # NOTE: these greps assume you START FROM REPO ROOT — this relative `cd` lands in
 # the app source dir (…/FitLog/FitLog). Globs are QUOTED so zsh does not abort on
@@ -544,6 +546,25 @@ else
     echo "OK: no shared URLSession in FitLog/FitLog/ or tools/*/Sources/ (self-test 5/5 bad, 0 good)"
   fi
 fi
+
+# 4g. FILE-SIZE LIMITS (added 2026-11-07 — CLAUDE.md "Code style", File-size limits (LOCKED); docs/decisions.md
+# 2026-11-05). scripts/check-file-sizes.sh measures every Swift file in all lines — tracked or untracked-not-ignored
+# anywhere in the repo, plus git-ignored ones inside the folders Xcode compiles (the project's synchronized root
+# groups, listed in the script; ignored files elsewhere, e.g. tools/*/.build/, are not ours): app files hard 1,000 (soft 500,
+# information only), test files hard 2,000; the app files already over 1,000 sit at exact ceilings in
+# scripts/file-size-ceilings.txt, which may only shrink — a ceiling above HEAD's, or a new entry, fails. The script
+# runs its own self-test first (every rule on fixture repos), and exits 0 clean · 1 violations · 2 tool error,
+# zero files or a failed self-test. Its exit code is captured DIRECTLY (never through a pipe, which would report
+# the pipe's last command). FAIL (❌, verdict BROKEN) on 1 or 2; the soft ℹ️ line never changes the verdict.
+fs_out=$("$ROOT/scripts/check-file-sizes.sh" 2>&1); rc=$?
+case "$rc" in
+  0) printf '%s\n' "$fs_out" | $G -E '^(ℹ️|File sizes \(4g\))'
+     echo "OK: every Swift file within its size limit (4g)" ;;
+  1) echo "❌ STEP 4g — a file-size violation:"
+     printf '%s\n' "$fs_out" ;;
+  *) echo "❌ STEP 4g tool error (exit $rc) — the check did NOT run cleanly (a tool error, zero files or a failed self-test):"
+     printf '%s\n' "$fs_out" ;;
+esac
 echo "step4 end $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 ```
 With `--full`, go on to **step 5b** — wait for the UI suite started in 5a, then count it.
@@ -556,7 +577,10 @@ the verdict BROKEN. Report its printed `file:line` hits and the self-test counts
 step either:** a `❌ STEP 4e` (core.hooksPath not `.githooks`, or `.githooks/pre-commit` missing or not
 executable) makes the verdict BROKEN — report the printed line. **4f is NOT a judgement step either:** a
 `❌ STEP 4f` (a shared-URLSession use, a grep error, or a failed self-test) makes the verdict BROKEN — report its
-printed `file:line` hits and the self-test counts.
+printed `file:line` hits and the self-test counts. **4g is NOT a judgement step either:** a `❌ STEP 4g` (a file-size
+violation, a tool error or a failed self-test) is a FAIL — verdict BROKEN. Report the script's printed lines, its
+summary line (`File sizes (4g): …`) and its ℹ️ lines; the soft ℹ️ line (app files over 500) never changes the
+verdict.
 
 ### 5. Key-flow smoke (ONLY with `--full`) — 5a starts right after step 2, 5b runs after step 4
 
@@ -734,6 +758,7 @@ FitLog verify — <date>
 ✅ Logger single-representation (4d): selectedAttributes changed only via setChoices (self-test 16/16, 0)
 ✅ Git hooks on (4e): core.hooksPath=.githooks, .githooks/pre-commit executable
 ✅ No shared URLSession (4f): none in FitLog/FitLog/ or tools/*/Sources/ (self-test 5/5, 0)
+✅ File sizes (4g): 0 violations · 8 at ceiling · ℹ️ 10 over 500 · self-test 20/20   # plus the script's ℹ️ lines
 ⏭️  UI smoke skipped (run with --full)   # when run: same "tests / failed / source / crosscheck" shape
 ⏱ Step timings: step 1 14:02:15–14:02:35 · step 2 14:02:35–14:05:32 · step 3 14:05:40–14:05:52 · step 4 14:05:52–14:07:10 · step 5 14:05:34–14:18:15
 
