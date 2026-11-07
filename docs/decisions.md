@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-07 — FitLog moves to a new development Mac](#2026-11-07--fitlog-moves-to-a-new-development-mac)
 - [2026-11-05 — The logger's inputs follow the 'Last time' highlight (rule #5 amended)](#2026-11-05--the-loggers-inputs-follow-the-last-time-highlight-rule-5-amended)
 - [2026-11-05 — Readiness tuned on the operator's real history (bundle B6)](#2026-11-05--readiness-tuned-on-the-operators-real-history-bundle-b6)
 - [2026-11-05 — Resting heart rate arrives in the evening: a night-time measure proposed (F3)](#2026-11-05--resting-heart-rate-arrives-in-the-evening-a-night-time-measure-proposed-f3)
@@ -363,9 +364,14 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 346 entries -->
+<!-- index: 347 entries -->
 
 ---
+
+## 2026-11-07 — FitLog moves to a new development Mac
+WHY: the operator moved FitLog to a new Mac.
+WHAT: the repo was cloned fresh and its git hooks turned on; the pinned simulator is now this Mac's iPhone 17 on iOS 26.4 (8A9058C7-1426-43B3-B42E-E337343E967F), with a duplicate deleted so no script can pick the wrong one; the gate's instructions no longer hard-code /Users/me — they find the repo with `git rev-parse --show-toplevel`, closing (br); and the sync rule is unchanged: personal data in ~/FitLog-Private only.
+PROOF: the first gate on the new Mac, on the SAME toolchain as the old one — Xcode 27.1 (27A9275) — passed with the old Mac's exact counts, 1,565 unit / 89 UI, HEALTHY and CONSISTENT. Xcode 27.2, already installed, follows as its own step, so each change is proven alone.
 
 ## 2026-11-05 — The logger's inputs follow the 'Last time' highlight (rule #5 amended)
 WHY: the operator varies weight between sets; the inputs opened on last time's LAST set while the block highlighted its FIRST, so every set had to be retyped (operator, phone testing, 2026-11-04).
