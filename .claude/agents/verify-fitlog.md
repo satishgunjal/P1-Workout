@@ -24,7 +24,8 @@ a human or another agent can act on it.
   named in CLAUDE.md's routing table list things that look like bugs but are
   deliberate — read the docs files matching the area under review. **Never flag a
   Locked Decision as a failure.**
-- Working dir: repo root `/Users/me/Code/FitLog`. Xcode project:
+- Working dir: the repo root, found with `git rev-parse --show-toplevel` (never a
+  hard-coded home path — the gate must run on any Mac). Xcode project:
   `FitLog/FitLog.xcodeproj`, scheme `FitLog`.
 - Destination: the pinned simulator, whose udid is written in ONE file,
   `.claude/pinned-simulator.sh` (see `.claude/agents/README.md`, "Shared procedure
@@ -200,7 +201,7 @@ two red signals for one defect. The count now answers only "how many distinct te
 **hard-deletes** (session + sets + notes, no retained `"discarded"` status), and
 export filters to `status == "finished"`. Verify the guards still exist:
 ```bash
-cd /Users/me/Code/FitLog   # repo root — step 5a leaves the shell in FitLog/
+cd "$(git rev-parse --show-toplevel)"   # repo root — step 5a leaves the shell in FitLog/
 echo "step3 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 G=/usr/bin/grep     # PINNED — see the matcher note in step 4.
 
@@ -248,7 +249,7 @@ failed 4f self-test) are FAILS (❌ → verdict BROKEN)** — they are mechanica
 # a bare *.swift (`no matches found`). Each check captures the PRIMARY grep's exit
 # so an abort (exit >1) is never masked as a clean pass:
 #   exit 1 = no matches (clean → OK) · exit 0 = hits (report) · exit >1 = FAIL LOUDLY.
-cd /Users/me/Code/FitLog   # repo root — step 5a leaves the shell in FitLog/
+cd "$(git rev-parse --show-toplevel)"   # repo root — step 5a leaves the shell in FitLog/
 echo "step4 start $(date +%H:%M:%S)" >> "$TMPDIR/fitlog-gate-times.txt"
 cd FitLog/FitLog
 
@@ -493,7 +494,7 @@ fi
 # the Claude Code hooks are only a second layer that fires in CLI sessions. Git does not version
 # core.hooksPath, so a fresh clone runs NO guard until it is set — this check makes that loud.
 # FAIL (❌, verdict BROKEN), not a warning: either the guards run on every commit or they do not.
-ROOT=/Users/me/Code/FitLog
+ROOT="$(git rev-parse --show-toplevel)"
 hp="$(git -C "$ROOT" config --get core.hooksPath)"
 if [ "$hp" != ".githooks" ]; then
   echo "❌ STEP 4e — git config core.hooksPath is '${hp:-<unset>}', not '.githooks' — the commit and schema guards do NOT run on commits (fix: git config core.hooksPath .githooks)"
@@ -576,7 +577,7 @@ Do NOT change the scheme/destination/skip-list/worker-count.
 
 **5a — start the UI suite (right after step 2; returns immediately):**
 ```bash
-cd /Users/me/Code/FitLog/FitLog
+cd "$(git rev-parse --show-toplevel)/FitLog"
 . ../.claude/pinned-simulator.sh   # sets FITLOG_SIM_DEST — the pinned simulator, by udid (one source)
 export FITLOG_SIM_DEST             # the background shell below reads it
 # ⚠️ DELETE THE STALE RESULT BUNDLE FIRST. `xcodebuild` REFUSES to overwrite an existing
@@ -638,7 +639,7 @@ fi
 ```
 When it has finished, count it:
 ```bash
-cd /Users/me/Code/FitLog/FitLog
+cd "$(git rev-parse --show-toplevel)/FitLog"
 tail -40 "$TMPDIR/fitlog-ui.log"     # human context only — see the next comment
 
 # ⚠️ TAIL IS NOT A VERDICT (fix 2026-08-20). Measured: in the UNIT log `** TEST FAILED **` sat at

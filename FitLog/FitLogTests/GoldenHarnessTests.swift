@@ -11,9 +11,13 @@ import SwiftData
 /// **LOCKED #5 — no live call in the gate.** The test `throw`s `XCTSkip` when `OPENAI_API_KEY` is absent, so
 /// the gate (no key) runs it SKIPPED and makes ZERO API calls. A real run is the operator's separate step:
 ///
+///   . ../.claude/pinned-simulator.sh   # from FitLog/ — sets FITLOG_SIM_DEST to the pinned udid
 ///   OPENAI_API_KEY=sk-… \
-///   xcodebuild -scheme FitLog -destination 'platform=iOS Simulator,name=iPhone 17' \
+///   xcodebuild -scheme FitLog -destination "$FITLOG_SIM_DEST" \
 ///     -only-testing:FitLogTests/GoldenHarnessTests test
+///
+/// (A name such as "iPhone 17" is ambiguous — more than one simulator can share it; the udid in
+/// `.claude/pinned-simulator.sh` selects exactly one.)
 ///
 /// Env knobs (all optional): `GOLDEN_MODEL` (default gpt-5.6-terra), `GOLDEN_EFFORT` (default low),
 /// `GOLDEN_RUNS` (repetitions per case, default 1 — 11c-report computes frequency across repeats),
