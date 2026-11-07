@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-07 — Xcode 27.2 adopted on the new Mac](#2026-11-07--xcode-272-adopted-on-the-new-mac)
 - [2026-11-07 — FitLog moves to a new development Mac](#2026-11-07--fitlog-moves-to-a-new-development-mac)
 - [2026-11-05 — The logger's inputs follow the 'Last time' highlight (rule #5 amended)](#2026-11-05--the-loggers-inputs-follow-the-last-time-highlight-rule-5-amended)
 - [2026-11-05 — Readiness tuned on the operator's real history (bundle B6)](#2026-11-05--readiness-tuned-on-the-operators-real-history-bundle-b6)
@@ -364,9 +365,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 347 entries -->
+<!-- index: 348 entries -->
 
 ---
+
+## 2026-11-07 — Xcode 27.2 adopted on the new Mac
+WHAT: after the new Mac was proven on Xcode 27.1, the operator switched to Xcode 27.2 (27B52, Swift 6.4.2), and a second gate ran on the UNCHANGED code at fc3d075: PASS, HEALTHY and CONSISTENT, 1,565 unit / 89 UI, three expected App Intents warnings — identical to 27.1. Each change — the machine, then the Xcode version — was proven on its own. Xcode 27.1 is no longer needed.
 
 ## 2026-11-07 — FitLog moves to a new development Mac
 WHY: the operator moved FitLog to a new Mac.

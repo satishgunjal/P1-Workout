@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(ly)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(lz)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(lz)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(ma)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -28,9 +28,10 @@ Progress's most-trained variation (PR1), the bar weight following a unit flip ((
 ✅ DONE (2026-11-04, 10974b6); bundle B6 — the Readiness method tuned on the operator's real history ✅ DONE
 (2026-11-05, d06811b); the inputs follow the "Last time" highlight ✅ DONE (2026-11-05, 798ce79); the move to the new
 development Mac, closing (br) ✅ DONE (2026-11-07, e3036ff — `docs/decisions.md` 2026-11-07). NEXT (operator,
-2026-11-07), before the queued features: (a) switch to Xcode 27.2 and run a second gate on unchanged code; (b) the
-first phone install from the new Mac, after a fresh backup; (c) check for git-ignored files on the old Mac that the new
-one needs — a Coach API key especially; (d) clear the project's files from the old Mac. Then the queued
+2026-11-07), before the queued features: ~~(a) switch to Xcode 27.2 and run a second gate on unchanged code~~ ✅ DONE
+(2026-11-07 — second gate PASS on Xcode 27.2, `docs/decisions.md` 2026-11-07); (b) the first phone install from the new
+Mac, after a fresh backup; ~~(c) check for git-ignored files on the old Mac that the new one needs~~ ✅ DONE (2026-11-07 —
+no secret among them; where Coach's API key lives is (lz)); (d) clear the project's files from the old Mac. Then the queued
 NEXT (operator, 2026-11-05): (1) the file-size limits — a tooling slice (`docs/decisions.md` 2026-11-05); (2) the night-time resting
 heart rate — design, awaiting the operator's decision ((F3), `docs/decisions.md` 2026-11-05); (3) the alternation
 helper — which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the
@@ -287,9 +288,9 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    ~~**the "Last time" block**~~ in the same commit. ~~**Bundle B6 — the Readiness method tuned on real history**~~ ✅ DONE
    (2026-11-05, d06811b). ~~**The inputs follow the HIGHLIGHTED set**~~ ✅ DONE (2026-11-05, 798ce79 — CLAUDE.md rule #5
    amended). ~~**The move to the new development Mac**~~ ✅ DONE (2026-11-07, e3036ff — closes (br)). FIRST (operator,
-   2026-11-07), before the queued features: (a) Xcode 27.2 and a second gate on unchanged code; (b) the first phone
-   install from the new Mac, after a fresh backup; (c) git-ignored files the new Mac needs from the old one — a Coach
-   API key especially; (d) the project's files cleared from the old Mac.
+   2026-11-07), before the queued features: ~~(a) Xcode 27.2 and a second gate on unchanged code~~ ✅ DONE (2026-11-07,
+   PASS); (b) the first phone install from the new Mac, after a fresh backup; ~~(c) git-ignored files the new Mac needs
+   from the old one~~ ✅ DONE (2026-11-07 — none holds a secret; Coach's API key is (lz)); (d) the project's files cleared from the old Mac.
    NEXT UP, in order (operator, 2026-11-05): (1) **the file-size limits** — a tooling
    slice: app Swift files soft 500 lines, hard 1,000 (the gate fails), a ratchet for files already over, test files
    decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); (2) **the night-time resting
@@ -488,6 +489,10 @@ label is (ij).
   unscored). Owner: `docs/features/analytics.md`.
 - (ly) TOOLING — Python: non-login shells may still find the system Python 3.9, which breaks `/brief` — see (hn).
   Owner: `.claude/commands/brief.md`.
+- (lz) Find where Coach's OpenAI API key lives — the app on the phone, or the old Mac's shell for the golden harness —
+  before Coach's evaluations next run on the new Mac. The old Mac's git-ignored files hold no secret: only .DS_Store
+  files, the gate and schema-guard records, Xcode's per-user state, a build folder, and `.claude/settings.local.json`,
+  which is not carried over (operator, 2026-11-07). Owner: `docs/testing-the-agent.md`.
 
 **Found 2026-11-05, the inputs follow the "Last time" highlight — the Reader's code review (SAFE TO GATE; eight findings,
 all below 8), /capture, ui-reviewer and the gate**
@@ -1287,7 +1292,7 @@ One line per phase; the detail is in `docs/decisions.md` under each date, and in
     the archive and `docs/decisions.md`, its device checks in `docs/device-signoff.md`.
   - **5.4 — the Readiness card, with Coach on top** — IN PROGRESS, the first feature (NEXT item 4); slice 1 ✅ DONE
     (2026-10-25, 2dc10dc), slice 2a ✅ DONE (2026-10-27, 36b77cf), slice 2b ✅ DONE (2026-10-28, dd6bc43), slice 3a ✅ DONE
-    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935), slice 4 PARKED in its RIR form (2026-10-31, `docs/decisions.md` 2026-10-31), the daily history ✅ DONE (2026-11-01, 75b4c48 — schema v13), routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9 — schema v14), variation titles ✅ DONE (2026-11-02, e63467a), Progress's most-trained variation (PR1), the bar weight ((dl)) and the "Last time" block ✅ DONE (2026-11-04, 10974b6), bundle B6 ✅ DONE (2026-11-05, d06811b), the inputs follow the highlighted set ✅ DONE (2026-11-05, 798ce79 — rule #5 amended), the move to the new development Mac ✅ DONE (2026-11-07, e3036ff); NEXT the new Mac's four steps (Xcode 27.2 with a second gate, the first phone install after a fresh backup, git-ignored files from the old Mac, the old Mac's files deleted), then the file-size limits, then the night-time resting heart rate (design), then the alternation helper, then slice 4 redesigned, then slice 5. REDEFINED 2026-10-25 as a Readiness
+    (2026-10-29, bcf2347), (hy) ✅ DONE (2026-10-29, 2b795bc), slice 3b ✅ DONE (2026-10-29, 313f935), slice 4 PARKED in its RIR form (2026-10-31, `docs/decisions.md` 2026-10-31), the daily history ✅ DONE (2026-11-01, 75b4c48 — schema v13), routines linked to weekdays ✅ DONE (2026-11-01, 5f77be9 — schema v14), variation titles ✅ DONE (2026-11-02, e63467a), Progress's most-trained variation (PR1), the bar weight ((dl)) and the "Last time" block ✅ DONE (2026-11-04, 10974b6), bundle B6 ✅ DONE (2026-11-05, d06811b), the inputs follow the highlighted set ✅ DONE (2026-11-05, 798ce79 — rule #5 amended), the move to the new development Mac ✅ DONE (2026-11-07, e3036ff); Xcode 27.2 with a second gate ✅ DONE (2026-11-07) and the old Mac's git-ignored files checked ✅ DONE (2026-11-07); NEXT the new Mac's two remaining steps (the first phone install after a fresh backup, the old Mac's files deleted), then the file-size limits, then the night-time resting heart rate (design), then the alternation helper, then slice 4 redesigned, then slice 5. REDEFINED 2026-10-25 as a Readiness
     card that connects recovery to training, with Coach on top — the operator's decisions in principle are in
     `docs/decisions.md` 2026-10-25. SLICES, in order: (1) baselines and deviations for all nine signals, plus
     training load — ✅ DONE (2026-10-25, 2dc10dc); (2) the card — 2a ✅ DONE (2026-10-27, 36b77cf): true night-time values, (bz)
