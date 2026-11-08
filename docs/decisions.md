@@ -16,6 +16,9 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-08 — The readiness rubric (Phase 5.4)](#2026-11-08--the-readiness-rubric-phase-54)
+- [2026-11-08 — F3 designed: the night-time resting heart rate and the morning read (Phase 5.4, slice 2)](#2026-11-08--f3-designed-the-night-time-resting-heart-rate-and-the-morning-read-phase-54-slice-2)
+- [2026-11-08 — Apple's Xcode plugin left uninstalled](#2026-11-08--apples-xcode-plugin-left-uninstalled)
 - [2026-11-07 — File-size limits enforced: gate step 4g](#2026-11-07--file-size-limits-enforced-gate-step-4g)
 - [2026-11-07 — Xcode 27.2 adopted on the new Mac](#2026-11-07--xcode-272-adopted-on-the-new-mac)
 - [2026-11-07 — FitLog moves to a new development Mac](#2026-11-07--fitlog-moves-to-a-new-development-mac)
@@ -366,9 +369,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 349 entries -->
+<!-- index: 352 entries -->
 
 ---
+
+## 2026-11-08 — The readiness rubric (Phase 5.4)
+WHY: the card said Take it easier too easily: +3 bpm flagged because the spread sat at its 2 bpm floor. Built in 3478873.
+RESEARCH: Oura lowers its resting-heart-rate contributor at 3–5 bpm above usual (lowest night heart rate against a two-month average); Plews and colleagues found a 7-day rolling HRV average, with the smallest worthwhile change, tracks real change far better than one day; HRV4Training builds the normal range from the last 60 days and prescribes easier training when the 7-day average falls below it; WHOOP's recovery is driven mainly by HRV, with resting heart rate as context and sleep weighted less; the Scripps/Fitbit flu study flagged resting heart rate at half a standard deviation above normal.
+DECISION (operator-approved 2026-11-08; HK15 amended): every rule is judged on the whole numbers the card shows. Resting heart rate Δ (whole bpm): +3–4 a note, +5–9 counts toward Take it easier, +10 or more toward Rest today, 10 or more below a note. HRV whole-percent drop: 10–19% a note, 20% or more counts; a 7-night average (at least 3 nights) 10% or more below usual counts. Sleep counts only at 90 minutes or more under usual; the "under 6 hours" note and reason are gone. "Resting heart rate rising over the last 5 days · worth watching" is a message only. Rest today: resting heart rate +10, or +5 together with HRV 20% or more below. Signs of strain is unchanged. The worse-direction arrow tint shows only when the signal counts. A one-night note hides the green "normal range" reason; the rising message doesn't. The HRV week trend counts only while HRV itself is used. "How readiness works" is rewritten in nine approved paragraphs, ending with a safety line. Rule version 3; version 1–2 records keep their old strings.
+REPLAYS (read-only; the current-engine replay matched B6 exactly): more days read Ready with the night-time resting heart rate and S2, and every day that should flag is still caught at Take it easier or above.
+ALTERNATIVES REJECTED: sleep as a note only (S1: it misses a day that sleep alone should flag); resting heart rate Up at +4 (more yellow days); HRV Low at 15%; a "slipped" week rule (never fired in the replay); single-day flags for respiratory rate, temperature and blood oxygen (already strain-only); keeping the robust-spread flags for resting heart rate and HRV.
+THE BET: the tiers are right. It is wrong if, over two weeks, the yellow days a user feels fine on outnumber those that match; then HRV Low's 20% is the next lever.
+PROOF: gate PASS on tested tree 9b9f44e7d452 — 1,576 unit (11 new) / 89 UI; /plant P1–P9 and S1–S3 all RED for the intended reason.
+
+## 2026-11-08 — F3 designed: the night-time resting heart rate and the morning read (Phase 5.4, slice 2)
+WHY: Apple's daily resting heart rate is often written only after the next midnight, so the morning card almost never has it, and Rest today is effectively impossible in the morning.
+DECISION (operator, 2026-11-08; to build): the night-time resting heart rate = the lowest 30-minute rolling mean of heart-rate samples inside one asleep stretch (at least 5 samples), with its own 60-day usual. It replaces Apple's daily value on the card and in signs of strain, and the rubric's bpm tiers apply to it. It needs the heart-rate read permission (HK9; existing users see the primer and Apple's sheet again). The morning read: FitLog reads whenever it opens and when the user taps a new refresh button; it waits until Apple has written the night's sleep stages (some time after waking) and shows the time of the read on the card. There is no fixed morning time setting: the waiting rule, the read time and the refresh button cover it (operator, 2026-11-08).
+REPLAY: computable on almost every night, less noisy than Apple's value, and ready in the morning — a different measure with its own usual.
+
+## 2026-11-08 — Apple's Xcode plugin left uninstalled
+WHAT: Apple's `xcode` plugin (author Apple Inc.) joined Anthropic's official plugin directory on 2026-11-06 (`xcode@claude-plugins-official`). It ships inside Xcode (`xcrun agent plugin path --plugin-format claude`) and holds no hooks, commands or agents: one MCP server (`xcrun mcpbridge`, Xcode's tools) and 16 skills by Apple. Xcode 27's tools number 53, including writing, renaming and deleting project files, changing build settings and entitlements, switching scheme and test plan, and driving devices; documentation search is reported hidden from the tool list in a windowed Xcode 27.
+DECISION (operator, 2026-11-07): not installed. When a slice touches SwiftUI, accessibility, App Intents or performance, the design session reads the matching Apple skill from ~/Library/Developer/Xcode/CodingAssistant/ExportedPlugins/<build>/claude/skills/ and prompts point to it by path. The Writer keeps its own scripts and gate for building and testing, and swift-lsp for reading code. Revisit only if Xcode-accurate diagnostics or documentation search become necessary, with the file, settings, scheme and device tools blocked.
 
 ## 2026-11-07 — File-size limits enforced: gate step 4g
 WHY: carries out the operator's decision of 2026-11-05, "File-size limits for the codebase". Built in ad3b640.

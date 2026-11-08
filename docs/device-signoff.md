@@ -62,11 +62,11 @@ the tiers when they are re-verified.
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
 | Phase 5 — work since the 5.3c close | **in progress** — 38 verifications recorded, 0 checks pending. On 2026-10-26, the last five were signed off on the phone: the sleep fix, the sleep info icon, the portrait lock, the re-record and deleting a workout with a voice note. On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
-| Phase 5.4 — the Readiness card | **in progress** — 8 verifications recorded, 24 checks pending. On 2026-11-04, the operator's phone testing of build f9ddaff signed off six checks (recorded afterwards): Today offering a real weekday's routine, the Days picker and Today's row at large text (the locale order stays pending), History's barbell and dumbbell weeks, Squat and Pull-up on their trained variations, the bar field on a unit flip, and the "Last time" block (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store (signed off 2026-11-03), Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text; variation titles, built 2026-11-02, e63467a: History's barbell and dumbbell weeks on the phone, and "+1 more" whole on a three-exercise session; Progress, the bar weight and "Last time", built 2026-11-04, 10974b6: Squat and Pull-up on their trained variations with the details matching, the bar field converting on a unit flip with the stored bar weight checked, and the "Last time" block, its highlight and the seeded weight; bundle B6, built 2026-11-05, d06811b: the strain line only at the new minimum shifts, a +2 bpm day with low HRV reading Take it easier, a big jump still Rest today, when Apple's resting heart rate arrives, and past history days unchanged; the inputs follow the "Last time" highlight, built 2026-11-05, 798ce79: the weight and reps matching the highlighted set and moving with it) | Below |
+| Phase 5.4 — the Readiness card | **in progress** — 15 verifications recorded, 14 checks pending. On 2026-11-08, the operator's phone checks signed off seven checks: every card state and the "How readiness works" sheet in dark mode, no history in an exported backup, a restore leaving the history in place, the strip with VoiceOver, the Days picker and Today's row following the first day of the week, "+1 more" whole, and the inputs following the "Last time" highlight; the verdicts check was observed (they did not match) and replaced by the readiness rubric's two-week check; the temperature-unit check moved to `docs/roadmap.md` follow-up (mk); and the two checks on when Apple's resting heart rate arrives were retired, answered by a replay (see "Retired and moved checks"). On 2026-11-04, the operator's phone testing of build f9ddaff signed off six checks (recorded afterwards): Today offering a real weekday's routine, the Days picker and Today's row at large text (the locale order stays pending), History's barbell and dumbbell weeks, Squat and Pull-up on their trained variations, the bar field on a unit flip, and the "Last time" block (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store (signed off 2026-11-03), Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text; variation titles, built 2026-11-02, e63467a: History's barbell and dumbbell weeks on the phone, and "+1 more" whole on a three-exercise session; Progress, the bar weight and "Last time", built 2026-11-04, 10974b6: Squat and Pull-up on their trained variations with the details matching, the bar field converting on a unit flip with the stored bar weight checked, and the "Last time" block, its highlight and the seeded weight; bundle B6, built 2026-11-05, d06811b: the strain line only at the new minimum shifts, a +2 bpm day with low HRV reading Take it easier, a big jump still Rest today, when Apple's resting heart rate arrives, and past history days unchanged; the inputs follow the "Last time" highlight, built 2026-11-05, 798ce79: the weight and reps matching the highlighted set and moving with it; the readiness rubric, built 2026-11-08, 3478873: its yellow days against how the operator feels over two weeks) | Below |
 
 ## Pending checks
 
-One phase sign-off is open: Phase 5.4, with twenty-four checks pending (below). Phases 2 and 2b were signed off on
+One phase sign-off is open: Phase 5.4, with fourteen checks pending (below). Phases 2 and 2b were signed off on
 2026-10-12 and Phase 3 on 2026-10-10; their
 completed checklists are archived verbatim in
 [`archive/device-signoff-phases-2-2b-3-2026-10-12.md`](archive/device-signoff-phases-2-2b-3-2026-10-12.md). The
@@ -78,27 +78,28 @@ the end of this file.
 
 Slice 2a (true night-time values, foreground refresh, waiting, and arrows that follow the engine — built 2026-10-27,
 36b77cf; `docs/decisions.md` 2026-10-27). Every check is on the operator's physical phone, against real Health data
-the simulator can't produce.
+the simulator can't produce. Its resting-heart-rate-in-the-morning check was retired 2026-11-08 — see "Retired and
+moved checks".
 
 - [ ] **[T2]** The night values: over a few nights, FitLog's night HRV, respiratory rate and blood oxygen look right
   against Apple Health and Vitals.
-- [ ] **[T2]** Resting heart rate in the morning: when Apple writes the day's value, and what FitLog shows before then.
 - [ ] **[T2]** The foreground refresh: with FitLog left open overnight, returning to it in the morning picks up the
   night's data after the Watch syncs.
 - [ ] **[T2]** Wrist temperature's sleep day: once wrist temperature reads, a real night lands on the right sleep day.
 
 Slice 2b (the Readiness card: colour, verdict, reasons, suggestion and "How readiness works" — built 2026-10-28,
 dd6bc43; `docs/decisions.md` 2026-10-28). Every check is on the operator's physical phone, against real Health data.
+Its "verdicts plausible over a week" check was observed 2026-11-08 and replaced by the readiness rubric's check below —
+see "Retired and moved checks".
 
-- [ ] **[T2]** The verdicts: over a week, the card's verdicts look plausible against how the operator feels.
 - [ ] **[T2]** Waiting: a morning "Waiting for last night's data" turns into a verdict once the Watch syncs.
-- [ ] **[T2]** Every card state and the "How readiness works" sheet read well on the phone, in dark mode.
+- [x] **[T2]** Every card state and the "How readiness works" sheet read well on the phone, in dark mode.
+  signed off: 2026-11-08 / operator's physical device — the operator's phone checks of 2026-11-08
 
 Slice 3a (temperature in the user's own unit, and the sleep floor as a note — built 2026-10-29, bcf2347;
 `docs/decisions.md` 2026-10-29). On the operator's physical phone.
 
-- [ ] **[T2]** The temperature unit: with the iPhone's Temperature setting switched between °C and °F, FitLog's wrist
-  temperature follows it, including after returning to the app.
+Its temperature-unit check moved to `docs/roadmap.md` follow-up (mk), 2026-11-08 — see "Retired and moved checks".
 
 Slice 3b (signs of strain over several nights — built 2026-10-29, 313f935; `docs/decisions.md` 2026-10-29). On the
 operator's physical phone, against real Health data.
@@ -115,9 +116,12 @@ are on the operator's physical phone, against the real store and real Health dat
   signed off: 2026-11-01 / operator's physical device — every workout, routine and voice note was still there
 - [ ] **[T2]** A record appears each morning and survives a relaunch.
 - [ ] **[T2]** A late Watch sync updates that day's record before 6 PM.
-- [ ] **[T2]** An exported FitLog backup holds no history — inspect `payload.json`.
-- [ ] **[T2]** A FitLog restore leaves the history in place.
-- [ ] **[T1]** The strip, its cells and VoiceOver.
+- [x] **[T2]** An exported FitLog backup holds no history — inspect `payload.json`.
+  signed off: 2026-11-08 / operator's physical device — the operator's phone checks of 2026-11-08
+- [x] **[T2]** A FitLog restore leaves the history in place.
+  signed off: 2026-11-08 / operator's physical device — the operator's phone checks of 2026-11-08
+- [x] **[T1]** The strip, its cells and VoiceOver.
+  signed off: 2026-11-08 / operator's physical device — the operator's phone checks of 2026-11-08 — the "Last 7 days" strip reads well with VoiceOver
 
 Routines linked to weekdays (schema v14 — built 2026-11-01, 5f77be9; `docs/decisions.md` 2026-11-01). The T2 checks are
 on the operator's physical phone, against the real store.
@@ -131,14 +135,16 @@ on the operator's physical phone, against the real store.
 - [x] **[T1]** The Days picker and Today's row at large Dynamic Type sizes.
   signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards; split from the original check "The Days picker and Today's row, in Monday-first and Sunday-first locales, and
   at large Dynamic Type sizes" — the locale order was not checked and stays pending below
-- [ ] **[T1]** The Days picker and Today's row in Monday-first and Sunday-first locales (the weekday order).
+- [x] **[T1]** The Days picker and Today's row in Monday-first and Sunday-first locales (the weekday order).
+  signed off: 2026-11-08 / operator's physical device — the operator's phone checks of 2026-11-08 — they follow the first day of the week
 
 Variation titles (each exercise's shared variation parts in session titles — built 2026-11-02, e63467a;
 `docs/decisions.md` 2026-11-02). On the operator's physical phone, against the real store.
 
 - [x] **[T2]** History shows "Bench Press · Dumbbell" and "Bench Press · Barbell" for the right weeks.
   signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards
-- [ ] **[T2]** A session with three exercises shows "+1 more" whole.
+- [x] **[T2]** A session with three exercises shows "+1 more" whole.
+  signed off: 2026-11-08 / operator's physical device — the operator's phone checks of 2026-11-08
 
 Progress, the bar weight and the logger's "Last time" block (built 2026-11-04, 10974b6; `docs/decisions.md` 2026-11-04).
 On the operator's physical phone, against the real store.
@@ -154,19 +160,25 @@ On the operator's physical phone, against the real store.
   signed off: 2026-11-04 / operator's physical device — the operator's phone testing of build f9ddaff, reported 2026-11-04 ("everything worked"), recorded afterwards
 
 Bundle B6 — the Readiness method tuned on the operator's real history (built 2026-11-05, d06811b; `docs/decisions.md`
-2026-11-05). On the operator's physical phone, against real Health data, over one to two weeks.
+2026-11-05). On the operator's physical phone, against real Health data, over one to two weeks. Its check on when
+Apple's resting heart rate arrives was retired 2026-11-08 — see "Retired and moved checks".
 
 - [ ] **[T2]** The strain line appears only when its detail lines show resting heart rate at least +2 bpm or wrist
   temperature at least +0.2 °C (+0.4 °F) beside another signal.
 - [ ] **[T2]** A +2 bpm day with low HRV reads Take it easier once Apple's resting heart rate arrives.
 - [ ] **[T2]** A big resting-heart-rate jump with low HRV still reads Rest today.
-- [ ] **[T2]** The time Apple's resting heart rate arrives each day, and how often the morning card says it's not in yet.
 - [ ] **[T2]** Past days in the history strip are unchanged.
 
 The logger's inputs follow the "Last time" highlight (built 2026-11-05, 798ce79; `docs/decisions.md` 2026-11-05). On the
 operator's physical phone, against the real store.
 
-- [ ] **[T2]** Opening bench, the weight and reps match the highlighted set, and move with it after each log.
+- [x] **[T2]** Opening bench, the weight and reps match the highlighted set, and move with it after each log.
+  signed off: 2026-11-08 / operator's physical device — the operator's phone checks of 2026-11-08
+
+The readiness rubric (built 2026-11-08, 3478873; `docs/decisions.md` 2026-11-08). On the operator's physical phone,
+against real Health data.
+
+- [ ] **[T2]** Over two weeks, the rubric's yellow days match how you feel (the bet in `docs/decisions.md` 2026-11-08; if they don't, HRV Low's 20% is the next lever).
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 
@@ -328,6 +340,20 @@ None — the last five were signed off on 2026-10-26, on the operator's physical
 
 Checks taken out of the pending lists by the operator's decisions of 2026-10-06. Each keeps its original
 wording, verbatim, with its reason and its new home.
+
+- **Phase 5.4 · Slice 2b — OBSERVED and REPLACED, 2026-11-08.** Original: "**[T2]** The verdicts: over a week, the
+  card's verdicts look plausible against how the operator feels." Observed 2026-11-08, which led to the readiness rubric (`docs/decisions.md` 2026-11-08). New home: the rubric's pending
+  check, "Over two weeks, the rubric's yellow days match how you feel".
+- **Phase 5.4 · Slice 3a — MOVED, 2026-11-08, to `docs/roadmap.md` follow-up (mk).** Original: "**[T2]** The
+  temperature unit: with the iPhone's Temperature setting switched between °C and °F, FitLog's wrist temperature
+  follows it, including after returning to the app." Observed 2026-11-08: FitLog shows °F whatever the iPhone's
+  Temperature setting, because it follows the region's body-temperature convention. Reason: the operator's wording
+  decision (LOCKED wording in CLAUDE.md rule #4 and `docs/features/healthkit.md`). New home: follow-up (mk).
+- **Phase 5.4 · Slice 2a — RETIRED, 2026-11-08, answered by a replay.** Original: "**[T2]** Resting heart rate in the
+  morning: when Apple writes the day's value, and what FitLog shows before then." Reason: answered by the read-only
+  replay of the operator's history — Apple's value is often written only after the next midnight (`docs/decisions.md` 2026-11-08, F3). New home: none — F3 replaces Apple's value on the card.
+- **Phase 5.4 · Bundle B6 — RETIRED, 2026-11-08, answered by a replay.** Original: "**[T2]** The time Apple's resting
+  heart rate arrives each day, and how often the morning card says it's not in yet." Reason: the same replay (it is often written only after the next midnight;  `docs/decisions.md` 2026-11-08, F3). New home: none.
 
 - **Phase 3 · iCloud backup Build B — RETIRED, 2026-10-10, recorded as a known limitation** (operator decision
   2026-10-10). Original: "**[T2]** Download-gate (if inducible): restore on a device where the backup isn't yet downloaded → the "Downloading backup…" path completes before restore runs." Reason: FitLog's backup is not visible in the Files app, so the 2026-10-06 method

@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(mj)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(mx)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(mk)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(my)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -32,14 +32,16 @@ development Mac, closing (br) ✅ DONE (2026-11-07, e3036ff — `docs/decisions.
 (2026-11-07 — second gate PASS on Xcode 27.2, `docs/decisions.md` 2026-11-07); ~~(b) the first phone install from the new
 Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh backup, kept in the operator's private folder, FitLog was
 installed from Xcode 27.2, and the operator checked every feature on the phone); ~~(c) check for git-ignored files on the old Mac that the new one needs~~ ✅ DONE (2026-11-07 —
-no secret among them; where Coach's API key lives is (lz)); (d) clear the project's files from the old Mac. Then the queued
-NEXT (operator, 2026-11-05): ~~(1) the file-size limits~~ ✅ DONE (2026-11-07, ad3b640) — a tooling slice (`docs/decisions.md` 2026-11-05); (2) the night-time resting
-heart rate — design, awaiting the operator's decision ((F3), `docs/decisions.md` 2026-11-05); (3) the alternation
+no secret among them; where Coach's API key lives is (lz)); ~~(d) clear the project's files from the old Mac~~ ✅ DONE (2026-11-08). Then the queued
+NEXT (operator, 2026-11-05): ~~(1) the file-size limits~~ ✅ DONE (2026-11-07, ad3b640) — a tooling slice (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); (2) the night-time resting
+heart rate — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button ((F3), `docs/decisions.md` 2026-11-05); (3) the alternation
 helper — which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the
 + menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator,
 2026-11-03, reversing "the + menu stays as it is"); (4) slice 4 redesigned; (5) slice 5.
 
-Just done: **File-size limits enforced — gate step 4g** ✅ DONE (2026-11-07, ad3b640). Every Swift file is measured in all lines: app files have a soft limit of 500 (information only) and a hard limit of 1,000; test files a hard limit of 2,000. The 8 app files over 1,000 are listed in `scripts/file-size-ceilings.txt` at their exact sizes and may only shrink; the gate fails any ceiling above HEAD's — raising one is the operator's decision alone. CLAUDE.md gains a LOCKED Code style bullet (`docs/decisions.md` 2026-11-07). No app code changed. Also: **the first phone install from the new Mac** ✅ DONE (2026-11-07) — after a fresh backup, kept in the operator's private folder, FitLog was installed from Xcode 27.2, and the operator checked every feature on the phone.
+Just done: **Phase 5.4 — the readiness rubric** ✅ DONE (2026-11-08, 3478873). After phone checks, the card now judges resting heart rate in whole-bpm tiers (+5 Take it easier, +10 Rest today, +3–4 a note) and HRV in whole-percent tiers (20% or more below, or a 7-night average 10% or more below, counts), counts sleep only at 90 minutes or more under usual, and says when resting heart rate has been rising over the last 5 days. Replayed on past days first: fewer yellow days, and every day that should flag still does. HK15 amended; rule version 3 (`docs/decisions.md` 2026-11-08). No schema change. Also: **the new Mac's step (d)** ✅ DONE (2026-11-08) — the project's files cleared from the old Mac.
+
+Also done: **File-size limits enforced — gate step 4g** ✅ DONE (2026-11-07, ad3b640). Every Swift file is measured in all lines: app files have a soft limit of 500 (information only) and a hard limit of 1,000; test files a hard limit of 2,000. The 8 app files over 1,000 are listed in `scripts/file-size-ceilings.txt` at their exact sizes and may only shrink; the gate fails any ceiling above HEAD's — raising one is the operator's decision alone. CLAUDE.md gains a LOCKED Code style bullet (`docs/decisions.md` 2026-11-07). No app code changed. Also: **the first phone install from the new Mac** ✅ DONE (2026-11-07) — after a fresh backup, kept in the operator's private folder, FitLog was installed from Xcode 27.2, and the operator checked every feature on the phone.
 
 Also done: **The logger's inputs follow the "Last time" highlight** ✅ DONE (2026-11-05, 798ce79). The next working set
 pre-fills last time's matching set — the (N+1)th working set of the last finished session of the variation, N counted
@@ -295,11 +297,11 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    PASS); ~~(b) the first phone install from the new Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh
    backup, kept in the operator's private folder, FitLog was installed from Xcode 27.2, and the operator checked every
    feature on the phone); ~~(c) git-ignored files the new Mac needs
-   from the old one~~ ✅ DONE (2026-11-07 — none holds a secret; Coach's API key is (lz)); (d) the project's files cleared from the old Mac.
+   from the old one~~ ✅ DONE (2026-11-07 — none holds a secret; Coach's API key is (lz)); ~~(d) the project's files cleared from the old Mac~~ ✅ DONE (2026-11-08).
    NEXT UP, in order (operator, 2026-11-05): ~~(1) **the file-size limits**~~ ✅ DONE (2026-11-07, ad3b640) — a tooling
    slice: app Swift files soft 500 lines, hard 1,000 (the gate fails), a ratchet for files already over, test files
-   decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); (2) **the night-time resting
-   heart rate** — the calmest 30 minutes of sleep, ready on waking — design, awaiting the operator's decision (a new
+   decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); (2) **the night-time resting
+   heart rate** — the calmest 30 minutes of sleep, ready on waking — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button (a new
    heart-rate permission, HK9; HK14 amended; `docs/decisions.md` 2026-11-05, F3); (3) **the alternation helper** — which
    of two same-day routines is due, worked out from the exercises and variations logged, since sessions don't record
    their routine (RT9) — investigation first; it ALSO puts the most probable routine FIRST and highlighted in the + menu:
@@ -510,6 +512,22 @@ label is (ij).
 - (mh) TOOLING — the ignored-file self-test covers only a direct child ignored by name: no nested file, no folder ignored as a whole, no test root (`scripts/check-file-sizes.sh` ~:321; scored 5). Owner: `.claude/agents/verify-fitlog.md` step 4g.
 - (mi) TOOLING — the self-test passes its own root list (`ST_ROOTS`), so a typo in the real `SYNC_ROOTS` isn't caught (`scripts/check-file-sizes.sh` ~:222; scored 4). Owner: `.claude/agents/verify-fitlog.md` step 4g.
 - (mj) CLAUDE.md's "Every Swift file is measured" doesn't mention that git-ignored files outside the folders Xcode compiles are left out (CLAUDE.md ~:57; LOCKED wording, the operator's call; scored 4). Owner: `CLAUDE.md`.
+
+**Found 2026-11-08, the readiness rubric, the phone checks and the plugin review**
+- (mk) QUESTION for the operator, LOCKED wording: wrist temperature follows the region's convention for body temperature (`UnitTemperature(forLocale:usage: .person)`, `Views/ReadinessPresentation.swift` ~:114–130), not the iPhone's Temperature setting, as CLAUDE.md rule #4 and `docs/features/healthkit.md` say; on the phone (2026-11-08), switching the setting changed nothing (°F in the US). The design lean is to amend the wording, with no code change.
+- (ml) TOOLING — swift-lsp: SourceKit-LSP officially supports Swift Package Manager projects; an Xcode project needs a build server (`buildServer.json`), which FitLog lacks — check how well cross-file features (find references, definitions) work in the Writer.
+- (mm) No screenshot shows the rising note, the HRV week reason, or a one-night note in place of the green reason (ui-reviewer, the 2026-11-08 capture).
+- (mn) `readiness-11` cuts the "How readiness works" sheet partway into paragraph 7, so no picture shows paragraphs 8–9, including the new safety line.
+- (mo) `home-06` shows "3740 lbs" without a thousands separator (older than the rubric).
+- (mp) "How readiness works" paragraph 2 doesn't say that 3–9 bpm below usual is also normal (`Utilities/ReadinessVerdict.swift` ~:665; approved wording, the operator's call; scored 4).
+- (mq) The rising note joins two clauses with " · " (`Utilities/ReadinessVerdict.swift` ~:554); reviewers noted it against the separator rule; approved wording, the operator's call (scored 3).
+- (mr) The verdict counts a used signal without a `.measured` deviation, while the arrow tint (`Utilities/ReadinessRubric.swift` ~:161) requires one (`Utilities/ReadinessVerdict.swift` ~:425; scored 3).
+- (ms) A stored rubric flag missing its usual or night count drops the whole record, not just the flag (`Utilities/ReadinessRecord.swift` ~:190; scored 2).
+- (mt) `ReadinessRubric.dailyValues` re-implements the strain reading's window (`Utilities/ReadinessRubric.swift` ~:225 against `Utilities/Readiness.swift` ~:805; scored 1).
+- (mu) `Utilities/ReadinessVerdict.swift` grew from 410 to 561 lines, past the 500 soft limit (scored 1).
+- (mv) Signs of strain's HRV distance uses ln(mean of ms) rather than the mean of ln values (`Utilities/Readiness.swift` ~:815–817; the 2026-11-08 replay, scored 4).
+- (mw) The rising rule's "at least 4 of 7 days" can never be the deciding limit (4 of the last 5 days always lie within the 7), so it can't be tested on its own — simplify it or document it (the build, unscored).
+- (mx) TOOLING — the commit guard always refuses a staged deletion (`.claude/hooks/guard-core.sh` check d), even when the tested tree lacks the file too, so a gated slice that removes a file needs an extra GATE_OVERRIDE commit for the deletion alone (2026-11-08, readiness-12's rename). Let it accept a deletion that matches the tested tree.
 
 **Found 2026-11-05, the inputs follow the "Last time" highlight — the Reader's code review (SAFE TO GATE; eight findings,
 all below 8), /capture, ui-reviewer and the gate**
