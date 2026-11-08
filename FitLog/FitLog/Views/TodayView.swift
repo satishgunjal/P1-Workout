@@ -345,7 +345,8 @@ struct TodayView: View {
         guard let asOf = health.lastRefreshed else { return }
         let calendar = Calendar.current
         let assessment = ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations,
-                                                      strain: health.strain, trainingLoad: trainingLoad,
+                                                      strain: health.strain, trends: health.trends,
+                                                      trainingLoad: trainingLoad,
                                                       asOf: asOf, calendar: calendar)
         ReadinessHistoryStore(container: modelContext.container)
             .record(assessment, accessState: health.accessState, asOf: asOf, calendar: calendar)

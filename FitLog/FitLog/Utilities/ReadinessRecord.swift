@@ -4,8 +4,9 @@ import Foundation
 //
 // What a `ReadinessDay` row holds, and how it is read back (docs/features/healthkit.md HK3 as amended 2026-11-01): the
 // MEANING of what the Readiness card showed — its outcome, verdict, flags (signal, reason, value, usual), the used,
-// missing and learning signals, the short-sleep note, resting-heart-rate-not-in-yet, allInUsualRange and the strain
-// readings (signal, direction, mean, nights, usual) — as codes and figures in internal units (°C, hours, ms, bpm). It
+// missing and learning signals, the notes (rule version 3: signal, reason, value, usual, nights — the flags' shape), the
+// old short-sleep note (rule versions 1–2), resting-heart-rate-not-in-yet, allInUsualRange and the strain readings
+// (signal, direction, mean, nights, usual) — as codes and figures in internal units (°C, hours, ms, bpm). It
 // is redrawn at display with today's `ReadinessVerdictCopy` and `ReadinessFormat`, so a figure is converted only
 // there (CLAUDE.md rule #4). NOT stored: raw readings, the training context (recomputed), a strain reading's spread and
 // distance (nothing draws them), any score, the AI analysis.
@@ -55,18 +56,34 @@ enum ReadinessRecordCodes {
         ReadinessSignal.allCases.first { self.code($0) == code }
     }
 
-    /// A flag's reason code.
+    /// A flag's (or note's) reason code. The first three are rule versions 1–2's — still decoded, never written now;
+    /// the rest are the rubric's (rule version 3, 2026-11-08).
     static func code(_ reason: ReadinessFlag.Reason) -> String {
         switch reason {
-        case .wellBelowUsual:     return "wellBelowUsual"
-        case .wellAboveUsual:     return "wellAboveUsual"
-        case .sleepUnderSixHours: return "sleepUnderSixHours"
+        case .wellBelowUsual:               return "wellBelowUsual"
+        case .wellAboveUsual:               return "wellAboveUsual"
+        case .sleepUnderSixHours:           return "sleepUnderSixHours"
+        case .restingHeartRateUp:           return "restingHeartRateUp"
+        case .restingHeartRateWellUp:       return "restingHeartRateWellUp"
+        case .hrvLow:                       return "hrvLow"
+        case .hrvWeekLow:                   return "hrvWeekLow"
+        case .sleepUnderUsual:              return "sleepUnderUsual"
+        case .restingHeartRateSlightlyUp:   return "restingHeartRateSlightlyUp"
+        case .restingHeartRateUnusuallyLow: return "restingHeartRateUnusuallyLow"
+        case .hrvSlightlyLow:               return "hrvSlightlyLow"
+        case .restingHeartRateRising:       return "restingHeartRateRising"
         }
     }
 
+    /// Every reason, for decoding.
+    static let allReasons: [ReadinessFlag.Reason] = [
+        .wellBelowUsual, .wellAboveUsual, .sleepUnderSixHours,
+        .restingHeartRateUp, .restingHeartRateWellUp, .hrvLow, .hrvWeekLow, .sleepUnderUsual,
+        .restingHeartRateSlightlyUp, .restingHeartRateUnusuallyLow, .hrvSlightlyLow, .restingHeartRateRising
+    ]
+
     static func reason(_ code: String) -> ReadinessFlag.Reason? {
-        let reasons: [ReadinessFlag.Reason] = [.wellBelowUsual, .wellAboveUsual, .sleepUnderSixHours]
-        return reasons.first { self.code($0) == code }
+        allReasons.first { self.code($0) == code }
     }
 
     /// A strain reading's direction code.
@@ -91,10 +108,13 @@ struct ReadinessRecordDetail: Codable, Equatable {
         let reason: String
         /// Last night's reading, in the signal's internal unit.
         let value: Double
-        /// The usual it was compared with; nil for sleep under 6 hours.
+        /// The usual it was compared with; nil for the old sleep under 6 hours.
         let usual: Double?
+        /// The nights (or days) behind a window's mean — the HRV week trend and resting heart rate rising; absent
+        /// otherwise, and in every record before rule version 3.
+        var nights: Int? = nil
 
-        enum CodingKeys: String, CodingKey { case signal, reason, value, usual }
+        enum CodingKeys: String, CodingKey { case signal, reason, value, usual, nights }
     }
 
     struct Strain: Codable, Equatable {
@@ -112,14 +132,16 @@ struct ReadinessRecordDetail: Codable, Equatable {
     let used: [String]
     let missing: [String]
     let learning: [String]
-    /// Sleep under 6 hours that didn't flag, in hours; nil without the note.
+    /// The old short-sleep note's hours (rule versions 1–2); nil without it, and always nil from rule version 3.
     let shortSleepHours: Double?
     let restingHeartRateNotInYet: Bool
     let allInUsualRange: Bool
     let strain: [Strain]
+    /// The notes beside the verdict (rule version 3); absent in a record written before it — read back as none.
+    var notes: [Flag]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case flags, used, missing, learning, shortSleepHours, restingHeartRateNotInYet, allInUsualRange, strain
+        case flags, used, missing, learning, shortSleepHours, restingHeartRateNotInYet, allInUsualRange, strain, notes
     }
 }
 
@@ -140,7 +162,9 @@ enum ReadinessRecordCoding {
     /// - 2 (2026-11-05, bundle B6): resting heart rate's spread floor 2 bpm (was 1), and signs of strain counting
     ///   resting heart rate and wrist temperature only with a 7-night shift of at least +2 bpm and +0.2 °C (HK16 as
     ///   amended).
-    static let ruleVersion = 2
+    /// - 3 (2026-11-08, the rubric): HK15 as amended — the core signals judged on whole numbers against their usual,
+    ///   with new reason and note codes; the old reasons and the short-sleep note are never written again.
+    static let ruleVersion = 3
 
     /// An assessment as a record's columns. Throws only when a figure can't be written as JSON (not finite).
     static func fields(for assessment: ReadinessAssessment) throws -> ReadinessRecordFields {
@@ -159,11 +183,12 @@ enum ReadinessRecordCoding {
         case .notEnoughData:
             outcomeCode = ReadinessRecordCodes.notEnoughData
         }
+        func flag(_ flag: ReadinessFlag) -> ReadinessRecordDetail.Flag {
+            .init(signal: ReadinessRecordCodes.code(flag.signal), reason: ReadinessRecordCodes.code(flag.reason),
+                  value: flag.value, usual: flag.usual, nights: flag.nights)
+        }
         let detail = ReadinessRecordDetail(
-            flags: assessment.flags.map {
-                .init(signal: ReadinessRecordCodes.code($0.signal), reason: ReadinessRecordCodes.code($0.reason),
-                      value: $0.value, usual: $0.usual)
-            },
+            flags: assessment.flags.map(flag),
             used: assessment.usedSignals.map { ReadinessRecordCodes.code($0) },
             missing: assessment.missingSignals.map { ReadinessRecordCodes.code($0) },
             learning: assessment.learningSignals.map { ReadinessRecordCodes.code($0) },
@@ -173,7 +198,8 @@ enum ReadinessRecordCoding {
             strain: assessment.strainSignals.map {
                 .init(signal: ReadinessRecordCodes.code($0.signal), direction: ReadinessRecordCodes.code($0.direction),
                       mean: $0.mean, nights: $0.nights, usual: $0.usual)
-            }
+            },
+            notes: assessment.notes.map(flag)
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -213,11 +239,24 @@ enum ReadinessRecordCoding {
             let decoded = codes.compactMap { ReadinessRecordCodes.signal($0) }
             return decoded.count == codes.count ? decoded : nil
         }
+        /// A stored flag or note; nil when a code is unknown, or a rubric reason lacks the usual (or the nights) it is
+        /// drawn with.
+        func decoded(_ flag: ReadinessRecordDetail.Flag) -> ReadinessFlag? {
+            guard let signal = ReadinessRecordCodes.signal(flag.signal),
+                  let reason = ReadinessRecordCodes.reason(flag.reason),
+                  !reason.needsUsual || flag.usual != nil, !reason.needsNights || flag.nights != nil else { return nil }
+            return ReadinessFlag(signal: signal, reason: reason, value: flag.value, usual: flag.usual,
+                                 nights: flag.nights)
+        }
         var flags: [ReadinessFlag] = []
         for flag in detail.flags {
-            guard let signal = ReadinessRecordCodes.signal(flag.signal),
-                  let reason = ReadinessRecordCodes.reason(flag.reason) else { return nil }
-            flags.append(ReadinessFlag(signal: signal, reason: reason, value: flag.value, usual: flag.usual))
+            guard let back = decoded(flag) else { return nil }
+            flags.append(back)
+        }
+        var notes: [ReadinessFlag] = []
+        for note in detail.notes ?? [] {
+            guard let back = decoded(note) else { return nil }
+            notes.append(back)
         }
         var strain: [StrainSignalReading] = []
         for reading in detail.strain {
@@ -233,7 +272,7 @@ enum ReadinessRecordCoding {
                                    learningSignals: learning, shortSleepNoteHours: detail.shortSleepHours,
                                    restingHeartRateNotInYet: detail.restingHeartRateNotInYet,
                                    allInUsualRange: detail.allInUsualRange, trainingContext: nil,
-                                   strainSignals: strain)
+                                   strainSignals: strain, notes: notes)
     }
 
     /// A waking day's key, local "yyyy-MM-dd" in `calendar`'s time zone, Gregorian digits whatever the calendar — the

@@ -5,6 +5,6 @@
 1412 FitLog/FitLog/Agent/ConfirmedAgentWrite.swift
 1408 FitLog/FitLog/Repository/WorkoutRepository.swift
 1368 FitLog/FitLog/Views/SettingsView.swift
-1226 FitLog/FitLog/Utilities/UITestSeed.swift
+1005 FitLog/FitLog/Utilities/UITestSeed.swift
 1133 FitLog/FitLog/Repository/BackupService.swift
 1098 FitLog/FitLog/Agent/WriteToolExecutor.swift

@@ -43,7 +43,7 @@ struct ReadinessCardView: View {
     /// The verdict, from the same signals and deviations the rows show, as of their refresh.
     private var assessment: ReadinessAssessment {
         ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations, strain: health.strain,
-                                     trainingLoad: trainingLoad, asOf: health.lastRefreshed ?? Date(), calendar: .current)
+                                     trends: health.trends, trainingLoad: trainingLoad, asOf: health.lastRefreshed ?? Date(), calendar: .current)
     }
 
     var body: some View {

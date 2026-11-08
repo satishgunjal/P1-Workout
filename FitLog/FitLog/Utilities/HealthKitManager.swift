@@ -51,6 +51,11 @@ final class HealthKitManager {
     /// readiness history, HK3).
     private(set) var strain: ReadinessStrain = .none
 
+    /// The HRV week trend and resting heart rate rising (HK15 as amended 2026-11-08), from the same HRV night history
+    /// and daily resting heart rate history as `signals` — `ReadinessRubric.trends`. In memory only; the verdict reads
+    /// them, and only the card's summary is recorded.
+    private(set) var trends: ReadinessTrends = .none
+
     /// When `signals` was last recomputed.
     private(set) var lastRefreshed: Date?
 
@@ -196,6 +201,7 @@ final class HealthKitManager {
             signals = fixture.signals
             deviations = fixture.deviations
             strain = fixture.strain
+            trends = fixture.trends
             lastRefreshed = fixture.asOf
             return
         }
@@ -204,6 +210,7 @@ final class HealthKitManager {
             signals = []
             deviations = []
             strain = .none
+            trends = .none
             lastRefreshed = asOf
             return
         }
@@ -253,6 +260,8 @@ final class HealthKitManager {
         signals = results
         deviations = deviationResults
         strain = ReadinessLogic.strain(histories: strainHistories, asOf: asOf, calendar: calendar)
+        trends = ReadinessRubric.trends(hrv: strainHistories[.hrv], restingHeartRate: strainHistories[.restingHeartRate],
+                                        asOf: asOf, calendar: calendar)
         lastRefreshed = asOf
     }
 

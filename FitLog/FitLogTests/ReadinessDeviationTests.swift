@@ -114,10 +114,10 @@ final class ReadinessDeviationTests: XCTestCase {
     }
 
     /// Resting heart rate's spread floor is 2 bpm (raised from 1, 2026-11-05): Apple writes it in whole bpm, and after
-    /// a steady stretch its MAD-spread falls to ~1.48 bpm (a MAD of 1). With that history a day +2 bpm over usual is
-    /// exactly 1.0 robust SD — inside the single-day band, so it does NOT flag (at the old 1 bpm floor it was 1.35 and
-    /// flagged "well above usual"); +3 bpm is 1.5 and flags.
-    func testRestingHeartRate_spreadFloor_twoBpm() {
+    /// a steady stretch its MAD-spread falls to ~1.48 bpm (a MAD of 1) — raised to the floor. The verdict no longer reads
+    /// the spread (HK15 as amended 2026-11-08): on the same history it judges whole bpm against the usual of 60 — +2 is
+    /// Normal, +3 a note only, +5 the first that counts (at 1.5 and 2.5 robust SD; the old rule flagged +3).
+    func testRestingHeartRate_spreadFloor_twoBpm_andTheVerdictReadsWholeBpm() {
         let h = history([58, 59, 60, 60, 60, 61, 62, 58, 59, 60, 60, 60, 61, 62])
         XCTAssertEqual(ReadinessLogic.medianAbsoluteDeviation(h.map(\.value)), 1)
         XCTAssertEqual(ReadinessLogic.spread(signal: .restingHeartRate, history: h, asOf: asOf, calendar: cal), 2,
@@ -143,11 +143,16 @@ final class ReadinessDeviationTests: XCTestCase {
         }
 
         let plusTwo = assessment(restingHeartRate: 62)
-        XCTAssertTrue(plusTwo.flags.isEmpty, "+2 bpm at a 1.48 bpm spread is inside the band")
+        XCTAssertTrue(plusTwo.flags.isEmpty, "+2 bpm: Normal")
+        XCTAssertTrue(plusTwo.notes.isEmpty)
         XCTAssertEqual(plusTwo.outcome, .verdict(.readyToTrain))
         let plusThree = assessment(restingHeartRate: 63)
-        XCTAssertEqual(plusThree.flags.map(\.signal), [.restingHeartRate], "+3 bpm flags")
-        XCTAssertEqual(plusThree.flags.first?.reason, .wellAboveUsual)
+        XCTAssertTrue(plusThree.flags.isEmpty, "+3 bpm: never a reason")
+        XCTAssertEqual(plusThree.notes.map(\.reason), [.restingHeartRateSlightlyUp], "+3 bpm: a note")
+        XCTAssertEqual(plusThree.outcome, .verdict(.readyToTrain))
+        let plusFive = assessment(restingHeartRate: 65)
+        XCTAssertEqual(plusFive.flags.map(\.reason), [.restingHeartRateUp], "+5 bpm counts")
+        XCTAssertEqual(plusFive.outcome, .verdict(.takeItEasier))
     }
 
     /// Every signal's floor, at its measurement resolution.

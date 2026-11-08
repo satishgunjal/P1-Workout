@@ -36,12 +36,12 @@ final class ReadinessHistoryTests: XCTestCase {
         _ outcome: ReadinessOutcome, flags: [ReadinessFlag] = [], used: [ReadinessSignal] = [],
         missing: [ReadinessSignal] = [], learning: [ReadinessSignal] = [], shortSleep: Double? = nil,
         notInYet: Bool = false, allInRange: Bool = false, training: ReadinessTrainingContext? = nil,
-        strain: [StrainSignalReading] = []
+        strain: [StrainSignalReading] = [], notes: [ReadinessFlag] = []
     ) -> ReadinessAssessment {
         ReadinessAssessment(outcome: outcome, flags: flags, usedSignals: used, missingSignals: missing,
                             learningSignals: learning, shortSleepNoteHours: shortSleep,
                             restingHeartRateNotInYet: notInYet, allInUsualRange: allInRange,
-                            trainingContext: training, strainSignals: strain)
+                            trainingContext: training, strainSignals: strain, notes: notes)
     }
 
     private let triad: [ReadinessSignal] = [.sleep, .hrv, .restingHeartRate]
@@ -56,8 +56,31 @@ final class ReadinessHistoryTests: XCTestCase {
                             spread: 0.2, distance: 3.0, isOff: true)
     ]
 
-    /// Every outcome, every flag reason, every note and every strain line.
+    /// Every outcome, every flag reason — the rubric's and rule versions 1–2's — every note and every strain line.
     private var everyKind: [ReadinessAssessment] {
+        let up = ReadinessFlag(signal: .restingHeartRate, reason: .restingHeartRateUp, value: 61, usual: 55)
+        let wellUp = ReadinessFlag(signal: .restingHeartRate, reason: .restingHeartRateWellUp, value: 66, usual: 55)
+        let hrvLowNow = ReadinessFlag(signal: .hrv, reason: .hrvLow, value: 40, usual: 52)
+        let week = ReadinessFlag(signal: .hrv, reason: .hrvWeekLow, value: 46.5, usual: 52, nights: 6)
+        let sleepUnder = ReadinessFlag(signal: .sleep, reason: .sleepUnderUsual, value: 5 + 10.0 / 60, usual: 7.25)
+        let slightlyUp = ReadinessFlag(signal: .restingHeartRate, reason: .restingHeartRateSlightlyUp, value: 58,
+                                       usual: 55)
+        let unusuallyLow = ReadinessFlag(signal: .restingHeartRate, reason: .restingHeartRateUnusuallyLow, value: 44,
+                                         usual: 55)
+        let slightlyLow = ReadinessFlag(signal: .hrv, reason: .hrvSlightlyLow, value: 45, usual: 52)
+        let rising = ReadinessFlag(signal: .restingHeartRate, reason: .restingHeartRateRising, value: 58.71, usual: 55,
+                                   nights: 7)
+        return everyOldKind + [
+            assessment(.verdict(.restToday), flags: [sleepUnder, hrvLowNow, up], used: triad),
+            assessment(.verdict(.restToday), flags: [wellUp], used: triad, notes: [slightlyLow, rising]),
+            assessment(.verdict(.takeItEasier), flags: [week], used: triad, notes: [slightlyUp]),
+            assessment(.verdict(.readyToTrain), used: triad, notes: [unusuallyLow]),
+            assessment(.verdict(.readyToTrain), used: triad, allInRange: true, notes: [rising])
+        ]
+    }
+
+    /// The kinds a record of rule version 1 or 2 could hold.
+    private var everyOldKind: [ReadinessAssessment] {
         let hrvLow = ReadinessFlag(signal: .hrv, reason: .wellBelowUsual, value: 38, usual: 52)
         let restingHigh = ReadinessFlag(signal: .restingHeartRate, reason: .wellAboveUsual, value: 61, usual: 55)
         let sleepLow = ReadinessFlag(signal: .sleep, reason: .wellBelowUsual, value: 6 + 10.0 / 60, usual: 7.5)
@@ -89,7 +112,8 @@ final class ReadinessHistoryTests: XCTestCase {
             let back = try XCTUnwrap(ReadinessRecordCoding.assessment(from: fields), "\(original.outcome)")
 
             XCTAssertEqual(back.outcome, original.outcome)
-            XCTAssertEqual(back.flags, original.flags, "every flag's signal, reason, value and usual")
+            XCTAssertEqual(back.flags, original.flags, "every flag's signal, reason, value, usual and nights")
+            XCTAssertEqual(back.notes, original.notes, "every note's signal, reason, value, usual and nights")
             XCTAssertEqual(back.usedSignals, original.usedSignals)
             XCTAssertEqual(back.missingSignals, original.missingSignals)
             XCTAssertEqual(back.learningSignals, original.learningSignals)
@@ -110,6 +134,7 @@ final class ReadinessHistoryTests: XCTestCase {
             XCTAssertEqual(ReadinessSummaryView.spokenText(back), ReadinessSummaryView.spokenText(original))
             XCTAssertEqual(ReadinessVerdictCopy.cardReasons(back), ReadinessVerdictCopy.cardReasons(original))
             XCTAssertEqual(ReadinessVerdictCopy.cardShortSleepNote(back), ReadinessVerdictCopy.cardShortSleepNote(original))
+            XCTAssertEqual(ReadinessVerdictCopy.cardNotes(back), ReadinessVerdictCopy.cardNotes(original))
             XCTAssertEqual(ReadinessVerdictCopy.basedOnNote(back), ReadinessVerdictCopy.basedOnNote(original))
             XCTAssertEqual(ReadinessVerdictCopy.strainCardSignals(back), ReadinessVerdictCopy.strainCardSignals(original))
             for localeID in ["en_GB", "en_US"] {
@@ -119,6 +144,8 @@ final class ReadinessHistoryTests: XCTestCase {
                                original.flags.map { ReadinessVerdictCopy.detailReason($0, format: format) })
                 XCTAssertEqual(ReadinessVerdictCopy.detailShortSleepNote(back, format: format),
                                ReadinessVerdictCopy.detailShortSleepNote(original, format: format))
+                XCTAssertEqual(ReadinessVerdictCopy.detailNotes(back, format: format),
+                               ReadinessVerdictCopy.detailNotes(original, format: format))
                 XCTAssertEqual(back.strainSignals.map { ReadinessFormat.strainDetailLine($0, locale: locale) },
                                original.strainSignals.map { ReadinessFormat.strainDetailLine($0, locale: locale) })
             }
@@ -146,7 +173,7 @@ final class ReadinessHistoryTests: XCTestCase {
         XCTAssertFalse(trained.detailJSON.contains("18"), "no training figure in the record")
         XCTAssertFalse(trained.detailJSON.lowercased().contains("working"), "no training context in the record")
         XCTAssertEqual(trained.detailJSON,
-                       #"{"allInUsualRange":true,"flags":[],"learning":[],"missing":[],"restingHeartRateNotInYet":false,"strain":[],"used":["sleep","hrv","restingHeartRate"]}"#,
+                       #"{"allInUsualRange":true,"flags":[],"learning":[],"missing":[],"notes":[],"restingHeartRateNotInYet":false,"strain":[],"used":["sleep","hrv","restingHeartRate"]}"#,
                        "the detail's keys and form are pinned")
     }
 
@@ -194,8 +221,15 @@ final class ReadinessHistoryTests: XCTestCase {
         }
         let reasons: [(ReadinessFlag.Reason, String)] = [
             (.wellBelowUsual, "wellBelowUsual"), (.wellAboveUsual, "wellAboveUsual"),
-            (.sleepUnderSixHours, "sleepUnderSixHours")
+            (.sleepUnderSixHours, "sleepUnderSixHours"),
+            (.restingHeartRateUp, "restingHeartRateUp"), (.restingHeartRateWellUp, "restingHeartRateWellUp"),
+            (.hrvLow, "hrvLow"), (.hrvWeekLow, "hrvWeekLow"), (.sleepUnderUsual, "sleepUnderUsual"),
+            (.restingHeartRateSlightlyUp, "restingHeartRateSlightlyUp"),
+            (.restingHeartRateUnusuallyLow, "restingHeartRateUnusuallyLow"), (.hrvSlightlyLow, "hrvSlightlyLow"),
+            (.restingHeartRateRising, "restingHeartRateRising")
         ]
+        XCTAssertEqual(reasons.count, ReadinessRecordCodes.allReasons.count, "every reason has a code")
+        XCTAssertEqual(Set(reasons.map(\.1)).count, reasons.count, "no two reasons share a code")
         for (reason, code) in reasons {
             XCTAssertEqual(ReadinessRecordCodes.code(reason), code)
             XCTAssertEqual(ReadinessRecordCodes.reason(code), reason)
@@ -206,7 +240,7 @@ final class ReadinessHistoryTests: XCTestCase {
         XCTAssertEqual(ReadinessRecordCodes.direction("down"), .down)
         XCTAssertEqual([ReadinessRecordCodes.learning, ReadinessRecordCodes.waiting, ReadinessRecordCodes.verdict,
                         ReadinessRecordCodes.notEnoughData], ["learning", "waiting", "verdict", "notEnoughData"])
-        XCTAssertEqual(ReadinessRecordCoding.ruleVersion, 2, "version 2: bundle B6 (2026-11-05)")
+        XCTAssertEqual(ReadinessRecordCoding.ruleVersion, 3, "version 3: the rubric (2026-11-08)")
     }
 
     /// An unknown stored code — from a newer app, or a damaged row — reads back as nil: a neutral, empty cell. Never
@@ -253,6 +287,93 @@ final class ReadinessHistoryTests: XCTestCase {
         XCTAssertEqual(ReadinessHistoryStripView.spokenText(cells[5], calendar: calendar,
                                                             locale: Locale(identifier: "en_US")),
                        "Monday, no record")
+    }
+
+    // MARK: - Old records, new rules (rule version 3, 2026-11-08)
+
+    /// A record written under rule version 2 — its detail exactly as that version wrote it, with no `notes` and no
+    /// `nights` — still decodes and redraws with its OWN strings: "Sleep under 6 hours", "well below / well above your
+    /// usual", and the short-sleep note.
+    func testVersionTwoRecord_stillRendersItsOldStrings() throws {
+        let format: (ReadinessSignal, Double) -> String = {
+            ReadinessFormat.text(for: $0, value: $1, locale: Locale(identifier: "en_GB"))
+        }
+        let rest = try XCTUnwrap(ReadinessRecordCoding.assessment(from: ReadinessRecordFields(
+            outcomeCode: "verdict", verdictCode: "restToday", learningNights: nil,
+            detailJSON: #"{"allInUsualRange":false,"flags":[{"reason":"sleepUnderSixHours","signal":"sleep","value":5.5},{"reason":"wellBelowUsual","signal":"hrv","usual":52,"value":38},{"reason":"wellAboveUsual","signal":"restingHeartRate","usual":55,"value":61}],"learning":[],"missing":[],"restingHeartRateNotInYet":false,"strain":[],"used":["sleep","hrv","restingHeartRate"]}"#)))
+        XCTAssertEqual(rest.outcome, .verdict(.restToday))
+        XCTAssertTrue(rest.notes.isEmpty)
+        XCTAssertEqual(ReadinessVerdictCopy.cardReasons(rest),
+                       "Sleep under 6 hours · HRV well below your usual · Resting heart rate well above your usual")
+        XCTAssertEqual(rest.flags.map { ReadinessVerdictCopy.detailReason($0, format: format) },
+                       ["Sleep 5h 30m — under 6 hours", "HRV 38 ms — well below your usual 52 ms",
+                        "Resting heart rate 61 bpm — well above your usual 55 bpm"])
+
+        let noted = try XCTUnwrap(ReadinessRecordCoding.assessment(from: ReadinessRecordFields(
+            outcomeCode: "verdict", verdictCode: "readyToTrain", learningNights: nil,
+            detailJSON: #"{"allInUsualRange":true,"flags":[],"learning":[],"missing":[],"restingHeartRateNotInYet":false,"shortSleepHours":5.5,"strain":[],"used":["sleep","hrv","restingHeartRate"]}"#)))
+        XCTAssertEqual(noted.shortSleepNoteHours, 5.5)
+        XCTAssertEqual(ReadinessVerdictCopy.cardNotes(noted), ["Sleep under 6 hours"])
+        XCTAssertEqual(ReadinessVerdictCopy.detailNotes(noted, format: format), ["Sleep 5h 30m — under 6 hours"])
+        XCTAssertEqual(ReadinessSummaryView.spokenText(noted),
+                       "Ready to train. Sleep, HRV and resting heart rate in your normal range or better. Train as planned. Sleep under 6 hours")
+
+        // A rubric reason stored without the figures it is drawn with is damaged: nil, a neutral cell — never a guess.
+        func detail(_ flag: String) -> ReadinessRecordFields {
+            ReadinessRecordFields(outcomeCode: "verdict", verdictCode: "takeItEasier", learningNights: nil,
+                                  detailJSON: #"{"allInUsualRange":false,"flags":["# + flag + #"],"learning":[],"missing":[],"notes":[],"restingHeartRateNotInYet":false,"strain":[],"used":["sleep","hrv","restingHeartRate"]}"#)
+        }
+        XCTAssertNotNil(ReadinessRecordCoding.assessment(from: detail(#"{"reason":"hrvLow","signal":"hrv","usual":52,"value":40}"#)))
+        XCTAssertNil(ReadinessRecordCoding.assessment(from: detail(#"{"reason":"hrvLow","signal":"hrv","value":40}"#)),
+                     "no usual")
+        XCTAssertNotNil(ReadinessRecordCoding.assessment(from: detail(#"{"nights":5,"reason":"hrvWeekLow","signal":"hrv","usual":52,"value":45}"#)))
+        XCTAssertNil(ReadinessRecordCoding.assessment(from: detail(#"{"reason":"hrvWeekLow","signal":"hrv","usual":52,"value":45}"#)),
+                     "no nights")
+    }
+
+    /// A NEW record never carries an old code or the short-sleep note: across a grid of sleep, HRV and resting heart
+    /// rate readings — each far beyond the band the worse way, where the old rules flagged — with and without the
+    /// trends, `assess` writes only the rubric's codes.
+    func testNewRecord_neverWritesAnOldCode() throws {
+        let asOf = at(2026, 10, 27, 15, 0, london)
+        func state(_ signal: ReadinessSignal, _ value: Double, _ usual: Double) -> SignalDisplayState {
+            SignalDisplayState(signal: signal, value: value, unit: signal.unit, baseline: usual, sampleDays: 30,
+                               state: .valueWithBaseline, lastReadingDate: asOf)
+        }
+        func deviation(_ signal: ReadinessSignal, _ value: Double, _ usual: Double) -> SignalDeviation {
+            // 3 robust SD from usual, the way the reading moved — far beyond the old single-day band.
+            let distance = value == usual ? 0 : (value > usual ? 3.0 : -3.0)
+            return SignalDeviation(signal: signal, status: .measured, value: value, baseline: usual, spread: 1,
+                                   delta: value - usual, percentOfUsual: value / usual * 100, distance: distance)
+        }
+        let trendSets: [ReadinessTrends] = [
+            .none,
+            ReadinessTrends(hrvWeek: HRVWeekTrend(mean: 44, nights: 6, usual: 52),
+                            restingHeartRateRise: RestingHeartRateRise(mean: 60, days: 7, usual: 55, slope: 1,
+                                                                       slopeDays: 5))
+        ]
+        var written = 0
+        for sleep in [4.0, 5.5, 5.95, 6.0, 7.0, 8.5] {
+            for hrv in [30.0, 41.0, 46.0, 52.0, 70.0] {
+                for rhr in [44.0, 52.0, 57.0, 58.0, 60.0, 66.0] {
+                    for trends in trendSets {
+                        let cores: [(ReadinessSignal, Double, Double)] = [(.sleep, sleep, 7.0), (.hrv, hrv, 52),
+                                                                          (.restingHeartRate, rhr, 55)]
+                        let a = ReadinessVerdictLogic.assess(signals: cores.map { state($0.0, $0.1, $0.2) },
+                                                             deviations: cores.map { deviation($0.0, $0.1, $0.2) },
+                                                             trends: trends, trainingLoad: nil, asOf: asOf,
+                                                             calendar: london)
+                        XCTAssertNil(a.shortSleepNoteHours)
+                        let json = try ReadinessRecordCoding.fields(for: a).detailJSON
+                        for old in ["wellBelowUsual", "wellAboveUsual", "sleepUnderSixHours", "shortSleepHours"] {
+                            XCTAssertFalse(json.contains(old), "\(old) in \(json)")
+                        }
+                        written += 1
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(written, 360)
     }
 
     // MARK: - The write policy (one writer, injected clock and calendar)

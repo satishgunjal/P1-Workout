@@ -56,7 +56,7 @@ final class ReadinessScreenshotTests: XCTestCase {
         let app = launch(variant: "Orange", training: true)
         openDetail(app)
         XCTAssertTrue(app.staticTexts["Take it easier"].waitForExistence(timeout: UITestWait.element), "the verdict")
-        XCTAssertTrue(app.staticTexts["HRV 46 ms — well below your usual 58 ms"].exists, "the reason, with its figures")
+        XCTAssertTrue(app.staticTexts["HRV 46 ms — 21% below your usual 58 ms"].exists, "the reason, with its figures")
         XCTAssertTrue(app.staticTexts["Keep your top set — cut the back-off sets"].exists, "the suggestion")
         let info = app.buttons["readinessInfoButton-verdict"]
         XCTAssertTrue(info.exists, "the ⓘ beside the verdict")
@@ -87,10 +87,11 @@ final class ReadinessScreenshotTests: XCTestCase {
         captureCard("Partial", "Ready to train", "readiness-09-card-partial-dark",
                     contains: "Based on sleep and HRV — no resting heart rate last night")
     }
-    /// Sleep under 6 hours but within its usual: Ready to train, with the note (Phase 5.4 slice 3a).
-    @MainActor func testCard_shortSleepNote() throws {
-        captureCard("ShortSleep", "Ready to train", "readiness-12-card-short-sleep-note-dark",
-                    contains: "Sleep under 6 hours")
+    /// Sleep 1h 40m under its usual — the reason — with resting heart rate 3 bpm up as a note, after the suggestion
+    /// (the rubric, 2026-11-08; it replaced the "Sleep under 6 hours" note).
+    @MainActor func testCard_sleepUnderUsual_withANote() throws {
+        captureCard("ShortSleep", "Take it easier", "readiness-12-card-sleep-under-usual-dark",
+                    contains: "Take it easier. Sleep 1h 40m under your usual. Keep your top set — cut the back-off sets. Resting heart rate slightly up — 3 bpm")
     }
     /// Signs of strain over several nights raise the card to Take it easier, with the line and the signals off
     /// (Phase 5.4 slice 3b, HK16).

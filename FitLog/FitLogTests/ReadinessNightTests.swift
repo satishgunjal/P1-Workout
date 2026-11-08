@@ -307,27 +307,63 @@ final class ReadinessNightTests: XCTestCase {
                         percentOfUsual: 100, distance: distance)
     }
 
-    /// Every polarity, inside and beyond the 1.0 band: tinted ONLY beyond it, and only for a signal with a worse way.
+    /// A measured deviation with its own reading and usual — for the core signals' "counts" rule.
+    private func measured(_ signal: ReadinessSignal, value: Double, usual: Double, distance: Double) -> SignalDeviation {
+        SignalDeviation(signal: signal, status: .measured, value: value, baseline: usual, spread: 1, delta: value - usual,
+                        percentOfUsual: value / usual * 100, distance: distance)
+    }
+
+    /// Every polarity, inside and beyond the 1.0 band. Blood oxygen keeps the band rule both ways. Sleep, HRV and resting
+    /// heart rate are tinted the BETTER way beyond the band, as before, but the WORSE way only when that night counts
+    /// (HK15 as amended 2026-11-08) — beyond the band alone is grey (here the reading equals its usual, so nothing
+    /// counts). Either way and contextual signals are never tinted.
     func testArrowTint_everyPolarity_insideAndBeyondTheBand() {
-        // lower is worse — sleep, HRV, blood oxygen
-        for signal in [ReadinessSignal.sleep, .hrv, .bloodOxygen] {
-            XCTAssertEqual(ReadinessArrowTint.of(measured(signal, distance: -1.5)), .worse, "\(signal)")
+        // lower is worse, the band rule — blood oxygen
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.bloodOxygen, distance: -1.5)), .worse)
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.bloodOxygen, distance: 1.5)), .better)
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.bloodOxygen, distance: -0.5)), .neutral)
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.bloodOxygen, distance: 0.5)), .neutral)
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.bloodOxygen, distance: -ReadinessLogic.singleDayDeviationBand)), .neutral)
+        // lower is worse, the counts rule — sleep, HRV
+        for signal in [ReadinessSignal.sleep, .hrv] {
+            XCTAssertEqual(ReadinessArrowTint.of(measured(signal, distance: -1.5)), .neutral, "\(signal): not counting")
             XCTAssertEqual(ReadinessArrowTint.of(measured(signal, distance: 1.5)), .better, "\(signal)")
             XCTAssertEqual(ReadinessArrowTint.of(measured(signal, distance: -0.5)), .neutral, "\(signal)")
             XCTAssertEqual(ReadinessArrowTint.of(measured(signal, distance: 0.5)), .neutral, "\(signal)")
         }
-        // higher is worse — resting heart rate
-        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, distance: 1.5)), .worse)
+        // higher is worse, the counts rule — resting heart rate
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, distance: 1.5)), .neutral, "not counting")
         XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, distance: -1.5)), .better)
         XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, distance: 0.9)), .neutral)
         // the band's edge is inside it
-        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, distance: ReadinessLogic.singleDayDeviationBand)), .neutral)
-        XCTAssertEqual(ReadinessArrowTint.of(measured(.sleep, distance: -ReadinessLogic.singleDayDeviationBand)), .neutral)
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, distance: -ReadinessLogic.singleDayDeviationBand)), .neutral)
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.sleep, distance: ReadinessLogic.singleDayDeviationBand)), .neutral)
         // either way and contextual — never tinted, however far
         for signal in [ReadinessSignal.respiratoryRate, .wristTemperature, .activeEnergy, .exerciseTime, .steps] {
             XCTAssertEqual(ReadinessArrowTint.of(measured(signal, distance: 3)), .neutral, "\(signal)")
             XCTAssertEqual(ReadinessArrowTint.of(measured(signal, distance: -3)), .neutral, "\(signal)")
         }
+    }
+
+    /// Sleep, HRV and resting heart rate turn orange ONLY when the night counts — resting heart rate +5 bpm (not +3),
+    /// HRV 20% below (not 18%), sleep 90 minutes under (not 84) — whatever the band says: far beyond it and not counting
+    /// is grey, inside it and counting is orange.
+    func testArrowTint_coreSignals_worseOnlyWhenTheNightCounts() {
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, value: 58, usual: 55, distance: 1.5)), .neutral,
+                       "+3 bpm: a note, not tinted")
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, value: 60, usual: 55, distance: 2.5)), .worse,
+                       "+5 bpm: Up, tinted")
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, value: 60, usual: 55, distance: 0.5)), .worse,
+                       "+5 bpm inside the band: still tinted")
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, value: 66, usual: 55, distance: 4)), .worse,
+                       "+11 bpm: Well up")
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.hrv, value: 41, usual: 50, distance: -2)), .neutral, "18% below")
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.hrv, value: 40, usual: 50, distance: -0.5)), .worse, "20% below")
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.sleep, value: 6.1, usual: 7.5, distance: -3)), .neutral, "84 min")
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.sleep, value: 6.0, usual: 7.5, distance: -0.5)), .worse, "90 min")
+        // The better way keeps the band rule.
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, value: 50, usual: 55, distance: -2.5)), .better)
+        XCTAssertEqual(ReadinessArrowTint.of(measured(.restingHeartRate, value: 50, usual: 55, distance: -0.5)), .neutral)
     }
 
     /// No measured deviation → neutral, whatever the polarity.

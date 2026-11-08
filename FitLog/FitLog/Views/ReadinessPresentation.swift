@@ -21,27 +21,35 @@ enum HealthCopy {
 }
 
 /// The tint of a row's arrow, a PURE function of the logic layer's polarity and deviation — the view keeps no
-/// polarity table of its own. Tinted ONLY when the reading is MEASURED and lies beyond the single-day band
-/// (`ReadinessLogic.singleDayDeviationBand`, 1.0 robust SD); within the band, or for a signal whose polarity is
-/// either way or contextual, the arrow stays neutral grey.
+/// polarity table of its own. Only a MEASURED reading is tinted. For sleep, HRV and resting heart rate the WORSE tint
+/// shows only when that night counts toward the colour (`ReadinessRubric.countsWorse`: resting heart rate 5 bpm or
+/// more up, HRV 20% or more below, sleep 90 minutes or more under — HK15 as amended 2026-11-08); every other tint,
+/// theirs the better way included, needs the reading beyond the single-day band (`ReadinessLogic.singleDayDeviationBand`,
+/// 1.0 robust SD; the edge is inside). A signal whose polarity is either way or contextual stays neutral grey.
 enum ReadinessArrowTint: Equatable {
     /// Grey: no judgment.
     case neutral
     /// Beyond the band, the better way (green).
     case better
-    /// Beyond the band, the worse way (orange).
+    /// The worse way (orange): for sleep, HRV and resting heart rate when that night counts; otherwise beyond the band.
     case worse
 
     static func of(_ deviation: SignalDeviation) -> ReadinessArrowTint {
+        // A core signal: worse only when it counts — whatever the band says.
+        let counts = ReadinessRubric.countsWorse(deviation)
+        if counts == true { return .worse }
         guard deviation.status == .measured, let distance = deviation.distance,
               abs(distance) > ReadinessLogic.singleDayDeviationBand else {
             return .neutral
         }
+        let tint: ReadinessArrowTint
         switch deviation.polarity {
-        case .lowerIsWorse:            return distance < 0 ? .worse : .better
-        case .higherIsWorse:           return distance > 0 ? .worse : .better
-        case .eitherWay, .contextual:  return .neutral
+        case .lowerIsWorse:            tint = distance < 0 ? .worse : .better
+        case .higherIsWorse:           tint = distance > 0 ? .worse : .better
+        case .eitherWay, .contextual:  tint = .neutral
         }
+        // A core signal beyond the band the worse way that doesn't count stays grey.
+        return counts == false && tint == .worse ? .neutral : tint
     }
 
     var color: Color {
@@ -243,8 +251,8 @@ struct ReadinessRow: View {
     }
 
     /// Arrow (direction vs. usual) with a subtle tint. Honest: the arrow always
-    /// reflects up/down vs. usual; only the colour cue encodes good/bad, and ONLY beyond
-    /// the single-day band for a signal with a worse way (`ReadinessArrowTint`). Either-way
+    /// reflects up/down vs. usual; only the colour cue encodes good/bad, for a signal with a worse way
+    /// (`ReadinessArrowTint`: sleep, HRV and resting heart rate turn orange only when they count). Either-way
     /// and contextual signals stay NEUTRAL — showing the change without judging it (Option A).
     @ViewBuilder
     private func directionIndicator(value: Double, baseline: Double) -> some View {
@@ -288,7 +296,7 @@ extension ReadinessVerdict {
 /// and suggestion, or the learning, waiting or not-enough-data line. ONE view for the Today card and the detail screen,
 /// built from ONE `ReadinessAssessment`, so the two never disagree. The card shows the reasons on one line; the detail screen gives each reason with its figures, "Compared with
 /// your last 60 days", the training context, and the "How readiness works" ⓘ beside the headline. Below the
-/// suggestion, both show the notes: sleep under 6 hours that didn't flag, then "Based on…". The card also shows signs
+/// suggestion, both show the notes (`cardNotes`, `detailNotes` — resting heart rate rising last), then "Based on…". The card also shows signs
 /// of strain (HK16) — its line and the signals off — after the reasons, or after the headline when there is no verdict;
 /// the detail screen shows them in their own section (`ReadinessDetailView`).
 struct ReadinessSummaryView: View {
@@ -354,7 +362,7 @@ struct ReadinessSummaryView: View {
             if let reasons = ReadinessVerdictCopy.cardReasons(assessment) { parts.append(reasons) }
             parts += strainParts(assessment)
             parts.append(verdict.suggestion)
-            if let note = ReadinessVerdictCopy.cardShortSleepNote(assessment) { parts.append(note) }
+            parts += ReadinessVerdictCopy.cardNotes(assessment)
             if let note = ReadinessVerdictCopy.basedOnNote(assessment) { parts.append(note) }
         } else {
             parts += strainParts(assessment)
@@ -394,8 +402,8 @@ struct ReadinessSummaryView: View {
         cardStrain
         Text(verdict.suggestion)
             .font(.caption)
-        // Sleep under 6 hours that didn't flag: a note, styled as one — never a reason.
-        if let note = ReadinessVerdictCopy.cardShortSleepNote(assessment) {
+        // The notes: styled as notes — never reasons, never the colour.
+        ForEach(Array(ReadinessVerdictCopy.cardNotes(assessment).enumerated()), id: \.offset) { _, note in
             Text(note)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -423,9 +431,9 @@ struct ReadinessSummaryView: View {
         Text(verdict.suggestion)
             .font(.subheadline)
             .fontWeight(.semibold)
-        // Sleep under 6 hours that didn't flag: the reason's own line with its figure, styled as a note.
-        if let note = ReadinessVerdictCopy.detailShortSleepNote(assessment,
-                                                                 format: { ReadinessFormat.text(for: $0, value: $1) }) {
+        // The notes, each with its figures, styled as notes.
+        ForEach(Array(ReadinessVerdictCopy.detailNotes(assessment, format: { ReadinessFormat.text(for: $0, value: $1) })
+                        .enumerated()), id: \.offset) { _, note in
             Text(note)
                 .font(.caption)
                 .foregroundStyle(.secondary)

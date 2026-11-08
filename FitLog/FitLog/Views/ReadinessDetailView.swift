@@ -64,7 +64,7 @@ struct ReadinessDetailView: View {
     /// assessment as the Today card's.
     private var assessment: ReadinessAssessment {
         ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations, strain: health.strain,
-                                     trainingLoad: trainingLoad, asOf: health.lastRefreshed ?? Date(), calendar: .current)
+                                     trends: health.trends, trainingLoad: trainingLoad, asOf: health.lastRefreshed ?? Date(), calendar: .current)
     }
 
     private var verdictCard: some View {
@@ -165,7 +165,7 @@ enum SleepCountingExplanation {
 /// A Readiness explanation — the Sleep ⓘ's "How FitLog counts sleep" and the verdict ⓘ's "How readiness works": a
 /// title and approved paragraphs in a dismissable sheet, in the app's existing short-sheet form (`RoutineNameSheet`: a
 /// NavigationStack, a toolbar button). Its height is the caller's `detents`: the Sleep ⓘ uses the default `.medium`;
-/// "How readiness works" opens at full height (`.large`), so all six paragraphs show at once. Read-only.
+/// "How readiness works" opens at full height (`.large`), so all nine paragraphs show at once. Read-only.
 private struct ReadinessExplanationSheet: View {
     @Environment(\.dismiss) private var dismiss
 
