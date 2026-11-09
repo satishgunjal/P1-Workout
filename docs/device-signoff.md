@@ -62,11 +62,11 @@ the tiers when they are re-verified.
 | Phase 5.3b — Routines + custom-exercise writes | signed off 2026-09-19 (9 checks) | archive → "Phase 5.3b" |
 | Phase 5.3c — Multi-step continuation + copy | signed off 2026-09-24 (6 checks) | archive → "Phase 5.3c" |
 | Phase 5 — work since the 5.3c close | **in progress** — 38 verifications recorded, 0 checks pending. On 2026-10-26, the last five were signed off on the phone: the sleep fix, the sleep info icon, the portrait lock, the re-record and deleting a workout with a voice note. On 2026-10-17, the fail-safe orphan sweep was signed off on the phone. On 2026-10-14, (db) — Coach's traffic never written to disk — was signed off on the phone. On 2026-10-11, FitLog's own temp-file clean-up, (bs), was signed off on the phone. Every earlier check was signed off by 2026-10-10 (phone sitting 4 ticked the last four Coach checks) | Below |
-| Phase 5.4 — the Readiness card | **in progress** — 15 verifications recorded, 14 checks pending. On 2026-11-08, the operator's phone checks signed off seven checks: every card state and the "How readiness works" sheet in dark mode, no history in an exported backup, a restore leaving the history in place, the strip with VoiceOver, the Days picker and Today's row following the first day of the week, "+1 more" whole, and the inputs following the "Last time" highlight; the verdicts check was observed (they did not match) and replaced by the readiness rubric's two-week check; the temperature-unit check moved to `docs/roadmap.md` follow-up (mk); and the two checks on when Apple's resting heart rate arrives were retired, answered by a replay (see "Retired and moved checks"). On 2026-11-04, the operator's phone testing of build f9ddaff signed off six checks (recorded afterwards): Today offering a real weekday's routine, the Days picker and Today's row at large text (the locale order stays pending), History's barbell and dumbbell weeks, Squat and Pull-up on their trained variations, the bar field on a unit flip, and the "Last time" block (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store (signed off 2026-11-03), Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text; variation titles, built 2026-11-02, e63467a: History's barbell and dumbbell weeks on the phone, and "+1 more" whole on a three-exercise session; Progress, the bar weight and "Last time", built 2026-11-04, 10974b6: Squat and Pull-up on their trained variations with the details matching, the bar field converting on a unit flip with the stored bar weight checked, and the "Last time" block, its highlight and the seeded weight; bundle B6, built 2026-11-05, d06811b: the strain line only at the new minimum shifts, a +2 bpm day with low HRV reading Take it easier, a big jump still Rest today, when Apple's resting heart rate arrives, and past history days unchanged; the inputs follow the "Last time" highlight, built 2026-11-05, 798ce79: the weight and reps matching the highlighted set and moving with it; the readiness rubric, built 2026-11-08, 3478873: its yellow days against how the operator feels over two weeks) | Below |
+| Phase 5.4 — the Readiness card | **in progress** — 15 verifications recorded, 18 checks pending. On 2026-11-09, F3 added six checks (the heart-rate permission line and primer, "Not Now" lasting the session, the night-time resting heart rate on most mornings against Apple Health's, "Read at" with pull-to-refresh and Refresh, how fast the card appears, and how the "(asleep)" row reads), and B6's two verdict checks were retired, superseded by the readiness rubric (see "Retired and moved checks"). On 2026-11-08, the operator's phone checks signed off seven checks: every card state and the "How readiness works" sheet in dark mode, no history in an exported backup, a restore leaving the history in place, the strip with VoiceOver, the Days picker and Today's row following the first day of the week, "+1 more" whole, and the inputs following the "Last time" highlight; the verdicts check was observed (they did not match) and replaced by the readiness rubric's two-week check; the temperature-unit check moved to `docs/roadmap.md` follow-up (mk); and the two checks on when Apple's resting heart rate arrives were retired, answered by a replay (see "Retired and moved checks"). On 2026-11-04, the operator's phone testing of build f9ddaff signed off six checks (recorded afterwards): Today offering a real weekday's routine, the Days picker and Today's row at large text (the locale order stays pending), History's barbell and dumbbell weeks, Squat and Pull-up on their trained variations, the bar field on a unit flip, and the "Last time" block (slice 2a, built 2026-10-27, 36b77cf: the night values, resting heart rate in the morning, the overnight foreground refresh, and wrist temperature's sleep day; slice 2b, built 2026-10-28, dd6bc43: the verdicts against how the operator feels, waiting turning into a verdict, and every card state and the "How readiness works" sheet on the phone; slice 3a, built 2026-10-29, bcf2347: wrist temperature following the iPhone's °C/°F setting; slice 3b, built 2026-10-29, 313f935: signs of strain against how the operator feels, and how often they fire; the daily readiness history, built 2026-11-01, 75b4c48: the v13 migration on the real store (signed off 2026-11-01), a record each morning and after a relaunch, a late Watch sync before 6 PM, no history in an exported backup, a restore leaving it in place, and the strip with VoiceOver; routines linked to weekdays, built 2026-11-01, 5f77be9: the v14 migration on the real store (signed off 2026-11-03), Today offering a real weekday's routine, Today left open across midnight, and the Days picker and Today's row across locales and large text; variation titles, built 2026-11-02, e63467a: History's barbell and dumbbell weeks on the phone, and "+1 more" whole on a three-exercise session; Progress, the bar weight and "Last time", built 2026-11-04, 10974b6: Squat and Pull-up on their trained variations with the details matching, the bar field converting on a unit flip with the stored bar weight checked, and the "Last time" block, its highlight and the seeded weight; bundle B6, built 2026-11-05, d06811b: the strain line only at the new minimum shifts, a +2 bpm day with low HRV reading Take it easier, a big jump still Rest today, when Apple's resting heart rate arrives, and past history days unchanged; the inputs follow the "Last time" highlight, built 2026-11-05, 798ce79: the weight and reps matching the highlighted set and moving with it; the readiness rubric, built 2026-11-08, 3478873: its yellow days against how the operator feels over two weeks; F3, built 2026-11-09, 9ed58a3: the heart-rate permission line, "Not Now" for the session, the night-time resting heart rate on most mornings, "Read at" and refresh, how fast the card appears, and the "(asleep)" row) | Below |
 
 ## Pending checks
 
-One phase sign-off is open: Phase 5.4, with fourteen checks pending (below). Phases 2 and 2b were signed off on
+One phase sign-off is open: Phase 5.4, with eighteen checks pending (below). Phases 2 and 2b were signed off on
 2026-10-12 and Phase 3 on 2026-10-10; their
 completed checklists are archived verbatim in
 [`archive/device-signoff-phases-2-2b-3-2026-10-12.md`](archive/device-signoff-phases-2-2b-3-2026-10-12.md). The
@@ -161,12 +161,11 @@ On the operator's physical phone, against the real store.
 
 Bundle B6 — the Readiness method tuned on the operator's real history (built 2026-11-05, d06811b; `docs/decisions.md`
 2026-11-05). On the operator's physical phone, against real Health data, over one to two weeks. Its check on when
-Apple's resting heart rate arrives was retired 2026-11-08 — see "Retired and moved checks".
+Apple's resting heart rate arrives was retired 2026-11-08, and its two verdict checks 2026-11-09, superseded by the
+readiness rubric — see "Retired and moved checks".
 
 - [ ] **[T2]** The strain line appears only when its detail lines show resting heart rate at least +2 bpm or wrist
   temperature at least +0.2 °C (+0.4 °F) beside another signal.
-- [ ] **[T2]** A +2 bpm day with low HRV reads Take it easier once Apple's resting heart rate arrives.
-- [ ] **[T2]** A big resting-heart-rate jump with low HRV still reads Rest today.
 - [ ] **[T2]** Past days in the history strip are unchanged.
 
 The logger's inputs follow the "Last time" highlight (built 2026-11-05, 798ce79; `docs/decisions.md` 2026-11-05). On the
@@ -179,6 +178,20 @@ The readiness rubric (built 2026-11-08, 3478873; `docs/decisions.md` 2026-11-08)
 against real Health data.
 
 - [ ] **[T2]** Over two weeks, the rubric's yellow days match how you feel (the bet in `docs/decisions.md` 2026-11-08; if they don't, HRV Low's 20% is the next lever).
+
+F3 — the night-time resting heart rate (built 2026-11-09, 9ed58a3; `docs/decisions.md` 2026-11-09). On the operator's
+physical phone, against real Health data.
+
+- [ ] **[T2]** After installing, the card shows "Allow heart rate for your morning reading"; tapping it opens the
+  primer, and Apple's sheet asks only for heart rate. After allowing, the line is gone.
+- [ ] **[T2]** "Not Now" on the primer returns the card to normal for the rest of that session; the line comes back
+  after the app is closed and reopened, until heart rate is allowed.
+- [ ] **[T2]** On most mornings the resting-heart-rate row has a value by the time you check, and it sits a few bpm
+  below Apple Health's own resting heart rate.
+- [ ] **[T2]** "Read at" shows the time of the last read; pulling down on Today and the detail screen's Refresh both
+  update it.
+- [ ] **[T2]** The card appears quickly after opening, even with a long history (follow-up (nm)).
+- [ ] **[T2]** The "Resting Heart Rate (asleep)" row reads well, or the taller row bothers you (follow-up (nj)).
 
 ## Phase 5 — work since the 5.3c close (2026-09-24 →)
 
@@ -341,6 +354,15 @@ None — the last five were signed off on 2026-10-26, on the operator's physical
 Checks taken out of the pending lists by the operator's decisions of 2026-10-06. Each keeps its original
 wording, verbatim, with its reason and its new home.
 
+- **Phase 5.4 · Bundle B6 — RETIRED, 2026-11-09, superseded by the readiness rubric** (`docs/decisions.md`
+  2026-11-08). Original: "**[T2]** A +2 bpm day with low HRV reads Take it easier once Apple's resting heart rate
+  arrives." Reason: it tests the pre-rubric verdict rule; the rubric judges resting heart rate in whole bpm (+2 is
+  Normal) and HRV in percent tiers, and resting heart rate is now the night-time measure (F3). New home: the rubric's
+  two-week check and F3's checks.
+- **Phase 5.4 · Bundle B6 — RETIRED, 2026-11-09, superseded by the readiness rubric** (`docs/decisions.md`
+  2026-11-08). Original: "**[T2]** A big resting-heart-rate jump with low HRV still reads Rest today." Reason: it tests
+  the pre-rubric verdict rule; the rubric's Rest today is resting heart rate +10 bpm, or +5 together with HRV 20% or
+  more below, pinned by `ReadinessVerdictTests.testVerdict_restCombinations`. New home: the rubric's two-week check.
 - **Phase 5.4 · Slice 2b — OBSERVED and REPLACED, 2026-11-08.** Original: "**[T2]** The verdicts: over a week, the
   card's verdicts look plausible against how the operator feels." Observed 2026-11-08, which led to the readiness rubric (`docs/decisions.md` 2026-11-08). New home: the rubric's pending
   check, "Over two weeks, the rubric's yellow days match how you feel".

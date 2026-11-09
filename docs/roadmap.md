@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(mx)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(nm)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(my)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(nn)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -33,13 +33,15 @@ development Mac, closing (br) ✅ DONE (2026-11-07, e3036ff — `docs/decisions.
 Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh backup, kept in the operator's private folder, FitLog was
 installed from Xcode 27.2, and the operator checked every feature on the phone); ~~(c) check for git-ignored files on the old Mac that the new one needs~~ ✅ DONE (2026-11-07 —
 no secret among them; where Coach's API key lives is (lz)); ~~(d) clear the project's files from the old Mac~~ ✅ DONE (2026-11-08). Then the queued
-NEXT (operator, 2026-11-05): ~~(1) the file-size limits~~ ✅ DONE (2026-11-07, ad3b640) — a tooling slice (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); (2) the night-time resting
-heart rate — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button ((F3), `docs/decisions.md` 2026-11-05); (3) the alternation
+NEXT (operator, 2026-11-05): ~~(1) the file-size limits~~ ✅ DONE (2026-11-07, ad3b640) — a tooling slice (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); ~~(2) the night-time resting
+heart rate~~ ✅ DONE (2026-11-09, 9ed58a3) — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button ((F3), `docs/decisions.md` 2026-11-05); (3) the alternation
 helper — which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the
 + menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator,
 2026-11-03, reversing "the + menu stays as it is"); (4) slice 4 redesigned; (5) slice 5.
 
-Just done: **Phase 5.4 — the readiness rubric** ✅ DONE (2026-11-08, 3478873). After phone checks, the card now judges resting heart rate in whole-bpm tiers (+5 Take it easier, +10 Rest today, +3–4 a note) and HRV in whole-percent tiers (20% or more below, or a 7-night average 10% or more below, counts), counts sleep only at 90 minutes or more under usual, and says when resting heart rate has been rising over the last 5 days. Replayed on past days first: fewer yellow days, and every day that should flag still does. HK15 amended; rule version 3 (`docs/decisions.md` 2026-11-08). No schema change. Also: **the new Mac's step (d)** ✅ DONE (2026-11-08) — the project's files cleared from the old Mac.
+Just done: **Phase 5.4 slice 2 — the night-time resting heart rate (F3)** ✅ DONE (2026-11-09, 9ed58a3). Resting heart rate is now measured from your heart rate while asleep — the calmest 30 minutes — so the morning card has it on most days, where Apple's daily value is rarely in by the morning. Heart rate is read only inside each night's sleep; existing users are asked for the new heart-rate permission once, from a line on the card; the card and the detail screen show when the data was read, with pull-to-refresh on Today and a Refresh button on the detail screen. HK14, HK7, HK15 and HK16 amended; rule version 4 (`docs/decisions.md` 2026-11-09). No schema change. NEXT: the operator installs it, and the rubric's two-week phone check starts.
+
+Also done: **Phase 5.4 — the readiness rubric** ✅ DONE (2026-11-08, 3478873). After phone checks, the card now judges resting heart rate in whole-bpm tiers (+5 Take it easier, +10 Rest today, +3–4 a note) and HRV in whole-percent tiers (20% or more below, or a 7-night average 10% or more below, counts), counts sleep only at 90 minutes or more under usual, and says when resting heart rate has been rising over the last 5 days. Replayed on past days first: fewer yellow days, and every day that should flag still does. HK15 amended; rule version 3 (`docs/decisions.md` 2026-11-08). No schema change. Also: **the new Mac's step (d)** ✅ DONE (2026-11-08) — the project's files cleared from the old Mac.
 
 Also done: **File-size limits enforced — gate step 4g** ✅ DONE (2026-11-07, ad3b640). Every Swift file is measured in all lines: app files have a soft limit of 500 (information only) and a hard limit of 1,000; test files a hard limit of 2,000. The 8 app files over 1,000 are listed in `scripts/file-size-ceilings.txt` at their exact sizes and may only shrink; the gate fails any ceiling above HEAD's — raising one is the operator's decision alone. CLAUDE.md gains a LOCKED Code style bullet (`docs/decisions.md` 2026-11-07). No app code changed. Also: **the first phone install from the new Mac** ✅ DONE (2026-11-07) — after a fresh backup, kept in the operator's private folder, FitLog was installed from Xcode 27.2, and the operator checked every feature on the phone.
 
@@ -300,8 +302,8 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    from the old one~~ ✅ DONE (2026-11-07 — none holds a secret; Coach's API key is (lz)); ~~(d) the project's files cleared from the old Mac~~ ✅ DONE (2026-11-08).
    NEXT UP, in order (operator, 2026-11-05): ~~(1) **the file-size limits**~~ ✅ DONE (2026-11-07, ad3b640) — a tooling
    slice: app Swift files soft 500 lines, hard 1,000 (the gate fails), a ratchet for files already over, test files
-   decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); (2) **the night-time resting
-   heart rate** — the calmest 30 minutes of sleep, ready on waking — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button (a new
+   decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); ~~(2) **the night-time resting
+   heart rate**~~ ✅ DONE (2026-11-09, 9ed58a3) — the calmest 30 minutes of sleep, ready on waking — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button (a new
    heart-rate permission, HK9; HK14 amended; `docs/decisions.md` 2026-11-05, F3); (3) **the alternation helper** — which
    of two same-day routines is due, worked out from the exercises and variations logged, since sessions don't record
    their routine (RT9) — investigation first; it ALSO puts the most probable routine FIRST and highlighted in the + menu:
@@ -528,6 +530,23 @@ label is (ij).
 - (mv) Signs of strain's HRV distance uses ln(mean of ms) rather than the mean of ln values (`Utilities/Readiness.swift` ~:815–817; the 2026-11-08 replay, scored 4).
 - (mw) The rising rule's "at least 4 of 7 days" can never be the deciding limit (4 of the last 5 days always lie within the 7), so it can't be tested on its own — simplify it or document it (the build, unscored).
 - (mx) TOOLING — the commit guard always refuses a staged deletion (`.claude/hooks/guard-core.sh` check d), even when the tested tree lacks the file too, so a gated slice that removes a file needs an extra GATE_OVERRIDE commit for the deletion alone (2026-11-08, readiness-12's rename). Let it accept a deletion that matches the tested tree.
+
+**Found 2026-11-09, F3's investigation, reviews, capture and gate**
+- (my) DO FIRST — no UI test closes the heart-rate primer and then reaches the detail screen, so removing `heartRatePrimerDismissed()` would bring the trap back unnoticed (`FitLog/FitLogUITests/ReadinessScreenshotTests.swift` ~:168, wiring `Views/TodayView.swift` ~:131; scored 6).
+- (mz) A Refresh tap or pull during a running refresh returns at once, writes the record from the earlier state, and the spinner ends early (`Utilities/ReadinessRefresh.swift` ~:71; scored 6).
+- (na) Heart-rate samples aren't filtered or deduplicated by source, so a second heart-rate writer (for example a chest-strap app) skews the 5-sample count and the mean (`Utilities/HealthKitManager.swift` ~:187; scored 5).
+- (nb) With resting heart rate now sleep-bound, a user with no sleep tracked has all three core signals unavailable and sees "Health access is off" (`Utilities/HealthKitManager.swift` ~:103; scored 4); such users also lose the resting-heart-rate row Apple's daily value gave them (`Utilities/Readiness.swift` ~:715; scored 2).
+- (nc) iOS 27 lets users limit an app to recent Health data (`getEarliestAuthorizedSampleDate(for:completion:)`, iOS 27.0+); a short rolling window could keep "Learning your normal" for good — a device check, then perhaps an honest line (scored 4).
+- (nd) Declining heart rate reads "no resting heart rate last night", not that access is off (`Utilities/ReadinessVerdict.swift` ~:229; scored 3).
+- (ne) No test proves the fetch uses `readIntervals` or skips the query with no sleep; only the pure span shape is tested (`Utilities/HealthKitManager.swift` ~:294–296, ~:376–384; scored 3).
+- (nf) No test of `ReadinessRefresh.run` with a run already in flight (scored 3).
+- (ng) HK16's "night histories" also covers wrist temperature, which reads `sleepDayHistory`, not `nightHistory`; the figures are the same today (`docs/features/healthkit.md` ~:156; scored 2).
+- (nh) Comments at `Utilities/HealthKitManager.swift` ~:22 and ~:50 still say TodayView writes the record (scored 1).
+- (ni) The night measure filters and sorts all samples for every stretch, and the unions are computed twice; one sorted pass would do (`Utilities/ReadinessNightHeartRate.swift` ~:31; scored 1).
+- (nj) PARKED for the phone (operator, 2026-11-09): the row label "Resting Heart Rate (asleep)" wraps "· usual N bpm" onto a second line, making that row taller (readiness-01, -09, -13, -17); and the detail screen's "Read at" sits at the screen margin, not the card's inner edge (`Views/ReadinessDetailView.swift` ~:46). The fix if it reads badly: label the row "Resting Heart Rate" again; the ⓘ already explains the measure.
+- (nk) `readiness-17` shows the "Allow heart rate" line beside a resting-heart-rate value, which a real un-asked user can't have — the fixture sets the flag over the green variant (ui-reviewer, the gate of 2026-11-09).
+- (nl) The detail screen's Refresh button shows no in-progress state (ui-reviewer, the capture of 2026-11-09).
+- (nm) The read predicate's real term count and speed are unmeasured on a phone with a long history — note how fast the card appears after install (review round 1, unscored).
 
 **Found 2026-11-05, the inputs follow the "Last time" highlight — the Reader's code review (SAFE TO GATE; eight findings,
 all below 8), /capture, ui-reviewer and the gate**

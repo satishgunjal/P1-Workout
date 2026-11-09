@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-09 — F3 built: the night-time resting heart rate, the read time and refresh (Phase 5.4, slice 2)](#2026-11-09--f3-built-the-night-time-resting-heart-rate-the-read-time-and-refresh-phase-54-slice-2)
 - [2026-11-08 — The readiness rubric (Phase 5.4)](#2026-11-08--the-readiness-rubric-phase-54)
 - [2026-11-08 — F3 designed: the night-time resting heart rate and the morning read (Phase 5.4, slice 2)](#2026-11-08--f3-designed-the-night-time-resting-heart-rate-and-the-morning-read-phase-54-slice-2)
 - [2026-11-08 — Apple's Xcode plugin left uninstalled](#2026-11-08--apples-xcode-plugin-left-uninstalled)
@@ -369,9 +370,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 352 entries -->
+<!-- index: 353 entries -->
 
 ---
+
+## 2026-11-09 — F3 built: the night-time resting heart rate, the read time and refresh (Phase 5.4, slice 2)
+WHAT: built in 9ed58a3 to the design of 2026-11-08 ("F3 designed"). Resting heart rate is now the night-time measure: the lowest mean heart rate over a 30-minute window that starts at a sample and ends inside the same stretch of sleep, with at least 5 samples, dated at the waking day, with its own 60-day usual. It feeds the row, the rubric, the rising message, signs of strain and the daily record. Apple's daily resting heart rate is no longer read, and its type left the read set.
+DECIDED IN THE BUILD (operator-approved 2026-11-08/09):
+- The read is bounded: one predicate per sleep day, spanning that night's sleep from its first start to its last end; the pure measure keeps only samples inside a stretch, so awake gaps never count. No sleep means no query, and there is no fallback.
+- Existing users are asked for heart rate once: when the asked bit is set and Apple's request status is "should request", the card shows "Allow heart rate for your morning reading", and a tap opens the primer. Dismissing the primer by any route clears the flag for the rest of the app session (in memory only); a later launch asks again while heart rate is still un-asked.
+- The row is labelled "Resting Heart Rate (asleep)". "Read at <time>" shows on the card and the detail screen. Pull-to-refresh on Today and a Refresh button on the detail screen run a user-started refresh, which writes the day's record through the one writer with its policy; passive refreshes still don't.
+- The rising message says "nights", and "How readiness works" paragraph 1 explains the measure. Resting heart rate no longer waits. Rule version 4.
+- LOCKED, amended in place: HK14 (the measure), HK7 (state 4's night signals), HK15 ("5 nights"), HK16 ("night histories").
+PARKED (operator, 2026-11-09): the label wraps "· usual N bpm" onto a second line and makes that row taller; judged on the phone. If it reads badly, the row goes back to "Resting Heart Rate" and the ⓘ carries the "asleep" explanation (follow-up (nj)).
+REVIEW: two /code-review rounds. Round 1's finding at the fix line (scored 8): "Not Now" kept the card routing to the primer, so Today could never reach the detail screen; fixed with the session flag. The read predicate was also cut from one term per stretch to one per night. Round 2 found nothing at the line.
+PROOF: gate PASS on tested tree 08c1c5e6e550 — 1,592 unit (16 new) / 90 UI; /plant P1–P10 and S1–S5 all RED for the intended reason.
+THE PHONE: the operator installs this build next. The two-week check of the rubric starts with it.
 
 ## 2026-11-08 — The readiness rubric (Phase 5.4)
 WHY: the card said Take it easier too easily: +3 bpm flagged because the spread sat at its 2 bpm floor. Built in 3478873.
