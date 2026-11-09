@@ -1,0 +1,295 @@
+import XCTest
+import SwiftData
+@testable import FitLog
+
+/// Which of today's routines is DUE (docs/features/routines.md RT15, 2026-11-09) — `RoutineDue`, pure. A finished
+/// workout's routine is inferred from its working sets' (exercise, variation) pairs (score ≥ 0.5 and strictly best);
+/// the due routine is the one never done, else the one done least recently, on any weekday; a tie keeps the order.
+@MainActor
+final class RoutineDueTests: XCTestCase {
+
+    // MARK: - Fixtures
+
+    private func calendar() -> Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        cal.locale = Locale(identifier: "en_US_POSIX")
+        return cal
+    }
+
+    private func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 9, in cal: Calendar) -> Date {
+        cal.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
+    }
+
+    private typealias Pair = RoutineDue.Pair
+    private let benchBarbell = Pair(exerciseID: "bench_press", variationKey: "bench_press|angle=flat|equipment=barbell")
+    private let benchDumbbell = Pair(exerciseID: "bench_press", variationKey: "bench_press|angle=flat|equipment=dumbbell")
+    private let squat = Pair(exerciseID: "squat", variationKey: "squat|bar_position=low bar")
+    private let deadlift = Pair(exerciseID: "deadlift", variationKey: "deadlift|bar_type=standard")
+    private let curl = Pair(exerciseID: "curl", variationKey: "curl")
+    private let row = Pair(exerciseID: "row", variationKey: "row")
+
+    /// Barbell and Dumbbell routines that differ by ONE variation (the bench's equipment).
+    private var barbellID = UUID(), dumbbellID = UUID()
+    private var twoRoutines: [UUID: Set<Pair>] {
+        [barbellID: [benchBarbell, squat, deadlift], dumbbellID: [benchDumbbell, squat, deadlift]]
+    }
+
+    private func set(_ pair: Pair, _ kind: String = "working", session: UUID = UUID()) -> WorkoutSet {
+        WorkoutSet(sessionID: session, exerciseID: pair.exerciseID, variationKey: pair.variationKey, reps: 5,
+                   orderIndex: 0, setKind: kind)
+    }
+
+    private func entries(_ routine: Routine, _ pairs: [Pair]) -> [RoutineExercise] {
+        pairs.enumerated().map { RoutineExercise(routineID: routine.id, orderIndex: $0.offset,
+                                                 exerciseID: $0.element.exerciseID,
+                                                 variationKey: $0.element.variationKey) }
+    }
+
+    // MARK: - Which routine a finished workout was
+
+    /// The full Barbell session picks Barbell (1 vs 0.5), the full Dumbbell session picks Dumbbell.
+    func testMatch_barbellVersusDumbbell_differingByOneVariation_picksTheRightOne() {
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: [benchBarbell, squat, deadlift], routinePairs: twoRoutines),
+                       barbellID)
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: [benchDumbbell, squat, deadlift], routinePairs: twoRoutines),
+                       dumbbellID)
+    }
+
+    /// A partial session (bench and squat only) still picks its routine: 2/3 against 1/4.
+    func testMatch_partialSession_stillPicksTheRightOne() {
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: [benchDumbbell, squat], routinePairs: twoRoutines),
+                       dumbbellID)
+    }
+
+    /// Squat and deadlift only score 2/3 against both → a tie → none. PLANT P2: a tie picks the first → RED.
+    func testMatch_tie_countsAsNone() {
+        XCTAssertNil(RoutineDue.matchedRoutine(sessionPairs: [squat, deadlift], routinePairs: twoRoutines))
+    }
+
+    /// Under 0.5 → none; exactly 0.5 counts. Against Barbell alone: {squat, deadlift, curl, row} scores 2/5 = 0.4;
+    /// {squat, deadlift, curl} scores 2/4 = 0.5. PLANT P1: the match uses ≥ 0.4 → RED.
+    func testMatch_scoreUnderHalf_countsAsNone_exactlyHalfCounts() {
+        let barbellOnly = [barbellID: Set([benchBarbell, squat, deadlift])]
+        XCTAssertEqual(RoutineDue.score([squat, deadlift, curl, row], [benchBarbell, squat, deadlift]), 0.4)
+        XCTAssertNil(RoutineDue.matchedRoutine(sessionPairs: [squat, deadlift, curl, row], routinePairs: barbellOnly),
+                     "0.4 is under the minimum")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: [squat, deadlift, curl], routinePairs: barbellOnly),
+                       barbellID, "exactly 0.5 counts")
+    }
+
+    /// A dumbbell-bench WARM-UP in a Barbell session is ignored: counted, it would make the session a 3/4 tie.
+    /// PLANT P3: warm-up sets count in S → RED.
+    func testMatch_warmUpOnlyExercisesIgnored() {
+        let session = UUID()
+        let sets = [set(benchDumbbell, "warmup", session: session), set(benchBarbell, session: session),
+                    set(squat, session: session), set(deadlift, session: session)]
+        let pairs = RoutineDue.workingPairs(sets)
+        XCTAssertEqual(pairs, [benchBarbell, squat, deadlift], "the warm-up's pair is left out")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: pairs, routinePairs: twoRoutines), barbellID)
+    }
+
+    /// A session with no working sets (warm-ups only, or nothing) counts as none.
+    func testMatch_sessionWithNoWorkingSets_countsAsNone() {
+        let warmUpsOnly = RoutineDue.workingPairs([set(benchBarbell, "warmup"), set(squat, "warmup"),
+                                                  set(deadlift, "warmup")])
+        XCTAssertTrue(warmUpsOnly.isEmpty)
+        XCTAssertNil(RoutineDue.matchedRoutine(sessionPairs: warmUpsOnly, routinePairs: twoRoutines))
+        XCTAssertNil(RoutineDue.matchedRoutine(sessionPairs: [], routinePairs: twoRoutines))
+    }
+
+    // MARK: - Which routine is due (through `todaysOffer`, on a Monday)
+
+    private struct Scenario {
+        var routines: [Routine] = []
+        var entries: [RoutineExercise] = []
+        var finished: [RoutineDue.FinishedWorkout] = []
+        var pairs: [UUID: Set<Pair>] = [:]
+    }
+
+    /// Barbell (sortOrder 0) and Dumbbell (sortOrder 1), both on Monday unless `days` says otherwise.
+    private func scenario(barbellDays: Set<Int> = [2], dumbbellDays: Set<Int> = [2]) -> (Scenario, Routine, Routine) {
+        let barbell = Routine(id: barbellID, name: "Barbell", sortOrder: 0,
+                              weekdayMask: RoutineWeekdays.storedMask(barbellDays))
+        let dumbbell = Routine(id: dumbbellID, name: "Dumbbell", sortOrder: 1,
+                               weekdayMask: RoutineWeekdays.storedMask(dumbbellDays))
+        var s = Scenario()
+        s.routines = [barbell, dumbbell]
+        s.entries = entries(barbell, [benchBarbell, squat, deadlift]) + entries(dumbbell, [benchDumbbell, squat, deadlift])
+        return (s, barbell, dumbbell)
+    }
+
+    private func done(_ s: inout Scenario, _ pairs: Set<Pair>, at finishedAt: Date) {
+        let id = UUID()
+        s.finished.append(RoutineDue.FinishedWorkout(sessionID: id, finishedAt: finishedAt))
+        s.pairs[id] = pairs
+    }
+
+    private func offer(_ s: Scenario, active: Bool = false, now: Date) -> RoutineWeekdays.TodayOffer? {
+        RoutineDue.todaysOffer(routines: s.routines, entries: s.entries, hasActiveWorkout: active, finished: s.finished,
+                               sessionPairs: { s.pairs[$0] ?? [] }, now: now, calendar: calendar())
+    }
+
+    /// The least recently done wins. PLANT P4: due picks the most recently done → RED.
+    func testDue_leastRecentlyDoneWins() {
+        let cal = calendar()
+        let monday = date(2026, 11, 9, in: cal)
+        var (s, _, _) = scenario()
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 2, 18, in: cal))     // Barbell, a week ago
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 10, 26, 18, in: cal))   // Dumbbell, two weeks ago
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell")
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 11, 5, 18, in: cal))    // Dumbbell again, later
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Barbell", "now Barbell is the least recently done")
+    }
+
+    /// A routine never done beats one done. Dumbbell (second in order) was never done. PLANT P5: never-done counts as
+    /// least due → RED.
+    func testDue_neverDoneBeatsDone() {
+        let cal = calendar()
+        var (s, _, _) = scenario()
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 10, 1, 18, in: cal))
+        XCTAssertEqual(offer(s, now: date(2026, 11, 9, in: cal))?.routine.name, "Dumbbell")
+    }
+
+    /// Workouts on other weekdays count: Barbell was done on a Wednesday, Dumbbell on the Monday before → Dumbbell is
+    /// due. Counting only Mondays would make Barbell look never done. PLANT P6: only same-weekday workouts count → RED.
+    func testDue_workoutsOnOtherWeekdaysCount() {
+        let cal = calendar()
+        var (s, _, _) = scenario()
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 4, 18, in: cal))     // Wednesday
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 11, 2, 18, in: cal))    // last Monday
+        XCTAssertEqual(offer(s, now: date(2026, 11, 9, in: cal))?.routine.name, "Dumbbell")
+    }
+
+    /// A tie keeps the routines' order: both never done → the first; equal finish times → the first.
+    func testDue_tieKeepsTheRoutinesOrder() {
+        let cal = calendar()
+        let monday = date(2026, 11, 9, in: cal)
+        var (s, _, _) = scenario()
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Barbell", "both never done → the first in order")
+        let same = date(2026, 11, 2, 18, in: cal)
+        done(&s, [benchDumbbell, squat, deadlift], at: same)
+        done(&s, [benchBarbell, squat, deadlift], at: same)
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Barbell", "equal finish times → the first in order")
+    }
+
+    /// One candidate → it is due, even when it was done most recently of all routines.
+    func testDue_oneCandidate_isDue() {
+        let cal = calendar()
+        var (s, _, _) = scenario(dumbbellDays: [4])   // Dumbbell on Wednesday only
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 8, 18, in: cal))
+        XCTAssertEqual(offer(s, now: date(2026, 11, 9, in: cal))?.routine.name, "Barbell")
+    }
+
+    /// The scan stops once every candidate has a last-done: older sessions are never read.
+    func testDue_scanStopsOnceEveryCandidateHasALastDone() {
+        let cal = calendar()
+        var (s, _, _) = scenario()
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 6, 18, in: cal))
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 11, 4, 18, in: cal))
+        let older = UUID()
+        s.finished.append(RoutineDue.FinishedWorkout(sessionID: older, finishedAt: date(2026, 10, 1, 18, in: cal)))
+        var read: [UUID] = []
+        let candidates = s.routines
+        let routinePairs: [UUID: Set<Pair>] = twoRoutines
+        let due = RoutineDue.dueRoutine(candidates: candidates, routinePairs: routinePairs, finished: s.finished,
+                                        sessionPairs: { read.append($0); return s.pairs[$0] ?? [] })
+        XCTAssertEqual(due?.name, "Dumbbell")
+        XCTAssertFalse(read.contains(older), "the oldest session is never read")
+    }
+
+    // MARK: - Today
+
+    /// Today shows ONE card — the due one — with its exercise count.
+    func testToday_showsOneCard_theDueOne() {
+        let cal = calendar()
+        var (s, _, _) = scenario()
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 6, 18, in: cal))
+        let today = offer(s, now: date(2026, 11, 9, in: cal))
+        XCTAssertEqual(today?.routine.name, "Dumbbell")
+        XCTAssertEqual(today?.exerciseCount, 3)
+        XCTAssertEqual(RoutineWeekdays.todaysRoutines(s.routines, exerciseCounts: [barbellID: 3, dumbbellID: 3],
+                                                      hasActiveWorkout: false, finishedAt: [],
+                                                      date: date(2026, 11, 9, in: cal), calendar: cal).count, 2,
+                       "precondition: two candidates")
+    }
+
+    /// Still hidden during a workout, and once a workout was finished today.
+    func testToday_hiddenDuringAWorkout_andAfterAWorkoutFinishedToday() {
+        let cal = calendar()
+        let monday = date(2026, 11, 9, 18, in: cal)
+        var (s, _, _) = scenario()
+        XCTAssertNotNil(offer(s, now: monday), "precondition: offered")
+        XCTAssertNil(offer(s, active: true, now: monday), "hidden during a workout")
+        done(&s, [curl], at: date(2026, 11, 9, 7, in: cal))
+        XCTAssertNil(offer(s, now: monday), "hidden once a workout was finished today")
+    }
+
+    /// An empty routine is never the offer, even when never done.
+    func testToday_neverAnEmptyRoutine() {
+        let cal = calendar()
+        let (base, _, dumbbell) = scenario()
+        var s = base
+        s.entries.removeAll { $0.routineID == dumbbell.id }
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 6, 18, in: cal))
+        XCTAssertEqual(offer(s, now: date(2026, 11, 9, in: cal))?.routine.name, "Barbell")
+    }
+
+    // MARK: - The + menu
+
+    /// The due routine first, subtitled "Due today"; the rest in their order, with no subtitle. PLANT P8: the menu
+    /// doesn't move the due routine to the top → RED.
+    func testMenu_dueRoutineFirst_withDueToday_theRestInTheirOrder() {
+        let a = Routine(name: "A", sortOrder: 0), b = Routine(name: "B", sortOrder: 1), c = Routine(name: "C", sortOrder: 2)
+        let menu = RoutineDue.menuOrder([a, b, c], dueID: c.id)
+        XCTAssertEqual(menu.map(\.name), ["C", "A", "B"])
+        XCTAssertEqual(menu.map { RoutineDue.menuSubtitle($0, dueID: c.id) }, ["Due today", nil, nil])
+        XCTAssertEqual(RoutineDue.menuOrder([a, b, c], dueID: a.id).map(\.name), ["A", "B", "C"])
+    }
+
+    /// Nothing assigned today → no due routine → the menu's order is unchanged and no item has a subtitle.
+    func testMenu_noSubtitle_whenNothingIsAssignedToday() {
+        let cal = calendar()
+        var (s, _, _) = scenario(barbellDays: [], dumbbellDays: [])
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 6, 18, in: cal))
+        let due = offer(s, now: date(2026, 11, 9, in: cal))?.routine.id
+        XCTAssertNil(due)
+        XCTAssertEqual(RoutineDue.menuOrder(s.routines, dueID: due).map(\.name), ["Barbell", "Dumbbell"])
+        XCTAssertEqual(s.routines.map { RoutineDue.menuSubtitle($0, dueID: due) }, [nil, nil])
+    }
+
+    // MARK: - The UI-test seed
+
+    #if DEBUG && targetEnvironment(simulator)
+    /// `-uitestSeedRoutineDue`: both routines on the launch weekday, and Dumbbell Day — done 9 days ago, against Barbell
+    /// Day's 2 days ago (its dumbbell-bench warm-up ignored) — is the one Today offers.
+    func testSeed_routineDue_dumbbellDayIsDue() throws {
+        let schema = Schema(fitLogModels)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let cal = calendar()
+        let now = date(2026, 11, 9, in: cal)
+        UITestSeed.seedRoutineDue(into: container, now: now, calendar: cal)
+        let context = ModelContext(container)
+        let routines = try context.fetch(FetchDescriptor<Routine>())
+        let entries = try context.fetch(FetchDescriptor<RoutineExercise>())
+        let sets = try context.fetch(FetchDescriptor<WorkoutSet>())
+        let finished = try context.fetch(FetchDescriptor<WorkoutSession>()).compactMap { session in
+            session.finishedAt.map { RoutineDue.FinishedWorkout(sessionID: session.id, finishedAt: $0) }
+        }
+        XCTAssertEqual(finished.count, 2)
+        let bySession = Dictionary(grouping: sets, by: \.sessionID)
+        let offer = RoutineDue.todaysOffer(routines: routines, entries: entries, hasActiveWorkout: false,
+                                           finished: finished,
+                                           sessionPairs: { RoutineDue.workingPairs(bySession[$0] ?? []) },
+                                           now: now, calendar: cal)
+        XCTAssertEqual(offer?.routine.name, UITestSeed.routineDueOlderName)
+        XCTAssertEqual(offer?.exerciseCount, 3)
+    }
+    #endif
+
+    /// The approved wording (operator, 2026-11-09). PLANT S1: "Due today" altered → RED.
+    func testApprovedStrings_dueToday() {
+        XCTAssertEqual(RoutineDue.dueTodaySubtitle, "Due today")
+    }
+}

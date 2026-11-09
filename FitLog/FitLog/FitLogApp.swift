@@ -47,6 +47,7 @@ struct FitLogApp: App {
         #if DEBUG && targetEnvironment(simulator)
         UITestSeed.seedIfRequested(into: container)
         UITestSeed.seedLastTimeIfRequested(into: container)   // after the central reset in seedIfRequested
+        UITestSeed.seedRoutineDueIfRequested(into: container)   // likewise
         #elseif DEBUG
         if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-uitest") }) {
             print("[FitLog] ⚠️ UI-test launch arguments are ignored on devices — nothing was seeded or changed.")

@@ -8,7 +8,8 @@ used to start a workout whose exercises are queued in order.
 **Owns:** the `Routine` and `RoutineExercise` models and their repository methods; the routines screens
 (`RoutinesView`, `RoutineDetailView`, `VariationPickerSheet`, `RoutineNameSheet`); unique routine names; starting a
 workout from a routine — the Today menu, the transient queue and the logger's "Next in routine" cue; a routine's
-weekdays (`Routine.weekdayMask`, schema v14) — the routine screen's "Days" section and Today's routine shortcut.
+weekdays (`Routine.weekdayMask`, schema v14) — the routine screen's "Days" section and Today's routine shortcut; which
+of today's routines is due (`RoutineDue`, RT15).
 
 **Does not own** (each is a pointer, never restated here):
 - The logger itself — its resume seed, `selectExercise`, the single representation of the variation, and its
@@ -181,6 +182,12 @@ A routine's weekdays say only when it's usually done — never a schedule. FitLo
 
 *decisions.md: 2026-11-01 — routines linked to weekdays; schema v14*
 
+*(New lock 2026-11-09, operator-approved.)*
+
+**RT15** When two or more routines are assigned to today, Today offers only the DUE one: the routine done least recently, counting finished workouts on any weekday; a routine never done is the most due; a tie keeps the routines' order. A finished workout counts as a routine only when its working sets' exercise-and-variation pairs score at least 0.5 against that routine's entries (shared pairs ÷ all pairs of both) and strictly higher than against any other routine; otherwise it counts as none. Sessions still never record their routine. The + menu lists every routine, the due one first with the subtitle 'Due today'.
+
+*decisions.md: 2026-11-09 — the alternation helper: which of today's routines is due*
+
 ## Current behaviour
 
 ### Managing routines
@@ -228,23 +235,43 @@ Files: `Utilities/RoutineNameRule.swift`, `Utilities/NameRule.swift`, `Views/Rou
 
 ### Starting a workout from a routine
 Today's "+" becomes a menu — "Empty Workout" plus a "Start from Routine" section — when at least one routine has an
-entry; routines with no entries are not offered, and with none the "+" starts an empty workout. Choosing a routine
+entry; routines with no entries are not offered, and with none the "+" starts an empty workout. The section lists the
+routines in `sortOrder`, except that the due routine (below, RT15), when there is one, comes first, with the subtitle
+"Due today" (`RoutineDue.menuOrder`, `RoutineDue.menuSubtitle`); nothing else in the menu moves. The menu opens upward
+from the "+" at the bottom of the screen, so iOS shows its items bottom-up: "Empty Workout" at the bottom, and the
+first routine — the due one — just above it (operator decision, 2026-11-09). Choosing a routine
 builds a transient `[RoutineQueueEntry]` from its entries and passes it to the logger's cover (RT9). On appear, with
 no sets logged yet, the logger seeds the queue's first entry through `selectQueueEntry` → `selectExercise`, then
 sets that entry's variation; once sets exist, the logger's own resume seed applies (`docs/features/logger.md`). The
 cue "Next in routine: <label>", labelled by `VariationFormatting.entryLabel` (RT10), jumps to the next queued entry
 on tap. Nothing is restricted and nothing advances on its own (RT10).
 
-**Today's routine** (RT14). Just below the Readiness card, Today shows one row per routine assigned to today —
-"Today · <routine name>", beneath it the exercise count, and a **Start** button (VoiceOver "Start the <routine name>
-routine") that calls `startFromRoutine(_:)` exactly as the + menu's routine item does. The choice is ONE pure function,
+**Today's routine** (RT14, RT15). Just below the Readiness card, Today shows ONE row — the due routine among those
+assigned to today: "Today · <routine name>", beneath it the exercise count, and a **Start** button (VoiceOver "Start
+the <routine name> routine") that calls `startFromRoutine(_:)` exactly as the + menu's routine item does. The other
+routines assigned to today are not offered on Today; the + menu still lists them.
+The candidates come from ONE pure function,
 `RoutineWeekdays.todaysRoutines(_:exerciseCounts:hasActiveWorkout:finishedAt:date:calendar:)`: the routines whose
 weekdays include the CALENDAR weekday of the date (in the calendar's time zone — never the readiness sleep day), in
 `sortOrder` (ties by `createdAt`), leaving out a routine with no exercises; nothing while a workout is active, and
-nothing once a workout has been finished that day. The + menu is unchanged. Nothing starts, reminds or notifies on its
-own.
-Files: `Views/TodayView.swift` (`startableRoutines`, `todaysRoutineOffers`, `todaysRoutineRows`, `startFromRoutine`,
-`startSession(routineQueue:)`), `Utilities/RoutineWeekdays.swift`,
+nothing once a workout has been finished that day.
+The due one is chosen by ONE pure function, `RoutineDue.todaysOffer` (injected clock and calendar; no `Date()`
+inside), in two steps:
+- **Which routine a finished workout was — inferred, never stored** (RT6, RT9, RT11 unchanged). S = the set of
+  (exerciseID, variationKey) pairs over the session's WORKING sets (warm-ups excluded); R = the same over a routine's
+  entries; score = |S ∩ R| ÷ |S ∪ R|. The session counts as routine X only if X's score is ≥ 0.5 and strictly
+  greater than every other routine's — EVERY routine, not only today's; otherwise it counts as none, as does a
+  session with no working sets (`RoutineDue.matchedRoutine`).
+- **Which routine is due.** Each candidate's last-done is the finish time of the newest finished session that counts
+  as it, on ANY weekday. The due one is a candidate never done (the first, in order), else the one with the oldest
+  last-done; equal finish times keep the order (`RoutineDue.dueRoutine`). Sessions are scanned newest first, and the
+  scan stops once every candidate has a last-done.
+Today computes it when it appears, when the app returns to the foreground, and when the sessions, their working sets
+or the routines change (`TodayView.refreshDueRoutine`, through a change of `dueRoutineInputs`) — never per render or
+in the 1-second ticker. Nothing starts, reminds or notifies on its own.
+Files: `Views/TodayView.swift` (`startableRoutines`, `todaysRoutineOffer`, `dueRoutineInputs`, `refreshDueRoutine`,
+`todaysRoutineRows`, the + menu in `fabButton`, `startFromRoutine`, `startSession(routineQueue:)`),
+`Utilities/RoutineWeekdays.swift`, `Utilities/RoutineDue.swift`,
 `Views/ActiveWorkoutView.swift` (`routineQueue`, `selectQueueEntry`, the cue), `Views/RoutinesView.swift`
 (`RoutineQueueEntry`).
 
@@ -290,9 +317,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   follows the first weekday** (RT14). → `RoutineWeekdaysTests` (`testMask_noneIsNil_neverZero`,
   `testMask_setToMaskAndBack_sundayAndSaturdayAtTheEdges`, `testPickerOrder_firstWeekdaySundayAndMonday`,
   `testExecutor_setWeekdays_writesTheMask_andClearingStoresNil`).
-- **Today offers only today's calendar weekday's routines with exercises, in `sortOrder`, never during an active
-  workout or after one finished today** (RT14). → `RoutineWeekdaysTests` (`testTodaysRoutines_*`); UI
+- **Today's candidates are only today's calendar weekday's routines with exercises, in `sortOrder` — none during an
+  active workout or after one finished today** (RT14). → `RoutineWeekdaysTests` (`testTodaysRoutines_*`); UI
   `RoutinesScreenshotTests.testTodayShortcut_startOpensTheLoggerOnTheRoutinesFirstEntry`.
+- **Today offers only the DUE candidate; a workout counts as a routine only at a score ≥ 0.5 and strictly best (a
+  tie, a lower score or no working sets → none; warm-ups never count); never done is most due, then the oldest
+  last-done, on any weekday; a tie keeps the order; the + menu lists the due routine first with "Due today"** (RT15).
+  → `RoutineDueTests` (the match, due, Today, the + menu, the seed, `testApprovedStrings_dueToday`); UI
+  `RoutinesScreenshotTests.testRoutineDue_todayOffersOnlyTheDueOne_andTheMenuListsItFirst` (Today's single card, the
+  menu's on-screen order and "Due today"; routines-07).
 - **A failed weekday save throws and leaves the saved days; no Coach write sets them.** → `RoutineWeekdaysTests`
   (`testExecutor_setWeekdays_saveFails_throws_andTheSavedDaysStay`, `testExecutor_setWeekdays_isNotACoachWrite`).
 - **Toggled days survive leaving and reopening the routine.** → UI

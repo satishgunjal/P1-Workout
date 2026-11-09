@@ -56,7 +56,8 @@ enum RoutineWeekdays {
         var id: UUID { routine.id }
     }
 
-    /// THE choice of what Today offers. `date`'s CALENDAR day in `calendar` (its time zone) decides the weekday —
+    /// THE choice of the routines Today may offer — its candidates; Today shows only the DUE one of them
+    /// (`RoutineDue.todaysOffer`, RT15). `date`'s CALENDAR day in `calendar` (its time zone) decides the weekday —
     /// never the readiness sleep day. Returns the routines assigned to that weekday, in `sortOrder` (ties by
     /// `createdAt`), leaving out a routine with no exercises. Nothing at all while a workout is active, or once a
     /// workout has been finished on that day.

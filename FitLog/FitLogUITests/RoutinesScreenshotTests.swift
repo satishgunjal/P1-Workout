@@ -6,6 +6,8 @@ import XCTest
 /// v14 (routines linked to weekdays): `-uitestRoutineWeekdays` gives Push Day Monday and Thursday (the list row and the
 /// Days section); `-uitestRoutineOnToday` puts Pull Day on the launch date's weekday (Today's shortcut, home-07). Each
 /// test launches with only the flags it needs, so a test without them never sees Today offer a routine.
+/// RT15 (2026-11-09): `-uitestSeedRoutineDue`, on its own, gives two routines on the launch date's weekday, one due —
+/// Today's single offer and the + menu's "Due today" (routines-07).
 final class RoutinesScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
@@ -183,6 +185,37 @@ final class RoutinesScreenshotTests: XCTestCase {
         XCTAssertTrue(elementContaining("Next in routine: Pull-up · Standard · Overhand")
                         .waitForExistence(timeout: UITestWait.element),
                       "the logger is on the routine's first entry — its cue names the second")
+    }
+
+    /// The due routine (RT15), over `-uitestSeedRoutineDue` alone: Barbell Day (first in order, done 2 days ago) and
+    /// Dumbbell Day (second, done 9 days ago) are both on the launch date's weekday. Today offers only Dumbbell Day;
+    /// the + menu lists it first, subtitled "Due today" — and since iOS lists a menu that opens upward from the bottom,
+    /// first is the LOWEST routine on screen, just above "Empty Workout" (operator decision 2026-11-09; routines-07).
+    @MainActor func testRoutineDue_todayOffersOnlyTheDueOne_andTheMenuListsItFirst() throws {
+        app.launchArguments = ["-uitestSeedRoutineDue", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Today · Dumbbell Day"].waitForExistence(timeout: UITestWait.element),
+                      "Today offers the due routine")
+        XCTAssertFalse(elementContaining("Today · Barbell Day").exists, "and only the due one")
+
+        let fab = app.buttons["Start Workout"]
+        XCTAssertTrue(fab.waitForExistence(timeout: UITestWait.element))
+        fab.tap()
+        let dumbbell = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dumbbell Day")).firstMatch
+        let barbell = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Barbell Day")).firstMatch
+        let empty = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Empty Workout")).firstMatch
+        XCTAssertTrue(dumbbell.waitForExistence(timeout: UITestWait.element), "the menu's Dumbbell Day item")
+        XCTAssertTrue(barbell.exists, "the menu's Barbell Day item")
+        XCTAssertTrue(empty.exists, "the menu's Empty Workout item")
+        // iOS doesn't expose a menu item's subtitle to accessibility (neither label nor value), so the subtitle is
+        // checked by its second line — the due item is taller than the other; VoiceOver is checked on the phone.
+        XCTAssertGreaterThan(dumbbell.frame.height, barbell.frame.height,
+                             "the due routine carries the Due today subtitle (a second line)")
+        XCTAssertGreaterThan(dumbbell.frame.minY, barbell.frame.minY,
+                             "the due routine is listed first — the lowest routine on an upward menu")
+        XCTAssertLessThan(dumbbell.frame.minY, empty.frame.minY, "still above Empty Workout")
+        shot("routines-07-start-menu-due-today-dark")
     }
 
     /// Polls `condition` until it holds or the element wait runs out.

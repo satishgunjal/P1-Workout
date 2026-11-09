@@ -37,6 +37,9 @@ struct TodayView: View {
     /// 2b). Recomputed with readiness and when a workout finishes — never per render, as the 1-second ticker
     /// re-renders this view. It never changes the verdict (HK15).
     @State private var trainingLoad: TrainingLoadSummary?
+    /// The DUE routine among today's (routines.md RT15) — recomputed on appearing, on returning to the foreground and
+    /// when the sessions or routines change (`refreshDueRoutine`), never per render: the 1-second ticker re-renders.
+    @State private var dueRoutineID: UUID?
 
     @Environment(\.modelContext) private var modelContext
     /// Readiness re-reads Health when the app returns to the foreground ((bz)): an app left in memory overnight
@@ -121,9 +124,10 @@ struct TodayView: View {
             }
             .task { await refreshReadiness(.todayAppears) }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await refreshReadiness(.todayForeground) } }
+                if phase == .active { refreshDueRoutine(); Task { await refreshReadiness(.todayForeground) } }
             }
             .onChange(of: finishedSessions.count) { _, _ in refreshTrainingLoad() }
+            .onChange(of: dueRoutineInputs) { _, _ in refreshDueRoutine() }
             .onChange(of: showHealthPrimer) { _, isPresented in
                 guard !isPresented else { return }
                 // The primer closed by ANY route (Continue, Not Now, Cancel, a swipe): stop asking for heart rate for
@@ -153,6 +157,7 @@ struct TodayView: View {
                 // (e.g. under a lock gate that unmounts the tab tree) is applied on return; an
                 // already-consumed token is not re-applied. See AppRouter.consumeOpenRoute.
                 reconcileOpenRoute()
+                refreshDueRoutine()
             }
         }
     }
@@ -472,8 +477,14 @@ struct TodayView: View {
                             Label("Empty Workout", systemImage: "plus")
                         }
                         Section("Start from Routine") {
-                            ForEach(startableRoutines) { routine in
-                                Button(routine.name) { startFromRoutine(routine) }
+                            // The due routine first, subtitled "Due today" (RT15); iOS shows this list bottom-up.
+                            let dueID = todaysRoutineOffer?.routine.id
+                            ForEach(RoutineDue.menuOrder(startableRoutines, dueID: dueID)) { routine in
+                                let subtitle = RoutineDue.menuSubtitle(routine, dueID: dueID)
+                                Button { startFromRoutine(routine) } label: {
+                                    Text(routine.name)
+                                    if let subtitle { Text(subtitle) }
+                                }
                             }
                         }
                     } label: {
@@ -619,21 +630,37 @@ struct TodayView: View {
         routines.filter { r in routineEntries.contains { $0.routineID == r.id } }
     }
 
-    /// Today's routines (v14, routines linked to weekdays; routines.md RT14): the routines assigned to today's
-    /// CALENDAR weekday that have exercises, in `sortOrder` — none while a workout is active or once one was
-    /// finished today. Chosen by the one pure `RoutineWeekdays.todaysRoutines`.
-    private var todaysRoutineOffers: [RoutineWeekdays.TodayOffer] {
-        var counts: [UUID: Int] = [:]
-        for entry in routineEntries { counts[entry.routineID, default: 0] += 1 }
-        return RoutineWeekdays.todaysRoutines(routines, exerciseCounts: counts, hasActiveWorkout: !activeSessions.isEmpty,
-                                              finishedAt: finishedSessions.compactMap(\.finishedAt),
-                                              date: Date(), calendar: .current)
+    /// Today's ONE routine (routines.md RT14, RT15): the due routine `refreshDueRoutine` chose, while it still exists
+    /// with exercises and no workout is active.
+    private var todaysRoutineOffer: RoutineWeekdays.TodayOffer? {
+        guard activeSessions.isEmpty, let id = dueRoutineID,
+              let routine = routines.first(where: { $0.id == id }) else { return nil }
+        let count = routineEntries.filter { $0.routineID == id }.count
+        return count > 0 ? RoutineWeekdays.TodayOffer(routine: routine, exerciseCount: count) : nil
     }
 
-    /// One row per routine offered today, just below the Readiness card: "Today · <name>", its exercise count, and a
-    /// Start button that calls `startFromRoutine` — the same start as the + menu's routine item.
-    private var todaysRoutineRows: some View {
-        ForEach(todaysRoutineOffers) { offer in
+    /// What the due routine depends on — a change recomputes it.
+    private var dueRoutineInputs: [Int] {
+        [activeSessions.count, finishedSessions.count, allWorkingSets.count, routineEntries.count]
+            + routines.flatMap { [$0.id.hashValue, $0.weekdayMask ?? 0, $0.sortOrder] }
+    }
+
+    /// Chooses the due routine through the one pure `RoutineDue.todaysOffer`.
+    private func refreshDueRoutine() {
+        let setsBySession = Dictionary(grouping: allWorkingSets, by: \.sessionID)
+        let finished = finishedSessions.compactMap { session in
+            session.finishedAt.map { RoutineDue.FinishedWorkout(sessionID: session.id, finishedAt: $0) }
+        }
+        dueRoutineID = RoutineDue.todaysOffer(routines: routines, entries: routineEntries,
+                                              hasActiveWorkout: !activeSessions.isEmpty, finished: finished,
+                                              sessionPairs: { RoutineDue.workingPairs(setsBySession[$0] ?? []) },
+                                              now: Date(), calendar: .current)?.routine.id
+    }
+
+    /// The due routine's row, just below the Readiness card: "Today · <name>", its exercise count, and a Start button
+    /// that calls `startFromRoutine` — the same start as the + menu's routine item.
+    @ViewBuilder private var todaysRoutineRows: some View {
+        if let offer = todaysRoutineOffer {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Today · \(offer.routine.name)")

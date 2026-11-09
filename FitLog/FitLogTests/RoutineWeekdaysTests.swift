@@ -87,7 +87,7 @@ final class RoutineWeekdaysTests: XCTestCase {
         XCTAssertEqual(RoutinesView.rowDetail(weekdays: [], count: 2, calendar: cal), "2 exercises")
     }
 
-    // MARK: - What Today offers
+    // MARK: - Today's candidates (Today shows only the DUE one of them — RoutineDueTests, RT15)
 
     private func offered(_ routines: [Routine], counts: [UUID: Int], active: Bool = false, finishedAt: [Date] = [],
                          on day: Date, _ cal: Calendar) -> [String] {
