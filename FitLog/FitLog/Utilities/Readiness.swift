@@ -51,7 +51,7 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
         switch self {
         case .sleep:            return "Sleep"
         case .hrv:              return "HRV"
-        case .restingHeartRate: return "Resting Heart Rate"
+        case .restingHeartRate: return "Resting Heart Rate (asleep)"
         case .respiratoryRate:  return "Respiratory Rate"
         case .wristTemperature: return "Wrist Temperature"
         case .activeEnergy:     return "Active Energy"
@@ -103,9 +103,9 @@ enum ReadinessSignal: String, CaseIterable, Identifiable {
     /// The smallest spread the deviation may use, at the signal's measurement resolution, in the signal's unit
     /// (HRV: on the natural-log scale its spread is computed on). It stops a signal whose 60 days barely vary
     /// (a MAD of 0) from turning a one-step change into an endless distance. Resting heart rate's is 2 bpm (raised
-    /// from 1 bpm, 2026-11-05): Apple writes it in whole bpm, and after a steady stretch its spread fell to ~1.5 bpm,
-    /// so a +2 bpm day read as "well above usual". The ONE floor — the single-day deviation and signs of strain both
-    /// read it through `spread`.
+    /// from 1 bpm, 2026-11-05, on Apple's whole-bpm daily value, whose spread had fallen to ~1.5 bpm; kept for the
+    /// night-time measure, F3). The ONE floor — the single-day deviation and signs of strain both read it through
+    /// `spread`.
     var spreadFloor: Double {
         switch self {
         case .sleep:            return 1.0 / 60.0   // 1 minute, in hours
@@ -348,15 +348,15 @@ enum ReadinessLogic {
     /// Before this hour (local, in the injected calendar), a core signal with no reading yet in today's sleep day
     /// but one in the previous sleep day is WAITING for the Watch to sync, not missing (`isWaiting`).
     static let waitingCutoffHour = 12
-    /// The core signals that can be waiting: the front triad (HK5).
-    static let waitingSignals: Set<ReadinessSignal> = [.sleep, .hrv, .restingHeartRate]
+    /// The core signals that can be waiting: sleep and HRV. Resting heart rate never waits (F3, 2026-11-08): the
+    /// night-time resting heart rate arrives with the sleep stages.
+    static let waitingSignals: Set<ReadinessSignal> = [.sleep, .hrv]
 
     /// Every signal's CURRENT reading out of its `history` — the one selector `refresh()` uses (PURE): `latest`, over
     /// the signal's window. "Last night" always means the current sleep day, never yesterday's figure (HK14):
-    /// - sleep, HRV, respiratory rate, blood oxygen, wrist temperature: the history point of TODAY's sleep day (their
-    ///   histories are per sleep day, dated at the waking day — `sleepHistory`, `nightHistory`,
-    ///   `sleepDayHistory`); for sleep it equals `lastNightAsleepHours`;
-    /// - resting heart rate: Apple's daily value for the WAKING day — the point dated on `asOf`'s calendar day;
+    /// - sleep, HRV, respiratory rate, blood oxygen, wrist temperature, resting heart rate: the history point of TODAY's
+    ///   sleep day (their histories are per sleep day, dated at the waking day — `sleepHistory`, `nightHistory`,
+    ///   `sleepDayHistory`, `ReadinessNightHeartRate.history`); for sleep it equals `lastNightAsleepHours`;
     /// - the three `.yesterday` signals: the previous calendar day's value.
     /// No point for today → nil, never an earlier day's value and never 0.
     static func currentReading(
@@ -370,7 +370,7 @@ enum ReadinessLogic {
 
     /// Pick the current-window reading out of a per-day `history` (PURE — no HealthKit), through `currentReading`.
     /// - `.lastNight`: the point dated on `asOf`'s day — today's sleep day (every per-sleep-day history is dated at
-    ///   the waking day's start) or, for resting heart rate, today's calendar day. There is no lookback: a point
+    ///   the waking day's start). There is no lookback: a point
     ///   dated yesterday is the PRIOR night, never "last night" → nil, and the caller shows "no reading last night".
     /// - `.yesterday`: the sample bucketed to the previous full calendar day (daily
     ///   totals like steps / active energy / exercise time).
@@ -395,8 +395,8 @@ enum ReadinessLogic {
     /// reading in today's sleep day (display state 3), its most recent reading is from the PREVIOUS sleep day, and
     /// `asOf` is before `waitingCutoffHour` (noon) in `calendar`. Otherwise a state-3 signal reads as "no reading
     /// last night". A card-level outcome (Phase 5.4 slice 2b); the four display states (HK7) are unchanged. Every
-    /// history point of the core signals is dated at the start of its sleep day (or, for resting heart rate, its
-    /// calendar day), so the previous sleep day is the calendar day before `asOf`'s.
+    /// history point of the core signals is dated at the start of its sleep day, so the previous sleep day is the
+    /// calendar day before `asOf`'s.
     static func isWaiting(_ display: SignalDisplayState, asOf: Date, calendar: Calendar) -> Bool {
         guard waitingSignals.contains(display.signal),
               display.state == .noReadingLastNight,

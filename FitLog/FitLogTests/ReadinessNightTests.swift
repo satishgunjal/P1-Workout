@@ -4,7 +4,8 @@ import XCTest
 /// Phase 5.4 slice 2a — the night values, the current reading, wrist temperature by sleep day, the state-4 copy,
 /// "waiting", the arrow tint and the refresh guard. Pure inputs, an injected clock (`asOf`) and calendar; no
 /// HealthKit. HRV, respiratory rate and blood oxygen: a night's value is the mean of the raw samples inside that
-/// sleep day's asleep union; resting heart rate is Apple's value for the waking day; "last night" is always the
+/// sleep day's asleep union; resting heart rate is the night-time measure (F3, `ReadinessNightHeartRateTests`), dated at
+/// the waking day like them; "last night" is always the
 /// current sleep day, never yesterday's figure.
 @MainActor
 final class ReadinessNightTests: XCTestCase {
@@ -146,8 +147,9 @@ final class ReadinessNightTests: XCTestCase {
         XCTAssertEqual(current.date, u("2026-05-01 00:00:00"))
     }
 
-    /// Resting heart rate: Apple's value for the WAKING day only — today's daily point; with only yesterday's, none.
-    func testCurrentReading_restingHeartRate_usesOnlyTheWakingDay() {
+    /// Resting heart rate (the night-time measure, F3): today's sleep day's point only, dated at the waking day — with
+    /// only the prior night's, none.
+    func testCurrentReading_restingHeartRate_usesOnlyTodaysSleepDay() {
         let asOf = u("2026-05-01 08:00:00")
         let both = [ReadingSample(value: 58, date: u("2026-04-30 00:00:00")),
                     ReadingSample(value: 55, date: u("2026-05-01 00:00:00"))]
@@ -266,11 +268,12 @@ final class ReadinessNightTests: XCTestCase {
     }
 
     /// Before noon, with the latest reading from the previous sleep day → waiting; at or after noon → not; in the
-    /// calendar's own time zone.
+    /// calendar's own time zone. Sleep and HRV only: resting heart rate never waits (F3,
+    /// `ReadinessNightHeartRateTests.testRestingHeartRate_neverWaits`).
     func testIsWaiting_beforeNoonVersusAfter() {
         let ny = newYork
         let yesterday = ny.startOfDay(for: date("2026-04-30 12:00:00", ny))
-        for signal in [ReadinessSignal.sleep, .hrv, .restingHeartRate] {
+        for signal in [ReadinessSignal.sleep, .hrv] {
             let display = state3(signal, lastReading: yesterday)
             XCTAssertTrue(ReadinessLogic.isWaiting(display, asOf: date("2026-05-01 06:00:00", ny), calendar: ny))
             XCTAssertTrue(ReadinessLogic.isWaiting(display, asOf: date("2026-05-01 11:59:00", ny), calendar: ny))

@@ -7,8 +7,13 @@ history, HK3).
 
 ## Scope
 
-**Owns:** `HealthKitManager` (the read set, authorization, the fetch layer, `refresh()` and its one-at-a-time guard
-`RefreshGate`, `deviations`, `accessState`); the pure logic in `Utilities/Readiness.swift` (`ReadinessLogic`: windows,
+**Owns:** `HealthKitManager` (the read set, authorization, the heart-rate permission flag `needsHeartRatePermission`,
+the fetch layer, `refresh()` and its one-at-a-time guard `RefreshGate` (`Utilities/RefreshGate.swift`), `deviations`,
+`accessState`); the night-time resting heart rate (`Utilities/ReadinessNightHeartRate.swift`:
+`ReadinessNightHeartRate`, the bounded read's per-night spans, `ReadinessHeartRatePermission` and
+`ReadinessHeartRatePermissionSession`); the refresh-and-record
+step both readiness screens call (`Utilities/ReadinessRefresh.swift`: `ReadinessRefresh`, `ReadinessRefreshTrigger`,
+`ReadinessCardInputs`); the pure logic in `Utilities/Readiness.swift` (`ReadinessLogic`: windows,
 the current reading (`currentReading`), the sleep day and its asleep union, the night values (`nightValue`,
 `nightHistory`), wrist temperature by sleep day (`sleepDayHistory`), the no-sleep case (`needsSleepTracking`), waiting
 (`isWaiting`), the shared baseline window (`baselineWindow`), the baseline, the spread and each
@@ -25,9 +30,10 @@ duration formatter, `ReadinessRow`, the verdict's headline `ReadinessSummaryView
 the daily readiness history — the `ReadinessDay` model's meaning, its record coding and stable code table
 (`Utilities/ReadinessRecord.swift`: `ReadinessRecordCoding`, `ReadinessRecordCodes`, `ReadinessRecordDetail`), its write
 window and its one writer (`Utilities/ReadinessHistoryStore.swift`: `ReadinessHistoryPolicy`, `ReadinessHistoryStore`,
-called from `TodayView`), and the detail screen's "Last 7 days" strip (`ReadinessHistoryStrip`,
-`Views/ReadinessHistoryStripView.swift`); and the readiness UI-test fixture (`-uitestReadinessFixture`, its named
-variants, the training and history seeds, and `-uitestHealthNotAsked`).
+called through `ReadinessRefresh` from `TodayView` and the detail screen), and the detail screen's "Last 7 days" strip
+(`ReadinessHistoryStrip`, `Views/ReadinessHistoryStripView.swift`); and the readiness UI-test fixture
+(`-uitestReadinessFixture`, its named variants, the training and history seeds, `-uitestHealthNotAsked` and
+`-uitestHeartRateNotAsked`).
 `HealthKitManager` is the single interface for Health
 data, so the agent layer can read Health through it rather than needing a retrofit.
 
@@ -74,18 +80,31 @@ Original, verbatim:
 
 *formerly #2 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer · status: TRUE*
 
-**HK15** *(Amended 2026-11-08, operator-approved; the previous wordings and the original kept below.)*
+**HK15** *(Amended 2026-11-08 and again 2026-11-08, operator-approved; the previous wordings and the original kept below.)*
 
 The core signals are sleep, HRV and resting heart rate, each judged against its usual (the 60-day median) on the whole
 numbers the card shows. Resting heart rate counts at 5 bpm or more above usual; HRV counts at 20% or more below usual,
 or when its 7-night average (at least 3 nights) is 10% or more below usual; sleep counts at 90 minutes or more under
 usual. Smaller changes — resting heart rate 3–4 bpm up or 10 or more below, HRV 10–19% below — are notes and never
-change the colour; a resting heart rate rising over the last 5 days is a message only. Rest today: resting heart rate
+change the colour; a resting heart rate rising over the last 5 nights is a message only. Rest today: resting heart rate
 10 bpm or more above usual, or 5 or more above together with HRV 20% or more below; any other counting signal → Take
 it easier; none → Ready to train; signs of strain (HK16) raise the colour to at least Take it easier. Fewer than two
 core signals with a baseline → learning; sleep or HRV waiting → waiting; fewer than two core signals measured last
 night → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two,
 and the note names it. Training load never changes the colour.
+
+Previous wording (the fifth amendment, 2026-11-08 — the readiness rubric), verbatim:
+
+> The core signals are sleep, HRV and resting heart rate, each judged against its usual (the 60-day median) on the whole
+> numbers the card shows. Resting heart rate counts at 5 bpm or more above usual; HRV counts at 20% or more below usual,
+> or when its 7-night average (at least 3 nights) is 10% or more below usual; sleep counts at 90 minutes or more under
+> usual. Smaller changes — resting heart rate 3–4 bpm up or 10 or more below, HRV 10–19% below — are notes and never
+> change the colour; a resting heart rate rising over the last 5 days is a message only. Rest today: resting heart rate
+> 10 bpm or more above usual, or 5 or more above together with HRV 20% or more below; any other counting signal → Take
+> it easier; none → Ready to train; signs of strain (HK16) raise the colour to at least Take it easier. Fewer than two
+> core signals with a baseline → learning; sleep or HRV waiting → waiting; fewer than two core signals measured last
+> night → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two,
+> and the note names it. Training load never changes the colour.
 
 Previous wording (the fourth amendment, 2026-10-29, Phase 5.4 slice 3a), verbatim:
 
@@ -129,12 +148,12 @@ Original, verbatim:
 > Take it easier; none → Ready to train. Fewer than two core signals with a baseline → learning; sleep or HRV waiting →
 > waiting; resting heart rate missing → the verdict uses the other two. Training load never changes the colour.
 
-*new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · amended again 2026-10-28 by operator decision (fewer than two measured → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two and the note names it — the lock now matches the code) · amended 2026-10-29 by operator decision (sleep under 6 hours is a note, and changes the colour only when sleep is also beyond its usual range — Phase 5.4 slice 3a) · amended again 2026-10-29 by operator decision (signs of strain, HK16, raise the colour to at least Take it easier — Phase 5.4 slice 3b) · amended 2026-11-08 by operator decision (the readiness rubric — Phase 5.4) · status: TRUE (as amended)*
+*new lock 2026-10-28 (Phase 5.4 slice 2b) · amended 2026-10-28 by operator decision (a verdict needs at least two core signals measured against their usual last night — sleep's 6-hour floor alone never counts; fewer → "Not enough data from last night") · amended again 2026-10-28 by operator decision (fewer than two measured → 'Not enough data from last night', no verdict; one core signal not measured → the verdict uses the other two and the note names it — the lock now matches the code) · amended 2026-10-29 by operator decision (sleep under 6 hours is a note, and changes the colour only when sleep is also beyond its usual range — Phase 5.4 slice 3a) · amended again 2026-10-29 by operator decision (signs of strain, HK16, raise the colour to at least Take it easier — Phase 5.4 slice 3b) · amended 2026-11-08 by operator decision (the readiness rubric — Phase 5.4) · amended 2026-11-08 by operator decision (F3 — wording) · status: TRUE (as amended)*
 
-**HK16** *(Amended 2026-11-05, operator-approved; original kept below.)*
+**HK16** *(Amended 2026-11-05 and 2026-11-08, operator-approved; the previous wording and the original kept below.)*
 
 Signs of strain read four signals over several nights: resting heart rate UP, HRV DOWN, respiratory rate UP, wrist
-temperature UP. For each, the mean of its last 7 sleep days — the existing night and daily histories — needing at
+temperature UP. For each, the mean of its last 7 sleep days — the existing night histories — needing at
 least 4 of those 7 nights with readings; last night is not required. A signal is OFF when its 7-night mean is beyond
 0.5 × its spread (HK6) from its usual, in that worse direction; HRV on ln; and for resting heart
 rate and wrist temperature, the 7-night shift must also be at least +2 bpm and +0.2 °C.
@@ -142,6 +161,18 @@ Signs of strain = two or more signals off. A signal without its baseline, or wit
 and raises the verdict to AT LEAST Take it easier — never lowering it. It shows even when the card is learning,
 waiting or 'Not enough data' — the line alone, no colour change. Training load still never changes the colour.
 Respiratory rate's and wrist temperature's arrows stay grey: their 'up' direction is for strain only.
+
+Previous wording (the first amendment, 2026-11-05), verbatim:
+
+> Signs of strain read four signals over several nights: resting heart rate UP, HRV DOWN, respiratory rate UP, wrist
+> temperature UP. For each, the mean of its last 7 sleep days — the existing night and daily histories — needing at
+> least 4 of those 7 nights with readings; last night is not required. A signal is OFF when its 7-night mean is beyond
+> 0.5 × its spread (HK6) from its usual, in that worse direction; HRV on ln; and for resting heart
+> rate and wrist temperature, the 7-night shift must also be at least +2 bpm and +0.2 °C.
+> Signs of strain = two or more signals off. A signal without its baseline, or without 4 nights, is not counted, and never treated as off. Strain adds its own line,
+> and raises the verdict to AT LEAST Take it easier — never lowering it. It shows even when the card is learning,
+> waiting or 'Not enough data' — the line alone, no colour change. Training load still never changes the colour.
+> Respiratory rate's and wrist temperature's arrows stay grey: their 'up' direction is for strain only.
 
 Original, verbatim:
 
@@ -154,7 +185,7 @@ Original, verbatim:
 > waiting or 'Not enough data' — the line alone, no colour change. Training load still never changes the colour.
 > Respiratory rate's and wrist temperature's arrows stay grey: their 'up' direction is for strain only.
 
-*new lock 2026-10-29 (Phase 5.4 slice 3b) · amended 2026-11-05 by operator decision (bundle B6, from a replay of past days: for resting heart rate and wrist temperature the 7-night shift must also be at least +2 bpm and +0.2 °C — signs of strain had fired on very small shifts; resting heart rate's spread floor raised to 2 bpm with it) · status: TRUE (as amended)*
+*new lock 2026-10-29 (Phase 5.4 slice 3b) · amended 2026-11-05 by operator decision (bundle B6, from a replay of past days: for resting heart rate and wrist temperature the 7-night shift must also be at least +2 bpm and +0.2 °C — signs of strain had fired on very small shifts; resting heart rate's spread floor raised to 2 bpm with it) · amended 2026-11-08 by operator decision (F3 — wording) · status: TRUE (as amended)*
 
 **HK3** *(Amended 2026-11-01, operator-approved; original kept below.)*
 
@@ -209,7 +240,7 @@ Original, verbatim:
 
 *formerly #6 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI) · amended 2026-10-25 by operator decision (the spread added, Phase 5.4 slice 1) · status: TRUE (as amended)*
 
-**HK7** *(Amended 2026-10-27, operator-approved; original kept below.)*
+**HK7** *(Amended 2026-10-27 and 2026-11-08, operator-approved; the previous wordings and the original kept below.)*
 
 **LOCKED — four missing-data states; never blank, never a fake zero:**
    (1) value + baseline (normal);
@@ -217,10 +248,21 @@ Original, verbatim:
    (3) no reading last night — the signal has readings in its history, but none for the
    current night;
    (4) signal unavailable — no reading of that signal in the 60-day history. For HRV,
-   respiratory rate and blood oxygen, a reading is a night's value (HK14).
+   respiratory rate, blood oxygen and resting heart rate, a reading is a night's value (HK14).
    A missing reading is NEVER shown as 0.
 
-Before this amendment (as amended 2026-10-14), verbatim:
+Previous wording (as amended 2026-10-27), verbatim:
+
+> **LOCKED — four missing-data states; never blank, never a fake zero:**
+>    (1) value + baseline (normal);
+>    (2) value present, **no baseline yet** (< 14 days of history);
+>    (3) no reading last night — the signal has readings in its history, but none for the
+>    current night;
+>    (4) signal unavailable — no reading of that signal in the 60-day history. For HRV,
+>    respiratory rate and blood oxygen, a reading is a night's value (HK14).
+>    A missing reading is NEVER shown as 0.
+
+Before the 2026-10-27 amendment (as amended 2026-10-14), verbatim:
 
 > **LOCKED — four missing-data states; never blank, never a fake zero:**
 >    (1) value + baseline (normal);
@@ -244,7 +286,7 @@ Original, verbatim:
 >    (4) device cannot produce the signal at all → one quiet explanatory line.
 >    A missing reading is NEVER shown as 0.
 
-*formerly #7 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp) · amended 2026-10-14 by operator decision (wording only) · amended 2026-10-27 by operator decision (states 3 and 4 reworded: a reading of HRV, respiratory rate or blood oxygen is a night's value, HK14 — Phase 5.4 slice 2a) · status: TRUE (as amended)*
+*formerly #7 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp) · amended 2026-10-14 by operator decision (wording only) · amended 2026-10-27 by operator decision (states 3 and 4 reworded: a reading of HRV, respiratory rate or blood oxygen is a night's value, HK14 — Phase 5.4 slice 2a) · amended 2026-11-08 by operator decision (F3, the night-time resting heart rate — Phase 5.4) · status: TRUE (as amended)*
 
 **HK8** *(Amended 2026-10-14, operator-approved; original kept below.)*
 
@@ -317,11 +359,20 @@ exercise minutes) is a real, present reading → state 1/2, never state 3. Only 
 
 *formerly "Stage 2" — nil-vs-zero (LOCKED) · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 2: reads + baseline engine (fetch/logic split, no UI) · status: TRUE*
 
-**HK14** *(New lock 2026-10-26, operator-approved.)*
+**HK14** *(New lock 2026-10-26, operator-approved; amended 2026-11-08, operator-approved — the original kept below.)*
 
 For HRV, respiratory rate and blood oxygen, a night's value is the average of that night's readings taken while
-asleep; a night with no sleep tracked has no reading. Resting heart rate is Apple's value for the waking day. 'Last
-night' always means the current sleep day — never yesterday's figure.
+asleep; for resting heart rate it is the lowest 30-minute average of that night's heart-rate readings within one
+stretch of sleep (at least 5 readings). A night with no sleep tracked has no reading. 'Last night' always means the
+current sleep day — never yesterday's figure.
+
+Original, verbatim:
+
+> For HRV, respiratory rate and blood oxygen, a night's value is the average of that night's readings taken while
+> asleep; a night with no sleep tracked has no reading. Resting heart rate is Apple's value for the waking day. 'Last
+> night' always means the current sleep day — never yesterday's figure.
+
+*new lock 2026-10-26 · decisions.md: 2026-10-27 — Phase 5.4, slice 2a: true night-time values, foreground refresh, waiting, and arrows that follow the engine · amended 2026-11-08 by operator decision (F3, the night-time resting heart rate — Phase 5.4) · status: TRUE (as amended)*
 
 ### Access
 
@@ -343,14 +394,20 @@ line — accepted as the honest, non-misleading default.
   verdict's headline — its icon and label in its colour, the reasons on one line, any signs of strain (their line and
   the signals off), the suggestion, any notes and any "Based on…" note, or the learning, waiting or not-enough-data line, with
   any signs of strain beneath it ("The verdict", "Signs of strain", below) — with the front triad beneath it — sleep, HRV, resting
-  heart rate (HK5, HK2); or, by access state: "Connect Apple Health to see how recovered you are before
+  heart rate, its row labelled "Resting Heart Rate (asleep)" (HK5, HK2); then, while heart rate has never been asked
+  (F3, `needsHeartRatePermission`), "Allow heart rate for your morning reading" (`HealthCopy.allowHeartRate`, in the
+  accent colour); then "Read at <time>" (`ReadinessFormat.readAt`: the last completed refresh,
+  `HealthKitManager.lastRefreshed`, in the locale's short time style — "Read at 7:42 AM"; nothing before a completed
+  refresh), a grey caption. Pulling Today down refreshes (`.refreshable`). Or, by access state: "Connect Apple Health to see how recovered you are before
   training." (not asked), "Reading Health…" (asked, first refresh not done), the access-off guidance line, or "Apple
   Health isn't available on this device.". The whole card is one tap target (routing below).
-- **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness"), top to bottom: the verdict card — its
+- **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness", a toolbar Refresh button —
+  `arrow.clockwise`, accessibility label "Refresh"), top to bottom: the verdict card — its
   icon and label with the "How readiness works" ⓘ beside it, "Compared with your last 60 days", each reason with its
   figures, the suggestion, any notes with their figures, any "Based on…" note and the training context (no number —
   HK1, HK2) — or, without a
-  verdict, the learning, waiting or not-enough-data line with the ⓘ and the training context; the "Last 7 days" strip
+  verdict, the learning, waiting or not-enough-data line with the ⓘ and the training context; "Read at <time>" beneath
+  it, as on the card; the "Last 7 days" strip
   ("The daily readiness history", below); with signs of strain,
   their section (the line, each signal off with its figures, and the reminder beneath); the "Readiness" section (the
   triad); the "More signals" section (respiratory rate, wrist temperature, active energy,
@@ -378,14 +435,28 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
 - **Authorization.** `requestAuthorization()` throws `.notAvailable` when `HKHealthStore.isHealthDataAvailable()` is
   false; otherwise it calls `requestAuthorization(toShare: [], read: readTypes)` — read-only, the whole read set in one
   prompt — then sets `hasRequestedAuthorization` and the UserDefaults bit `hasRequestedHealthAuth` (app state, not a
-  Health reading). iOS never reveals a per-type READ grant, so completion is not treated as "granted".
-- **The read set**: sleep analysis plus eight quantity types —
+  Health reading). iOS never reveals a per-type READ grant, so completion is not treated as "granted". **The heart-rate
+  permission (F3).** Users who connected before the night-time resting heart rate were never asked for heart rate.
+  Each refresh, once `hasRequestedAuthorization` is true, asks iOS `statusForAuthorizationRequest(toShare: [], read:
+  readTypes)`; `.shouldRequest` sets the in-memory `needsHeartRatePermission`
+  (`ReadinessHeartRatePermission.needsPermission`: the asked bit AND `.shouldRequest`; a failed check leaves it unset).
+  While it is set the card shows "Allow heart rate for your morning reading" and its tap opens the primer; the primer's
+  Continue requests the full set (HK9) — iOS shows only the type not yet asked. Dismissing Today's primer by ANY route
+  — Continue, Not Now, Cancel or a swipe (`TodayView`'s `showHealthPrimer` closing →
+  `HealthKitManager.heartRatePrimerDismissed`) — clears the flag for the rest of the app session
+  (`ReadinessHeartRatePermissionSession`, in memory only, HK3): later refreshes in that session never set it again, so the
+  card reaches the detail screen; a later launch sets it again while iOS still says `.shouldRequest`. The
+  primer's text and the usage string are unchanged (both already name heart rate). No Settings row. A declined heart-rate
+  read simply returns no samples — resting heart rate then reads as unavailable, with the signal's own state-4 copy.
+- **The read set**: sleep analysis, heart rate (`heartRate`, added directly in `makeReadTypes` — not a signal row; the
+  source of the night-time resting heart rate) and seven quantity types (`quantityIdentifiers`; Apple's own
+  `restingHeartRate` type is no longer read or requested) —
 
 | Signal | HK identifier | Unit | Daily value | Window |
 | --- | --- | --- | --- | --- |
 | Sleep | `sleepAnalysis` (asleepUnspecified, Core, Deep, REM) | hours | the sleep day's asleep union (HK11) | last night |
 | HRV | `heartRateVariabilitySDNN` | ms | the mean of the raw samples taken while asleep in the sleep day (HK14) | last night (today's sleep day) |
-| Resting HR | `restingHeartRate` | bpm | Apple's daily value (the calendar day's average) (HK14) | the waking day |
+| Resting HR | `heartRate` | bpm | the lowest 30-minute mean of the heart-rate samples within one asleep stretch of the sleep day, at least 5 samples (HK14; "The night-time resting heart rate", below) | last night (today's sleep day) |
 | Respiratory rate | `respiratoryRate` | br/min | the mean of the raw samples taken while asleep in the sleep day (HK14) | last night (today's sleep day) |
 | Wrist temperature | `appleSleepingWristTemperature` | °C (shown in the user's unit — "How a row reads") | the mean of the raw samples whose start lies in the sleep day | last night (today's sleep day) |
 | Active energy | `activeEnergyBurned` | kcal | sum | yesterday |
@@ -397,24 +468,31 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   `sleepFetchStart` (24 hours before the first history sleep day's 6 PM start — the query filters on START date) to
   now, shared by sleep and the three night signals; `fetchRawSamples` runs an `HKSampleQuery` per night signal (HRV,
   respiratory rate, blood oxygen) and for wrist temperature over the same window, one `RawSample` per Health sample,
-  dated at its START date, in the signal's unit; `fetchDailyHistory` runs one `HKStatisticsCollectionQuery` for each
-  of resting heart rate and the three load signals over the trailing 60 days, in midnight-to-midnight daily buckets
-  (`.cumulativeSum` for the three sums, `.discreteAverage` otherwise), each value dated at its day's start. The read
-  set is unchanged, so there is no new permission prompt. A query error is logged (`[FitLog][HealthKit] … query
+  dated at its START date, in the signal's unit; `fetchHeartRateSamples` runs ONE `HKSampleQuery` for heart rate whose
+  predicate is an `NSCompoundPredicate(orPredicateWithSubpredicates:)` of one `predicateForSamples(withStart:end:options:
+  .strictStartDate)` per sleep day (`ReadinessNightHeartRate.readIntervals`: for each of the 61 history sleep days that
+  holds sleep, one span from its asleep union's first start to its last end, today's up to now — about 61 terms however
+  often brief awakenings split a night), sorted by start — never an unbounded 61-day heart-rate query, and no fallback;
+  no sleep → no query. A span may hold an awake gap: its readings are read but never counted, since the measure assigns
+  each sample to its stretch; `fetchDailyHistory` runs one `HKStatisticsCollectionQuery` for each
+  of the three load signals over the trailing 60 days, in midnight-to-midnight daily buckets (`.cumulativeSum`), each
+  value dated at its day's start. A query error is logged (`[FitLog][HealthKit] … query
   error`), never shown; an empty result reads as no data.
 - **The current reading** (`ReadinessLogic.currentReading`, pure — the one selector `refresh()` uses; it reads
   `latest` over the signal's window). "Last night" always means the current sleep day, never yesterday's figure
-  (HK14): for sleep, HRV, respiratory rate, blood oxygen and wrist temperature it is the history point of TODAY's
-  sleep day (dated at today's start); for resting heart rate, the daily point dated on today's calendar day — Apple's
-  value for the waking day, the average of the resting-HR samples whose START falls between midnight and now; no
-  point for today → nil, never yesterday's. There is no lookback: a point dated yesterday is the prior night. The
+  (HK14): for sleep, HRV, resting heart rate, respiratory rate, blood oxygen and wrist temperature it is the history
+  point of TODAY's sleep day (dated at today's start); no point for today → nil, never yesterday's. There is no
+  lookback: a point dated yesterday is the prior night. The
   three load signals read yesterday — the previous full calendar day's value.
 - **Refresh.** `refresh()` builds one `SignalDisplayState` per signal and, on each, one `SignalDeviation` from the same
   history, and sets `signals`, `deviations` and `lastRefreshed`; the manager persists nothing (HK3, HK10) — after
-  Today's refresh, `TodayView` records the card's assessment ("The daily readiness history", below). No view reads
+  each of Today's refreshes and each user-started one, `ReadinessRefresh.run` records the card's assessment ("The daily
+  readiness history", below). No view reads
   `deviations` but the arrow tint (below); without Health it is empty. It runs when Today appears, when Today's app
-  returns to the foreground (`scenePhase` becomes `.active`), and when its primer closes; when Settings appears and
-  when its primer closes; and when the detail screen appears — each only once Health is available and has been asked.
+  returns to the foreground (`scenePhase` becomes `.active`), when its primer closes, and when the user pulls Today
+  down; when Settings appears and when its primer closes; and when the detail screen appears and when its Refresh
+  button is tapped — each only once Health is available and has been asked (Today and the detail screen through
+  `ReadinessRefresh.run`, which also writes the day's record — "When it is written", below).
   Only one refresh runs at a time, and a newer request is never dropped (`RefreshGate`): a call that arrives while
   another is still running returns at once, and once that run ends the refresh runs ONCE more, as of a fresh `Date()`
   — several calls during one run coalesce into that one re-run. So a refresh suspended overnight can't leave
@@ -453,6 +531,24 @@ daylight-saving change can't shift it), skipping nights with no reading; today's
 point is "last night" (`currentReading`). So before the Watch syncs, "last night" is NO reading — never yesterday's
 night. The baseline is the median of these per-night values (HK6).
 
+### The night-time resting heart rate (F3)
+Resting heart rate is a night value too (HK14 as amended 2026-11-08; `Utilities/ReadinessNightHeartRate.swift`, pure,
+the injected clock and calendar, no `Date()`), replacing Apple's daily resting heart rate, which is no longer read:
+Apple writes it after the next midnight on most days, so the morning card almost never had it. For a sleep day, each
+interval of its asleep union (`sleepDayAsleepUnion`, up to now) is a STRETCH; only heart-rate samples whose START lies
+inside a stretch count (a stretch holds its start, not its end). A window starts at a counted sample's start t and
+covers [t, t + 30 min) (`windowLength`); it is valid only if t + 30 min is at or before the end of the SAME stretch —
+so it never crosses an awake gap — and it holds at least 5 counted samples (`minimumSamples`); its value is the mean
+of the samples whose start lies in it. The night's value is the LOWEST valid window's mean (`lowestWindowMean`,
+`nightValue`); no valid window, or no sleep tracked → no reading (nil, never 0). `history` dates each night at the
+waking day's start, as `nightHistory` does; today's point is "last night". It feeds the `.restingHeartRate` signal,
+which keeps its case, its record code and every use — the row, the rubric's bpm tiers (HK15), resting heart rate
+rising, signs of strain (HK16) and the record — with its own 60-day usual under the same baseline rules (HK6), the
+same 2 bpm spread floor and strain's same +2 bpm minimum shift. The row is labelled "Resting Heart Rate (asleep)"
+(`ReadinessSignal.displayName`); Apple's own daily value is shown nowhere. Because the read is bounded to the asleep
+stretches, heart rate with no sleep tracked is never read, so resting heart rate's state 4 keeps the signal's own copy
+(it is not in `nightSignals`, and `needsSleepTracking` never names it).
+
 ### Wrist temperature by sleep day
 Wrist temperature is dated by SLEEP DAY, like the night signals, so "last night" is the current sleep day only
 (HK14; `sleepDayHistory`). Apple's sleeping wrist temperature is one sample per sleep session, spanning it (Apple's
@@ -466,7 +562,8 @@ prior night's never is, however recent.
 
 ### Waiting for last night's data
 `ReadinessLogic.isWaiting` (pure, the injected clock and calendar; the verdict reads it — "The verdict", below): a
-core signal — sleep, HRV, resting heart rate (`waitingSignals`) — is WAITING when it has no reading in today's sleep
+core signal — sleep or HRV (`waitingSignals`; resting heart rate never waits since F3: the night-time measure arrives
+with the sleep stages) — is WAITING when it has no reading in today's sleep
 day (display state 3), its most recent reading is from the PREVIOUS sleep day, and it is before 12:00 noon local time
 (`waitingCutoffHour`); otherwise a state-3 signal is "no reading last night". The four display states (HK7) are
 unchanged: waiting is a card-level outcome built on state 3.
@@ -486,8 +583,8 @@ beside it, below.
 the SAME in-window values and 14-day floor as the baseline: the median absolute deviation × 1.4826
 (`madToStandardDeviation`), never below the signal's `spreadFloor`, at its measurement resolution — sleep 1 minute
 (1/60 h), HRV 0.02 on the ln scale (about 1 ms at a 50 ms usual), resting heart rate 2 bpm (raised from 1 bpm on
-2026-11-05: Apple writes it in whole bpm, and after a steady stretch its spread fell to ~1.5 bpm, so +2 bpm flagged; the
-one floor, read by both the single-day deviation and signs of strain), respiratory rate
+2026-11-05, on Apple's whole-bpm daily value, whose spread had fallen to ~1.5 bpm, so +2 bpm flagged; kept unchanged for
+the night-time measure, F3; the one floor, read by both the single-day deviation and signs of strain), respiratory rate
 0.5 br/min, wrist temperature 0.1 °C, active energy 1 kcal, exercise time 1 min, blood oxygen 0.5 %, steps 1 step;
 nil under the floor or when not finite (HK6). HRV's spread and distance are computed on ln(value), each value raised to
 at least 1 ms first (`hrvLogInputFloorMs`, so a 0 has a logarithm); its baseline is the median, unchanged.
@@ -550,23 +647,26 @@ Files: `Views/ReadinessPresentation.swift`, `Utilities/ReadinessRubric.swift`.
 `HealthKitManager.accessState`, derived once from the fetched `signals` and read by both the card and Settings:
 unavailable (no Health on the device) → not connected (never asked) → loading (asked, not refreshed) → access off
 (every triad signal is `signalUnavailable`, HK13) → connected. The card turns it into a `ReadinessCardTapIntent`:
-not connected → `.connect` (the primer — its only path, so it appears once, before the first grant); connected →
-`.openDetail` (`navigationDestination` to the detail screen); access off → `.openSettings`
+not connected → `.connect` (the primer, before the first grant); connected → `.openDetail` (`navigationDestination` to
+the detail screen) — except while `needsHeartRatePermission` is set (F3), when it is `.connect` too: the primer appears
+once more, for an existing user not yet asked about heart rate, and iOS's sheet then shows only heart rate; once that
+primer is dismissed by any route, the flag stays clear for the rest of the session and the card opens the detail screen; access off → `.openSettings`
 (`UIApplication.openSettingsURLString`, the closest public entry point — iOS has no URL to the Health page itself);
 loading or unavailable → `.none`.
-Files: `Utilities/HealthKitManager.swift`, `Views/ReadinessCardView.swift`, `Views/TodayView.swift`.
+Files: `Utilities/HealthKitManager.swift`, `Utilities/ReadinessNightHeartRate.swift`, `Views/ReadinessCardView.swift`,
+`Views/TodayView.swift`.
 
 ### The verdict
 `ReadinessVerdictLogic.assess` (pure, `Utilities/ReadinessVerdict.swift`; HK1, HK15) turns the engine's display states
 and deviations, signs of strain (HK16) and trends (`ReadinessRubric.trends`, below) into ONE `ReadinessAssessment`, which both the Today card and the
 detail screen show (`ReadinessSummaryView`, `.card` and `.detail`), as of the refresh they were computed at
-(`HealthKitManager.lastRefreshed`). Today's refresh records it as the day's `ReadinessDay` ("The daily readiness
-history", below; HK3). After the card's access states, in order:
+(`HealthKitManager.lastRefreshed`). Today's refreshes and every user-started one record it as the day's `ReadinessDay`
+("The daily readiness history", below; HK3). After the card's access states, in order:
 1. **Learning** — fewer than two core signals (`coreSignals`: sleep, HRV, resting heart rate) have a baseline's worth of
    days (`sampleDays` ≥ 14): "Learning your normal · N of 14 nights", N the second-highest day count among them (when it
    reaches 14, two have a baseline).
 2. **Waiting** — sleep or HRV is waiting (`ReadinessLogic.isWaiting`: no reading in today's sleep day, last read the
-   previous one, before noon): "Waiting for last night's data". Resting heart rate waiting never holds the verdict back.
+   previous one, before noon): "Waiting for last night's data". Resting heart rate never waits (F3).
 3. **Not enough data** — fewer than two core signals are MEASURED against their usual last night (a `.measured`
    deviation; `minimumMeasured`): "Not enough data from last night", grey (`moon.zzz`), with the raw rows beneath it
    (HK2) and no reasons, suggestion or note. Learning counts days of history; this counts last night's comparisons — so
@@ -576,7 +676,8 @@ history", below; HK3). After the card's access states, in order:
    rubric (`Utilities/ReadinessRubric.swift`, HK15 as amended 2026-11-08) on the WHOLE numbers the card shows — the
    reading and the usual (the 60-day median, HK6) as the rows show them, each rounded half away from zero
    (`Double.rounded()`) before it is compared, so the words and the colour can never disagree:
-   - **Resting heart rate** (Apple's daily value, HK14): Δ = round(last night) − round(usual), whole bpm. Δ ≥ +10 →
+   - **Resting heart rate** (the night-time resting heart rate, HK14 as amended 2026-11-08): Δ = round(last night) −
+     round(usual), whole bpm. Δ ≥ +10 →
      **Well up** (a reason); +5 to +9 → **Up** (a reason); +3 to +4 → Slightly up (a note); −9 to +2 → Normal; ≤ −10
      → Unusually low (a note).
    - **HRV**: P = Int(((usual − last night) ÷ usual × 100).rounded()), the whole-percent drop (a rise gives P ≤ 0).
@@ -588,8 +689,9 @@ history", below; HK3). After the card's access states, in order:
    - **Sleep**: M = round(usual minutes) − round(last night's minutes). M ≥ 90 → a reason. Otherwise sleep never
      changes the colour, and there is no "under 6 hours" note or reason any more.
    - **Resting heart rate rising** (`ReadinessRubric.restingHeartRateRise`) — a message only, never the colour: the mean
-     of Apple's daily resting heart rate over the last 7 days (at least 4 with a value) ≥ usual + 3 bpm, AND the
-     least-squares slope of the last 5 days' values (at least 4 with a value) ≥ +0.5 bpm a day — on the exact values,
+     of the night-time resting heart rate over the last 7 sleep days (at least 4 with a value) ≥ usual + 3 bpm, AND the
+     least-squares slope of the last 5 sleep days' values (at least 4 with a value) ≥ +0.5 bpm a day (the rule unchanged
+     by F3; only its source and its copy, "nights") — on the exact values,
      no rounding (with a 1e-9 allowance on "at least"). Because 4 of the last 5 days are also 4 of the last 7, the
      5-day minimum is the one that binds. It needs a usual, from the same history; last night's reading is not
      required.
@@ -598,8 +700,9 @@ history", below; HK3). After the card's access states, in order:
    to train to Take it easier, and never lower Take it easier or Rest today. The trends come from the same histories a
    refresh builds (`HealthKitManager.trends`, beside `strain`; the fixture's from its own). With two of three
    measured, at most ONE core signal is left out, so the note has one clause. A core signal with no reading is left
-   out and named ("Based on sleep and HRV — no resting heart rate last night"); resting heart rate waiting reads
-   "Based on sleep and HRV — resting heart rate not in yet"; a core signal with a reading but no baseline yet
+   out and named ("Based on sleep and HRV — no resting heart rate last night" — resting heart rate included, since it
+   never waits; a computed night with no valid window reads the same); "Based on sleep and HRV — resting heart rate not
+   in yet" is drawn only for a record of rule versions 1–3 that carries it, never by `assess` now; a core signal with a reading but no baseline yet
    (`learningSignals`) — sleep included — is not judged and is named the same way ("Based on sleep and HRV — still
    learning your normal resting heart rate"; "Based on HRV and resting heart rate — still learning your normal
    sleep"). So with resting heart rate not used, Rest today is impossible.
@@ -628,9 +731,10 @@ below your usual 58 ms", "HRV — averaging 51 ms over 6 nights, 12% below your 
 under your usual 5h 43m". The notes — never reasons, never the colour — below the suggestion and before any "Based on…"
 note, one grey caption line each, resting heart rate rising last (`cardNotes`, `detailNotes`): on the card "Resting
 heart rate slightly up — 3 bpm", "Resting heart rate unusually low — 11 bpm under", "HRV slightly below your usual —
-12%", "Resting heart rate rising over the last 5 days · worth watching"; on the detail screen "Resting heart rate 58 bpm
+12%", "Resting heart rate rising over the last 5 nights · worth watching"; on the detail screen "Resting heart rate 58 bpm
 — slightly up from your usual 55", "Resting heart rate 44 bpm — 11 under your usual 55", "HRV 51 ms — 12% below your
-usual 58 ms", "Resting heart rate — averaging 59 bpm over 7 days, usual 55, rising over the last 5 days". A record of
+usual 58 ms", "Resting heart rate — averaging 59 bpm over 7 nights, usual 55, rising over the last 5 nights" (F3,
+2026-11-08: "nights" for "days" — a record of rule version 3 with a rising note now redraws "nights" too). A record of
 rule version 1 or 2 (below) still redraws with the copy of its own time — "HRV well below your usual", "Resting heart
 rate well above your usual", "Sleep well below your usual", "Sleep under 6 hours"; on the detail screen "HRV 38 ms —
 well below your usual 52 ms", "Sleep 5h 40m — under 6 hours"; and its short-sleep note, "Sleep under 6 hours" / "Sleep
@@ -642,15 +746,16 @@ notes (`ReadinessSummaryView.spokenText`); on the detail screen each line reads 
 **"How readiness works"**: the detail screen ONLY, beside the verdict (`info.circle`, accessibility label "How readiness
 works", 44 × 44 pt), opens `ReadinessExplanationSheet` — the Sleep ⓘ's form, with a Done button, at FULL height
 (`.large` only, so all nine paragraphs can be read in one sheet) — titled "How readiness works", with the nine
-operator-approved paragraphs (`howItWorksParagraphs`, 2026-11-08), in order: (1) "Readiness compares last night's
-sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days." (2) "Resting heart rate:
+operator-approved paragraphs (`howItWorksParagraphs`, 2026-11-08; 1 and 6 again for F3), in order: (1) "Readiness
+compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.
+Resting heart rate is your calmest 30 minutes while asleep." (2) "Resting heart rate:
 within 2 bpm of your usual is normal. 3–4 bpm up is noted. 5–9 bpm up suggests taking it easier. 10 or more up — common
 when you're getting ill — suggests rest." (3) "HRV is the small variation in time between heartbeats; higher than your
 usual means you've recovered well. Up to 9% below usual is normal. 10–19% below is noted. 20% or more below, or a week
 averaging 10% or more below, suggests taking it easier." (4) "Sleep counts only when you slept 90 minutes or more under
 your usual." (5) "Ready to train: nothing past those limits. Take it easier: one thing past them. Rest today: resting
 heart rate 10 or more up, or 5 or more up together with HRV 20% or more below." (6) "Trends: when your resting heart
-rate has been rising over the last 5 days and averages 3 bpm or more above usual, FitLog tells you. It's worth
+rate has been rising over the last 5 nights and averages 3 bpm or more above usual, FitLog tells you. It's worth
 watching, but it doesn't change the colour." (7) the signs-of-strain paragraph, operator-approved 2026-10-29,
 unchanged: "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay
 off your usual for several nights, FitLog says so — and the card is at least Take it easier." (8) "FitLog needs 14
@@ -714,11 +819,14 @@ and, from rule version 3, the notes (each: signal, reason, value, usual, and nig
 heart rate rising), the used, missing and learning signals, the old short-sleep note's hours (rule versions 1–2 only;
 never written now), resting-heart-rate-not-in-yet, allInUsualRange and the strain readings (signal, direction, mean,
 nights, usual); plus when it was written (`recordedAt`, the refresh time) and the rule version
-(`ReadinessRecordCoding.ruleVersion`, now 3 — 1: the rules of HK15 and HK16 as of 2026-11-01; 2: bundle B6, 2026-11-05
+(`ReadinessRecordCoding.ruleVersion`, now 4 — 1: the rules of HK15 and HK16 as of 2026-11-01; 2: bundle B6, 2026-11-05
 — resting heart rate's 2 bpm spread floor and signs of strain's +2 bpm and +0.2 °C minimum shifts; 3: the rubric,
 2026-11-08 — HK15 as amended, with its own reason and note codes: `restingHeartRateUp`, `restingHeartRateWellUp`,
 `hrvLow`, `hrvWeekLow`, `sleepUnderUsual`, `restingHeartRateSlightlyUp`, `restingHeartRateUnusuallyLow`,
-`hrvSlightlyLow`, `restingHeartRateRising`; a stored record keeps its version, never rewritten once final). Records of
+`hrvSlightlyLow`, `restingHeartRateRising`; 4: the night-time resting heart rate, 2026-11-08 — HK14 as amended, F3: no
+new codes, and resting-heart-rate-not-in-yet never written again; a stored record keeps its version, never rewritten
+once final). A future screen that redraws old reasons must label resting heart rate by version: rule version 3 or below
+is Apple's daily value. Records of
 versions 1 and 2 keep decoding and redraw their OLD codes (`wellBelowUsual`, `wellAboveUsual`, `sleepUnderSixHours`,
 the short-sleep note) with the strings of their time; a new record never writes them. A record without `notes` (every
 one before version 3) reads back as having none. No schema change: the detail is JSON. NOT stored: a raw
@@ -729,9 +837,14 @@ raw value. A record is read back (`ReadinessRecordCoding.outcome`, `.assessment(
 unknown code, a rubric reason stored without the usual (or the nights) it is drawn with, or a detail that won't decode,
 reads as nil — an empty cell, never a crash.
 
-**When it is written.** The ONE writer is `ReadinessHistoryStore.record`, which `TodayView` calls after each readiness
-refresh (on appearing, on returning to the foreground, after the primer), with the same `assess` the card runs, as of
-`HealthKitManager.lastRefreshed` — never the fetch layer (HK10); the detail screen and Settings refresh but never write.
+**When it is written.** The ONE writer is `ReadinessHistoryStore.record`, reached through ONE shared step,
+`ReadinessRefresh.run` (`Utilities/ReadinessRefresh.swift`), after a refresh, with the same `assess` the card runs, as of
+`HealthKitManager.lastRefreshed` — never the fetch layer (HK10). Which refreshes write is one table,
+`ReadinessRefreshTrigger.writesRecord`: every one of Today's (on appearing, on returning to the foreground, after the
+primer) and EVERY refresh the user starts — Today's pull-to-refresh and the detail screen's Refresh button, which writes
+even when the detail screen was opened from Settings (it reads the app's container from the environment; the record
+never stores the training context, so a detail screen without one records the same). The passive refreshes — the
+detail screen's on appearing, and Settings' — still never write.
 `ReadinessHistoryPolicy.dayToWrite` allows a write only while connected (`accessState` is `.connected` — never while not
 connected, loading, off or unavailable) and only before 6 PM local on the waking day — the sleep day's own end
 (`ReadinessLogic.sleepDayBoundaryHour`, wall clock, so daylight saving can't move it); from 6 PM that day's record is
@@ -754,7 +867,8 @@ one this app can't read — is an EMPTY ring, never a colour it didn't have. The
 each cell as one element, "<weekday>, <the headline's own words>" — "Monday, Take it easier", "Saturday, Learning your
 normal · 9 of 14 nights" — or "Tuesday, no record". The Today card is unchanged.
 Files: `Models/ReadinessDay.swift`, `Utilities/ReadinessRecord.swift`, `Utilities/ReadinessHistoryStore.swift`,
-`Views/ReadinessHistoryStripView.swift`, `Views/ReadinessDetailView.swift`, `Views/TodayView.swift`.
+`Utilities/ReadinessRefresh.swift`, `Views/ReadinessHistoryStripView.swift`, `Views/ReadinessDetailView.swift`,
+`Views/TodayView.swift`.
 
 ### The Sleep ⓘ
 The detail screen's Sleep row has an ⓘ (`info.circle`, accessibility label "How FitLog counts sleep", a 44 × 44 pt
@@ -793,7 +907,11 @@ strain variant, where it has a reading last night and a 30-night history. `-uite
 history over the six days before today through the real record coding, with the rubric's codes — 1 day back Take it
 easier (HRV Low), 2 Rest today (HRV Low and resting heart rate Up), 3 no record, 4 learning (9 nights), 5 waiting, 6 not enough data — so the strip shows every kind of cell and a gap; with the
 fixture's own refresh, Today also writes today's record. `-uitestHealthNotAsked` makes Health read as never asked, in
-memory only, so the Today card opens the primer. No HealthKit call is made and nothing is written to UserDefaults beyond the
+memory only, so the Today card opens the primer. `-uitestHeartRateNotAsked` (with the fixture) sets
+`needsHeartRatePermission`, in memory only, so the connected card shows "Allow heart rate for your morning reading"
+and its tap opens the primer. The fixture pins `lastRefreshed` to 08:00, so the card and the detail screen read "Read
+at 8:00 AM". Its resting heart rate history is synthetic per-night values, put through the same logic as the others —
+not built from heart-rate samples. No HealthKit call is made and nothing is written to UserDefaults beyond the
 seeds' usual bodyweight default. It exists so the card, the detail screen and their ⓘs can be captured; the simulator
 has no real Health data.
 Files: `Utilities/UITestSeed+ReadinessFixture.swift` (moved out of `Utilities/UITestSeed.swift` unchanged on
@@ -808,7 +926,9 @@ under its usual and the resting-heart-rate note (`readiness-12-card-sleep-under-
 `testCard_sleepUnderUsual_withANote`); `readiness-13`: Take it easier with signs of strain); the detail screen with an orange verdict and
 the "How readiness works" explanation (`readiness-10`, `readiness-11`); the detail screen's strain section
 (`readiness-14`); the detail screen's "Last 7 days" strip over the history seed (`readiness-15`,
-`testDetailHistoryStrip`); the Health primer (`readiness-16`, `testHealthPrimer`). Every detail-screen shot shows the
+`testDetailHistoryStrip`); the Health primer (`readiness-16`, `testHealthPrimer`); the connected card with "Allow heart
+rate for your morning reading" (`readiness-17-card-allow-heart-rate-dark`, `testCard_allowHeartRate`, through
+`-uitestHeartRateNotAsked`; not yet captured). Every detail-screen shot shows the
 strip. `HomeScreenshotTests.testHomeReadinessConnected`:
 Today with the connected card over the history seed (`screenshots/home/home-06-readiness-connected-dark.png`).
 
@@ -833,13 +953,34 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   keep the deviation built on the display state, never computed separately, and keep the selection in the pure
   `currentReading`.
 - **A night's value is the mean of the samples taken while asleep, in the sleep day's union; a night with no sleep
-  has no reading; the night history is dated at the waking day; resting heart rate reads the waking day; "last
+  has no reading; the night history is dated at the waking day; resting heart rate reads today's sleep day; "last
   night" is never yesterday's figure** (HK14). → `ReadinessNightTests`
   (`testNightValue_samplesInsideTheAsleepUnionCount_outsideDoNot`, `testNightValue_theUnionHoldsItsStart_notItsEnd`,
   `testNightValue_aNightWithNoSleepTracked_hasNoReading`, `testNightValue_sleepButNoSampleWhileAsleep_hasNoReading`,
   `testNightHistory_datedAtTheWakingDay_acrossDaylightSaving`, `testCurrentReading_beforeTheWatchSyncs_isNotYesterdaysValue`,
   `testNightValues_lastNightNotSyncedYet_noReading_andWaiting`, `testCurrentReading_sleep_equalsLastNightAsleepHours`,
-  `testCurrentReading_restingHeartRate_usesOnlyTheWakingDay`).
+  `testCurrentReading_restingHeartRate_usesOnlyTodaysSleepDay`).
+- **The night-time resting heart rate (HK14 as amended 2026-11-08, F3): the LOWEST 30-minute window mean; at least 5
+  samples (4 never); a window never crossing an awake gap, ending inside its own stretch; a stretch under 30 minutes
+  giving none and one of exactly 30 giving one; a stretch holding its start, not its end; dated at the waking day across
+  daylight saving; no sleep or no samples → nil** → `ReadinessNightHeartRateTests` (`testLowestWindow_wins`,
+  `testWindow_fourSamplesVersusFive`, `testWindow_neverCrossesAnAwakeGap`, `testStretchUnderThirtyMinutes_givesNone`,
+  `testSampleAtTheStretchStartCounts_atItsEndDoesNot`, `testHistory_datedAtTheWakingDay_acrossDaylightSaving`,
+  `testNoSleepOrNoSamples_givesNil`).
+- **The bounded heart-rate read: one span per sleep day, from its asleep union's first start to its last end, over the
+  61 history sleep days, today's clipped to now; a reading in an awake gap inside a span read but never counted; heart
+  rate in the read set directly, Apple's resting heart rate not read** → `ReadinessNightHeartRateTests`
+  (`testReadIntervals_onePerSleepDay_theSixtyOneDayWindow`, `testSampleInAnAwakeGap_isInsideTheReadSpan_butNeverCounts`,
+  `testReadTypes_holdHeartRate_notApplesRestingHeartRate`). That `fetchHeartRateSamples` ORs one `.strictStartDate`
+  predicate per span and never runs unbounded or falls back → NO GUARD (no test reaches a live Health store); keep the
+  read built from `readIntervals`.
+- **The heart-rate permission flag: set only with the asked bit AND iOS's `.shouldRequest`; once the primer is
+  dismissed, clear for the rest of the session, back on a fresh launch while the status is still `.shouldRequest`** →
+  `ReadinessNightHeartRateTests` (`testPermissionFlag_onlyWithTheAskedBit_andShouldRequest`,
+  `testPermissionFlag_clearForTheSessionAfterADismissal_backOnAFreshLaunch`). That `refresh()` checks it, that every
+  route out of Today's primer calls `heartRatePrimerDismissed`, and that the card routes to the primer while it is set →
+  NO GUARD beyond `ReadinessScreenshotTests.testCard_allowHeartRate` (the line, and the tap opening the primer, through
+  the fixture).
 - **Wrist temperature by sleep day — the prior night never shows as last night, no lookback; yesterday = the
   previous calendar day; each signal's window** → `ReadinessNightTests`
   (`testCurrentReading_wristTemperature_bySleepDay_thePriorNightNeverShowsAsLastNight`,
@@ -850,9 +991,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (`testUnavailableCopy_nightSignalWithReadingsButNoSleep_needsSleepTracking`,
   `testUnavailableCopy_everyOtherStateFourCase_keepsItsCurrentCopy`). That `refresh()` passes the flag, and that the
   row reads `SignalDisplayState.unavailableCopy` → NO GUARD.
-- **Waiting: a core signal in state 3, its last reading from the previous sleep day, before noon local time** →
-  `ReadinessNightTests` (`testIsWaiting_beforeNoonVersusAfter`,
-  `testIsWaiting_previousDayVersusOlderData_andOnlyTheCoreSignalsInState3`).
+- **Waiting: sleep or HRV in state 3, its last reading from the previous sleep day, before noon local time; resting
+  heart rate never waits** → `ReadinessNightTests` (`testIsWaiting_beforeNoonVersusAfter`,
+  `testIsWaiting_previousDayVersusOlderData_andOnlyTheCoreSignalsInState3`),
+  `ReadinessNightHeartRateTests.testRestingHeartRate_neverWaits`.
 - **The arrow tint: the logic's polarity and deviation; sleep, HRV and resting heart rate orange only when the night
   counts (resting heart rate +3 not tinted, +5 tinted, inside the band or not), every other tint only beyond the band,
   either way and contextual grey** → `ReadinessNightTests` (`testArrowTint_everyPolarity_insideAndBeyondTheBand`,
@@ -879,7 +1021,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   notes with rising last, "Based on…"), the green reason needing every core deviation measured and no one-night note,
   an unbaselined core signal (sleep included) not used and named in the note, a verdict needing two core signals
   measured last night, the order learning → waiting → not enough data → verdict, learning before waiting, waiting for
-  sleep or HRV but never resting heart rate, a missing resting heart rate making Rest today impossible, no verdict without a
+  sleep or HRV but never resting heart rate (no reading last night is missing, never "not in yet" — which only an old
+  record still draws), a missing resting heart rate making Rest today impossible, no verdict without a
   core reading, training load never changing the
   colour, the training context, and every approved string — the rubric's, and rule versions 1–2's still drawn for old
   records** → `ReadinessVerdictTests` (`testVerdict_noFlag_readyToTrain_withTheUsualRangeReason`,
@@ -895,7 +1038,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testGreenReason_needsEveryCoreDeviationMeasured_noSpreadWithholdsIt`,
   `testUnbaselinedCoreSignal_notUsed_andNamedInTheNote`, `testVerdict_needsTwoCoreSignalsMeasuredLastNight`,
   `testOrder_learningThenWaitingThenNotEnoughData`,
-  `testLearning_zeroOneAndTwoBaselines`, `testWaiting_sleepOrHRV_butNotRestingHeartRate`,
+  `testLearning_zeroOneAndTwoBaselines`, `testWaiting_sleepOrHRV_restingHeartRateNeverWaits`,
   `testOrder_learningBeforeWaiting`, `testRestingHeartRateMissing_restTodayImpossible_andTheNoteNamesTheSignalsUsed`,
   `testNoCoreReading_noVerdict`, `testTrainingLoad_neverChangesTheColour`,
   `testTrainingContext_wording_andOmittedWithoutAChronicBaseline`, `testApprovedStrings_…`).
@@ -955,7 +1098,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   empty and add no `@Model`, field or UserDefaults key for a raw reading.
 - **The daily record holds only what the card showed, as stable codes and internal-unit figures, and redraws
   identically: every outcome, flag reason, note and strain line; °C stored, converted at display; the training context
-  never stored; the code table pinned (rule version 3, every reason with its own code); an unknown code, or a rubric
+  never stored; the code table pinned (rule version 4, every reason with its own code); an unknown code, or a rubric
   reason without its figures, an empty cell, never a crash; a version-2 record still drawing "Sleep under 6 hours"
   and "well below / well above your usual"; a new record never writing an old code** (HK3) → `ReadinessHistoryTests`
   (`testRoundTrip_everyOutcomeFlagReasonNoteAndStrainLine_identical`,
@@ -968,9 +1111,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   off or unavailable; calendar days across daylight saving** → `ReadinessHistoryTests`
   (`testWritePolicy_oneRecordPerDay_overwrittenByALaterRefresh`, `testWritePolicy_frozenFromSixPM_onItsWakingDay`,
   `testWritePolicy_noRecordInTheExcludedStates`, `testWritePolicy_acrossDaylightSaving`,
-  `testDayKey_localDayInTheCalendarsZone`). That `TodayView` is the ONE writer, that it passes the card's own
-  assessment and `lastRefreshed`, and that a failed write is logged only → NO GUARD; keep every write in
-  `ReadinessHistoryStore`, never in `HealthKitManager` (HK10).
+  `testDayKey_localDayInTheCalendarsZone`). Rule version 4 → `ReadinessNightHeartRateTests.testRuleVersion_four`.
+- **Every user-started refresh — pull-to-refresh and the detail screen's Refresh button — and each of Today's writes the
+  day's record after the refresh, as of its time; the detail screen's passive refresh on appearing never does** →
+  `ReadinessNightHeartRateTests.testUserStartedRefresh_writesTheRecord_thePassiveOneDoesNot` (the trigger table and
+  `ReadinessRefresh.run`). That each view passes its own trigger, that the shared step passes the card's own assessment
+  and `lastRefreshed`, and that a failed write is logged only → NO GUARD; keep every write in `ReadinessHistoryStore`
+  through `ReadinessRefresh`, never in `HealthKitManager` (HK10), and never change `SettingsView` to write.
 - **The strip: seven calendar days, today's from the live card, an empty cell for a day with no record, its VoiceOver
   text** → `ReadinessHistoryTests.testStripCells_sevenDays_todayFromTheLiveCard_aGapIsEmpty`;
   `ReadinessScreenshotTests.testDetailHistoryStrip` (each cell's label, end to end). The icons and colours → NO GUARD
@@ -980,6 +1127,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testReadinessDay_excludedFromBackupRoundTrip_restoreLeavesItUntouched_safetyCopyHoldsNone`,
   `testReadinessDay_importLeavesItUntouched`); the migration → `ReadinessDayMigrationTests` (`docs/data-model.md`).
 - **The primer's sentence** → `ReadinessScreenshotTests.testHealthPrimer` (the exact text).
+- **F3's strings — the row label "Resting Heart Rate (asleep)", "Read at <time>" in the locale's short time style,
+  "Allow heart rate for your morning reading"** → `ReadinessNightHeartRateTests.
+  testApprovedStrings_rowLabel_readAt_andAllowHeartRate`; the read time and the Refresh button on screen →
+  `ReadinessScreenshotTests` (`testDetailConnected_readyToTrain`, `testCard_readyToTrain`, `testCard_allowHeartRate`).
 - **No baseline or state logic in the fetch layer** (HK10). → NO GUARD (structural); new logic goes in
   `ReadinessLogic`, where the tests reach it.
 - **The access-state derivation, the tap routing and the signals' own state-4 copy** (HK13, HK5, HK9). → NO GUARD
@@ -987,8 +1138,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The fixture stays simulator-only and writes nothing** → NO GUARD beyond its `#if DEBUG && targetEnvironment(simulator)`
   condition (`docs/security.md`).
 - **Real Health values on a real phone** — the sleep figure against Apple Health, the Watch signals, the night values
-  against Health's own readings, whether Apple has written the waking day's resting heart rate by the morning, and the
-  foreground refresh picking up a later Watch batch → device-only (`docs/device-signoff.md`).
+  against Health's own readings, the night-time resting heart rate against the Watch's heart rate while asleep, the
+  heart-rate permission sheet for an existing user, and the foreground refresh or a pull-to-refresh picking up a later
+  Watch batch → device-only (`docs/device-signoff.md`).
 
 ## Known issues
 
@@ -1001,10 +1153,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   "KNOWN ISSUE — the wrist-temperature read (Phase 2 item c)"
 - On Don't Allow, the primer briefly re-appears before Today shows (cosmetic). → roadmap: "KNOWN ISSUE — the primer
   flash on Deny (Phase 2 item d, cosmetic)"
-- Resting heart rate's waking-day value appears only once Apple has written a resting-HR sample that STARTS today;
-  when Apple writes it in the morning is unpublished and not yet checked on a phone. Until then it reads "no reading
-  last night" — never yesterday's; before noon the verdict goes on without it, "resting heart rate not in yet". The day's value is the average of
-  that day's samples so far, so it can move during the day. → device check
+- Resolved by F3 (2026-11-08): Apple's late resting heart rate. Apple wrote the waking day's value after the next
+  midnight on most days, so the morning card almost never had it; FitLog now works out the night-time resting heart
+  rate from heart rate read while asleep, which arrives with the sleep stages (HK14 as amended).
+- A user who declines heart rate in iOS's sheet gets resting heart rate's general state-4 copy ("No data. Needs Apple
+  Watch and this type on in Settings > Health."), not a heart-rate-specific line. → roadmap: a follow-up covers the
+  wording
 - Settings' "Connected" row opens the detail screen without the training context: `SettingsView` doesn't pass the
   training load (`SettingsView` was outside slice 2b). → roadmap: (hz)
 - The two hand-captured screenshots (readiness-01, home-06) are replaced by test-made ones. → roadmap: (hx)

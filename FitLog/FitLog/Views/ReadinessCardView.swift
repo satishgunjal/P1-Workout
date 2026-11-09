@@ -61,8 +61,21 @@ struct ReadinessCardView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Readiness")
-        // VoiceOver reads the verdict's label, reasons, suggestion and note (the card is one element).
-        .accessibilityValue(cardState == .connected ? ReadinessSummaryView.spokenText(assessment) : "")
+        // VoiceOver reads the verdict's label, reasons, suggestion and notes, then the "Allow heart rate…" line and the
+        // read time (the card is one element).
+        .accessibilityValue(cardState == .connected ? spokenValue : "")
+    }
+
+    /// The card's VoiceOver value: the summary, then the lines beneath the rows, in the order they show.
+    private var spokenValue: String {
+        ([ReadinessSummaryView.spokenText(assessment)] + footerLines).joined(separator: ". ")
+    }
+
+    /// The lines under the rows: "Allow heart rate for your morning reading" while heart rate has never been asked
+    /// (F3), then "Read at <time>" — nothing without a completed refresh.
+    private var footerLines: [String] {
+        (health.needsHeartRatePermission ? [HealthCopy.allowHeartRate] : [])
+            + [ReadinessFormat.readAt(health.lastRefreshed)].compactMap { $0 }
     }
 
     // MARK: - Header
@@ -130,6 +143,16 @@ struct ReadinessCardView: View {
                     ReadinessRow(state: state, deviation: health.deviations.first { $0.signal == state.signal })
                 }
             }
+            if health.needsHeartRatePermission {
+                Text(HealthCopy.allowHeartRate)
+                    .font(.caption)
+                    .foregroundStyle(Color.accentColor)
+            }
+            if let readAt = ReadinessFormat.readAt(health.lastRefreshed) {
+                Text(readAt)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -138,10 +161,11 @@ struct ReadinessCardView: View {
     private func handleTap() {
         switch cardState {
         case .connected:
-            // Access granted → open the Readiness detail screen (Stage 4). NO primer.
-            onTap(.openDetail)
+            // Heart rate never asked (F3, a user connected before it) → the primer, once more; iOS's sheet then shows
+            // only heart rate. Otherwise → the Readiness detail screen (Stage 4).
+            onTap(health.needsHeartRatePermission ? .connect : .openDetail)
         case .notConnected:
-            // First connect only → the primer. This is the ONLY path that opens it.
+            // First connect → the primer.
             onTap(.connect)
         case .accessOff:
             // Guidance line is already shown; route to iOS Settings, never the primer.
@@ -154,7 +178,7 @@ struct ReadinessCardView: View {
 
 /// What a tap on the readiness card should do, resolved from its access state.
 enum ReadinessCardTapIntent {
-    case connect       // never asked → open the primer (first connect only)
+    case connect       // never asked, or heart rate never asked (F3) → open the primer
     case openDetail    // granted → navigate to the Readiness detail screen
     case openSettings  // access off → deep-link to iOS Settings (not the primer)
     case none          // unavailable / still loading → do nothing

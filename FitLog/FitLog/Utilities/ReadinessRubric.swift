@@ -49,7 +49,7 @@ struct HRVWeekTrend: Equatable {
 
 /// Resting heart rate over the last days against its usual, on the exact values.
 struct RestingHeartRateRise: Equatable {
-    /// The mean of Apple's daily values over the last `ReadinessRubric.risingMeanDays` days, in bpm.
+    /// The mean of the night values (F3) over the last `ReadinessRubric.risingMeanDays` sleep days, in bpm.
     let mean: Double
     /// How many of those days had a value.
     let days: Int
@@ -178,7 +178,7 @@ enum ReadinessRubric {
     // MARK: Trends, from the histories
 
     /// The HRV week trend and resting heart rate rising from their histories (PURE) — the per-sleep-day HRV night
-    /// history and Apple's daily resting heart rate history a refresh builds, each dated at the start of its day. Each
+    /// history and the night-time resting heart rate history a refresh builds, each dated at the start of its day. Each
     /// is judged against its usual from the SAME history (`ReadinessLogic.baseline`, HK6); without a usual, or with too
     /// few days, it is nil.
     static func trends(hrv: [ReadingSample]?, restingHeartRate: [ReadingSample]?,

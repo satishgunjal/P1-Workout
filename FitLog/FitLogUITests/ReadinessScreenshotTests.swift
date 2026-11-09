@@ -48,6 +48,10 @@ final class ReadinessScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Ready to train"].waitForExistence(timeout: UITestWait.element), "the verdict")
         XCTAssertTrue(app.staticTexts["Compared with your last 60 days"].exists)
         XCTAssertTrue(app.staticTexts["Last 7 days · 18 working sets · usual 12"].exists, "the training context")
+        // F3: the read time under the verdict (the fixture's clock, 08:00; en_US's short time has U+202F before AM)
+        // and the toolbar's Refresh button.
+        XCTAssertTrue(app.staticTexts["Read at 8:00\u{202F}AM"].exists, "the read time under the verdict")
+        XCTAssertTrue(app.buttons["Refresh"].exists, "the detail screen's Refresh button")
         shot("readiness-01-detail-connected-dark", app)
     }
 
@@ -72,7 +76,9 @@ final class ReadinessScreenshotTests: XCTestCase {
     }
 
     /// The Today card in each fixture state: the verdict's label leads what VoiceOver reads.
-    @MainActor func testCard_readyToTrain() throws { captureCard("Green", "Ready to train", "readiness-04-card-ready-dark") }
+    @MainActor func testCard_readyToTrain() throws {
+        captureCard("Green", "Ready to train", "readiness-04-card-ready-dark", contains: "Read at 8:00\u{202F}AM")
+    }
     @MainActor func testCard_takeItEasier() throws {
         captureCard("Orange", "Take it easier", "readiness-05-card-take-it-easier-dark")
     }
@@ -138,6 +144,30 @@ final class ReadinessScreenshotTests: XCTestCase {
         XCTAssertTrue(labels[6].hasSuffix(", Ready to train"), "today, from the live card: \(labels[6])")
         sleep(1)   // let the screen settle
         shot("readiness-15-detail-history-strip-dark", app)
+    }
+
+    /// A user connected before heart rate was asked (F3, `-uitestHeartRateNotAsked`, in memory only): the connected
+    /// card ends with "Allow heart rate for your morning reading", then the read time, and its tap opens the primer
+    /// instead of the detail screen. Nothing is tapped past the primer, so nothing is asked.
+    @MainActor func testCard_allowHeartRate() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestReadinessFixture", "-uitestReadinessVariantGreen", "-uitestHeartRateNotAsked",
+                               "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appeared")
+        let card = card(app)
+        XCTAssertTrue(card.waitForExistence(timeout: UITestWait.element), "the readiness card")
+        expectation(for: NSPredicate(format: "value BEGINSWITH %@", "Ready to train"), evaluatedWith: card)
+        waitForExpectations(timeout: UITestWait.element)
+        XCTAssertTrue((card.value as? String)?.hasSuffix(
+            "Allow heart rate for your morning reading. Read at 8:00\u{202F}AM") == true,
+                      "the line, then the read time, end what the card reads")
+        sleep(1)   // let the card settle
+        shot("readiness-17-card-allow-heart-rate-dark", app)
+        card.tap()
+        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: UITestWait.nav),
+                      "the tap opens the primer, not the detail screen")
+        XCTAssertFalse(app.navigationBars["Readiness"].exists, "not the detail screen")
     }
 
     /// The Health primer, opened from the Today card when Health has never been asked (`-uitestHealthNotAsked`, in

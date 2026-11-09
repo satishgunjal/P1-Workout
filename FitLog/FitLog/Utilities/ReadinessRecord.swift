@@ -164,7 +164,11 @@ enum ReadinessRecordCoding {
     ///   amended).
     /// - 3 (2026-11-08, the rubric): HK15 as amended — the core signals judged on whole numbers against their usual,
     ///   with new reason and note codes; the old reasons and the short-sleep note are never written again.
-    static let ruleVersion = 3
+    /// - 4 (2026-11-08, F3): the night-time resting heart rate (HK14 as amended) — the lowest 30-minute average of the
+    ///   heart-rate readings within one stretch of sleep, with its own usual, in place of Apple's daily value; resting
+    ///   heart rate never waits, so "not in yet" is never written again. No new codes. A screen that redraws an old
+    ///   record's reasons must label resting heart rate by version: 3 or below is Apple's daily value.
+    static let ruleVersion = 4
 
     /// An assessment as a record's columns. Throws only when a figure can't be written as JSON (not finite).
     static func fields(for assessment: ReadinessAssessment) throws -> ReadinessRecordFields {

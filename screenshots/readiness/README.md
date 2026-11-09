@@ -29,6 +29,7 @@ Until Phase 5.4 slice 2b, `readiness-01` and `home/home-06` were captured BY HAN
 | `readiness-14-detail-signs-of-strain-dark.png` | `testDetailSignsOfStrain` | the detail screen: the strip, then the signs-of-strain section — each signal's line over the window, and the reminder that these are signs, not a diagnosis |
 | `readiness-15-detail-history-strip-dark.png` | `testDetailHistoryStrip` | the detail screen's "Last 7 days" strip over the history seed: not enough data, waiting, learning, an empty ring for a day with no record, Rest today, Take it easier, and today's Ready to train |
 | `readiness-16-health-primer-dark.png` | `testHealthPrimer` | the Health primer, never asked: "FitLog only reads this. It keeps a short daily readiness summary on your iPhone — not your full Health data." |
+| `readiness-17-card-allow-heart-rate-dark.png` | `testCard_allowHeartRate` | the Today card, connected, for a user not yet asked about heart rate (`-uitestHeartRateNotAsked`): Ready to train, the rows, then "Allow heart rate for your morning reading" and "Read at 8:00 AM"; its tap opens the primer |
 | `../home/home-06-readiness-connected-dark.png` | `HomeScreenshotTests.testHomeReadinessConnected` | Today with the connected card over the history seed |
 
 `screenshots/readiness/` is not in `scripts/regen-screenshots.sh`'s folder map; `home/` is, so a regen of

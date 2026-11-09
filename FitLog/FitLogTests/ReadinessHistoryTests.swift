@@ -240,7 +240,7 @@ final class ReadinessHistoryTests: XCTestCase {
         XCTAssertEqual(ReadinessRecordCodes.direction("down"), .down)
         XCTAssertEqual([ReadinessRecordCodes.learning, ReadinessRecordCodes.waiting, ReadinessRecordCodes.verdict,
                         ReadinessRecordCodes.notEnoughData], ["learning", "waiting", "verdict", "notEnoughData"])
-        XCTAssertEqual(ReadinessRecordCoding.ruleVersion, 3, "version 3: the rubric (2026-11-08)")
+        XCTAssertEqual(ReadinessRecordCoding.ruleVersion, 4, "version 4: the night-time resting heart rate (F3, 2026-11-08)")
     }
 
     /// An unknown stored code — from a newer app, or a damaged row — reads back as nil: a neutral, empty cell. Never

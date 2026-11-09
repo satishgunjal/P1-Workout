@@ -47,7 +47,7 @@ struct TodayView: View {
     private let ticker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     /// Shared readiness source (Stage 2/3). Reads Health only; the card's daily summary is recorded by
-    /// `recordReadinessDay` (the daily readiness history), never a raw reading.
+    /// `refreshReadiness` (the daily readiness history, `ReadinessRefresh`), never a raw reading.
     private let health = HealthKitManager.shared
     /// Bridge for notification-tap routing (Notifications Stage 2).
     private let router = AppRouter.shared
@@ -80,6 +80,8 @@ struct TodayView: View {
                 .padding()
                 .padding(.bottom, 72)
             }
+            // Pull to refresh: a refresh the user starts — it writes the day's record (F3).
+            .refreshable { await refreshReadiness(.pullToRefresh) }
             .navigationTitle("FitLog")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -117,14 +119,18 @@ struct TodayView: View {
             .navigationDestination(isPresented: $showReadinessDetail) {
                 ReadinessDetailView(health: health, trainingLoad: trainingLoad)
             }
-            .task { await refreshReadiness() }
+            .task { await refreshReadiness(.todayAppears) }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await refreshReadiness() } }
+                if phase == .active { Task { await refreshReadiness(.todayForeground) } }
             }
             .onChange(of: finishedSessions.count) { _, _ in refreshTrainingLoad() }
             .onChange(of: showHealthPrimer) { _, isPresented in
+                guard !isPresented else { return }
+                // The primer closed by ANY route (Continue, Not Now, Cancel, a swipe): stop asking for heart rate for
+                // the rest of this session (F3), so the card reaches the detail screen again — before the refresh.
+                health.heartRatePrimerDismissed()
                 // The user may have just granted access in the primer → refresh.
-                if !isPresented { Task { await refreshReadiness() } }
+                Task { await refreshReadiness(.primerClosed) }
             }
             .onReceive(ticker) { _ in
                 if let session = activeSessions.first {
@@ -330,26 +336,13 @@ struct TodayView: View {
     // MARK: - Readiness refresh + routing
 
     /// Recompute readiness signals if the user has connected Health, then record what the card shows as the current
-    /// sleep day's record in the daily readiness history — the ONE writer (`ReadinessHistoryStore`; never the fetch
-    /// layer, HK10). The store writes only while connected and before 6 PM on the waking day; a failed write is logged
-    /// only.
-    private func refreshReadiness() async {
+    /// sleep day's record in the daily readiness history — through the shared step (`ReadinessRefresh.run`) and the
+    /// ONE writer (`ReadinessHistoryStore`; never the fetch layer, HK10). Every one of Today's refreshes writes; the
+    /// store writes only while connected and before 6 PM on the waking day; a failed write is logged only.
+    private func refreshReadiness(_ trigger: ReadinessRefreshTrigger) async {
         refreshTrainingLoad()
-        guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
-        await health.refresh()
-        recordReadinessDay()
-    }
-
-    /// The card's assessment — the same pure `assess` the card runs, as of the refresh — into the history.
-    private func recordReadinessDay() {
-        guard let asOf = health.lastRefreshed else { return }
-        let calendar = Calendar.current
-        let assessment = ReadinessVerdictLogic.assess(signals: health.signals, deviations: health.deviations,
-                                                      strain: health.strain, trends: health.trends,
-                                                      trainingLoad: trainingLoad,
-                                                      asOf: asOf, calendar: calendar)
-        ReadinessHistoryStore(container: modelContext.container)
-            .record(assessment, accessState: health.accessState, asOf: asOf, calendar: calendar)
+        await ReadinessRefresh.run(trigger, health: health, container: modelContext.container,
+                                   trainingLoad: trainingLoad)
     }
 
     /// The training load as of now (`TrainingLoadLogic.summary` over `WorkoutRepository.loadSetRows`, the 35 days it
@@ -371,9 +364,9 @@ struct TodayView: View {
         }
     }
 
-    /// Route a readiness-card tap by its resolved intent. The primer opens ONLY on a
-    /// first connect (`.connect`); after grant the card opens the detail screen and
-    /// never the primer again.
+    /// Route a readiness-card tap by its resolved intent. The primer opens on a first connect (`.connect`) and once
+    /// more for a user connected before heart rate was asked (F3, the card's "Allow heart rate…" line); otherwise the
+    /// connected card opens the detail screen.
     private func handleReadinessTap(_ intent: ReadinessCardTapIntent) {
         switch intent {
         case .connect:      showHealthPrimer = true

@@ -8,13 +8,13 @@ import Foundation
 // Each core signal is judged against its usual on the whole numbers the card shows (`ReadinessRubric`): resting heart
 // rate COUNTS at 5 bpm or more above usual; HRV at 20% or more below usual, or when its 7-night average is 10% or more
 // below; sleep at 90 minutes or more under usual. Smaller changes — resting heart rate 3–4 up or 10 or more below, HRV
-// 10–19% below — are NOTES, never the colour; resting heart rate rising over the last 5 days is a message only. Rest
+// 10–19% below — are NOTES, never the colour; resting heart rate rising over the last 5 nights is a message only. Rest
 // today: resting heart rate 10 or more up, or 5 or more up together with HRV 20% or more below; any other counting
 // signal → Take it easier; none → Ready to train. Before the verdict: fewer than two core signals with a baseline →
 // learning; sleep or HRV waiting (slice 2a's `ReadinessLogic.isWaiting`) → waiting; fewer than two core signals
 // MEASURED against their usual last night → not enough data. The verdict uses only the core signals measured against a
-// baseline; the one signal missing, not in yet or still being learned is named in the note — with resting heart rate
-// not used, Rest today is impossible. Training load is a plain fact beside the verdict and NEVER changes its colour.
+// baseline; the one signal missing or still being learned is named in the note — with resting heart rate not used, Rest
+// today is impossible. Resting heart rate is the night-time measure (F3, `ReadinessNightHeartRate`) and never waits. Training load is a plain fact beside the verdict and NEVER changes its colour.
 //
 // Signs of strain over several nights (HK16, slice 3b; `ReadinessLogic.strain`): two or more of resting heart rate,
 // HRV, respiratory rate and wrist temperature off their usual over the last 7 sleep days add their own line, and raise
@@ -56,7 +56,7 @@ enum ReadinessOutcome: Equatable {
     /// the progress shown: the second-highest day count among the core signals — learning ends when two reach 14.
     case learning(nights: Int)
     /// Sleep or HRV is waiting for last night's data (`ReadinessLogic.isWaiting`). Resting heart rate never waits
-    /// the verdict: it is used without it.
+    /// (F3): it arrives with the sleep stages.
     case waiting
     case verdict(ReadinessVerdict)
     /// Fewer than two core signals have a `.measured` deviation last night — a reading compared with its usual. No
@@ -96,8 +96,8 @@ struct ReadinessFlag: Equatable {
         case restingHeartRateUnusuallyLow
         /// HRV 10–19% below usual.
         case hrvSlightlyLow
-        /// Resting heart rate rising over the last 5 days, its 7-day mean 3 bpm or more above usual; `value` is that
-        /// mean, `nights` its day count. A message only.
+        /// Resting heart rate rising over the last 5 nights, its 7-night mean 3 bpm or more above usual; `value` is
+        /// that mean, `nights` its night count. A message only.
         case restingHeartRateRising
 
         /// Whether a stored flag of this reason must carry its usual (every rubric reason does).
@@ -139,7 +139,7 @@ struct ReadinessAssessment: Equatable {
     /// The core signals the verdict used — each measured against its baseline (display state 1); empty unless
     /// `outcome` is a verdict.
     let usedSignals: [ReadinessSignal]
-    /// The core signals with no reading last night, other than resting heart rate not in yet; empty unless a verdict.
+    /// The core signals with no reading last night; empty unless a verdict.
     let missingSignals: [ReadinessSignal]
     /// The core signals with a reading last night but no baseline yet (display state 2) — not used, and named in the
     /// note as still being learned. Empty unless a verdict.
@@ -147,7 +147,9 @@ struct ReadinessAssessment: Equatable {
     /// The old short-sleep note (rule versions 1–2): last night's sleep, in hours, when it was under 6 hours and did
     /// not flag. A record written then still redraws it ("Sleep under 6 hours"); `assess` now always gives nil.
     let shortSleepNoteHours: Double?
-    /// Resting heart rate is waiting (Apple hasn't written the waking day's value yet); only with a verdict.
+    /// Resting heart rate was waiting for Apple's daily value (rule versions 1–3 only): a record written then still
+    /// redraws "resting heart rate not in yet"; `assess` now always gives false — the night-time resting heart rate
+    /// never waits (F3, rule version 4).
     let restingHeartRateNotInYet: Bool
     /// True when all three core signals have a deviation that is `.measured` (a real comparison with their usual), none
     /// counts, none carries a one-night note (slightly up, unusually low, slightly low), and there are no signs of
@@ -223,10 +225,10 @@ enum ReadinessVerdictLogic {
         // 4. The verdict, from the core signals measured against a baseline. A reading with no baseline is not judged
         //    against a usual; the note names it as still being learned. With two of three measured, at most ONE core
         //    signal is left out.
-        let restingNotInYet = isWaiting(.restingHeartRate)
+        //    Resting heart rate never waits (F3): with no reading last night it is missing, like any core signal.
         let learningSignals = coreSignals.filter { display($0)?.value != nil && display($0)?.state == .valueNoBaseline }
         let used = coreSignals.filter { display($0)?.value != nil && display($0)?.state == .valueWithBaseline }
-        let missing = coreSignals.filter { display($0)?.value == nil && !($0 == .restingHeartRate && restingNotInYet) }
+        let missing = coreSignals.filter { display($0)?.value == nil }
 
         /// A used signal's reading and usual, as the row shows them — only when both can be judged.
         func reading(_ signal: ReadinessSignal) -> (value: Double, usual: Double)? {
@@ -302,7 +304,7 @@ enum ReadinessVerdictLogic {
         let allMeasured = coreSignals.allSatisfy(isMeasured)
         return ReadinessAssessment(outcome: .verdict(verdict), flags: flags, usedSignals: used, missingSignals: missing,
                                    learningSignals: learningSignals, shortSleepNoteHours: nil,
-                                   restingHeartRateNotInYet: restingNotInYet,
+                                   restingHeartRateNotInYet: false,
                                    allInUsualRange: flags.isEmpty && !hasNightNote && allMeasured
                                        && strainSignals.isEmpty,
                                    trainingContext: context, strainSignals: strainSignals, notes: notes)
@@ -344,7 +346,7 @@ enum ReadinessVerdictCopy {
     /// heart rate up 6 bpm", "Resting heart rate well up — 11 bpm", "HRV 21% below your usual", "HRV down over the last
     /// week", "Sleep 1h 40m under your usual"; its notes "Resting heart rate slightly up — 3 bpm", "Resting heart rate
     /// unusually low — 11 bpm under", "HRV slightly below your usual — 12%", "Resting heart rate rising over the last 5
-    /// days · worth watching". A record of rule version 1 or 2 keeps its own: "HRV well below your usual", "Resting heart
+    /// nights · worth watching" (F3: "nights", 2026-11-08). A record of rule version 1 or 2 keeps its own: "HRV well below your usual", "Resting heart
     /// rate well above your usual", "Sleep well below your usual", "Sleep under 6 hours". Every figure is the whole
     /// number the rubric judged (`ReadinessRubric`), so the words match the colour.
     static func cardReason(_ flag: ReadinessFlag) -> String {
@@ -369,7 +371,7 @@ enum ReadinessVerdictCopy {
         case .hrvSlightlyLow:
             return "HRV slightly below your usual — \(drop(flag))%"
         case .restingHeartRateRising:
-            return "Resting heart rate rising over the last \(ReadinessRubric.risingSlopeDays) days\(separator)worth watching"
+            return "Resting heart rate rising over the last \(ReadinessRubric.risingSlopeDays) nights\(separator)worth watching"
         }
     }
 
@@ -377,7 +379,7 @@ enum ReadinessVerdictCopy {
     /// up 6 from your usual 55", "HRV 46 ms — 21% below your usual 58 ms", "HRV — averaging 51 ms over 6 nights, 12%
     /// below your usual 58 ms", "Sleep 4h 3m — 1h 40m under your usual 5h 43m", "Resting heart rate 58 bpm — slightly up
     /// from your usual 55", "Resting heart rate 44 bpm — 11 under your usual 55", "Resting heart rate — averaging 59 bpm
-    /// over 7 days, usual 55, rising over the last 5 days". A record of rule version 1 or 2 keeps its own: "HRV 38 ms —
+    /// over 7 nights, usual 55, rising over the last 5 nights". A record of rule version 1 or 2 keeps its own: "HRV 38 ms —
     /// well below your usual 52 ms", "Sleep 5h 40m — under 6 hours". `format` is the presentation layer's value
     /// formatter; a resting heart rate's usual is the whole number Δ was taken from, without its unit.
     static func detailReason(_ flag: ReadinessFlag, format: (ReadinessSignal, Double) -> String) -> String {
@@ -407,8 +409,8 @@ enum ReadinessVerdictCopy {
         case .restingHeartRateUnusuallyLow:
             return "\(reading) — \(abs(restingDelta(flag))) under your usual \(wholeUsual)"
         case .restingHeartRateRising:
-            return "Resting heart rate — averaging \(format(.restingHeartRate, flag.value)) over \(nights) days, usual "
-                + "\(wholeUsual), rising over the last \(ReadinessRubric.risingSlopeDays) days"
+            return "Resting heart rate — averaging \(format(.restingHeartRate, flag.value)) over \(nights) nights, usual "
+                + "\(wholeUsual), rising over the last \(ReadinessRubric.risingSlopeDays) nights"
         }
     }
 
@@ -539,15 +541,16 @@ enum ReadinessVerdictCopy {
     }
 
     /// "How readiness works" — the detail screen's ⓘ, beside the verdict: nine paragraphs, operator-approved
-    /// 2026-11-08 (the rubric); paragraph 7, signs of strain, is the one approved 2026-10-29, unchanged.
+    /// 2026-11-08 (the rubric; paragraphs 1 and 6 again for F3, the night-time resting heart rate); paragraph 7, signs
+    /// of strain, is the one approved 2026-10-29, unchanged.
     static let howItWorksTitle = "How readiness works"
     static let howItWorksParagraphs = [
-        "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.",
+        "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days. Resting heart rate is your calmest 30 minutes while asleep.",
         "Resting heart rate: within 2 bpm of your usual is normal. 3–4 bpm up is noted. 5–9 bpm up suggests taking it easier. 10 or more up — common when you're getting ill — suggests rest.",
         "HRV is the small variation in time between heartbeats; higher than your usual means you've recovered well. Up to 9% below usual is normal. 10–19% below is noted. 20% or more below, or a week averaging 10% or more below, suggests taking it easier.",
         "Sleep counts only when you slept 90 minutes or more under your usual.",
         "Ready to train: nothing past those limits. Take it easier: one thing past them. Rest today: resting heart rate 10 or more up, or 5 or more up together with HRV 20% or more below.",
-        "Trends: when your resting heart rate has been rising over the last 5 days and averages 3 bpm or more above usual, FitLog tells you. It's worth watching, but it doesn't change the colour.",
+        "Trends: when your resting heart rate has been rising over the last 5 nights and averages 3 bpm or more above usual, FitLog tells you. It's worth watching, but it doesn't change the colour.",
         "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay off your usual for several nights, FitLog says so — and the card is at least Take it easier.",
         "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
         "These are signs, not a diagnosis. If you feel unwell, rest. Chest pain, fainting, or a resting heart rate above 100 at rest — see a doctor."

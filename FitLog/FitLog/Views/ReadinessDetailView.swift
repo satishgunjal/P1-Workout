@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// The Readiness detail screen (v2 Phase 2 Stage 4), reached by tapping the Today
 /// readiness card when access is granted. At the top, the verdict (Phase 5.4 slice 2b, HK1 as amended, HK15) — its
@@ -8,12 +9,16 @@ import SwiftUI
 /// verdict (HK2). Beneath the verdict, the "Last 7 days" strip (`ReadinessHistoryStripView`, the daily readiness
 /// history); with signs of strain (HK16, slice 3b), their own section follows it, before the triad.
 ///
-/// Reads the `@Observable` manager's in-memory `signals` and the stored daily records; writes nothing — the one writer
-/// of the history is `ReadinessHistoryStore`, called from `TodayView`.
+/// Reads the `@Observable` manager's in-memory `signals` and the stored daily records. Its toolbar Refresh button (F3)
+/// is a refresh the user starts, so it writes the day's record through the shared step (`ReadinessRefresh`) and the
+/// one writer, `ReadinessHistoryStore` — even when this screen was opened from Settings; its refresh on appearing
+/// writes nothing. Under the verdict, "Read at <time>": the last completed refresh.
 struct ReadinessDetailView: View {
     let health: HealthKitManager
     /// The training load from FitLog's own sets, passed in by `TodayView`; nil → no training context line.
     var trainingLoad: TrainingLoadSummary? = nil
+
+    @Environment(\.modelContext) private var modelContext
 
     /// The Sleep row's ⓘ opens `ReadinessExplanationSheet` with `SleepCountingExplanation`'s operator-approved text
     /// (2026-10-10).
@@ -33,6 +38,13 @@ struct ReadinessDetailView: View {
             VStack(spacing: 16) {
                 // The verdict: a layer ABOVE the raw signals, never replacing them (HK2).
                 verdictCard
+                if let readAt = ReadinessFormat.readAt(health.lastRefreshed) {
+                    Text(readAt)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, -8)
+                }
                 // The last seven sleep days (the daily readiness history), today's from the live card.
                 ReadinessHistoryStripView(today: health.lastRefreshed ?? Date(),
                                           todayOutcome: health.accessState == .connected ? assessment.outcome : nil)
@@ -46,7 +58,15 @@ struct ReadinessDetailView: View {
         }
         .navigationTitle("Readiness")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await refresh() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { Task { await refresh(.detailRefreshButton) } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .accessibilityLabel("Refresh")
+            }
+        }
+        .task { await refresh(.detailAppears) }
         .sheet(isPresented: $showSleepInfo) {
             ReadinessExplanationSheet(title: SleepCountingExplanation.title,
                                       paragraphs: SleepCountingExplanation.paragraphs)
@@ -143,9 +163,11 @@ struct ReadinessDetailView: View {
 
     // MARK: - Refresh
 
-    private func refresh() async {
-        guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
-        await health.refresh()
+    /// On appearing, a passive refresh (no record); the Refresh button's, a user-started one that writes the day's
+    /// record (`ReadinessRefreshTrigger.writesRecord`).
+    private func refresh(_ trigger: ReadinessRefreshTrigger) async {
+        await ReadinessRefresh.run(trigger, health: health, container: modelContext.container,
+                                   trainingLoad: trainingLoad)
     }
 }
 

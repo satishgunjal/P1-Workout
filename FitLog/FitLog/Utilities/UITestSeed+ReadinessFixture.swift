@@ -1,6 +1,7 @@
 // SIMULATOR-ONLY (data safety, 2026-10-04): the readiness fixture. Moved out of `UITestSeed.swift` on 2026-11-08 to keep
 // that file under its size ceiling, then changed for the readiness rubric in the same slice: the variants retuned
-// (orange, red and shortsleep), its trends added, and the history seed's flags given the rubric's reasons. Like
+// (orange, red and shortsleep), its trends added, and the history seed's flags given the rubric's reasons; F3
+// (2026-11-08) added `-uitestHeartRateNotAsked`. Like
 // `UITestSeed.swift`, it requires BOTH `DEBUG` and the simulator.
 #if DEBUG && targetEnvironment(simulator)
 import Foundation
@@ -168,6 +169,15 @@ extension UITestSeed {
 
     static var healthNotAskedActive: Bool {
         ProcessInfo.processInfo.arguments.contains(healthNotAskedArgument)
+    }
+
+    /// `-uitestHeartRateNotAsked` (with `-uitestReadinessFixture`): a user connected before heart rate was asked (F3) —
+    /// `HealthKitManager.needsHeartRatePermission` set, in memory only — so the connected card shows "Allow heart rate
+    /// for your morning reading" and its tap opens the primer. Nothing is asked and nothing is written.
+    static let heartRateNotAskedArgument = "-uitestHeartRateNotAsked"
+
+    static var heartRateNotAskedActive: Bool {
+        ProcessInfo.processInfo.arguments.contains(heartRateNotAskedArgument)
     }
 
     /// `-uitestSeedReadinessHistory`: the daily readiness history behind the detail screen's "Last 7 days" strip — one

@@ -18,6 +18,9 @@ enum HealthCopy {
     /// fix it. Used verbatim by BOTH the Today readiness card and the Settings card.
     static let accessOffGuidance =
         "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."
+    /// The Today card's line while heart rate has never been asked (F3, `HealthKitManager.needsHeartRatePermission`);
+    /// the card's tap then opens the primer.
+    static let allowHeartRate = "Allow heart rate for your morning reading"
 }
 
 /// The tint of a row's arrow, a PURE function of the logic layer's polarity and deviation — the view keeps no
@@ -136,6 +139,18 @@ enum ReadinessFormat {
         let isFahrenheit = UnitTemperature(forLocale: locale, usage: .person) == UnitTemperature.fahrenheit
         let unit: UnitTemperature = isFahrenheit ? .fahrenheit : .celsius
         return String(format: "%.1f %@", isFahrenheit ? change * 1.8 : change, unit.symbol)
+    }
+
+    /// "Read at 7:42 AM" — the last completed refresh (`HealthKitManager.lastRefreshed`) in the locale's short time
+    /// style, under the card's rows and the detail screen's verdict (F3). nil without a completed refresh.
+    static func readAt(_ date: Date?, locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
+        guard let date else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return "Read at \(formatter.string(from: date))"
     }
 
     /// A whole number without its unit — a strain line's usual: "55".

@@ -84,7 +84,7 @@ final class ReadinessVerdictTests: XCTestCase {
     private let shortSleep = Core(value: 5.4, usual: 7.0, distance: -1.8)
     /// The HRV week averaging 45 ms against 52 — 13% below, so it counts.
     private let weekLow = ReadinessTrends(hrvWeek: HRVWeekTrend(mean: 45, nights: 5, usual: 52), restingHeartRateRise: nil)
-    /// Resting heart rate rising: 59 bpm over 7 days against 55, +0.8 bpm a day over 5.
+    /// Resting heart rate rising: 59 bpm over 7 nights against 55, +0.8 bpm a night over 5.
     private let rising = ReadinessTrends(hrvWeek: nil, restingHeartRateRise: RestingHeartRateRise(
         mean: 59, days: 7, usual: 55, slope: 0.8, slopeDays: 5))
 
@@ -395,11 +395,11 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertTrue(a.flags.isEmpty)
         XCTAssertEqual(a.notes.map(\.reason), [.restingHeartRateRising])
         XCTAssertTrue(a.allInUsualRange, "last night is in range; the trend is only a message")
-        XCTAssertEqual(ReadinessVerdictCopy.cardNotes(a), ["Resting heart rate rising over the last 5 days · worth watching"])
+        XCTAssertEqual(ReadinessVerdictCopy.cardNotes(a), ["Resting heart rate rising over the last 5 nights · worth watching"])
         XCTAssertEqual(ReadinessVerdictCopy.detailNotes(a, format: format),
-                       ["Resting heart rate — averaging 59 bpm over 7 days, usual 55, rising over the last 5 days"])
+                       ["Resting heart rate — averaging 59 bpm over 7 nights, usual 55, rising over the last 5 nights"])
         XCTAssertEqual(ReadinessSummaryView.spokenText(a),
-                       "Ready to train. Sleep, HRV and resting heart rate in your normal range or better. Train as planned. Resting heart rate rising over the last 5 days · worth watching")
+                       "Ready to train. Sleep, HRV and resting heart rate in your normal range or better. Train as planned. Resting heart rate rising over the last 5 nights · worth watching")
         for (hrv, rhr) in [(normalHRV, normalRHR), (lowHRV, normalRHR), (normalHRV, upRHR), (lowHRV, upRHR)] {
             let without = assess(hrv: hrv, rhr: rhr)
             let with = assess(hrv: hrv, rhr: rhr, trends: rising)
@@ -409,7 +409,7 @@ final class ReadinessVerdictTests: XCTestCase {
         // With a one-night note, rising comes last.
         XCTAssertEqual(ReadinessVerdictCopy.cardNotes(assess(rhr: Core(value: 58, usual: 55, distance: 1.5), trends: rising)),
                        ["Resting heart rate slightly up — 3 bpm",
-                        "Resting heart rate rising over the last 5 days · worth watching"])
+                        "Resting heart rate rising over the last 5 nights · worth watching"])
         func rise(mean: Double, slope: Double) -> RestingHeartRateRise {
             RestingHeartRateRise(mean: mean, days: 7, usual: 55, slope: slope, slopeDays: 5)
         }
@@ -593,20 +593,29 @@ final class ReadinessVerdictTests: XCTestCase {
         XCTAssertEqual(thirteen.outcome, .learning(nights: 13))
     }
 
-    /// Sleep or HRV waiting (no reading yet, last read yesterday, before noon) → waiting; resting heart rate waiting
-    /// does NOT hold the verdict back — it's used without it, and the note says it isn't in yet.
-    func testWaiting_sleepOrHRV_butNotRestingHeartRate() {
+    /// Sleep or HRV waiting (no reading yet, last read yesterday, before noon) → waiting. Resting heart rate NEVER
+    /// waits (F3, rule version 4): with no reading last night — even last read yesterday, before noon — it is missing,
+    /// named "no resting heart rate last night", and never "not in yet". A record of rule versions 1–3 that carries
+    /// "not in yet" still draws it.
+    func testWaiting_sleepOrHRV_restingHeartRateNeverWaits() {
         let waitingCore = Core(value: nil, usual: 52, distance: nil, lastReading: "2026-04-30 00:00:00")
         XCTAssertEqual(assess(sleep: waitingCore, asOf: morning).outcome, .waiting)
         XCTAssertEqual(assess(hrv: waitingCore, asOf: morning).outcome, .waiting)
         XCTAssertEqual(ReadinessVerdictCopy.waiting, "Waiting for last night's data")
 
-        let restingWaiting = assess(rhr: Core(value: nil, usual: 55, distance: nil, lastReading: "2026-04-30 00:00:00"),
-                                    asOf: morning)
-        XCTAssertEqual(restingWaiting.outcome, .verdict(.readyToTrain))
-        XCTAssertTrue(restingWaiting.restingHeartRateNotInYet)
-        XCTAssertTrue(restingWaiting.missingSignals.isEmpty)
-        XCTAssertEqual(ReadinessVerdictCopy.basedOnNote(restingWaiting),
+        let restingLastReadYesterday = assess(rhr: Core(value: nil, usual: 55, distance: nil,
+                                                        lastReading: "2026-04-30 00:00:00"), asOf: morning)
+        XCTAssertEqual(restingLastReadYesterday.outcome, .verdict(.readyToTrain))
+        XCTAssertFalse(restingLastReadYesterday.restingHeartRateNotInYet)
+        XCTAssertEqual(restingLastReadYesterday.missingSignals, [.restingHeartRate])
+        XCTAssertEqual(ReadinessVerdictCopy.basedOnNote(restingLastReadYesterday),
+                       "Based on sleep and HRV — no resting heart rate last night")
+        // An old record (rule versions 1–3) that says resting heart rate wasn't in yet still draws it.
+        let oldRecord = ReadinessAssessment(outcome: .verdict(.readyToTrain), flags: [], usedSignals: [.sleep, .hrv],
+                                            missingSignals: [], learningSignals: [], shortSleepNoteHours: nil,
+                                            restingHeartRateNotInYet: true, allInUsualRange: false,
+                                            trainingContext: nil, strainSignals: [])
+        XCTAssertEqual(ReadinessVerdictCopy.basedOnNote(oldRecord),
                        "Based on sleep and HRV — resting heart rate not in yet")
         // After noon, HRV last read yesterday isn't waiting: the verdict goes on without it.
         XCTAssertEqual(assess(hrv: waitingCore, asOf: afternoon).outcome, .verdict(.readyToTrain))
@@ -820,8 +829,8 @@ final class ReadinessVerdictTests: XCTestCase {
                        ["HRV slightly below your usual — 12%", "HRV 51 ms — 12% below your usual 58 ms"])
         XCTAssertEqual(both(ReadinessFlag(signal: .restingHeartRate, reason: .restingHeartRateRising, value: 58.6,
                                           usual: 55, nights: 7)),
-                       ["Resting heart rate rising over the last 5 days · worth watching",
-                        "Resting heart rate — averaging 59 bpm over 7 days, usual 55, rising over the last 5 days"])
+                       ["Resting heart rate rising over the last 5 nights · worth watching",
+                        "Resting heart rate — averaging 59 bpm over 7 nights, usual 55, rising over the last 5 nights"])
     }
 
     /// The card's lines in order: the reasons, then the suggestion, then the notes (rising last), then "Based on…".
@@ -835,18 +844,18 @@ final class ReadinessVerdictTests: XCTestCase {
         let withRising = assess(hrv: Core(value: 44, usual: 50, distance: -1.2), trends: rising)
         XCTAssertEqual(ReadinessVerdictCopy.cardNotes(withRising),
                        ["HRV slightly below your usual — 12%",
-                        "Resting heart rate rising over the last 5 days · worth watching"])
+                        "Resting heart rate rising over the last 5 nights · worth watching"])
     }
 
     func testApprovedStrings_howReadinessWorks() {
         XCTAssertEqual(ReadinessVerdictCopy.howItWorksTitle, "How readiness works")
         XCTAssertEqual(ReadinessVerdictCopy.howItWorksParagraphs, [
-            "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days.",
+            "Readiness compares last night's sleep, HRV and resting heart rate with your own usual — the middle value of your last 60 days. Resting heart rate is your calmest 30 minutes while asleep.",
             "Resting heart rate: within 2 bpm of your usual is normal. 3–4 bpm up is noted. 5–9 bpm up suggests taking it easier. 10 or more up — common when you're getting ill — suggests rest.",
             "HRV is the small variation in time between heartbeats; higher than your usual means you've recovered well. Up to 9% below usual is normal. 10–19% below is noted. 20% or more below, or a week averaging 10% or more below, suggests taking it easier.",
             "Sleep counts only when you slept 90 minutes or more under your usual.",
             "Ready to train: nothing past those limits. Take it easier: one thing past them. Rest today: resting heart rate 10 or more up, or 5 or more up together with HRV 20% or more below.",
-            "Trends: when your resting heart rate has been rising over the last 5 days and averages 3 bpm or more above usual, FitLog tells you. It's worth watching, but it doesn't change the colour.",
+            "Trends: when your resting heart rate has been rising over the last 5 nights and averages 3 bpm or more above usual, FitLog tells you. It's worth watching, but it doesn't change the colour.",
             "Signs of strain: when two or more of resting heart rate, HRV, respiratory rate and wrist temperature stay off your usual for several nights, FitLog says so — and the card is at least Take it easier.",
             "FitLog needs 14 days of data to learn your normal. Everything is worked out on your iPhone.",
             "These are signs, not a diagnosis. If you feel unwell, rest. Chest pain, fainting, or a resting heart rate above 100 at rest — see a doctor."
