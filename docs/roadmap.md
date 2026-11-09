@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(nm)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(nz)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(nn)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(oa)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -34,12 +34,14 @@ Mac, after a fresh backup~~ ✅ DONE (2026-11-07 — after a fresh backup, kept 
 installed from Xcode 27.2, and the operator checked every feature on the phone); ~~(c) check for git-ignored files on the old Mac that the new one needs~~ ✅ DONE (2026-11-07 —
 no secret among them; where Coach's API key lives is (lz)); ~~(d) clear the project's files from the old Mac~~ ✅ DONE (2026-11-08). Then the queued
 NEXT (operator, 2026-11-05): ~~(1) the file-size limits~~ ✅ DONE (2026-11-07, ad3b640) — a tooling slice (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); ~~(2) the night-time resting
-heart rate~~ ✅ DONE (2026-11-09, 9ed58a3) — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button ((F3), `docs/decisions.md` 2026-11-05); (3) the alternation
-helper — which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the
+heart rate~~ ✅ DONE (2026-11-09, 9ed58a3) — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button ((F3), `docs/decisions.md` 2026-11-05); ~~(3) the alternation
+helper~~ ✅ DONE (2026-11-09, 0455571) — which of two same-day routines is due — which ALSO puts the most probable routine FIRST and highlighted in the
 + menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator,
 2026-11-03, reversing "the + menu stays as it is"); (4) slice 4 redesigned; (5) slice 5.
 
-Just done: **Phase 5.4 slice 2 — the night-time resting heart rate (F3)** ✅ DONE (2026-11-09, 9ed58a3). Resting heart rate is now measured from your heart rate while asleep — the calmest 30 minutes — so the morning card has it on most days, where Apple's daily value is rarely in by the morning. Heart rate is read only inside each night's sleep; existing users are asked for the new heart-rate permission once, from a line on the card; the card and the detail screen show when the data was read, with pull-to-refresh on Today and a Refresh button on the detail screen. HK14, HK7, HK15 and HK16 amended; rule version 4 (`docs/decisions.md` 2026-11-09). No schema change. NEXT: the operator installs it, and the rubric's two-week phone check starts.
+Just done: **The alternation helper — which of today's routines is due** ✅ DONE (2026-11-09, 0455571). When two routines share a weekday, Today offers only the due one — the one done least recently, worked out from what was logged, since sessions don't record their routine — and the + menu marks it 'Due today', nearest the + button. New lock RT15 (`docs/decisions.md` 2026-11-09). No schema change. NEXT: Phase 5.4 slice 4, redesigned — 'ready to push' for today's planned exercise, from double progression.
+
+Also done: **Phase 5.4 slice 2 — the night-time resting heart rate (F3)** ✅ DONE (2026-11-09, 9ed58a3). Resting heart rate is now measured from your heart rate while asleep — the calmest 30 minutes — so the morning card has it on most days, where Apple's daily value is rarely in by the morning. Heart rate is read only inside each night's sleep; existing users are asked for the new heart-rate permission once, from a line on the card; the card and the detail screen show when the data was read, with pull-to-refresh on Today and a Refresh button on the detail screen. HK14, HK7, HK15 and HK16 amended; rule version 4 (`docs/decisions.md` 2026-11-09). No schema change. NEXT: the operator installs it, and the rubric's two-week phone check starts.
 
 Also done: **Phase 5.4 — the readiness rubric** ✅ DONE (2026-11-08, 3478873). After phone checks, the card now judges resting heart rate in whole-bpm tiers (+5 Take it easier, +10 Rest today, +3–4 a note) and HRV in whole-percent tiers (20% or more below, or a 7-night average 10% or more below, counts), counts sleep only at 90 minutes or more under usual, and says when resting heart rate has been rising over the last 5 days. Replayed on past days first: fewer yellow days, and every day that should flag still does. HK15 amended; rule version 3 (`docs/decisions.md` 2026-11-08). No schema change. Also: **the new Mac's step (d)** ✅ DONE (2026-11-08) — the project's files cleared from the old Mac.
 
@@ -304,7 +306,7 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    slice: app Swift files soft 500 lines, hard 1,000 (the gate fails), a ratchet for files already over, test files
    decided in the build, the check proven by a plant (`docs/decisions.md` 2026-11-05); ~~Phase 5.4 — the readiness rubric~~ ✅ DONE (2026-11-08, 3478873); ~~(2) **the night-time resting
    heart rate**~~ ✅ DONE (2026-11-09, 9ed58a3) — the calmest 30 minutes of sleep, ready on waking — designed 2026-11-08 (`docs/decisions.md` 2026-11-08, F3) — NEXT: the night-time resting heart rate, the read time and a refresh button (a new
-   heart-rate permission, HK9; HK14 amended; `docs/decisions.md` 2026-11-05, F3); (3) **the alternation helper** — which
+   heart-rate permission, HK9; HK14 amended; `docs/decisions.md` 2026-11-05, F3); ~~(3) **the alternation helper**~~ ✅ DONE (2026-11-09, 0455571) — which
    of two same-day routines is due, worked out from the exercises and variations logged, since sessions don't record
    their routine (RT9) — investigation first; it ALSO puts the most probable routine FIRST and highlighted in the + menu:
    by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator, 2026-11-03,
@@ -547,6 +549,21 @@ label is (ij).
 - (nk) `readiness-17` shows the "Allow heart rate" line beside a resting-heart-rate value, which a real un-asked user can't have — the fixture sets the flag over the green variant (ui-reviewer, the gate of 2026-11-09).
 - (nl) The detail screen's Refresh button shows no in-progress state (ui-reviewer, the capture of 2026-11-09).
 - (nm) The read predicate's real term count and speed are unmeasured on a phone with a long history — note how fast the card appears after install (review round 1, unscored).
+
+**Found 2026-11-09, the alternation helper's investigation, review, captures and plants**
+- (nn) The due card goes stale after a routine entry's variation is changed in Settings, a sheet over Today, until Today reappears or the app returns to the foreground (`Views/TodayView.swift` ~:642; scored 6).
+- (no) A variation changed inside a finished workout, without changing its set count, isn't picked up until Today reappears (the build; scored 6).
+- (np) No test that the match scores a workout against EVERY routine, not only today's; restricting it to today's candidates would pass every test (`FitLogTests/RoutineDueTests.swift` ~:177; scored 6).
+- (nq) No test that the scan skips a newer workout that matches none, or matches a routine not on today, and still finds an older match (`FitLogTests/RoutineDueTests.swift` ~:184; scored 4).
+- (nr) No test for duplicate routine entries, or for a tie below a winning best score (`FitLogTests/RoutineDueTests.swift` ~:49; scored 3).
+- (ns) RT15 says the + menu lists every routine; it lists only routines with entries (`docs/features/routines.md` ~:210; LOCKED wording, the operator's call; scored 2).
+- (nt) Working out the due routine groups every working set even when no routine is assigned today — on every logged set during a workout (`Views/TodayView.swift` ~:649; scored 3).
+- (nu) Two routines with identical exercise-and-variation pairs (for example a copied routine) tie on every workout, so the first is always due — as specified (`Utilities/RoutineDue.swift` ~:52; scored 3).
+- (nv) The due card is worked out at refresh time, so Today left open across midnight keeps yesterday's card and its finished-today hide until a refresh; extends (jo) (`Views/TodayView.swift` ~:634; scored 3).
+- (nw) The + menu sorts routines by sortOrder alone, while Today breaks ties by createdAt (`Views/TodayView.swift` ~:21, `Utilities/RoutineWeekdays.swift` ~:71; scored 1).
+- (nx) `testDue_tieKeepsTheRoutinesOrder` can't catch a tie broken by name, because its routines' names and order agree (/plant P9 stayed green) — rename them so the two orders differ.
+- (ny) Today offering every candidate is guarded only by the UI test `testRoutineDue_todayOffersOnlyTheDueOne_andTheMenuListsItFirst`, not by a unit test (/plant P7 stayed green against the unit test; unscored).
+- (nz) VoiceOver may not read a menu item's subtitle ("Due today"); iOS exposes neither it nor `.accessibilityValue` to tests. If the phone check shows it isn't read, put "Due today" into the item's title text.
 
 **Found 2026-11-05, the inputs follow the "Last time" highlight — the Reader's code review (SAFE TO GATE; eight findings,
 all below 8), /capture, ui-reviewer and the gate**

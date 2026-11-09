@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-09 — The alternation helper: which of today's routines is due](#2026-11-09--the-alternation-helper-which-of-todays-routines-is-due)
 - [2026-11-09 — F3 built: the night-time resting heart rate, the read time and refresh (Phase 5.4, slice 2)](#2026-11-09--f3-built-the-night-time-resting-heart-rate-the-read-time-and-refresh-phase-54-slice-2)
 - [2026-11-08 — The readiness rubric (Phase 5.4)](#2026-11-08--the-readiness-rubric-phase-54)
 - [2026-11-08 — F3 designed: the night-time resting heart rate and the morning read (Phase 5.4, slice 2)](#2026-11-08--f3-designed-the-night-time-resting-heart-rate-and-the-morning-read-phase-54-slice-2)
@@ -370,9 +371,20 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 353 entries -->
+<!-- index: 354 entries -->
 
 ---
+
+## 2026-11-09 — The alternation helper: which of today's routines is due
+WHY: Today offered both routines of one weekday (Bench Press · Barbell and Bench Press · Dumbbell); a user who alternates them needs only one. This also records the operator's decision of 2026-11-03, until now only in the roadmap: the + menu changes, putting the most probable routine first and highlighted (reversing "the + menu stays as it is"). Built in 0455571.
+DECISION (operator-approved 2026-11-09; new lock RT15):
+- Which routine a finished workout was is INFERRED, never stored: the routine whose entries' exercise-and-variation pairs match the workout's working sets best — shared pairs ÷ all pairs of both — with a score of at least 0.5 and strictly higher than every other routine; otherwise none. Warm-ups don't count.
+- Due = among the non-empty routines assigned to today, the one never done, else the one done least recently, counting workouts on any weekday; a tie keeps the routines' order.
+- Today offers only the due routine, with the existing card and hide rules. The + menu lists every startable routine with the due one first in code and the subtitle "Due today"; iOS opens the menu upward, so on screen it sits just above Empty Workout, nearest the + button (operator's choice, 2026-11-09).
+- The logic is pure (Utilities/RoutineDue.swift), computed when Today appears, returns to the foreground or the sessions change; never per second.
+ALTERNATIVES REJECTED: recording the routine on each session (schema v15). It would be exact, but it needs a schema change, a backup-format change (BackupService.swift is at its size ceiling) and amendments to RT6, RT9, RT11 and the agent layer, which all say a session never records its routine. Showing both routines with the due one marked.
+ACCESSIBILITY: iOS exposes neither a menu item's subtitle nor its .accessibilityValue to UI tests, so the test checks the subtitle by its second line; whether VoiceOver reads "Due today" is a phone check. Apple's documented subtitle form (a Button label with two Text views) is used.
+REVIEW AND PROOF: one /code-review, nothing at the fix line. Two fix-up rounds, both for the menu subtitle's accessibility test. Gate PASS on tested tree 1083af2904ac — 1,611 unit (19 new) / 91 UI. /plant: P1–P6, P8 and S1 RED as written; P7 and P9 stayed green against their named unit tests and were replaced by same-property defects that went RED (follow-ups (nx), (ny)).
 
 ## 2026-11-09 — F3 built: the night-time resting heart rate, the read time and refresh (Phase 5.4, slice 2)
 WHAT: built in 9ed58a3 to the design of 2026-11-08 ("F3 designed"). Resting heart rate is now the night-time measure: the lowest mean heart rate over a 30-minute window that starts at a sample and ends inside the same stretch of sleep, with at least 5 samples, dated at the waking day, with its own 60-day usual. It feeds the row, the rubric, the rising message, signs of strain and the daily record. Apple's daily resting heart rate is no longer read, and its type left the read set.
