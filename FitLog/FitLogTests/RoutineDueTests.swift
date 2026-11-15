@@ -198,6 +198,33 @@ final class RoutineDueTests: XCTestCase {
         XCTAssertFalse(read.contains(older), "the oldest session is never read")
     }
 
+    /// The match is scored against EVERY routine, not only today's. Dumbbell Plus (Wednesday only) holds Dumbbell's
+    /// three pairs plus the curl. The newest workout is a full Dumbbell Plus session: it scores 1 against Dumbbell
+    /// Plus and 3/4 against Dumbbell, so it counts as Dumbbell Plus — nobody's last-done on a Monday. Dumbbell's own
+    /// last-done stays the oldest, so Dumbbell is due. A match built from today's routines only would count that
+    /// workout as Dumbbell, and Barbell would be the least recently done → RED.
+    func testDue_matchScoredAgainstEveryRoutine_notOnlyTodays() {
+        let cal = calendar()
+        var (s, _, _) = scenario()
+        let plus = Routine(name: "Dumbbell Plus", sortOrder: 2, weekdayMask: RoutineWeekdays.storedMask([4]))
+        let plusPairs: Set<Pair> = [benchDumbbell, squat, deadlift, curl]
+        s.routines.append(plus)
+        s.entries += entries(plus, [benchDumbbell, squat, deadlift, curl])
+        var everyRoutine = twoRoutines
+        everyRoutine[plus.id] = plusPairs
+        XCTAssertEqual(RoutineDue.score(plusPairs, [benchDumbbell, squat, deadlift]), 0.75,
+                       "precondition: the workout also scores at least 0.5 against Dumbbell, a routine on today")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: plusPairs, routinePairs: twoRoutines), dumbbellID,
+                       "precondition: scored against today's two routines only, the workout would count as Dumbbell")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: plusPairs, routinePairs: everyRoutine), plus.id,
+                       "precondition: scored against every routine, the workout counts as Dumbbell Plus")
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 2, 18, in: cal))     // Barbell, a week ago
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 10, 26, 18, in: cal))   // Dumbbell, two weeks ago
+        done(&s, plusPairs, at: date(2026, 11, 5, 18, in: cal))                           // Dumbbell Plus, the newest
+        XCTAssertEqual(offer(s, now: date(2026, 11, 9, in: cal))?.routine.name, "Dumbbell",
+                       "a workout that best matches a routine not on today is no last-done for today's routines")
+    }
+
     // MARK: - Today
 
     /// Today shows ONE card — the due one — with its exercise count.
