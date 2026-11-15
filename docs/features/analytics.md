@@ -190,13 +190,21 @@ rule's text is quoted exactly — wording, spacing and line layout — from the 
 
 ### RIR trend
 
-**AN20**
+**AN20** *(Amended 2026-11-15, operator-approved; original kept below.)*
 
 **LOCKED — session-average, working sets only.** One point per finished session
     (`status == "finished"`) at `startedAt`; the value is the mean RIR over that
-    session's WORKING sets (warmups excluded).
+    session's WORKING sets (warmups excluded). "Finished" here means the status
+    ALONE: no finish time is required, unlike AN13 — this chart plots at `startedAt`
+    and uses no duration.
 
-*formerly #20 · decisions.md: 2026-07-25 — Analytics #4: RIR trends (session-average over time)*
+Original, verbatim:
+
+> **LOCKED — session-average, working sets only.** One point per finished session
+>     (`status == "finished"`) at `startedAt`; the value is the mean RIR over that
+>     session's WORKING sets (warmups excluded).
+
+*formerly #20 · decisions.md: 2026-07-25 — Analytics #4: RIR trends (session-average over time) · amended 2026-11-15 by operator decision (wording approved)*
 
 **AN21**
 
@@ -243,14 +251,22 @@ rule's text is quoted exactly — wording, spacing and line layout — from the 
 
 *formerly #25 · decisions.md: 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing); 2026-10-05 — Docs restructure R2b: agent-layer.md holds current truth only, with its locked decisions numbered A1–A48 (the 2026-10-05 amendment)*
 
-**AN26**
+**AN26** *(Amended 2026-11-15, operator-approved; original kept below.)*
 
 **LOCKED — finished + noted only; note-centric.** A row appears iff
     `status == "finished"` AND the note is non-empty (nil / empty / whitespace-only
-    are excluded, trimmed). Un-noted sessions are simply absent — this is a
-    note-centric view, not a full session list.
+    are excluded, trimmed). "Finished" here means the status ALONE: no finish time
+    is required, unlike AN13 — this list uses no duration. Un-noted sessions are
+    simply absent — this is a note-centric view, not a full session list.
 
-*formerly #26 · decisions.md: 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing)*
+Original, verbatim:
+
+> **LOCKED — finished + noted only; note-centric.** A row appears iff
+>     `status == "finished"` AND the note is non-empty (nil / empty / whitespace-only
+>     are excluded, trimmed). Un-noted sessions are simply absent — this is a
+>     note-centric view, not a full session list.
+
+*formerly #26 · decisions.md: 2026-07-25 — Analytics #5 (LAST Phase 1): note↔performance (simple pairing) · amended 2026-11-15 by operator decision (wording approved)*
 
 **AN27** *(Amended 2026-10-18, operator-approved; original kept below.)*
 
@@ -317,11 +333,11 @@ Tab label "Stats", icon `chart.bar.xaxis` — distinct from Progress's `chart.li
 - **Duration and density** (`sessionDurationSeries`, `sessionDensitySeries`): finished sessions with a `finishedAt`;
   density uses `sessionVolume` and skips sessions under 60 s or with 0 volume (AN13–AN19); density is labelled
   "<unit>/min", duration "min".
-- **RIR trend** (`sessionAverageRIRSeries`): finished sessions, working sets with a non-nil RIR (AN20–AN24), caption
-  "Lower = closer to failure".
-- **Note ↔ performance** (`notedSessionsWithVolume`): finished sessions with a non-empty trimmed note, newest first,
-  each with its `SessionFormatting.dateLabel` date, its volume, the full note, and the excluded-volume note when stack
-  or band sets were left out (AN25–AN28). The volume shows "—" when the session used the reps-only fallback and its
+- **RIR trend** (`sessionAverageRIRSeries`): finished sessions (status alone — no finish time needed), working sets
+  with a non-nil RIR (AN20–AN24), caption "Lower = closer to failure".
+- **Note ↔ performance** (`notedSessionsWithVolume`): finished sessions (status alone — no finish time needed) with a
+  non-empty trimmed note, newest first, each with its `SessionFormatting.dateLabel` date, its volume, the full note,
+  and the excluded-volume note when stack or band sets were left out (AN25–AN28). The volume shows "—" when the session used the reps-only fallback and its
   volume is 0, or when its volume is 0 and some set was stack or band (`SetFormatting.sessionVolumeText`, shared with
   the session surfaces — `docs/features/load-model.md` "The excluded-volume note").
 Rest, duration and RIR are never unit-converted; density and note-row volume convert the weight part only. The

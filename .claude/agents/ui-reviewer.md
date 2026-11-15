@@ -162,7 +162,9 @@ Review `Views/AnalyticsView.swift`, `Views/AppShell.swift` (the tab bar), and th
   #18). Flag any unit conversion applied to duration, any per-active-time duration,
   a new/duplicate volume path, or a density point at/for a <60s session.
 - **RIR trend** (line chart below duration/density): session-average RIR over
-  finished sessions, **working sets only** (analytics #20). Averaged over
+  finished sessions (`status == "finished"` ALONE — NO finish time is required
+  here; the `finishedAt != nil` condition of analytics #13 belongs to duration and
+  density only), **working sets only** (analytics #20). Averaged over
   **non-nil rir only** — **nil excluded and NEVER treated as 0**, but a logged
   **`rir == 0` IS included** (analytics #21); a finished session with no rir on any
   working set is a **gap**, never plotted 0 (analytics #22). Plotted **as-is with a
@@ -171,14 +173,15 @@ Review `Views/AnalyticsView.swift`, `Views/AppShell.swift` (the tab bar), and th
   nil-as-0 treatment, a dropped `rir==0`, a zero-filled no-RIR session, weight-unit
   conversion, an inverted axis, or a missing readability caption.
 - **Note ↔ performance** (list below RIR): rows are **finished + non-empty-note
-  sessions only** (nil/empty/whitespace excluded), note-centric (analytics #26);
-  **most-recent-first** by startedAt (analytics #28). Each row shows date + note +
-  that session's **volume via the existing `sessionVolume`** — not zeroed, "—" only
-  when the whole session's volume is 0 under fallback, **weight-unit applied** to the
-  volume (analytics #27). **Simple pairing — NO computer sentiment/theme/keyword
-  judgment** must be present (that's Phase 5; analytics #25). Flag any sentiment/
-  scoring of notes, a new/duplicate volume path, a zeroed volume, or un-noted/active
-  sessions appearing.
+  sessions only** (finished = `status == "finished"` ALONE — NO finish time is
+  required here either; nil/empty/whitespace notes excluded), note-centric
+  (analytics #26); **most-recent-first** by startedAt (analytics #28). Each row
+  shows date + note + that session's **volume via the existing `sessionVolume`** —
+  not zeroed, "—" only when the whole session's volume is 0 under fallback,
+  **weight-unit applied** to the volume (analytics #27). **Simple pairing — NO
+  computer sentiment/theme/keyword judgment** must be present (that's Phase 5;
+  analytics #25). Flag any sentiment/scoring of notes, a new/duplicate volume path,
+  a zeroed volume, or un-noted/active sessions appearing.
 - **Weigh-in log**: append-only — **log-at-now + delete only, no edit/backdate**
   (analytics #1); delete is swipe on the Recent weigh-ins list.
 - **Conventions**: any minus uses the real `−` (U+2212), not hyphen (none should
