@@ -225,6 +225,53 @@ final class RoutineDueTests: XCTestCase {
                        "a workout that best matches a routine not on today is no last-done for today's routines")
     }
 
+    /// A routine with NO weekdays takes part in the match (P1). Dumbbell Plus has no weekdays (`weekdayMask` nil, as
+    /// every routine from before v14 and every new one) and holds Dumbbell's three pairs plus the curl. The newest
+    /// workout is a full Dumbbell Plus session: it scores 1 against Dumbbell Plus, 3/4 against Dumbbell and 2/5 against
+    /// Barbell, so it counts as Dumbbell Plus, which is not one of Monday's candidates. Dumbbell's own last-done stays
+    /// the oldest, so Dumbbell is due.
+    /// PLANT (pilot 2, P1): the match is built only from routines that have a weekday — that workout then counts as
+    /// Dumbbell, and Barbell is the least recently done → RED.
+    func testDue_routineWithNoWeekdays_takesPartInTheMatch() {
+        let cal = calendar()
+        let monday = date(2026, 11, 9, in: cal)
+        var (s, _, _) = scenario()
+        let plus = Routine(name: "Dumbbell Plus", sortOrder: 2)
+        let plusPairs: Set<Pair> = [benchDumbbell, squat, deadlift, curl]
+        s.routines.append(plus)
+        s.entries += entries(plus, [benchDumbbell, squat, deadlift, curl])
+        XCTAssertNil(plus.weekdayMask, "precondition: a routine made without weekdays has a nil mask")
+        XCTAssertTrue(plus.weekdays.isEmpty, "precondition: Dumbbell Plus has no weekdays")
+        let byRoutine = Dictionary(grouping: s.entries, by: \.routineID)
+        let everyRoutine: [UUID: Set<Pair>] = Dictionary(uniqueKeysWithValues: s.routines.map {
+            ($0.id, RoutineDue.entryPairs(byRoutine[$0.id] ?? []))
+        })
+        let withAWeekday: [UUID: Set<Pair>] = Dictionary(uniqueKeysWithValues: s.routines.filter {
+            $0.weekdayMask != nil
+        }.map { ($0.id, RoutineDue.entryPairs(byRoutine[$0.id] ?? [])) })
+        XCTAssertEqual(Set(withAWeekday.keys), [barbellID, dumbbellID],
+                       "precondition: only Barbell and Dumbbell have a weekday")
+        XCTAssertEqual(everyRoutine[plus.id], plusPairs, "precondition: Dumbbell Plus holds its four pairs")
+        let todays = RoutineWeekdays.todaysRoutines(s.routines, exerciseCounts: byRoutine.mapValues(\.count),
+                                                    hasActiveWorkout: false, finishedAt: [], date: monday,
+                                                    calendar: cal)
+        XCTAssertEqual(todays.map(\.routine.name), ["Barbell", "Dumbbell"],
+                       "precondition: Dumbbell Plus is not among today's candidates")
+        XCTAssertEqual(RoutineDue.score(plusPairs, everyRoutine[dumbbellID] ?? []), 0.75,
+                       "precondition: the workout also scores at least 0.5 against Dumbbell, a routine on today")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: plusPairs, routinePairs: withAWeekday), dumbbellID,
+                       "precondition: scored against routines with a weekday only, the workout would count as Dumbbell")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: plusPairs, routinePairs: everyRoutine), plus.id,
+                       "precondition: scored against every routine, the workout counts as Dumbbell Plus")
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 2, 18, in: cal))     // Barbell, a week ago
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 10, 26, 18, in: cal))   // Dumbbell, two weeks ago
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell",
+                       "precondition: before the Dumbbell Plus workout, Dumbbell is the least recently done")
+        done(&s, plusPairs, at: date(2026, 11, 5, 18, in: cal))                           // Dumbbell Plus, the newest
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell",
+                       "a workout that best matches a routine with no weekdays is no last-done for today's routines")
+    }
+
     /// The scan skips a newer workout that matches NO routine. The older workouts are a full Barbell session (Wednesday)
     /// and a full Dumbbell session (the Monday before), so Dumbbell is due. The newest workout is curl and row only: it
     /// scores 0 against both routines, so it counts as none and is no routine's last-done. Dumbbell stays the due one.
