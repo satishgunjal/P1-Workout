@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-15 — Analytics: AN20 and AN26 amended — "finished" means the status alone ((lw) settled)](#2026-11-15--analytics-an20-and-an26-amended--finished-means-the-status-alone-lw-settled)
 - [2026-11-15 — The alternation helper's scan is tested to pass more than one workout that matches no routine ((of))](#2026-11-15--the-alternation-helpers-scan-is-tested-to-pass-more-than-one-workout-that-matches-no-routine-of)
 - [2026-11-15 — A routine with no weekdays is tested to take part in the alternation helper's match ((oa))](#2026-11-15--a-routine-with-no-weekdays-is-tested-to-take-part-in-the-alternation-helpers-match-oa)
 - [2026-11-15 — The alternation helper's scan is tested against workouts that match no routine, or a routine not on today ((nq))](#2026-11-15--the-alternation-helpers-scan-is-tested-against-workouts-that-match-no-routine-or-a-routine-not-on-today-nq)
@@ -375,7 +376,19 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 358 entries -->
+<!-- index: 359 entries -->
+
+---
+
+## 2026-11-15 — Analytics: AN20 and AN26 amended — "finished" means the status alone ((lw) settled)
+WHY: follow-up (lw) had been open since 2026-11-07: `sessionAverageRIRSeries` and `notedSessionsWithVolume` count a session as finished by status alone, unlike duration and density. On 2026-11-15, in the Runner's second pilot, slice 2's gate failed on this one ui-reviewer finding, in code the slice did not touch; the reviewer had passed the same code as CONSISTENT in six other gates that day. The cause was in the checklist: its duration bullet names the finish-time rule (Analytics #13), and its RIR-trend and note-list bullets said only "finished", so the reviewer sometimes carried #13 over to them. Built in d329c2b.
+DECISION (operator, 2026-11-15):
+- AN20 and AN26 stand as written. For the RIR trend and the note ↔ performance list, "finished" means `status == "finished"` ALONE; a finish time is not required. AN13's `finishedAt != nil` belongs to duration and density only, because only they compute a duration.
+- AN20 and AN26 are amended in place in `docs/features/analytics.md` to say so, originals kept verbatim. The two checklist bullets in `.claude/agents/ui-reviewer.md` (RIR trend, note ↔ performance) say the same. The two "Current behaviour" lines are updated.
+- No app code changed. No schema change. No phone checks. (lw) is closed.
+ALTERNATIVES REJECTED: (1) Widening the finish-time condition to the RIR trend and the note list — a LOCKED change plus an app-code change, and it would drop a finished session that has no finish time from two views that do not need one. (2) Leaving the docs silent and running the gate again until the reviewer passes — a re-run settles nothing, and every later gate would carry the same risk.
+REVIEW: no code review: the slice has no code, only text. The Writer's search of the whole test target, scripts, hooks and agents found no test, script, hook or gate step that reads either file. One coverage gap was reported and is follow-up (oq).
+PROOF: Gate 2026-11-15, 20:18–20:36: PASS — verify-fitlog HEALTHY, ui-reviewer CONSISTENT; 1,616 unit tests (0 failed, 1 skipped), 91 UI tests (0 failed), both counted by dedup-v2; tested tree bec3a9b5eb9c9f52eb65f2f401c20cf9f5985be4; commit d329c2b. The reviewer confirmed in code that both functions count by status alone, as the amended rules say. Its coverage at this gate was partial — see (or). Plant-and-catch: none, because no test or mechanical check was added. What would prove the fix wrong: a later gate in which ui-reviewer again reports a missing finish-time condition for the RIR trend or the note list.
 
 ---
 
