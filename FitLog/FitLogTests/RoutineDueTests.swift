@@ -292,6 +292,46 @@ final class RoutineDueTests: XCTestCase {
                        "a newer workout that matches no routine is skipped, and the older workouts' matches are still used")
     }
 
+    /// The scan passes MORE THAN ONE newer workout that matches no routine (pilot 2, follow-up (of)). The three newest
+    /// workouts — curl and row (Nov 7), curl only (Nov 6), row only (Nov 5) — each score 0 against both routines, so
+    /// each counts as none. With only those three, neither routine has a last-done, and Barbell, the first in order,
+    /// is offered. Behind them are a full Barbell session (Nov 4) and a full Dumbbell session (Nov 2): the scan reaches
+    /// both, so Dumbbell is the least recently done and is due. THREE unmatched workouts are ahead of TWO candidates.
+    /// PLANT (pilot 2, follow-up (of)): the scan reads only as many workouts as there are candidates — it reads the
+    /// two newest, finds no last-done, and offers Barbell → RED. A scan that gives up after as many unmatched
+    /// workouts as there are candidates does the same → RED.
+    func testDue_scanPassesMoreThanOneWorkoutThatMatchesNoRoutine_andStillUsesTheOlderMatches() {
+        let cal = calendar()
+        let monday = date(2026, 11, 9, in: cal)
+        var (s, _, _) = scenario()
+        let byRoutine = Dictionary(grouping: s.entries, by: \.routineID)
+        let everyRoutine: [UUID: Set<Pair>] = Dictionary(uniqueKeysWithValues: s.routines.map {
+            ($0.id, RoutineDue.entryPairs(byRoutine[$0.id] ?? []))
+        })
+        let unmatched: [(pairs: Set<Pair>, finishedAt: Date)] = [
+            ([curl, row], date(2026, 11, 7, 18, in: cal)),                                // matches none, the newest
+            ([curl], date(2026, 11, 6, 18, in: cal)),                                     // matches none
+            ([row], date(2026, 11, 5, 18, in: cal)),                                      // matches none
+        ]
+        for workout in unmatched {
+            XCTAssertNil(RoutineDue.matchedRoutine(sessionPairs: workout.pairs, routinePairs: everyRoutine),
+                         "precondition: this workout matches no routine")
+            done(&s, workout.pairs, at: workout.finishedAt)
+        }
+        let todays = RoutineWeekdays.todaysRoutines(s.routines, exerciseCounts: byRoutine.mapValues(\.count),
+                                                    hasActiveWorkout: false, finishedAt: s.finished.map(\.finishedAt),
+                                                    date: monday, calendar: cal)
+        XCTAssertEqual(todays.map(\.routine.name), ["Barbell", "Dumbbell"], "precondition: two candidates")
+        XCTAssertGreaterThan(unmatched.count, todays.count,
+                             "precondition: more unmatched workouts ahead than there are candidates")
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Barbell",
+                       "precondition: with only the unmatched workouts, neither is done → the first in order")
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 4, 18, in: cal))     // Barbell, Wednesday
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 11, 2, 18, in: cal))    // Dumbbell, the older Monday
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell",
+                       "the scan passes every unmatched workout and still uses the older workouts' matches")
+    }
+
     /// The scan skips a newer workout that matches a routine NOT on today. Two routines are Wednesday only: Accessories
     /// holds the curl, Rows holds the row. The two newest workouts are a full Accessories session (Nov 6) and a full
     /// Rows session (Nov 5): each counts as its own routine, and neither is a routine on a Monday. Behind them are the
