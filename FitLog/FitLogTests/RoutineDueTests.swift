@@ -225,6 +225,66 @@ final class RoutineDueTests: XCTestCase {
                        "a workout that best matches a routine not on today is no last-done for today's routines")
     }
 
+    /// The scan skips a newer workout that matches NO routine. The older workouts are a full Barbell session (Wednesday)
+    /// and a full Dumbbell session (the Monday before), so Dumbbell is due. The newest workout is curl and row only: it
+    /// scores 0 against both routines, so it counts as none and is no routine's last-done. Dumbbell stays the due one.
+    /// A scan that stopped at that newest workout would find no last-done at all, and offer Barbell, the first in
+    /// order → RED.
+    func testDue_scanSkipsAWorkoutThatMatchesNoRoutine_andStillUsesAnOlderMatch() {
+        let cal = calendar()
+        let monday = date(2026, 11, 9, in: cal)
+        var (s, _, _) = scenario()
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 4, 18, in: cal))     // Barbell, Wednesday
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 11, 2, 18, in: cal))    // Dumbbell, the older Monday
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell",
+                       "precondition: before the extra workout, Dumbbell is the least recently done")
+        XCTAssertNil(RoutineDue.matchedRoutine(sessionPairs: [curl, row], routinePairs: twoRoutines),
+                     "precondition: the extra workout matches no routine")
+        done(&s, [curl, row], at: date(2026, 11, 6, 18, in: cal))                         // matches none, the newest
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell",
+                       "a newer workout that matches no routine is skipped, and the older workouts' matches are still used")
+    }
+
+    /// The scan skips a newer workout that matches a routine NOT on today. Two routines are Wednesday only: Accessories
+    /// holds the curl, Rows holds the row. The two newest workouts are a full Accessories session (Nov 6) and a full
+    /// Rows session (Nov 5): each counts as its own routine, and neither is a routine on a Monday. Behind them are the
+    /// full Barbell session (Nov 4) and the full Dumbbell session (Nov 2), so Dumbbell is the least recently done and
+    /// is due. TWO workouts of routines not on today are needed: a scan that forgot to skip them would fill its
+    /// last-done slots with those two, stop as if every candidate were done, find neither candidate done, and offer
+    /// Barbell, the first in order → RED. (With one such workout, the scan would not stop early and the answer would
+    /// not change.)
+    func testDue_scanSkipsAWorkoutOfARoutineNotOnToday_andStillUsesAnOlderMatch() {
+        let cal = calendar()
+        let monday = date(2026, 11, 9, in: cal)
+        var (s, _, _) = scenario()
+        let accessories = Routine(name: "Accessories", sortOrder: 2, weekdayMask: RoutineWeekdays.storedMask([4]))
+        let rows = Routine(name: "Rows", sortOrder: 3, weekdayMask: RoutineWeekdays.storedMask([4]))
+        let accessoriesPairs: Set<Pair> = [curl]
+        let rowsPairs: Set<Pair> = [row]
+        s.routines += [accessories, rows]
+        s.entries += entries(accessories, [curl]) + entries(rows, [row])
+        var everyRoutine = twoRoutines
+        everyRoutine[accessories.id] = accessoriesPairs
+        everyRoutine[rows.id] = rowsPairs
+        let todays = RoutineWeekdays.todaysRoutines(
+            s.routines, exerciseCounts: [barbellID: 3, dumbbellID: 3, accessories.id: 1, rows.id: 1],
+            hasActiveWorkout: false, finishedAt: [], date: monday, calendar: cal)
+        XCTAssertEqual(todays.map(\.routine.name), ["Barbell", "Dumbbell"],
+                       "precondition: Accessories and Rows are not among today's candidates")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: accessoriesPairs, routinePairs: everyRoutine),
+                       accessories.id, "precondition: scored against every routine, the curl workout counts as Accessories")
+        XCTAssertEqual(RoutineDue.matchedRoutine(sessionPairs: rowsPairs, routinePairs: everyRoutine), rows.id,
+                       "precondition: scored against every routine, the row workout counts as Rows")
+        done(&s, [benchBarbell, squat, deadlift], at: date(2026, 11, 4, 18, in: cal))     // Barbell, Wednesday
+        done(&s, [benchDumbbell, squat, deadlift], at: date(2026, 11, 2, 18, in: cal))    // Dumbbell, the older Monday
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell",
+                       "precondition: before the two newer workouts, Dumbbell is the least recently done")
+        done(&s, rowsPairs, at: date(2026, 11, 5, 18, in: cal))                           // Rows, newer than Barbell
+        done(&s, accessoriesPairs, at: date(2026, 11, 6, 18, in: cal))                    // Accessories, the newest
+        XCTAssertEqual(offer(s, now: monday)?.routine.name, "Dumbbell",
+                       "newer workouts that count as routines not on today are skipped, and the older workouts' matches are still used")
+    }
+
     // MARK: - Today
 
     /// Today shows ONE card — the due one — with its exercise count.
