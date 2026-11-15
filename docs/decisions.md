@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-15 — The alternation helper's match is tested against every routine ((np))](#2026-11-15--the-alternation-helpers-match-is-tested-against-every-routine-np)
 - [2026-11-09 — The alternation helper: which of today's routines is due](#2026-11-09--the-alternation-helper-which-of-todays-routines-is-due)
 - [2026-11-09 — F3 built: the night-time resting heart rate, the read time and refresh (Phase 5.4, slice 2)](#2026-11-09--f3-built-the-night-time-resting-heart-rate-the-read-time-and-refresh-phase-54-slice-2)
 - [2026-11-08 — The readiness rubric (Phase 5.4)](#2026-11-08--the-readiness-rubric-phase-54)
@@ -371,9 +372,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 354 entries -->
+<!-- index: 355 entries -->
 
 ---
+
+## 2026-11-15 — The alternation helper's match is tested against every routine ((np))
+WHY: follow-up (np) — no test would fail if the alternation helper (RT15, built in 0455571) decided which routine a finished workout was from today's routines only. The feature file ("pilot — test gaps in the alternation helper", approved by the operator 2026-11-15) says: "Two of its rules have no test that would fail if the rule broke: follow-ups (np) and (nq) in `docs/roadmap.md`. This feature adds those tests, so the rules are protected. The app's behaviour does not change." This is slice 1 of 2 of that feature, and the first slice of the Runner's pilot (version 1): a script ran decide, build, review, triage, gate and plant, each as a fresh session. Built in 1ea105b.
+DECISION (the feature file, operator-approved 2026-11-15):
+- The property proven, P1, in the feature file's words: "Which routine a finished workout was is decided against EVERY routine, not only the routines assigned to today. A workout whose best match is a routine NOT assigned today does not count as a last-done for any of today's routines, even when it also scores at least 0.5 against one of them."
+- "Tests only. No app source file changes. If a new test fails against today's app code, it has found a real bug: the run stops and asks; the test is never changed to pass." The new test passed against today's app code, unchanged.
+- One new unit test in the existing file, `FitLogTests/RoutineDueTests/testDue_matchScoredAgainstEveryRoutine_notOnlyTodays`, on the existing fixtures: a third routine, Dumbbell Plus (Wednesday only — Dumbbell's three pairs plus a curl). The newest workout is a full Dumbbell Plus session: it scores 1 against Dumbbell Plus and 3/4 against Dumbbell, so on a Monday it is no last-done for Barbell or Dumbbell, and Dumbbell — done longest ago — is due. A match built from today's routines only would count that workout as Dumbbell and offer Barbell.
+- "Every new test is deterministic. `RoutineDue.matchedRoutine` walks a dictionary, whose order Swift changes on every launch: no new test may depend on that order."
+- RT15, `Utilities/RoutineDue.swift` and `docs/features/routines.md` are unchanged. No schema change. (np) is closed; (nq) is the pilot's slice 2.
+- What the test does NOT cover: its non-today routine is assigned to another weekday; a routine with no weekdays at all is follow-up (oa).
+ALTERNATIVES REJECTED: a test, in this feature, for (nr)'s "a tie below a winning best score" — the feature file: "a plant for it would go RED only for some dictionary orders, so it cannot be a deterministic proof. It stays an open follow-up". A test for (nr)'s "duplicate routine entries" — the feature file: "`entryPairs` returns a Set, so the type may already guarantee it. It needs a look before anyone writes a test. It stays open." (lh) and (kk) — "other code areas; a later pilot run."
+REVIEW: one review round, by a fresh Reader session, on the uncommitted change. Five findings; none at the fix line (8), none able to lose or leak data; no fix-up round. F1, scored 6 — the non-today routine is always one assigned to another weekday, never one with no weekdays — is (oa). F2 (1), the precondition checks use a hand-built map — (ob). F3 (1), loose wording in the test's comment — (oc). F4 (1), the comment names no PLANT label — (od). F5 (1), process — the review session was denied `git status` and `git diff`, so "no existing test changed" rested on reading — (oe). On F5: the Runner's change list holds one path, `FitLog/FitLogTests/RoutineDueTests.swift`, modified, and the gate counted exactly one test added; the Lead's own measurement at close, not in the Runner's record — `git diff HEAD --numstat` — showed 27 lines added and 0 removed in that one file.
+PROOF: Gate PASS (verify HEALTHY, UI CONSISTENT) on tested tree d346c647d59f — 1,612 unit (1 new: `testDue_matchScoredAgainstEveryRoutine_notOnlyTodays`; 0 failed, 1 skipped) / 91 UI (0 failed); the baseline was 1,611 / 91. /plant: P1-match-todays-only, planted in `Utilities/RoutineDue.swift`, went RED as written — the named test failed (exit 1), no substitution. A further run labelled 'P1-finish' (exit 0, 20 tests executed) is listed by the Runner and not counted as a plant.
 
 ## 2026-11-09 — The alternation helper: which of today's routines is due
 WHY: Today offered both routines of one weekday (Bench Press · Barbell and Bench Press · Dumbbell); a user who alternates them needs only one. This also records the operator's decision of 2026-11-03, until now only in the roadmap: the + menu changes, putting the most probable routine first and highlighted (reversing "the + menu stays as it is"). Built in 0455571.
