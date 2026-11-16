@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-16 — R4 part 5, slice B: a floor for the screenshots ui-reviewer must open](#2026-11-16--r4-part-5-slice-b-a-floor-for-the-screenshots-ui-reviewer-must-open)
 - [2026-11-16 — R4 part 5, slice A: the ui-reviewer's report is checked by script ((k) closed)](#2026-11-16--r4-part-5-slice-a-the-ui-reviewers-report-is-checked-by-script-k-closed)
 - [2026-11-15 — Analytics: AN20 and AN26 amended — "finished" means the status alone ((lw) settled)](#2026-11-15--analytics-an20-and-an26-amended--finished-means-the-status-alone-lw-settled)
 - [2026-11-15 — The alternation helper's scan is tested to pass more than one workout that matches no routine ((of))](#2026-11-15--the-alternation-helpers-scan-is-tested-to-pass-more-than-one-workout-that-matches-no-routine-of)
@@ -377,7 +378,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 360 entries -->
+<!-- index: 361 entries -->
+
+---
+
+## 2026-11-16 — R4 part 5, slice B: a floor for the screenshots ui-reviewer must open
+WHY: `ui-reviewer` chose for itself how many screenshots it opened: 3 to 18 of 122 in eight gates on 2026-11-15, and 3 at slice A's gate ((em), (it), (or), (ow)). Slice A made that visible — every report lists its `opened:` screenshots and the script checks the list is true to the tree — but nothing yet said what MUST be opened. Built in c61d000.
+DECISION:
+- The floor is every existing `screenshots/**/*.png` that is new or changed in the tree against HEAD. `scripts/check-ui-review.sh` takes the changed files from one `git status` call that does not write the index.
+- `/gate` step 2 runs `--required` and gives `ui-reviewer` the list as a neutral fact. Step 3a runs `--check … --since … --coverage` and accepts the result only with exit 0, `status=valid` and a `required=` line; a required screenshot with no `opened:` line makes the gate INCOMPLETE (`.claude/commands/gate.md`; `.claude/agents/ui-reviewer.md`, "Reviewing rendered screenshots"; `.claude/agents/README.md`).
+- When `CLAUDE.md`, `.claude/agents/ui-reviewer.md` or `docs/data-model.md` changed, the gate prints that a full screenshot sweep is due.
+- OPERATOR DECISIONS (2026-11-16): the floor is ONLY the new or changed screenshots — a changed rule doc requires none; a normal gate never requires all screenshots; a full sweep is a separate, deliberate job (not built here); it is a floor, not a scope — the reviewer still reviews every screen's code on every run and may open any other screenshot.
+- The merge rule, the fixed block, the marker step and the stall section of `/gate` are unchanged. No app code changed. No phone checks.
+ALTERNATIVES REJECTED:
+- (1) Opening all 122 on every gate — most gates change no screen, so it costs time and usage and finds nothing new.
+- (2) A map from rule docs to screenshot folders (built, then removed before the first review): a changed doc required 9 to 55 screenshots, and every feature slice edits its rule doc, so it would have fired on almost every gate. Whether a changed screen had its screenshots retaken is checked elsewhere — the feature file, the Runner, the phone test.
+- (3) `git diff HEAD` for the changed files — it rewrites `.git/index` (review round 1).
+REVIEW: two rounds.
+- Round 1: one finding scored 8 or more (the index write, 12), fixed with six small neighbours.
+- Round 2: none at 8 or more; N1 (5), N2 (6), N3 (7) and N4–N7 are follow-ups (oz)–(pa).
+PROOF: Gate 2026-11-16 (marker written 10:08:57): PASS — 1,616 unit tests, 91 UI tests, dedup-v2; tested tree 9d22567a079ba9e96bcc8e7f9779270285b1df0a; commit c61d000. This slice changed no screenshot, so that gate's floor was empty. A probe followed, on the same tree: one screenshot was changed on purpose (`analytics-01-bodyweight-3M-dark.png`); `--required` listed exactly it; the gate's own report was refused ("required screenshot not opened"); a real `ui-reviewer`, given the list, opened it and the check returned `status=valid`, `required=1`, `required_opened=1`; the file was restored byte-identical. The script's self-test: 31 of 31 good samples accepted, 32 of 32 bad ones rejected. Plant-and-catch (check-command plants, caught by `--self-test`): C1 to C8 all RED for the intended reason; C6's three guards are redundant — together RED, each alone green. What would prove this wrong: a gate that passes while a changed screenshot is missing from the report's `opened:` lines.
+ALSO RECORDED:
+- (1) The floor proves a screenshot was OPENED, not judged — see (pc).
+- (2) At this slice's gate `ui-reviewer` asked whether the cut-off Today title line in `home-08` ("Squat · L… · +1 more") is intended within the two-exercise cap. THE OPERATOR'S ANSWER (2026-11-16): yes, it is intended. See (pd).
 
 ---
 

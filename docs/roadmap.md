@@ -7,10 +7,10 @@ record, superseded plan and dated gate result — is archived verbatim at
 [`archive/roadmap-2026-10-06.md`](archive/roadmap-2026-10-06.md), and the reasoning behind each change is in
 `docs/decisions.md` under its date. Device sign-off state is in `docs/device-signoff.md`.
 
-**Labels.** A follow-up keeps its label for life: `(a)`…`(oy)` is one running series, and a letter is never
+**Labels.** A follow-up keeps its label for life: `(a)`…`(pd)` is one running series, and a letter is never
 renumbered or reused. Closed labels are listed at the end, so an old reference still resolves; a follow-up
 moves to that closed line once it is done and, where a device check applies, device-verified. The next new
-follow-up is `(oz)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
+follow-up is `(pe)` — (ii) is skipped (see the note under "Open follow-ups"). Older, section-local series (Phase 2 "item a", Phase 4 "carry (f)", 5.3c "follow-up
 (c)") are always written with their prefix.
 
 ## Current phase
@@ -39,7 +39,9 @@ helper~~ ✅ DONE (2026-11-09, 0455571) — which of two same-day routines is du
 + menu: by weekday, then the least-recently-done candidate, so barbell and dumbbell bench alternate (operator,
 2026-11-03, reversing "the + menu stays as it is"); (4) slice 4 redesigned; (5) slice 5. Alongside, the Runner's pilot — test gaps in the alternation helper (test-only; feature file approved by the operator 2026-11-15): ~~slice 1 — (np), the match is scored against every routine~~ ✅ DONE (2026-11-15, 1ea105b); ~~slice 2 — (nq), the scan skips a workout that matches nothing, or a routine not on today~~ ✅ DONE (2026-11-15, 2922783) — the pilot's two slices are done; (nr) stays open. Then the Runner's pilot 2 — two test gaps the first pilot's review found (test-only; feature file approved by the operator 2026-11-15): ~~slice 1 — (oa), a routine with no weekdays takes part in the match~~ ✅ DONE (2026-11-15, 7ca9af6); ~~slice 2 — (of), the scan passes more than one unmatched workout~~ ✅ DONE (2026-11-15, 2905f58) — pilot 2's two slices are done.
 
-Just done: **R4 part 5, slice A — the ui-reviewer's report is checked by script** ✅ DONE (2026-11-16, e665f4b). The reviewer writes its report with a fixed result block to a file; `scripts/check-ui-review.sh` computes the verdict from it; /gate uses that verdict and prints the checked report. New mark: UNCLEAR. (k) closed. No app code changed.
+Just done: **R4 part 5, slice B — a floor for the screenshots ui-reviewer must open** ✅ DONE (2026-11-16, c61d000). Every screenshot new or changed against HEAD must be opened; the script takes the list from git and refuses a report that skips one. A normal gate never requires all screenshots. No app code changed.
+
+Also done: **R4 part 5, slice A — the ui-reviewer's report is checked by script** ✅ DONE (2026-11-16, e665f4b). The reviewer writes its report with a fixed result block to a file; `scripts/check-ui-review.sh` computes the verdict from it; /gate uses that verdict and prints the checked report. New mark: UNCLEAR. (k) closed. No app code changed.
 
 Also done: **(lw) settled — "finished" means the status alone for the RIR trend and the note list** ✅ DONE (2026-11-15, d329c2b). AN20 and AN26 amended (operator-approved, originals kept); the ui-reviewer checklist's RIR-trend and note-list bullets say the same. No app code changed.
 
@@ -341,8 +343,9 @@ launch removed all 37 leftovers in `tmp/` and touched nothing else, and no copy 
    checks in the gate, folding in (k)'s mechanical fix — when `/gate` merges the two verdicts, it counts
    ui-reviewer's ❌ marks itself and never reports CONSISTENT while any exist — and (cd)'s guard chain (the commit
    guard accepting a HEAD that moved only through commits matching the tested tree). Slice A ✅ DONE (2026-11-16, e665f4b):
-   the ui-reviewer's report is checked by script and (k) is closed. Remaining: slice B — coverage as a rule; slice C —
-   a docs drift check; (cd) is deferred.
+   the ui-reviewer's report is checked by script and (k) is closed. Slice B ✅ DONE (2026-11-16, c61d000):
+   a floor for the screenshots ui-reviewer must open. Remaining: slice C — a docs drift check; the full screenshot
+   sweep, as a separate job ((pb)); (cd) is deferred.
 5. **Investigate making confirmed actions visible to Coach** — promoted from follow-up (q) after the second
    incident (the Slice 3 duplicate set, after the duplicate "Push Day" routine). Needs its own design, since
    confirmations happen after Coach's turn ends. Related: (ba).
@@ -613,6 +616,13 @@ label is (ij).
 - (ow) R4 PART 5 EVIDENCE, extending (em), (it) and (or): at slice A's gate ui-reviewer took 50 seconds (00:09:28–00:10:18), opened 3 of 122 screenshots and spot-checked the code by search; it did not look at Coach, Routines, Settings, Progress or Readiness. The new report shows this on every gate; slice B makes coverage a rule. Owner: `.claude/agents/ui-reviewer.md`.
 - (ox) In the Claude desktop app the Agent tool has no `run_in_background` setting and ran ui-reviewer in the background, while `gate.md` asks for two foreground calls (a probe, 2026-11-15). The gate still waited for both. Owner: `.claude/commands/gate.md`.
 - (oy) There is no repair step: a report that is not valid costs a whole gate run. Count how often it happens, from the `reason=` lines; add a repair step only with numbers (operator decision, 2026-11-15).
+
+**Found 2026-11-16, R4 part 5 slice B — two reviews, the gate and the probe**
+- (oz) A full re-shoot of the screenshots makes every one required in ONE reviewer run; whether one reviewer can open about 122 is not measured, and it may stall (review round 2, N3, scored 7). Settle it with (pb).
+- (pa) Small items in the floor's code: an unmerged screenshot during a merge is not required; gate.md step 3a's "a `required=` line" is not anchored to the line start; files marked assume-unchanged or skip-worktree are invisible; an unreadable changed PNG is treated as absent; no self-test sample for a copied file or an unmerged record; cosmetics (reviews: N1, N2, N4–N7, F5, F7; each scored 1 to 6).
+- (pb) The full screenshot sweep is not built. It is a separate, deliberate job — before a release, and after a general-rule change, which the gate announces. Design it with the answer to (oz).
+- (pc) R4 PART 5 EVIDENCE, extending (em), (it), (or) and (ow): the floor proves that a screenshot was OPENED, not that it was judged. In the probe the reviewer opened a screenshot whose content did not match its file name (rest-time rows under "bodyweight-3M") and recorded only a coverage note. At the same gate its prose said 6 screenshots opened and its block listed 5; the script does not compare the two. Owner: `.claude/agents/ui-reviewer.md`.
+- (pd) ui-reviewer asked whether the cut-off Today title line in `home-08` is intended; the operator answered yes (2026-11-16). Write that rule into the owning feature doc, with the operator's approval of the wording, so the reviewer stops asking.
 
 **Found 2026-11-05, the inputs follow the "Last time" highlight — the Reader's code review (SAFE TO GATE; eight findings,
 all below 8), /capture, ui-reviewer and the gate**
