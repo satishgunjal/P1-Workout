@@ -32,6 +32,12 @@ ui-reviewer report file: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (st
 
 ## Steps 1 and 2 — spawn BOTH subagents in ONE turn (side by side)
 
+**Before the two calls, run `./scripts/check-ui-review.sh --required`.** It lists the screenshots this
+gate REQUIRES ui-reviewer to open, computed from git: every screenshot new or changed in the tree against
+HEAD — nothing else (operator decision, 2026-11-16). ANY exit other than 0 → the gate is **INCOMPLETE**
+(the tooling is broken); report its output and spawn nothing. Keep its `required:` paths, its `required_count` and its
+`sweep_due` / `sweep_reason=` lines for step 2 and the report.
+
 Make the two **Agent tool** calls below in the SAME message, both with `run_in_background: false`,
 so they run at the same time. Do not merge, write the marker or report anything until BOTH have
 returned.
@@ -76,6 +82,12 @@ report FILE to this gate's report path, `"$TMPDIR/fitlog-ui-review.gate-<START e
 as its own file defines — give the path as a neutral fact, the place to write. Reply and file are two
 places: the reply's last line is the Verdict; the file's last thing is the result block.
 
+Give it the required screenshots from `--required` as a neutral fact, in words like these: "The gate's
+script lists these screenshots as new or changed in this tree. Open every one with Read. You may open any
+others." — followed by the paths, one per line. With none required, say so in one neutral sentence ("The
+gate's script lists no screenshot as new or changed in this tree."). Add nothing about what to expect in
+them.
+
 Capture its verdict and its findings verbatim. The verdict for the merge comes from its report file
 (step 3a), never from the reply: the Verdict line in the reply only shows that the reviewer finished.
 
@@ -110,11 +122,14 @@ reply does not reach a hook — probe, 2026-11-15). Run these in order:
 
 1. `./scripts/check-ui-review.sh --self-test`. Not exit 0 → the gate is **INCOMPLETE**: the check
    cannot be trusted. Report its output.
-2. `./scripts/check-ui-review.sh --check "$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt" --since <START epoch>`.
-   It writes its result beside the report: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.result"`.
-3. Exit 0 and `status=valid` in that result → ui-reviewer's verdict for the merge is its
+2. `./scripts/check-ui-review.sh --check "$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt" --since <START epoch> --coverage`.
+   It writes its result beside the report: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.result"`. With
+   `--coverage` it computes the required screenshots again, at check time, and the report is not valid
+   while any of them has no `opened:` line (one `reason=required screenshot not opened: <path>` each).
+3. Exit 0, `status=valid` AND a `required=` line in that result (the proof that `--coverage` ran) →
+   ui-reviewer's verdict for the merge is its
    `ui_verdict` — NEVER the verdict words in the reviewer's prose or reply. Anything else — no
-   report file, exit 1, exit 3 — → the gate is **INCOMPLETE**, not a pass, and no green marker is
+   report file, exit 1, exit 3, no `required=` line — → the gate is **INCOMPLETE**, not a pass, and no green marker is
    written; report every `reason=` line. The gate session never writes or repairs a report, and
    never asks the reviewer again: the operator runs the gate again (operator decision 2026-11-15).
 
@@ -139,6 +154,9 @@ FitLog /gate — <date>
 
 Below that block, surface:
 - verify-fitlog's checklist lines (build / unit count / ghost-data / invariant / UI smoke),
+- `required screenshots: <required_opened> of <required> opened` — from the step 3a result,
+- when the result says `sweep_due=yes`: "General rules changed in this tree (<the sweep_reason files>): a
+  full screenshot sweep is due. It is not part of this gate.",
 - `report file: <path>` — this gate's ui-reviewer report file,
 - every ui-reviewer finding, taken from the result's `violation_line` lines (the CHECKED file — not
   the reply), with its `file:line` and the rule it violates,

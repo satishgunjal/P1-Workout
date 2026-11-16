@@ -208,6 +208,10 @@ A–H above — notation rendering, the amber RIR pill, the pinned one-line rest
 card, the totals strip, and (H) the Analytics bodyweight chart / rest-time rows /
 tab icon.
 
+**When the invoking prompt lists screenshots that must be opened, open EVERY one with Read** and list
+each under `opened:` in your result block. The gate's script checks that list against its own: a
+listed screenshot with no `opened:` line makes the report not valid. Opening others is welcome.
+
 If a screen you need to review has **no shot** in its `screenshots/<feature>/`
 folder in the working tree (or the folder is missing), report it as a ⚠️
 coverage note ("no screenshot for <screen> — cannot verify rendering") and

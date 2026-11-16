@@ -57,10 +57,19 @@ verdicts. Use this instead of running the two agents by hand.
 - **ui-reviewer's verdict is checked, not read (2026-11-15):** the reviewer writes ONE report file —
   for a gate, `$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt`, the path `/gate` gives it — ending in
   a `UI-REVIEW-RESULT v1` block (format in `ui-reviewer.md`, "Reporting format"). `/gate` checks it
-  with `scripts/check-ui-review.sh --check … --since <START>` and takes the verdict from the result's
+  with `scripts/check-ui-review.sh --check … --since <START> --coverage` and takes the verdict from the result's
   computed `ui_verdict`, never from the prose or the reply. A failed `--self-test`, no report file,
-  or any result but `status=valid` makes the gate **INCOMPLETE**; the operator runs it again. No hook
+  or any result but `status=valid` with a `required=` line makes the gate **INCOMPLETE**; the operator
+  runs it again. No hook
   is involved. The gate's report ends with the checked report file in full, unchanged.
+- **A floor of screenshots the reviewer must open (2026-11-16):** before spawning, `/gate` runs
+  `scripts/check-ui-review.sh --required`, which lists, from git, every screenshot that is new or
+  changed in the tree against HEAD — its one source; a changed rule doc requires no screenshot. The gate
+  gives the reviewer the list as a neutral fact and checks with `--check … --coverage` that each has an
+  `opened:` line; a missing one makes the gate INCOMPLETE. A change to a general-rule file (CLAUDE.md,
+  `ui-reviewer.md`, `docs/data-model.md`) requires no screenshot; the gate prints that a full screenshot
+  sweep is due — a separate job, not part of the gate. The review's SCOPE is unchanged: all screens'
+  code, every run; this is only a floor for screenshots.
 - **Merged verdict rule:**
   - **FAIL** if `verify-fitlog = BROKEN` **or** `ui-reviewer = VIOLATIONS FOUND`.
   - **PASS (with warnings)** if neither hard-fails and (`HEALTHY-WITH-WARNINGS`
@@ -115,6 +124,8 @@ prompted (hence the gate-subagent-independence LOCK in CLAUDE.md). But its VERDI
 `scripts/check-ui-review.sh` (2026-11-15), which checks that the report file the reviewer writes
 ends in a well-formed `UI-REVIEW-RESULT v1` block that agrees with every ❌ and ❓ in it, and computes the
 verdict from the block's `violation:` lines. The script cannot judge whether a finding is right or whether enough was looked at.
+Since 2026-11-16 it does set a FLOOR — every screenshot new or changed against HEAD must have an
+`opened:` line — but it cannot prove an `opened:` line matches a real Read call.
 
 **Two false-greens were removed in the same audit:** a stale `-resultBundlePath` bundle made step 5
 abort in ~2s reporting 0 passed / 0 failed (now deleted before the run, and a zero-test run is an

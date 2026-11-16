@@ -9,7 +9,8 @@
 #     prose lines — EVERY line above the start marker, inside a code box or not — that CONTAIN ❌
 #     anywhere (start, bold, heading, quote, table row, mid-sentence) equals the `violation:` lines, and
 #     the same for ❓ and `unclear:`; a finding's file field is a path with an optional `:line` (a
-#     screenshot has none); every `opened:` path is an existing screenshots/…/*.png, listed once; and, with --since,
+#     screenshot has none); every `opened:` path is an existing screenshots/…/*.png (.png in any letter
+#     case), listed once; and, with --since,
 #     the file is not older than the gate. It CANNOT judge whether a finding is right, whether a rule was
 #     applied to the right screen, or whether the reviewer looked at enough: that is a model's judgement.
 #   * The gate's verdict is the one this script COMPUTES (`ui_verdict`), never the reviewer's prose or
@@ -21,25 +22,66 @@
 #   * Why a file: two probes on 2026-11-15 (claude 2.1.322) found that a SubagentStop hook fired in a
 #     terminal session and in the Claude desktop app, but in the desktop app its `last_assistant_message`
 #     was EMPTY. So the report travels in a file the reviewer writes, and the gate checks it itself.
+#   * COVERAGE IS A FLOOR (operator decisions, 2026-11-16 — R4 part 5, slice B). The screenshots a gate
+#     REQUIRES the reviewer to open are computed here, from git, never chosen by the reviewer: every
+#     screenshots/…/*.png (.png in any letter case) that is new or changed in the tree against HEAD —
+#     nothing else (the changed set is defined at REQ_AWK). A changed rule
+#     doc requires no screenshot: when a slice changes a screen its screenshots are retaken, and git shows
+#     which differ. That a changed screen really had its screenshots retaken is checked elsewhere (the
+#     feature file, the Runner, the phone test), not here. A change to a GENERAL-rule file (CLAUDE.md,
+#     .claude/agents/ui-reviewer.md, docs/data-model.md) requires nothing and sets sweep_due=yes — a full
+#     screenshot sweep is a separate job, not part of the gate. It is a floor, not a scope: the reviewer
+#     still reviews every screen's code on every run. It CANNOT prove an `opened:` line matches a real
+#     Read call — the manual gate cannot see tool records; the reviewer's own word is all it checks.
+#     WHY: in eight gates on 2026-11-15 the reviewer opened 3 to 18 of 122 screenshots ((em), (it), (or),
+#     (ow)).
+#   * LETTER CASE: a required path and an `opened:` path are compared EXACTLY. An `opened:` line that
+#     differs from the tree's path only by case does not count toward the floor (the report is not valid:
+#     "required screenshot not opened"), even though on macOS's case-insensitive disk its existence check
+#     passes.
+#   * A repo with no commit yet is a tool error (exit 3): with no HEAD, "new or changed against HEAD" has
+#     no answer. A changed path under screenshots/ that holds a line break is a tool error (it cannot be
+#     listed one per line); a tab in a path is carried as is.
 #
-# Usage — two ways in:
-#   --check <file> [--since <epoch>]   Check <file>; write the result BESIDE it (X.txt → X.result; a name
+# Usage — three ways in:
+#   --check <file> [--since <epoch>] [--coverage]
+#                                      Check <file>; write the result BESIDE it (X.txt → X.result; a name
 #                                      not ending in .txt gets .result appended) and print it. Exit 0
 #                                      valid, 1 not valid, 3 tool error. A missing or unreadable file is
 #                                      exit 3 and writes no result. With --since, a file modified before
-#                                      <epoch> is not valid ("the report is older than this gate").
-#   --self-test                        Every sample through the real --check code path, in a temp folder of
-#                                      its own. Exit 0 only when every good sample is accepted and every
-#                                      bad one rejected.
+#                                      <epoch> is not valid ("the report is older than this gate"). With
+#                                      --coverage, the required set is computed at check time and the
+#                                      report is not valid unless every required screenshot has an
+#                                      `opened:` line; a required set that cannot be computed (not a git
+#                                      repo, no HEAD, git failing) is exit 3.
+#   --required                         Print the required set: one `required: <path> | new or changed` line
+#                                      per screenshot, sorted; then required_count=, sweep_due=yes|no and one
+#                                      sweep_reason=<path> per general-rule file that changed. Exit 0; exit
+#                                      3 (status=tool-error and reason= lines) on a tool error.
+#   --self-test                        Every sample through the real code paths, in a temp folder of its
+#                                      own: the report samples through --check here; the coverage samples
+#                                      through --required and --check --coverage of a COPY of this script
+#                                      placed in small git repos it builds in that folder. Exit 0 only when
+#                                      every good sample is accepted and every bad one rejected.
+#
+# The repo root is the folder above this script's own folder (scripts/..). --required and --coverage also
+# require that folder to be the top of a git work tree. That is how the self-test points the script at a
+# repo of its own: it copies the script into <temp repo>/scripts/, so the copy's root is that repo.
 #
 # The result is written as status=tool-error first and then replaced, so a crash part-way never leaves a
 # stale pass. Its keys, one key=value per line: status (valid | invalid | tool-error), ui_verdict (only
 # when valid), stated_verdict, violations, unclear, coverage_notes, opened, cross_lines, question_lines,
-# report, report_mtime, since (when given), checked_at; then one reason= per problem, and one
-# violation_line=, unclear_line= and coverage_note_line= per such block line, verbatim — so the gate lists
-# findings from the CHECKED file, not from the reply.
+# with --coverage required, required_opened and sweep_due; report, report_mtime, since (when given),
+# checked_at; then one reason= per problem, and one violation_line=, unclear_line= and
+# coverage_note_line= per such block line, verbatim — so the gate lists findings from the CHECKED file,
+# not from the reply; with --coverage, then one required_missing_line= per required screenshot not
+# opened and one sweep_reason= per general-rule file that changed.
 #
-# It writes only the result beside the report it checks, and its self-test's temp folder; never the repo.
+# It writes only the result beside the report it checks, and its self-test's temp folder. Its git commands
+# are rev-parse and one `git --no-optional-locks status` (see req_compute). What is PROVED, by the self-test
+# sample c-good-19: in a fixture repo with a modified, a staged, an untracked and a touched-but-unchanged
+# file, `--required` and `--check --coverage` leave `.git/index` with the same size, modification time (to
+# the nanosecond), inode and checksum. Nothing else about the index is claimed.
 # macOS /bin/bash 3.2: no bash-4 features. awk and grep are pinned (verify-fitlog: the shell's grep here is
 # a function resolving to ugrep).
 
@@ -50,6 +92,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SELF="$SCRIPT_DIR/$(basename "$0")"
 AWK=/usr/bin/awk
 GREP=/usr/bin/grep
+REQ_LIST=""; REQ_SWEEP=""; REQ_ERR=""
 
 # ---------------------------------------------------------------------------------------------------------
 # THE CHECK. Reads the report; prints status, ui_verdict (valid only), stated_verdict, the counts, then
@@ -68,7 +111,19 @@ function fieldsok(val, want, what, ln,   k, nf) {
   }
   return 1
 }
+# With -v coverage=1: every path in ENVIRON["UIR_REQUIRED"] (one per line, computed by the script from
+# git) must have an `opened:` line; each one missing is a reason.
+function docov(   k, n, Q) {
+  n = split(ENVIRON["UIR_REQUIRED"], Q, "\n")
+  for (k = 1; k <= n; k++) {
+    if (Q[k] == "") continue
+    nreq++
+    if (Q[k] in SEEN) ropen++
+    else { nmiss++; MISS[nmiss] = Q[k]; reason("required screenshot not opened: " Q[k]) }
+  }
+}
 function emit(   k) {
+  if (coverage) docov()
   print "status=" (nr ? "invalid" : "valid")
   if (!nr) print "ui_verdict=" computed
   if (stated != "") print "stated_verdict=" stated
@@ -78,10 +133,12 @@ function emit(   k) {
   print "opened=" op + 0
   print "cross_lines=" xc + 0
   print "question_lines=" qc + 0
+  if (coverage) { print "required=" nreq + 0; print "required_opened=" ropen + 0 }
   for (k = 1; k <= nr; k++) print "reason=" R[k]
   for (k = 1; k <= vio; k++) print "violation_line=" V[k]
   for (k = 1; k <= unc; k++) print "unclear_line=" U[k]
   for (k = 1; k <= cov; k++) print "coverage_note_line=" C[k]
+  for (k = 1; k <= nmiss; k++) print "required_missing_line=" MISS[k]
 }
 { if ($0 ~ /\r$/) crlf++; sub(/\r$/, ""); t = $0; sub(/[ \t]+$/, "", t); L[NR] = t }
 END {
@@ -146,7 +203,7 @@ END {
       op++; pth = trim(substr(x, 9))
       if (pth in SEEN) reason("opened line " ln " repeats " pth)
       SEEN[pth] = 1
-      if (pth !~ /^screenshots\// || pth !~ /\.png$/ || pth ~ /(^|\/)\.\.(\/|$)/) {
+      if (pth !~ /^screenshots\// || tolower(pth) !~ /\.png$/ || pth ~ /(^|\/)\.\.(\/|$)/) {
         reason("opened line " ln ": \"" pth "\" is not a screenshots/.../*.png path")
       } else {
         f = root "/" pth
@@ -176,12 +233,107 @@ END {
   emit()
 }'
 
+# ---------------------------------------------------------------------------------------------------------
+# THE REQUIRED SET. Gets git's status records from the environment (UIR_STATUS: `git status --porcelain=v1
+# -z` with each NUL turned into a line break and each line break inside a path into \002), one record per
+# line: two status letters (index, worktree), a space, the path; a rename or copy record is followed by
+# the OLD path as a record of its own. THE CHANGED SET: every untracked record (`??`), and every record
+# whose index or worktree letter is A, C, M, R or T (the NEW path of a rename or copy) — except a path whose
+# final state is deleted (a D in the worktree column, or `D ` in the index with nothing in the worktree).
+# Prints "R <path>" per existing screenshots/…/*.png (any letter case) in it, "S <path>" per general-rule
+# file in it, and "E <msg>" per problem. A BEGIN-only program: it reads no input.
+REQ_AWK='
+function general(p) { return p == "CLAUDE.md" || p == ".claude/agents/ui-reviewer.md" || p == "docs/data-model.md" }
+function exists(p,   f, r, junk) { f = root "/" p; r = (getline junk < f); close(f); return r >= 0 }
+function letter(c) { return c != " " && index("ACMRT", c) > 0 }
+BEGIN {
+  n = split(ENVIRON["UIR_STATUS"], A, "\n")
+  for (i = 1; i <= n; i++) {
+    rec = A[i]
+    if (rec == "") continue
+    if (length(rec) < 4 || substr(rec, 3, 1) != " ") { print "E git status gave a record this script cannot read: \"" substr(rec, 1, 60) "\""; continue }
+    x = substr(rec, 1, 1); y = substr(rec, 2, 1); p = substr(rec, 4)
+    if (x == "R" || x == "C" || y == "R" || y == "C") i++
+    if (x == "?" && y == "?") take = 1
+    else if (y == "D" || (x == "D" && y == " ")) take = 0
+    else take = letter(x) || letter(y)
+    if (!take || (p in DONE)) continue
+    DONE[p] = 1
+    if (general(p)) print "S " p
+    if (substr(p, 1, 12) == "screenshots/" && tolower(p) ~ /\.png$/) {
+      if (index(p, "\002")) { print "E a changed path under screenshots/ holds a line break: \"" substr(p, 1, 60) "\""; continue }
+      if (exists(p)) print "R " p
+    }
+  }
+}'
+
+# req_compute — sets REQ_LIST (the required screenshots, sorted, one per line), REQ_SWEEP (general-rule
+# files that changed, sorted) and REQ_ERR (one message per line). Returns 0, or 3 on a tool error. The
+# changed set comes from ONE read-only command: `git --no-optional-locks status` (no optional lock, so no
+# index refresh is written), with `core.fsmonitor=false` (no fsmonitor hook runs) and
+# `--ignore-submodules=all` (no git run inside a submodule).
+req_compute() {
+  local top here there status out
+  REQ_LIST=""; REQ_SWEEP=""; REQ_ERR=""
+  if ! top="$(git --no-optional-locks -C "$REPO_ROOT" rev-parse --show-toplevel 2>/dev/null)" || [ -z "$top" ]; then
+    REQ_ERR="$REPO_ROOT is not inside a git work tree"; return 3
+  fi
+  here="$(cd "$REPO_ROOT" && pwd -P)"; there="$(cd "$top" && pwd -P)"
+  if [ "$here" != "$there" ]; then REQ_ERR="$REPO_ROOT is not the top of its git work tree ($top)"; return 3; fi
+  if ! git --no-optional-locks -C "$REPO_ROOT" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    REQ_ERR="the repository has no HEAD commit, so nothing is new or changed against HEAD"; return 3
+  fi
+  if ! status="$(set -o pipefail; git --no-optional-locks -C "$REPO_ROOT" -c core.fsmonitor=false \
+      status --porcelain=v1 -z --untracked-files=all --ignore-submodules=all 2>/dev/null | tr '\n\000' '\002\n')"; then
+    REQ_ERR="git status failed"; return 3
+  fi
+  if ! out="$(UIR_STATUS="$status" "$AWK" -v root="$REPO_ROOT" "$REQ_AWK" 2>&1)"; then
+    REQ_ERR="awk failed: $(printf '%s' "$out" | head -1)"; return 3
+  fi
+  REQ_ERR="$(printf '%s\n' "$out" | sed -n 's/^E //p')"
+  [ -z "$REQ_ERR" ] || return 3
+  REQ_LIST="$(printf '%s\n' "$out" | sed -n 's/^R //p' | LC_ALL=C sort)"
+  REQ_SWEEP="$(printf '%s\n' "$out" | sed -n 's/^S //p' | LC_ALL=C sort)"
+  return 0
+}
+
+# sweep_lines — sweep_due= and one sweep_reason= per general-rule file that changed (after req_compute).
+sweep_lines() {
+  if [ -n "$REQ_SWEEP" ]; then
+    echo "sweep_due=yes"
+    printf '%s\n' "$REQ_SWEEP" | sed 's/^/sweep_reason=/'
+  else
+    echo "sweep_due=no"
+  fi
+}
+
+# required_mode — the --required way in.
+required_mode() {
+  local n=0 p
+  if ! req_compute; then
+    echo "status=tool-error"
+    printf '%s\n' "$REQ_ERR" | sed 's/^/reason=/'
+    exit 3
+  fi
+  if [ -n "$REQ_LIST" ]; then
+    while IFS= read -r p; do
+      echo "required: $p | new or changed"; n=$((n + 1))
+    done <<EOF
+$REQ_LIST
+EOF
+  fi
+  echo "required_count=$n"
+  sweep_lines
+  exit 0
+}
+
 # write_result <result path> <lines> <report> <mtime> <since> — temp file, then move.
 write_result() {
   local res="$1" chk="$2" rep="$3" mt="$4" since="$5" tmp
   tmp="$(mktemp "$res.tmp.XXXXXX")" || return 1
   {
-    printf '%s\n' "$chk" | "$GREP" -v -e '^reason=' -e '^violation_line=' -e '^unclear_line=' -e '^coverage_note_line='
+    printf '%s\n' "$chk" | "$GREP" -v -e '^reason=' -e '^violation_line=' -e '^unclear_line=' -e '^coverage_note_line=' \
+      -e '^required_missing_line=' -e '^sweep_reason='
     echo "report=$rep"
     echo "report_mtime=$mt"
     if [ -n "$since" ]; then echo "since=$since"; fi
@@ -190,13 +342,15 @@ write_result() {
     printf '%s\n' "$chk" | "$GREP" -e '^violation_line='
     printf '%s\n' "$chk" | "$GREP" -e '^unclear_line='
     printf '%s\n' "$chk" | "$GREP" -e '^coverage_note_line='
+    printf '%s\n' "$chk" | "$GREP" -e '^required_missing_line='
+    printf '%s\n' "$chk" | "$GREP" -e '^sweep_reason='
   } > "$tmp"
   mv -f "$tmp" "$res"
 }
 
-# check_mode <file> <since or empty> — exits 0 valid, 1 not valid, 3 tool error.
+# check_mode <file> <since or empty> <coverage: 1 or empty> — exits 0 valid, 1 not valid, 3 tool error.
 check_mode() {
-  local f="$1" since="$2" res mt chk rc
+  local f="$1" since="$2" coverage="$3" res mt chk rc
   if [ ! -f "$f" ] || [ ! -r "$f" ]; then
     echo "status=tool-error"
     echo "reason=cannot read the report file $f"
@@ -210,11 +364,16 @@ check_mode() {
     write_result "$res" "$(printf 'status=tool-error\nreason=cannot read the report file'"'"'s modification time')" "$f" "" "$since"
     cat "$res"; exit 3
   fi
-  if chk="$("$AWK" -v root="$REPO_ROOT" "$CHECK_AWK" "$f" 2>&1)"; then
+  if [ -n "$coverage" ] && ! req_compute; then
+    write_result "$res" "$(echo 'status=tool-error'; printf '%s\n' "$REQ_ERR" | sed 's/^/reason=/')" "$f" "$mt" "$since"
+    cat "$res"; exit 3
+  fi
+  if chk="$(UIR_REQUIRED="$REQ_LIST" "$AWK" -v root="$REPO_ROOT" -v coverage="${coverage:-0}" "$CHECK_AWK" "$f" 2>&1)"; then
     case "$chk" in status=valid*) rc=0 ;; status=invalid*) rc=1 ;; *) rc=3 ;; esac
   else
     chk="$(printf 'status=tool-error\nreason=awk failed: %s' "$(printf '%s' "$chk" | head -1)")"; rc=3
   fi
+  if [ -n "$coverage" ]; then chk="$chk"$'\n'"$(sweep_lines)"; fi
   if [ "$rc" -ne 3 ] && [ -n "$since" ] && [ "$mt" -lt "$since" ]; then
     chk="$(printf '%s\n' "$chk" | sed -e 's/^status=valid$/status=invalid/' -e '/^ui_verdict=/d')"
     chk="$chk"$'\n'"reason=the report is older than this gate (modified $mt, gate started $since)"
@@ -564,12 +723,58 @@ EOF
 
 result_key() { "$GREP" -e "^$2=" "$1" 2>/dev/null | head -1 | sed "s/^$2=//"; }
 
+# ---- coverage samples: small git repos of the self-test's own (git config isolated by self_test) ----
+# sgit <repo> <git args…> — git in a self-test repo, quiet, with a throwaway identity and no hooks.
+sgit() {
+  local r="$1"; shift
+  git -C "$r" -c user.name=fitlog-selftest -c user.email=selftest@example.invalid -c commit.gpgsign=false \
+    -c core.hooksPath=/dev/null "$@" >/dev/null 2>&1
+}
+
+# mkrepo <dir> [nogit] — three screenshot folders (one PNG path holds spaces), rule docs under docs/features/,
+# the three general-rule files, and a COPY of this script in scripts/ — so the copy's repo root is <dir>.
+# Committed once unless "nogit".
+mkrepo() {
+  local r="$1"
+  mkdir -p "$r/scripts" "$r/screenshots/alpha" "$r/screenshots/beta" "$r/screenshots/gamma" \
+    "$r/docs/features" "$r/.claude/agents" || return 1
+  cp "$SELF" "$r/scripts/check-ui-review.sh" || return 1
+  printf 'png alpha 01\n' > "$r/screenshots/alpha/alpha-01-one-dark.png"
+  printf 'png alpha 02\n' > "$r/screenshots/alpha/alpha-02-two-dark.png"
+  printf 'png beta 01\n'  > "$r/screenshots/beta/beta-01-one-dark.png"
+  printf 'png gamma 01\n' > "$r/screenshots/gamma/gamma-01-with space-dark.png"
+  printf 'notes\n'        > "$r/screenshots/gamma/README.md"
+  for d in docs/features/alpha.md docs/features/beta.md CLAUDE.md docs/data-model.md .claude/agents/ui-reviewer.md; do
+    printf 'rules of %s\n' "$d" > "$r/$d"
+  done
+  [ "${2:-}" = nogit ] && return 0
+  sgit "$r" init -q && sgit "$r" add -A && sgit "$r" commit -q -m base
+}
+
+# cov_report <file> <opened path>… — a valid CONSISTENT report opening exactly the paths given.
+cov_report() {
+  local f="$1" p; shift
+  {
+    echo "✅ [A] Load notation — fine."
+    echo
+    echo "UI-REVIEW-RESULT v1"
+    echo "verdict: CONSISTENT"
+    for p in "$@"; do echo "opened: $p"; done
+    echo "END UI-REVIEW-RESULT"
+  } > "$f"
+}
+
 self_test() {
   local tmp shot noshot f name out rc good_n=0 good_ok=0 bad_n=0 bad_ok=0 res sp since
   if ! tmp="$(mktemp -d "${TMPDIR:-/tmp}/fitlog-ui-review-selftest.XXXXXX")"; then
     echo "self-test: cannot make a temp folder"; exit 1
   fi
   trap 'rm -rf "$tmp"' EXIT
+  # The coverage samples' git runs only in repos under $tmp: no inherited repo pointer, no user or system
+  # git config (an ignore rule or hook there would change the samples), and no search above $tmp.
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
+    GIT_TEMPLATE_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES="$tmp"
   # A real screenshot of this repo for the `opened:` samples: --check looks paths up in the real tree.
   shot="$(cd "$REPO_ROOT" && find screenshots -type f -name '*.png' 2>/dev/null | sort | head -1)"
   if [ -z "$shot" ]; then echo "self-test: no screenshots/**/*.png in the repo to test opened: against"; exit 1; fi
@@ -636,23 +841,193 @@ self_test() {
     bad_ok=$((bad_ok + 1)); ok "bad-25-missing-file: exit 3, no result written"
   else fail "bad-25-missing-file: exit $rc; result written: $([ -e "$tmp/missing.result" ] && echo yes || echo no)"; fi
 
+  # ---- COVERAGE: --required and --check --coverage, through a copy of this script in repos of its own.
+  local cov r out A1 A2 B1 G1 rep i0 i1 T
+  cov="$tmp/cov"; mkdir -p "$cov/reports"
+  A1=screenshots/alpha/alpha-01-one-dark.png; A2=screenshots/alpha/alpha-02-two-dark.png
+  B1=screenshots/beta/beta-01-one-dark.png;   G1="screenshots/gamma/gamma-01-with space-dark.png"
+
+  # req_case <name> <repo> <sweep_due> [<expected required: line>…] — --required exits 0 with exactly
+  # these required: lines, a matching required_count and this sweep_due.
+  req_case() {
+    local name="$1" r="$2" sweep="$3" o rc w g n
+    shift 3
+    good_n=$((good_n + 1))
+    o="$cov/$name.out"
+    "$r/scripts/check-ui-review.sh" --required > "$o" 2>&1; rc=$?
+    w=""; n=0
+    for g in "$@"; do w="$w$g"$'\n'; n=$((n + 1)); done
+    g="$("$GREP" -e '^required: ' "$o")"
+    [ -z "$g" ] || g="$g"$'\n'
+    if [ "$rc" -eq 0 ] && [ "$g" = "$w" ] && [ "$(result_key "$o" required_count)" = "$n" ] \
+       && [ "$(result_key "$o" sweep_due)" = "$sweep" ]; then
+      good_ok=$((good_ok + 1)); ok "$name: $n required, sweep_due=$sweep"
+    else
+      fail "$name: exit $rc — got: $(paste -sd '|' - < "$o")"
+    fi
+  }
+
+  r="$cov/r01"; mkrepo "$r" || { echo "self-test: cannot build a git repo in $r"; exit 1; }
+  req_case c-good-01-nothing-changed "$r" no
+
+  r="$cov/r02"; mkrepo "$r"; printf 'changed\n' >> "$r/$A1"
+  req_case c-good-02-modified-png "$r" no "required: $A1 | new or changed"
+
+  r="$cov/r03"; mkrepo "$r"; printf 'new\n' > "$r/screenshots/beta/beta-02-new-dark.png"
+  req_case c-good-03-untracked-new-png "$r" no "required: screenshots/beta/beta-02-new-dark.png | new or changed"
+
+  r="$cov/r04"; mkrepo "$r"; printf 'new\n' > "$r/screenshots/gamma/gamma-02-staged-dark.png"
+  sgit "$r" add -- screenshots/gamma/gamma-02-staged-dark.png
+  req_case c-good-04-staged-new-png "$r" no "required: screenshots/gamma/gamma-02-staged-dark.png | new or changed"
+
+  r="$cov/r05"; mkrepo "$r"; sgit "$r" mv -- "$A2" screenshots/alpha/alpha-02-renamed-dark.png
+  req_case c-good-05-renamed-png-new-path "$r" no "required: screenshots/alpha/alpha-02-renamed-dark.png | new or changed"
+
+  r="$cov/r06"; mkrepo "$r"; rm -f "$r/$A2"
+  req_case c-good-06-deleted-png-not-required "$r" no
+
+  r="$cov/r07"; mkrepo "$r"; printf 'changed\n' >> "$r/$G1"
+  req_case c-good-07-png-path-with-spaces "$r" no "required: $G1 | new or changed"
+
+  r="$cov/r08"; mkrepo "$r"; mkdir -p "$r/screenshots/delta"; printf 'png\n' > "$r/screenshots/delta/delta-01-x-dark.png"
+  req_case c-good-08-png-in-a-new-folder "$r" no "required: screenshots/delta/delta-01-x-dark.png | new or changed"
+
+  r="$cov/r09"; mkrepo "$r"; printf 'changed\n' >> "$r/CLAUDE.md"
+  out="$good_ok"
+  req_case c-good-09-general-rules-changed-none-required "$r" yes
+  if [ "$good_ok" -gt "$out" ] && ! "$GREP" -q -x -e 'sweep_reason=CLAUDE.md' "$cov/c-good-09-general-rules-changed-none-required.out"; then
+    good_ok=$((good_ok - 1)); fail "c-good-09-general-rules-changed-none-required: no sweep_reason=CLAUDE.md line"
+  fi
+
+  r="$cov/r10"; mkrepo "$r"; printf 'changed\n' >> "$r/docs/features/beta.md"
+  req_case c-good-10-rule-doc-changed-none-required "$r" no
+
+  # --check, on a tree with three modified screenshots.
+  r="$cov/r11"; mkrepo "$r"; printf 'changed\n' >> "$r/$A1"; printf 'changed\n' >> "$r/$A2"; printf 'changed\n' >> "$r/$B1"
+  good_n=$((good_n + 1)); rep="$cov/reports/c-good-11.txt"
+  cov_report "$rep" "$A1" "$A2" "$B1"
+  "$r/scripts/check-ui-review.sh" --check "$rep" --coverage >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && [ "$(result_key "${rep%.txt}.result" status)" = valid ] \
+     && [ "$(result_key "${rep%.txt}.result" required)" = 3 ] && [ "$(result_key "${rep%.txt}.result" required_opened)" = 3 ]; then
+    good_ok=$((good_ok + 1)); ok "c-good-11-report-opens-every-required: accepted, required_opened=3 of 3"
+  else fail "c-good-11-report-opens-every-required: exit $rc — $(reasons "${rep%.txt}.result")"; fi
+
+  good_n=$((good_n + 1)); rep="$cov/reports/c-good-12.txt"
+  cov_report "$rep" "$A1"
+  "$r/scripts/check-ui-review.sh" --check "$rep" >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && [ "$(result_key "${rep%.txt}.result" status)" = valid ] \
+     && ! "$GREP" -q -e '^required=' -e '^required_opened=' -e '^required_missing_line=' -e '^sweep_due=' -e '^sweep_reason=' "${rep%.txt}.result"; then
+    good_ok=$((good_ok + 1)); ok "c-good-12-check-without-coverage: accepted, no coverage keys"
+  else fail "c-good-12-check-without-coverage: exit $rc — $(paste -sd '|' - < "${rep%.txt}.result")"; fi
+
+  bad_n=$((bad_n + 1)); rep="$cov/reports/c-bad-01.txt"
+  cov_report "$rep" "$A1" "$B1"
+  "$r/scripts/check-ui-review.sh" --check "$rep" --coverage >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && "$GREP" -q -x -F -e "reason=required screenshot not opened: $A2" "${rep%.txt}.result" \
+     && "$GREP" -q -x -F -e "required_missing_line=$A2" "${rep%.txt}.result"; then
+    bad_ok=$((bad_ok + 1)); ok "c-bad-01-report-misses-a-required-screenshot: rejected — required screenshot not opened: $A2"
+  else fail "c-bad-01-report-misses-a-required-screenshot: exit $rc"; fi
+
+  r="$cov/r12"; mkrepo "$r" nogit
+  bad_n=$((bad_n + 1)); rep="$cov/reports/c-bad-02.txt"
+  cov_report "$rep"
+  "$r/scripts/check-ui-review.sh" --check "$rep" --coverage >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 3 ] && [ "$(result_key "${rep%.txt}.result" status)" = tool-error ]; then
+    bad_ok=$((bad_ok + 1)); ok "c-bad-02-coverage-outside-a-git-repo: exit 3 — $(reasons "${rep%.txt}.result")"
+  else fail "c-bad-02-coverage-outside-a-git-repo: exit $rc"; fi
+
+  r="$cov/r13"; mkrepo "$r"; printf 'new\n' > "$r/screenshots/beta/beta-02-staged-dark.png"
+  sgit "$r" add -- screenshots/beta/beta-02-staged-dark.png "$A1"
+  printf 'edited again\n' >> "$r/screenshots/beta/beta-02-staged-dark.png"
+  printf 'changed\n' >> "$r/$A1"; sgit "$r" add -- "$A1"; printf 'edited again\n' >> "$r/$A1"
+  req_case c-good-13-staged-then-edited-again "$r" no "required: $A1 | new or changed" \
+    "required: screenshots/beta/beta-02-staged-dark.png | new or changed"
+
+  r="$cov/r14"; mkrepo "$r"; rm -f "$r/$B1"; ln -s ../alpha/alpha-01-one-dark.png "$r/$B1"
+  req_case c-good-14-type-change-png-to-symlink "$r" no "required: $B1 | new or changed"
+
+  T="$(printf 'screenshots/beta/beta-03-with\ttab-dark.png')"
+  r="$cov/r15"; mkrepo "$r"; printf 'new\n' > "$r/$T"
+  req_case c-good-15-png-path-with-a-tab "$r" no "required: $T | new or changed"
+
+  r="$cov/r16"; mkrepo "$r"; printf 'changed\n' >> "$r/docs/data-model.md"; printf 'changed\n' >> "$r/.claude/agents/ui-reviewer.md"
+  out="$good_ok"
+  req_case c-good-16-data-model-and-ui-reviewer-are-sweep-files "$r" yes
+  if [ "$good_ok" -gt "$out" ] && [ "$("$GREP" -e '^sweep_reason=' "$cov/c-good-16-data-model-and-ui-reviewer-are-sweep-files.out" | paste -sd ' ' -)" \
+       != "sweep_reason=.claude/agents/ui-reviewer.md sweep_reason=docs/data-model.md" ]; then
+    good_ok=$((good_ok - 1)); fail "c-good-16-data-model-and-ui-reviewer-are-sweep-files: sweep_reason lines wrong"
+  fi
+
+  r="$cov/r17"; mkrepo "$r"; printf 'new\n' > "$r/screenshots/beta/beta-04-upper-dark.PNG"
+  req_case c-good-17-uppercase-png-suffix "$r" no "required: screenshots/beta/beta-04-upper-dark.PNG | new or changed"
+
+  r="$cov/r18"; mkrepo "$r"; sgit "$r" mv -- "$B1" screenshots/gamma/beta-01-moved-dark.png
+  req_case c-good-18-renamed-across-folders-new-path "$r" no "required: screenshots/gamma/beta-01-moved-dark.png | new or changed"
+
+  # The index is not written: a modified, a staged, an untracked and a touched-but-unchanged file (a stale
+  # stat that a refresh would rewrite); .git/index's size, mtime (ns), inode and checksum must not change.
+  r="$cov/r19"; mkrepo "$r"; sleep 1
+  printf 'changed\n' >> "$r/$A1"; printf 'new\n' > "$r/screenshots/beta/beta-02-staged-dark.png"
+  sgit "$r" add -- screenshots/beta/beta-02-staged-dark.png
+  printf 'new\n' > "$r/screenshots/gamma/gamma-02-untracked-dark.png"; touch "$r/$A2" "$r/docs/features/alpha.md"
+  good_n=$((good_n + 1)); rep="$cov/reports/c-good-19.txt"
+  cov_report "$rep" "$A1" screenshots/beta/beta-02-staged-dark.png screenshots/gamma/gamma-02-untracked-dark.png
+  i0="$(stat -f '%z %Fm %i' "$r/.git/index") $(cksum < "$r/.git/index")"
+  "$r/scripts/check-ui-review.sh" --required > "$cov/c-good-19.out" 2>&1; rc=$?
+  "$r/scripts/check-ui-review.sh" --check "$rep" --coverage >/dev/null 2>&1; out=$?
+  i1="$(stat -f '%z %Fm %i' "$r/.git/index") $(cksum < "$r/.git/index")"
+  if [ "$rc" -eq 0 ] && [ "$out" -eq 0 ] && [ "$(result_key "$cov/c-good-19.out" required_count)" = 3 ] && [ "$i0" = "$i1" ]; then
+    good_ok=$((good_ok + 1)); ok "c-good-19-index-not-written: .git/index unchanged (size, mtime, inode, checksum)"
+  else fail "c-good-19-index-not-written: --required exit $rc, --check exit $out; index before: $i0; after: $i1"; fi
+
+  r="$cov/r20"; mkrepo "$r"; printf 'changed\n' >> "$r/$A1"
+  bad_n=$((bad_n + 1)); rep="$cov/reports/c-bad-03.txt"
+  cov_report "$rep" "screenshots/alpha/ALPHA-01-one-dark.png"
+  "$r/scripts/check-ui-review.sh" --check "$rep" --coverage >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && "$GREP" -q -x -F -e "reason=required screenshot not opened: $A1" "${rep%.txt}.result"; then
+    bad_ok=$((bad_ok + 1)); ok "c-bad-03-opened-differs-only-by-case: rejected — required screenshot not opened: $A1"
+  else fail "c-bad-03-opened-differs-only-by-case: exit $rc — $(reasons "${rep%.txt}.result")"; fi
+
+  r="$cov/r21"; mkrepo "$r" nogit; sgit "$r" init -q; sgit "$r" add -A
+  bad_n=$((bad_n + 1))
+  "$r/scripts/check-ui-review.sh" --required > "$cov/c-bad-04.out" 2>&1; rc=$?
+  if [ "$rc" -eq 3 ] && "$GREP" -q -e '^reason=the repository has no HEAD commit' "$cov/c-bad-04.out"; then
+    bad_ok=$((bad_ok + 1)); ok "c-bad-04-repo-with-no-commit: exit 3 — the repository has no HEAD commit"
+  else fail "c-bad-04-repo-with-no-commit: exit $rc — $(paste -sd '|' - < "$cov/c-bad-04.out")"; fi
+
+  r="$cov/r22"; mkrepo "$r"; printf 'new\n' > "$r/screenshots/beta/beta-05-line"$'\n'"break-dark.png"
+  bad_n=$((bad_n + 1))
+  "$r/scripts/check-ui-review.sh" --required > "$cov/c-bad-05.out" 2>&1; rc=$?
+  if [ "$rc" -eq 3 ] && "$GREP" -q -e 'holds a line break' "$cov/c-bad-05.out"; then
+    bad_ok=$((bad_ok + 1)); ok "c-bad-05-screenshot-path-with-a-line-break: exit 3 — a changed path under screenshots/ holds a line break"
+  else fail "c-bad-05-screenshot-path-with-a-line-break: exit $rc — $(paste -sd '|' - < "$cov/c-bad-05.out")"; fi
+
   echo "self-test: good $good_ok/$good_n accepted, bad $bad_ok/$bad_n rejected"
   [ "$good_ok" -eq "$good_n" ] && [ "$bad_ok" -eq "$bad_n" ] && exit 0
   exit 1
 }
 
 # ------------------------------------------------------------------------------------------------- MAIN
-usage() { echo "usage: $0 --check <report file> [--since <epoch>] | --self-test" >&2; exit 3; }
+usage() { echo "usage: $0 --check <report file> [--since <epoch>] [--coverage] | --required | --self-test" >&2; exit 3; }
 case "${1:-}" in
   --check)
     [ -n "${2:-}" ] || usage
-    if [ -n "${3:-}" ]; then
-      [ "$3" = "--since" ] || usage
-      case "${4:-}" in ''|*[!0-9]*) usage ;; esac
-      [ -z "${5:-}" ] || usage
-      check_mode "$2" "$4"
-    fi
-    check_mode "$2" "" ;;
+    file="$2"; since=""; coverage=""
+    shift 2
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --since)
+          [ -z "$since" ] || usage
+          case "${2:-}" in ''|*[!0-9]*) usage ;; esac
+          since="$2"; shift 2 ;;
+        --coverage)
+          [ -z "$coverage" ] || usage
+          coverage=1; shift ;;
+        *) usage ;;
+      esac
+    done
+    check_mode "$file" "$since" "$coverage" ;;
+  --required) [ $# -eq 1 ] || usage; required_mode ;;
   --self-test) self_test ;;
   *) usage ;;
 esac
