@@ -27,7 +27,8 @@ Arguments (`$ARGUMENTS`):
 ## Step 0 — note the start time
 
 Run `date +%H:%M:%S` and keep the result as the gate's START time (it goes into the timing line,
-step 3c).
+step 3c). Also run `date +%s` and keep it as the START in epoch seconds. It names THIS gate's
+ui-reviewer report file: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (steps 2 and 3a).
 
 ## Steps 1 and 2 — spawn BOTH subagents in ONE turn (side by side)
 
@@ -70,9 +71,13 @@ its checklist (sections A–H), reading the screenshots in `screenshots/<feature
 as they are in the **working tree** — committed, or captured by `/capture` for this
 slice (it must NOT boot a simulator or regenerate them). Ask
 it to end with its one-line **Verdict**: **CONSISTENT**, **MINOR DRIFT**, or
-**VIOLATIONS FOUND**, and to include every `file:line` finding it reports.
+**VIOLATIONS FOUND**, and to include every `file:line` finding it reports. Also ask it to write its
+report FILE to this gate's report path, `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"` (step 0),
+as its own file defines — give the path as a neutral fact, the place to write. Reply and file are two
+places: the reply's last line is the Verdict; the file's last thing is the result block.
 
-Capture its verdict and its findings verbatim.
+Capture its verdict and its findings verbatim. The verdict for the merge comes from its report file
+(step 3a), never from the reply: the Verdict line in the reply only shows that the reviewer finished.
 
 Both prompts carry only neutral facts (what changed, where) — never what is out of scope, expected
 or already known (CLAUDE.md, gate-subagent independence).
@@ -95,6 +100,26 @@ gate is INCOMPLETE, not PASS.)
 
 ## Step 3 — merge and report (only after BOTH have returned)
 
+### Step 3a — ui-reviewer's verdict comes from its checked report file (BEFORE the merge)
+
+ui-reviewer's JUDGEMENT is a model's, but the verdict the merge uses is computed by
+`scripts/check-ui-review.sh` from the report file the reviewer wrote, which ends in its
+`UI-REVIEW-RESULT v1` block. WHY: at the (bk) gate (2026-10-06) it marked a ❌ and still returned
+CONSISTENT — follow-up (k). The file is the record, never the reply (in the Claude desktop app the
+reply does not reach a hook — probe, 2026-11-15). Run these in order:
+
+1. `./scripts/check-ui-review.sh --self-test`. Not exit 0 → the gate is **INCOMPLETE**: the check
+   cannot be trusted. Report its output.
+2. `./scripts/check-ui-review.sh --check "$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt" --since <START epoch>`.
+   It writes its result beside the report: `"$TMPDIR/fitlog-ui-review.gate-<START epoch>.result"`.
+3. Exit 0 and `status=valid` in that result → ui-reviewer's verdict for the merge is its
+   `ui_verdict` — NEVER the verdict words in the reviewer's prose or reply. Anything else — no
+   report file, exit 1, exit 3 — → the gate is **INCOMPLETE**, not a pass, and no green marker is
+   written; report every `reason=` line. The gate session never writes or repairs a report, and
+   never asks the reviewer again: the operator runs the gate again (operator decision 2026-11-15).
+
+### The merge (after step 3a)
+
 Combine the two sub-verdicts into ONE verdict using this rule:
 
 - **FAIL** if verify-fitlog = `BROKEN` **OR** ui-reviewer = `VIOLATIONS FOUND`.
@@ -114,7 +139,15 @@ FitLog /gate — <date>
 
 Below that block, surface:
 - verify-fitlog's checklist lines (build / unit count / ghost-data / invariant / UI smoke),
-- every ui-reviewer finding with its `file:line` and the rule it violates.
+- `report file: <path>` — this gate's ui-reviewer report file,
+- every ui-reviewer finding, taken from the result's `violation_line` lines (the CHECKED file — not
+  the reply), with its `file:line` and the rule it violates,
+- the reviewer's coverage notes, from the result's `coverage_note_line` lines,
+- when there are any, a heading **"Questions for the operator (UNCLEAR — not violations)"** with
+  every `unclear_line` from the result file,
+- last, under the heading **"The reviewer's report, as checked"**, the checked report file IN FULL,
+  unchanged — so nothing in it (a ⚠️ note with no `coverage-note:` line, say) is lost from the gate's
+  report.
 
 ### Step 3b — write the gate marker (ADDITIVE — for the commit guard)
 

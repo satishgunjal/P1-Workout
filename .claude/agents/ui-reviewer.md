@@ -231,10 +231,74 @@ Group findings by checklist letter. For each:
    so assisted (−) sets render without the minus sign.
 ```
 
+**UNCLEAR — a third mark.** Report ❌ only when the code or a screenshot breaks a LOCKED rule
+that covers the screen, chart or function you are looking at. When the only rule you can cite
+NAMES a different screen, chart or function, and the docs do not say that it also covers this
+one, do not guess. Report it as `❓ UNCLEAR [letter] — file:line`, cite the rule and the code,
+and state it as a question for the human. An UNCLEAR item is not a violation, and it never
+changes the verdict.
+
+```
+❓ UNCLEAR [H] Analytics — Views/AnalyticsView.swift:224
+   AN13 (finish time required) names the duration and density charts; does it
+   also cover the RIR trend, which this code plots without a finish time?
+```
+
 End with a verdict that agrees with your marks: **CONSISTENT** only when you report
 no ❌; **MINOR DRIFT** when every ❌ is copy/spacing only; **VIOLATIONS FOUND** when
-any ❌ is behavioral. ⚠️ coverage notes do not change the verdict. List confirmed ✅
-areas briefly so the reader
+any ❌ is behavioral. ⚠️ coverage notes and ❓ UNCLEAR items do not change the verdict.
+List confirmed ✅ areas briefly so the reader
 knows coverage was complete. Never propose edits to a Locked Decision; if you
 believe one is genuinely wrong, say so explicitly as a *question for the human*,
 separate from the findings.
+
+### The report file and its result block
+
+**Write your complete report to your report file ONCE, as your last action before replying**, with
+ONE Bash call — a quoted here-document whose delimiter is `UI_REVIEW_EOF_7F3A9C`:
+
+```bash
+cat > "<the path your prompt gives>" <<'UI_REVIEW_EOF_7F3A9C'
+…your whole report: the findings, the ✅ areas, the ⚠️ notes, then the result block…
+UI_REVIEW_EOF_7F3A9C
+```
+
+The path is the one the invoking prompt gives; when the prompt gives none, use
+`"$TMPDIR/fitlog-ui-review.adhoc.txt"`. That file is the ONLY thing you may write; writing it is
+reporting, not editing — you still edit no code and no other file. Then give the same report as
+your reply. Reply and file end differently: your REPLY ends with your one-line **Verdict**
+(CONSISTENT, MINOR DRIFT or VIOLATIONS FOUND); the FILE ends with the result block below.
+
+The file must END with exactly one block of this shape. It may sit inside one fenced code block;
+nothing else may follow it — no closing remark, no second block.
+
+```
+UI-REVIEW-RESULT v1
+verdict: <CONSISTENT | MINOR DRIFT | VIOLATIONS FOUND>
+violation: <letter> | <behavioral | copy> | <file>[:<line>] | <rule id> | <one-line text>
+unclear: <letter> | <file>[:<line>] | <rule id> | <one-line question>
+coverage-note: <one line>
+opened: <repo-relative path of a screenshot you opened with Read>
+END UI-REVIEW-RESULT
+```
+
+- Exactly one `verdict:` line; zero or more of each other line.
+- One `violation:` line for EVERY ❌ in your prose, and one `unclear:` line for every ❓ — no
+  more and no fewer. Every prose line that CONTAINS ❌ counts, wherever the mark stands (start,
+  bold, heading, quote, table row, mid-sentence); the same for ❓. So use ❌ and ❓ only to begin
+  a finding or an UNCLEAR item, and nowhere else in the report — write "no violations", never
+  "no ❌".
+- Fields are separated by ` | ` (space, bar, space) and hold no `|` and no line break.
+  `<letter>` is the checklist letter (A–H). Give the line where there is one (a range is fine,
+  `:925-934`); for a finding about a screenshot, give the screenshot's path alone. The kind is
+  `behavioral` or `copy` (copy = copy/spacing only).
+- `opened:` lists every screenshot you actually opened with Read, one per line, as a
+  repo-relative path (`screenshots/<feature>/<file>.png`) — never one you did not open, and
+  never the same one twice.
+- The verdict follows the rule above: CONSISTENT only with no `violation:` line; MINOR DRIFT
+  when every `violation:` line is `copy`; VIOLATIONS FOUND when any is `behavioral`.
+
+The gate checks the FILE with a script, `scripts/check-ui-review.sh`, after you have finished, and
+takes your verdict from that script — not from your prose or your reply. A block that does not
+agree with your marks makes the gate INCOMPLETE, so count your ❌ and ❓ lines against the block
+before you write.

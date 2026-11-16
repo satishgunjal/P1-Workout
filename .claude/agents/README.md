@@ -54,6 +54,13 @@ verdicts. Use this instead of running the two agents by hand.
   **working tree** — committed, or captured by `/capture` for this slice — and does
   not boot a simulator. A missing shot is reported as a ⚠️ coverage note (it does not
   change the verdict), not regenerated.
+- **ui-reviewer's verdict is checked, not read (2026-11-15):** the reviewer writes ONE report file —
+  for a gate, `$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt`, the path `/gate` gives it — ending in
+  a `UI-REVIEW-RESULT v1` block (format in `ui-reviewer.md`, "Reporting format"). `/gate` checks it
+  with `scripts/check-ui-review.sh --check … --since <START>` and takes the verdict from the result's
+  computed `ui_verdict`, never from the prose or the reply. A failed `--self-test`, no report file,
+  or any result but `status=valid` makes the gate **INCOMPLETE**; the operator runs it again. No hook
+  is involved. The gate's report ends with the checked report file in full, unchanged.
 - **Merged verdict rule:**
   - **FAIL** if `verify-fitlog = BROKEN` **or** `ui-reviewer = VIOLATIONS FOUND`.
   - **PASS (with warnings)** if neither hard-fails and (`HEALTHY-WITH-WARNINGS`
@@ -102,10 +109,12 @@ count is never compared against a different quantity. Failure DETECTION was deli
 Full reasoning, residual, and plant results: `docs/decisions.md` 2026-08-21.
 
 **Known limits, stated rather than hidden:** 3.2 is the only check with no assertion. 4a and 4b use
-documented regex heuristics with named blind spots. `ui-reviewer` has **no** automated pass/fail
-check at all — one `ls` for enumeration, everything else model judgement; it cannot go inert, but it
-offers no mechanical guarantee and its thoroughness varies with how it is prompted (hence the
-gate-subagent-independence LOCK in CLAUDE.md).
+documented regex heuristics with named blind spots. `ui-reviewer`'s JUDGEMENT is still a model's —
+one `ls` for enumeration, everything else model judgement; its thoroughness varies with how it is
+prompted (hence the gate-subagent-independence LOCK in CLAUDE.md). But its VERDICT now comes from
+`scripts/check-ui-review.sh` (2026-11-15), which checks that the report file the reviewer writes
+ends in a well-formed `UI-REVIEW-RESULT v1` block that agrees with every ❌ and ❓ in it, and computes the
+verdict from the block's `violation:` lines. The script cannot judge whether a finding is right or whether enough was looked at.
 
 **Two false-greens were removed in the same audit:** a stale `-resultBundlePath` bundle made step 5
 abort in ~2s reporting 0 passed / 0 failed (now deleted before the run, and a zero-test run is an
