@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-16 — R4 part 5, slice A: the ui-reviewer's report is checked by script ((k) closed)](#2026-11-16--r4-part-5-slice-a-the-ui-reviewers-report-is-checked-by-script-k-closed)
 - [2026-11-15 — Analytics: AN20 and AN26 amended — "finished" means the status alone ((lw) settled)](#2026-11-15--analytics-an20-and-an26-amended--finished-means-the-status-alone-lw-settled)
 - [2026-11-15 — The alternation helper's scan is tested to pass more than one workout that matches no routine ((of))](#2026-11-15--the-alternation-helpers-scan-is-tested-to-pass-more-than-one-workout-that-matches-no-routine-of)
 - [2026-11-15 — A routine with no weekdays is tested to take part in the alternation helper's match ((oa))](#2026-11-15--a-routine-with-no-weekdays-is-tested-to-take-part-in-the-alternation-helpers-match-oa)
@@ -376,7 +377,28 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 359 entries -->
+<!-- index: 360 entries -->
+
+---
+
+## 2026-11-16 — R4 part 5, slice A: the ui-reviewer's report is checked by script ((k) closed)
+WHY: the gate's second checker, `ui-reviewer`, is a model, and its report was free text, so nothing could check it. On record: (k) it marked a ❌ and still returned CONSISTENT; (em), (it), (or) its coverage and judgement differ between runs; on 2026-11-15, in eight gates, it took 1 to 2 minutes and opened 3 to 18 of 122 screenshots, and it called the same unchanged code CONSISTENT six times and VIOLATIONS FOUND once ((lw)), which stopped a run. This is the roadmap's R4 part 5 item "(k)'s mechanical fix", done at the source. Built in e665f4b.
+DECISION:
+- `ui-reviewer` writes its complete report — prose, then a fixed block ("UI-REVIEW-RESULT v1": a verdict line; `violation:`, `unclear:`, `coverage-note:` and `opened:` lines) — ONCE, to a file, with one Bash here-document (`.claude/agents/ui-reviewer.md`, "Reporting format").
+- `/gate` gives the path (`"$TMPDIR/fitlog-ui-review.gate-<START epoch>.txt"`) and checks the file with `scripts/check-ui-review.sh --check … --since <START>`, after the script's `--self-test`. The script computes the verdict from the violation lines, requires every line that holds a ❌ or ❓ to have its line in the block, and checks that each opened screenshot exists.
+- `/gate` takes ui-reviewer's verdict from the script's result, lists findings from it, and prints the checked report in full (`.claude/commands/gate.md`, step 3a and the report list; `.claude/agents/README.md`).
+- OPERATOR DECISIONS (2026-11-15): a third mark, UNCLEAR, for a rule that names a different screen — not a violation, never changes the verdict, listed for the operator; a report that is not valid makes the gate INCOMPLETE, never a pass.
+- The merge rule, the fixed block and the marker step are unchanged. No app code changed. No phone checks.
+ALTERNATIVES REJECTED:
+- (1) A SubagentStop hook that captures the report and sends the reviewer back to repair it. Probes on 2026-11-15 (claude 2.1.322): the hook fired in a terminal session and in the desktop app, but in the desktop app `last_assistant_message` was EMPTY; and review round 2 found five holes in the send-back's bookkeeping. Removed by the operator's decision (2026-11-15): one write, one check; a repair step comes back only with numbers.
+- (2) The gate session copying the reviewer's reply into a file — a model retyping a report can lose lines.
+- (3) Reading the free-text report by pattern — its wording changes from run to run.
+REVIEW: three rounds.
+- Round 1: six findings scored 8 or more (four could let a wrong PASS through) — fix-up 1.
+- Round 2: eight (four wrong-PASS) — fix-up 2, the simplification.
+- Round 3: three, none a path to a wrong PASS (R3-1 15, R3-2 12, R3-3 10). The operator approved a third fix-up round on 2026-11-16, as an exception to the two-round limit, for R3-1, R3-2 and R3-4 only, with no fourth review.
+- The rest are follow-ups (os)–(oy).
+PROOF: Gate 2026-11-16, 00:09–00:27: PASS — verify-fitlog HEALTHY, ui-reviewer CONSISTENT (from the script's result, `status=valid` on the first try, in the desktop app); 1,616 unit tests (0 failed), 91 UI tests (0 failed), dedup-v2; tested tree 90dfe2bdb9d3e6d779390b9dc6a48c5d97af66c2; commit e665f4b. The script's self-test inside the gate: 12 of 12 good samples accepted, 27 of 27 bad ones rejected. Plant-and-catch (check-command plants on the script, caught by `--self-test`): P1, P2, P3a, P3b, P4, P5, P6, P7, P8 — all RED for the intended reason, each restored byte-identical. That the reviewer writes a valid report is model behaviour, seen at ONE gate. What would prove this wrong: a gate where a well-formed report is judged not valid, or a report that holds a ❌ with a CONSISTENT result.
 
 ---
 
