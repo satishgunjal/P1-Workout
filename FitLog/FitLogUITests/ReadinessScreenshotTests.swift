@@ -195,7 +195,52 @@ final class ReadinessScreenshotTests: XCTestCase {
         shot("readiness-16-health-primer-dark", app)
     }
 
+    // MARK: - The Refresh button while a refresh runs
+
+    /// While a refresh runs, the detail screen's toolbar shows the small spinner, read as "Refreshing", in the Refresh
+    /// button's place, and no button. `-uitestReadinessHoldRefresh` lets the launch's first refresh (Today's) complete,
+    /// then keeps every later one running, so the green fixture's verdict and "Read at 8:00 AM" stay beneath the spinner.
+    @MainActor func testDetailRefreshing_spinnerInPlaceOfTheArrow() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestReadinessFixture", "-uitestReadinessVariantGreen", "-uitestReadinessHoldRefresh",
+                               "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appeared")
+        openDetail(app)
+        XCTAssertTrue(refreshing(app).waitForExistence(timeout: UITestWait.element), "the spinner, read as Refreshing")
+        XCTAssertFalse(app.buttons["Refresh"].exists, "no Refresh button while a refresh runs")
+        XCTAssertTrue(app.staticTexts["Ready to train"].waitForExistence(timeout: UITestWait.element),
+                      "the first refresh's verdict stays beneath the spinner")
+        XCTAssertTrue(app.staticTexts["Read at 8:00\u{202F}AM"].exists, "the first refresh's read time stays")
+        sleep(1)   // let the screen settle
+        XCTAssertTrue(refreshing(app).exists, "the refresh is still running when the picture is taken")
+        XCTAssertFalse(app.buttons["Refresh"].exists, "still no Refresh button when the picture is taken")
+        shot("readiness-18-detail-refreshing-dark", app)
+    }
+
+    /// With no refresh running, the toolbar has the Refresh button, hittable, and no spinner — and after a tap, once
+    /// the fixture's refresh has ended, the button is back and the spinner gone.
+    @MainActor func testDetailNotRefreshing_refreshButtonIsBack() throws {
+        let app = launch(variant: "Green")
+        openDetail(app)
+        let refresh = app.buttons["Refresh"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: UITestWait.element), "the Refresh button")
+        XCTAssertTrue(refresh.isHittable, "the Refresh button takes taps")
+        XCTAssertFalse(refreshing(app).exists, "no spinner while no refresh runs")
+
+        refresh.tap()
+        XCTAssertTrue(refresh.waitForExistence(timeout: UITestWait.element), "the Refresh button is back")
+        XCTAssertTrue(refresh.isHittable, "the Refresh button takes taps again")
+        XCTAssertFalse(refreshing(app).exists, "no spinner once the refresh has ended")
+        XCTAssertTrue(app.staticTexts["Read at 8:00\u{202F}AM"].exists, "the read time after the refresh")
+    }
+
     // MARK: - Helpers
+
+    /// The toolbar's spinner, by its accessibility label, whatever its element type.
+    @MainActor private func refreshing(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Refreshing")).firstMatch
+    }
 
     @MainActor private func launch(variant: String, training: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()

@@ -8,10 +8,10 @@ history, HK3).
 ## Scope
 
 **Owns:** `HealthKitManager` (the read set, authorization, the heart-rate permission flag `needsHeartRatePermission`,
-the fetch layer, `refresh()` and its one-at-a-time guard `RefreshGate` (`Utilities/RefreshGate.swift`), `deviations`,
-`accessState`); the night-time resting heart rate (`Utilities/ReadinessNightHeartRate.swift`:
-`ReadinessNightHeartRate`, the bounded read's per-night spans, `ReadinessHeartRatePermission` and
-`ReadinessHeartRatePermissionSession`); the refresh-and-record
+the fetch layer, `refresh()` and its one-at-a-time guard `RefreshGate` (`Utilities/RefreshGate.swift`) with the running
+state it reports (`isRefreshing`), `deviations`, `accessState`); the night-time resting heart rate
+(`Utilities/ReadinessNightHeartRate.swift`: `ReadinessNightHeartRate`, the bounded read's per-night spans,
+`ReadinessHeartRatePermission` and `ReadinessHeartRatePermissionSession`); the refresh-and-record
 step both readiness screens call (`Utilities/ReadinessRefresh.swift`: `ReadinessRefresh`, `ReadinessRefreshTrigger`,
 `ReadinessCardInputs`); the pure logic in `Utilities/Readiness.swift` (`ReadinessLogic`: windows,
 the current reading (`currentReading`), the sleep day and its asleep union, the night values (`nightValue`,
@@ -32,8 +32,8 @@ the daily readiness history — the `ReadinessDay` model's meaning, its record c
 window and its one writer (`Utilities/ReadinessHistoryStore.swift`: `ReadinessHistoryPolicy`, `ReadinessHistoryStore`,
 called through `ReadinessRefresh` from `TodayView` and the detail screen), and the detail screen's "Last 7 days" strip
 (`ReadinessHistoryStrip`, `Views/ReadinessHistoryStripView.swift`); and the readiness UI-test fixture
-(`-uitestReadinessFixture`, its named variants, the training and history seeds, `-uitestHealthNotAsked` and
-`-uitestHeartRateNotAsked`).
+(`-uitestReadinessFixture`, its named variants, the training and history seeds, `-uitestHealthNotAsked`,
+`-uitestHeartRateNotAsked` and `-uitestReadinessHoldRefresh`).
 `HealthKitManager` is the single interface for Health
 data, so the agent layer can read Health through it rather than needing a retrofit.
 
@@ -401,8 +401,12 @@ line — accepted as the honest, non-misleading default.
   refresh), a grey caption. Pulling Today down refreshes (`.refreshable`). Or, by access state: "Connect Apple Health to see how recovered you are before
   training." (not asked), "Reading Health…" (asked, first refresh not done), the access-off guidance line, or "Apple
   Health isn't available on this device.". The whole card is one tap target (routing below).
-- **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness", a toolbar Refresh button —
-  `arrow.clockwise`, accessibility label "Refresh"), top to bottom: the verdict card — its
+- **The Readiness detail screen** (`ReadinessDetailView`, title "Readiness", a toolbar Refresh button at the top right —
+  `arrow.clockwise`, accessibility label "Refresh"; while any readiness refresh runs — this screen's, or one Today or
+  Settings started — the app's small spinner (`ProgressView().controlSize(.small)`, as on the Today card) takes its
+  place, read by VoiceOver as "Refreshing" and shown on screen with no text, and there is no button to tap until the
+  refresh ends; then the arrow comes back. Nothing else on the screen changes while it spins, and it has no minimum
+  time on screen), top to bottom: the verdict card — its
   icon and label with the "How readiness works" ⓘ beside it, "Compared with your last 60 days", each reason with its
   figures, the suggestion, any notes with their figures, any "Based on…" note and the training context (no number —
   HK1, HK2) — or, without a
@@ -497,7 +501,11 @@ Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `View
   another is still running returns at once, and once that run ends the refresh runs ONCE more, as of a fresh `Date()`
   — several calls during one run coalesce into that one re-run. So a refresh suspended overnight can't leave
   yesterday's night on screen as "last night" after the morning's foreground refresh arrived during it. The clock is
-  the gate's (`refresh()` takes no `asOf`).
+  the gate's (`refresh()` takes no `asOf`). The gate's running state, `RefreshGate.isRunning`, is both its own check
+  and what it reports, and it is observable (`@Observable`): true from the moment the first operation starts until no
+  queued re-run is left, false before and after. `HealthKitManager.isRefreshing` passes it on, read-only, and the
+  detail screen's toolbar reads it — whichever screen started the refresh — so the spinner shows and goes by itself.
+  With Health unavailable or never asked no refresh runs (`ReadinessRefresh.run` returns at once), so the arrow shows.
 
 The `com.apple.developer.healthkit` entitlement is in both `FitLog/FitLog.entitlements` (Release) and
 `FitLog/FitLogDebug.entitlements` (Debug). For the simulator it embeds through Xcode's `*-Simulated.xcent`
@@ -909,8 +917,13 @@ easier (HRV Low), 2 Rest today (HRV Low and resting heart rate Up), 3 no record,
 fixture's own refresh, Today also writes today's record. `-uitestHealthNotAsked` makes Health read as never asked, in
 memory only, so the Today card opens the primer. `-uitestHeartRateNotAsked` (with the fixture) sets
 `needsHeartRatePermission`, in memory only, so the connected card shows "Allow heart rate for your morning reading"
-and its tap opens the primer. The fixture pins `lastRefreshed` to 08:00, so the card and the detail screen read "Read
-at 8:00 AM". Its resting heart rate history is synthetic per-night values, put through the same logic as the others —
+and its tap opens the primer. `-uitestReadinessHoldRefresh` (with the fixture) lets the launch's first refresh
+complete as usual — so Today and the detail screen show the fixture's values and "Read at 8:00 AM" — and keeps every
+later refresh RUNNING (`UITestSeed.holdReadinessRefresh`, until its task is cancelled), so the detail screen's toolbar
+shows the spinner for a UI test to capture; the check is synchronous (`lastRefreshed` set, then the argument), so
+without the argument a fixture refresh still starts and ends in one main-actor turn, with no suspension point. The
+fixture pins `lastRefreshed` to 08:00, so the card and the detail screen read "Read at 8:00 AM". Its resting heart
+rate history is synthetic per-night values, put through the same logic as the others —
 not built from heart-rate samples. No HealthKit call is made and nothing is written to UserDefaults beyond the
 seeds' usual bodyweight default. It exists so the card, the detail screen and their ⓘs can be captured; the simulator
 has no real Health data.
@@ -928,8 +941,11 @@ the "How readiness works" explanation (`readiness-10`, `readiness-11`); the deta
 (`readiness-14`); the detail screen's "Last 7 days" strip over the history seed (`readiness-15`,
 `testDetailHistoryStrip`); the Health primer (`readiness-16`, `testHealthPrimer`); the connected card with "Allow heart
 rate for your morning reading" (`readiness-17-card-allow-heart-rate-dark`, `testCard_allowHeartRate`, through
-`-uitestHeartRateNotAsked`; not yet captured). Every detail-screen shot shows the
-strip. `HomeScreenshotTests.testHomeReadinessConnected`:
+`-uitestHeartRateNotAsked`; not yet captured); the detail screen while a refresh runs — the small spinner in the
+Refresh button's place, over the green fixture's values and "Read at 8:00 AM"
+(`readiness-18-detail-refreshing-dark`, `testDetailRefreshing_spinnerInPlaceOfTheArrow`, through
+`-uitestReadinessHoldRefresh`). Every other detail-screen shot shows the Refresh button, as once a refresh ends. Every
+detail-screen shot shows the strip. `HomeScreenshotTests.testHomeReadinessConnected`:
 Today with the connected card over the history seed (`screenshots/home/home-06-readiness-connected-dark.png`).
 
 ## Rules for changing it
@@ -1004,6 +1020,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   coalesce** → `ReadinessNightTests.testRefreshGate_aCallDuringARun_isQueued_andRunsOnceAfter_withTheLaterAsOf`
   (`RefreshGate`). That `refresh()` goes through the gate and takes its clock → NO GUARD (no test reaches
   `refresh()`).
+- **The gate reports a refresh running from the moment its first operation starts until it has finished every queued
+  re-run, and none before or after** → `ReadinessNightTests.
+  testRefreshGate_reportsRunning_fromTheFirstOperationThroughEveryQueuedRerun`.
+- **The gate's running state is observable, so the toolbar updates by itself** → `ReadinessNightTests.
+  testRefreshGate_runningState_isObservable`. That `HealthKitManager.isRefreshing` reads the gate's own
+  `isRunning` → NO GUARD beyond the two UI tests below.
+- **While a refresh runs, the detail screen's toolbar has the spinner, labelled "Refreshing", and no Refresh button;
+  the first refresh's values stay beneath it** → `ReadinessScreenshotTests.testDetailRefreshing_spinnerInPlaceOfTheArrow`
+  (through `-uitestReadinessHoldRefresh`).
+- **With no refresh running, the toolbar has the Refresh button, hittable, and no spinner — and both again once a tapped
+  refresh ends** → `ReadinessScreenshotTests.testDetailNotRefreshing_refreshButtonIsBack`. That a refresh Today or
+  Settings started shows the spinner on this screen too → NO GUARD beyond the shared gate (the held refresh in the test
+  above may be Today's or this screen's own).
 - **Today refreshes when the app returns to the foreground** → NO GUARD (`TodayView`'s `scenePhase` observer; a real
   Watch batch arriving later is device-only).
 - **The fixture's display states and deviations come from the logic** → `ReadinessNightTests.

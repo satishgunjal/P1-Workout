@@ -12,7 +12,9 @@ import SwiftData
 /// Reads the `@Observable` manager's in-memory `signals` and the stored daily records. Its toolbar Refresh button (F3)
 /// is a refresh the user starts, so it writes the day's record through the shared step (`ReadinessRefresh`) and the
 /// one writer, `ReadinessHistoryStore` — even when this screen was opened from Settings; its refresh on appearing
-/// writes nothing. Under the verdict, "Read at <time>": the last completed refresh.
+/// writes nothing. Under the verdict, "Read at <time>": the last completed refresh. While any readiness refresh runs
+/// (`HealthKitManager.isRefreshing`, the gate's own running state — whichever screen started it), the toolbar shows the
+/// small spinner, read by VoiceOver as "Refreshing", in the Refresh button's place; the button comes back when it ends.
 struct ReadinessDetailView: View {
     let health: HealthKitManager
     /// The training load from FitLog's own sets, passed in by `TodayView`; nil → no training context line.
@@ -60,10 +62,18 @@ struct ReadinessDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { Task { await refresh(.detailRefreshButton) } } label: {
-                    Image(systemName: "arrow.clockwise")
+                // While any readiness refresh runs through the gate — this screen's, or one Today or Settings started
+                // — the small spinner takes the arrow's place, and there is no button to tap until it ends.
+                if health.isRefreshing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel("Refreshing")
+                } else {
+                    Button { Task { await refresh(.detailRefreshButton) } } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("Refresh")
                 }
-                .accessibilityLabel("Refresh")
             }
         }
         .task { await refresh(.detailAppears) }

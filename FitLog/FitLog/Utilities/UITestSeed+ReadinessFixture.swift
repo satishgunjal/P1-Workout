@@ -180,6 +180,23 @@ extension UITestSeed {
         ProcessInfo.processInfo.arguments.contains(heartRateNotAskedArgument)
     }
 
+    /// `-uitestReadinessHoldRefresh` (with `-uitestReadinessFixture`): the first refresh of the launch completes as
+    /// usual, so Today and the detail screen show the fixture's values and "Read at 8:00 AM"; every later refresh stays
+    /// RUNNING (`holdReadinessRefresh`, in `HealthKitManager`'s fixture path), so the detail screen's toolbar shows its
+    /// spinner for a UI test to capture. Nothing is written and no HealthKit call is made. Without it, a fixture
+    /// refresh gains no suspension point.
+    static let readinessHoldRefreshArgument = "-uitestReadinessHoldRefresh"
+
+    static var readinessHoldRefreshActive: Bool {
+        ProcessInfo.processInfo.arguments.contains(readinessHoldRefreshArgument)
+    }
+
+    /// Holds a fixture refresh open until its task is cancelled — a minute's sleep at a time, so no continuation is
+    /// ever left behind.
+    static func holdReadinessRefresh() async {
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
+    }
+
     /// `-uitestSeedReadinessHistory`: the daily readiness history behind the detail screen's "Last 7 days" strip — one
     /// record of each kind but today's over the six sleep days before today, and a gap: 1 day back Take it easier, 2
     /// Rest today, 3 none (an empty cell), 4 learning, 5 waiting, 6 not enough data. Today's cell is the live card's

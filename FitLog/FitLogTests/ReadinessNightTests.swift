@@ -1,4 +1,5 @@
 import XCTest
+import Observation
 @testable import FitLog
 
 /// Phase 5.4 slice 2a — the night values, the current reading, wrist temperature by sleep day, the state-4 copy,
@@ -426,6 +427,94 @@ final class ReadinessNightTests: XCTestCase {
         let fourth = await gate.run { probe.runs.append(("fourth", $0)) }
         XCTAssertTrue(fourth)
         XCTAssertEqual(probe.runs.map(\.label), ["first", "third", "fourth"])
+    }
+
+    /// Operations the test holds open: each appends its label, then suspends on a continuation the test resumes.
+    /// `abandon` fails the test and releases everything — every held operation resumed, and any later one let through
+    /// without holding — so a defect ends the test RED instead of hanging it.
+    @MainActor
+    private final class HeldOperations {
+        private(set) var labels: [String] = []
+        private var held: [String: CheckedContinuation<Void, Never>] = [:]
+        private var released = false
+
+        func operation(_ label: String) -> RefreshGate.Operation {
+            { _ in
+                self.labels.append(label)
+                guard !self.released else { return }
+                await withCheckedContinuation { self.held[label] = $0 }
+            }
+        }
+
+        /// Yields until `label`'s operation is held, a bounded number of times; true once it is.
+        func waitUntilHeld(_ label: String) async -> Bool {
+            var spins = 0
+            while held[label] == nil && spins < 10_000 { await Task.yield(); spins += 1 }
+            return held[label] != nil
+        }
+
+        func resume(_ label: String) {
+            held.removeValue(forKey: label)?.resume()
+        }
+
+        func abandon(_ message: String, file: StaticString = #filePath, line: UInt = #line) {
+            XCTFail(message, file: file, line: line)
+            released = true
+            let continuations = held.values
+            held.removeAll()
+            continuations.forEach { $0.resume() }
+        }
+    }
+
+    /// The gate reports a refresh running from the moment its first operation starts until it has finished every
+    /// queued re-run — two of them here, the second queued during the first — and none before or after. What the
+    /// Readiness detail screen's toolbar reads (`HealthKitManager.isRefreshing`).
+    func testRefreshGate_reportsRunning_fromTheFirstOperationThroughEveryQueuedRerun() async {
+        let ops = HeldOperations()
+        let gate = RefreshGate()
+        // Step 1.
+        XCTAssertFalse(gate.isRunning, "step 1: running before any call")
+
+        // Step 2: the first operation starts and is held.
+        let first = Task { await gate.run(ops.operation("first")) }
+        guard await ops.waitUntilHeld("first") else { return ops.abandon("step 2: the first operation never started") }
+        guard gate.isRunning else { return ops.abandon("step 2: not running while the first operation is held") }
+
+        // Step 3: a call during the run is queued.
+        let secondRanAtOnce = await gate.run(ops.operation("second"))
+        XCTAssertFalse(secondRanAtOnce, "step 3: the second call ran at once")
+        XCTAssertEqual(ops.labels, ["first"], "step 3: the second operation started before the first ended")
+        guard gate.isRunning else { return ops.abandon("step 3: not running after a call was queued") }
+
+        // Step 4: the first ends; the queued re-run starts and is held.
+        ops.resume("first")
+        guard await ops.waitUntilHeld("second") else { return ops.abandon("step 4: the queued re-run never started") }
+        guard gate.isRunning else { return ops.abandon("step 4: not running during the first queued re-run") }
+
+        // Step 5: a call during that re-run is queued; the second ends; the next re-run starts and is held.
+        let thirdRanAtOnce = await gate.run(ops.operation("third"))
+        XCTAssertFalse(thirdRanAtOnce, "step 5: the third call ran at once")
+        ops.resume("second")
+        guard await ops.waitUntilHeld("third") else { return ops.abandon("step 5: the second queued re-run never started") }
+        guard gate.isRunning else { return ops.abandon("step 5: not running during the second queued re-run") }
+
+        // Step 6: the last re-run ends; nothing is left, so the gate reports none running.
+        ops.resume("third")
+        let firstRan = await first.value
+        XCTAssertTrue(firstRan, "step 6: the first call didn't run to the end")
+        XCTAssertFalse(gate.isRunning, "step 6: still running after every queued re-run ended")
+        XCTAssertEqual(ops.labels, ["first", "second", "third"], "step 6: the operations' order")
+    }
+
+    /// The gate's running state is observable: a change to it reaches an observer, so a view reading it — the detail
+    /// screen's toolbar, through `HealthKitManager.isRefreshing` — updates by itself.
+    func testRefreshGate_runningState_isObservable() async {
+        let gate = RefreshGate()
+        let changed = expectation(description: "a change to isRunning reached the observer")
+        withObservationTracking { _ = gate.isRunning } onChange: { changed.fulfill() }
+        await gate.run { _ in }
+        await fulfillment(of: [changed], timeout: 1)
+        XCTAssertFalse(gate.isRunning)
     }
 
     // MARK: - The fixture ((hj))

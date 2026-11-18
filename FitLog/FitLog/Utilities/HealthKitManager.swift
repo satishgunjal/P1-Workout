@@ -78,6 +78,8 @@ final class HealthKitManager {
     /// Lets only one `refresh()` run at a time: Today's appearance and its return to the foreground can ask at
     /// the same moment. A call made during a run is queued and runs once after it, on a fresh clock — never dropped.
     @ObservationIgnored private let refreshGate = RefreshGate()
+    /// A refresh is running through the gate, from its start until no queued re-run is left — observable, via the gate.
+    var isRefreshing: Bool { refreshGate.isRunning }
 
     /// Whether we have ever presented the Health authorization sheet. APP UI STATE
     /// (not a Health reading) — it decides whether the Today card shows the "Connect"
@@ -243,6 +245,7 @@ final class HealthKitManager {
         // real arrows and a real verdict. No HealthKit call is made. Its refresh time is the fixture's own clock
         // (08:00 today), so "waiting" and every screenshot are the same whenever the test runs.
         if UITestSeed.readinessFixtureActive {
+            if lastRefreshed != nil, UITestSeed.readinessHoldRefreshActive { await UITestSeed.holdReadinessRefresh() }
             let fixture = UITestSeed.readinessFixture(asOf: asOf, calendar: calendar)
             signals = fixture.signals
             deviations = fixture.deviations
