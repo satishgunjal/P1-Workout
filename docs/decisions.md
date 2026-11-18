@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-18 — The Readiness detail screen's Refresh button shows a spinner while a refresh runs ((nl))](#2026-11-18--the-readiness-detail-screens-refresh-button-shows-a-spinner-while-a-refresh-runs-nl)
 - [2026-11-16 — R4 part 5, slice B: a floor for the screenshots ui-reviewer must open](#2026-11-16--r4-part-5-slice-b-a-floor-for-the-screenshots-ui-reviewer-must-open)
 - [2026-11-16 — R4 part 5, slice A: the ui-reviewer's report is checked by script ((k) closed)](#2026-11-16--r4-part-5-slice-a-the-ui-reviewers-report-is-checked-by-script-k-closed)
 - [2026-11-15 — Analytics: AN20 and AN26 amended — "finished" means the status alone ((lw) settled)](#2026-11-15--analytics-an20-and-an26-amended--finished-means-the-status-alone-lw-settled)
@@ -378,7 +379,28 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 361 entries -->
+<!-- index: 362 entries -->
+
+---
+
+## 2026-11-18 — The Readiness detail screen's Refresh button shows a spinner while a refresh runs ((nl))
+WHY: follow-up (nl) — "The detail screen's Refresh button shows no in-progress state (ui-reviewer, the capture of 2026-11-09)." A tap looked like it did nothing, and a second tap was silently queued by the one-at-a-time guard. The Runner's first version-2 run (a feature that changes the app; feature file approved by the operator 2026-11-17), one slice. Built in dff57f5.
+DECISION (the feature file's "Behaviour decided", quoted):
+- "While a readiness refresh is running, the detail screen's toolbar shows a small spinner in the place of the Refresh arrow: the same spot, top right, the app's existing small spinner (`ProgressView().controlSize(.small)`, as on the Today card). Nothing else on the screen changes while it spins; the verdict, "Read at" and the rows stay as they were."
+- "While the spinner shows there is no Refresh button to tap: a refresh can't be started from this screen until the running one ends." When it ends, "the arrow (`arrow.clockwise`) comes back and can be tapped again, and "Read at" shows the new refresh's time (its existing behaviour)."
+- ""A refresh is running" means ANY readiness refresh through the one-at-a-time guard (`RefreshGate`) while the screen is open: the screen's own refresh on appearing, its Refresh button, and one Today or Settings started that is still running. It includes the guard's queued re-run: the spinner stays until the guard has no more work."
+- "The running state comes from the guard, the one place that knows it, so a unit test can hold an operation open and read it. The Health manager passes it on to the screen, observably, so the toolbar updates by itself. The refresh rules do not change: which refreshes write the day's record (`ReadinessRefreshTrigger.writesRecord`), the guard's queue-and-coalesce, its clock." Built: `RefreshGate` is `@Observable`, its existing `isRunning` is what it reports (`pending` and `now` are `@ObservationIgnored`); `HealthKitManager.isRefreshing` reads it; `ReadinessDetailView`'s toolbar item chooses the spinner or the button from it.
+- "No new text appears on screen. VoiceOver reads the spinner as "Refreshing"; the button keeps its label "Refresh"."
+- For the picture, a simulator-only fixture switch, `-uitestReadinessHoldRefresh`, in `UITestSeed+ReadinessFixture.swift`: the launch's first refresh completes, every later one stays running, so a UI test sees the spinner over the green fixture's values. New picture: `screenshots/readiness/readiness-18-detail-refreshing-dark.png`; no existing picture changed.
+- No LOCKED decision changed (HK1–HK16 untouched); no schema change; `HealthKitManager.swift` stays under 500 lines (the Reader measured 499). `docs/features/healthkit.md` updated outside its Locked decisions, in the build.
+ALTERNATIVES REJECTED:
+- (1) A minimum time on screen for the spinner — the feature file: "No minimum time on screen: the spinner shows exactly as long as the refresh runs. This is a bet; phone check 1 is what would prove it wrong (a spinner that only flickers)."
+- (2) A running flag kept by the screen or by the Health manager on its own — the feature file puts it in the guard, "the one place that knows it, so a unit test can hold an operation open and read it."
+REVIEW: one round (round 1), no fix-up round. Two findings, neither can lose or leak data, both below 8: R1-1, the new P1 unit test can hang rather than fail if the guard stops queuing (scored 2) → (pe); R1-2, the P3 UI test's after-tap half proves little and `healthkit.md`'s guard line overstates it (scored 2) → (pf). The Writer's three open choices and the Reader's one were classed as having no effect on behaviour, scope or proof.
+PROOF: Gate run 1: PASS — verify-fitlog HEALTHY, ui-reviewer CONSISTENT; 1,618 unit tests (0 failed, 1 skipped) and 93 UI tests (0 failed), dedup-v2, cross-check AGREE (the Runner's record). Tested tree: NOT MEASURED in this record (owned by /gate's marker); commit dff57f5. Four new tests: `testRefreshGate_reportsRunning_fromTheFirstOperationThroughEveryQueuedRerun` and `testRefreshGate_runningState_isObservable` (`FitLogTests/ReadinessNightTests.swift`); `testDetailRefreshing_spinnerInPlaceOfTheArrow` and `testDetailNotRefreshing_refreshButtonIsBack` (`FitLogUITests/ReadinessScreenshotTests.swift`). The capture: `readiness-18-detail-refreshing-dark.png`, new; ui-reviewer CONSISTENT; no drift line. The Runner's clean compile check: TEST BUILD SUCCEEDED, 3 warning lines, all App Intents. Plant-and-catch, six plants, all RED, none substituted, each file restored byte-identical: P1 — `isRunning = false` after the first operation (a queued re-run reported as none running) and `isRunning = true` deleted (never running), both RED in the P1 unit test; P2 — `@ObservationIgnored` on `isRunning` RED in the observability test; the spinner condition replaced by `false`, and the spinner and arrow shown side by side, both RED in `testDetailRefreshing_spinnerInPlaceOfTheArrow`; P3 — `defer { isRunning = false }` deleted, RED in `testDetailNotRefreshing_refreshButtonIsBack`. What would prove this wrong: on the phone, a spinner that only flickers (phone check 1).
+ALSO RECORDED:
+- (1) Two phone checks added to `docs/device-signoff.md` under Phase 5.4 — a real refresh's length, and how the short spin on opening feels.
+- (2) (mz), (nf), (nj) and (nk) stay open, as the feature file decided.
 
 ---
 
