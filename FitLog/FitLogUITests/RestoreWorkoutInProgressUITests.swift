@@ -12,7 +12,7 @@ import XCTest
 /// iCloud account, which the simulator doesn't have, so the button can't be reached here — its check is
 /// the same `restoreAllowed()` call, and the service-level refusal still stands behind it.
 ///
-/// Captures NO screenshot: it asserts the alert and the absence of the confirmation, nothing visual.
+/// Captures NO screenshot: it asserts the alert and the absence of the confirmation alert, nothing visual.
 final class RestoreWorkoutInProgressUITests: XCTestCase {
 
     private var app: XCUIApplication!
@@ -41,8 +41,8 @@ final class RestoreWorkoutInProgressUITests: XCTestCase {
     }
 
     /// Tap the button whose label contains `label` → "Finish Your Workout First", with its approved
-    /// message and one OK; then nothing else started: no confirmation, no file picker, no restore alert,
-    /// and Settings is still showing.
+    /// message and one OK; then nothing else started: no confirmation alert (none appears within 3 seconds),
+    /// no file picker, no restore alert, and Settings is still showing.
     @MainActor
     private func assertRefused(tapping label: String, confirmationTitle: String,
                                file: StaticString = #filePath, line: UInt = #line) {
@@ -63,8 +63,8 @@ final class RestoreWorkoutInProgressUITests: XCTestCase {
         XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "\(label): the alert closes",
                       file: file, line: line)
 
-        XCTAssertFalse(app.staticTexts[confirmationTitle].exists, "\(label): no confirmation was shown",
-                       file: file, line: line)
+        XCTAssertFalse(app.alerts[confirmationTitle].waitForExistence(timeout: 3),
+                       "\(label): no confirmation alert was shown", file: file, line: line)
         XCTAssertFalse(app.alerts["Restore Complete"].exists, "\(label): no restore ran", file: file, line: line)
         XCTAssertFalse(app.alerts["Restore Failed"].exists, "\(label): no restore ran", file: file, line: line)
         XCTAssertTrue(app.navigationBars["Settings"].exists,

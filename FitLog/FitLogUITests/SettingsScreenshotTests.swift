@@ -188,6 +188,46 @@ final class SettingsScreenshotTests: XCTestCase {
         closeSettings()
     }
 
+    // MARK: - 6. "Restore from a File?" — an alert with Cancel and a red Restore
+
+    /// The confirmation in front of a restore that REPLACES all data: an alert titled "Restore from a File?"
+    /// with its message and exactly two buttons, Cancel and Restore (shared `assertConfirmationAlert`). Cancel
+    /// closes it and opens no file picker: the row stays tappable, Settings stays showing, and no restore
+    /// result appears.
+    @MainActor
+    func testRestoreFromFileConfirmDark() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        let gear = app.buttons["Settings"]
+        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "the Settings button is on Today")
+        gear.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opens")
+
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from a File")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the 'Restore from a File' row exists")
+        XCTAssertTrue(scrollUntilHittable(row, in: app), "the 'Restore from a File' row can be tapped")
+        row.tap()
+
+        let alert = assertConfirmationAlert(
+            "Restore from a File?",
+            message: "This replaces ALL current data with the backup you choose next. Your current data is "
+                + "backed up first. This can't be undone from within the app.",
+            action: "Restore", in: app)
+        let cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(waitUntilHittable(cancel, timeout: UITestWait.element), "the alert has settled")
+        shot("settings-08-restore-confirm-dark")
+
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
+        XCTAssertTrue(waitUntilHittable(row, timeout: UITestWait.element), "the row can be tapped again")
+        XCTAssertFalse(waitUntilNotHittable(row, timeout: 3), "no file picker covers Settings after Cancel")
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "still in Settings")
+        XCTAssertFalse(app.alerts["Restore Complete"].exists, "Cancel runs no restore")
+        XCTAssertFalse(app.alerts["Restore Failed"].exists, "Cancel runs no restore")
+    }
+
     // MARK: - Helpers
 
     /// Robust reveal: swipe up until an element whose label CONTAINS `text` is hittable (label-contains

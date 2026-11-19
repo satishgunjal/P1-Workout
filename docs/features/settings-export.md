@@ -92,19 +92,31 @@ MANDATORY, never LOCKED). SE9 is a new lock (2026-10-16, operator-approved), so 
 
 ### Restore
 
-**SE4**
+**SE4** *(Amended 2026-11-19, operator-approved; original kept below.)*
 
 **ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view).** Import and Restore
   share a SINGLE `.fileImporter` on the Settings view, keyed by a `FilePickerMode`
   (`.importMerge` → `handleImport`/`importBackup`; `.restoreReplace` → `handleRestore`/`restoreReplace`).
-  Import sets the mode and presents directly; Restore sets the mode from the confirm dialog's Continue
-  (so the deliberate-action confirm + the pre-restore seatbelt still gate it). **WHY:** SwiftUI honors
+  Import sets the mode and presents directly; Restore sets the mode from the confirmation alert's Restore
+  button (so the deliberate-action confirm + the pre-restore seatbelt still gate it). **WHY:** SwiftUI honors
   only ONE `.fileImporter` per view — a second one attached to the same view silently wins, so having
   separate Import and Restore importers made **"Import Workout Data" do nothing** (Restore's importer
   shadowed it and never presented Import's picker). Do NOT re-add a second `.fileImporter` to this view.
   See docs/decisions.md 2026-08-07.
 
-*formerly "Restore-replace" — ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view) · decisions.md: 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view · status: TRUE*
+Original, verbatim:
+
+> **ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view).** Import and Restore
+>   share a SINGLE `.fileImporter` on the Settings view, keyed by a `FilePickerMode`
+>   (`.importMerge` → `handleImport`/`importBackup`; `.restoreReplace` → `handleRestore`/`restoreReplace`).
+>   Import sets the mode and presents directly; Restore sets the mode from the confirm dialog's Continue
+>   (so the deliberate-action confirm + the pre-restore seatbelt still gate it). **WHY:** SwiftUI honors
+>   only ONE `.fileImporter` per view — a second one attached to the same view silently wins, so having
+>   separate Import and Restore importers made **"Import Workout Data" do nothing** (Restore's importer
+>   shadowed it and never presented Import's picker). Do NOT re-add a second `.fileImporter` to this view.
+>   See docs/decisions.md 2026-08-07.
+
+*formerly "Restore-replace" — ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view) · decisions.md: 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view · amended 2026-11-19 by operator decision (wording only): the restore's confirmation is an alert, and its button is Restore, not Continue · status: TRUE (as amended)*
 
 **SE7** *(Amended 2026-10-24, operator-approved; original kept below.)*
 
@@ -253,8 +265,9 @@ Debug**.
   not a `@Query`: it changes only after the store write succeeds, so a failed add or edit toasts "Couldn't save —
   please try again" (a delete, "Couldn't delete — please try again") and leaves the list unchanged.
 - **Coach Conversation** has **Clear Conversation** and its confirmation (it hides, deletes nothing); **Coach Data** has
-  **Delete All Coach Data**, whose confirmation says it permanently deletes the conversation history and saved
-  diagnostic runs, keeps the memory facts, consent and settings, and resets this month's usage figure.
+  **Delete All Coach Data**, whose confirmation is a centred alert, "Delete all Coach data?", with Cancel and a red
+  Delete; its message says it permanently deletes the conversation history and saved diagnostic runs, keeps the memory
+  facts, consent and settings, and resets this month's usage figure. Cancel deletes nothing.
 - **The DEBUG cards:**
   - **Agent API Key · Debug** — a `SecureField`, Save, Clear and a presence line; the key is never shown.
   - **Coach Spend · Debug** — "Last turn · $X" with "in N · out N · reasoning N" (or "No turns yet this install."), and
@@ -362,9 +375,10 @@ restore call site in Settings shows in the same alert. If the check can't tell (
 "Restore Failed" — "The backup couldn't be applied. Nothing was changed." A refused restore changes nothing: no safety
 copy, nothing cleared, no file picker or download.
 
-"Restore from a File" REPLACES all data, distinct from Import's merge. Its confirmation — "Restore from a File?",
-"This replaces ALL current data with the backup you choose next. Your current data is backed up first. This can't be
-undone from within the app.", Continue or Cancel — sets the importer to restore mode and opens it ((bp)).
+"Restore from a File" REPLACES all data, distinct from Import's merge. Its confirmation is a centred alert —
+"Restore from a File?", "This replaces ALL current data with the backup you choose next. Your current data is backed up
+first. This can't be undone from within the app.", with Cancel and a red Restore. Restore sets the importer to restore
+mode and opens it; Cancel does nothing.
 `BackupService.restoreReplace(from:)`, in order:
 0. No workout may be in progress (above) — `RestoreError.workoutInProgress`, before anything else.
 1. The source must be a folder — a single `.json` is refused: "This looks like an older single-file backup. Full
@@ -457,8 +471,9 @@ with its message — every restore failure message says nothing was changed; suc
 The On This Device card shows "Last pre-restore backup" with the newest snapshot's date and time
 (`latestPreRestoreSnapshotDate()`, read from the trusted `pre-restore-<timestamp>` folder names only), or "None yet". The
 snapshot lives in the app's private container, so this line is the on-device sign that the safety copy ran. With a
-snapshot the line reads "… · Tap to restore" and opens "Restore from Last Backup?" — "Restore your data from before
-the last restore? Your current data is backed up first." Continue → `restoreFromLatestPreRestoreSnapshot()`: it restores
+snapshot the line reads "… · Tap to restore" and opens the alert "Restore from Last Backup?" — "Restore your data from
+before the last restore? Your current data is backed up first.", with Cancel and a red Restore; Cancel does nothing.
+Restore → `restoreFromLatestPreRestoreSnapshot()`: it restores
 the MOST RECENT snapshot only (no list) through `restoreReplace` — which writes its own fresh snapshot first, so the
 undo can itself be undone — and only after that succeeds AND its new copy got its trusted name (step 4b),
 `pruneOldPreRestoreSnapshots(keepLatest: 1, protecting:)` deletes the STRICTLY OLDER trusted snapshots; a pending or
@@ -503,8 +518,9 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
   "iCloud Backup Failed" alert; any other failure → the toast "Couldn't back up to iCloud — please try again";
   success → "Backed Up to iCloud" — "A copy of your data was saved to iCloud. It uploads in the background when you're
   online." The background upload itself is not observed.
-- **Restore:** "Restore from iCloud Backup?" — "This replaces ALL current data with your iCloud backup. Your current
-  data is backed up first. This can't be undone from within the app." `ICloudBackup.restore` finds the package
+- **Restore:** an alert, "Restore from iCloud Backup?" — "This replaces ALL current data with your iCloud backup. Your
+  current data is backed up first. This can't be undone from within the app.", with Cancel and a red Restore; Cancel
+  does nothing. Restore → `ICloudBackup.restore` finds the package
   (absent → "No iCloud Backup Found" — "Back up to iCloud first, then you can restore here.", informational, IC4), waits
   until it is fully downloaded (IC3, SE8 — `awaitDownload`: start the download, then poll up to 200 × 0.3 s; not
   current → `downloadFailed`), because a placeholder would make the audio import skip the not-yet-downloaded `.m4a` and
@@ -656,15 +672,21 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   non-number, 0 or below, or the same unit, left as typed) → `BarWeightInputTests`; that Settings re-expresses it on
   the flip and **Done** saves the shown value in the new unit → `BarWeightUnitFlipUITests` (lbs 45 → kg "20.5", kept
   after Done and reopening; it sets and restores lbs / 45 through Settings itself).
+- **The four data confirmations — the three restores and "Delete all Coach data?" — are alerts with exactly two
+  buttons, Cancel and a red button that names the action ("Restore"; "Delete"), never "Continue"; Cancel does nothing**
+  → "Restore from a File?": `SettingsScreenshotTests.testRestoreFromFileConfirmDark` (Cancel opens no file picker) and
+  `SettingsConfirmAlertUITests.testRestoreFromFileAlert_restoreOpensTheFilePicker` (Restore opens it); "Restore from
+  Last Backup?": `SettingsConfirmAlertUITests.testUndoRestoreAlert_cancelRunsNothing_restoreRunsTheUndo`; "Delete all
+  Coach data?": `CoachDataScreenshotTests.testDeleteAllCard_andConfirm` (Cancel deletes no turn). "Restore from iCloud
+  Backup?" → NO GUARD (its row needs a signed-in iCloud account, which the simulator doesn't have). The action button's
+  red style → NO GUARD (a UI test cannot read a button's role).
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testBackupDataCardDark`,
-  `testCoachUsageCardDark`, …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`, `CoachDataScreenshotTests`,
-  `AgentMemoryScreenshotTests`; regenerated with `scripts/regen-screenshots.sh`. Any screenshot target is brought fully
+  `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark`, …), `AgentKeyScreenshotTests`,
+  `FeedbackExportScreenshotTests`, `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`; regenerated with `scripts/regen-screenshots.sh`. Any screenshot target is brought fully
   into view with the shared `ScreenshotVisibility.scrollUntilFullyVisible`.
 
 ## Known issues
 
-- On iOS 26, the "Restore from a File" confirmation — which REPLACES all data — is a popover with only "Continue",
-  cancelled by tapping outside it. → roadmap: (bp)
 - A failed export shows no message (`SettingsView` ~:1197, `try?`). → roadmap: (bv)
 - The Bar Weight field's placeholder is the kg figure "20.41" in either unit (`SettingsView` ~:317). → roadmap: (cb)
 - An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup`; the temp sweep

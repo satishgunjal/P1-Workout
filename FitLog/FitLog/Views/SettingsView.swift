@@ -37,7 +37,7 @@ struct SettingsView: View {
     // Restore-replace (Build B2) — distinct from add/merge Import.
     @State private var showRestoreConfirm = false
     // Undo: restore from the most-recent pre-restore snapshot (U5). Tapping the "Last pre-restore
-    // backup" row raises this confirm; Continue routes through restoreFromLatestPreRestoreSnapshot.
+    // backup" row raises this alert; Restore routes through restoreFromLatestPreRestoreSnapshot.
     @State private var showUndoRestoreConfirm = false
     @State private var showRestoreSuccess = false
     @State private var restoreErrorText: String? = nil
@@ -114,12 +114,8 @@ struct SettingsView: View {
                 }
             }
             // Restore-replace: a single deliberate-action confirm, THEN the shared source picker.
-            .confirmationDialog(
-                "Restore from a File?",
-                isPresented: $showRestoreConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Continue", role: .destructive) {
+            .alert("Restore from a File?", isPresented: $showRestoreConfirm) {
+                Button("Restore", role: .destructive) {
                     filePickerMode = .restoreReplace
                     showFilePicker = true
                 }
@@ -129,12 +125,8 @@ struct SettingsView: View {
             }
             // Undo (U7): restore from the MOST-RECENT pre-restore snapshot. Routes through
             // restoreFromLatestPreRestoreSnapshot → restoreReplace (its own seatbelt fires).
-            .confirmationDialog(
-                "Restore from Last Backup?",
-                isPresented: $showUndoRestoreConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Continue", role: .destructive) { undoRestoreFromSnapshot() }
+            .alert("Restore from Last Backup?", isPresented: $showUndoRestoreConfirm) {
+                Button("Restore", role: .destructive) { undoRestoreFromSnapshot() }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Restore your data from before the last restore? Your current data is backed up first.")
@@ -950,8 +942,7 @@ struct SettingsView: View {
             }
             .padding()
         }
-        .confirmationDialog("Delete all Coach data?",
-                            isPresented: $showDeleteAllCoachDataConfirm, titleVisibility: .visible) {
+        .alert("Delete all Coach data?", isPresented: $showDeleteAllCoachDataConfirm) {
             Button("Delete", role: .destructive) { deleteAllCoachData() }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -1352,9 +1343,9 @@ private struct ICloudSurfaces: ViewModifier {
                 Text(backupErrorText ?? "Unknown error")
             }
             // SAME deliberate-action wording as local restore (routes through the same restoreReplace, so
-            // the pre-restore seatbelt fires). Continue → download-gate + restore.
-            .confirmationDialog("Restore from iCloud Backup?", isPresented: $showRestoreConfirm, titleVisibility: .visible) {
-                Button("Continue", role: .destructive) { onRestoreConfirmed() }
+            // the pre-restore seatbelt fires). Restore → download-gate + restore.
+            .alert("Restore from iCloud Backup?", isPresented: $showRestoreConfirm) {
+                Button("Restore", role: .destructive) { onRestoreConfirmed() }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This replaces ALL current data with your iCloud backup. Your current data is backed up first. This can't be undone from within the app.")
