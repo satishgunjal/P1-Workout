@@ -17,7 +17,7 @@ struct SettingsView: View {
     @Query(sort: \BodyweightEntry.loggedAt, order: .reverse)
     private var bodyweightEntries: [BodyweightEntry]
 
-    @State private var weightInput: String = ""
+    @State private var bodyWeight = BodyWeightField(defaults: .standard)
     /// The Bar Weight field — shows the saved bar from the moment Settings opens; saves only a typed number.
     @State private var barWeight = BarWeightField(defaults: .standard)
     @State private var importError: String? = nil
@@ -178,7 +178,7 @@ struct SettingsView: View {
             }
             .onAppear { refreshLastSnapshotDate(); iCloudAvailable = ICloudBackup.isAvailable }
             // A unit change re-shows the bar from kilograms (saved, or a typed number converted once); saves nothing.
-            .onChange(of: displayUnit) { _, new in barWeight.unitChanged(to: new) }
+            .onChange(of: displayUnit) { _, new in barWeight.unitChanged(to: new); bodyWeight.unitChanged(to: new) }
             // Mid-session iCloud sign-in/out (IC5): re-gate the row live.
             .onReceive(NotificationCenter.default.publisher(for: .NSUbiquityIdentityDidChange)) { _ in
                 iCloudAvailable = ICloudBackup.isAvailable
@@ -295,16 +295,17 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    TextField("0", text: $weightInput)
+                    TextField("0", text: Binding(get: { bodyWeight.text }, set: { bodyWeight.userTyped($0) }))
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 60)
+                        .accessibilityIdentifier("bodyWeightField")
                     Text(displayUnit)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Button("Log") { logWeight() }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!canLogWeight)
+                        .disabled(!bodyWeight.canLog)
                 }
                 Text(lastLoggedText)
                     .font(.caption)
@@ -1154,10 +1155,6 @@ struct SettingsView: View {
     // longer read or written here (or by session start — see TodayView). The most
     // recent BodyweightEntry is now the source of truth for the start snapshot.
 
-    private var canLogWeight: Bool {
-        (Double(weightInput.trimmingCharacters(in: .whitespaces)) ?? 0) > 0
-    }
-
     private var lastLoggedText: String {
         guard let latest = bodyweightEntries.first else { return "No weight logged yet" }
         let f = DateFormatter()
@@ -1167,16 +1164,13 @@ struct SettingsView: View {
     }
 
     private func logWeight() {
-        let trimmed = weightInput.trimmingCharacters(in: .whitespaces)
-        guard let display = Double(trimmed), display > 0 else { return }
-        let kg = UnitConversion.fromDisplay(display, unit: displayUnit)
+        guard let kg = bodyWeight.takeKilogramsToLog() else { return }
         do {
             try WriteCommandExecutor(context: modelContext).logBodyweight(BodyweightEntry(weightKg: kg, loggedAt: Date()), origin: .userUI)
         } catch {
             print("[FitLog] ⚠️ Bodyweight log save failed: \(error)")
             ErrorReporter.shared.report("Couldn't save — please try again")
         }
-        weightInput = ""
         dismissKeyboard()
     }
 

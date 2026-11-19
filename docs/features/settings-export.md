@@ -240,28 +240,38 @@ Debug**.
   architecture #4); Appearance (System | Light | Dark, default System).
 - **Security:** one row, the **App Lock** toggle — "App Lock" · "Require Face ID or your passcode to open FitLog".
 - **Profile:** Body Weight (log a weigh-in); Bar Weight — typed in the display unit and stored in kg as `barWeightKg`
-  (default `defaultBarWeightKg`, 20.41 kg ≈ 45 lb), with the unit beside it. The field's logic is `BarWeightField`
-  (`Utilities/BarWeightField.swift`, no view; the app hands it `.standard`):
-  - From the moment Settings opens, the field shows the SAVED bar weight (or the default) in the current unit, with the
-    display rounding (`UnitConversion`): 20.41 kg reads "45" in lbs and "20.5" in kg.
-  - It is saved only when the user typed a usable new number — a number above 0, with "." or "," as the decimal
-    separator ("20.5" and "20,5" are the same), spaces around it ignored. Opening and closing Settings without typing
-    never writes `barWeightKg`: 20.41 kg saved reads "20.5" in kg, and closing leaves 20.41 kg.
-  - A Weight Unit change re-shows the bar from kilograms, never from the text on screen, and saves nothing. With
-    nothing typed, from the saved kilograms: 35 lbs saved reads "16" in kg and "35" again in lbs, never "35.5". After a
-    usable number is typed, it is converted to kilograms once, from the unit shown while it was typed, and kept: "16"
-    typed in kg reads "35.5" in lbs and "16" back in kg, and closing saves 16 kg. Typing again replaces the kept number.
-  - An unusable entry — empty, "0", below 0, or not a number such as "20.5.5" — saves nothing and shows no message; a
-    unit change leaves it as typed, and the saved bar shows the next time Settings opens.
-  - A typed bar is saved however Settings closes — **Done**, or swiping the sheet down (`.onDisappear` on the
-    `NavigationStack`, so a pushed screen doesn't save) — and saved once.
-  - After a SUCCESSFUL restore — from a file, from iCloud, or from the "Last pre-restore backup" row — and after a
-    successful import, the field reloads (`BarWeightField.reload()`, the same one call on all four paths): it shows the
-    bar now saved, in the unit now set, and drops any typed number not yet saved, so closing Settings never writes the
-    old value back over the restored one. A failed or refused restore or import leaves the field as it was.
-  - Empty, it shows a grey hint: "45" in lbs, "20" in kg. The hint is only a hint; the default stays 20.41 kg.
-  - Its accessibility identifier is "barWeightField".
-  - Stored values are never repaired.
+  (default `defaultBarWeightKg`, 20.41 kg ≈ 45 lb), with the unit beside it.
+  - **Body Weight:** the field's logic is `BodyWeightField` (`Utilities/BodyWeightField.swift`, no view; the app hands
+    it `.standard`). **Log** is enabled for a usable number — the bar's rule: above 0, "." or ",", spaces ignored — and
+    logs it: "80,5" in kg logs 80.5 kg. A Weight Unit change with a usable typed number converts it to kilograms once,
+    from the unit shown while it was typed, keeps it, and re-shows it in the new unit with the display rounding: "180"
+    typed in lbs reads "81.8" in kg and "180" again back in lbs, and Log from either unit stores 180 lbs in kilograms
+    (81.6467… kg), never 180 kg. An unusable entry is left as typed and Log stays disabled. Typing again replaces the
+    kept number. After Log the field clears. Its accessibility identifier is "bodyWeightField". The save, its failure
+    toast and the "Last logged: …" line are unchanged.
+  - **Bar Weight:** the field's logic is `BarWeightField` (`Utilities/BarWeightField.swift`, no view; the app hands it
+    `.standard`):
+    - From the moment Settings opens, the field shows the SAVED bar weight (or the default) in the current unit, with
+      the display rounding (`UnitConversion`): 20.41 kg reads "45" in lbs and "20.5" in kg.
+    - It is saved only when the user typed a usable new number — a number above 0, with "." or "," as the decimal
+      separator ("20.5" and "20,5" are the same), spaces around it ignored. Opening and closing Settings without typing
+      never writes `barWeightKg`: 20.41 kg saved reads "20.5" in kg, and closing leaves 20.41 kg.
+    - A Weight Unit change re-shows the bar from kilograms, never from the text on screen, and saves nothing. With
+      nothing typed, from the saved kilograms: 35 lbs saved reads "16" in kg and "35" again in lbs, never "35.5". After
+      a usable number is typed, it is converted to kilograms once, from the unit shown while it was typed, and kept:
+      "16" typed in kg reads "35.5" in lbs and "16" back in kg, and closing saves 16 kg. Typing again replaces the kept
+      number.
+    - An unusable entry — empty, "0", below 0, or not a number such as "20.5.5" — saves nothing and shows no message; a
+      unit change leaves it as typed, and the saved bar shows the next time Settings opens.
+    - A typed bar is saved however Settings closes — **Done**, or swiping the sheet down (`.onDisappear` on the
+      `NavigationStack`, so a pushed screen doesn't save) — and saved once.
+    - After a SUCCESSFUL restore — from a file, from iCloud, or from the "Last pre-restore backup" row — and after a
+      successful import, the field reloads (`BarWeightField.reload()`, the same one call on all four paths): it shows
+      the bar now saved, in the unit now set, and drops any typed number not yet saved, so closing Settings never writes
+      the old value back over the restored one. A failed or refused restore or import leaves the field as it was.
+    - Empty, it shows a grey hint: "45" in lbs, "20" in kg. The hint is only a hint; the default stays 20.41 kg.
+    - Its accessibility identifier is "barWeightField".
+    - Stored values are never repaired.
 - **On This Device:** Export Workout Data · Import Workout Data · Restore from a File (its caption: "Replaces all
   current data with a backup file — your current data is backed up first") · the **Include voice recordings in
   backup** toggle ("Off = text and transcripts only. On = also copy the audio files (larger backup).") — it governs
@@ -297,7 +307,8 @@ Debug**.
     log has versions), and **Export feedback…**, which writes a temporary markdown file and shares it with a plain
     `UIActivityViewController` (no share-completion clean-up — see "Temporary files").
 
-Files: `Views/SettingsView.swift`, `Utilities/BarWeightField.swift`, `Utilities/UserDefaultsKeys.swift`,
+Files: `Views/SettingsView.swift`, `Utilities/BarWeightField.swift`, `Utilities/BodyWeightField.swift`,
+`Utilities/UserDefaultsKeys.swift`,
 `Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
 
 ### Error surfacing
@@ -681,7 +692,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   real folder with any other list; production uses `.real` only, and `removeIncompleteSnapshots(at:)` takes the
   location. `ICloudBackup.backUp` and `restore` take a `service:` transform, so a test can isolate their service too.
   `BarWeightField` takes its defaults (the app passes `.standard`), and `BarWeightFieldTests` builds every field on its
-  own suite (`makeTestDefaults()`).
+  own suite (`makeTestDefaults()`); `BodyWeightField` also takes its defaults, and `BodyWeightFieldTests` builds every
+  field on its own suite.
   Never set or remove a real key in a test's `setUp` or `tearDown`. →
   `BackupRestoreAllOrNothingTests.testRestore_safetyCopyWrite_prunesTheUntrustedListInItsOwnDefaults_againstItsOwnFolder`;
   the tripwire, `armRealStateTripwire()`, which every backup test class calls first in `setUp`: it fails a test that
@@ -705,6 +717,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   paths — the import, the restore from a file, the undo and the iCloud restore — calls `BarWeightField.reload()` → NO
   GUARD (a test can't complete a restore or an import in Settings). `BarWeightInput.reexpress` → `BarWeightInputTests`
   pins the helper only; Settings no longer calls it.
+- **The Body Weight field enables Log for a usable number ("80,5" in kg logs 80.5 kg), converts a usable typed number
+  to kilograms once on a unit change and keeps it ("180" typed in lbs reads "81.8" in kg and "180" back in lbs, and Log
+  stores 180 lbs in kilograms, never 180 kg), leaves an unusable entry as typed, replaces the kept number when the user
+  types again, and clears after Log** → `BodyWeightFieldTests` (`testOpens_empty_inTheSavedUnit_andLogIsOff`,
+  `testComma_enablesLog_andLogs80Point5Kg`,
+  `testUnusableEntries_cannotLog_andAUnitChangeLeavesThemAsTyped`,
+  `testTyped180Lbs_unitChanges_show81Point8Then180_andLogStoresExactly180Lbs`,
+  `testTypingAgainAfterAUnitChange_replacesTheKeptNumber`, `testAfterLog_theFieldIsEmpty_andLogIsOff`). On screen →
+  `BodyWeightFieldUITests.testTyped180Lbs_unitChangeToKg_logStores180Lbs` (it records the unit and puts it back through
+  Settings itself). `logWeight()` takes its kilograms only from `BodyWeightField.takeKilogramsToLog()`; that the
+  button's wiring does → the UI test above.
 - **The four data confirmations — the three restores and "Delete all Coach data?" — are alerts with exactly two
   buttons, Cancel and a red button that names the action ("Restore"; "Delete"), never "Continue"; Cancel does nothing**
   → "Restore from a File?": `SettingsScreenshotTests.testRestoreFromFileConfirmDark` (Cancel opens no file picker) and
