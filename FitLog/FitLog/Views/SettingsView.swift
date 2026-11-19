@@ -18,7 +18,8 @@ struct SettingsView: View {
     private var bodyweightEntries: [BodyweightEntry]
 
     @State private var weightInput: String = ""
-    @State private var barWeightText: String = ""
+    /// The Bar Weight field — shows the saved bar from the moment Settings opens; saves only a typed number.
+    @State private var barWeight = BarWeightField(defaults: .standard)
     @State private var importError: String? = nil
     @State private var showImportError = false
     @State private var importSuccess = false
@@ -102,7 +103,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { saveBarWeight(); dismiss() }
+                    Button("Done") { barWeight.save(); dismiss() }
                 }
             }
             // ONE file-importer for both Import (add/merge) and Restore (replace) — keyed by
@@ -175,16 +176,16 @@ struct SettingsView: View {
                 // The user may have just connected in the primer → refresh the state.
                 if !presented { Task { await refreshHealth() } }
             }
-            .onAppear { loadBarWeight(); refreshLastSnapshotDate(); iCloudAvailable = ICloudBackup.isAvailable }
-            // The bar-weight field follows a unit flip — Done saves it in the unit shown then (an unsaved edit is kept).
-            .onChange(of: displayUnit) { old, new in
-                barWeightText = BarWeightInput.reexpress(barWeightText, from: old, to: new)
-            }
+            .onAppear { refreshLastSnapshotDate(); iCloudAvailable = ICloudBackup.isAvailable }
+            // A unit change re-shows the bar from kilograms (saved, or a typed number converted once); saves nothing.
+            .onChange(of: displayUnit) { _, new in barWeight.unitChanged(to: new) }
             // Mid-session iCloud sign-in/out (IC5): re-gate the row live.
             .onReceive(NotificationCenter.default.publisher(for: .NSUbiquityIdentityDidChange)) { _ in
                 iCloudAvailable = ICloudBackup.isAvailable
             }
         }
+        // On the stack itself, so it runs when the sheet closes (Done or a swipe down), not on a push.
+        .onDisappear { barWeight.save() }
     }
 
     /// Back up the current data to iCloud (Build A — write). Builds the 4.0 container via the existing
@@ -224,6 +225,7 @@ struct SettingsView: View {
             defer { iCloudRestoreInFlight = false }
             do {
                 try await ICloudBackup.restore(context: modelContext)
+                barWeight.reload()             // show the restored bar; never write the old one back
                 refreshLastSnapshotDate()      // an iCloud restore wrote a pre-restore snapshot too
                 showRestoreSuccess = true      // reuse the local "Restore Complete" alert
             } catch ICloudBackup.CloudError.notSignedIn {
@@ -321,10 +323,11 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                TextField("20.41", text: $barWeightText)
+                TextField(barWeight.hint, text: Binding(get: { barWeight.text }, set: { barWeight.userTyped($0) }))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 72)
+                    .accessibilityIdentifier("barWeightField")
                 Text(displayUnit)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -1183,20 +1186,6 @@ struct SettingsView: View {
         )
     }
 
-    private func loadBarWeight() {
-        let kg = (UserDefaults.standard.object(forKey: UserDefaultsKeys.barWeightKg) as? Double)
-            ?? UserDefaultsKeys.defaultBarWeightKg
-        let display = UnitConversion.toDisplay(kg, unit: displayUnit)
-        barWeightText = UnitConversion.formatValue(display)
-    }
-
-    private func saveBarWeight() {
-        if let display = Double(barWeightText), display > 0 {
-            let kg = UnitConversion.fromDisplay(display, unit: displayUnit)
-            UserDefaults.standard.set(kg, forKey: UserDefaultsKeys.barWeightKg)
-        }
-    }
-
     private func exportWorkouts() {
         // 4.0 container (folder) — payload.json + an optional VoiceNotes/ dir when audio is included.
         let service = BackupService(context: modelContext, includeAudio: backupIncludeAudio)
@@ -1235,6 +1224,7 @@ struct SettingsView: View {
             do {
                 // Auto-detects a 4.0 container folder vs. a single 3.0/4.0-payload .json.
                 try BackupService(context: modelContext).importBackup(at: url)
+                barWeight.reload()   // show the imported bar; never write the old one back
                 importSuccess = true
             } catch {
                 // "Import Failed" with the error's message: a rolled-back failure is
@@ -1287,6 +1277,7 @@ struct SettingsView: View {
     private func undoRestoreFromSnapshot() {
         do {
             try BackupService(context: modelContext).restoreFromLatestPreRestoreSnapshot()
+            barWeight.reload()          // show the restored bar; never write the old one back
             refreshLastSnapshotDate()   // a fresh seatbelt snapshot was written; older ones pruned
             showRestoreSuccess = true
         } catch {
@@ -1306,6 +1297,7 @@ struct SettingsView: View {
             defer { url.stopAccessingSecurityScopedResource() }
             do {
                 try BackupService(context: modelContext).restoreReplace(from: url)
+                barWeight.reload()          // show the restored bar; never write the old one back
                 refreshLastSnapshotDate()   // a fresh snapshot was just written
                 showRestoreSuccess = true
             } catch {

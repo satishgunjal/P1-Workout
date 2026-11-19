@@ -1,9 +1,9 @@
 import XCTest
 @testable import FitLog
 
-/// The Settings bar-weight field across a display-unit flip (docs/features/settings-export.md, "The Settings screen"):
-/// `BarWeightInput.reexpress` re-expresses the typed number in the new unit, with the app's display rounding, so Done
-/// never saves "45" lbs as 45 kg.
+/// `BarWeightInput.reexpress` re-expresses a weight's text in another display unit, with the app's display rounding.
+/// These tests pin the helper only: the Settings Bar Weight field no longer calls it (`BarWeightField`, pinned by
+/// `BarWeightFieldTests`; docs/features/settings-export.md, "The Settings screen").
 final class BarWeightInputTests: XCTestCase {
 
     func testLbsToKg() {

@@ -230,7 +230,8 @@ A restore — from a file, from iCloud, or the undo — is refused while a worko
 ## Current behaviour
 
 ### The Settings screen
-Settings opens as a sheet from Today's gear; **Done** saves the bar weight and closes it. Its cards, in order
+Settings opens as a sheet from Today's gear; **Done** closes it. A typed bar weight is saved when Settings closes — by
+**Done** or by swiping the sheet down. Its cards, in order
 (`SettingsView.body`): **Display** · **Profile** · **Security** · **Routines** · **Exercises** · **Apple Health** · **On
 This Device** · **iCloud** · **Coach Usage** · **Coach Memory** · **Coach Conversation** · **Coach Data**. DEBUG builds
 add, at the end: **Agent API Key · Debug** · **Coach Spend · Debug** · **Golden Set · Debug** · **Coach Feedback ·
@@ -239,11 +240,28 @@ Debug**.
   architecture #4); Appearance (System | Light | Dark, default System).
 - **Security:** one row, the **App Lock** toggle — "App Lock" · "Require Face ID or your passcode to open FitLog".
 - **Profile:** Body Weight (log a weigh-in); Bar Weight — typed in the display unit and stored in kg as `barWeightKg`
-  (default `defaultBarWeightKg`, 20.41 kg ≈ 45 lb), with the unit beside it. It is loaded when Settings appears and
-  saved by **Done** only ((dj)), in the unit shown at that moment. A Weight Unit flip re-expresses the field's number
-  in the new unit (`SettingsView`'s `.onChange(of: displayUnit)` → `BarWeightInput.reexpress`, with the display
-  rounding: "45" lbs → "20.5" kg, "20.5" kg → "45" lbs), keeping an unsaved edit; text that isn't a number above 0 is
-  left as typed. Stored values are never repaired.
+  (default `defaultBarWeightKg`, 20.41 kg ≈ 45 lb), with the unit beside it. The field's logic is `BarWeightField`
+  (`Utilities/BarWeightField.swift`, no view; the app hands it `.standard`):
+  - From the moment Settings opens, the field shows the SAVED bar weight (or the default) in the current unit, with the
+    display rounding (`UnitConversion`): 20.41 kg reads "45" in lbs and "20.5" in kg.
+  - It is saved only when the user typed a usable new number — a number above 0, with "." or "," as the decimal
+    separator ("20.5" and "20,5" are the same), spaces around it ignored. Opening and closing Settings without typing
+    never writes `barWeightKg`: 20.41 kg saved reads "20.5" in kg, and closing leaves 20.41 kg.
+  - A Weight Unit change re-shows the bar from kilograms, never from the text on screen, and saves nothing. With
+    nothing typed, from the saved kilograms: 35 lbs saved reads "16" in kg and "35" again in lbs, never "35.5". After a
+    usable number is typed, it is converted to kilograms once, from the unit shown while it was typed, and kept: "16"
+    typed in kg reads "35.5" in lbs and "16" back in kg, and closing saves 16 kg. Typing again replaces the kept number.
+  - An unusable entry — empty, "0", below 0, or not a number such as "20.5.5" — saves nothing and shows no message; a
+    unit change leaves it as typed, and the saved bar shows the next time Settings opens.
+  - A typed bar is saved however Settings closes — **Done**, or swiping the sheet down (`.onDisappear` on the
+    `NavigationStack`, so a pushed screen doesn't save) — and saved once.
+  - After a SUCCESSFUL restore — from a file, from iCloud, or from the "Last pre-restore backup" row — and after a
+    successful import, the field reloads (`BarWeightField.reload()`, the same one call on all four paths): it shows the
+    bar now saved, in the unit now set, and drops any typed number not yet saved, so closing Settings never writes the
+    old value back over the restored one. A failed or refused restore or import leaves the field as it was.
+  - Empty, it shows a grey hint: "45" in lbs, "20" in kg. The hint is only a hint; the default stays 20.41 kg.
+  - Its accessibility identifier is "barWeightField".
+  - Stored values are never repaired.
 - **On This Device:** Export Workout Data · Import Workout Data · Restore from a File (its caption: "Replaces all
   current data with a backup file — your current data is backed up first") · the **Include voice recordings in
   backup** toggle ("Off = text and transcripts only. On = also copy the audio files (larger backup).") — it governs
@@ -279,8 +297,8 @@ Debug**.
     log has versions), and **Export feedback…**, which writes a temporary markdown file and shares it with a plain
     `UIActivityViewController` (no share-completion clean-up — see "Temporary files").
 
-Files: `Views/SettingsView.swift`, `Utilities/UserDefaultsKeys.swift`, `Views/AgentMemoryView.swift`,
-`Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
+Files: `Views/SettingsView.swift`, `Utilities/BarWeightField.swift`, `Utilities/UserDefaultsKeys.swift`,
+`Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
 
 ### Error surfacing
 FitLog shows a failure one of two ways.
@@ -662,16 +680,31 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   belongs to: its initializer stops the process if the real list (`.standard`) is paired with any other folder, or the
   real folder with any other list; production uses `.real` only, and `removeIncompleteSnapshots(at:)` takes the
   location. `ICloudBackup.backUp` and `restore` take a `service:` transform, so a test can isolate their service too.
+  `BarWeightField` takes its defaults (the app passes `.standard`), and `BarWeightFieldTests` builds every field on its
+  own suite (`makeTestDefaults()`).
   Never set or remove a real key in a test's `setUp` or `tearDown`. →
   `BackupRestoreAllOrNothingTests.testRestore_safetyCopyWrite_prunesTheUntrustedListInItsOwnDefaults_againstItsOwnFolder`;
   the tripwire, `armRealStateTripwire()`, which every backup test class calls first in `setUp`: it fails a test that
   changes a real FitLog key, anything in the real `VoiceNotes/`, the real `PreRestoreSnapshots/` (two levels deep),
   or a store recovery's set-asides beside the real store (`*.corrupt-*`, `*.recordings`, the `*.corrupt-*.VoiceNotes/`
   copies). A test class that doesn't arm it is covered only by the next armed test's "changed since" check.
-- **The bar-weight field follows a unit flip** — its number is re-expressed in the new unit (display rounding; a
-  non-number, 0 or below, or the same unit, left as typed) → `BarWeightInputTests`; that Settings re-expresses it on
-  the flip and **Done** saves the shown value in the new unit → `BarWeightUnitFlipUITests` (lbs 45 → kg "20.5", kept
-  after Done and reopening; it sets and restores lbs / 45 through Settings itself).
+- **The Bar Weight field shows the saved bar, saves only a typed usable number — exactly and once — re-shows the bar
+  from kilograms (saved, or typed and converted once) on a unit change, never from the text, leaves an unusable entry
+  as typed, reloads after a restore, and hints "45" / "20"** → `BarWeightFieldTests`
+  (`testOpens_showingTheSavedBar_orTheDefault`,
+  `testSaved35Lbs_unitChangesWithNothingTyped_show16Then35_andSaveWritesNothing`,
+  `testSaved2041Kg_reads20Point5_andSaveWithoutTypingWritesNothing`,
+  `testTypedNumber_isKeptInKilogramsAcrossUnitChanges_andSavedExactly`,
+  `testTypingAgainAfterAUnitChange_replacesTheKeptNumber`, `testSave_writesOnce`, `testCommaAndPoint_bothSave20Point5Kg`,
+  `testUnusableEntries_saveNothing_andAUnitChangeLeavesThemAsTyped`,
+  `testDataReplaced_dropsTheTypedNumber_showsTheStoredBar_andSaveWritesNothing`, `testHint_is45InLbs_and20InKg`). On
+  screen — a typed bar is saved by **Done** and by swiping Settings down, a unit change shows the same bar, and the
+  empty field's hints → `BarWeightUnitFlipUITests` (`testTypedBar_doneSavesIt_andAUnitChangeShowsTheSameBar`,
+  `testTypedBar_swipingSettingsDownSavesIt`, `testEmptyBarField_hintIs45InLbs_and20InKg`); each test records the unit
+  and the bar the field showed when it began and puts them back through Settings itself. That each of the four success
+  paths — the import, the restore from a file, the undo and the iCloud restore — calls `BarWeightField.reload()` → NO
+  GUARD (a test can't complete a restore or an import in Settings). `BarWeightInput.reexpress` → `BarWeightInputTests`
+  pins the helper only; Settings no longer calls it.
 - **The four data confirmations — the three restores and "Delete all Coach data?" — are alerts with exactly two
   buttons, Cancel and a red button that names the action ("Restore"; "Delete"), never "Continue"; Cancel does nothing**
   → "Restore from a File?": `SettingsScreenshotTests.testRestoreFromFileConfirmDark` (Cancel opens no file picker) and
@@ -688,11 +721,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 ## Known issues
 
 - A failed export shows no message (`SettingsView` ~:1197, `try?`). → roadmap: (bv)
-- The Bar Weight field's placeholder is the kg figure "20.41" in either unit (`SettingsView` ~:317). → roadmap: (cb)
 - An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup`; the temp sweep
   deliberately doesn't match that name. → roadmap: (cg)
-- A bar-weight edit is saved only by **Done**; closing Settings by swiping it down discards it (from reading the code;
-  not observed). → roadmap: (dj)
 - Code comments citing old facts or section names (in `BackupService`, `SettingsView` and `BackupCouplingGuardTests`;
   the list is in the follow-up). → roadmap: (dh)
 - A device with a store set aside by a recovery from before the recordings list existed (before 2026-10-19) has no
