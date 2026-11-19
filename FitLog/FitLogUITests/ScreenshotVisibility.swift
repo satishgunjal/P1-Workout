@@ -232,4 +232,329 @@ extension XCTestCase {
     func staticText(containing text: String, in app: XCUIApplication) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
     }
+
+    // MARK: - Settings: the grouped main screen and its pushed screens (2026-11-19)
+    //
+    // Settings is a SwiftUI List (a collection view, not in `app.scrollViews`), and how SwiftUI exposes a list row to
+    // XCUITest is not fixed: a row may surface as one button ("Routines, 3"), as a label plus a value, or as several
+    // elements that all carry the row's identifier. These helpers are written for any of those shapes, and every
+    // helper that scrolls, taps or waits checks that it happened and FAILS the test when it did not.
+
+    /// Today → Settings: the gear, then the "Settings" bar. Fails the test when either step doesn't happen.
+    @MainActor
+    func openSettingsFromToday(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let gear = app.buttons["Settings"]
+        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "the Settings button is on Today",
+                      file: file, line: line)
+        gear.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opens",
+                      file: file, line: line)
+    }
+
+    /// The first element carrying the accessibility identifier `id`, whatever its type.
+    @MainActor
+    func settingsElement(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    /// A row's text: the labels AND values of ALL the elements carrying `id`, joined with spaces.
+    @MainActor
+    func settingsRowText(_ id: String, in app: XCUIApplication) -> String {
+        var parts: [String] = []
+        for element in app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex
+        where element.exists {
+            if !element.label.isEmpty { parts.append(element.label) }
+            if let value = element.value as? String, !value.isEmpty { parts.append(value) }
+        }
+        return parts.joined(separator: " ")
+    }
+
+    /// The single option among `options` that the row's text contains, or nil when it holds none or more than one. An
+    /// option found only inside another found option ("Connected" inside "Not Connected") is not counted on its own.
+    @MainActor
+    func currentSettingsRowValue(_ id: String, among options: [String], in app: XCUIApplication) -> String? {
+        let text = settingsRowText(id, in: app)
+        let found = options.filter { text.contains($0) }
+        let distinct = found.filter { option in !found.contains { $0 != option && $0.contains(option) } }
+        return distinct.count == 1 ? distinct[0] : nil
+    }
+
+    /// The single option among `options` that the row's text contains. Fails the test when the row doesn't appear, or
+    /// reads none of the options, or more than one.
+    @MainActor
+    @discardableResult
+    func settingsRowValue(_ id: String, among options: [String], in app: XCUIApplication,
+                          file: StaticString = #filePath, line: UInt = #line) -> String? {
+        XCTAssertTrue(settingsElement(id, in: app).waitForExistence(timeout: UITestWait.element),
+                      "the '\(id)' row exists", file: file, line: line)
+        guard let value = currentSettingsRowValue(id, among: options, in: app) else {
+            XCTFail("'\(id)' should read exactly one of \(options) — it reads '\(settingsRowText(id, in: app))'",
+                    file: file, line: line)
+            return nil
+        }
+        return value
+    }
+
+    /// Polls `condition` until it holds; returns whether it did within `timeout` seconds.
+    @MainActor
+    func settingsPoll(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() >= deadline { return false }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return true
+    }
+
+    /// The bottom edge of the navigation bar of the Settings screen that is showing — the bar the Settings sheet's
+    /// lists scroll under. Only the Settings sheet's own screens are looked at, by title ("Settings", "Body Weight",
+    /// "Coach", "Backup and Restore", "Developer Tools"; a navigation bar's identifier is its title). A bar counts only
+    /// when it has a frame and ends in the top half of the window. With none of them, this is the window's top edge.
+    @MainActor
+    func settingsScreenTop(in app: XCUIApplication, window: CGRect) -> CGFloat {
+        var top = window.minY
+        for title in ["Settings", "Body Weight", "Coach", "Backup and Restore", "Developer Tools"] {
+            let bar = app.navigationBars.matching(identifier: title).firstMatch
+            guard bar.exists else { continue }
+            let f = bar.frame
+            if f.height > 0, f.maxY < window.midY { top = max(top, f.maxY) }
+        }
+        return top
+    }
+
+    /// Is `element` on the Settings screen that is showing: wholly at or below that screen's own navigation bar
+    /// (`settingsScreenTop`) and wholly inside the window, each with a 1-point allowance?
+    ///
+    /// Why a bar of another screen is not counted: Settings is a sheet presented over Today (TodayView), and Today's
+    /// navigation bar ("FitLog", a large title, taller than the sheet's inline bar) can be in the tree behind the
+    /// sheet — hand-traced from the code, not measured. It is not the bar the Settings list scrolls under. The earlier
+    /// version measured against the lowest bar of the whole tree, and at the gate of 2026-11-19 the main screen's walk and the Developer Tools walk each failed on their FIRST element —
+    /// "'settingsHeaderGeneral' never came on screen after 12 steps" and "'developerHeaderAPIKey' never came on
+    /// screen after 12 steps" — while in the same gate `SettingsScreenshotTests` found both headers and their
+    /// pictures show them at the top of their lists. Which bar was counted there was NOT measured; the failure text
+    /// now carries every bar's frame (`settingsScreenFacts`).
+    @MainActor
+    func isOnSettingsScreen(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        guard element.exists else { return false }
+        let f = element.frame
+        guard f.width > 0, f.height > 0 else { return false }
+        let window = stableWindowFrame(in: app)
+        let top = settingsScreenTop(in: app, window: window)
+        return f.minY >= top - 1 && f.maxY <= window.maxY + 1
+    }
+
+    /// The facts a failure to find `element` on a Settings screen needs, as one string: the element's frame, the top
+    /// edge `settingsScreenTop` uses, the window, and every navigation bar in the tree with its identifier and frame.
+    /// Asserts nothing.
+    @MainActor
+    func settingsScreenFacts(_ element: XCUIElement, in app: XCUIApplication) -> String {
+        let window = stableWindowFrame(in: app)
+        let frame = element.exists ? "\(element.frame)" : "does not exist"
+        let bars = app.navigationBars.allElementsBoundByIndex.filter { $0.exists }
+            .map { "'\($0.identifier)' \($0.frame)" }
+        return "frame=\(frame), top=\(settingsScreenTop(in: app, window: window)), window=\(window), "
+            + "navigationBars=[\(bars.joined(separator: "; "))]"
+    }
+
+    /// Brings `element` on screen in small steps: first toward the end of the list, then — if it never appeared —
+    /// back toward the top with shorter drags. Fails the test when it never comes on screen.
+    @MainActor
+    @discardableResult
+    func bringOnSettingsScreen(_ element: XCUIElement, in app: XCUIApplication, maxSteps: Int = 24,
+                               file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        for _ in 0..<maxSteps {
+            if isOnSettingsScreen(element, in: app) { return true }
+            if element.exists && element.frame.minY < app.windows.firstMatch.frame.midY {
+                shortDragTowardTop(app)
+            } else {
+                nudge(app, down: false)
+            }
+        }
+        for _ in 0..<maxSteps {
+            if isOnSettingsScreen(element, in: app) { return true }
+            shortDragTowardTop(app)
+        }
+        if isOnSettingsScreen(element, in: app) { return true }
+        XCTFail("could not bring the element on screen — " + settingsScreenFacts(element, in: app),
+                file: file, line: line)
+        return false
+    }
+
+    /// A short downward drag (about 15% of the window) that shows content nearer the top of the list — short, so that
+    /// at the top of a sheet it can't pull the sheet closed.
+    @MainActor
+    private func shortDragTowardTop(_ app: XCUIApplication) {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+        from.press(forDuration: 0.05, thenDragTo: to)
+    }
+
+    /// Picks `option` from the inline menu of the row `id` (Units, Appearance) and waits until the row reads it. If
+    /// the row already reads it, does nothing. Fails the test when the row never reads the option.
+    ///
+    /// Up to three tries. Measured once on the pinned simulator (capture run, 2026-11-19): a pick of "System" from the
+    /// Appearance menu was not taken — the item was found hittable and tapped, and the row kept reading "Appearance,
+    /// Dark" for the whole wait. The cause was not measured. So each try waits for the item's frame to settle before
+    /// tapping, taps a different way (the element, then its centre, then its left quarter by coordinate), and notes
+    /// what it saw; a pick that takes on a later try is recorded in the test's log, and three tries that don't take
+    /// fail the test with every try's note.
+    @MainActor
+    func pickSettingsMenuOption(_ option: String, row id: String, among options: [String], in app: XCUIApplication,
+                                file: StaticString = #filePath, line: UInt = #line) {
+        let row = settingsElement(id, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the '\(id)' row exists",
+                      file: file, line: line)
+        if currentSettingsRowValue(id, among: options, in: app) == option { return }
+        bringOnSettingsScreen(row, in: app, file: file, line: line)
+
+        let tapWays = ["item.tap()", "the item's centre by coordinate", "the item's left quarter by coordinate"]
+        var notes: [String] = []
+        for attempt in 1...3 {
+            // a. An earlier try may have left the menu open: use its item without tapping the row again.
+            var item = settingsMenuItem(option, in: app, timeout: 0)
+            if item == nil {
+                row.tap()
+                item = settingsMenuItem(option, in: app, timeout: 4)
+                if item == nil {
+                    row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+                    item = settingsMenuItem(option, in: app, timeout: UITestWait.element)
+                }
+            }
+            guard let item else {
+                notes.append("try \(attempt): the menu never showed a hittable '\(option)'; "
+                             + "the row read '\(settingsRowText(id, in: app))'")
+                continue
+            }
+
+            // b. Wait for the menu to settle before tapping.
+            let (settled, frame) = settledFrame(of: item)
+
+            // c. Tap — a different way on each try.
+            switch attempt {
+            case 1: item.tap()
+            case 2: item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            default: item.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+            }
+
+            // d. Did the row take it?
+            if settingsPoll(timeout: 4, { currentSettingsRowValue(id, among: options, in: app) == option }) {
+                if attempt > 1 {
+                    XCTContext.runActivity(named: "'\(id)' took '\(option)' on try \(attempt) of 3; "
+                                           + "earlier tries: \(notes.joined(separator: " | "))") { _ in }
+                }
+                return
+            }
+
+            // e. It didn't: note what this try saw.
+            let stillOpen = settingsMenuItem(option, in: app, timeout: 0) != nil
+            notes.append("try \(attempt): tapped by \(tapWays[attempt - 1]); item frame \(frame), "
+                         + "\(settled ? "settled" : "not settled within 3 s"); the row read "
+                         + "'\(settingsRowText(id, in: app))'; a hittable '\(option)' "
+                         + "\(stillOpen ? "is still there (the menu is open)" : "is gone")")
+        }
+        XCTFail("'\(id)' never read '\(option)' after three tries — it reads '\(settingsRowText(id, in: app))'. "
+                + notes.joined(separator: " | "), file: file, line: line)
+    }
+
+    /// Reads `item`'s frame every 0.25 seconds until three reads in a row are equal and non-empty, for at most 3
+    /// seconds. Returns whether it settled and the last frame read.
+    @MainActor
+    private func settledFrame(of item: XCUIElement) -> (Bool, CGRect) {
+        var reads: [CGRect] = []
+        let deadline = Date().addingTimeInterval(3)
+        while true {
+            let frame = item.exists ? item.frame : .zero
+            reads.append(frame)
+            if reads.count >= 3 {
+                let lastThree = reads.suffix(3)
+                if !frame.isEmpty, lastThree.allSatisfy({ $0 == frame }) { return (true, frame) }
+            }
+            if Date() >= deadline { return (false, frame) }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+    }
+
+    /// The last hittable button labelled exactly `option` — a menu item sits above the row that opened it — waiting up
+    /// to `timeout` seconds for one; nil when none appears.
+    @MainActor
+    private func settingsMenuItem(_ option: String, in app: XCUIApplication, timeout: TimeInterval) -> XCUIElement? {
+        var found: XCUIElement?
+        _ = settingsPoll(timeout: timeout) {
+            found = app.buttons.matching(NSPredicate(format: "label == %@", option))
+                .allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.last
+            return found != nil
+        }
+        return found
+    }
+
+    /// Opens the pushed Settings screen behind the row `id` and checks its bar `title` appears.
+    ///
+    /// Order: scroll first, then check. The Settings main screen is a lazy List, and a row below the fold is not in
+    /// the tree XCUITest reads (`exists` is false, no frame) until the list is scrolled to it — so the row is brought
+    /// on screen (`bringOnSettingsScreen`, which tolerates a row that doesn't exist yet and fails the test when it
+    /// never comes on screen), and only then asserted to exist and tapped. The short wait before it is not an
+    /// assertion: it only lets a row that is already on screen render.
+    @MainActor
+    func openSettingsScreen(row id: String, title: String, in app: XCUIApplication,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        let row = settingsElement(id, in: app)
+        _ = row.waitForExistence(timeout: 2)
+        guard bringOnSettingsScreen(row, in: app, file: file, line: line) else { return }
+        XCTAssertTrue(row.exists, "the '\(id)' row exists", file: file, line: line)
+        row.tap()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: UITestWait.nav),
+                      "'\(id)' opens the screen titled '\(title)'", file: file, line: line)
+    }
+
+    /// From the pushed screen titled `title`, back to the Settings main screen (its bar's back button); checks the
+    /// "Settings" bar returns.
+    @MainActor
+    func goBackToSettings(from title: String, in app: XCUIApplication,
+                          file: StaticString = #filePath, line: UInt = #line) {
+        let bar = app.navigationBars[title]
+        XCTAssertTrue(bar.waitForExistence(timeout: UITestWait.nav), "on the '\(title)' screen", file: file, line: line)
+        let named = bar.buttons["Settings"]
+        let back = named.exists ? named : (bar.buttons["Back"].exists ? bar.buttons["Back"] : bar.buttons.element(boundBy: 0))
+        XCTAssertTrue(back.exists, "the '\(title)' screen has a back button", file: file, line: line)
+        back.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav),
+                      "back on the Settings main screen", file: file, line: line)
+    }
+
+    /// Walks a list top to bottom: for each identifier in turn, brings the element on screen with small steps (the
+    /// shared `nudge`), checks it exists and that the previous one still exists and sits above it. `afterEachStep`
+    /// runs after every scroll step; `onReach` runs once each element is on screen. Fails the test when an element
+    /// never appears.
+    @MainActor
+    func walkSettingsList(_ ids: [String], in app: XCUIApplication, maxStepsPerElement: Int = 12,
+                          afterEachStep: () -> Void = {},
+                          onReach: (String, XCUIElement) -> Void = { _, _ in },
+                          file: StaticString = #filePath, line: UInt = #line) {
+        var previous: (id: String, element: XCUIElement)?
+        // Not an assertion: lets a list that is still arriving after a push render before the first scroll. A missing
+        // element still fails the walk below.
+        if !ids.isEmpty { _ = settingsElement(ids[0], in: app).waitForExistence(timeout: UITestWait.element) }
+        for id in ids {
+            let element = settingsElement(id, in: app)
+            var steps = 0
+            while !isOnSettingsScreen(element, in: app) && steps < maxStepsPerElement {
+                nudge(app, down: false)
+                steps += 1
+                afterEachStep()
+            }
+            guard isOnSettingsScreen(element, in: app) else {
+                XCTFail("'\(id)' never came on screen after \(steps) steps — missing, or out of order: "
+                        + settingsScreenFacts(element, in: app), file: file, line: line)
+                return
+            }
+            if let previous {
+                XCTAssertTrue(previous.element.exists, "'\(previous.id)' is still there when '\(id)' comes on screen",
+                              file: file, line: line)
+                XCTAssertLessThan(previous.element.frame.minY, element.frame.minY,
+                                  "'\(previous.id)' sits above '\(id)'", file: file, line: line)
+            }
+            onReach(id, element)
+            previous = (id, element)
+        }
+    }
 }

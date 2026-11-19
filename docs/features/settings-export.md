@@ -6,8 +6,10 @@ temporary-file clean-up.
 
 ## Scope
 
-**Owns:** the Settings screen — its cards, their order, the Display and Profile settings (units, appearance, bar
-weight) and the Data cards; the error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`,
+**Owns:** the Settings screen — the main screen's groups, rows, values, footnotes and version line, their order, the
+General settings (units, appearance, bar weight), the Body Weight screen's layout, the Developer Tools screen (debug
+builds only), and the Coach and Backup and Restore screens that hold the Coach cards and the two data cards; the
+error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`,
 `ErrorToastHost`, `ToastWindowManager`); the backup — the 4.0 container and `BackupPayload`, what it carries and what it
 leaves out, export, import, restore-replace, the pre-restore snapshot and undo (`BackupService`), the backup coupling
 guard and the store-schema stamp; iCloud backup and restore (`ICloudBackup`); and the temporary-file clean-up
@@ -18,11 +20,11 @@ guard and the store-schema stamp; iCloud backup and restore (`ICloudBackup`); an
   and "Stats"; AppShellModel/AppTab); the Analytics screen → `docs/features/analytics.md`.
 - What the bar weight does in the logger (a static "enter total incl. bar" reminder, never added to a load) →
   `docs/features/logger.md` LG17.
-- The App Lock toggle's rules → `docs/features/app-lock.md` (AK1, AK8, AK9); the Security card's layout is here.
-- The Routines card and screens → `docs/features/routines.md`; the Exercises card and screens →
-  `docs/features/exercise-catalog.md`; the Apple Health card's states → `docs/features/healthkit.md`; logging a
+- The App Lock switch's rules → `docs/features/app-lock.md` (AK1, AK8, AK9); where the switch sits is here.
+- The Routines screens → `docs/features/routines.md`; the custom-exercise screens →
+  `docs/features/exercise-catalog.md`; the Apple Health row's states → `docs/features/healthkit.md`; logging a
   weigh-in → `docs/features/analytics.md`.
-- The Coach cards' mechanisms: Coach Usage and Coach Spend → `docs/features/agent-layer.md` "Consent and spend"; Coach
+- The Coach tools' mechanisms: Coach Usage and Coach Spend → `docs/features/agent-layer.md` "Consent and spend"; Coach
   Memory → agent-layer.md "Memory"; Clear Conversation → `docs/features/coach.md` C13; Delete All Coach Data →
   agent-layer.md A44, "Turn log, retention and delete-all"; Coach Feedback → agent-layer.md "Evaluation"; the API key →
   agent-layer.md "Provider"; Golden Set → `docs/testing-the-agent.md`; Coach's `get_settings` tool → agent-layer.md
@@ -230,33 +232,76 @@ A restore — from a file, from iCloud, or the undo — is refused while a worko
 ## Current behaviour
 
 ### The Settings screen
-Settings opens as a sheet from Today's gear; **Done** closes it. A typed bar weight is saved when Settings closes — by
-**Done** or by swiping the sheet down. Its cards, in order
-(`SettingsView.body`): **Display** · **Profile** · **Security** · **Routines** · **Exercises** · **Apple Health** · **On
-This Device** · **iCloud** · **Coach Usage** · **Coach Memory** · **Coach Conversation** · **Coach Data**. DEBUG builds
-add, at the end: **Agent API Key · Debug** · **Coach Spend · Debug** · **Golden Set · Debug** · **Coach Feedback ·
-Debug**.
-- **Display:** Weight Unit (lbs | kg, `displayUnit`, default lbs) — display only; storage stays kg (CLAUDE.md
-  architecture #4); Appearance (System | Light | Dark, default System).
-- **Security:** one row, the **App Lock** toggle — "App Lock" · "Require Face ID or your passcode to open FitLog".
-- **Profile:** Body Weight (log a weigh-in); Bar Weight — typed in the display unit and stored in kg as `barWeightKg`
-  (default `defaultBarWeightKg`, 20.41 kg ≈ 45 lb), with the unit beside it.
-  - **Body Weight:** the field's logic is `BodyWeightField` (`Utilities/BodyWeightField.swift`, no view; the app hands
-    it `.standard`). **Log** is enabled for a usable number — the bar's rule: above 0, "." or ",", spaces ignored — and
-    logs it: "80,5" in kg logs 80.5 kg. A Weight Unit change with a usable typed number converts it to kilograms once,
-    from the unit shown while it was typed, keeps it, and re-shows it in the new unit with the display rounding: "180"
-    typed in lbs reads "81.8" in kg and "180" again back in lbs, and Log from either unit stores 180 lbs in kilograms
-    (81.6467… kg), never 180 kg. An unusable entry is left as typed and Log stays disabled. Typing again replaces the
-    kept number. After Log the field clears. Its accessibility identifier is "bodyWeightField". The save, its failure
-    toast and the "Last logged: …" line are unchanged.
-  - **Bar Weight:** the field's logic is `BarWeightField` (`Utilities/BarWeightField.swift`, no view; the app hands it
-    `.standard`):
+Settings opens as a sheet from Today's gear, titled "Settings"; **Done**, top right, closes it. A typed bar weight is
+saved when Settings closes — by **Done** or by swiping the sheet down. The main screen (`SettingsView.body`) is a
+standard inset-grouped list: each row a short name with its value on the right in the secondary colour, the system
+chevron on a row that opens a screen, and a small grey footnote under a group that has one. Its groups and rows, in
+order:
+- **General** — Units · Appearance · Bar Weight. Footnote: "Bar Weight is shown in the logger's reminder to log the
+  total, including the bar."
+- **Workouts** — Routines · Custom Exercises · Body Weight.
+- **Coach** — Coach.
+- **Health and Privacy** — Apple Health · App Lock. Footnote: two lines — the Health line for the current state (below),
+  then "App Lock requires Face ID or your passcode to open FitLog."
+- **Data** — Backup and Restore.
+- **Developer** (debug builds only) — Developer Tools.
+
+Under the last group, centred and grey, the version line "FitLog {version} ({build})" — the bundle's short version
+(`CFBundleShortVersionString`) and build number (`CFBundleVersion`); nothing to tap. The rows:
+- **Units:** "lbs" or "kg" on the right; a tap opens the standard inline menu (a `.menu` `Picker`) to pick the other.
+  It writes `displayUnit` (default lbs) — display only; storage stays kg (CLAUDE.md architecture #4).
+- **Appearance:** "System", "Light" or "Dark"; the same inline menu; it writes `appearance` (default System).
+- **Bar Weight:** a number edited in its row with the unit beside it (accessibility identifier "barWeightUnit") —
+  typed in the display unit and stored in kg as `barWeightKg` (default `defaultBarWeightKg`, 20.41 kg ≈ 45 lb). Its
+  rules are below.
+- **Routines:** the number of routines ("1", "3") or "None"; opens the Routines screen (`RoutinesView`).
+- **Custom Exercises:** the number of custom exercises, archived ones included, or "None"; opens `CustomExercisesView`.
+- **Body Weight:** the last weigh-in in the display unit with the display rounding (80 kg reads "176.5 lbs") or
+  "None"; opens the Body Weight screen (below). The three Workouts values are read with `@Query`, so each is current
+  when the user comes back from its screen.
+- **Coach:** the month's estimate and the limit in the allowance's money format ("$0.19 of $10"); "Paused" when the
+  limit is $0; "Limit reached" once the estimate has reached the limit — from the same `AgentSpendMeter` summary the
+  Coach Usage card reads. Opens the Coach screen (below).
+- **Apple Health:** "Connected", "Not Connected", "Off", "Unavailable", or "Reading…" while it loads. Connected opens
+  the Readiness detail screen; Not Connected opens the Health primer; Off opens FitLog's page in the iPhone's Settings
+  app; Unavailable and Reading… are not tappable and show no chevron (the two Button rows draw a chevron matching the
+  system's). The footnote's Health line: "Read sleep, HRV, and heart rate for readiness." (Not Connected), "Used for
+  readiness." (Connected), `HealthCopy.accessOffGuidance` (Off), "Apple Health isn't available on this device."
+  (Unavailable), none while Reading…. The states themselves → `docs/features/healthkit.md`.
+- **App Lock:** a switch in its row. Every change goes through `AppLock.setEnabled` (AK1, AK8, AK9) — the binding never
+  writes `lockEnabled` — and with no device passcode the "Passcode Required" alert explains why it can't be turned on.
+- **Backup and Restore:** opens the Backup and Restore screen (below); no value.
+- **Developer Tools** (debug builds only): opens the Developer Tools screen (below).
+
+The row values, the Health footnote line and the version line are pure functions in `SettingsRowValues`
+(`Utilities/SettingsRowValues.swift`, no view, no store, no UserDefaults): `count`, `bodyWeight`, `coachSpend` ("Paused"
+is checked first — a $0 limit is also at the limit), `health` (the value and whether the row is tappable),
+`healthFootnote` and `versionLine` (a missing field reads as an empty string). Each main-screen header, row and the
+version line carries an accessibility identifier (`settingsHeaderGeneral` … `settingsHeaderDeveloper`,
+`settingsUnitsRow`, `settingsAppearanceRow`, `settingsRoutinesRow`, `settingsCustomExercisesRow`,
+`settingsBodyWeightRow`, `settingsCoachRow`, `settingsAppleHealthRow`, `settingsAppLockToggle`, `settingsBackupRow`,
+`settingsDeveloperToolsRow`, `settingsVersionLine`).
+
+- **The Body Weight screen** (`Views/SettingsBodyWeightView.swift`), titled "Body Weight": one group with the weight
+  field (hint "0"), the unit and **Log**; its footnote is "Last logged: <weight> · <date, time>" from the most recent
+  entry, or "No weight logged yet", then "Each weigh-in is added to your history." After Log the field clears and the
+  footnote updates; the screen stays open. The field's logic is `BodyWeightField` (`Utilities/BodyWeightField.swift`,
+  no view; the app hands it `.standard`); `SettingsView` holds it and hands it to the screen as a binding, so a typed
+  number survives going back to the main screen and a Units change there still converts it once. **Log** is enabled
+  for a usable number — the bar's rule: above 0, "." or ",", spaces ignored — and logs it: "80,5" in kg logs 80.5 kg. A
+  Units change with a usable typed number converts it to kilograms once, from the unit shown while it was typed, keeps
+  it, and re-shows it in the new unit with the display rounding: "180" typed in lbs reads "81.8" in kg and "180" again
+  back in lbs, and Log from either unit stores 180 lbs in kilograms (81.6467… kg), never 180 kg. An unusable entry is
+  left as typed and Log stays disabled. Typing again replaces the kept number. Its accessibility identifier is
+  "bodyWeightField". A failed save toasts "Couldn't save — please try again" and logs the raw error.
+- **The Bar Weight field's rules:** its logic is `BarWeightField` (`Utilities/BarWeightField.swift`, no view; the app
+  hands it `.standard`):
     - From the moment Settings opens, the field shows the SAVED bar weight (or the default) in the current unit, with
       the display rounding (`UnitConversion`): 20.41 kg reads "45" in lbs and "20.5" in kg.
     - It is saved only when the user typed a usable new number — a number above 0, with "." or "," as the decimal
       separator ("20.5" and "20,5" are the same), spaces around it ignored. Opening and closing Settings without typing
       never writes `barWeightKg`: 20.41 kg saved reads "20.5" in kg, and closing leaves 20.41 kg.
-    - A Weight Unit change re-shows the bar from kilograms, never from the text on screen, and saves nothing. With
+    - A Units change re-shows the bar from kilograms, never from the text on screen, and saves nothing. With
       nothing typed, from the saved kilograms: 35 lbs saved reads "16" in kg and "35" again in lbs, never "35.5". After
       a usable number is typed, it is converted to kilograms once, from the unit shown while it was typed, and kept:
       "16" typed in kg reads "35.5" in lbs and "16" back in kg, and closing saves 16 kg. Typing again replaces the kept
@@ -272,42 +317,51 @@ Debug**.
     - Empty, it shows a grey hint: "45" in lbs, "20" in kg. The hint is only a hint; the default stays 20.41 kg.
     - Its accessibility identifier is "barWeightField".
     - Stored values are never repaired.
-- **On This Device:** Export Workout Data · Import Workout Data · Restore from a File (its caption: "Replaces all
-  current data with a backup file — your current data is backed up first") · the **Include voice recordings in
-  backup** toggle ("Off = text and transcripts only. On = also copy the audio files (larger backup).") — it governs
-  every backup FitLog writes, so it lives with the local controls · the **Last pre-restore backup** line.
-- **iCloud:** Back up to iCloud · Restore from iCloud, both availability-gated (below).
-- **Coach Usage:** a headline ("About $0.19 of $10 used this month"), a progress bar and a detail line ("3 questions ·
-  $9.81 left"), every figure computed from `AgentTurn`'s input, output and reasoning tokens × `AgentConfiguration`'s
-  prices (no cost is stored); at the cap, one more line — "Coach is paused — the monthly limit is set to $0. Raise it in
-  Settings to ask again." when the limit is $0, otherwise "You've reached this month's $10 Coach limit. Raise it in
-  Settings, or wait for the reset." (`AgentSpendSummary.capReachedMessage`); a Stepper "Monthly limit" from $0 to
-  $200 in $5 steps, writing `agentMonthlyCapUSD` through `@AppStorage` — the same key the spend-cap store reads; and
-  the caption "An estimate from this app's own usage, not a bill. The limit stops Coach on this device only —
-  reinstalling resets it. Set $0 to pause Coach." It lives in Settings, not Coach: Coach has exactly two controls
-  (`docs/features/coach.md` C7), and an allowance is a standing fact checked occasionally.
-- **Coach Memory:** a row "What Coach Remembers" whose subtitle counts the facts ("1 stored fact", "N stored facts", or
-  "Facts Coach uses on every question" when there are none), pushing **Coach Memory** (`AgentMemoryView`): each fact
-  with "Added <date>"; tap to edit ("Edit Memory"), swipe to delete, **+** or "Add Memory" to add. A fact added here
-  is the user's own statement (`.userStated`); provenance is not shown. The list is held by `AgentMemoryListModel`,
-  not a `@Query`: it changes only after the store write succeeds, so a failed add or edit toasts "Couldn't save —
-  please try again" (a delete, "Couldn't delete — please try again") and leaves the list unchanged.
-- **Coach Conversation** has **Clear Conversation** and its confirmation (it hides, deletes nothing); **Coach Data** has
-  **Delete All Coach Data**, whose confirmation is a centred alert, "Delete all Coach data?", with Cancel and a red
-  Delete; its message says it permanently deletes the conversation history and saved diagnostic runs, keeps the memory
-  facts, consent and settings, and resets this month's usage figure. Cancel deletes nothing.
-- **The DEBUG cards:**
-  - **Agent API Key · Debug** — a `SecureField`, Save, Clear and a presence line; the key is never shown.
-  - **Coach Spend · Debug** — "Last turn · $X" with "in N · out N · reasoning N" (or "No turns yet this install."), and
+- **The Backup and Restore screen**, titled "Backup and Restore", holds the two data cards, unchanged inside. Their
+  alerts and the one file importer (SE4) are attached to Settings' `NavigationStack`, so they present over this screen.
+  - **On This Device:** Export Workout Data · Import Workout Data · Restore from a File (its caption: "Replaces all
+    current data with a backup file — your current data is backed up first") · the **Include voice recordings in
+    backup** toggle ("Off = text and transcripts only. On = also copy the audio files (larger backup).") — it governs
+    every backup FitLog writes, so it lives with the local controls · the **Last pre-restore backup** line.
+  - **iCloud:** Back up to iCloud · Restore from iCloud, both availability-gated (below).
+- **The Coach screen**, titled "Coach", holds the four Coach cards, unchanged inside:
+  - **Coach Usage:** a headline ("About $0.19 of $10 used this month"), a progress bar and a detail line ("3 questions
+    · $9.81 left"), every figure computed from `AgentTurn`'s input, output and reasoning tokens × `AgentConfiguration`'s
+    prices (no cost is stored); at the cap, one more line — "Coach is paused — the monthly limit is set to $0. Raise it
+    in Settings to ask again." when the limit is $0, otherwise "You've reached this month's $10 Coach limit. Raise it in
+    Settings, or wait for the reset." (`AgentSpendSummary.capReachedMessage`); a Stepper "Monthly limit" from $0 to
+    $200 in $5 steps, writing `agentMonthlyCapUSD` through `@AppStorage` — the same key the spend-cap store reads; and
+    the caption "An estimate from this app's own usage, not a bill. The limit stops Coach on this device only —
+    reinstalling resets it. Set $0 to pause Coach." It lives in Settings, not Coach: Coach has exactly two controls
+    (`docs/features/coach.md` C7), and an allowance is a standing fact checked occasionally.
+  - **Coach Memory:** a row "What Coach Remembers" whose subtitle counts the facts ("1 stored fact", "N stored facts",
+    or "Facts Coach uses on every question" when there are none), pushing **Coach Memory** (`AgentMemoryView`): each
+    fact with "Added <date>"; tap to edit ("Edit Memory"), swipe to delete, **+** or "Add Memory" to add. A fact added
+    here is the user's own statement (`.userStated`); provenance is not shown. The list is held by
+    `AgentMemoryListModel`, not a `@Query`: it changes only after the store write succeeds, so a failed add or edit
+    toasts "Couldn't save — please try again" (a delete, "Couldn't delete — please try again") and leaves the list
+    unchanged.
+  - **Coach Conversation** has **Clear Conversation** and its confirmation (it hides, deletes nothing); **Coach Data**
+    has **Delete All Coach Data**, whose confirmation is a centred alert, "Delete all Coach data?", with Cancel and a
+    red Delete; its message says it permanently deletes the conversation history and saved diagnostic runs, keeps the
+    memory facts, consent and settings, and resets this month's usage figure. Cancel deletes nothing.
+- **The Developer Tools screen** (`Views/SettingsDeveloperToolsView.swift`), debug builds only: the whole file, the
+  Developer group and its row are `#if DEBUG`, so none of them exists in a Release build (App Store, TestFlight).
+  Titled "Developer Tools", four groups in order (header identifiers `developerHeaderAPIKey`,
+  `developerHeaderCoachSpend`, `developerHeaderCoachFeedback`, `developerHeaderGoldenSet`), each holding one tool:
+  - **API Key** — a `SecureField`, Save, Clear and a presence line; the key is never shown.
+  - **Coach Spend** — "Last turn · $X" with "in N · out N · reasoning N" (or "No turns yet this install."), and
     "Month total · N tokens across N turns"; reasoning tokens are billed and included.
-  - **Golden Set · Debug** — the golden-set entry.
-  - **Coach Feedback · Debug** — a summary line ("N turns logged · N unrated · N made no tool call"), a Rating filter
+  - **Coach Feedback** — a summary line ("N turns logged · N unrated · N made no tool call"), a Rating filter
     (All turns · Rated only · Thumbs up · Thumbs down · Unrated only; default All turns), a Dates filter (All time ·
     Last 30 days · Last 7 days; default All time), a Prompt version filter (All versions, or one; shown only when the
     log has versions), and **Export feedback…**, which writes a temporary markdown file and shares it with a plain
     `UIActivityViewController` (no share-completion clean-up — see "Temporary files").
+  - **Golden Set** — "Run the golden set" with "N known-good questions · measures a prompt/model change", opening the
+    golden-set screen.
 
-Files: `Views/SettingsView.swift`, `Utilities/BarWeightField.swift`, `Utilities/BodyWeightField.swift`,
+Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/SettingsDeveloperToolsView.swift`,
+`Utilities/SettingsRowValues.swift`, `Utilities/BarWeightField.swift`, `Utilities/BodyWeightField.swift`,
 `Utilities/UserDefaultsKeys.swift`,
 `Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
 
@@ -497,7 +551,7 @@ The App Lock flag is not in the payload, so the device's lock setting is unchang
 with its message — every restore failure message says nothing was changed; success, "Restore Complete".
 
 ### Last pre-restore backup line
-The On This Device card shows "Last pre-restore backup" with the newest snapshot's date and time
+The On This Device card (Settings → Backup and Restore) shows "Last pre-restore backup" with the newest snapshot's date and time
 (`latestPreRestoreSnapshotDate()`, read from the trusted `pre-restore-<timestamp>` folder names only), or "None yet". The
 snapshot lives in the app's private container, so this line is the on-device sign that the safety copy ran. With a
 snapshot the line reads "… · Tap to restore" and opens the alert "Restore from Last Backup?" — "Restore your data from
@@ -712,8 +766,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testDataReplaced_dropsTheTypedNumber_showsTheStoredBar_andSaveWritesNothing`, `testHint_is45InLbs_and20InKg`). On
   screen — a typed bar is saved by **Done** and by swiping Settings down, a unit change shows the same bar, and the
   empty field's hints → `BarWeightUnitFlipUITests` (`testTypedBar_doneSavesIt_andAUnitChangeShowsTheSameBar`,
-  `testTypedBar_swipingSettingsDownSavesIt`, `testEmptyBarField_hintIs45InLbs_and20InKg`); each test records the unit
-  and the bar the field showed when it began and puts them back through Settings itself. That each of the four success
+  `testTypedBar_swipingSettingsDownSavesIt`, `testEmptyBarField_hintIs45InLbs_and20InKg`; a unit change there is a
+  pick from the Units menu); each test records the unit and the bar the field showed when it began and puts them back
+  through Settings itself. That each of the four success
   paths — the import, the restore from a file, the undo and the iCloud restore — calls `BarWeightField.reload()` → NO
   GUARD (a test can't complete a restore or an import in Settings). `BarWeightInput.reexpress` → `BarWeightInputTests`
   pins the helper only; Settings no longer calls it.
@@ -726,8 +781,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testTyped180Lbs_unitChanges_show81Point8Then180_andLogStoresExactly180Lbs`,
   `testTypingAgainAfterAUnitChange_replacesTheKeptNumber`, `testAfterLog_theFieldIsEmpty_andLogIsOff`). On screen →
   `BodyWeightFieldUITests.testTyped180Lbs_unitChangeToKg_logStores180Lbs` (it records the unit and puts it back through
-  Settings itself). `logWeight()` takes its kilograms only from `BodyWeightField.takeKilogramsToLog()`; that the
-  button's wiring does → the UI test above.
+  Settings itself; each unit change goes back to the main screen's Units menu and into Body Weight again, so it also
+  shows a typed number surviving the trip). `SettingsBodyWeightView.logWeight()` takes its kilograms only from
+  `BodyWeightField.takeKilogramsToLog()`; that the button's wiring does → the UI test above.
 - **The four data confirmations — the three restores and "Delete all Coach data?" — are alerts with exactly two
   buttons, Cancel and a red button that names the action ("Restore"; "Delete"), never "Continue"; Cancel does nothing**
   → "Restore from a File?": `SettingsScreenshotTests.testRestoreFromFileConfirmDark` (Cancel opens no file picker) and
@@ -736,14 +792,43 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   Coach data?": `CoachDataScreenshotTests.testDeleteAllCard_andConfirm` (Cancel deletes no turn). "Restore from iCloud
   Backup?" → NO GUARD (its row needs a signed-in iCloud account, which the simulator doesn't have). The action button's
   red style → NO GUARD (a UI test cannot read a button's role).
-- **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testBackupDataCardDark`,
-  `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark`, …), `AgentKeyScreenshotTests`,
-  `FeedbackExportScreenshotTests`, `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`; regenerated with `scripts/regen-screenshots.sh`. Any screenshot target is brought fully
-  into view with the shared `ScreenshotVisibility.scrollUntilFullyVisible`.
+- **The main screen lists its groups and rows in order — General (Units, Appearance, Bar Weight), Workouts (Routines,
+  Custom Exercises, Body Weight), Coach (Coach), Health and Privacy (Apple Health, App Lock), Data (Backup and
+  Restore), Developer (Developer Tools) — with the General and App Lock footnote lines, none of the old cards' headers
+  or labels, and the version line "FitLog {version} ({build})"** →
+  `SettingsMainScreenUITests.testMainScreen_groupsAndRowsInOrder_noOldCards_andTheVersionLine`.
+- **The row values — a count reads "None", "1", "3"; no weigh-in reads "None" and 80 kg in lbs "176.5 lbs"; the Coach
+  spend reads "Paused" at a $0 limit (checked first), "Limit reached" at or over the limit, else "$0.19 of $10"; each
+  Health state's value, and only Connected, Not Connected and Off tappable — the Health footnote line for each state,
+  and the version line built from the bundle's two fields** → `SettingsRowValuesTests`
+  (`testCount_zeroIsNone_oneAndThreeAreTheirNumbers`, `testBodyWeight_noWeighInIsNone_and80KgReads176Point5Lbs`,
+  `testCoachSpend_pausedAtAZeroLimit_limitReachedAtOrOverIt_elseSpentOfLimit`,
+  `testHealth_eachStatesValue_andOnlyConnectedNotConnectedAndOffAreTappable`,
+  `testHealthFootnote_eachStatesLine_andNoneWhileReading`, `testVersionLine_isBuiltFromTheBundlesTwoFields`).
+- **The Units and Appearance menus write their settings — picking "kg" makes the Units row and the Bar Weight unit read
+  "kg", picking "Dark" makes the Appearance row read "Dark", and both survive closing Settings** →
+  `SettingsMainScreenUITests.testUnitsAndAppearanceMenus_writeTheirSettings` (it puts both back through the menus);
+  `SettingsScreenshotTests.testDarkModePersistence`.
+- **The Body Weight screen: the field, Log (disabled until a number is typed), the footnote "No weight logged yet" /
+  "Last logged: …" then "Each weigh-in is added to your history."; after Log the footnote updates, the field clears and
+  the screen stays open** → `SettingsMainScreenUITests.testBodyWeightScreen_logUpdatesTheFootnote_andTheScreenStaysOpen`.
+- **Developer Tools holds API Key, Coach Spend, Coach Feedback and Golden Set, in that order, each tool under its
+  header, and the main screen holds none of them** →
+  `SettingsMainScreenUITests.testDeveloperTools_holdsTheFourTools_andTheMainScreenHoldsNone`.
+- **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
+  builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
+- **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence`,
+  `testBackupDataCardDark`, `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark`, `testBodyWeightScreenDark`,
+  `testDeveloperToolsScreenDark`, …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
+  `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`, `CustomExercisesScreenshotTests`; regenerated with
+  `scripts/regen-screenshots.sh`. Any screenshot target is brought fully into view with the shared
+  `ScreenshotVisibility.scrollUntilFullyVisible`. The shared Settings helpers (opening Settings, a row's text and
+  value, picking from a menu row, opening and leaving a pushed screen, walking a list in order) are in
+  `FitLogUITests/ScreenshotVisibility.swift`.
 
 ## Known issues
 
-- A failed export shows no message (`SettingsView` ~:1197, `try?`). → roadmap: (bv)
+- A failed export shows no message (`SettingsView` ~:923, `try?`). → roadmap: (bv)
 - An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup`; the temp sweep
   deliberately doesn't match that name. → roadmap: (cg)
 - Code comments citing old facts or section names (in `BackupService`, `SettingsView` and `BackupCouplingGuardTests`;
@@ -788,12 +873,12 @@ behind every decision above is in `docs/decisions.md`. No changelog and no build
 | "Settings items" — Units; "Architecture decision #4" | Current behaviour "The Settings screen"; CLAUDE.md architecture #4 |
 | "Settings items" — Apple Health card | `docs/features/healthkit.md` (its states); its place → Current behaviour "The Settings screen" |
 | "Settings items" — Exercises card | `docs/features/exercise-catalog.md`; its place → Current behaviour |
-| "Settings items" — App Lock toggle | Current behaviour "The Settings screen" (the Security card); its rules → `docs/features/app-lock.md` (AK1, AK8, AK9) |
+| "Settings items" — App Lock toggle | Current behaviour "The Settings screen" (the App Lock row); its rules → `docs/features/app-lock.md` (AK1, AK8, AK9) |
 | "Settings items" — Coach Usage card ("C7", the cap) | Current behaviour "The Settings screen"; `docs/features/agent-layer.md` "Consent and spend"; `docs/features/coach.md` C7 |
 | "Settings items" — Coach Memory card ("#17") | Current behaviour "The Settings screen"; the memory itself → `docs/features/agent-layer.md` "Memory" |
 | "Settings items" — Coach Conversation card ("C13", "LOCKED #4") | `docs/features/coach.md` C13; "LOCKED #4" → `docs/features/agent-layer.md` A44 (formerly #4) |
 | "Settings items" — Coach Data card | `docs/features/agent-layer.md` A44, "Turn log, retention and delete-all" |
-| "Settings items" — Coach Spend, Coach Feedback ("#18"), Agent API Key · DEBUG | Current behaviour "The Settings screen" (the cards); their mechanisms → `docs/features/agent-layer.md` ("Consent and spend", "Evaluation", "Provider") |
+| "Settings items" — Coach Spend, Coach Feedback ("#18"), Agent API Key · DEBUG | Current behaviour "The Settings screen" (the Developer Tools screen); their mechanisms → `docs/features/agent-layer.md` ("Consent and spend", "Evaluation", "Provider") |
 | "Settings items" — Data area = two grouped cards; the "Restore from a File" rename | Current behaviour "The Settings screen" |
 | "Agent access (Phase 5.2 Build 7c)" | `docs/features/agent-layer.md` "Read tools" |
 | "Error surfacing" — two surfaces | Current behaviour "Error surfacing" |

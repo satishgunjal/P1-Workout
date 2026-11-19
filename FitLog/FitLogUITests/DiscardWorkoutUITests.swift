@@ -99,10 +99,9 @@ final class DiscardWorkoutUITests: XCTestCase {
         XCTAssertFalse(staticText(containing: "flat for five weeks", in: app).exists,
                        "a seeded AgentTurn survived -uitestClean — the thread must be empty after a full clean.")
         app.buttons["coachCloseButton"].tap()
-        // 4. Coach Memory shows its empty state (AgentMemory purged).
-        let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: UITestWait.element) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: UITestWait.nav)
+        // 4. Coach Memory shows its empty state (AgentMemory purged). Its row is on Settings → Coach.
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
         let memory = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] %@", "What Coach Remembers")).firstMatch
         scrollUntilFullyVisible(memory, in: app)

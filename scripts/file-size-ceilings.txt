@@ -4,7 +4,7 @@
 1900 FitLog/FitLog/Agent/CoachModel.swift
 1412 FitLog/FitLog/Agent/ConfirmedAgentWrite.swift
 1408 FitLog/FitLog/Repository/WorkoutRepository.swift
-1345 FitLog/FitLog/Views/SettingsView.swift
+1066 FitLog/FitLog/Views/SettingsView.swift
 1005 FitLog/FitLog/Utilities/UITestSeed.swift
 1133 FitLog/FitLog/Repository/BackupService.swift
 1098 FitLog/FitLog/Agent/WriteToolExecutor.swift

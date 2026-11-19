@@ -1,14 +1,20 @@
 import XCTest
 
-/// The Settings Body Weight field on screen (docs/features/settings-export.md, "The Settings screen"): 180 typed with
+/// The Body Weight field on screen (docs/features/settings-export.md, "The Settings screen"): 180 typed with
 /// lbs shown reads "81.8" in kg and "180" back in lbs, and Log stores 180 lbs in kilograms — the "Last logged" line
 /// reads "81.8 kg" in kg and "180 lbs" in lbs, never "180 kg". Not a screenshot test.
 ///
-/// The display unit is a UserDefault, which the UI-test launch reset leaves alone: the test records the unit selected
-/// and puts it back through Settings when it ends, pass or fail, so later suites find the unit they left.
+/// The field is on the Body Weight screen and the Units menu on the main screen, so each unit change goes back to the
+/// main screen, picks the unit from the Units row's menu, and opens Body Weight again; the typed number is held by
+/// Settings across both screens.
+///
+/// The display unit is a UserDefault, which the UI-test launch reset leaves alone: the test records the unit the
+/// Units row reads and puts it back through Settings when it ends, pass or fail, so later suites find the unit they
+/// left.
 final class BodyWeightFieldUITests: XCTestCase {
 
     let app = XCUIApplication()
+    private let units = ["lbs", "kg"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -26,12 +32,13 @@ final class BodyWeightFieldUITests: XCTestCase {
             restore.launchArguments = ["-uitestDark"]
             restore.launch()
             openSettings(restore)
-            restore.buttons[unit].tap()
+            pickSettingsMenuOption(unit, row: "settingsUnitsRow", among: units, in: restore)
             closeSettings(restore)
         }
 
-        // 2. lbs shown; find the field by its identifier only.
-        app.buttons["lbs"].tap()
+        // 2. lbs shown; open Body Weight and find the field by its identifier only.
+        pickSettingsMenuOption("lbs", row: "settingsUnitsRow", among: units, in: app)
+        openSettingsScreen(row: "settingsBodyWeightRow", title: "Body Weight", in: app)
         let field = app.textFields["bodyWeightField"]
         XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the Body Weight field")
         if !field.isHittable { scrollUntilHittable(field, in: app) }
@@ -49,11 +56,11 @@ final class BodyWeightFieldUITests: XCTestCase {
         XCTAssertTrue(log.isEnabled, "Log is on for 180")
 
         // 5. Unit changes re-show the same weight.
-        app.buttons["kg"].tap()
+        changeUnit(to: "kg")
         XCTAssertEqual(field.value as? String, "81.8", "180 lbs reads 81.8 in kg")
-        app.buttons["lbs"].tap()
+        changeUnit(to: "lbs")
         XCTAssertEqual(field.value as? String, "180", "back in lbs it reads 180")
-        app.buttons["kg"].tap()
+        changeUnit(to: "kg")
         XCTAssertEqual(field.value as? String, "81.8", "kg again reads 81.8")
 
         // 6. Log from kg.
@@ -69,26 +76,31 @@ final class BodyWeightFieldUITests: XCTestCase {
         XCTAssertFalse(log.isEnabled, "Log is off after logging")
 
         // 8. The same weigh-in reads 180 lbs in lbs — 180 lbs was logged, not 180 kg.
-        app.buttons["lbs"].tap()
+        changeUnit(to: "lbs")
         let loggedInLbs = NSPredicate(format: "label BEGINSWITH %@", "Last logged: 180 lbs · ")
         XCTAssertTrue(
             app.staticTexts.matching(loggedInLbs).firstMatch.waitForExistence(timeout: UITestWait.element),
             "Last logged reads 180 lbs"
         )
 
-        // 9. Close Settings.
+        // 9. Back to the main screen; close Settings.
+        goBackToSettings(from: "Body Weight", in: app)
         closeSettings(app)
     }
 
     // MARK: - Helpers
 
-    /// The unit whose segment is selected — exactly one of lbs and kg.
+    /// The unit the Units row reads — exactly one of lbs and kg (the test fails otherwise).
     @MainActor private func selectedUnit(_ a: XCUIApplication) -> String {
-        let lbs = a.buttons["lbs"], kg = a.buttons["kg"]
-        XCTAssertTrue(lbs.waitForExistence(timeout: UITestWait.element), "the lbs segment")
-        XCTAssertTrue(kg.exists, "the kg segment")
-        XCTAssertNotEqual(lbs.isSelected, kg.isSelected, "exactly one unit is selected")
-        return lbs.isSelected ? "lbs" : "kg"
+        settingsRowValue("settingsUnitsRow", among: units, in: a) ?? "lbs"
+    }
+
+    /// From the Body Weight screen: back to the main screen, pick `unit` from the Units row's menu (checked), and open
+    /// Body Weight again.
+    @MainActor private func changeUnit(to unit: String) {
+        goBackToSettings(from: "Body Weight", in: app)
+        pickSettingsMenuOption(unit, row: "settingsUnitsRow", among: units, in: app)
+        openSettingsScreen(row: "settingsBodyWeightRow", title: "Body Weight", in: app)
     }
 
     @MainActor private func openSettings(_ a: XCUIApplication) {

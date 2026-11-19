@@ -89,7 +89,7 @@ final class SettingsConfirmAlertUITests: XCTestCase {
         XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
         XCTAssertFalse(app.alerts["Restore Complete"].waitForExistence(timeout: 3), "Cancel runs no restore")
         XCTAssertFalse(app.alerts["Restore Failed"].exists, "Cancel runs no restore")
-        XCTAssertTrue(app.navigationBars["Settings"].exists, "still in Settings")
+        XCTAssertTrue(app.navigationBars["Backup and Restore"].exists, "still on the Backup and Restore screen")
 
         // Restore: the alert closes and the undo runs — it reports a result.
         XCTAssertTrue(waitUntilHittable(row, timeout: UITestWait.element), "the row can be tapped again")
@@ -103,7 +103,7 @@ final class SettingsConfirmAlertUITests: XCTestCase {
     }
 
     /// "Restore from a File" → "Restore from a File?"; its Restore button opens the file picker, which then
-    /// covers Settings (the row stops being hittable).
+    /// covers the Backup and Restore screen (the row stops being hittable).
     @MainActor
     func testRestoreFromFileAlert_restoreOpensTheFilePicker() throws {
         continueAfterFailure = false
@@ -126,13 +126,11 @@ final class SettingsConfirmAlertUITests: XCTestCase {
         app.terminate()
     }
 
-    /// Today → Settings, every step asserted.
+    /// Today → Settings → Backup and Restore, every step asserted.
     @MainActor
     private func openSettings(in app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
-        let gear = app.buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "the Settings button is on Today")
-        gear.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opens")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
     }
 }

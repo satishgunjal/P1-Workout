@@ -1,0 +1,201 @@
+#if DEBUG
+import SwiftUI
+import SwiftData
+import UIKit
+
+/// Settings → Developer Tools (docs/features/settings-export.md, "The Settings screen"). The WHOLE file is `#if DEBUG`:
+/// the screen, and the Settings row and group that open it, do not exist in a Release build (App Store, TestFlight).
+/// Four groups — API Key, Coach Spend, Coach Feedback, Golden Set — each holding the developer tool that was a debug
+/// card on the Settings screen, with every string and accessibility identifier unchanged.
+struct SettingsDeveloperToolsView: View {
+    @Environment(\.modelContext) private var modelContext
+
+    // Debug-only agent API-key entry (Build H). Not compiled into release.
+    @State private var agentKeyInput = ""
+    @StateObject private var agentKeyModel = AgentKeyDebugModel()
+    // Debug-only feedback export (Build 10, agent-layer #18). The filter the export applies.
+    @State private var feedbackFilter = FeedbackExportFilter()
+
+    var body: some View {
+        List {
+            Section {
+                agentKeyContent
+            } header: {
+                Text("API Key").accessibilityIdentifier("developerHeaderAPIKey")
+            }
+            Section {
+                spendContent
+            } header: {
+                Text("Coach Spend").accessibilityIdentifier("developerHeaderCoachSpend")
+            }
+            Section {
+                feedbackContent
+            } header: {
+                Text("Coach Feedback").accessibilityIdentifier("developerHeaderCoachFeedback")
+            }
+            Section {
+                goldenSetRow
+            } header: {
+                Text("Golden Set").accessibilityIdentifier("developerHeaderGoldenSet")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Developer Tools")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Agent API-key entry (Build H). Writes the SAME Keychain item `KeychainKeyProvider` reads (via `AgentKeychain`).
+    /// The stored key is NEVER shown — only a presence status line — and the paste field is a `SecureField`.
+    private var agentKeyContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(agentKeyModel.statusText)
+                    .font(.subheadline)
+                    .accessibilityIdentifier("agentKeyStatus")
+                Spacer()
+                Image(systemName: agentKeyModel.isPresent ? "checkmark.seal.fill" : "key.slash")
+                    .foregroundStyle(agentKeyModel.isPresent ? Color.green : Color.secondary)
+            }
+            SecureField("Paste OpenAI API key", text: $agentKeyInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.oneTimeCode)   // avoid the password-autofill accessory
+                .accessibilityIdentifier("agentKeyField")
+            HStack {
+                Button("Save") {
+                    agentKeyModel.save(agentKeyInput)
+                    agentKeyInput = ""            // never keep the pasted value around
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(agentKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier("agentKeySave")
+
+                Button("Clear", role: .destructive) { agentKeyModel.clear() }
+                    .buttonStyle(.bordered)
+                    .disabled(!agentKeyModel.isPresent)
+                    .accessibilityIdentifier("agentKeyClear")
+            }
+            Text("Debug builds only. Stored in the Keychain (after first unlock, this device only) — never synced to iCloud, never displayed. Release will use a server proxy instead.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// PER-TURN spend estimate (#14). Debug-only so raw token counts never ship: the release surface is the plain
+    /// allowance on the Coach screen, per "a plain allowance, not raw tokens".
+    ///
+    /// **WHY per-turn at all:** a monthly total tells you a costly question happened somewhere in the last four weeks.
+    /// This tells you it was the one you just asked, while you still remember what you asked — which is the only moment
+    /// the information can change what you do next.
+    private var spendContent: some View {
+        let meter = AgentSpendMeter(context: modelContext, prices: AgentConfiguration().prices)
+        let summary = meter.summary()
+        let last = meter.lastTurnEstimate()
+        return VStack(alignment: .leading, spacing: 8) {
+            if let last {
+                Text("Last turn · \(AgentSpendSummary.money(last.usd))")
+                    .font(.subheadline)
+                    .accessibilityIdentifier("agentSpendLastTurn")
+                Text("in \(last.turn.inputTokens) · out \(last.turn.outputTokens) · reasoning \(last.turn.reasoningTokens)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("No turns yet this install.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("agentSpendLastTurn")
+            }
+            Divider()
+            Text("Month total · \(summary.totalTokens) tokens across \(summary.turnCount) turns")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            // REASONING tokens are billed and invisible in the answer; a figure that drops them is
+            // not a spend figure (the Q4 benchmark: 10,725 reasoning-heavy output tokens for an
+            // answer no longer than a 1,452-token run).
+            Text("Reasoning tokens are billed and are included above. Prices are placeholders in AgentConfiguration — set them to your provider's real rates.")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    /// FEEDBACK EXPORT (agent-layer #18, Build 10). Debug-only because it exports the raw turn log — tool-call JSON,
+    /// token counts, model ids: a developer/design-session artifact, not an end-user feature (the turn log is
+    /// diagnostic data, which is exactly why it is excluded from backup).
+    ///
+    /// The DEFAULT filter is `.all`, not rated-only: the FAILED turns worth exporting are the ones least likely to have
+    /// been rated (see `FeedbackRatingFilter`). The summary line surfaces the zero-tool-call count — the
+    /// ungrounded-answer signature — so the failure mode is visible before the operator even opens the file.
+    private var feedbackContent: some View {
+        let stats = FeedbackExporter(context: modelContext).stats()
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("\(stats.total) turn\(stats.total == 1 ? "" : "s") logged · \(stats.unrated) unrated · \(stats.zeroToolCallTurns) made no tool call")
+                .font(.subheadline)
+                .accessibilityIdentifier("feedbackExportStats")
+
+            Picker("Rating", selection: $feedbackFilter.rating) {
+                ForEach(FeedbackRatingFilter.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("feedbackRatingFilter")
+
+            Picker("Dates", selection: $feedbackFilter.date) {
+                ForEach(FeedbackDateFilter.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("feedbackDateFilter")
+
+            if !stats.promptVersions.isEmpty {
+                Picker("Prompt version", selection: $feedbackFilter.promptVersion) {
+                    Text("All versions").tag(String?.none)
+                    ForEach(stats.promptVersions, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("feedbackVersionFilter")
+            }
+
+            Button {
+                exportFeedback()
+            } label: {
+                Label("Export feedback…", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(stats.total == 0)
+            .accessibilityIdentifier("feedbackExportButton")
+
+            Text("Debug builds only. Exports the Coach turn log — which is NOT in your backup — as a readable markdown file to share. This is how rated turns reach the design session (agent-layer #18).")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Golden-set entry (agent-layer #19, Build 11). Debug-only — running it makes real, paid provider calls, so it
+    /// never ships. Pushes the comparison screen.
+    private var goldenSetRow: some View {
+        NavigationLink {
+            GoldenSetView(context: modelContext)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Run the golden set")
+                    .font(.subheadline).foregroundStyle(.primary)
+                Text("\(GoldenSetCatalog.cases.count) known-good questions · measures a prompt/model change")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("goldenSetRow")
+    }
+
+    /// Export the Coach turn log (agent-layer #18) as a readable markdown file and share it. The same share-sheet
+    /// presentation as the workout export — no second delivery mechanism.
+    private func exportFeedback() {
+        guard let url = try? FeedbackExporter(context: modelContext).writeTemporaryFile(feedbackFilter)
+        else { return }
+        let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        guard let scene = UIApplication.shared.connectedScenes
+            .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+              let root = scene.keyWindow?.rootViewController else { return }
+        var presenter = root
+        while let presented = presenter.presentedViewController { presenter = presented }
+        presenter.present(av, animated: true)
+    }
+}
+#endif

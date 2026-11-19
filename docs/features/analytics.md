@@ -299,11 +299,13 @@ Original, verbatim:
 ## Current behaviour
 
 ### The weigh-in log
-Settings → the "Profile" card → **Body Weight** ("Log a weigh-in — added to your history") with a **Log** button.
-Logging converts the typed value to kg and inserts `BodyweightEntry(weightKg:, loggedAt: now)` through
-`WriteCommandExecutor.logBodyweight` (AN1), then clears the field. A line under it reads "Last logged: <weight> ·
-<date, time>" from the most recent entry, or "No weight logged yet".
-Files: `Views/SettingsView.swift`, `Models/BodyweightEntry.swift` (`id`, `weightKg`, `loggedAt`, `note`),
+Settings → the **Body Weight** row (in the Workouts group; its value is the last weigh-in in the display unit, or
+"None") → the Body Weight screen: the weight field, the unit and a **Log** button. Logging converts the typed value
+to kg and inserts `BodyweightEntry(weightKg:, loggedAt: now)` through `WriteCommandExecutor.logBodyweight` (AN1), then
+clears the field; the screen stays open. Its footnote reads "Last logged: <weight> · <date, time>" from the most
+recent entry, or "No weight logged yet", then "Each weigh-in is added to your history."
+Files: `Views/SettingsBodyWeightView.swift`, `Views/SettingsView.swift` (the row),
+`Models/BodyweightEntry.swift` (`id`, `weightKg`, `loggedAt`, `note`),
 `Agent/WriteCommandExecutor.swift`.
 
 ### The session-start bodyweight

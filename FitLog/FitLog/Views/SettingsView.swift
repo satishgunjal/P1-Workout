@@ -16,7 +16,12 @@ struct SettingsView: View {
 
     @Query(sort: \BodyweightEntry.loggedAt, order: .reverse)
     private var bodyweightEntries: [BodyweightEntry]
+    /// Read with `@Query` so the Routines and Custom Exercises counts are current when the user comes back from them.
+    @Query private var routines: [Routine]
+    @Query private var customExercises: [CustomExercise]
 
+    /// The Body Weight field — owned here and handed to the Body Weight screen as a binding, so a typed number survives
+    /// going back and a Units change still converts it once.
     @State private var bodyWeight = BodyWeightField(defaults: .standard)
     /// The Bar Weight field — shows the saved bar from the moment Settings opens; saves only a typed number.
     @State private var barWeight = BarWeightField(defaults: .standard)
@@ -61,14 +66,6 @@ struct SettingsView: View {
     @State private var iCloudRestoreInFlight = false
     @State private var showICloudNoBackup = false
 
-    #if DEBUG
-    // Debug-only agent API-key entry (Build H). Not compiled into release.
-    @State private var agentKeyInput = ""
-    @StateObject private var agentKeyModel = AgentKeyDebugModel()
-    // Debug-only feedback export (Build 10, agent-layer #18). The filter the export applies.
-    @State private var feedbackFilter = FeedbackExportFilter()
-    #endif
-
     /// Shared readiness source (Stage 5 entry point). Reads Health only; Settings records nothing (the daily readiness
     /// history is written by `TodayView`).
     private let health = HealthKitManager.shared
@@ -77,28 +74,20 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    displaySection
-                    profileSection
-                    securitySection
-                    routinesSection
-                    exercisesSection
-                    healthSection
-                    dataSection
-                    coachUsageSection
-                    coachMemorySection
-                    coachConversationSection
-                    coachDataSection
-                    #if DEBUG
-                    agentDebugKeySection
-                    agentDebugSpendSection
-                    goldenSetDebugSection
-                    feedbackExportDebugSection
-                    #endif
-                }
-                .padding()
+            // The main screen: grouped rows in the iPhone Settings style, each a short name with its value on the
+            // right; the bigger areas (Body Weight, Coach, Backup and Restore, Developer Tools) are pushed screens.
+            List {
+                generalGroup
+                workoutsGroup
+                coachGroup
+                healthAndPrivacyGroup
+                dataGroup
+                #if DEBUG
+                developerGroup
+                #endif
+                versionLineRow
             }
+            .listStyle(.insetGrouped)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -106,65 +95,6 @@ struct SettingsView: View {
                     Button("Done") { barWeight.save(); dismiss() }
                 }
             }
-            // ONE file-importer for both Import (add/merge) and Restore (replace) — keyed by
-            // `filePickerMode`. Accepts a single .json (3.0/4.0-payload) OR a 4.0 container folder.
-            .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.json, .folder]) { result in
-                switch filePickerMode {
-                case .importMerge:    handleImport(result: result)
-                case .restoreReplace: handleRestore(result: result)
-                }
-            }
-            // Restore-replace: a single deliberate-action confirm, THEN the shared source picker.
-            .alert("Restore from a File?", isPresented: $showRestoreConfirm) {
-                Button("Restore", role: .destructive) {
-                    filePickerMode = .restoreReplace
-                    showFilePicker = true
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This replaces ALL current data with the backup you choose next. Your current data is backed up first. This can't be undone from within the app.")
-            }
-            // Undo (U7): restore from the MOST-RECENT pre-restore snapshot. Routes through
-            // restoreFromLatestPreRestoreSnapshot → restoreReplace (its own seatbelt fires).
-            .alert("Restore from Last Backup?", isPresented: $showUndoRestoreConfirm) {
-                Button("Restore", role: .destructive) { undoRestoreFromSnapshot() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Restore your data from before the last restore? Your current data is backed up first.")
-            }
-            .alert("Restore Complete", isPresented: $showRestoreSuccess) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("Your data was replaced with the backup. A snapshot of your previous data was saved first.")
-            }
-            .alert("Restore Failed", isPresented: $showRestoreError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(restoreErrorText ?? "Unknown error")
-            }
-            .alert("Finish Your Workout First", isPresented: $showWorkoutInProgress) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(BackupService.RestoreError.workoutInProgress.localizedDescription)
-            }
-            .alert("Import Failed", isPresented: $showImportError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(importError ?? "Unknown error")
-            }
-            .alert("Import Successful", isPresented: $importSuccess) {
-                Button("OK", role: .cancel) {}
-            }
-            // iCloud backup/restore alerts + the restore confirm are grouped in one ViewModifier so this
-            // (already long) body chain stays under the SwiftUI type-checker's limit.
-            .modifier(ICloudSurfaces(
-                showBackupSuccess: $showICloudBackupSuccess,
-                showBackupError: $showICloudBackupError,
-                backupErrorText: iCloudBackupErrorText,
-                showRestoreConfirm: $showICloudRestoreConfirm,
-                showNoBackup: $showICloudNoBackup,
-                onRestoreConfirmed: restoreFromICloud
-            ))
             .sheet(isPresented: $showHealthPrimer) { HealthPrimerView() }
             .alert("Passcode Required", isPresented: $showNoPasscodeWarning) {
                 Button("OK", role: .cancel) {}
@@ -184,6 +114,67 @@ struct SettingsView: View {
                 iCloudAvailable = ICloudBackup.isAvailable
             }
         }
+        // The data flows' presentations are on the stack itself, so they present over whichever page is showing —
+        // including the pushed Backup and Restore page, where their buttons are.
+        // ONE file-importer for both Import (add/merge) and Restore (replace) — keyed by
+        // `filePickerMode`. Accepts a single .json (3.0/4.0-payload) OR a 4.0 container folder.
+        .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.json, .folder]) { result in
+            switch filePickerMode {
+            case .importMerge:    handleImport(result: result)
+            case .restoreReplace: handleRestore(result: result)
+            }
+        }
+        // Restore-replace: a single deliberate-action confirm, THEN the shared source picker.
+        .alert("Restore from a File?", isPresented: $showRestoreConfirm) {
+            Button("Restore", role: .destructive) {
+                filePickerMode = .restoreReplace
+                showFilePicker = true
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This replaces ALL current data with the backup you choose next. Your current data is backed up first. This can't be undone from within the app.")
+        }
+        // Undo (U7): restore from the MOST-RECENT pre-restore snapshot. Routes through
+        // restoreFromLatestPreRestoreSnapshot → restoreReplace (its own seatbelt fires).
+        .alert("Restore from Last Backup?", isPresented: $showUndoRestoreConfirm) {
+            Button("Restore", role: .destructive) { undoRestoreFromSnapshot() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Restore your data from before the last restore? Your current data is backed up first.")
+        }
+        .alert("Restore Complete", isPresented: $showRestoreSuccess) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your data was replaced with the backup. A snapshot of your previous data was saved first.")
+        }
+        .alert("Restore Failed", isPresented: $showRestoreError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(restoreErrorText ?? "Unknown error")
+        }
+        .alert("Finish Your Workout First", isPresented: $showWorkoutInProgress) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(BackupService.RestoreError.workoutInProgress.localizedDescription)
+        }
+        .alert("Import Failed", isPresented: $showImportError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(importError ?? "Unknown error")
+        }
+        .alert("Import Successful", isPresented: $importSuccess) {
+            Button("OK", role: .cancel) {}
+        }
+        // iCloud backup/restore alerts + the restore confirm are grouped in one ViewModifier so this
+        // (already long) body chain stays under the SwiftUI type-checker's limit.
+        .modifier(ICloudSurfaces(
+            showBackupSuccess: $showICloudBackupSuccess,
+            showBackupError: $showICloudBackupError,
+            backupErrorText: iCloudBackupErrorText,
+            showRestoreConfirm: $showICloudRestoreConfirm,
+            showNoBackup: $showICloudNoBackup,
+            onRestoreConfirmed: restoreFromICloud
+        ))
         // On the stack itself, so it runs when the sheet closes (Done or a swipe down), not on a push.
         .onDisappear { barWeight.save() }
     }
@@ -252,77 +243,28 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Sections
+    // MARK: - The main screen's groups
 
-    private var displaySection: some View {
-        settingsCard(header: "Display") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Weight Unit")
-                    .font(.subheadline)
-                Picker("Weight Unit", selection: $displayUnit) {
-                    Text("lbs").tag("lbs")
-                    Text("kg").tag("kg")
-                }
-                .pickerStyle(.segmented)
+    /// GENERAL: Units and Appearance (inline menus writing the same settings as always) and the Bar Weight field.
+    private var generalGroup: some View {
+        Section {
+            Picker("Units", selection: $displayUnit) {
+                Text("lbs").tag("lbs")
+                Text("kg").tag("kg")
             }
-            .padding()
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("settingsUnitsRow")
 
-            Divider().padding(.leading)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Appearance")
-                    .font(.subheadline)
-                Picker("Appearance", selection: $appearance) {
-                    Text("System").tag("system")
-                    Text("Light").tag("light")
-                    Text("Dark").tag("dark")
-                }
-                .pickerStyle(.segmented)
+            Picker("Appearance", selection: $appearance) {
+                Text("System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
             }
-            .padding()
-        }
-    }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("settingsAppearanceRow")
 
-    private var profileSection: some View {
-        settingsCard(header: "Profile") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Body Weight")
-                            .font(.subheadline)
-                        Text("Log a weigh-in — added to your history")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    TextField("0", text: Binding(get: { bodyWeight.text }, set: { bodyWeight.userTyped($0) }))
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 60)
-                        .accessibilityIdentifier("bodyWeightField")
-                    Text(displayUnit)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Button("Log") { logWeight() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!bodyWeight.canLog)
-                }
-                Text(lastLoggedText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-
-            Divider().padding(.leading)
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bar Weight")
-                        .font(.subheadline)
-                    Text("Shown in the logger's reminder to log total incl. the bar")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            HStack {
+                Text("Bar Weight")
                 Spacer()
                 TextField(barWeight.hint, text: Binding(get: { barWeight.text }, set: { barWeight.userTyped($0) }))
                     .keyboardType(.decimalPad)
@@ -330,11 +272,202 @@ struct SettingsView: View {
                     .frame(width: 72)
                     .accessibilityIdentifier("barWeightField")
                 Text(displayUnit)
-                    .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("barWeightUnit")
+            }
+        } header: {
+            Text("General").accessibilityIdentifier("settingsHeaderGeneral")
+        } footer: {
+            Text("Bar Weight is shown in the logger's reminder to log the total, including the bar.")
+        }
+    }
+
+    /// WORKOUTS: Routines and Custom Exercises (their counts) and Body Weight (the last weigh-in), each a pushed screen.
+    private var workoutsGroup: some View {
+        Section {
+            NavigationLink {
+                RoutinesView()
+            } label: {
+                LabeledContent("Routines", value: SettingsRowValues.count(routines.count))
+            }
+            .accessibilityIdentifier("settingsRoutinesRow")
+
+            NavigationLink {
+                CustomExercisesView()
+            } label: {
+                LabeledContent("Custom Exercises", value: SettingsRowValues.count(customExercises.count))
+            }
+            .accessibilityIdentifier("settingsCustomExercisesRow")
+
+            NavigationLink {
+                SettingsBodyWeightView(bodyWeight: $bodyWeight)
+            } label: {
+                LabeledContent("Body Weight", value: SettingsRowValues.bodyWeight(
+                    latestKg: bodyweightEntries.first?.weightKg, unit: displayUnit))
+            }
+            .accessibilityIdentifier("settingsBodyWeightRow")
+        } header: {
+            Text("Workouts").accessibilityIdentifier("settingsHeaderWorkouts")
+        }
+    }
+
+    /// COACH: the month's estimate against the limit — the same meter call the Coach Usage card makes.
+    private var coachGroup: some View {
+        let summary = AgentSpendMeter(context: modelContext, prices: AgentConfiguration().prices).summary()
+        return Section {
+            NavigationLink {
+                coachPage
+            } label: {
+                LabeledContent("Coach", value: SettingsRowValues.coachSpend(summary))
+            }
+            .accessibilityIdentifier("settingsCoachRow")
+        } header: {
+            Text("Coach").accessibilityIdentifier("settingsHeaderCoach")
+        }
+    }
+
+    /// HEALTH AND PRIVACY: the Apple Health row and the App Lock switch, with the state's Health line and the App Lock
+    /// line as the footnote.
+    private var healthAndPrivacyGroup: some View {
+        Section {
+            appleHealthRow
+
+            // The binding NEVER writes `lockEnabled` directly — every change routes through `AppLock.setEnabled`,
+            // which requires a successful auth (and, when enabling, an enrolled passcode/biometry). On refusal or
+            // failure the auth-gated write doesn't happen, so the `@AppStorage`-backed switch snaps back.
+            Toggle("App Lock", isOn: Binding(
+                get: { lockEnabled },
+                set: { desired in
+                    Task {
+                        let outcome = await lock.setEnabled(desired)
+                        if outcome == .refusedNoPasscode { showNoPasscodeWarning = true }
+                    }
+                }
+            ))
+            .accessibilityIdentifier("settingsAppLockToggle")
+        } header: {
+            Text("Health and Privacy").accessibilityIdentifier("settingsHeaderHealthAndPrivacy")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let line = SettingsRowValues.healthFootnote(health.accessState) {
+                    Text(line)
+                }
+                Text("App Lock requires Face ID or your passcode to open FitLog.")
+            }
+        }
+    }
+
+    /// The Apple Health row, by `health.accessState` — an entry point over the shared state and the SAME primer as the
+    /// Today card (no query logic of its own). Connected opens the Readiness detail; Not Connected, the primer; Off,
+    /// FitLog's page in the iPhone's Settings app; Unavailable and Reading… are plain rows with no chevron.
+    @ViewBuilder private var appleHealthRow: some View {
+        let row = SettingsRowValues.health(health.accessState)
+        switch health.accessState {
+        case .connected:
+            NavigationLink {
+                ReadinessDetailView(health: health)
+            } label: {
+                LabeledContent("Apple Health", value: row.value)
+            }
+            .accessibilityIdentifier("settingsAppleHealthRow")
+        case .notConnected:
+            Button { showHealthPrimer = true } label: { healthButtonLabel(row.value) }
+                .accessibilityIdentifier("settingsAppleHealthRow")
+        case .accessOff:
+            Button { openAppSettings() } label: { healthButtonLabel(row.value) }
+                .accessibilityIdentifier("settingsAppleHealthRow")
+        case .unavailable, .loading:
+            LabeledContent("Apple Health", value: row.value)
+                .accessibilityIdentifier("settingsAppleHealthRow")
+        }
+    }
+
+    /// A Button row drawn like the link rows: the name in the primary colour, the value in the secondary colour, and a
+    /// chevron matching the system's.
+    private func healthButtonLabel(_ value: String) -> some View {
+        HStack {
+            Text("Apple Health")
+                .foregroundStyle(.primary)
+            Spacer()
+            Text(value)
+                .foregroundStyle(.secondary)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// DATA: Backup and Restore.
+    private var dataGroup: some View {
+        Section {
+            NavigationLink {
+                backupPage
+            } label: {
+                Text("Backup and Restore")
+            }
+            .accessibilityIdentifier("settingsBackupRow")
+        } header: {
+            Text("Data").accessibilityIdentifier("settingsHeaderData")
+        }
+    }
+
+    #if DEBUG
+    /// DEVELOPER (debug builds only): the row opening Developer Tools. The group, the row and the screen are all
+    /// `#if DEBUG`, so none of them exists in a Release build.
+    private var developerGroup: some View {
+        Section {
+            NavigationLink {
+                SettingsDeveloperToolsView()
+            } label: {
+                Text("Developer Tools")
+            }
+            .accessibilityIdentifier("settingsDeveloperToolsRow")
+        } header: {
+            Text("Developer").accessibilityIdentifier("settingsHeaderDeveloper")
+        }
+    }
+    #endif
+
+    /// The version line under the last group, centred and grey; nothing to tap.
+    private var versionLineRow: some View {
+        Section {
+            Text(SettingsRowValues.versionLine(info: Bundle.main.infoDictionary ?? [:]))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .listRowBackground(Color.clear)
+                .accessibilityIdentifier("settingsVersionLine")
+        }
+    }
+
+    // MARK: - The Coach and Backup and Restore pages (today's cards, unchanged inside)
+
+    /// Settings → Coach: the four Coach cards, unchanged. The clear-conversation confirmation and the delete-all
+    /// alert stay attached to their cards.
+    private var coachPage: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                coachUsageSection
+                coachMemorySection
+                coachConversationSection
+                coachDataSection
             }
             .padding()
         }
+        .navigationTitle("Coach")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Settings → Backup and Restore: the "On This Device" and "iCloud" cards, unchanged. Their alerts and the one
+    /// file importer are on the NavigationStack (see `body`), so they present over this page.
+    private var backupPage: some View {
+        ScrollView {
+            dataSection
+                .padding()
+        }
+        .navigationTitle("Backup and Restore")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// Data flows, split into two grouped subheaders so LOCAL (this device) vs iCLOUD is unambiguous —
@@ -565,207 +698,7 @@ struct SettingsView: View {
         lastSnapshotDate = BackupService(context: modelContext).latestPreRestoreSnapshotDate()
     }
 
-    // MARK: - Security section (Face ID app-lock, Build 2b)
-
-    /// Opt-in Face ID app-lock toggle. The binding NEVER writes `lockEnabled` directly — every
-    /// change routes through `AppLock.setEnabled`, which requires a successful auth (and, when
-    /// enabling, an enrolled passcode/biometry). On refusal/failure the auth-gated write doesn't
-    /// happen, so the `@AppStorage`-backed toggle snaps back to its committed state.
-    private var securitySection: some View {
-        settingsCard(header: "Security") {
-            Toggle(isOn: Binding(
-                get: { lockEnabled },
-                set: { desired in
-                    Task {
-                        let outcome = await lock.setEnabled(desired)
-                        if outcome == .refusedNoPasscode { showNoPasscodeWarning = true }
-                    }
-                }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("App Lock")
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                    Text("Require Face ID or your passcode to open FitLog")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding()
-        }
-    }
-
-    // MARK: - Routines section (v8 entry point → pushed RoutinesView)
-
-    /// Entry point to the Routines CRUD screen (schema v8). Pushes onto Settings' existing
-    /// NavigationStack — no new tab. Start-from-routine is Build 2 (not here).
-    private var routinesSection: some View {
-        settingsCard(header: "Routines") {
-            NavigationLink {
-                RoutinesView()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "list.bullet.rectangle")
-                        .foregroundStyle(.blue)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Manage Routines")
-                            .font(.subheadline)
-                            .foregroundStyle(.primary)
-                        Text("Reusable workout templates")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-                .padding()
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    // MARK: - Exercises section (v10 entry point → pushed CustomExercisesView)
-
-    /// Entry point to the custom-exercise CRUD screen (schema v10, Build 3c). Placed right after
-    /// Routines — both manage the library/content a user builds on top of the bundled catalog, so they
-    /// sit together, above the account-level Apple Health / Data cards.
-    private var exercisesSection: some View {
-        settingsCard(header: "Exercises") {
-            NavigationLink {
-                CustomExercisesView()
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "dumbbell")
-                        .foregroundStyle(.blue)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Custom Exercises")
-                            .font(.subheadline)
-                            .foregroundStyle(.primary)
-                        Text(exercisesSubtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-                .padding()
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    /// Mirror the ROUTINES row's count convention: show the custom count, else an invitation.
-    private var exercisesSubtitle: String {
-        let count = (try? modelContext.fetch(FetchDescriptor<CustomExercise>()))?.count ?? 0
-        if count == 0 { return "Add your own if the library is missing one" }
-        return count == 1 ? "1 custom exercise" : "\(count) custom exercises"
-    }
-
-    // MARK: - Apple Health section (Stage 5 entry point)
-
-    /// A UI entry point over the HealthKit auth built in Stages 1–4. Reuses the shared
-    /// `health.accessState` (no new query logic) and the SAME primer as the Today card.
-    private var healthSection: some View {
-        settingsCard(header: "Apple Health") {
-            switch health.accessState {
-            case .notConnected:
-                Button { showHealthPrimer = true } label: {
-                    healthRow(title: "Connect Apple Health",
-                              subtitle: "Read sleep, HRV, and heart rate for readiness.",
-                              trailing: .chevron)
-                }
-                .buttonStyle(.plain)
-
-            case .connected:
-                // Clean reuse of Stage 4's detail screen (we're inside a NavigationStack).
-                NavigationLink {
-                    ReadinessDetailView(health: health)
-                } label: {
-                    healthRow(title: "Connected",
-                              subtitle: "Used for readiness.",
-                              trailing: .chevron)
-                }
-                .buttonStyle(.plain)
-
-            case .accessOff:
-                // Same guidance as the Today card (shared copy) + a deep-link to Settings.
-                Button { openAppSettings() } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "heart.text.square")
-                                .foregroundStyle(Color.accentColor)
-                            Text("Health access is off")
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Text("Open Settings")
-                                .font(.caption)
-                                .foregroundStyle(.blue)
-                            Image(systemName: "chevron.right")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                        Text(HealthCopy.accessOffGuidance)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding()
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-            case .loading:
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small)
-                    Text("Reading Health…")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding()
-
-            case .unavailable:
-                HStack {
-                    Text("Apple Health isn't available on this device.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding()
-            }
-        }
-    }
-
-    private enum HealthRowTrailing { case chevron, none }
-
-    private func healthRow(title: String, subtitle: String, trailing: HealthRowTrailing) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "heart.text.square")
-                .foregroundStyle(Color.accentColor)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if trailing == .chevron {
-                Image(systemName: "chevron.right")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .padding()
-        .contentShape(Rectangle())
-    }
+    // MARK: - Apple Health helpers (the Apple Health row)
 
     /// Deep-link to FitLog's page in iOS Settings (the closest public entry point to its
     /// Health privacy toggles). The text directions in `HealthCopy.accessOffGuidance`
@@ -776,7 +709,7 @@ struct SettingsView: View {
     }
 
     /// Recompute readiness state if connected (reuses the existing refresh — no new
-    /// query logic) so the card reflects the current access state when Settings opens.
+    /// query logic) so the Apple Health row reflects the current access state when Settings opens.
     private func refreshHealth() async {
         guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
         await health.refresh()
@@ -963,171 +896,6 @@ struct SettingsView: View {
         _ = CoachDataModel(context: modelContext).eraseAll()
     }
 
-    #if DEBUG
-    /// Debug-only golden-set entry (agent-layer #19, Build 11). `#if DEBUG` operator tool — running it
-    /// makes real, paid provider calls, so it never ships. Pushes the comparison screen.
-    private var goldenSetDebugSection: some View {
-        settingsCard(header: "Golden Set · Debug") {
-            NavigationLink {
-                GoldenSetView(context: modelContext)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "checklist")
-                        .foregroundStyle(.blue)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Run the golden set")
-                            .font(.subheadline).foregroundStyle(.primary)
-                        Text("\(GoldenSetCatalog.cases.count) known-good questions · measures a prompt/model change")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
-                }
-                .padding()
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("goldenSetRow")
-        }
-    }
-
-    /// Debug-only FEEDBACK EXPORT (agent-layer #18, Build 10). `#if DEBUG` because it exports the raw
-    /// turn log — tool-call JSON, token counts, model ids: a developer/design-session artifact, not an
-    /// end-user feature (the turn log is diagnostic data, which is exactly why it is excluded from
-    /// backup). It sits with the other debug agent cards and reuses the backup share-sheet path.
-    ///
-    /// The DEFAULT filter is `.all`, not rated-only: the FAILED turns worth exporting are the ones least
-    /// likely to have been rated (see `FeedbackRatingFilter`). The card surfaces the zero-tool-call
-    /// count — the ungrounded-answer signature — so the failure mode is visible before the operator even
-    /// opens the file.
-    private var feedbackExportDebugSection: some View {
-        let stats = FeedbackExporter(context: modelContext).stats()
-        return settingsCard(header: "Coach Feedback · Debug") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("\(stats.total) turn\(stats.total == 1 ? "" : "s") logged · \(stats.unrated) unrated · \(stats.zeroToolCallTurns) made no tool call")
-                    .font(.subheadline)
-                    .accessibilityIdentifier("feedbackExportStats")
-
-                Picker("Rating", selection: $feedbackFilter.rating) {
-                    ForEach(FeedbackRatingFilter.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("feedbackRatingFilter")
-
-                Picker("Dates", selection: $feedbackFilter.date) {
-                    ForEach(FeedbackDateFilter.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("feedbackDateFilter")
-
-                if !stats.promptVersions.isEmpty {
-                    Picker("Prompt version", selection: $feedbackFilter.promptVersion) {
-                        Text("All versions").tag(String?.none)
-                        ForEach(stats.promptVersions, id: \.self) { Text($0).tag(String?.some($0)) }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("feedbackVersionFilter")
-                }
-
-                Button {
-                    exportFeedback()
-                } label: {
-                    Label("Export feedback…", systemImage: "square.and.arrow.up")
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(stats.total == 0)
-                .accessibilityIdentifier("feedbackExportButton")
-
-                Text("Debug builds only. Exports the Coach turn log — which is NOT in your backup — as a readable markdown file to share. This is how rated turns reach the design session (agent-layer #18).")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-        }
-    }
-
-    /// Debug-only PER-TURN spend estimate (#14). Wrapped in `#if DEBUG` so raw token counts never ship:
-    /// the release surface is the plain allowance above, per "a plain allowance, not raw tokens".
-    ///
-    /// **WHY per-turn at all:** a monthly total tells you a costly question happened somewhere in the
-    /// last four weeks. This tells you it was the one you just asked, while you still remember what you
-    /// asked — which is the only moment the information can change what you do next.
-    private var agentDebugSpendSection: some View {
-        let meter = AgentSpendMeter(context: modelContext, prices: AgentConfiguration().prices)
-        let summary = meter.summary()
-        let last = meter.lastTurnEstimate()
-        return settingsCard(header: "Coach Spend · Debug") {
-            VStack(alignment: .leading, spacing: 8) {
-                if let last {
-                    Text("Last turn · \(AgentSpendSummary.money(last.usd))")
-                        .font(.subheadline)
-                        .accessibilityIdentifier("agentSpendLastTurn")
-                    Text("in \(last.turn.inputTokens) · out \(last.turn.outputTokens) · reasoning \(last.turn.reasoningTokens)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("No turns yet this install.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("agentSpendLastTurn")
-                }
-                Divider()
-                Text("Month total · \(summary.totalTokens) tokens across \(summary.turnCount) turns")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                // REASONING tokens are billed and invisible in the answer; a figure that drops them is
-                // not a spend figure (the Q4 benchmark: 10,725 reasoning-heavy output tokens for an
-                // answer no longer than a 1,452-token run).
-                Text("Reasoning tokens are billed and are included above. Prices are placeholders in AgentConfiguration — set them to your provider's real rates.")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            .padding()
-        }
-    }
-
-    /// Debug-only agent API-key entry (Build H). Wrapped in `#if DEBUG` so it never ships. Writes the
-    /// SAME Keychain item `KeychainKeyProvider` reads (via `AgentKeychain`). The stored key is NEVER
-    /// shown — only a presence status line — and the paste field is a `SecureField`.
-    private var agentDebugKeySection: some View {
-        settingsCard(header: "Agent API Key · Debug") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(agentKeyModel.statusText)
-                        .font(.subheadline)
-                        .accessibilityIdentifier("agentKeyStatus")
-                    Spacer()
-                    Image(systemName: agentKeyModel.isPresent ? "checkmark.seal.fill" : "key.slash")
-                        .foregroundStyle(agentKeyModel.isPresent ? Color.green : Color.secondary)
-                }
-                SecureField("Paste OpenAI API key", text: $agentKeyInput)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .textContentType(.oneTimeCode)   // avoid the password-autofill accessory
-                    .accessibilityIdentifier("agentKeyField")
-                HStack {
-                    Button("Save") {
-                        agentKeyModel.save(agentKeyInput)
-                        agentKeyInput = ""            // never keep the pasted value around
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(agentKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .accessibilityIdentifier("agentKeySave")
-
-                    Button("Clear", role: .destructive) { agentKeyModel.clear() }
-                        .buttonStyle(.bordered)
-                        .disabled(!agentKeyModel.isPresent)
-                        .accessibilityIdentifier("agentKeyClear")
-                }
-                Text("Debug builds only. Stored in the Keychain (after first unlock, this device only) — never synced to iCloud, never displayed. Release will use a server proxy instead.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-        }
-    }
-    #endif
-
     private func settingsCard<Content: View>(
         header: String,
         @ViewBuilder content: () -> Content
@@ -1149,37 +917,6 @@ struct SettingsView: View {
 
     // MARK: - Data helpers (logic unchanged)
 
-    // MARK: - Bodyweight logging (weigh-in log; appends a BodyweightEntry)
-    //
-    // Retires the old defaultBodyweightKg single-value overwrite. That key is no
-    // longer read or written here (or by session start — see TodayView). The most
-    // recent BodyweightEntry is now the source of truth for the start snapshot.
-
-    private var lastLoggedText: String {
-        guard let latest = bodyweightEntries.first else { return "No weight logged yet" }
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        return "Last logged: \(UnitConversion.formatWeight(latest.weightKg, unit: displayUnit)) · \(f.string(from: latest.loggedAt))"
-    }
-
-    private func logWeight() {
-        guard let kg = bodyWeight.takeKilogramsToLog() else { return }
-        do {
-            try WriteCommandExecutor(context: modelContext).logBodyweight(BodyweightEntry(weightKg: kg, loggedAt: Date()), origin: .userUI)
-        } catch {
-            print("[FitLog] ⚠️ Bodyweight log save failed: \(error)")
-            ErrorReporter.shared.report("Couldn't save — please try again")
-        }
-        dismissKeyboard()
-    }
-
-    private func dismissKeyboard() {
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
-        )
-    }
-
     private func exportWorkouts() {
         // 4.0 container (folder) — payload.json + an optional VoiceNotes/ dir when audio is included.
         let service = BackupService(context: modelContext, includeAudio: backupIncludeAudio)
@@ -1193,22 +930,6 @@ struct SettingsView: View {
         while let presented = presenter.presentedViewController { presenter = presented }
         presenter.present(av, animated: true)
     }
-
-    #if DEBUG
-    /// Export the Coach turn log (agent-layer #18) as a readable markdown file and share it. Reuses the
-    /// same share-sheet presentation as `exportWorkouts()` — no second delivery mechanism.
-    private func exportFeedback() {
-        guard let url = try? FeedbackExporter(context: modelContext).writeTemporaryFile(feedbackFilter)
-        else { return }
-        let av = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        guard let scene = UIApplication.shared.connectedScenes
-            .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
-              let root = scene.keyWindow?.rootViewController else { return }
-        var presenter = root
-        while let presented = presenter.presentedViewController { presenter = presented }
-        presenter.present(av, animated: true)
-    }
-    #endif
 
     private func handleImport(result: Result<URL, Error>) {
         switch result {

@@ -28,10 +28,9 @@ final class RestoreWorkoutInProgressUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
 
-        let gear = app.buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "the Settings button is on Today")
-        gear.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opens")
+        openSettingsFromToday(app)
+        // The restore buttons are on Settings → Backup and Restore.
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
 
         // 1. Restore from a File.
         assertRefused(tapping: "Restore from a File", confirmationTitle: "Restore from a File?")
@@ -42,7 +41,7 @@ final class RestoreWorkoutInProgressUITests: XCTestCase {
 
     /// Tap the button whose label contains `label` → "Finish Your Workout First", with its approved
     /// message and one OK; then nothing else started: no confirmation alert (none appears within 3 seconds),
-    /// no file picker, no restore alert, and Settings is still showing.
+    /// no file picker, no restore alert, and the Backup and Restore screen is still showing.
     @MainActor
     private func assertRefused(tapping label: String, confirmationTitle: String,
                                file: StaticString = #filePath, line: UInt = #line) {
@@ -67,7 +66,8 @@ final class RestoreWorkoutInProgressUITests: XCTestCase {
                        "\(label): no confirmation alert was shown", file: file, line: line)
         XCTAssertFalse(app.alerts["Restore Complete"].exists, "\(label): no restore ran", file: file, line: line)
         XCTAssertFalse(app.alerts["Restore Failed"].exists, "\(label): no restore ran", file: file, line: line)
-        XCTAssertTrue(app.navigationBars["Settings"].exists,
-                      "\(label): still in Settings — no file picker covering it", file: file, line: line)
+        XCTAssertTrue(app.navigationBars["Backup and Restore"].exists,
+                      "\(label): still on the Backup and Restore screen — no file picker covering it",
+                      file: file, line: line)
     }
 }

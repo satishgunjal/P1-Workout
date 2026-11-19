@@ -1,9 +1,9 @@
 import XCTest
 
-/// Screenshot driver for the DEBUG-only agent API-key section on Settings (Phase 5.1 Build H). Dark
-/// theme; `-uitestClearAgentKey` guarantees an empty starting state (the simulator Keychain persists
+/// Screenshot driver for the DEBUG-only agent API-key group on Settings → Developer Tools (Phase 5.1 Build H).
+/// Dark theme; `-uitestClearAgentKey` guarantees an empty starting state (the simulator Keychain persists
 /// across launches). Captures the empty state, the key-present state (after Save), and the cleared
-/// state (after Clear). It never asserts on any key value — the section never renders one.
+/// state (after Clear). It never asserts on any key value — the group never renders one.
 final class AgentKeyScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
@@ -23,9 +23,10 @@ final class AgentKeyScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-        openSettings()
-        // Scroll the WHOLE card into frame by revealing its last line (the caption), not just the header.
-        XCTAssertTrue(reveal("server proxy"), "reached the debug key section")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
+        // Scroll the WHOLE group into frame by revealing its last line (the caption), not just the header.
+        XCTAssertTrue(reveal("server proxy"), "reached the API Key group")
 
         // 1) Empty state.
         XCTAssertTrue(app.staticTexts["No API key stored"].waitForExistence(timeout: 3))
@@ -49,12 +50,6 @@ final class AgentKeyScreenshotTests: XCTestCase {
     }
 
     // MARK: - Helpers
-
-    @MainActor private func openSettings() {
-        let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
-    }
 
     /// Swipe up until an element whose label CONTAINS `text` is hittable (no fixed swipe count).
     @MainActor private func reveal(_ text: String, maxSwipes: Int = 10) -> Bool {

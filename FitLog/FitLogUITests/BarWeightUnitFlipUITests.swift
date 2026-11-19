@@ -6,11 +6,13 @@ import XCTest
 /// save checked here follows a bar typed by the test. Not a screenshot test.
 ///
 /// The unit and bar weight are UserDefaults, which the UI-test launch reset leaves alone. Each test first records the
-/// unit selected and the text the field shows, and puts both back through Settings itself when it ends, pass or fail,
-/// so later suites run with the unit and bar they found.
+/// unit the Units row reads and the text the field shows, and puts both back through Settings itself when it ends,
+/// pass or fail, so later suites run with the unit and bar they found. A unit is changed by picking it from the
+/// Units row's menu, on the same main screen as the field.
 final class BarWeightUnitFlipUITests: XCTestCase {
 
     let app = XCUIApplication()
+    private let units = ["lbs", "kg"]
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -24,7 +26,7 @@ final class BarWeightUnitFlipUITests: XCTestCase {
         launchAndRecord()
 
         openSettings(app)
-        app.buttons["lbs"].tap()
+        pickUnit("lbs", app)
         enter("45", into: barField(app))
         closeSettings(app)
 
@@ -34,16 +36,16 @@ final class BarWeightUnitFlipUITests: XCTestCase {
         closeSettings(app)
 
         openSettings(app)
-        XCTAssertTrue(app.buttons["lbs"].isSelected, "the unit stayed lbs")
+        XCTAssertEqual(settingsRowValue("settingsUnitsRow", among: units, in: app), "lbs", "the unit stayed lbs")
         XCTAssertEqual(barField(app).value as? String, "35", "Done saved the typed 35 lbs")
-        app.buttons["kg"].tap()
+        pickUnit("kg", app)
         XCTAssertEqual(barField(app).value as? String, "16", "35 lbs reads 16 in kg")
         closeSettings(app)
 
         openSettings(app)
-        XCTAssertTrue(app.buttons["kg"].isSelected, "the unit stayed kg")
+        XCTAssertEqual(settingsRowValue("settingsUnitsRow", among: units, in: app), "kg", "the unit stayed kg")
         XCTAssertEqual(barField(app).value as? String, "16", "still 35 lbs, read in kg")
-        app.buttons["lbs"].tap()
+        pickUnit("lbs", app)
         XCTAssertEqual(barField(app).value as? String, "35", "back in lbs it reads 35, not 35.5")
         closeSettings(app)
     }
@@ -55,7 +57,7 @@ final class BarWeightUnitFlipUITests: XCTestCase {
         launchAndRecord()
 
         openSettings(app)
-        app.buttons["lbs"].tap()
+        pickUnit("lbs", app)
         let shown = (barField(app).value as? String) ?? ""
         let typed = shown == "35" ? "45" : "35"
         XCTAssertNotEqual(typed, shown, "the typed bar differs from the one shown")
@@ -63,7 +65,7 @@ final class BarWeightUnitFlipUITests: XCTestCase {
         swipeSettingsDown(app)
 
         openSettings(app)
-        XCTAssertTrue(app.buttons["lbs"].isSelected, "the unit stayed lbs")
+        XCTAssertEqual(settingsRowValue("settingsUnitsRow", among: units, in: app), "lbs", "the unit stayed lbs")
         XCTAssertEqual(barField(app).value as? String, typed, "swiping Settings down saved the typed bar")
         closeSettings(app)
     }
@@ -75,25 +77,25 @@ final class BarWeightUnitFlipUITests: XCTestCase {
         launchAndRecord()
 
         openSettings(app)
-        app.buttons["kg"].tap()
+        pickUnit("kg", app)
         let savedInKg = (barField(app).value as? String) ?? ""
-        app.buttons["lbs"].tap()
+        pickUnit("lbs", app)
         clear(barField(app))
         XCTAssertEqual(barField(app).placeholderValue, "45", "the hint in lbs")
-        app.buttons["kg"].tap()
+        pickUnit("kg", app)
         XCTAssertEqual(barField(app).placeholderValue, "20", "the hint in kg — the empty entry was left as typed")
         closeSettings(app)
 
         openSettings(app)
-        XCTAssertTrue(app.buttons["kg"].isSelected, "the unit stayed kg")
+        XCTAssertEqual(settingsRowValue("settingsUnitsRow", among: units, in: app), "kg", "the unit stayed kg")
         XCTAssertEqual(barField(app).value as? String, savedInKg, "the empty entry saved nothing")
         closeSettings(app)
     }
 
     // MARK: - Helpers
 
-    /// Launches the app, records the unit selected and the text the bar field shows, closes Settings with Done, and
-    /// registers a teardown that puts that unit and bar back through Settings.
+    /// Launches the app, records the unit the Units row reads and the text the bar field shows, closes Settings with
+    /// Done, and registers a teardown that puts that unit and bar back through Settings.
     @MainActor private func launchAndRecord() {
         app.launchArguments = ["-uitestDark"]
         app.launch()
@@ -106,19 +108,20 @@ final class BarWeightUnitFlipUITests: XCTestCase {
             restore.launchArguments = ["-uitestDark"]
             restore.launch()
             openSettings(restore)
-            restore.buttons[unit].tap()
+            pickUnit(unit, restore)
             if barField(restore).value as? String != bar { enter(bar, into: barField(restore)) }
             closeSettings(restore)
         }
     }
 
-    /// The unit whose segment is selected — exactly one of lbs and kg.
+    /// The unit the Units row reads — exactly one of lbs and kg (the test fails otherwise).
     @MainActor private func selectedUnit(_ a: XCUIApplication) -> String {
-        let lbs = a.buttons["lbs"], kg = a.buttons["kg"]
-        XCTAssertTrue(lbs.waitForExistence(timeout: UITestWait.element), "the lbs segment")
-        XCTAssertTrue(kg.exists, "the kg segment")
-        XCTAssertNotEqual(lbs.isSelected, kg.isSelected, "exactly one unit is selected")
-        return lbs.isSelected ? "lbs" : "kg"
+        settingsRowValue("settingsUnitsRow", among: units, in: a) ?? "lbs"
+    }
+
+    /// Picks `unit` from the Units row's menu and checks the row then reads it.
+    @MainActor private func pickUnit(_ unit: String, _ a: XCUIApplication) {
+        pickSettingsMenuOption(unit, row: "settingsUnitsRow", among: units, in: a)
     }
 
     /// The Bar Weight field, found by its identifier only, scrolled until it can be tapped.

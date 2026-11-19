@@ -190,8 +190,9 @@ reinterpret the load mode of every set already logged against it — and `.inval
 Files: `Models/CustomExercise.swift`, `Data/ExerciseCatalog.swift`, `Repository/WorkoutRepository.swift`.
 
 ### The Exercises screens
-Settings → the "Exercises" card, right after Routines ("N custom exercises", or "Add your own if the library is
-missing one" with none) → `CustomExercisesView`: custom exercises only, active first, each with its load type, variation
+Settings → the **Custom Exercises** row, right after Routines in the Workouts group (its value is the number of custom
+exercises, archived ones included — "1", "3" — or "None") → `CustomExercisesView`, titled "Exercises": custom
+exercises only, active first, each with its load type, variation
 count and "Used in N sets" when referenced; archived ones in a collapsed "Archived (N)" section with an Unarchive swipe;
 an empty state (`ContentUnavailableView`) and a + button. Swipes: Delete (with a confirmation) only with no references,
 otherwise Archive. The editor (`CustomExerciseEditView`): Name (always editable; unique — see below); Load type in plain

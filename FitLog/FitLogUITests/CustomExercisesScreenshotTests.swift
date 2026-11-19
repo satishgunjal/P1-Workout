@@ -1,7 +1,7 @@
 import XCTest
 
 /// Screenshot driver + UI smoke for the custom-exercise CRUD screens (schema v10, Build 3c). Mirrors
-/// `RoutinesScreenshotTests`: Settings → Custom Exercises → list/empty/add/edit. Uses `-uitestDark`
+/// `RoutinesScreenshotTests`: Settings → the Custom Exercises row → list/empty/add/edit. Uses `-uitestDark`
 /// plus (for the populated shots) `-uitestSeedCustomExercises`. Shot names match
 /// `screenshots/exercises/exercises-NN-*.png`.
 final class CustomExercisesScreenshotTests: XCTestCase {
@@ -12,21 +12,24 @@ final class CustomExercisesScreenshotTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    /// Settings card in context → empty management state → add screen (load-kind options visible).
+    /// The Settings row in context → empty management state → add screen (load-kind options visible).
     @MainActor func testSettingsCardEmptyAndAdd() throws {
         app.launchArguments = ["-uitestClean", "-uitestDark"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
         openSettings()
-        // Must actually REACH the card. The old `reveal` looped on `isHittable`, which reported
-        // true without the row being in frame — the committed shot stopped at the top of Settings
-        // with the EXERCISES header clipped at the bottom edge and the card entirely below the
-        // fold. `scrollUntilFullyVisible` FAILS the test rather than let the capture proceed.
-        scrollUntilFullyVisible(elementContaining("Custom Exercises"), in: app)
+        // Must actually REACH the row. An `isHittable` reveal once reported true without the target in
+        // frame — a committed shot stopped at the top of Settings with the target clipped at the bottom
+        // edge. `scrollUntilFullyVisible` FAILS the test rather than let the capture proceed.
+        let row = customExercisesRow()
+        scrollUntilFullyVisible(row, in: app)
+        let text = settingsRowText("settingsCustomExercisesRow", in: app)
+        XCTAssertTrue(text.contains("Custom Exercises") && text.contains("None"),
+                      "the row reads Custom Exercises · None — got '\(text)'")
         shot("exercises-01-settings-card-dark")
 
-        elementContaining("Custom Exercises").tap()
+        row.tap()
         XCTAssertTrue(app.navigationBars["Exercises"].waitForExistence(timeout: 4))
         XCTAssertTrue(elementContaining("No Custom Exercises").waitForExistence(timeout: 3),
                       "empty state must show for a new user")
@@ -46,8 +49,8 @@ final class CustomExercisesScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
         openSettings()
-        scrollUntilFullyVisible(elementContaining("Custom Exercises"), in: app)
-        elementContaining("Custom Exercises").tap()
+        scrollUntilFullyVisible(customExercisesRow(), in: app)
+        customExercisesRow().tap()
         XCTAssertTrue(app.navigationBars["Exercises"].waitForExistence(timeout: 4))
         XCTAssertTrue(elementContaining("Cable Fly").waitForExistence(timeout: 3))
         XCTAssertTrue(elementContaining("Landmine Press").exists)
@@ -77,8 +80,8 @@ final class CustomExercisesScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
-        scrollUntilFullyVisible(elementContaining("Custom Exercises"), in: app)
-        elementContaining("Custom Exercises").tap()
+        scrollUntilFullyVisible(customExercisesRow(), in: app)
+        customExercisesRow().tap()
         XCTAssertTrue(app.navigationBars["Exercises"].waitForExistence(timeout: UITestWait.nav))
         let add = app.buttons["New Exercise"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: UITestWait.element), "the New Exercise (+) button")
@@ -102,9 +105,14 @@ final class CustomExercisesScreenshotTests: XCTestCase {
     // MARK: - Helpers (mirror RoutinesScreenshotTests / SettingsScreenshotTests)
 
     @MainActor private func openSettings() {
-        let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: 4)
+        openSettingsFromToday(app)
+    }
+
+    /// The Settings main screen's Custom Exercises row, found by its identifier; fails the test when it's absent.
+    @MainActor private func customExercisesRow() -> XCUIElement {
+        let row = settingsElement("settingsCustomExercisesRow", in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the Custom Exercises row")
+        return row
     }
 
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {

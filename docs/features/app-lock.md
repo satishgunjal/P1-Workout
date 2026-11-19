@@ -11,8 +11,8 @@ cover window (`LockWindowManager`); the lock screen and the privacy cover; the r
 enable/disable rules behind the Settings toggle; and how a notification tapped while locked is handled.
 
 **Does not own** (each is a pointer, never restated here):
-- The Settings Security card's layout → `docs/features/settings-export.md` (the toggle's rules are AK1, AK8, AK9
-  here).
+- Where the App Lock switch sits in Settings (the main screen's Health and Privacy group) →
+  `docs/features/settings-export.md` (the switch's rules are AK1, AK8, AK9 here).
 - The failure toast and its window (`ToastWindowManager`), which hides itself under the lock and the cover →
   `docs/features/settings-export.md` "Error surfacing".
 - Notification tap routing and compare-and-consume → `docs/features/notifications.md` (NO7, NO9).
@@ -56,7 +56,8 @@ its new wording with the original quoted beneath it.
 ## Current behaviour
 
 ### What the user sees
-Off by default. Settings → Security → **App Lock** turns it on or off; either change asks for Face ID or the
+Off by default. The **App Lock** switch on the Settings main screen (Health and Privacy; its footnote line "App Lock
+requires Face ID or your passcode to open FitLog.") turns it on or off; either change asks for Face ID or the
 passcode first (AK8, AK9), and with no device passcode a "Passcode Required" alert explains why it can't be turned
 on. When on, a cold launch, or a return after at least 60 seconds away, shows the lock screen ("Unlock with Face ID
 or your passcode." and an Unlock button), which prompts at once (AK6). Whenever the app leaves the foreground — even
@@ -82,7 +83,7 @@ directly: its setter calls `AppLock.setEnabled(_:)`, which returns `.noChange`, 
 `canEvaluate()` is false), `.authFailed`, `.enabled` or `.disabled`, and writes the flag only on success (reasons
 "Enable App Lock" / "Disable App Lock"). The `@AppStorage` toggle reflects the committed flag, so a refusal snaps it
 back.
-Files: `Views/LockScreenView.swift`, `Utilities/AppLock.swift`, `Views/SettingsView.swift` (the Security card).
+Files: `Views/LockScreenView.swift`, `Utilities/AppLock.swift`, `Views/SettingsView.swift` (the App Lock switch).
 
 ### The window
 `LockWindowManager` installs one opaque, touch-capturing `UIWindow` at level `.alert + 1` — above the toast's
@@ -101,8 +102,9 @@ Files: `Utilities/AppRouter.swift`, `Views/TodayView.swift`.
 ### Tests and screenshots
 The lock is off by default, so UI tests launch into the TabView. `AppLock` reads and writes the flag through its
 `defaults` (`.standard` in the app; a unit test passes its own suite). In DEBUG simulator builds, `-uitestNoLock` forces
-it off for any test that needs a guaranteed unlocked launch; on a device the lock always applies. The Security card
-appears in `screenshots/settings/settings-01-overview-dark.png` and `settings-02-overview-light.png`. The Face ID usage text is the
+it off for any test that needs a guaranteed unlocked launch; on a device the lock always applies. The App Lock switch
+is on the Settings main screen, in the Health and Privacy group; `screenshots/settings/settings-01-overview-dark.png`
+and `settings-02-overview-light.png` show the top of that screen. The Face ID usage text is the
 `INFOPLIST_KEY_NSFaceIDUsageDescription` build setting in `project.pbxproj`, set in both build configurations.
 
 ## Rules for changing it

@@ -86,16 +86,20 @@ Original, verbatim:
 
 *formerly #7 · decisions.md: 2026-08-02 — v2 Phase 2b Routines Build 1 (data + management): schema v8, repository, CRUD screen · amended 2026-10-12 by operator decision (a meaning change: "routines should be in the backup always")*
 
-**RT8** *(Amended 2026-10-12, operator-approved; original kept below.)*
+**RT8** *(Amended 2026-10-12 and 2026-11-19, operator-approved; the previous wording and the original kept below.)*
 
-**Nav = pushed from Settings, no tab.** `RoutinesView` is a `NavigationLink` on the Settings "Routines" card, onto Settings' existing NavigationStack. No new tab: the app has five tabs, and routines have none of their own.
+**Nav = pushed from Settings, no tab.** `RoutinesView` is a `NavigationLink` on the Settings "Routines" row, onto Settings' existing NavigationStack. No new tab: the app has five tabs, and routines have none of their own.
+
+Previous wording (as amended 2026-10-12), verbatim:
+
+> **Nav = pushed from Settings, no tab.** `RoutinesView` is a `NavigationLink` on the Settings "Routines" card, onto Settings' existing NavigationStack. No new tab: the app has five tabs, and routines have none of their own.
 
 Original, verbatim:
 
 > **Nav = pushed from Settings, no tab.** `RoutinesView` is a `NavigationLink` on the Settings
 >    "Routines" card, onto Settings' existing NavigationStack. No new tab; the 4-tab shell is untouched.
 
-*formerly #8 · decisions.md: 2026-08-02 — v2 Phase 2b Routines Build 1 (data + management): schema v8, repository, CRUD screen*
+*formerly #8 · decisions.md: 2026-08-02 — v2 Phase 2b Routines Build 1 (data + management): schema v8, repository, CRUD screen · amended 2026-11-19 by operator decision (wording only), the Settings redesign: a row, not a card*
 
 **RT9** *(Amended 2026-10-12, operator-approved; original kept below.)*
 
@@ -191,7 +195,8 @@ A routine's weekdays say only when it's usually done — never a schedule. FitLo
 ## Current behaviour
 
 ### Managing routines
-Settings → the "Routines" card → **Manage Routines** pushes `RoutinesView` (RT8). The list shows the routines in
+Settings → the **Routines** row (in the Workouts group; its value is the number of routines — "1", "3" — or "None")
+pushes `RoutinesView` (RT8). The list shows the routines in
 `sortOrder` (ties broken by `createdAt`), each row the name and beneath it the routine's days, if any, then its
 exercise count — "Mon, Thu · 6 exercises" (the approved "Push · Mon, Thu · 6 exercises", on the row's two lines;
 `RoutinesView.rowDetail`); you can create, rename (both in `RoutineNameSheet`, RT13 — rename opens

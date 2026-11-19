@@ -21,8 +21,8 @@ export).
 - The golden-set procedure, its cases and the `knownGood` rule → `docs/testing-the-agent.md`.
 - Unique names → `docs/features/routines.md` (RT13) and `docs/features/exercise-catalog.md` ("Unique custom-exercise
   names"). "Agent write paths refuse, never fill" → `docs/features/exercise-catalog.md` (EC5).
-- The Settings cards (Coach Usage, Coach Memory, Clear Conversation, Coach Data, Coach Feedback) →
-  `docs/features/settings-export.md`.
+- The Coach cards on Settings → Coach (Coach Usage, Coach Memory, Clear Conversation, Coach Data) and the debug-only
+  Coach Feedback group on Settings → Developer Tools → `docs/features/settings-export.md`.
 - Schema facts for `AgentTurn` (v11) and `AgentMemory` (v12) → `docs/data-model.md`.
 - Metric rules (volume, e1RM, PRs) → `docs/metrics.md`. Analytics metric #5 (the manual note pairing) →
   `docs/features/analytics.md` AN25.
@@ -638,7 +638,8 @@ records `<category>: <detail>` (plus the retries spent) on `errorMessage`; the o
 - **Feedback export.** The only path off the device for the turn log (`AgentTurn` is not in backups).
   `FeedbackExport` writes one markdown document of turns (default filter: all, not
   rated-only), each with every stamp, the tool-call count and the raw `toolCallsJSON`, plus a zero-tool-call
-  total and a note that the assembled prompt and memory are not stored. The Settings card is `#if DEBUG`.
+  total and a note that the assembled prompt and memory are not stored. Its control, the Coach Feedback group on
+  Settings → Developer Tools, is `#if DEBUG`.
 - Files: `Agent/GoldenSet.swift`, `Agent/GoldenRun.swift`, `Agent/GoldenRunner.swift`, `Agent/FeedbackExport.swift`.
 
 ## Rules for changing it

@@ -227,15 +227,14 @@ final class RoutinesScreenshotTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Open the gear → scroll the "Manage Routines" card into view (robust, no fixed swipe count)
+    /// Open the gear → bring the Settings "Routines" row on screen (robust, no fixed swipe count)
     /// → tap it to push RoutinesView.
     @MainActor private func openRoutines() {
-        let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: 8) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: 8)
-        let manage = elementContaining("Manage Routines")
-        scrollUntilHittable(manage, in: app)   // shared hardened tap-scroll (2026-09-18)
-        manage.tap()
+        openSettingsFromToday(app)
+        let routines = settingsElement("settingsRoutinesRow", in: app)
+        XCTAssertTrue(routines.waitForExistence(timeout: UITestWait.element), "the Routines row")
+        scrollUntilHittable(routines, in: app)   // shared hardened tap-scroll (2026-09-18)
+        routines.tap()
     }
 
     /// First element whose accessibility label contains `text` (robust to merged NavigationLink labels).

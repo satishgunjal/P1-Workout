@@ -26,7 +26,7 @@ duration formatter, `ReadinessRow`, the verdict's headline `ReadinessSummaryView
 `HealthCopy`); Today's foreground refresh and the training load it passes in; the Today readiness card
 (`ReadinessCardView`) and its tap routing; the Readiness detail screen (`ReadinessDetailView`), its Sleep ⓘ
 (`SleepCountingExplanation`) and its "How readiness works" ⓘ (`ReadinessExplanationSheet`); the Health primer
-(`HealthPrimerView`); the Settings "Apple Health" card's per-state content; the HealthKit entitlement and usage string;
+(`HealthPrimerView`); the Settings "Apple Health" row's per-state content; the HealthKit entitlement and usage string;
 the daily readiness history — the `ReadinessDay` model's meaning, its record coding and stable code table
 (`Utilities/ReadinessRecord.swift`: `ReadinessRecordCoding`, `ReadinessRecordCodes`, `ReadinessRecordDetail`), its write
 window and its one writer (`Utilities/ReadinessHistoryStore.swift`: `ReadinessHistoryPolicy`, `ReadinessHistoryStore`,
@@ -38,8 +38,8 @@ called through `ReadinessRefresh` from `TodayView` and the detail screen), and t
 data, so the agent layer can read Health through it rather than needing a retrofit.
 
 **Does not own** (each is a pointer, never restated here):
-- Where the "Apple Health" card sits among the Settings cards → `docs/features/settings-export.md` "The Settings
-  screen".
+- Where the "Apple Health" row sits on the Settings main screen (the Health and Privacy group) →
+  `docs/features/settings-export.md` "The Settings screen".
 - That every `-uitest…` launch argument works only in DEBUG simulator builds → `docs/security.md` (threat model).
 - Real-device checks of Health values → `docs/device-signoff.md`.
 - `ReadinessDay`'s fields, schema version and migration → `docs/data-model.md`; its exclusion from FitLog's backup
@@ -288,12 +288,19 @@ Original, verbatim:
 
 *formerly #7 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — HealthKit: honest empty-state copy + overnight window + surfaced errors (wrist-temp) · amended 2026-10-14 by operator decision (wording only) · amended 2026-10-27 by operator decision (states 3 and 4 reworded: a reading of HRV, respiratory rate or blood oxygen is a night's value, HK14 — Phase 5.4 slice 2a) · amended 2026-11-08 by operator decision (F3, the night-time resting heart rate — Phase 5.4) · status: TRUE (as amended)*
 
-**HK8** *(Amended 2026-10-14, operator-approved; original kept below.)*
+**HK8** *(Amended 2026-10-14 and 2026-11-19, operator-approved; the previous wording and the original kept below.)*
 
 **LOCKED — location: Today card → Readiness detail screen.** The readiness
    entry point is a Today card; tapping through opens a dedicated detail screen, which
-   also opens from Settings' "Connected" row (the "Apple Health" card). Readiness is
+   also opens from the "Apple Health" row in Settings when it reads Connected. Readiness is
    not a top-level tab.
+
+Previous wording (as amended 2026-10-14), verbatim:
+
+> **LOCKED — location: Today card → Readiness detail screen.** The readiness
+>    entry point is a Today card; tapping through opens a dedicated detail screen, which
+>    also opens from Settings' "Connected" row (the "Apple Health" card). Readiness is
+>    not a top-level tab.
 
 Original, verbatim:
 
@@ -301,7 +308,7 @@ Original, verbatim:
 >    entry point is a Today card (replacing the placeholder); tapping through opens
 >    a dedicated detail screen. Readiness is not a top-level tab.
 
-*formerly #8 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — v2 Phase 2 HealthKit Stage 5: Settings "Apple Health" card (entry point) · amended 2026-10-14 by operator decision (wording only) · status: TRUE (as amended)*
+*formerly #8 · decisions.md: 2026-07-26 — v2 Phase 2 HealthKit Stage 1: readiness = signals (no score); plumbing + primer; 2026-07-27 — v2 Phase 2 HealthKit Stage 5: Settings "Apple Health" card (entry point) · amended 2026-10-14 by operator decision (wording only) · amended 2026-11-19 by operator decision (wording only), the Settings redesign: the "Apple Health" row · status: TRUE (as amended)*
 
 **HK9** *(Amended 2026-10-14, operator-approved; original kept below.)*
 
@@ -422,18 +429,20 @@ line — accepted as the honest, non-misleading default.
   operator-approved 2026-11-01) — **Continue** (→ the system
   Health sheet), **Not Now** and **Cancel** (both just dismiss). With Health unavailable, Continue shows "Health
   Unavailable" — "This device can't provide Apple Health data." — and dismisses (HK9).
-- **Settings' "Apple Health" card**, by `accessState`: not connected → "Connect Apple Health" · "Read sleep, HRV, and
-  heart rate for readiness." (the same primer); connected → "Connected" · "Used for readiness.", a `NavigationLink` to
-  the detail screen; access off → "Health access is
-  off", the guidance line, and "Open Settings" (FitLog's page in iOS Settings); loading → "Reading Health…";
-  unavailable → "Apple Health isn't available on this device.". It is an entry point over the same authorization and
-  state — no query logic of its own, and no per-signal toggles.
+- **Settings' "Apple Health" row** (the main screen's Health and Privacy group), by `accessState`, its value on the
+  right and the state's line in the group's footnote (`SettingsRowValues.health` and `.healthFootnote`): not connected →
+  "Not Connected", footnote "Read sleep, HRV, and heart rate for readiness.", a tap opens the same primer; connected →
+  "Connected", footnote "Used for readiness.", a `NavigationLink` to the detail screen; access off → "Off", footnote the
+  guidance line, a tap opens FitLog's page in iOS Settings; unavailable → "Unavailable", footnote "Apple Health isn't
+  available on this device.", not tappable; loading → "Reading…", no footnote line, not tappable. Only the three
+  tappable states show a chevron. It is an entry point over the same authorization and state — no query logic of its
+  own, and no per-signal toggles.
 - **The access-off guidance**, the single string `HealthCopy.accessOffGuidance`, used verbatim on the card and in
-  Settings: "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."
+  Settings' footnote: "Health access is off. Turn it on in Settings > Privacy & Security > Health > FitLog."
 
 Files: `Views/ReadinessCardView.swift`, `Views/ReadinessDetailView.swift`, `Views/HealthPrimerView.swift`,
-`Views/SettingsView.swift` (`healthSection`), `Views/ReadinessPresentation.swift` (`HealthCopy`),
-`Views/TodayView.swift`.
+`Views/SettingsView.swift` (`appleHealthRow`), `Utilities/SettingsRowValues.swift`,
+`Views/ReadinessPresentation.swift` (`HealthCopy`), `Views/TodayView.swift`.
 
 ### Reading Health
 - **Authorization.** `requestAuthorization()` throws `.notAvailable` when `HKHealthStore.isHealthDataAvailable()` is
@@ -1188,8 +1197,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - A user who declines heart rate in iOS's sheet gets resting heart rate's general state-4 copy ("No data. Needs Apple
   Watch and this type on in Settings > Health."), not a heart-rate-specific line. → roadmap: a follow-up covers the
   wording
-- Settings' "Connected" row opens the detail screen without the training context: `SettingsView` doesn't pass the
-  training load (`SettingsView` was outside slice 2b). → roadmap: (hz)
+- Settings' "Apple Health" row, when it reads Connected, opens the detail screen without the training context:
+  `SettingsView` doesn't pass the training load (`SettingsView` was outside slice 2b). → roadmap: (hz)
 - The two hand-captured screenshots (readiness-01, home-06) are replaced by test-made ones. → roadmap: (hx)
 - Code comments citing this doc's old labels or old facts, in `Utilities/Readiness.swift` and
   `Views/HealthPrimerView.swift` (the list is in the follow-up). → roadmap: (dh)

@@ -17,13 +17,15 @@ final class GoldenSetScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
-        openSettings()
-        // "Run the golden set" is the LAST debug card, so it cannot be scrolled FULLY into the safe area
-        // (nothing below it to scroll past) — but it is hittable. Bring it on-screen and tap; it needn't
-        // be fully visible to navigate.
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
+        // "Run the golden set" is the Golden Set group's row, the last on Developer Tools — a lazy List, where a row
+        // below the fold doesn't exist until scrolled to. So bring the row (identifier `goldenSetRow`) on screen
+        // first — the helper fails the test if it never arrives — then check it and tap; it needn't be fully visible
+        // to navigate.
+        bringOnSettingsScreen(settingsElement("goldenSetRow", in: app), in: app)
         let row = elementContaining("Run the golden set")
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the golden-set Settings row")
-        scrollUntilHittable(row, in: app)   // shared hardened tap-scroll (2026-09-18)
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the golden-set row")
         row.tap()
         XCTAssertTrue(app.navigationBars["Golden Set"].waitForExistence(timeout: UITestWait.nav))
 
@@ -39,11 +41,6 @@ final class GoldenSetScreenshotTests: XCTestCase {
 
     // MARK: - Helpers (mirror CustomExercisesScreenshotTests)
 
-    @MainActor private func openSettings() {
-        let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: UITestWait.element) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: UITestWait.nav)
-    }
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {
         app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch

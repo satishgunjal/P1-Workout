@@ -86,7 +86,7 @@ The promotion path, end to end:
 
 1. **Ask it on the phone** and let Coach answer against the live store.
 2. **Rate it** (thumbs up/down) — the rating is what marks a turn worth promoting.
-3. **Export it** via Settings → Coach Feedback (the `#if DEBUG` feedback export, #18) — a readable markdown
+3. **Export it** via Settings → Developer Tools → Coach Feedback (the `#if DEBUG` feedback export, #18) — a readable markdown
    file of rated turns with the question, answer, tools called, and tokens.
 4. **Promote it by hand** into `Resources/golden-set.json` and bump the asset version.
 

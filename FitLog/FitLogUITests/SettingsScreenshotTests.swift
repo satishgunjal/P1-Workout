@@ -1,6 +1,7 @@
 import XCTest
 
-/// Screenshot driver for Settings sheet + dark-mode spot-check across all tabs.
+/// Screenshot driver for the Settings sheet — the grouped main screen and its pushed screens — plus a dark-mode
+/// spot-check across all tabs. Each test reaches its state, asserts it, then attaches the shot.
 final class SettingsScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
@@ -23,22 +24,21 @@ final class SettingsScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-        openSettings()
+        openSettingsFromToday(app)
 
-        // Full settings sheet
+        // The top of the main screen: the General and Workouts groups.
+        assertTopOfMainScreen(app)
         shot("settings-01-light")
-        // Committed light overview — scroll the Security card (App Lock, added 2026-08-03) into frame.
-        revealSecurityCard(in: app)
         shot("settings-02-overview-light")
 
         // Scroll if anything is below the fold
-        app.scrollViews.firstMatch.swipeUp()
+        app.swipeUp()
         shot("settings-01b-light-scrolled")
 
         closeSettings()
     }
 
-    // MARK: - 2. Appearance picker: switch to Dark, confirm, relaunch
+    // MARK: - 2. Appearance menu: pick Dark, confirm, relaunch
 
     @MainActor
     func testDarkModePersistence() throws {
@@ -46,13 +46,15 @@ final class SettingsScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-        openSettings()
-        // Tap "Dark" in the Appearance segmented picker
-        tapSegment(label: "Dark")
+        openSettingsFromToday(app)
+        // Pick "Dark" from the Appearance menu.
+        pickSettingsMenuOption("Dark", row: "settingsAppearanceRow", among: appearances, in: app)
+        XCTAssertEqual(settingsRowValue("settingsAppearanceRow", among: appearances, in: app), "Dark",
+                       "the Appearance row reads Dark")
         sleep(1)
         shot("settings-02-dark-selected")
-        // Committed dark overview — scroll the Security card (App Lock, added 2026-08-03) into frame.
-        revealSecurityCard(in: app)
+        // Committed dark overview — the top of the main screen.
+        assertTopOfMainScreen(app)
         shot("settings-01-overview-dark")
         closeSettings()
 
@@ -88,12 +90,14 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-02-home-dark-after-relaunch")
 
         // Reset to system for subsequent tests
-        openSettingsIn(app2)
-        tapSegmentIn(app2, label: "System")
+        openSettingsFromToday(app2)
+        pickSettingsMenuOption("System", row: "settingsAppearanceRow", among: appearances, in: app2)
+        XCTAssertEqual(settingsRowValue("settingsAppearanceRow", among: appearances, in: app2), "System",
+                       "the Appearance row reads System again")
         closeSettingsIn(app2)
     }
 
-    // MARK: - 3. Light mode: Settings sheet with System/Light/Dark labels visible
+    // MARK: - 3. Light mode: the tabs
 
     @MainActor
     func testSettingsAllTabs() throws {
@@ -122,29 +126,26 @@ final class SettingsScreenshotTests: XCTestCase {
         dismissWorkout()
     }
 
-    // MARK: - 4. Backup + Security cards (dark) — Phase 3 Settings additions
+    // MARK: - 4. Backup and Restore (dark)
 
-    /// Captures the Phase 3 Data area: the "On This Device" card — Restore-from-a-File row (B2) +
-    /// "Include voice recordings" audio toggle + "Last pre-restore backup" line (B2.1) — with the
-    /// Security card (Face ID App Lock, 2b) sharing the frame at the top. Dark (app-forced
-    /// via `-uitestDark`); a seeded pre-restore folder makes the snapshot line show a timestamp
-    /// rather than "None yet". (The Security card also appears in the refreshed overview shots, so no
-    /// separate Security capture is needed — it would be a byte-dup of settings-01-overview-dark.)
+    /// Settings → Backup and Restore: the "On This Device" card — the Restore-from-a-File row (B2), the "Include voice
+    /// recordings" toggle and the "Last pre-restore backup" line (B2.1) — with the iCloud card. Dark (app-forced via
+    /// `-uitestDark`); a seeded pre-restore folder makes the snapshot line show a timestamp rather than "None yet".
     @MainActor
     func testBackupDataCardDark() throws {
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-        openSettings()
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
 
-        // Scroll the pre-restore line (the Data card's last row) into frame; from Security down the
-        // sheet fits one screen, so this one shot shows Security + Restore row + audio toggle + line.
-        reveal(labelContaining: "Last pre-restore backup", in: app)
-        XCTAssertTrue(app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from a File")).firstMatch.exists)
-        XCTAssertTrue(app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Include voice recordings")).firstMatch.exists)
+        // The pre-restore line is the On This Device card's last row; bring it fully into frame.
+        let lastLine = elementContaining("Last pre-restore backup")
+        XCTAssertTrue(lastLine.waitForExistence(timeout: UITestWait.element), "the 'Last pre-restore backup' line")
+        scrollUntilFullyVisible(lastLine, in: app)
+        XCTAssertTrue(elementContaining("Restore from a File").exists)
+        XCTAssertTrue(elementContaining("Include voice recordings").exists)
         shot("settings-03-data-card-dark")
 
         closeSettings()
@@ -154,10 +155,10 @@ final class SettingsScreenshotTests: XCTestCase {
 
     /// The allowance in its RESTING state: under the cap, with a few seeded turns to price. Spend is
     /// seeded through the TURN ROWS — there is no stored cost to inject, since every figure on this card
-    /// is computed from token counts at read time.
+    /// is computed from token counts at read time. Settings → Coach holds the card.
     ///
-    /// Uses `ScreenshotVisibility`'s containment helper rather than this file's older `isHittable`
-    /// `reveal`: hittability is true for a view clipped at the edge of a scroll view, which is how two
+    /// Uses `ScreenshotVisibility`'s containment helper rather than an `isHittable` reveal:
+    /// hittability is true for a view clipped at the edge of a scroll view, which is how two
     /// committed fixtures came to show something other than what they were named for.
     @MainActor
     func testCoachUsageCardDark() throws {
@@ -166,7 +167,8 @@ final class SettingsScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
-        openSettings()
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
 
         let headline = app.staticTexts["coachUsageHeadline"]
         XCTAssertTrue(headline.waitForExistence(timeout: 5), "the Coach Usage card is present")
@@ -175,7 +177,7 @@ final class SettingsScreenshotTests: XCTestCase {
         // PLAIN LANGUAGE, not raw tokens (#14): the release surface talks money and questions.
         XCTAssertTrue(headline.label.contains("used this month"), "got: \(headline.label)")
         XCTAssertFalse(headline.label.lowercased().contains("token"),
-                       "raw token counts belong to the DEBUG card, not this one")
+                       "raw token counts belong to Developer Tools, not this card")
         XCTAssertTrue(app.staticTexts["coachUsageDetail"].label.contains(" · "),
                       "the middle-dot separator, per the LOCKED convention")
         XCTAssertTrue(app.descendants(matching: .any)
@@ -192,18 +194,16 @@ final class SettingsScreenshotTests: XCTestCase {
 
     /// The confirmation in front of a restore that REPLACES all data: an alert titled "Restore from a File?"
     /// with its message and exactly two buttons, Cancel and Restore (shared `assertConfirmationAlert`). Cancel
-    /// closes it and opens no file picker: the row stays tappable, Settings stays showing, and no restore
-    /// result appears.
+    /// closes it and opens no file picker: the row stays tappable, the Backup and Restore screen stays showing, and
+    /// no restore result appears.
     @MainActor
     func testRestoreFromFileConfirmDark() throws {
         continueAfterFailure = false
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
-        let gear = app.buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "the Settings button is on Today")
-        gear.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opens")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
 
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from a File")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the 'Restore from a File' row exists")
@@ -223,32 +223,85 @@ final class SettingsScreenshotTests: XCTestCase {
         XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
         XCTAssertTrue(waitUntilHittable(row, timeout: UITestWait.element), "the row can be tapped again")
         XCTAssertFalse(waitUntilNotHittable(row, timeout: 3), "no file picker covers Settings after Cancel")
-        XCTAssertTrue(app.navigationBars["Settings"].exists, "still in Settings")
+        XCTAssertTrue(app.navigationBars["Backup and Restore"].exists, "still on the Backup and Restore screen")
         XCTAssertFalse(app.alerts["Restore Complete"].exists, "Cancel runs no restore")
         XCTAssertFalse(app.alerts["Restore Failed"].exists, "Cancel runs no restore")
     }
 
+    // MARK: - 7. The Body Weight screen (dark)
+
+    /// Settings → Body Weight with weigh-ins logged: the field, Log, and the footnote — "Last logged: …" then "Each
+    /// weigh-in is added to your history.". `-uitestSeedProgress` seeds the weigh-in log (`-uitestSeedHistory` seeds
+    /// none).
+    @MainActor
+    func testBodyWeightScreenDark() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["-uitestSeedProgress", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBodyWeightRow", title: "Body Weight", in: app)
+
+        XCTAssertTrue(app.textFields["bodyWeightField"].waitForExistence(timeout: UITestWait.element), "the field")
+        XCTAssertTrue(app.buttons["Log"].exists, "the Log button")
+        let lastLogged = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last logged: ")).firstMatch
+        XCTAssertTrue(lastLogged.waitForExistence(timeout: UITestWait.element), "the 'Last logged: …' line")
+        let historyLine = app.staticTexts["Each weigh-in is added to your history."]
+        XCTAssertTrue(historyLine.exists, "'Each weigh-in is added to your history.'")
+        scrollUntilFullyVisible(historyLine, in: app)
+        shot("settings-09-body-weight-dark")
+    }
+
+    // MARK: - 8. Developer Tools (dark)
+
+    /// Settings → Developer Tools at the top of the screen: the API Key and Coach Spend groups, with an empty key.
+    @MainActor
+    func testDeveloperToolsScreenDark() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["-uitestSeedAgentSpend", "-uitestDark", "-uitestClearAgentKey"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
+
+        let apiKey = settingsElement("developerHeaderAPIKey", in: app)
+        XCTAssertTrue(apiKey.waitForExistence(timeout: UITestWait.element), "the API Key header")
+        XCTAssertEqual(apiKey.label.lowercased(), "api key")
+        let spend = settingsElement("developerHeaderCoachSpend", in: app)
+        XCTAssertTrue(spend.exists, "the Coach Spend header")
+        XCTAssertEqual(spend.label.lowercased(), "coach spend")
+        let field = app.secureTextFields["agentKeyField"]
+        XCTAssertTrue(field.exists, "the key field")
+        XCTAssertTrue(isFullyVisible(apiKey, in: app) && isFullyVisible(field, in: app) && isFullyVisible(spend, in: app),
+                      "the API Key group and the Coach Spend header are in frame at the top of the screen")
+        shot("settings-10-developer-tools-dark")
+    }
+
     // MARK: - Helpers
 
-    /// Robust reveal: swipe up until an element whose label CONTAINS `text` is hittable (label-contains
-    /// + isHittable, NOT a fixed swipe count). No-op if already visible.
-    @MainActor private func reveal(labelContaining text: String, in a: XCUIApplication) {
-        let target = a.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
-        var tries = 0
-        while !target.isHittable && tries < 8 {
-            a.swipeUp()
-            tries += 1
+    private let appearances = ["System", "Light", "Dark"]
+
+    /// The top of the main screen: the bar "Settings", "Done", the General and Workouts headers and their six rows,
+    /// each on screen.
+    @MainActor private func assertTopOfMainScreen(_ a: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(a.navigationBars["Settings"].exists, "the bar 'Settings'", file: file, line: line)
+        XCTAssertTrue(a.buttons["Done"].exists, "the 'Done' button", file: file, line: line)
+        for (id, words) in [("settingsHeaderGeneral", "general"), ("settingsHeaderWorkouts", "workouts")] {
+            let header = settingsElement(id, in: a)
+            XCTAssertTrue(header.waitForExistence(timeout: UITestWait.element), "the '\(words)' header",
+                          file: file, line: line)
+            XCTAssertEqual(header.label.lowercased(), words, file: file, line: line)
+        }
+        for id in ["settingsUnitsRow", "settingsAppearanceRow", "barWeightField",
+                   "settingsRoutinesRow", "settingsCustomExercisesRow", "settingsBodyWeightRow"] {
+            XCTAssertTrue(isOnSettingsScreen(settingsElement(id, in: a), in: a), "'\(id)' is on screen",
+                          file: file, line: line)
         }
     }
 
-    @MainActor private func openSettings() {
-        openSettingsIn(app)
-    }
-    @MainActor private func openSettingsIn(_ a: XCUIApplication) {
-        let gear = a.buttons["Settings"]
-        if gear.waitForExistence(timeout: 3) { gear.tap() }
-        _ = a.staticTexts["Settings"].waitForExistence(timeout: 4)
+    /// The first element whose label contains `text`.
+    @MainActor private func elementContaining(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
     }
 
     @MainActor private func closeSettings() {
@@ -258,21 +311,6 @@ final class SettingsScreenshotTests: XCTestCase {
         let done = a.buttons["Done"]
         if done.waitForExistence(timeout: 2) { done.tap() }
         _ = a.staticTexts["FitLog"].waitForExistence(timeout: 3)
-    }
-
-    @MainActor private func tapSegment(label: String) {
-        tapSegmentIn(app, label: label)
-    }
-    @MainActor private func tapSegmentIn(_ a: XCUIApplication, label: String) {
-        let seg = a.segmentedControls.firstMatch
-        if seg.waitForExistence(timeout: 2) {
-            // Try buttons within segmented controls
-            let btn = seg.buttons[label]
-            if btn.exists { btn.tap(); return }
-        }
-        // Fallback: find any button with this label
-        let btn = a.buttons[label]
-        if btn.waitForExistence(timeout: 2) { btn.tap() }
     }
 
     @MainActor private func openWorkout() {
@@ -286,20 +324,6 @@ final class SettingsScreenshotTests: XCTestCase {
         // Swipe down to dismiss fullScreenCover
         app.swipeDown()
         _ = app.staticTexts["FitLog"].waitForExistence(timeout: 3)
-    }
-
-    /// Scroll the Settings sheet until the Security card's "App Lock" row is on screen (robust
-    /// label-contains match + hittable check — no fixed swipe count). No-op if already visible.
-    /// Reveals the new Security section (Face ID app-lock toggle) so the committed overview shots
-    /// show it. The Security card sits above Routines, so this is the near-top of the sheet.
-    @MainActor private func revealSecurityCard(in a: XCUIApplication) {
-        let target = a.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "App Lock")).firstMatch
-        var tries = 0
-        while !target.isHittable && tries < 6 {
-            a.swipeUp()
-            tries += 1
-        }
     }
 
     @MainActor private func shot(_ name: String) {

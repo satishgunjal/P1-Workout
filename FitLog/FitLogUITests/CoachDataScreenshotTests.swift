@@ -1,12 +1,12 @@
 import XCTest
 
 /// Screenshot driver + UI test for the "Coach Data" delete-all card and its confirmation (agent-layer
-/// A44). Settings → scroll to the card → capture; then tap Delete All Coach Data → the confirmation is an
-/// alert, "Delete all Coach data?", with its full message and exactly two buttons, Cancel and Delete (the
-/// shared `assertConfirmationAlert`) → capture → Cancel. Cancel deletes nothing: the Coach Usage detail
-/// line ("3 questions · …", from the seed's three turns) reads the same after Settings is closed and
-/// reopened. The test never taps Delete. `-uitestDark` for the dark-mode-first capture;
-/// `-uitestSeedAgentSpend` seeds three turns so the delete target is real.
+/// A44). Settings → Coach → scroll to the card → capture; then tap Delete All Coach Data → the confirmation
+/// is an alert, "Delete all Coach data?", with its full message and exactly two buttons, Cancel and Delete
+/// (the shared `assertConfirmationAlert`) → capture → Cancel. Cancel deletes nothing: the Coach Usage detail
+/// line ("3 questions · …", from the seed's three turns) reads the same after going back to the main
+/// screen, closing Settings and reopening it on the Coach screen. The test never taps Delete. `-uitestDark`
+/// for the dark-mode-first capture; `-uitestSeedAgentSpend` seeds three turns so the delete target is real.
 final class CoachDataScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
@@ -26,7 +26,7 @@ final class CoachDataScreenshotTests: XCTestCase {
         XCTAssertTrue(usageBefore.hasPrefix("3 questions · "),
                       "the seed's three turns are counted — got \(usageBefore)")
 
-        // The delete-all card sits at the BOTTOM of Settings. Scroll until the BUTTON is hittable
+        // The delete-all card sits at the BOTTOM of the Coach screen. Scroll until the BUTTON is hittable
         // (tappable) rather than requiring full safe-area containment: in the full suite,
         // `scrollUntilFullyVisible` over-scrolled this bottom-of-list card and its safe-area math returned
         // a non-portrait rect (safeArea width == window height), which oscillated to a 12-swipe failure
@@ -55,6 +55,7 @@ final class CoachDataScreenshotTests: XCTestCase {
         XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
 
         // Nothing was deleted. Read after reopening, not in place: the card is computed when Settings is drawn.
+        goBackToSettings(from: "Coach", in: app)
         let done = app.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: UITestWait.element), "Settings has a Done button")
         done.tap()
@@ -65,12 +66,10 @@ final class CoachDataScreenshotTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Today → Settings, every step asserted.
+    /// Today → Settings → Coach, every step asserted.
     @MainActor private func openSettings() {
-        let gear = app.buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "the Settings button is on Today")
-        gear.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opens")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
     }
 
     /// The Coach Usage card's detail line ("N questions · $X left"); fails the test if it is absent.

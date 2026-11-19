@@ -1,9 +1,9 @@
 import XCTest
 
 /// Screenshot driver + UI smoke for the Coach memory list and the clear-conversation row (agent-layer
-/// #17 + L14, Phase 5.2 Build 9a). Mirrors `CustomExercisesScreenshotTests`: Settings → the card →
-/// list / empty. Uses `-uitestDark` (dark-mode-first) plus `-uitestSeedAgentMemory` for the populated
-/// list. Shot names match `screenshots/coach-memory/coach-memory-NN-*.png`.
+/// #17 + L14, Phase 5.2 Build 9a). Settings → Coach → the card → list / empty. Uses `-uitestDark`
+/// (dark-mode-first) plus `-uitestSeedAgentMemory` for the populated list. Shot names match
+/// `screenshots/coach-memory/coach-memory-NN-*.png`.
 final class AgentMemoryScreenshotTests: XCTestCase {
 
     let app = XCUIApplication()
@@ -12,7 +12,7 @@ final class AgentMemoryScreenshotTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    /// The memory list with entries, reached from its Settings card.
+    /// The memory list with entries, reached from its card on Settings → Coach.
     @MainActor func testMemoryListWithEntries() throws {
         app.launchArguments = ["-uitestSeedAgentMemory", "-uitestDark"]
         app.launch()
@@ -48,7 +48,7 @@ final class AgentMemoryScreenshotTests: XCTestCase {
         shot("coach-memory-04-add-dark")
     }
 
-    /// The clear-conversation row on Settings, and its confirmation.
+    /// The clear-conversation row on Settings → Coach, and its confirmation.
     @MainActor func testClearConversationRow() throws {
         app.launchArguments = ["-uitestClean", "-uitestDark"]
         app.launch()
@@ -56,7 +56,7 @@ final class AgentMemoryScreenshotTests: XCTestCase {
 
         openSettings()
         scrollUntilFullyVisible(elementContaining("Clear Conversation"), in: app)
-        // The honest "hides, not deletes" caption lives ON THE CARD (Settings), before any dialog — so
+        // The honest "hides, not deletes" caption lives ON THE CARD (Settings → Coach), before any dialog — so
         // assert the card's own wording here, not the dialog message (which only appears after a tap).
         XCTAssertTrue(elementContaining("Hides your Coach conversation").waitForExistence(timeout: UITestWait.element),
                       "the honest 'hides, not deletes' caption must be present on the card")
@@ -71,12 +71,12 @@ final class AgentMemoryScreenshotTests: XCTestCase {
                       "the clear-conversation control must be present and tappable")
     }
 
-    // MARK: - Helpers (mirror CustomExercisesScreenshotTests)
+    // MARK: - Helpers
 
+    /// Today → Settings → Coach, every step asserted: the Coach cards are on the Coach screen.
     @MainActor private func openSettings() {
-        let gear = app.buttons["Settings"]
-        if gear.waitForExistence(timeout: UITestWait.element) { gear.tap() }
-        _ = app.staticTexts["Settings"].waitForExistence(timeout: UITestWait.nav)
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
     }
 
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {
