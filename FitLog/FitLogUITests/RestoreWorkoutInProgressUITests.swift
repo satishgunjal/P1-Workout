@@ -1,14 +1,14 @@
 import XCTest
 
 /// A restore is refused while a workout is in progress (SE9, operator decision 2026-10-16) — the
-/// ENTRY-POINT half, which only a UI test can see: each Settings button must ask
-/// `SettingsView.restoreAllowed()` BEFORE its confirmation, file picker or download. (The service half —
+/// ENTRY-POINT half, which only a UI test can see: each button on Settings → Backup and Restore must ask
+/// `SettingsBackupView.restoreAllowed()` BEFORE its confirmation, file picker or download. (The service half —
 /// `BackupService.restoreReplace` refusing at its very start — is unit-tested in
 /// `BackupRestoreAllOrNothingTests`.)
 ///
 /// Seeds: `-uitestSeedActiveHome` (a workout in progress) plus `-uitestSeedPreRestore` (a pre-restore
-/// snapshot folder, so the "Last pre-restore backup" Undo row is tappable). Covers Restore from a File
-/// and the Undo row. **Restore from iCloud is NOT covered:** its row is availability-gated on a signed-in
+/// snapshot folder, so the "Undo Last Restore" row is tappable). Covers Restore from a File
+/// and the Undo Last Restore row. **Restore from iCloud is NOT covered:** its row is availability-gated on a signed-in
 /// iCloud account, which the simulator doesn't have, so the button can't be reached here — its check is
 /// the same `restoreAllowed()` call, and the service-level refusal still stands behind it.
 ///
@@ -35,8 +35,8 @@ final class RestoreWorkoutInProgressUITests: XCTestCase {
         // 1. Restore from a File.
         assertRefused(tapping: "Restore from a File", confirmationTitle: "Restore from a File?")
 
-        // 2. The "Last pre-restore backup" Undo row (tappable because a snapshot is seeded).
-        assertRefused(tapping: "Last pre-restore backup", confirmationTitle: "Restore from Last Backup?")
+        // 2. The "Undo Last Restore" row (tappable because a snapshot is seeded).
+        assertRefused(tapping: "Undo Last Restore", confirmationTitle: "Undo Last Restore?")
     }
 
     /// Tap the button whose label contains `label` → "Finish Your Workout First", with its approved

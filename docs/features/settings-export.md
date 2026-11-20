@@ -8,8 +8,8 @@ temporary-file clean-up.
 
 **Owns:** the Settings screen — the main screen's groups, rows, values, footnotes and version line, their order, the
 General settings (units, appearance, bar weight), the Body Weight screen's layout, the Developer Tools screen (debug
-builds only), the Coach screen's groups (Usage, Memory, Conversation, Data), and the Backup and Restore screen that
-holds the two data cards; the
+builds only), the Coach screen's groups (Usage, Memory, Conversation, Data), and the Backup and Restore screen's
+groups (Back Up, Restore, Add Workouts); the
 error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`,
 `ErrorToastHost`, `ToastWindowManager`); the backup — the 4.0 container and `BackupPayload`, what it carries and what it
 leaves out, export, import, restore-replace, the pre-restore snapshot and undo (`BackupService`), the backup coupling
@@ -95,10 +95,10 @@ MANDATORY, never LOCKED). SE9 is a new lock (2026-10-16, operator-approved), so 
 
 ### Restore
 
-**SE4** *(Amended 2026-11-19, operator-approved; original kept below.)*
+**SE4** *(Amended 2026-11-19 and again 2026-11-19, operator-approved; the previous wording and the original kept below.)*
 
 **ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view).** Import and Restore
-  share a SINGLE `.fileImporter` on the Settings view, keyed by a `FilePickerMode`
+  share a SINGLE `.fileImporter` on the Backup and Restore screen (pushed from Settings), keyed by a `FilePickerMode`
   (`.importMerge` → `handleImport`/`importBackup`; `.restoreReplace` → `handleRestore`/`restoreReplace`).
   Import sets the mode and presents directly; Restore sets the mode from the confirmation alert's Restore
   button (so the deliberate-action confirm + the pre-restore seatbelt still gate it). **WHY:** SwiftUI honors
@@ -106,6 +106,18 @@ MANDATORY, never LOCKED). SE9 is a new lock (2026-10-16, operator-approved), so 
   separate Import and Restore importers made **"Import Workout Data" do nothing** (Restore's importer
   shadowed it and never presented Import's picker). Do NOT re-add a second `.fileImporter` to this view.
   See docs/decisions.md 2026-08-07.
+
+Previous wording (the first amendment, 2026-11-19), verbatim:
+
+> **ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view).** Import and Restore
+>   share a SINGLE `.fileImporter` on the Settings view, keyed by a `FilePickerMode`
+>   (`.importMerge` → `handleImport`/`importBackup`; `.restoreReplace` → `handleRestore`/`restoreReplace`).
+>   Import sets the mode and presents directly; Restore sets the mode from the confirmation alert's Restore
+>   button (so the deliberate-action confirm + the pre-restore seatbelt still gate it). **WHY:** SwiftUI honors
+>   only ONE `.fileImporter` per view — a second one attached to the same view silently wins, so having
+>   separate Import and Restore importers made **"Import Workout Data" do nothing** (Restore's importer
+>   shadowed it and never presented Import's picker). Do NOT re-add a second `.fileImporter` to this view.
+>   See docs/decisions.md 2026-08-07.
 
 Original, verbatim:
 
@@ -119,7 +131,7 @@ Original, verbatim:
 >   shadowed it and never presented Import's picker). Do NOT re-add a second `.fileImporter` to this view.
 >   See docs/decisions.md 2026-08-07.
 
-*formerly "Restore-replace" — ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view) · decisions.md: 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view · amended 2026-11-19 by operator decision (wording only): the restore's confirmation is an alert, and its button is Restore, not Continue · status: TRUE (as amended)*
+*formerly "Restore-replace" — ONE `.fileImporter`, mode-keyed (LOCKED — SwiftUI one-importer-per-view) · decisions.md: 2026-08-07 — Bug fix: "Import Workout Data" silently broken by two `.fileImporter`s on one view · amended 2026-11-19 by operator decision (wording only): the restore's confirmation is an alert, and its button is Restore, not Continue · amended again 2026-11-19 by operator decision (wording only), the Settings redesign: the importer lives on the Backup and Restore screen · status: TRUE (as amended)*
 
 **SE7** *(Amended 2026-10-24, operator-approved; original kept below.)*
 
@@ -279,8 +291,9 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
 The row values, the Health footnote line and the version line are pure functions in `SettingsRowValues`
 (`Utilities/SettingsRowValues.swift`, no view, no store, no UserDefaults): `count`, `bodyWeight`, `coachSpend` ("Paused"
 is checked first — a $0 limit is also at the limit), `health` (the value and whether the row is tappable),
-`healthFootnote` and `versionLine` (a missing field reads as an empty string); and, for the Coach screen's Memory row,
-`memoryFacts`. Each main-screen header, row and the
+`healthFootnote` and `versionLine` (a missing field reads as an empty string); for the Coach screen's Memory row,
+`memoryFacts`; and, for the Backup and Restore screen's Undo Last Restore row, `undoLastRestore` (the value and whether
+the row is tappable). Each main-screen header, row and the
 version line carries an accessibility identifier (`settingsHeaderGeneral` … `settingsHeaderDeveloper`,
 `settingsUnitsRow`, `settingsAppearanceRow`, `settingsRoutinesRow`, `settingsCustomExercisesRow`,
 `settingsBodyWeightRow`, `settingsCoachRow`, `settingsAppleHealthRow`, `settingsAppLockToggle`, `settingsBackupRow`,
@@ -314,20 +327,61 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
       unit change leaves it as typed, and the saved bar shows the next time Settings opens.
     - A typed bar is saved however Settings closes — **Done**, or swiping the sheet down (`.onDisappear` on the
       `NavigationStack`, so a pushed screen doesn't save) — and saved once.
-    - After a SUCCESSFUL restore — from a file, from iCloud, or from the "Last pre-restore backup" row — and after a
+    - After a SUCCESSFUL restore — from a file, from iCloud, or from the "Undo Last Restore" row — and after a
       successful import, the field reloads (`BarWeightField.reload()`, the same one call on all four paths): it shows
       the bar now saved, in the unit now set, and drops any typed number not yet saved, so closing Settings never writes
-      the old value back over the restored one. A failed or refused restore or import leaves the field as it was.
+      the old value back over the restored one. The four calls are on the Backup and Restore screen, which reports each
+      success to the main screen: each goes through `SettingsBackupActions`, which calls its `onDataReplaced` once,
+      after the call returned without throwing and before the success alert; the main screen passes
+      `SettingsBackupActions.barWeightReload(for: $barWeight)` as that report, which calls `reload()` on the field. A
+      failed or refused restore or import reports nothing and leaves the field as it was.
     - Empty, it shows a grey hint: "45" in lbs, "20" in kg. The hint is only a hint; the default stays 20.41 kg.
     - Its accessibility identifier is "barWeightField".
     - Stored values are never repaired.
-- **The Backup and Restore screen**, titled "Backup and Restore", holds the two data cards, unchanged inside. Their
-  alerts and the one file importer (SE4) are attached to Settings' `NavigationStack`, so they present over this screen.
-  - **On This Device:** Export Workout Data · Import Workout Data · Restore from a File (its caption: "Replaces all
-    current data with a backup file — your current data is backed up first") · the **Include voice recordings in
-    backup** toggle ("Off = text and transcripts only. On = also copy the audio files (larger backup).") — it governs
-    every backup FitLog writes, so it lives with the local controls · the **Last pre-restore backup** line.
-  - **iCloud:** Back up to iCloud · Restore from iCloud, both availability-gated (below).
+- **The Backup and Restore screen** (`Views/SettingsBackupView.swift`), titled "Backup and Restore": an inset-grouped
+  list of three groups in order, each header carrying an accessibility identifier (`backupHeaderBackUp`,
+  `backupHeaderRestore`, `backupHeaderAddWorkouts`) and each with a small grey footnote. The action rows are standard
+  list buttons in the accent colour — no icon, no chevron, no caption under the name.
+  - **Back Up:** **Back Up to iCloud** (`backupICloudBackUpRow`; a spinner at its right edge while it runs) · **Export a
+    Backup File** (`backupExportRow`) · the **Include voice recordings** switch (`backupIncludeAudioToggle`, the
+    `backupIncludeAudio` setting, default off — it governs every backup FitLog writes). Footnote: "iCloud keeps your
+    latest backup. Export saves a copy wherever you choose — use it if iCloud is full or off. Voice recordings make a
+    backup larger."
+  - **Restore:** **Restore from iCloud** (`backupICloudRestoreRow`; "Downloading backup…" at its right edge in the
+    secondary colour while it downloads, no spinner) · **Restore from a File** (`backupRestoreFromFileRow`) · **Undo
+    Last Restore** (`backupUndoRow`; below, "Last pre-restore backup line"). Footnote: "A restore replaces all current
+    data. FitLog saves a copy of your current data first, so you can undo it."
+  - **Add Workouts:** **Add from a Backup File** (`backupAddFromFileRow`) — the add/merge import: it sets the importer
+    to import mode and opens it, with no alert. Footnote: "Adds what's in a backup file but not on this iPhone —
+    workouts, routines, weigh-ins and more. Nothing is deleted. Your units, appearance and bar weight are taken from the
+    file."
+  - **Signed out of iCloud** (IC5, below), the two iCloud rows are dimmed and not tappable (`.disabled` alone), and the
+    Back Up footnote is one text that starts "Sign into iCloud to back up or restore." followed by the footnote above.
+    Each iCloud row is also disabled while its own operation runs.
+  - On this screen's list: the three confirmations ("Restore from a File?", "Undo Last Restore?", "Restore from iCloud
+    Backup?"), the two import alerts ("Import Failed", "Import Successful") and the ONE file importer (SE4); no other
+    view in Settings has a `.fileImporter`. The screen refreshes the newest safety copy's date and iCloud availability
+    when it appears, and re-checks availability on `NSUbiquityIdentityDidChange`.
+  - The six result alerts — "Restore Complete", "Restore Failed", "Finish Your Workout First", "Backed Up to iCloud",
+    "iCloud Backup Failed", "No iCloud Backup Found" (`SettingsBackupOutcomeAlerts`, `Views/SettingsBackupAlerts.swift`)
+    — are attached to Settings' `NavigationStack`, driven by `SettingsBackupOutcome`: the MAIN screen's state
+    (`SettingsView.backupOutcome`), handed to this screen as a binding, beside the two in-flight flags. So a result that
+    arrives after the user left this screen while an iCloud backup or restore ran still shows, over whichever Settings
+    screen is on top.
+  - The two in-flight flags (an iCloud backup running, an iCloud restore running) are the MAIN screen's state
+    (`SettingsView`), handed to this screen as bindings, so they live as long as the Settings sheet: leaving this screen
+    and coming back while one runs still shows it running and keeps its row disabled. The rest — the confirmations' and
+    import alerts' state, the importer's mode, the safety copy's date and iCloud availability — is this screen's own
+    state.
+  - The four calls that replace or add to the data — Add from a Backup File, Restore from a File, Undo Last Restore,
+    Restore from iCloud — go through `SettingsBackupActions` (`Utilities/SettingsBackupActions.swift`, no view), built
+    from `BackupService(context:)` and the screen's `onDataReplaced`: `addFromBackupFile(at:)` → `importBackup(at:)`,
+    `restoreFromFile(at:)` → `restoreReplace(from:)`, `undoLastRestore()` → `restoreFromLatestPreRestoreSnapshot()`,
+    `restoreFromICloud()` → its `iCloudRestore` call (`ICloudBackup.restore(context:)` in the app; a test passes its
+    own). Each calls `onDataReplaced` exactly once, after its call returned without throwing; an error is rethrown
+    unchanged and reports nothing. After a restore the screen refreshes the safety copy's date, then shows "Restore
+    Complete"; after an import, "Import Successful". The main screen's answer to the report is the Bar Weight reload
+    (above).
 - **The Coach screen** (`Views/SettingsCoachView.swift`), titled "Coach": an inset-grouped list of four groups in order,
   each header carrying an accessibility identifier (`coachHeaderUsage`, `coachHeaderMemory`, `coachHeaderConversation`,
   `coachHeaderData`) and each with a small grey footnote:
@@ -378,7 +432,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     golden-set screen.
 
 Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/SettingsCoachView.swift`,
-`Views/SettingsDeveloperToolsView.swift`, `Utilities/SettingsRowValues.swift`, `Utilities/BarWeightField.swift`,
+`Views/SettingsBackupView.swift`, `Views/SettingsBackupAlerts.swift`, `Views/SettingsDeveloperToolsView.swift`,
+`Utilities/SettingsRowValues.swift`,
+`Utilities/SettingsBackupActions.swift`, `Utilities/BarWeightField.swift`,
 `Utilities/BodyWeightField.swift`, `Utilities/UserDefaultsKeys.swift`,
 `Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
 
@@ -424,10 +480,12 @@ in the iPhone's own device backup, `docs/features/healthkit.md` HK3), the App Lo
 selected exercise, one-time flags, and the API key. So neither the iCloud backup (the same container) nor the
 pre-restore safety copy (the same payload) holds the history either.
 
-**Export.** Export Workout Data builds `tmp/fitlog-backup-<yyyy-MM-dd>/` with `BackupService.exportContainer()` — which
+**Export.** Export a Backup File (Settings → Backup and Restore, the Back Up group) builds
+`tmp/fitlog-backup-<yyyy-MM-dd>/` with `BackupService.exportContainer()` — which
 first sweeps earlier export copies from `tmp/` — and presents it with `ExportShareSheet`. A failed export shows nothing
 ((bv)).
-**Import** (add/merge). Import Workout Data opens the one file importer (a `.json` or a folder; SE4). `importBackup(at:)`
+**Import** (add/merge). Add from a Backup File (the Add Workouts group) opens the one file importer directly, with no
+alert (a `.json` or a folder; SE4); on success it goes through `SettingsBackupActions.addFromBackupFile(at:)`. `importBackup(at:)`
 takes a folder as a container (payload and audio) and a `.json` as a payload only (no audio) — so a 3.0 single-file
 backup still imports its history. Rows are inserted only for ids not already present; custom exercises go first, for
 clarity only (sets name them by string id). Audio is copied only for files named exactly `<UUID>.m4a`
@@ -459,14 +517,15 @@ An import never touches the daily readiness history: the payload has none, and n
 `ReadinessDay`.
 Code: `BackupService.importContainer`, `importData`, `applyPayload`.
 
-Files: `Repository/BackupService.swift`, `Views/SettingsView.swift`, `Utilities/ExportShareSheet.swift`.
+Files: `Repository/BackupService.swift`, `Views/SettingsBackupView.swift`, `Utilities/SettingsBackupActions.swift`,
+`Utilities/ExportShareSheet.swift`.
 
 ### Restore-replace
 **Never while a workout is in progress** (operator decision, 2026-10-16). The safety copy holds FINISHED workouts only,
 but a restore deletes EVERY workout — so a restore during a workout would lose the in-progress one for good, beyond
-even Undo. So each of the three restore entry points — Restore from a File, Restore from iCloud, and the "Last
-pre-restore backup" row — first calls `SettingsView.restoreAllowed()`, BEFORE its confirmation, file picker or iCloud
-download. With a workout in progress (any session with `status == "active"`) it shows "Finish Your Workout First" —
+even Undo. So each of the three restore entry points on the Backup and Restore screen — Restore from a File, Restore
+from iCloud, and the "Undo Last Restore" row — first calls `SettingsBackupView.restoreAllowed()`, BEFORE its
+confirmation, file picker or iCloud download. With a workout in progress (any session with `status == "active"`) it shows "Finish Your Workout First" —
 "Finish or discard your current workout before restoring a backup.", one OK — and nothing starts. The check is
 `BackupService.refuseIfWorkoutInProgress()`, and `restoreReplace` makes the SAME check as its very first step, before
 the safety copy and before reading the source, so no path — the undo, the iCloud restore after its download, or any
@@ -475,10 +534,11 @@ restore call site in Settings shows in the same alert. If the check can't tell (
 "Restore Failed" — "The backup couldn't be applied. Nothing was changed." A refused restore changes nothing: no safety
 copy, nothing cleared, no file picker or download.
 
-"Restore from a File" REPLACES all data, distinct from Import's merge. Its confirmation is a centred alert —
-"Restore from a File?", "This replaces ALL current data with the backup you choose next. Your current data is backed up
-first. This can't be undone from within the app.", with Cancel and a red Restore. Restore sets the importer to restore
-mode and opens it; Cancel does nothing.
+"Restore from a File" (the Restore group) REPLACES all data, distinct from Add from a Backup File's merge. Its
+confirmation is a centred alert — "Restore from a File?", "This replaces ALL current data with the backup you choose
+next. Your current data is backed up first. This can't be undone from within the app.", with Cancel and a red Restore.
+Restore sets the importer to restore mode and opens it; Cancel does nothing. The chosen file goes through
+`SettingsBackupActions.restoreFromFile(at:)`.
 `BackupService.restoreReplace(from:)`, in order:
 0. No workout may be in progress (above) — `RestoreError.workoutInProgress`, before anything else.
 1. The source must be a folder — a single `.json` is refused: "This looks like an older single-file backup. Full
@@ -489,7 +549,7 @@ mode and opens it; Cancel does nothing.
    "This backup format (<v>) isn't supported for restore. Your current data was not changed."
    The store-schema stamp is logged (`[FitLog] ℹ️ Restore: …`), never a gate.
 3. The pre-restore snapshot: the current store is exported, WITH audio whatever the toggle says, to
-   `Application Support/PreRestoreSnapshots/`. **Trust is by NAME** ((du)): the "Last pre-restore backup" line, the
+   `Application Support/PreRestoreSnapshots/`. **Trust is by NAME** ((du)): the "Undo Last Restore" row, the
    undo's source and the pruning read ONLY `pre-restore-<unix seconds>/` folders, and a copy gets that name only once
    its restore's save has succeeded (step 4b). It is written ATOMICALLY: first under `incomplete-pre-restore-<UUID>/`,
    and renamed, once complete, to `pending-pre-restore-<UUID>/` — a PENDING name nothing trusts; on any failure the
@@ -531,7 +591,7 @@ mode and opens it; Cancel does nothing.
 
    **The old untrusted list.** Before (du), a failed restore's copy that couldn't be deleted had its `pre-restore-<ts>`
    name recorded in UserDefaults `untrustedPreRestoreSnapshots`. That list is still READ — every name on it stays
-   untrusted, skipped by the line, the undo and the pruning — and the clean-up drops only a name whose folder is gone,
+   untrusted, skipped by the Undo Last Restore row, the undo and the pruning — and the clean-up drops only a name whose folder is gone,
    from the list belonging to that folder (`SnapshotLocation`, (ga)). No code writes a new name to it. The key is
    never just dropped: a listed copy would be trusted again.
 4b. Only once that save has succeeded is the copy renamed from its pending name to `pre-restore-<unix seconds>/` —
@@ -568,21 +628,24 @@ The App Lock flag is not in the payload, so the device's lock setting is unchang
 with its message — every restore failure message says nothing was changed; success, "Restore Complete".
 
 ### Last pre-restore backup line
-The On This Device card (Settings → Backup and Restore) shows "Last pre-restore backup" with the newest snapshot's date and time
-(`latestPreRestoreSnapshotDate()`, read from the trusted `pre-restore-<timestamp>` folder names only), or "None yet". The
-snapshot lives in the app's private container, so this line is the on-device sign that the safety copy ran. With a
-snapshot the line reads "… · Tap to restore" and opens the alert "Restore from Last Backup?" — "Restore your data from
-before the last restore? Your current data is backed up first.", with Cancel and a red Restore; Cancel does nothing.
-Restore → `restoreFromLatestPreRestoreSnapshot()`: it restores
+The Restore group of Settings → Backup and Restore ends with the row "Undo Last Restore" (`backupUndoRow`), whose value
+on the right, in the secondary colour, is the newest snapshot's date and time in the medium-date, short-time style
+(`latestPreRestoreSnapshotDate()`, read from the trusted `pre-restore-<timestamp>` folder names only), or "None yet"
+(`SettingsRowValues.undoLastRestore`). The snapshot lives in the app's private container, so this row is the on-device
+sign that the safety copy ran. With a snapshot the row is a button, and — after the workout-in-progress check (SE9) — it
+opens the alert "Undo Last Restore?" — "Restore your data from before the last restore? Your current data is backed up
+first.", with Cancel and a red Undo; Cancel does nothing. Undo → `SettingsBackupActions.undoLastRestore()` →
+`restoreFromLatestPreRestoreSnapshot()`: it restores
 the MOST RECENT snapshot only (no list) through `restoreReplace` — which writes its own fresh snapshot first, so the
 undo can itself be undone — and only after that succeeds AND its new copy got its trusted name (step 4b),
 `pruneOldPreRestoreSnapshots(keepLatest: 1, protecting:)` deletes the STRICTLY OLDER trusted snapshots; a pending or
 incomplete copy is never pruned, and neither is the copy the Undo just wrote, whatever the sort order (its name sorts
 as the newest — step 4b — and the protection holds even if it didn't). `keepLatest` is floored to 1, so the current recovery path is never deleted and there is
-never a moment with no snapshot. No snapshot → the line is not tappable; a snapshot gone between read and tap →
-"There's no pre-restore backup to restore from. Your current data was not changed."
+never a moment with no snapshot. No snapshot → the row reads "None yet" and is not a button, so it is not tappable; a
+snapshot gone between read and tap → "There's no pre-restore backup to restore from. Your current data was not changed."
 
-Files: `Repository/BackupService.swift`, `Views/SettingsView.swift`.
+Files: `Repository/BackupService.swift`, `Views/SettingsBackupView.swift`, `Utilities/SettingsBackupActions.swift`,
+`Utilities/SettingsRowValues.swift`.
 
 ### The coupling guard and the store-schema stamp
 A `@Model` can gain a field while its backup DTO does not, and nothing else would notice — backup decoding is lenient
@@ -609,27 +672,31 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
 - **App-private (IC10):** not visible in the Files app.
 - **Not `.complete` (IC2):** the copy keeps the container's default protection, so iCloud can upload it while the
   device is locked; the local `VoiceNotes/` files stay `.complete`.
-- **Availability (IC5):** `ubiquityIdentityToken` gates both rows, re-checked on `NSUbiquityIdentityDidChange`;
-  unavailable rows show `icloud.slash` and "Sign into iCloud to back up" / "Sign into iCloud to restore".
-- **Back up:** `ICloudBackup.backUp` removes any earlier temp copy, builds the container with `exportContainer(to:)` as
+- **Availability (IC5):** `ubiquityIdentityToken` gates both rows — Back Up to iCloud and Restore from iCloud on the
+  Backup and Restore screen — re-checked when the screen appears and on `NSUbiquityIdentityDidChange`; unavailable,
+  both rows are dimmed and not tappable, and the Back Up footnote starts with "Sign into iCloud to back up or
+  restore."
+- **Back up:** Back Up to iCloud (a spinner at the row's right edge while it runs) → `ICloudBackup.backUp` removes any earlier temp copy, builds the container with `exportContainer(to:)` as
   `tmp/FitLogBackup.fitlogbackup`, replaces the iCloud copy, and deletes the temp on SUCCESS only — a failure after
   the build leaves it ((cg)). The iCloud container URL is resolved OFF the main thread (`ubiquityContainerURL()`),
   because the first access can block. Surfacing (IC6): not signed in or unavailable → the
   "iCloud Backup Failed" alert; any other failure → the toast "Couldn't back up to iCloud — please try again";
   success → "Backed Up to iCloud" — "A copy of your data was saved to iCloud. It uploads in the background when you're
   online." The background upload itself is not observed.
-- **Restore:** an alert, "Restore from iCloud Backup?" — "This replaces ALL current data with your iCloud backup. Your
-  current data is backed up first. This can't be undone from within the app.", with Cancel and a red Restore; Cancel
-  does nothing. Restore → `ICloudBackup.restore` finds the package
+- **Restore:** Restore from iCloud, after the workout-in-progress check (SE9), shows an alert, "Restore from iCloud
+  Backup?" — "This replaces ALL current data with your iCloud backup. Your current data is backed up first. This can't
+  be undone from within the app.", with Cancel and a red Restore; Cancel does nothing. Restore →
+  `SettingsBackupActions.restoreFromICloud()` → `ICloudBackup.restore` finds the package
   (absent → "No iCloud Backup Found" — "Back up to iCloud first, then you can restore here.", informational, IC4), waits
   until it is fully downloaded (IC3, SE8 — `awaitDownload`: start the download, then poll up to 200 × 0.3 s; not
   current → `downloadFailed`), because a placeholder would make the audio import skip the not-yet-downloaded `.m4a` and
   audio would silently drop; only then does it call `restoreReplace` — so every transport failure happens before the store is
-  touched, and the pre-restore snapshot runs as for a local restore. The row reads "Downloading backup…" with a
-  spinner meanwhile. The package's audio goes through the same import (IC7). Failures → "Restore Failed"; success →
-  "Restore Complete".
+  touched, and the pre-restore snapshot runs as for a local restore. Meanwhile the row's value is "Downloading
+  backup…", in the secondary colour, with no spinner. The package's audio goes through the same import (IC7). Failures
+  → "Restore Failed"; success → "Restore Complete".
 
-Files: `Repository/ICloudBackup.swift`, `Views/SettingsView.swift`, `FitLogApp.swift`.
+Files: `Repository/ICloudBackup.swift`, `Views/SettingsBackupView.swift`, `Utilities/SettingsBackupActions.swift`,
+`FitLogApp.swift`.
 
 ### Temporary files
 iOS does not reliably empty an app's `tmp/` (a device held every export since July), so FitLog removes its own
@@ -662,10 +729,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   and again at the start of `restoreReplace`; a refused restore changes nothing; a check that can't tell refuses** →
   `BackupRestoreAllOrNothingTests` (`testRestore_workoutInProgress_isRefused_andNothingChanges`,
   `testUndo_workoutInProgress_isRefused_andNothingChanges`, `testEntryPointCheck_refusesOnlyWhileAWorkoutIsInProgress`,
-  `testRestore_noWorkoutInProgress_restoresAsBefore`, `testRestoreFailedAlert_messages`). That each Settings button calls
-  `restoreAllowed()` first → `RestoreWorkoutInProgressUITests` for Restore from a File and the "Last pre-restore backup"
-  row (`-uitestSeedActiveHome -uitestSeedPreRestore`); Restore from iCloud → NO GUARD (its row needs a signed-in
-  iCloud account, which the simulator doesn't have). (SE9)
+  `testRestore_noWorkoutInProgress_restoresAsBefore`, `testRestoreFailedAlert_messages`). That each button on the
+  Backup and Restore screen calls `restoreAllowed()` first → `RestoreWorkoutInProgressUITests` for Restore from a File
+  and the "Undo Last Restore" row (`-uitestSeedActiveHome -uitestSeedPreRestore`); Restore from iCloud → NO GUARD (its
+  row needs a signed-in iCloud account, which the simulator doesn't have). (SE9)
 - **A restore is all or nothing** — a failed fetch in the clear or the apply throws, one save commits the clear and the
   apply, a throw rolls the context back, and the audio and the settings change only after that save; the safety copy
   is strict (a failed fetch or audio copy aborts it), while export keeps its partial-schema leniency →
@@ -692,7 +759,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testRestore_failed_…`). The launch call itself → NO GUARD (a test can't run `didFinishLaunching`).
 - **A safety copy is trusted only once its restore's save has succeeded, by its name alone** ((du), SE7) — written
   `incomplete-…`, then `pending-pre-restore-<UUID>` (untrusted), and renamed to `pre-restore-<unix seconds>` only after
-  the save; the line, the undo's source and the pruning read only that name. A failed restore's copy that can't be
+  the save; the Undo Last Restore row, the undo's source and the pruning read only that name. A failed restore's copy that can't be
   deleted stays pending and is named in the discard marker, which only ALLOWS the clean-up to delete it and never
   decides trust; a marker that isn't well-formed deletes nothing. An UNMARKED pending copy (a crash before the save) is
   never deleted — not by the clean-up, not by the undo's pruning. A copy that saved but couldn't be given its trusted
@@ -745,7 +812,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testReadinessDay_excludedFromBackupRoundTrip_restoreLeavesItUntouched_safetyCopyHoldsNone`,
   `testReadinessDay_importLeavesItUntouched`). Never add a `ReadinessDay` DTO, and never fetch it in `clearAllData`.
 - **The store-schema stamp is informational and never gates a restore** → `BackupStoreSchemaStampTests`.
-- **One `.fileImporter` on the Settings view** (SE4). → NO GUARD; a second one compiles and silently shadows the first.
+- **One `.fileImporter` in Settings, on the Backup and Restore screen** (SE4) — no other Settings view has one. → NO
+  GUARD; a second one compiles and silently shadows the first. That Add from a Backup File and Restore from a File's
+  Restore each open it → `SettingsBackupScreenUITests.testAddFromABackupFile_opensTheFilePicker`,
+  `SettingsConfirmAlertUITests.testRestoreFromFileAlert_restoreOpensTheFilePicker`.
 - **The store is never mirrored to CloudKit** (SE6). → NO GUARD; keep `cloudKitDatabase: .none`.
 - **iCloud: fixed names, availability, the package is the export's output, the copy is not `.complete`, the replace
   overwrites, the download gate** (SE8) → `ICloudBackupTests`. A real iCloud round-trip → device-only (`docs/device-signoff.md`).
@@ -786,9 +856,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testTypedBar_swipingSettingsDownSavesIt`, `testEmptyBarField_hintIs45InLbs_and20InKg`; a unit change there is a
   pick from the Units menu); each test records the unit and the bar the field showed when it began and puts them back
   through Settings itself. That each of the four success
-  paths — the import, the restore from a file, the undo and the iCloud restore — calls `BarWeightField.reload()` → NO
-  GUARD (a test can't complete a restore or an import in Settings). `BarWeightInput.reexpress` → `BarWeightInputTests`
-  pins the helper only; Settings no longer calls it.
+  paths — the import, the restore from a file, the undo and the iCloud restore — reports once and only on success, and
+  that the main screen's handler reloads the field (a typed bar is dropped, the restored bar shows, and `save()` then
+  writes nothing; a failed call reports nothing and the typed bar stays) → `SettingsBackupActionsTests`
+  (`testRestoreFromAFile_success_reportsOnce_theTypedBarIsDropped_andSaveWritesNothing`,
+  `testAddFromABackupFile_success_reportsOnce_theTypedBarIsDropped_andSaveWritesNothing`,
+  `testUndoLastRestore_success_reportsOnce_theTypedBarIsDropped_andSaveWritesNothing`,
+  `testRestoreFromICloud_success_reportsOnce_theTypedBarIsDropped_andSaveWritesNothing`,
+  `testFailedRestoreImportUndoAndICloudRestore_reportNothing_andTheTypedBarStays`), each through
+  `SettingsBackupActions.barWeightReload(for:)` over a binding on a field. That the Backup and Restore screen makes
+  those four calls through `SettingsBackupActions`, and that the main screen passes that handler as the screen's
+  `onDataReplaced` → NO GUARD (a UI test can't complete a restore or an import in Settings). `BarWeightInput.reexpress`
+  → `BarWeightInputTests` pins the helper only; Settings no longer calls it.
 - **The Body Weight field enables Log for a usable number ("80,5" in kg logs 80.5 kg), converts a usable typed number
   to kilograms once on a unit change and keeps it ("180" typed in lbs reads "81.8" in kg and "180" back in lbs, and Log
   stores 180 lbs in kilograms, never 180 kg), leaves an unusable entry as typed, replaces the kept number when the user
@@ -802,10 +881,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   shows a typed number surviving the trip). `SettingsBodyWeightView.logWeight()` takes its kilograms only from
   `BodyWeightField.takeKilogramsToLog()`; that the button's wiring does → the UI test above.
 - **The four data confirmations — the three restores and "Delete all Coach data?" — are alerts with exactly two
-  buttons, Cancel and a red button that names the action ("Restore"; "Delete"), never "Continue"; Cancel does nothing**
+  buttons, Cancel and a red button that names the action ("Restore"; "Undo" on "Undo Last Restore?"; "Delete"), never
+  "Continue"; Cancel does nothing**
   → "Restore from a File?": `SettingsScreenshotTests.testRestoreFromFileConfirmDark` (Cancel opens no file picker) and
-  `SettingsConfirmAlertUITests.testRestoreFromFileAlert_restoreOpensTheFilePicker` (Restore opens it); "Restore from
-  Last Backup?": `SettingsConfirmAlertUITests.testUndoRestoreAlert_cancelRunsNothing_restoreRunsTheUndo`; "Delete all
+  `SettingsConfirmAlertUITests.testRestoreFromFileAlert_restoreOpensTheFilePicker` (Restore opens it); "Undo Last
+  Restore?" — its message, exactly Cancel and Undo, no button "Restore", and no alert titled "Restore from Last
+  Backup?": `SettingsConfirmAlertUITests.testUndoLastRestoreAlert_cancelRunsNothing_undoRunsTheUndo`; "Delete all
   Coach data?": `CoachDataScreenshotTests.testDeleteAllCard_andConfirm` (Cancel deletes no turn) and
   `SettingsCoachScreenUITests.testCoachScreen_fourGroupsInOrder_theirControls_andTheDeleteAlert`. "Restore from iCloud
   Backup?" → NO GUARD (its row needs a signed-in iCloud account, which the simulator doesn't have). The action button's
@@ -819,12 +900,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   spend reads "Paused" at a $0 limit (checked first), "Limit reached" at or over the limit, else "$0.19 of $10"; each
   Health state's value, and only Connected, Not Connected and Off tappable — the Health footnote line for each state,
   and the version line built from the bundle's two fields; the Coach screen's memory count reads "None", "1 fact",
-  "3 facts"** → `SettingsRowValuesTests`
+  "3 facts"; the Backup and Restore screen's Undo Last Restore row reads "None yet" and is not tappable with no safety
+  copy, and with one reads its date and time (medium date, short time) and is tappable** → `SettingsRowValuesTests`
   (`testCount_zeroIsNone_oneAndThreeAreTheirNumbers`, `testMemoryFacts_zeroIsNone_oneIsOneFact_andThreeIsThreeFacts`,
   `testBodyWeight_noWeighInIsNone_and80KgReads176Point5Lbs`,
   `testCoachSpend_pausedAtAZeroLimit_limitReachedAtOrOverIt_elseSpentOfLimit`,
   `testHealth_eachStatesValue_andOnlyConnectedNotConnectedAndOffAreTappable`,
-  `testHealthFootnote_eachStatesLine_andNoneWhileReading`, `testVersionLine_isBuiltFromTheBundlesTwoFields`).
+  `testHealthFootnote_eachStatesLine_andNoneWhileReading`, `testVersionLine_isBuiltFromTheBundlesTwoFields`,
+  `testUndoLastRestore_noSafetyCopyIsNoneYetAndNotTappable_aCopyReadsItsDateAndTimeAndIsTappable`). On screen, the row
+  is a button with a safety copy seeded → `SettingsBackupScreenUITests` (below) and
+  `SettingsConfirmAlertUITests.testUndoLastRestoreAlert_cancelRunsNothing_undoRunsTheUndo`; that with none it is a
+  plain row, not a button → NO GUARD on screen (only the value's tappable flag is unit-tested).
 - **The Units and Appearance menus write their settings — picking "kg" makes the Units row and the Bar Weight unit read
   "kg", picking "Dark" makes the Appearance row read "Dark", and both survive closing Settings** →
   `SettingsMainScreenUITests.testUnitsAndAppearanceMenus_writeTheirSettings` (it puts both back through the menus);
@@ -843,11 +929,29 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `SettingsCoachScreenUITests.testCoachScreen_fourGroupsInOrder_theirControls_andTheDeleteAlert` (it never taps Delete,
   "Clear" or the stepper).
 - **The main screen's Coach row is redrawn after a limit change or a delete-all on the Coach screen** → NO GUARD.
+- **The Backup and Restore screen lists Back Up, Restore and Add Workouts, in that order, each header's words, with the
+  rows Back Up to iCloud, Export a Backup File, the Include voice recordings switch, Restore from iCloud, Restore from a
+  File, Undo Last Restore and Add from a Backup File in that order, each plain button's name exactly; signed out of
+  iCloud (the simulator) the two iCloud rows are not tappable and the Back Up footnote is the one text starting "Sign
+  into iCloud to back up or restore."; the Restore and Add Workouts footnotes word for word; the Undo row, with a safety
+  copy seeded, a button reading "Undo Last Restore" and not "None yet"; and none of the old cards' headers or labels
+  ("On This Device", "iCloud", "Export Workout Data", "Import Workout Data", "Back up to iCloud", "Include voice
+  recordings in backup", "Last pre-restore backup", "Sign into iCloud to back up", "Sign into iCloud to restore")** →
+  `SettingsBackupScreenUITests.testBackupScreen_threeGroupsInOrder_theirRows_theFootnotes_andTheSignedOutICloudRows`.
+  The signed-in footnote and the rows enabled while signed in → NO GUARD (the simulator has no iCloud account).
+- **Add from a Backup File opens the file picker directly, with no alert** →
+  `SettingsBackupScreenUITests.testAddFromABackupFile_opensTheFilePicker`.
+- **The two iCloud in-flight flags are the main screen's state, so a running iCloud backup or restore still shows when
+  the user leaves the Backup and Restore screen and comes back** → NO GUARD (it needs a signed-in iCloud account).
+- **The results of a restore and of an iCloud backup are the main screen's state (`SettingsBackupOutcome`) and present
+  on Settings' NavigationStack (`SettingsBackupOutcomeAlerts`), so they show after the user left the Backup and Restore
+  screen** → NO GUARD (it needs a signed-in iCloud account).
 - **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
   builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence`,
-  `testBackupDataCardDark`, `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark`, `testBodyWeightScreenDark`,
-  `testDeveloperToolsScreenDark`, …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
+  `testBackupDataCardDark` — the top of the Backup and Restore screen, its Back Up and Restore groups and their
+  footnotes, without scrolling — `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark` — "Restore from a File?"
+  over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark`, …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
   `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`, `CustomExercisesScreenshotTests`; regenerated with
   `scripts/regen-screenshots.sh`. Any screenshot target is brought fully into view with the shared
   `ScreenshotVisibility.scrollUntilFullyVisible`. The shared Settings helpers (opening Settings, a row's text and
@@ -856,7 +960,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 ## Known issues
 
-- A failed export shows no message (`SettingsView` ~:723, `try?`). → roadmap: (bv)
+- A failed export shows no message (`SettingsBackupView.exportWorkouts`, `try?`). → roadmap: (bv)
 - An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup`; the temp sweep
   deliberately doesn't match that name. → roadmap: (cg)
 - Code comments citing old facts or section names (in `BackupService`, `SettingsView` and `BackupCouplingGuardTests`;

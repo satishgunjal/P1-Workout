@@ -1,7 +1,8 @@
 import Foundation
 
 /// The values the Settings main screen shows on the right of its rows, its Health and Privacy footnote line and its
-/// version line, and the Coach screen's memory count (docs/features/settings-export.md, "The Settings screen") — pure
+/// version line, the Coach screen's memory count and the Backup and Restore screen's "Undo Last Restore" value
+/// (docs/features/settings-export.md, "The Settings screen") — pure
 /// functions, without a view, a store or UserDefaults, so a unit test can call each one (`SettingsRowValuesTests`).
 enum SettingsRowValues {
 
@@ -52,6 +53,22 @@ enum SettingsRowValues {
         case .unavailable:  return HealthRow(value: "Unavailable", isTappable: false)
         case .loading:      return HealthRow(value: "Reading…", isTappable: false)
         }
+    }
+
+    /// The Backup and Restore screen's "Undo Last Restore" row's value and whether a tap does anything.
+    struct UndoRow: Equatable {
+        let value: String
+        let isTappable: Bool
+    }
+
+    /// The "Undo Last Restore" row for the newest safety copy's date: none → "None yet", not tappable; a date → its
+    /// date and time in the app's medium-date, short-time style, tappable.
+    static func undoLastRestore(latest: Date?) -> UndoRow {
+        guard let latest else { return UndoRow(value: "None yet", isTappable: false) }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return UndoRow(value: formatter.string(from: latest), isTappable: true)
     }
 
     /// The Health line of the Health and Privacy footnote for an access state; nil while Health is being read.

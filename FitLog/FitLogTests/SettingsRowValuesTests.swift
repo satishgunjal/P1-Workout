@@ -1,8 +1,8 @@
 import XCTest
 @testable import FitLog
 
-/// The Settings main screen's row values, Health footnote line and version line, and the Coach screen's memory count,
-/// `SettingsRowValues`
+/// The Settings main screen's row values, Health footnote line and version line, the Coach screen's memory count, and
+/// the Backup and Restore screen's "Undo Last Restore" value, `SettingsRowValues`
 /// (docs/features/settings-export.md, "The Settings screen"). Pure functions: no UserDefaults and no store are touched
 /// ((ga)). Every value is compared exactly.
 @MainActor
@@ -55,6 +55,20 @@ final class SettingsRowValuesTests: XCTestCase {
         XCTAssertEqual(SettingsRowValues.healthFootnote(.accessOff), HealthCopy.accessOffGuidance)
         XCTAssertEqual(SettingsRowValues.healthFootnote(.unavailable), "Apple Health isn't available on this device.")
         XCTAssertNil(SettingsRowValues.healthFootnote(.loading))
+    }
+
+    func testUndoLastRestore_noSafetyCopyIsNoneYetAndNotTappable_aCopyReadsItsDateAndTimeAndIsTappable() {
+        XCTAssertEqual(SettingsRowValues.undoLastRestore(latest: nil),
+                       SettingsRowValues.UndoRow(value: "None yet", isTappable: false))
+
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        let row = SettingsRowValues.undoLastRestore(latest: date)
+        XCTAssertTrue(row.isTappable, "a safety copy makes the row tappable")
+        XCTAssertEqual(row.value, formatter.string(from: date), "its date and time, medium date and short time")
+        XCTAssertNotEqual(row.value, "None yet")
     }
 
     func testVersionLine_isBuiltFromTheBundlesTwoFields() {

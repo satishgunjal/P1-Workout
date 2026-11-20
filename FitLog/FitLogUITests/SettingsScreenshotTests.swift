@@ -128,9 +128,10 @@ final class SettingsScreenshotTests: XCTestCase {
 
     // MARK: - 4. Backup and Restore (dark)
 
-    /// Settings → Backup and Restore: the "On This Device" card — the Restore-from-a-File row (B2), the "Include voice
-    /// recordings" toggle and the "Last pre-restore backup" line (B2.1) — with the iCloud card. Dark (app-forced via
-    /// `-uitestDark`); a seeded pre-restore folder makes the snapshot line show a timestamp rather than "None yet".
+    /// Settings → Backup and Restore at the top of the screen, without scrolling: the Back Up group (Back Up to iCloud,
+    /// Export a Backup File, the Include voice recordings switch) with its signed-out footnote, and the Restore group
+    /// (Restore from iCloud, Restore from a File, Undo Last Restore) with its footnote. Dark (app-forced via
+    /// `-uitestDark`); a seeded pre-restore folder makes the Undo row show a date and time rather than "None yet".
     @MainActor
     func testBackupDataCardDark() throws {
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark"]
@@ -140,12 +141,23 @@ final class SettingsScreenshotTests: XCTestCase {
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
 
-        // The pre-restore line is the On This Device card's last row; bring it fully into frame.
-        let lastLine = elementContaining("Last pre-restore backup")
-        XCTAssertTrue(lastLine.waitForExistence(timeout: UITestWait.element), "the 'Last pre-restore backup' line")
-        scrollUntilFullyVisible(lastLine, in: app)
-        XCTAssertTrue(elementContaining("Restore from a File").exists)
-        XCTAssertTrue(elementContaining("Include voice recordings").exists)
+        for (id, words) in [("backupHeaderBackUp", "back up"), ("backupHeaderRestore", "restore")] {
+            let header = settingsElement(id, in: app)
+            XCTAssertTrue(header.waitForExistence(timeout: UITestWait.element), "the '\(words)' header")
+            XCTAssertEqual(header.label.lowercased(), words)
+        }
+        for id in ["backupICloudBackUpRow", "backupExportRow", "backupIncludeAudioToggle",
+                   "backupICloudRestoreRow", "backupRestoreFromFileRow", "backupUndoRow"] {
+            XCTAssertTrue(isOnSettingsScreen(settingsElement(id, in: app), in: app), "'\(id)' is on screen")
+        }
+        XCTAssertTrue(exactText("Sign into iCloud to back up or restore. iCloud keeps your latest backup. Export saves "
+            + "a copy wherever you choose — use it if iCloud is full or off. Voice recordings make a backup larger.").exists,
+            "the signed-out Back Up footnote, exactly")
+        XCTAssertTrue(exactText("A restore replaces all current data. FitLog saves a copy of your current data first, so "
+            + "you can undo it.").exists, "the Restore footnote, exactly")
+        let undoText = settingsRowText("backupUndoRow", in: app)
+        XCTAssertTrue(undoText.contains("Undo Last Restore"), "the Undo row — got '\(undoText)'")
+        XCTAssertFalse(undoText.contains("None yet"), "a safety copy is seeded: not 'None yet' — got '\(undoText)'")
         shot("settings-03-data-card-dark")
 
         closeSettings()
@@ -316,11 +328,6 @@ final class SettingsScreenshotTests: XCTestCase {
             XCTAssertTrue(isOnSettingsScreen(settingsElement(id, in: a), in: a), "'\(id)' is on screen",
                           file: file, line: line)
         }
-    }
-
-    /// The first element whose label contains `text`.
-    @MainActor private func elementContaining(_ text: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
     }
 
     /// A static text whose label is exactly `text` (an NSPredicate: XCUITest refuses a subscript lookup by a long

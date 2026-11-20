@@ -1,8 +1,8 @@
 import XCTest
 
-/// Shared helpers for the data confirmations in Settings — "Restore from a File?", "Restore from Last
-/// Backup?" and "Delete all Coach data?" (docs/features/settings-export.md). Each is a standard alert with
-/// exactly two buttons, Cancel and a red button that names the action. Used by `SettingsConfirmAlertUITests`,
+/// Shared helpers for the data confirmations in Settings — "Restore from a File?", "Undo Last Restore?" and
+/// "Delete all Coach data?" (docs/features/settings-export.md). Each is a standard alert with exactly two
+/// buttons, Cancel and a red button that names the action. Used by `SettingsConfirmAlertUITests`,
 /// `SettingsScreenshotTests` and `CoachDataScreenshotTests`.
 extension XCTestCase {
 
@@ -53,8 +53,9 @@ extension XCTestCase {
     }
 }
 
-/// The restore confirmations are alerts with Cancel and a red Restore; Cancel does nothing, and Restore runs
-/// its action. "Restore from iCloud Backup?" is not covered: its row needs a signed-in iCloud account, which
+/// The restore confirmations are alerts with Cancel and a red button naming the action — Restore on "Restore
+/// from a File?", Undo on "Undo Last Restore?"; Cancel does nothing, and the red button runs its action.
+/// "Restore from iCloud Backup?" is not covered: its row needs a signed-in iCloud account, which
 /// the simulator doesn't have. "Restore from a File?" with Cancel is covered by
 /// `SettingsScreenshotTests.testRestoreFromFileConfirmDark`. Captures no screenshot.
 final class SettingsConfirmAlertUITests: XCTestCase {
@@ -63,40 +64,44 @@ final class SettingsConfirmAlertUITests: XCTestCase {
     private let fileMessage = "This replaces ALL current data with the backup you choose next. Your current data is "
         + "backed up first. This can't be undone from within the app."
 
-    /// The "Last pre-restore backup" row → "Restore from Last Backup?". Cancel runs nothing; Restore runs the
-    /// undo.
+    /// The "Undo Last Restore" row → "Undo Last Restore?". Cancel runs nothing; Undo runs the undo. The alert has
+    /// no button "Restore", and no alert carries the old title "Restore from Last Backup?".
     ///
     /// The seeded snapshot is an EMPTY folder (`UITestSeed.seedPreRestoreSnapshotFolder`), so an undo run from
     /// it throws `unreadableContainer` at the payload check in `BackupService.restoreReplace` — before the
     /// safety copy and before anything is cleared — and Settings shows "Restore Failed". That is why the Cancel
     /// check looks for "Restore Failed" as well as "Restore Complete".
     @MainActor
-    func testUndoRestoreAlert_cancelRunsNothing_restoreRunsTheUndo() throws {
+    func testUndoLastRestoreAlert_cancelRunsNothing_undoRunsTheUndo() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore"]
         app.launch()
         openSettings(in: app)
 
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Last pre-restore backup")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the 'Last pre-restore backup' row exists")
-        XCTAssertTrue(scrollUntilHittable(row, in: app), "the 'Last pre-restore backup' row can be tapped")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Undo Last Restore")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the 'Undo Last Restore' row exists")
+        XCTAssertTrue(scrollUntilHittable(row, in: app), "the 'Undo Last Restore' row can be tapped")
         row.tap()
 
         // Cancel: the alert closes and no restore runs.
-        let alert = assertConfirmationAlert("Restore from Last Backup?", message: undoMessage, action: "Restore", in: app)
+        let alert = assertConfirmationAlert("Undo Last Restore?", message: undoMessage, action: "Undo", in: app)
+        XCTAssertFalse(alert.buttons["Restore"].exists, "'Undo Last Restore?': no button titled 'Restore'")
+        XCTAssertFalse(app.alerts["Restore from Last Backup?"].exists, "no alert carries the old title")
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
         XCTAssertFalse(app.alerts["Restore Complete"].waitForExistence(timeout: 3), "Cancel runs no restore")
         XCTAssertFalse(app.alerts["Restore Failed"].exists, "Cancel runs no restore")
         XCTAssertTrue(app.navigationBars["Backup and Restore"].exists, "still on the Backup and Restore screen")
 
-        // Restore: the alert closes and the undo runs — it reports a result.
+        // Undo: the alert closes and the undo runs — it reports a result.
         XCTAssertTrue(waitUntilHittable(row, timeout: UITestWait.element), "the row can be tapped again")
         row.tap()
-        let again = assertConfirmationAlert("Restore from Last Backup?", message: undoMessage, action: "Restore", in: app)
-        again.buttons["Restore"].tap()
-        XCTAssertTrue(again.waitForNonExistence(timeout: UITestWait.element), "Restore closes the alert")
+        let again = assertConfirmationAlert("Undo Last Restore?", message: undoMessage, action: "Undo", in: app)
+        XCTAssertFalse(again.buttons["Restore"].exists, "'Undo Last Restore?': no button titled 'Restore'")
+        XCTAssertFalse(app.alerts["Restore from Last Backup?"].exists, "no alert carries the old title")
+        again.buttons["Undo"].tap()
+        XCTAssertTrue(again.waitForNonExistence(timeout: UITestWait.element), "Undo closes the alert")
         if !app.alerts["Restore Failed"].waitForExistence(timeout: UITestWait.element) {
             XCTAssertTrue(app.alerts["Restore Complete"].exists, "Restore runs the undo, which reports a result")
         }
