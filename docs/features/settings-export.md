@@ -8,7 +8,8 @@ temporary-file clean-up.
 
 **Owns:** the Settings screen — the main screen's groups, rows, values, footnotes and version line, their order, the
 General settings (units, appearance, bar weight), the Body Weight screen's layout, the Developer Tools screen (debug
-builds only), and the Coach and Backup and Restore screens that hold the Coach cards and the two data cards; the
+builds only), the Coach screen's groups (Usage, Memory, Conversation, Data), and the Backup and Restore screen that
+holds the two data cards; the
 error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`,
 `ErrorToastHost`, `ToastWindowManager`); the backup — the 4.0 container and `BackupPayload`, what it carries and what it
 leaves out, export, import, restore-replace, the pre-restore snapshot and undo (`BackupService`), the backup coupling
@@ -261,7 +262,9 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
   when the user comes back from its screen.
 - **Coach:** the month's estimate and the limit in the allowance's money format ("$0.19 of $10"); "Paused" when the
   limit is $0; "Limit reached" once the estimate has reached the limit — from the same `AgentSpendMeter` summary the
-  Coach Usage card reads. Opens the Coach screen (below).
+  Coach screen's Usage group reads. Opens the Coach screen (below). A limit change or a delete-all on the Coach screen
+  redraws this row: the Coach screen calls back (`onUsageChanged`), which bumps `SettingsView.coachUsageRevision`, a
+  state `coachGroup` reads.
 - **Apple Health:** "Connected", "Not Connected", "Off", "Unavailable", or "Reading…" while it loads. Connected opens
   the Readiness detail screen; Not Connected opens the Health primer; Off opens FitLog's page in the iPhone's Settings
   app; Unavailable and Reading… are not tappable and show no chevron (the two Button rows draw a chevron matching the
@@ -276,7 +279,8 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
 The row values, the Health footnote line and the version line are pure functions in `SettingsRowValues`
 (`Utilities/SettingsRowValues.swift`, no view, no store, no UserDefaults): `count`, `bodyWeight`, `coachSpend` ("Paused"
 is checked first — a $0 limit is also at the limit), `health` (the value and whether the row is tappable),
-`healthFootnote` and `versionLine` (a missing field reads as an empty string). Each main-screen header, row and the
+`healthFootnote` and `versionLine` (a missing field reads as an empty string); and, for the Coach screen's Memory row,
+`memoryFacts`. Each main-screen header, row and the
 version line carries an accessibility identifier (`settingsHeaderGeneral` … `settingsHeaderDeveloper`,
 `settingsUnitsRow`, `settingsAppearanceRow`, `settingsRoutinesRow`, `settingsCustomExercisesRow`,
 `settingsBodyWeightRow`, `settingsCoachRow`, `settingsAppleHealthRow`, `settingsAppLockToggle`, `settingsBackupRow`,
@@ -324,27 +328,40 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     backup** toggle ("Off = text and transcripts only. On = also copy the audio files (larger backup).") — it governs
     every backup FitLog writes, so it lives with the local controls · the **Last pre-restore backup** line.
   - **iCloud:** Back up to iCloud · Restore from iCloud, both availability-gated (below).
-- **The Coach screen**, titled "Coach", holds the four Coach cards, unchanged inside:
-  - **Coach Usage:** a headline ("About $0.19 of $10 used this month"), a progress bar and a detail line ("3 questions
-    · $9.81 left"), every figure computed from `AgentTurn`'s input, output and reasoning tokens × `AgentConfiguration`'s
-    prices (no cost is stored); at the cap, one more line — "Coach is paused — the monthly limit is set to $0. Raise it
-    in Settings to ask again." when the limit is $0, otherwise "You've reached this month's $10 Coach limit. Raise it in
-    Settings, or wait for the reset." (`AgentSpendSummary.capReachedMessage`); a Stepper "Monthly limit" from $0 to
-    $200 in $5 steps, writing `agentMonthlyCapUSD` through `@AppStorage` — the same key the spend-cap store reads; and
-    the caption "An estimate from this app's own usage, not a bill. The limit stops Coach on this device only —
-    reinstalling resets it. Set $0 to pause Coach." It lives in Settings, not Coach: Coach has exactly two controls
-    (`docs/features/coach.md` C7), and an allowance is a standing fact checked occasionally.
-  - **Coach Memory:** a row "What Coach Remembers" whose subtitle counts the facts ("1 stored fact", "N stored facts",
-    or "Facts Coach uses on every question" when there are none), pushing **Coach Memory** (`AgentMemoryView`): each
-    fact with "Added <date>"; tap to edit ("Edit Memory"), swipe to delete, **+** or "Add Memory" to add. A fact added
-    here is the user's own statement (`.userStated`); provenance is not shown. The list is held by
-    `AgentMemoryListModel`, not a `@Query`: it changes only after the store write succeeds, so a failed add or edit
-    toasts "Couldn't save — please try again" (a delete, "Couldn't delete — please try again") and leaves the list
-    unchanged.
-  - **Coach Conversation** has **Clear Conversation** and its confirmation (it hides, deletes nothing); **Coach Data**
-    has **Delete All Coach Data**, whose confirmation is a centred alert, "Delete all Coach data?", with Cancel and a
-    red Delete; its message says it permanently deletes the conversation history and saved diagnostic runs, keeps the
-    memory facts, consent and settings, and resets this month's usage figure. Cancel deletes nothing.
+- **The Coach screen** (`Views/SettingsCoachView.swift`), titled "Coach": an inset-grouped list of four groups in order,
+  each header carrying an accessibility identifier (`coachHeaderUsage`, `coachHeaderMemory`, `coachHeaderConversation`,
+  `coachHeaderData`) and each with a small grey footnote:
+  - **Usage:** one row with a headline ("About $0.19 of $10 used this month", identifier `coachUsageHeadline`), a
+    progress bar (red at the limit, the accent colour otherwise) and a detail line ("3 questions · $9.81 left",
+    `coachUsageDetail`), every figure computed from `AgentTurn`'s input, output and reasoning tokens ×
+    `AgentConfiguration`'s prices (no cost is stored); at the cap, one more line (`coachUsageAtCap`) — "Coach is paused —
+    the monthly limit is set to $0. Raise it in Settings to ask again." when the limit is $0, otherwise "You've reached
+    this month's $10 Coach limit. Raise it in Settings, or wait for the reset." (`AgentSpendSummary.capReachedMessage`).
+    Then, its own row, a Stepper "Monthly limit · $10" (`coachUsageCapStepper`) from $0 to $200 in $5 steps, writing
+    `agentMonthlyCapUSD` through `@AppStorage` — the same key the spend-cap store reads. Footnote: "An estimate from
+    this app's own usage, not a bill. The limit stops Coach on this device only — reinstalling resets it. Set $0 to
+    pause Coach." It lives in Settings, not Coach: Coach has exactly two controls (`docs/features/coach.md` C7), and an
+    allowance is a standing fact checked occasionally.
+  - **Memory:** the row "What Coach Remembers" (`coachMemoryRow`), the number of stored facts on the right — "1 fact",
+    "{n} facts", or "None" (`SettingsRowValues.memoryFacts`; the facts are read with `@Query`, so the count is current
+    when the user comes back from Coach Memory) — pushing **Coach Memory** (`AgentMemoryView`): each fact with "Added
+    <date>"; tap to edit ("Edit Memory"), swipe to delete, **+** or "Add Memory" to add. A fact added here is the
+    user's own statement (`.userStated`); provenance is not shown. The list is held by `AgentMemoryListModel`, not a
+    `@Query`: it changes only after the store write succeeds, so a failed add or edit toasts "Couldn't save — please
+    try again" (a delete, "Couldn't delete — please try again") and leaves the list unchanged. Footnote: "Coach uses
+    these facts on every question."
+  - **Conversation:** **Clear Conversation** in red (`clearConversationButton`) and its confirmation dialog, "Clear
+    conversation?" (it hides, deletes nothing — `docs/features/coach.md` C13). Footnote: "Hides your Coach conversation
+    from the screen and from what Coach reads next. Your rated answers are kept, and this can't be undone here."
+  - **Data:** **Delete All Coach Data** in red (`deleteAllCoachDataButton`), whose confirmation is a centred alert,
+    "Delete all Coach data?", with Cancel and a red Delete; its message says it permanently deletes the conversation
+    history and saved diagnostic runs, keeps the memory facts, consent and settings, and resets this month's usage
+    figure. Cancel deletes nothing. Delete runs `CoachDataModel.eraseAll()` (a failure toasts "Couldn't delete — please
+    try again"; no success is shown before it happened). Footnote: "Permanently deletes your Coach conversation history
+    and any saved diagnostic runs. Your stored memory facts, consent, and other settings are kept — delete individual
+    facts in Coach Memory above. This can't be undone."
+  - A limit change and a delete-all call the screen's `onUsageChanged`, so the main screen's Coach row is redrawn
+    (above).
 - **The Developer Tools screen** (`Views/SettingsDeveloperToolsView.swift`), debug builds only: the whole file, the
   Developer group and its row are `#if DEBUG`, so none of them exists in a Release build (App Store, TestFlight).
   Titled "Developer Tools", four groups in order (header identifiers `developerHeaderAPIKey`,
@@ -360,9 +377,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   - **Golden Set** — "Run the golden set" with "N known-good questions · measures a prompt/model change", opening the
     golden-set screen.
 
-Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/SettingsDeveloperToolsView.swift`,
-`Utilities/SettingsRowValues.swift`, `Utilities/BarWeightField.swift`, `Utilities/BodyWeightField.swift`,
-`Utilities/UserDefaultsKeys.swift`,
+Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/SettingsCoachView.swift`,
+`Views/SettingsDeveloperToolsView.swift`, `Utilities/SettingsRowValues.swift`, `Utilities/BarWeightField.swift`,
+`Utilities/BodyWeightField.swift`, `Utilities/UserDefaultsKeys.swift`,
 `Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
 
 ### Error surfacing
@@ -789,7 +806,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   → "Restore from a File?": `SettingsScreenshotTests.testRestoreFromFileConfirmDark` (Cancel opens no file picker) and
   `SettingsConfirmAlertUITests.testRestoreFromFileAlert_restoreOpensTheFilePicker` (Restore opens it); "Restore from
   Last Backup?": `SettingsConfirmAlertUITests.testUndoRestoreAlert_cancelRunsNothing_restoreRunsTheUndo`; "Delete all
-  Coach data?": `CoachDataScreenshotTests.testDeleteAllCard_andConfirm` (Cancel deletes no turn). "Restore from iCloud
+  Coach data?": `CoachDataScreenshotTests.testDeleteAllCard_andConfirm` (Cancel deletes no turn) and
+  `SettingsCoachScreenUITests.testCoachScreen_fourGroupsInOrder_theirControls_andTheDeleteAlert`. "Restore from iCloud
   Backup?" → NO GUARD (its row needs a signed-in iCloud account, which the simulator doesn't have). The action button's
   red style → NO GUARD (a UI test cannot read a button's role).
 - **The main screen lists its groups and rows in order — General (Units, Appearance, Bar Weight), Workouts (Routines,
@@ -800,8 +818,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The row values — a count reads "None", "1", "3"; no weigh-in reads "None" and 80 kg in lbs "176.5 lbs"; the Coach
   spend reads "Paused" at a $0 limit (checked first), "Limit reached" at or over the limit, else "$0.19 of $10"; each
   Health state's value, and only Connected, Not Connected and Off tappable — the Health footnote line for each state,
-  and the version line built from the bundle's two fields** → `SettingsRowValuesTests`
-  (`testCount_zeroIsNone_oneAndThreeAreTheirNumbers`, `testBodyWeight_noWeighInIsNone_and80KgReads176Point5Lbs`,
+  and the version line built from the bundle's two fields; the Coach screen's memory count reads "None", "1 fact",
+  "3 facts"** → `SettingsRowValuesTests`
+  (`testCount_zeroIsNone_oneAndThreeAreTheirNumbers`, `testMemoryFacts_zeroIsNone_oneIsOneFact_andThreeIsThreeFacts`,
+  `testBodyWeight_noWeighInIsNone_and80KgReads176Point5Lbs`,
   `testCoachSpend_pausedAtAZeroLimit_limitReachedAtOrOverIt_elseSpentOfLimit`,
   `testHealth_eachStatesValue_andOnlyConnectedNotConnectedAndOffAreTappable`,
   `testHealthFootnote_eachStatesLine_andNoneWhileReading`, `testVersionLine_isBuiltFromTheBundlesTwoFields`).
@@ -815,6 +835,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Developer Tools holds API Key, Coach Spend, Coach Feedback and Golden Set, in that order, each tool under its
   header, and the main screen holds none of them** →
   `SettingsMainScreenUITests.testDeveloperTools_holdsTheFourTools_andTheMainScreenHoldsNone`.
+- **The Coach screen lists Usage, Memory, Conversation and Data, in that order, each header's words, with the headline,
+  the detail line, the "Monthly limit" stepper between the detail line and the Memory header, the Usage footnote,
+  "What Coach Remembers" reading "None" on an empty store, the footnote "Coach uses these facts on every question.",
+  Clear Conversation, the Conversation footnote, Delete All Coach Data and the Data footnote; Delete All Coach Data's
+  alert has exactly Cancel and Delete, and Cancel leaves the Coach screen showing** →
+  `SettingsCoachScreenUITests.testCoachScreen_fourGroupsInOrder_theirControls_andTheDeleteAlert` (it never taps Delete,
+  "Clear" or the stepper).
+- **The main screen's Coach row is redrawn after a limit change or a delete-all on the Coach screen** → NO GUARD.
 - **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
   builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence`,
@@ -828,7 +856,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 ## Known issues
 
-- A failed export shows no message (`SettingsView` ~:923, `try?`). → roadmap: (bv)
+- A failed export shows no message (`SettingsView` ~:723, `try?`). → roadmap: (bv)
 - An iCloud backup that fails after building its package leaves `tmp/FitLogBackup.fitlogbackup`; the temp sweep
   deliberately doesn't match that name. → roadmap: (cg)
 - Code comments citing old facts or section names (in `BackupService`, `SettingsView` and `BackupCouplingGuardTests`;

@@ -151,11 +151,12 @@ final class SettingsScreenshotTests: XCTestCase {
         closeSettings()
     }
 
-    // MARK: - 5. Coach Usage card (agent-layer #14 — the allowance, Phase 5.2 Build 4)
+    // MARK: - 5. The Coach screen's Usage group (agent-layer #14 — the allowance)
 
     /// The allowance in its RESTING state: under the cap, with a few seeded turns to price. Spend is
-    /// seeded through the TURN ROWS — there is no stored cost to inject, since every figure on this card
-    /// is computed from token counts at read time. Settings → Coach holds the card.
+    /// seeded through the TURN ROWS — there is no stored cost to inject, since every figure in this group
+    /// is computed from token counts at read time. Settings → Coach: the Usage group at the top of the screen,
+    /// with its footnote and the Memory group's header and row below it.
     ///
     /// Uses `ScreenshotVisibility`'s containment helper rather than an `isHittable` reveal:
     /// hittability is true for a view clipped at the edge of a scroll view, which is how two
@@ -171,19 +172,37 @@ final class SettingsScreenshotTests: XCTestCase {
         openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
 
         let headline = app.staticTexts["coachUsageHeadline"]
-        XCTAssertTrue(headline.waitForExistence(timeout: 5), "the Coach Usage card is present")
+        XCTAssertTrue(headline.waitForExistence(timeout: 5), "the Usage group is present")
         scrollUntilFullyVisible(headline, in: app)
 
         // PLAIN LANGUAGE, not raw tokens (#14): the release surface talks money and questions.
         XCTAssertTrue(headline.label.contains("used this month"), "got: \(headline.label)")
         XCTAssertFalse(headline.label.lowercased().contains("token"),
-                       "raw token counts belong to Developer Tools, not this card")
+                       "raw token counts belong to Developer Tools, not this group")
         XCTAssertTrue(app.staticTexts["coachUsageDetail"].label.contains(" · "),
                       "the middle-dot separator, per the LOCKED convention")
         XCTAssertTrue(app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] %@", "Monthly limit")).firstMatch.exists,
             "the cap is operator-adjustable from here, not a build constant")
         XCTAssertFalse(app.staticTexts["coachUsageAtCap"].exists, "resting state: not at the cap")
+
+        // The Usage group, its footnote, and the Memory group's header and row below it.
+        let usageHeader = settingsElement("coachHeaderUsage", in: app)
+        XCTAssertTrue(usageHeader.exists, "the Usage header")
+        XCTAssertEqual(usageHeader.label.lowercased(), "usage")
+        let memoryHeader = settingsElement("coachHeaderMemory", in: app)
+        XCTAssertTrue(memoryHeader.exists, "the Memory header")
+        XCTAssertEqual(memoryHeader.label.lowercased(), "memory")
+        XCTAssertTrue(exactText("An estimate from this app's own usage, not a bill. The limit stops Coach on this "
+            + "device only — reinstalling resets it. Set $0 to pause Coach.").exists, "the Usage footnote, exactly")
+        let memoryRow = settingsElement("coachMemoryRow", in: app)
+        let memoryText = settingsRowText("coachMemoryRow", in: app)
+        XCTAssertTrue(memoryText.contains("What Coach Remembers"), "the Memory row — got '\(memoryText)'")
+        for (name, element) in [("the Usage header", usageHeader), ("the headline", headline),
+                                ("the detail line", app.staticTexts["coachUsageDetail"]),
+                                ("the Memory row", memoryRow)] {
+            XCTAssertTrue(isOnSettingsScreen(element, in: app), "\(name) is on screen")
+        }
 
         shot("settings-07-coach-usage-dark")
 
@@ -302,6 +321,12 @@ final class SettingsScreenshotTests: XCTestCase {
     /// The first element whose label contains `text`.
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    /// A static text whose label is exactly `text` (an NSPredicate: XCUITest refuses a subscript lookup by a long
+    /// string).
+    @MainActor private func exactText(_ text: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", text)).firstMatch
     }
 
     @MainActor private func closeSettings() {

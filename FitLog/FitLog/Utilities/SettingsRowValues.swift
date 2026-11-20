@@ -1,8 +1,8 @@
 import Foundation
 
 /// The values the Settings main screen shows on the right of its rows, its Health and Privacy footnote line and its
-/// version line (docs/features/settings-export.md, "The Settings screen") — pure functions, without a view, a store or
-/// UserDefaults, so a unit test can call each one (`SettingsRowValuesTests`).
+/// version line, and the Coach screen's memory count (docs/features/settings-export.md, "The Settings screen") — pure
+/// functions, without a view, a store or UserDefaults, so a unit test can call each one (`SettingsRowValuesTests`).
 enum SettingsRowValues {
 
     /// A count on a row (Routines, Custom Exercises): "None" for 0, otherwise the number — "1", "3".
@@ -24,6 +24,16 @@ enum SettingsRowValues {
         if summary.capUSD <= 0 { return "Paused" }
         if summary.isAtCap { return "Limit reached" }
         return "\(AgentSpendSummary.money(summary.estimatedUSD)) of \(AgentSpendSummary.money(summary.capUSD))"
+    }
+
+    /// The Coach screen's "What Coach Remembers" row: the number of stored memory facts — "None" for 0, "1 fact" for 1,
+    /// otherwise "3 facts".
+    static func memoryFacts(_ n: Int) -> String {
+        switch n {
+        case 0: return "None"
+        case 1: return "1 fact"
+        default: return "\(n) facts"
+        }
     }
 
     /// The Apple Health row's value and whether a tap does anything.

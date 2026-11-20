@@ -102,10 +102,7 @@ final class DiscardWorkoutUITests: XCTestCase {
         // 4. Coach Memory shows its empty state (AgentMemory purged). Its row is on Settings → Coach.
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
-        let memory = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "What Coach Remembers")).firstMatch
-        scrollUntilFullyVisible(memory, in: app)
-        memory.tap()
+        openSettingsScreen(row: "coachMemoryRow", title: "Coach Memory", in: app)
         XCTAssertTrue(staticText(containing: "No Memory Yet", in: app).waitForExistence(timeout: UITestWait.element),
                       "a seeded AgentMemory survived -uitestClean — the memory list must be empty after a full clean.")
     }

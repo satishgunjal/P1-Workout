@@ -8,9 +8,6 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.appearance) private var appearance = "system"
     @AppStorage(UserDefaultsKeys.lockEnabled) private var lockEnabled = false
     @AppStorage(UserDefaultsKeys.backupIncludeAudio) private var backupIncludeAudio = false
-    /// Operator-set monthly Coach ceiling, USD (#14). `@AppStorage` so the Stepper writes the SAME key
-    /// `UserDefaultsAgentSpendCapStore` reads — one key, no second source of truth.
-    @AppStorage(UserDefaultsKeys.agentMonthlyCapUSD) private var agentMonthlyCapUSD = UserDefaultsKeys.defaultMonthlyCapUSD
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
@@ -30,10 +27,8 @@ struct SettingsView: View {
     @State private var importSuccess = false
     @State private var showHealthPrimer = false
     @State private var showNoPasscodeWarning = false
-    /// Clear-conversation confirm (L14, Build 9a). Deliberate action → a confirmation that says the
-    /// conversation is HIDDEN, not deleted, and cannot be un-cleared here.
-    @State private var showClearConversationConfirm = false
-    @State private var showDeleteAllCoachDataConfirm = false
+    /// Bumped by the Coach screen after a limit change or a delete-all, so the Coach row's value is redrawn.
+    @State private var coachUsageRevision = 0
     // Import (add/merge) and Restore (replace) share ONE `.fileImporter` keyed by this mode. SwiftUI
     // honors only a single file-importer per view — two on the same view silently broke Import (the
     // later-attached Restore won, so Import's picker never presented). See docs/features/settings-export.md.
@@ -311,12 +306,14 @@ struct SettingsView: View {
         }
     }
 
-    /// COACH: the month's estimate against the limit — the same meter call the Coach Usage card makes.
+    /// COACH: the month's estimate against the limit — the same meter call the Coach screen's Usage group makes. Reads
+    /// `coachUsageRevision` so a limit change or a delete-all on the Coach screen redraws this row.
     private var coachGroup: some View {
+        _ = coachUsageRevision
         let summary = AgentSpendMeter(context: modelContext, prices: AgentConfiguration().prices).summary()
         return Section {
             NavigationLink {
-                coachPage
+                SettingsCoachView(onUsageChanged: { coachUsageRevision += 1 })
             } label: {
                 LabeledContent("Coach", value: SettingsRowValues.coachSpend(summary))
             }
@@ -441,23 +438,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - The Coach and Backup and Restore pages (today's cards, unchanged inside)
-
-    /// Settings → Coach: the four Coach cards, unchanged. The clear-conversation confirmation and the delete-all
-    /// alert stay attached to their cards.
-    private var coachPage: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                coachUsageSection
-                coachMemorySection
-                coachConversationSection
-                coachDataSection
-            }
-            .padding()
-        }
-        .navigationTitle("Coach")
-        .navigationBarTitleDisplayMode(.inline)
-    }
+    // MARK: - The Backup and Restore page (today's cards, unchanged inside)
 
     /// Settings → Backup and Restore: the "On This Device" and "iCloud" cards, unchanged. Their alerts and the one
     /// file importer are on the NavigationStack (see `body`), so they present over this page.
@@ -713,187 +694,6 @@ struct SettingsView: View {
     private func refreshHealth() async {
         guard health.isHealthDataAvailable, health.hasRequestedAuthorization else { return }
         await health.refresh()
-    }
-
-    // MARK: - Card layout helper
-
-    // MARK: - Coach usage (agent-layer #14 — the client half, Phase 5.2 Build 4)
-
-    /// The allowance, in plain language. **Lives in SETTINGS, not in Coach** — see
-    /// `docs/decisions.md` 2026-08-21. Coach has exactly two controls (L8) and its conversation area
-    /// must not compete with the answer; an allowance is a standing fact checked occasionally, which is
-    /// what Settings is for. Coach only ever mentions spend on the one path where it must: the send that
-    /// the cap blocked.
-    ///
-    /// Every figure is COMPUTED from the token counts on `AgentTurn` — nothing is stored.
-    private var coachUsageSection: some View {
-        let summary = AgentSpendMeter(context: modelContext,
-                                      prices: AgentConfiguration().prices).summary()
-        return settingsCard(header: "Coach Usage") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(summary.headline)
-                    .font(.subheadline)
-                    .accessibilityIdentifier("coachUsageHeadline")
-                // ⚠️ NOT `.orange` for the at-cap case: FitLog's ACCENT COLOUR IS ORANGE, so
-                // `isAtCap ? .orange : .accentColor` was a conditional that could not express a
-                // difference — caught by looking at the committed capture. `.red` actually reads as a
-                // stop. Colour is the secondary signal regardless: the at-cap state is also stated in
-                // words below, because colour alone must never carry the meaning.
-                ProgressView(value: summary.fractionUsed)
-                    .tint(summary.isAtCap ? Color.red : Color.accentColor)
-                Text(summary.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("coachUsageDetail")
-
-                if summary.isAtCap {
-                    Text(summary.capReachedMessage)
-                        .font(.caption)
-                        .foregroundStyle(Color.orange)
-                        .accessibilityIdentifier("coachUsageAtCap")
-                }
-
-                Divider()
-
-                Stepper(value: $agentMonthlyCapUSD, in: 0...200, step: 5) {
-                    Text("Monthly limit · \(AgentSpendSummary.money(agentMonthlyCapUSD))")
-                        .font(.subheadline)
-                }
-                .accessibilityIdentifier("coachUsageCapStepper")
-
-                // HONEST FRAMING, deliberately in the shipped copy and not only in the docs: this is a
-                // guardrail against one runaway sitting, not a boundary. Reinstalling resets it.
-                Text("An estimate from this app's own usage, not a bill. The limit stops Coach on this device only — reinstalling resets it. Set $0 to pause Coach.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-        }
-    }
-
-    // MARK: - Coach memory (agent-layer #17 — the UI half, Phase 5.2 Build 9a)
-
-    /// Entry point to the durable-memory list. Placed with the other Coach cards (Usage above,
-    /// Conversation below). #17 requires memory be VISIBLE and individually deletable, because a stored
-    /// fact reaches every prompt and a wrong one has no other escape — this card is that door.
-    private var coachMemorySection: some View {
-        settingsCard(header: "Coach Memory") {
-            NavigationLink {
-                AgentMemoryView(context: modelContext)
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "brain")
-                        .foregroundStyle(.blue)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("What Coach Remembers")
-                            .font(.subheadline)
-                            .foregroundStyle(.primary)
-                        Text(coachMemorySubtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-                .padding()
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("coachMemoryRow")
-        }
-    }
-
-    /// Mirror the Routines/Exercises count convention.
-    private var coachMemorySubtitle: String {
-        let count = (try? modelContext.fetch(FetchDescriptor<AgentMemory>()))?.count ?? 0
-        if count == 0 { return "Facts Coach uses on every question" }
-        return count == 1 ? "1 stored fact" : "\(count) stored facts"
-    }
-
-    // MARK: - Coach conversation (L14 — clear the visible conversation, Phase 5.2 Build 9a)
-
-    /// The clear-conversation control (L14). It **does not delete anything** — it records a cutoff so
-    /// Coach hides the older conversation, in BOTH the visible thread and the prompt window. It lives in
-    /// SETTINGS, not in Coach, so nothing in the chat surface implies threads are objects to manage; and
-    /// the copy is honest that it cannot be undone here.
-    private var coachConversationSection: some View {
-        settingsCard(header: "Coach Conversation") {
-            VStack(alignment: .leading, spacing: 10) {
-                Button(role: .destructive) {
-                    showClearConversationConfirm = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "eraser")
-                        Text("Clear Conversation")
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("clearConversationButton")
-
-                Text("Hides your Coach conversation from the screen and from what Coach reads next. Your "
-                    + "rated answers are kept, and this can't be undone here.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-        }
-        .confirmationDialog("Clear conversation?",
-                            isPresented: $showClearConversationConfirm, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) {
-                UserDefaultsConversationCutoff().setCutoff(Date())
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This hides the conversation — it doesn't delete anything, and it can't be undone here. "
-                + "New questions start a fresh conversation.")
-        }
-    }
-
-    /// Delete all Coach data (agent-layer #17, Build 9d). Unlike Clear Conversation (which only hides),
-    /// this REMOVES everything Coach holds. The confirm NAMES what goes — the user is about to lose things
-    /// they may not know exist — using the deliberate-action confirm pattern restore uses; it is
-    /// irreversible. See `Agent/AgentDataEraser.swift` for the exact scope and the device-preference line.
-    private var coachDataSection: some View {
-        settingsCard(header: "Coach Data") {
-            VStack(alignment: .leading, spacing: 10) {
-                Button(role: .destructive) {
-                    showDeleteAllCoachDataConfirm = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "trash")
-                        Text("Delete All Coach Data")
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .accessibilityIdentifier("deleteAllCoachDataButton")
-
-                Text("Permanently deletes your Coach conversation history and any saved diagnostic runs. Your "
-                    + "stored memory facts, consent, and other settings are kept — delete individual facts in "
-                    + "Coach Memory above. This can't be undone.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-        }
-        .alert("Delete all Coach data?", isPresented: $showDeleteAllCoachDataConfirm) {
-            Button("Delete", role: .destructive) { deleteAllCoachData() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This permanently deletes your Coach conversation history and any saved diagnostic runs. "
-                + "Your stored memory facts (delete those in Coach Memory), your consent, and your settings "
-                + "are kept. It also resets this month's Coach usage figure, since that's calculated from the "
-                + "deleted conversation. This can't be undone.")
-        }
-    }
-
-    /// Erase all Coach data via `CoachDataModel` (which toasts + reports no success on failure, the LOCKED
-    /// CRUD discipline). No optimistic success.
-    private func deleteAllCoachData() {
-        _ = CoachDataModel(context: modelContext).eraseAll()
     }
 
     private func settingsCard<Content: View>(

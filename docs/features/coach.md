@@ -18,9 +18,9 @@ side; the screen's streaming wiring (`StreamingTapProvider`); and Coach's UI-tes
   MACHINERY (ledger, signals, copy-target validation, status note), the memory marker's parsing, the turn log and
   retention → `docs/features/agent-layer.md`.
 - Guidance layering → CLAUDE.md "AGENT GUIDANCE IS LAYERED".
-- The Coach cards on Settings → Coach (Coach Usage, Coach Memory list, Coach Data) and the debug-only tools on Settings
-  → Developer Tools (Coach Feedback, the API key) → `docs/features/settings-export.md`. Clear Conversation is owned
-  here; settings-export.md points to it.
+- The Settings → Coach screen's groups (Usage, the Memory row and its Coach Memory list, Data) and the debug-only
+  tools on Settings → Developer Tools (Coach Feedback, the API key) → `docs/features/settings-export.md`. Clear
+  Conversation is owned here; settings-export.md points to it.
 - The golden-set cases → `docs/testing-the-agent.md`.
 - The logger's dismissal rules → `docs/features/logger.md` (LG18–LG20).
 
@@ -210,7 +210,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   and the prompt window both hide turns at or before it; nothing is deleted, and there is no un-clear (C13).
 - `loadThread` runs once per cached `CoachModel`, so a clear taken while Coach is cached leaves the on-screen
   thread stale until relaunch (known issue); the prompt window reads the cutoff every turn and is never stale.
-- Files: `Views/SettingsView.swift`, `Agent/ConversationCutoff.swift`, `Agent/CoachModel.swift`.
+- Files: `Views/SettingsCoachView.swift`, `Agent/ConversationCutoff.swift`, `Agent/CoachModel.swift`.
 
 ### Rating an answer
 
@@ -240,7 +240,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 - A send at the monthly cap does not start a turn (agent-layer "Consent and spend"). Coach shows the cap message as
   a `degraded` line, puts the question back only if the field is blank, and adds nothing to the thread.
-- The allowance itself is on Settings → Coach (the Coach Usage card); the Settings main screen's Coach row shows the
+- The allowance itself is on Settings → Coach (the Usage group); the Settings main screen's Coach row shows the
   month's estimate against the limit ("$0.19 of $10", "Paused", "Limit reached").
 - File: `Agent/CoachModel.swift`.
 

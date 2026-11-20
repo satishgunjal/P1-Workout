@@ -21,8 +21,8 @@ export).
 - The golden-set procedure, its cases and the `knownGood` rule → `docs/testing-the-agent.md`.
 - Unique names → `docs/features/routines.md` (RT13) and `docs/features/exercise-catalog.md` ("Unique custom-exercise
   names"). "Agent write paths refuse, never fill" → `docs/features/exercise-catalog.md` (EC5).
-- The Coach cards on Settings → Coach (Coach Usage, Coach Memory, Clear Conversation, Coach Data) and the debug-only
-  Coach Feedback group on Settings → Developer Tools → `docs/features/settings-export.md`.
+- The Settings → Coach screen's groups (Usage, Memory, Conversation, Data) and the debug-only Coach Feedback group on
+  Settings → Developer Tools → `docs/features/settings-export.md`.
 - Schema facts for `AgentTurn` (v11) and `AgentMemory` (v12) → `docs/data-model.md`.
 - Metric rules (volume, e1RM, PRs) → `docs/metrics.md`. Analytics metric #5 (the manual note pairing) →
   `docs/features/analytics.md` AN25.

@@ -1,7 +1,8 @@
 import XCTest
 @testable import FitLog
 
-/// The Settings main screen's row values, Health footnote line and version line, `SettingsRowValues`
+/// The Settings main screen's row values, Health footnote line and version line, and the Coach screen's memory count,
+/// `SettingsRowValues`
 /// (docs/features/settings-export.md, "The Settings screen"). Pure functions: no UserDefaults and no store are touched
 /// ((ga)). Every value is compared exactly.
 @MainActor
@@ -11,6 +12,12 @@ final class SettingsRowValuesTests: XCTestCase {
         XCTAssertEqual(SettingsRowValues.count(0), "None")
         XCTAssertEqual(SettingsRowValues.count(1), "1")
         XCTAssertEqual(SettingsRowValues.count(3), "3")
+    }
+
+    func testMemoryFacts_zeroIsNone_oneIsOneFact_andThreeIsThreeFacts() {
+        XCTAssertEqual(SettingsRowValues.memoryFacts(0), "None")
+        XCTAssertEqual(SettingsRowValues.memoryFacts(1), "1 fact")
+        XCTAssertEqual(SettingsRowValues.memoryFacts(3), "3 facts")
     }
 
     func testBodyWeight_noWeighInIsNone_and80KgReads176Point5Lbs() {

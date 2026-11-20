@@ -1,7 +1,7 @@
 import XCTest
 
 /// Screenshot driver + UI smoke for the Coach memory list and the clear-conversation row (agent-layer
-/// #17 + L14, Phase 5.2 Build 9a). Settings → Coach → the card → list / empty. Uses `-uitestDark`
+/// #17 + L14, Phase 5.2 Build 9a). Settings → Coach → the Memory row → list / empty. Uses `-uitestDark`
 /// (dark-mode-first) plus `-uitestSeedAgentMemory` for the populated list. Shot names match
 /// `screenshots/coach-memory/coach-memory-NN-*.png`.
 final class AgentMemoryScreenshotTests: XCTestCase {
@@ -12,17 +12,21 @@ final class AgentMemoryScreenshotTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    /// The memory list with entries, reached from its card on Settings → Coach.
+    /// The memory list with entries, reached from the Memory group's row on Settings → Coach.
     @MainActor func testMemoryListWithEntries() throws {
         app.launchArguments = ["-uitestSeedAgentMemory", "-uitestDark"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
-        scrollUntilFullyVisible(elementContaining("What Coach Remembers"), in: app)
+        bringOnSettingsScreen(settingsElement("coachMemoryRow", in: app), in: app)
+        let rowText = settingsRowText("coachMemoryRow", in: app)
+        XCTAssertTrue(rowText.contains("What Coach Remembers"), "the Memory row's name — got '\(rowText)'")
+        XCTAssertTrue(rowText.contains("3 facts"), "the seed's three facts are counted — got '\(rowText)'")
+        XCTAssertTrue(exactText(memoryFootnote).exists, "the Memory footnote, exactly")
         shot("coach-memory-01-settings-card-dark")
 
-        elementContaining("What Coach Remembers").tap()
+        openSettingsScreen(row: "coachMemoryRow", title: "Coach Memory", in: app)
         XCTAssertTrue(app.navigationBars["Coach Memory"].waitForExistence(timeout: UITestWait.nav))
         XCTAssertTrue(elementContaining("avoid overhead press").waitForExistence(timeout: UITestWait.element),
                       "the seeded facts must render in the list")
@@ -36,8 +40,10 @@ final class AgentMemoryScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
-        scrollUntilFullyVisible(elementContaining("What Coach Remembers"), in: app)
-        elementContaining("What Coach Remembers").tap()
+        bringOnSettingsScreen(settingsElement("coachMemoryRow", in: app), in: app)
+        let rowText = settingsRowText("coachMemoryRow", in: app)
+        XCTAssertTrue(rowText.contains("None"), "an empty store reads None — got '\(rowText)'")
+        openSettingsScreen(row: "coachMemoryRow", title: "Coach Memory", in: app)
         XCTAssertTrue(app.navigationBars["Coach Memory"].waitForExistence(timeout: UITestWait.nav))
         XCTAssertTrue(elementContaining("No Memory Yet").waitForExistence(timeout: UITestWait.element),
                       "empty state must show for a user with no stored facts")
@@ -48,18 +54,28 @@ final class AgentMemoryScreenshotTests: XCTestCase {
         shot("coach-memory-04-add-dark")
     }
 
-    /// The clear-conversation row on Settings → Coach, and its confirmation.
+    /// The Conversation group on Settings → Coach — Clear Conversation and its footnote; the confirmation is not
+    /// opened.
     @MainActor func testClearConversationRow() throws {
         app.launchArguments = ["-uitestClean", "-uitestDark"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav))
 
         openSettings()
-        scrollUntilFullyVisible(elementContaining("Clear Conversation"), in: app)
-        // The honest "hides, not deletes" caption lives ON THE CARD (Settings → Coach), before any dialog — so
-        // assert the card's own wording here, not the dialog message (which only appears after a tap).
+        let button = app.buttons["clearConversationButton"]
+        bringOnSettingsScreen(button, in: app)
+        let footnote = exactText(conversationFootnote)
+        bringOnSettingsScreen(footnote, in: app)
+        let header = settingsElement("coachHeaderConversation", in: app)
+        XCTAssertTrue(header.exists, "the Conversation header")
+        XCTAssertEqual(header.label.lowercased(), "conversation")
+        XCTAssertTrue(isOnSettingsScreen(header, in: app), "the Conversation header is on screen")
+        XCTAssertTrue(isOnSettingsScreen(button, in: app), "Clear Conversation is on screen")
+        XCTAssertTrue(isOnSettingsScreen(footnote, in: app), "the Conversation footnote, exactly, is on screen")
+        // The honest "hides, not deletes" footnote is on the Coach screen, before any dialog — so assert the
+        // group's own wording here, not the dialog message (which only appears after a tap).
         XCTAssertTrue(elementContaining("Hides your Coach conversation").waitForExistence(timeout: UITestWait.element),
-                      "the honest 'hides, not deletes' caption must be present on the card")
+                      "the honest 'hides, not deletes' footnote must be present in the group")
         shot("coach-memory-05-clear-conversation-row-dark")
 
         // Smoke: the control is present and tappable — WITHOUT opening the confirm. Actually presenting
@@ -73,7 +89,11 @@ final class AgentMemoryScreenshotTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Today → Settings → Coach, every step asserted: the Coach cards are on the Coach screen.
+    private let memoryFootnote = "Coach uses these facts on every question."
+    private let conversationFootnote = "Hides your Coach conversation from the screen and from what Coach reads next. "
+        + "Your rated answers are kept, and this can't be undone here."
+
+    /// Today → Settings → Coach, every step asserted: the Memory and Conversation groups are on the Coach screen.
     @MainActor private func openSettings() {
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
@@ -82,6 +102,12 @@ final class AgentMemoryScreenshotTests: XCTestCase {
     @MainActor private func elementContaining(_ text: String) -> XCUIElement {
         app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    /// A static text whose label is exactly `text` (an NSPredicate: XCUITest refuses a subscript lookup by a long
+    /// string).
+    @MainActor private func exactText(_ text: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", text)).firstMatch
     }
 
     @MainActor private func shot(_ name: String) {
