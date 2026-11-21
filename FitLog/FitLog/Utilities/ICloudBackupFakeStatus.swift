@@ -5,8 +5,8 @@
 import Foundation
 
 /// One launch flag per scenario, read from the launch arguments, in memory only. In every scenario the Backup and
-/// Restore screen treats iCloud as available; the write is the fake's (`writeOverride`), so the real
-/// `ICloudBackup.backUp` is never called; the percent query is never started; and the remembered failure lives in the
+/// Restore screen treats iCloud as available; the write is the fake's (the `write` seam ignores its arguments and runs
+/// the fake's own), so the real `ICloudBackup.backUp` is never called; the percent query is never started; and the remembered failure lives in the
 /// fake's OWN UserDefaults suite, emptied once at the start of each launch — never in `UserDefaults.standard` (the
 /// UI-test reset does not clear UserDefaults). "Today 09:41" is 09:41 local time of the current day, computed at each
 /// reading. (docs/features/settings-export.md, "iCloud backup and restore" → "Back up".)
@@ -62,7 +62,8 @@ final class ICloudBackupFakeStatus {
             status: { self.status() },
             sleep: { duration in await self.sleep(duration) },
             defaults: defaults,
-            writeOverride: { try await self.write() })
+            settings: .standard,
+            write: { _, _ in try await self.write() })
     }
 
     // MARK: - The scenarios

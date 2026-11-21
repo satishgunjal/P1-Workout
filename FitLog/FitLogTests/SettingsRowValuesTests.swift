@@ -129,7 +129,8 @@ final class SettingsRowValuesTests: XCTestCase {
         let madeAt = try march(15, 9, 41)
         let defaults = makeTestDefaults()
         var copy: ICloudCopy = .unavailable
-        let model = ICloudBackupRowModel(seams: .init(status: { copy }, sleep: { _ in }, defaults: defaults))
+        let model = ICloudBackupRowModel(seams: .init(status: { copy }, sleep: { _ in }, defaults: defaults,
+                                                      settings: makeTestDefaults(), write: { _, _ in }))
 
         await model.refresh()
         XCTAssertNil(backup(model.state, now: now), "iCloud unavailable: no value")

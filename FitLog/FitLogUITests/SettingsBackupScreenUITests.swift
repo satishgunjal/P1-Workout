@@ -176,6 +176,42 @@ final class SettingsBackupScreenUITests: XCTestCase {
                        "the failure is gone after the next backup")
     }
 
+    // MARK: - 4. A backup still being built shows on a Settings sheet opened again, and cannot be tapped again
+
+    /// `-uitestICloudBackupPreparing` (the debug-only fake status): no copy, and a tap's write never returns. The app's
+    /// one backup model outlives the Settings sheet: closed with Done and opened again, the row still reads
+    /// "Preparing…" with its spinner and the button is not enabled.
+    @MainActor
+    func testBackUp_stillShowsPreparing_andCannotBeTapped_afterSettingsIsClosedAndOpenedAgain() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestClean", "-uitestICloudBackupPreparing"]
+        app.launch()
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        assertICloudStatus("Not backed up yet", in: app)
+
+        tapBackUpToICloud(in: app)
+        assertICloudStatus("Preparing…", in: app)
+        let button = app.buttons["backupICloudBackUpRow"]
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.exists && !button.isEnabled },
+                      "while the backup is built, Back Up to iCloud is not enabled")
+
+        goBackToSettings(from: "Backup and Restore", in: app)
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: UITestWait.element), "the 'Done' button")
+        done.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: UITestWait.nav), "Settings closes")
+
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        assertICloudStatus("Preparing…", in: app)
+        XCTAssertTrue(settingsElement("backupICloudSpinner", in: app).waitForExistence(timeout: UITestWait.element),
+                      "the spinner beside 'Preparing…'")
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.exists && !button.isEnabled },
+                      "Back Up to iCloud is still not enabled after Settings was opened again")
+        XCTAssertEqual(app.alerts.count, 0, "no alert is showing")
+    }
+
     // MARK: - Helpers
 
     private let couldNotBackUp = "Couldn't back up — please try again."

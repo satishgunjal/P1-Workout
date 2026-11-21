@@ -24,10 +24,12 @@ struct SettingsView: View {
     @State private var showNoPasscodeWarning = false
     /// Bumped by the Coach screen after a limit change or a delete-all, so the Coach row's value is redrawn.
     @State private var coachUsageRevision = 0
-    /// The Back Up to iCloud row's model, and the flag for a running iCloud restore. Held here, not on the Backup and
-    /// Restore screen, so they live as long as the Settings sheet: leaving that screen and coming back while a backup or
-    /// restore runs still shows it and keeps its row disabled. Handed to the screen (the flag as a binding).
-    @State private var iCloudBackupRow = ICloudBackupRowModel.forSettings()
+    /// The Back Up to iCloud row's model — the APP's one model, alive as long as the app, so a backup started anywhere
+    /// (the tap, or the schedule) shows in every Settings sheet opened during it — and the flag for a running iCloud
+    /// restore, which stays THIS sheet's: leaving the Backup and Restore screen and coming back while a restore runs
+    /// still shows it and keeps its row disabled. Both are handed to the screen (the flag as a binding). The model is
+    /// held in a `@State` so a rebuild of this view (TodayView can rebuild it every second during a workout) keeps it.
+    @State private var iCloudBackupRow = ICloudBackupRowModel.shared
     @State private var iCloudRestoreInFlight = false
     /// The results of the Backup and Restore screen's restores and the iCloud backup's alert — held here, beside the
     /// row's model and the flag, and presented on the NavigationStack (`SettingsBackupOutcomeAlerts`), so a result that

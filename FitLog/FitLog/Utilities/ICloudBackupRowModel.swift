@@ -1,12 +1,14 @@
 import Foundation
 import Observation
+import SwiftData
 
 /// The Back Up to iCloud row's model (docs/features/settings-export.md, "iCloud backup and restore" → "Back up"): the
-/// tap's backup, the readings of the iCloud copy, the tick, and the remembered failure. Held by the Settings main screen
-/// (`SettingsView`), so it lives as long as the Settings sheet. Two views read its `state`: the main screen's Backup and
-/// Restore row (`SettingsBackupRowLabel`, its value, which the sheet keeps current with `follow()`) and the Back Up to
-/// iCloud row on the Backup and Restore screen (`SettingsICloudBackUpRow`, which also watches with `watch()` while it
-/// shows).
+/// tap's backup, the readings of the iCloud copy, the tick, and the remembered failure. It is the app's ONE model
+/// (`shared`), alive as long as the app and read by every Settings sheet, so a backup is visible and guarded wherever it
+/// started: a Settings sheet opened during a backup shows "Preparing…", and a start while a backup is being built or
+/// written does nothing. Two views read its `state`: the main screen's Backup and Restore row (`SettingsBackupRowLabel`,
+/// its value, which the sheet keeps current with `follow()`) and the Back Up to iCloud row on the Backup and Restore
+/// screen (`SettingsICloudBackUpRow`, which also watches with `watch()` while it shows).
 ///
 /// The remembered failure is the ONLY thing it stores: one string under `failureKey` in `seams.defaults` — the
 /// failure's raw value. The next backup clears it when it starts; an upload failure (iCloud full, an upload error) is
@@ -26,8 +28,11 @@ final class ICloudBackupRowModel {
         var sleep: @MainActor (Duration) async -> Void
         /// Where the remembered failure lives.
         var defaults: UserDefaults
-        /// Replaces the tap's write (the UI tests' fake); nil → the write the tap passes.
-        var writeOverride: (@MainActor () async throws -> Void)? = nil
+        /// Where the "Include voice recordings" setting lives (`UserDefaultsKeys.backupIncludeAudio`); the app's is
+        /// `.standard`. Only read, never written.
+        var settings: UserDefaults
+        /// The backup's write, given the store and whether voice recordings are included.
+        var write: @MainActor (ModelContext, Bool) async throws -> Void
         /// Called when the Backup and Restore screen starts and stops watching (the live percent query).
         var startWatching: @MainActor () -> Void = {}
         var stopWatching: @MainActor () -> Void = {}
@@ -61,10 +66,10 @@ final class ICloudBackupRowModel {
 
     // MARK: - The tap
 
-    /// The tap's backup. Starting it clears a remembered failure and shows "Preparing…"; a write that returns makes
+    /// The backup itself, whoever started it (the tap or the schedule). Starting it clears a remembered failure and shows "Preparing…"; a write that returns makes
     /// the model await this backup's upload and read the copy once; not signed in or unavailable remembers nothing,
     /// reads the copy once and asks for the matching alert; any other failure is remembered and shown in the row. No
-    /// alert on success, and never a toast. A tap while a backup is being built or written does nothing.
+    /// alert on success, and never a toast. A start while a backup is being built or written does nothing.
     func backUp(_ write: () async throws -> Void) async -> Alert? {
         guard !isWriting else { return nil }
         isWriting = true
@@ -74,7 +79,7 @@ final class ICloudBackupRowModel {
         seams.defaults.removeObject(forKey: Self.failureKey)
         state = .preparing
         do {
-            if let writeOverride = seams.writeOverride { try await writeOverride() } else { try await write() }
+            try await write()
             isWriting = false
             awaitingUpload = true
             await refresh()
@@ -94,6 +99,19 @@ final class ICloudBackupRowModel {
             state = .failed(.couldNotBackUp)
             return nil
         }
+    }
+
+    /// The tap's start: the backup, with the "Include voice recordings" setting read at the moment this is called.
+    func backUp(context: ModelContext) async -> Alert? {
+        let includeAudio = seams.settings.bool(forKey: UserDefaultsKeys.backupIncludeAudio)
+        return await backUp { try await seams.write(context, includeAudio) }
+    }
+
+    /// The start the automatic schedule will use: the same backup as the tap's, with the returned alert request
+    /// dropped — it shows no alert, raises no toast and adds no text; the row shows what happened. Nothing calls it yet:
+    /// the schedule that will is a later slice of the feature.
+    func backUpAutomatically(context: ModelContext) async {
+        _ = await backUp(context: context)
     }
 
     // MARK: - Reading the copy
@@ -176,10 +194,14 @@ final class ICloudBackupRowModel {
 
     // MARK: - The app's model
 
-    /// The model Settings uses: the live seams — the live reading with the percent query's percentage, a real sleep,
-    /// `UserDefaults.standard`, and the percent query started and stopped by `watch()` — or, in a DEBUG simulator build
-    /// launched with one of the fake arguments, the fake's seams (`ICloudBackupFakeStatus`).
-    static func forSettings() -> ICloudBackupRowModel {
+    /// The app's one model, built once. Nothing else builds it; tests build their own with `init(seams:)`.
+    static let shared = makeForApp()
+
+    /// The live seams — the live reading with the percent query's percentage, a real sleep, `UserDefaults.standard` for
+    /// the remembered failure and for the voice-recordings setting, the write `ICloudBackup.backUp` (its only call in
+    /// the app), and the percent query started and stopped by `watch()` — or, in a DEBUG simulator build launched with
+    /// one of the fake arguments, the fake's seams (`ICloudBackupFakeStatus`).
+    private static func makeForApp() -> ICloudBackupRowModel {
         #if DEBUG && targetEnvironment(simulator)
         if let fake = ICloudBackupFakeStatus.active { return ICloudBackupRowModel(seams: fake.seams) }
         #endif
@@ -188,6 +210,10 @@ final class ICloudBackupRowModel {
             status: { await ICloudBackup.liveCopyState(percentUploaded: query.percentUploaded) },
             sleep: { duration in try? await Task.sleep(for: duration) },
             defaults: .standard,
+            settings: .standard,
+            write: { context, includeAudio in
+                try await ICloudBackup.backUp(context: context, includeAudio: includeAudio)
+            },
             startWatching: { query.start() },
             stopWatching: { query.stop() }))
     }

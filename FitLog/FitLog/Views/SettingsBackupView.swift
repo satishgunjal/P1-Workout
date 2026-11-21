@@ -7,18 +7,19 @@ import UniformTypeIdentifiers
 /// Back Up, Restore, Add Workouts — holding every backup, restore and import control, their confirmations, the import
 /// alerts, and the ONE `.fileImporter` (SE4). The results of the restores, and the iCloud backup's "iCloud Backup Failed"
 /// alert, are the main screen's state (`outcome`), presented on Settings' NavigationStack (`SettingsBackupOutcomeAlerts`).
-/// The Back Up to iCloud row's states are `ICloudBackupRowModel`'s, held by the main screen. The four calls that replace
+/// The Back Up to iCloud row's states are `ICloudBackupRowModel`'s — the app's one model, handed down by the main screen. The four calls that replace
 /// or add to the data go through `SettingsBackupActions`, whose report (`onDataReplaced`) reaches the main screen's Bar
 /// Weight field.
 struct SettingsBackupView: View {
     @AppStorage(UserDefaultsKeys.backupIncludeAudio) private var backupIncludeAudio = false
     @Environment(\.modelContext) private var modelContext
 
-    /// The Back Up to iCloud row's model — the main screen's, so it lives as long as the Settings sheet: leaving this
-    /// screen and coming back while a backup is built still shows "Preparing…" and keeps the row disabled, and a
-    /// remembered failure still shows. This screen watches it while it shows (`.task`).
+    /// The Back Up to iCloud row's model — the app's one model (`ICloudBackupRowModel.shared`, handed down by the main
+    /// screen), alive as long as the app: leaving this screen, or closing and opening Settings, while a backup is built
+    /// still shows "Preparing…" and keeps the row disabled, and a remembered failure still shows. This screen watches it
+    /// while it shows (`.task`).
     let iCloudBackupRow: ICloudBackupRowModel
-    /// An iCloud restore is downloading or running — the main screen's state, for the same reason.
+    /// An iCloud restore is downloading or running — the main screen's state, so it outlives this screen.
     @Binding var iCloudRestoreInFlight: Bool
     /// The results of the restores and the iCloud backup's alert — the main screen's state, so a result that arrives
     /// after the user left this screen still shows (`SettingsBackupOutcomeAlerts`, on Settings' NavigationStack).
@@ -214,16 +215,15 @@ struct SettingsBackupView: View {
         SettingsBackupActions(service: BackupService(context: modelContext), onDataReplaced: onDataReplaced)
     }
 
-    /// Back up the current data to iCloud — only ever from this tap. Builds the 4.0 container via the existing export
-    /// and transports it as the `.fitlogbackup` package. An unstructured Task, so it survives leaving the screen. All
-    /// handling of the result is the row model's (`ICloudBackupRowModel.backUp`): the row shows the progress, the tick,
+    /// Back up the current data to iCloud — from this tap. Builds the 4.0 container via the existing export and
+    /// transports it as the `.fitlogbackup` package, with the "Include voice recordings" setting the model reads when it
+    /// starts. An unstructured Task, so it survives leaving the screen. All handling of the result is the row model's
+    /// (`ICloudBackupRowModel.backUp(context:)`): the row shows the progress, the tick,
     /// the date and any failure; this view raises no toast, and an alert only for not signed in and unavailable.
     private func backUpToICloud() {
         let model = iCloudBackupRow
         Task {
-            let alert = await model.backUp {
-                try await ICloudBackup.backUp(context: modelContext, includeAudio: backupIncludeAudio)
-            }
+            let alert = await model.backUp(context: modelContext)
             switch alert {
             case .notSignedIn?:
                 iCloudAvailable = false

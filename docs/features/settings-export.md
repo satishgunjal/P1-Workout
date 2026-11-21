@@ -400,13 +400,15 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     "No iCloud Backup Found" (`SettingsBackupOutcomeAlerts`, `Views/SettingsBackupAlerts.swift`) — are attached to
     Settings' `NavigationStack`, driven by `SettingsBackupOutcome`: the MAIN screen's state
     (`SettingsView.backupOutcome`), handed to this screen as a binding, beside the iCloud restore's in-flight flag and
-    the Back Up to iCloud row's model. So a result that arrives after the user left this screen while an iCloud backup
+    the iCloud restore's in-flight flag (the Back Up to iCloud row's model is the app's, below). So a result that arrives after the user left this screen while an iCloud backup
     or restore ran still shows, over whichever Settings screen is on top. The iCloud backup raises only "iCloud Backup
     Failed" (not signed in, or unavailable); its success and its other failures show in its row.
-  - The Back Up to iCloud row's model (`ICloudBackupRowModel`, `SettingsView.iCloudBackupRow`) and the iCloud
-    restore's in-flight flag are the MAIN screen's state (`SettingsView`), handed to this screen (the flag as a
-    binding), so they live as long as the Settings sheet: leaving this screen and coming back while a backup is built
-    or a restore runs still shows it and keeps its row disabled, and a remembered failure still shows. The main
+  - The Back Up to iCloud row's model (`ICloudBackupRowModel`) is the APP's one model (`ICloudBackupRowModel.shared`,
+    held by `SettingsView.iCloudBackupRow` and handed to this screen), alive as long as the app: leaving this screen, or
+    closing Settings and opening it again, while a backup is built still shows "Preparing…" and keeps its row
+    disabled, and a remembered failure still shows. The iCloud restore's in-flight flag is the MAIN screen's state
+    (`SettingsView`), handed to this screen as a binding, so it lives as long as the Settings sheet: leaving this
+    screen and coming back while a restore runs still shows it and keeps its row disabled. The main
     screen's Backup and Restore row reads the same model (`SettingsBackupRowLabel`). The rest — the
     confirmations' and import alerts' state, the importer's mode, the safety copy's date and iCloud availability — is
     this screen's own state.
@@ -719,12 +721,13 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
   Backup and Restore screen — re-checked when the screen appears and on `NSUbiquityIdentityDidChange`; unavailable,
   both rows are dimmed and not tappable, and the Back Up footnote starts with "Sign into iCloud to back up or
   restore."
-- **Back up:** only from the user's tap on Back Up to iCloud (nothing else calls `ICloudBackup.backUp`) →
-  `ICloudBackup.backUp` removes any earlier temp copy, builds the container with `exportContainer(to:)` as
+- **Back up:** only from the user's tap on Back Up to iCloud (the app's one model's live `write` seam is the only call
+  of `ICloudBackup.backUp`) → `ICloudBackup.backUp` removes any earlier temp copy, builds the container with `exportContainer(to:)` as
   `tmp/FitLogBackup.fitlogbackup`, replaces the iCloud copy, and deletes the temp on SUCCESS only — a failure after
   the build leaves it ((cg)). The iCloud container URL is resolved OFF the main thread (`ubiquityContainerURL()`),
   because the first access can block. The tap starts an unstructured Task (so it survives leaving the screen) that
-  runs `ICloudBackupRowModel.backUp`, which handles the whole result; the view only shows the alert it asks for.
+  runs `ICloudBackupRowModel.backUp(context:)`, which handles the whole result; the view only shows the alert it asks
+  for.
   Surfacing (IC6): the progress, the tick, the date and the failures in the row; an alert only for not signed in and
   unavailable; no success alert and no toast.
   - **The upload-status seam** (`ICloudBackup.copyState(available:present:read:)`, injectable like `awaitDownload`)
@@ -753,8 +756,18 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     `NSMetadataQuery` over the ubiquitous Documents scope for the package's name, giving
     `NSMetadataUbiquitousItemPercentUploadedKey` of its first result and nothing else. It runs only while the Backup and
     Restore screen watches the row (`watch()` starts and stops it), so it is never left running after Settings closes.
-  - **The row's model** (`ICloudBackupRowModel`, `Utilities/ICloudBackupRowModel.swift`), held by `SettingsView` for
-    the Settings sheet's lifetime. The tap: a tap while a backup is built or written does nothing; otherwise it clears
+  - **The row's model** (`ICloudBackupRowModel`, `Utilities/ICloudBackupRowModel.swift`) is the APP's one model:
+    `ICloudBackupRowModel.shared`, built once (by a private builder; nothing else builds it, and tests build their own
+    with `init(seams:)`) and alive as long as the app. `SettingsView` holds it in a `@State` and hands it down, so every
+    Settings sheet reads the same one: a sheet opened during a backup shows "Preparing…" in the row and the main
+    screen's row, and a tap meanwhile does nothing. It has two starts, both the same backup: `backUp(context:)`, the
+    tap's, which reads the "Include voice recordings" setting (`UserDefaultsKeys.backupIncludeAudio`, from
+    `seams.settings`) at the moment it is called and runs the core `backUp(_:)` with `seams.write(context, thatValue)`;
+    and `backUpAutomatically(context:)`, the same through `backUp(context:)` with the returned alert request dropped —
+    no alert, no toast, no text of its own. NOTHING CALLS `backUpAutomatically` yet. Two seams beside the others, each
+    without a default: `settings` (where the setting lives; `.standard` in the app; only read) and `write` (the
+    backup's write, given the store and whether recordings are included; live: `ICloudBackup.backUp(context:includeAudio:)`).
+    The tap: a tap while a backup is built or written does nothing; otherwise it clears
     a remembered failure, shows "Preparing…" and writes. A write that returns → the model awaits that backup's upload
     and reads the copy once; no alert. Not signed in or unavailable → nothing remembered, one reading, and the
     "iCloud Backup Failed" alert with its unchanged message ("You're not signed into iCloud. Sign in from the iOS
@@ -788,7 +801,8 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     `-uitestICloudBackupFull`, `-uitestICloudBackupPreparing` (a tap's write never returns), `-uitestICloudBackupTick`
     (the tick's wait does not end) and `-uitestICloudBackupFailsOnce` (the first write fails; a later one succeeds,
     then two readings at 40, then fully uploaded). A copy's date is 09:41 local time today. With one active, the screen
-    treats iCloud as available, the write is the fake's (the real `ICloudBackup.backUp` is never called), the percent
+    treats iCloud as available, the write is the fake's (its `write` seam ignores its arguments and runs the fake's own,
+    so the real `ICloudBackup.backUp` is never called), the percent
     query never starts, and the remembered failure lives in the fake's own UserDefaults suite, emptied once per launch.
     The main screen's Backup and Restore row shows the fake's state too (it reads the same model).
 - **Restore:** Restore from iCloud, after the workout-in-progress check (SE9), shows an alert, "Restore from iCloud
@@ -1114,12 +1128,27 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   The signed-in footnote and the rows enabled while signed in → NO GUARD (the simulator has no iCloud account).
 - **Add from a Backup File opens the file picker directly, with no alert** →
   `SettingsBackupScreenUITests.testAddFromABackupFile_opensTheFilePicker`.
-- **The Back Up to iCloud row's model and the iCloud restore's in-flight flag are the main screen's state, so a
-  running iCloud backup or restore still shows when the user leaves the Backup and Restore screen and comes back** →
-  for the row's model, a remembered failure still showing after the screen is reopened →
+- **The Back Up to iCloud row's model is the app's one model, and the iCloud restore's in-flight flag is the main
+  screen's state, so a running iCloud backup still shows when the user leaves the Backup and Restore screen, or closes
+  Settings and opens it again, and a running restore still shows when the user leaves and comes back to the Backup and
+  Restore screen** → for the row's model, a remembered failure still showing after the screen is reopened →
   `SettingsBackupScreenUITests.testBackUp_failureShowsInTheRow_staysUntilTheNextBackup_whichRunsToTheDate_withNoAlert`;
-  "Preparing…" still showing after leaving and coming back, and the restore's flag → NO GUARD (the restore needs a
-  signed-in iCloud account).
+  "Preparing…" still showing, with its spinner and the button not enabled, after Settings is closed and opened again →
+  `SettingsBackupScreenUITests.testBackUp_stillShowsPreparing_andCannotBeTapped_afterSettingsIsClosedAndOpenedAgain`;
+  the restore's flag → NO GUARD (the restore needs a signed-in iCloud account).
+- **One backup model for the whole app: a backup started by the schedule shows "Preparing…" (exactly) in the row, a
+  tap on Back Up to iCloud meanwhile starts no second write and asks for no alert, and a start while a backup is built
+  or written does nothing, in either order; a backup can start again once the first is over** →
+  `ICloudBackupStartTests.testBackupStartedAutomatically_showsPreparing_andATapMeanwhileStartsNoSecondWrite`. That a
+  Settings sheet opened during a backup shows it → the UI test above. Only `ICloudBackupRowModel.shared` builds the
+  app's model; tests build their own with `init(seams:)` and never touch it.
+- **Each start passes the "Include voice recordings" setting, read when the backup starts, to the write, with the
+  store it was given, and the model writes nothing to the settings suite** →
+  `ICloudBackupStartTests.testEachStart_passesIncludeVoiceRecordingsToTheWrite_asItReadsWhenTheBackupStarts`.
+- **The automatic start raises no toast whatever the write throws, and leaves the row as after a tap (not signed in
+  and unavailable remember nothing; any other failure shows "Couldn't back up" and is remembered); the tap still asks
+  for its two alerts and raises no toast either** →
+  `ICloudBackupStartTests.testAutomaticBackup_raisesNoToast_whateverTheWriteThrows_andTheTapStillAsksForItsAlerts`.
 - **The five result alerts are the main screen's state (`SettingsBackupOutcome`) and present on Settings'
   NavigationStack (`SettingsBackupOutcomeAlerts`), so they show after the user left the Backup and Restore screen** →
   NO GUARD (it needs a signed-in iCloud account).

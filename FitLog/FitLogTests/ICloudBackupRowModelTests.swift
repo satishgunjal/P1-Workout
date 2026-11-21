@@ -21,7 +21,8 @@ final class ICloudBackupRowModelTests: XCTestCase {
 
     private func makeModel(defaults: UserDefaults, status: @escaping @MainActor () async -> ICloudCopy,
                            sleep: @escaping @MainActor (Duration) async -> Void = { _ in }) -> ICloudBackupRowModel {
-        ICloudBackupRowModel(seams: .init(status: status, sleep: sleep, defaults: defaults))
+        ICloudBackupRowModel(seams: .init(status: status, sleep: sleep, defaults: defaults,
+                                          settings: makeTestDefaults(), write: { _, _ in }))
     }
 
     private struct WriteFailed: Error {}
@@ -415,6 +416,8 @@ final class ICloudBackupRowModelTests: XCTestCase {
                 if tally.sleeps.count == 3 { withUnsafeCurrentTask { $0?.cancel() } }
             },
             defaults: makeTestDefaults(),
+            settings: makeTestDefaults(),
+            write: { _, _ in },
             startWatching: { tally.starts += 1 },
             stopWatching: { tally.stops += 1 }))
         let task = Task { await loop(model) }
