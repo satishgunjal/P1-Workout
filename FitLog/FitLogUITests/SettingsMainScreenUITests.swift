@@ -265,6 +265,46 @@ final class SettingsMainScreenUITests: XCTestCase {
                        "the four headers, in order")
     }
 
+    // MARK: - 5. The Apple Health row, Not Connected: it reads "Not Connected" and a tap opens the Health primer
+
+    /// With Health behaving as never asked (`-uitestHealthNotAsked`, in memory only), the row is a Button: it reads
+    /// "Apple Health" with the value "Not Connected", and a tap opens the Health primer. "Not Now" closes the primer;
+    /// "Continue" is never tapped — it asks iOS for Health access. The row's colours are not tested: a UI test cannot
+    /// read a colour.
+    @MainActor
+    func testAppleHealthRow_notConnected_readsNotConnected_andATapOpensTheHealthPrimer() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestClean", "-uitestHealthNotAsked"]
+        app.launch()
+        openSettingsFromToday(app)
+
+        let row = settingsElement("settingsAppleHealthRow", in: app)
+        XCTAssertTrue(bringOnSettingsScreen(row, in: app), "the Apple Health row came on screen")
+        XCTAssertTrue(row.exists, "the Apple Health row exists")
+        let text = settingsRowText("settingsAppleHealthRow", in: app)
+        XCTAssertTrue(text.contains("Apple Health"), "the Apple Health row — got '\(text)'")
+        XCTAssertEqual(settingsRowValue("settingsAppleHealthRow", among: healthValues, in: app), "Not Connected",
+                       "the Apple Health row reads Not Connected")
+
+        XCTAssertFalse(app.buttons["Not Now"].exists, "the Health primer is not open before the tap")
+        row.tap()
+
+        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: UITestWait.nav),
+                      "the tap opened the Health primer")
+        let notNow = app.buttons["Not Now"]
+        XCTAssertTrue(notNow.exists, "the primer's 'Not Now' button")
+
+        // Never "Continue": it asks iOS for Health access.
+        XCTAssertTrue(waitUntilHittable(notNow, timeout: UITestWait.element), "'Not Now' can be tapped")
+        notNow.tap()
+        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForNonExistence(timeout: UITestWait.nav),
+                      "'Not Now' closed the primer")
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav),
+                      "the bar 'Settings' is showing again")
+        XCTAssertEqual(settingsRowValue("settingsAppleHealthRow", among: healthValues, in: app), "Not Connected",
+                       "the row still reads Not Connected")
+    }
+
     // MARK: - Helpers
 
     /// A static text whose label is exactly `text` (an NSPredicate: XCUITest refuses a subscript lookup by a long

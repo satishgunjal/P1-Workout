@@ -279,8 +279,11 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
   state `coachGroup` reads.
 - **Apple Health:** "Connected", "Not Connected", "Off", "Unavailable", or "Reading…" while it loads. Connected opens
   the Readiness detail screen; Not Connected opens the Health primer; Off opens FitLog's page in the iPhone's Settings
-  app; Unavailable and Reading… are not tappable and show no chevron (the two Button rows draw a chevron matching the
-  system's). The footnote's Health line: "Read sleep, HRV, and heart rate for readiness." (Not Connected), "Used for
+  app; Unavailable and Reading… are not tappable and show no chevron. The two Button rows (Not Connected, Off) are
+  drawn like the link rows — the name in the primary colour, the value in the secondary colour and a chevron matching
+  the system's — not in the accent colour; the colours are explicit (`Color.primary`, `Color.secondary`,
+  `Color(.tertiaryLabel)`) because inside a Button's label the hierarchical styles are levels of the button's tint. The
+  footnote's Health line: "Read sleep, HRV, and heart rate for readiness." (Not Connected), "Used for
   readiness." (Connected), `HealthCopy.accessOffGuidance` (Off), "Apple Health isn't available on this device."
   (Unavailable), none while Reading…. The states themselves → `docs/features/healthkit.md`.
 - **App Lock:** a switch in its row. Every change goes through `AppLock.setEnabled` (AK1, AK8, AK9) — the binding never
@@ -911,6 +914,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   is a button with a safety copy seeded → `SettingsBackupScreenUITests` (below) and
   `SettingsConfirmAlertUITests.testUndoLastRestoreAlert_cancelRunsNothing_undoRunsTheUndo`; that with none it is a
   plain row, not a button → NO GUARD on screen (only the value's tappable flag is unit-tested).
+- **The Apple Health row, Not Connected (the simulator, `-uitestHealthNotAsked`), reads "Apple Health" and "Not
+  Connected", and a tap opens the Health primer ("Not Now" closes it and the row still reads "Not Connected"; the test
+  never taps "Continue")** →
+  `SettingsMainScreenUITests.testAppleHealthRow_notConnected_readsNotConnected_andATapOpensTheHealthPrimer`. The row's
+  colours (primary name, secondary value, system-style chevron, not the accent colour) → NO GUARD (a UI test cannot read
+  a colour; the pictures `settings-01-overview-dark` and `settings-02-overview-light` show the row). The Off row on
+  screen → NO GUARD (the simulator cannot reach Off; its value and tappable flag are unit-tested above).
 - **The Units and Appearance menus write their settings — picking "kg" makes the Units row and the Bar Weight unit read
   "kg", picking "Dark" makes the Appearance row read "Dark", and both survive closing Settings** →
   `SettingsMainScreenUITests.testUnitsAndAppearanceMenus_writeTheirSettings` (it puts both back through the menus);
@@ -948,7 +958,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   screen** → NO GUARD (it needs a signed-in iCloud account).
 - **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
   builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
-- **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence`,
+- **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence` — the two
+  overview tests assert, before their shots, that the Apple Health row is on screen and reads "Not Connected" —
   `testBackupDataCardDark` — the top of the Backup and Restore screen, its Back Up and Restore groups and their
   footnotes, without scrolling — `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark` — "Restore from a File?"
   over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark`, …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,

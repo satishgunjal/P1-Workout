@@ -226,17 +226,19 @@ struct SettingsView: View {
     }
 
     /// A Button row drawn like the link rows: the name in the primary colour, the value in the secondary colour, and a
-    /// chevron matching the system's.
+    /// chevron matching the system's — not the app's accent colour. The colours are explicit (`Color.primary`,
+    /// `Color.secondary`, `Color(.tertiaryLabel)`) because inside a Button's label the hierarchical styles
+    /// (`.primary`, `.secondary`, `.tertiary`) are levels of the button's tint, which is the accent colour.
     private func healthButtonLabel(_ value: String) -> some View {
         HStack {
             Text("Apple Health")
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
             Spacer()
             Text(value)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Color(.tertiaryLabel))
         }
         .contentShape(Rectangle())
     }

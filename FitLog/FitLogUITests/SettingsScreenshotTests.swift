@@ -20,7 +20,7 @@ final class SettingsScreenshotTests: XCTestCase {
 
     @MainActor
     func testSettingsLayout() throws {
-        app.launchArguments = ["-uitestSeedHistory"]
+        app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
@@ -28,6 +28,7 @@ final class SettingsScreenshotTests: XCTestCase {
 
         // The top of the main screen: the General and Workouts groups.
         assertTopOfMainScreen(app)
+        assertAppleHealthRowNotConnected(app)
         shot("settings-01-light")
         shot("settings-02-overview-light")
 
@@ -42,7 +43,7 @@ final class SettingsScreenshotTests: XCTestCase {
 
     @MainActor
     func testDarkModePersistence() throws {
-        app.launchArguments = ["-uitestSeedHistory"]
+        app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked"]
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
 
@@ -55,6 +56,7 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-02-dark-selected")
         // Committed dark overview — the top of the main screen.
         assertTopOfMainScreen(app)
+        assertAppleHealthRowNotConnected(app)
         shot("settings-01-overview-dark")
         closeSettings()
 
@@ -328,6 +330,22 @@ final class SettingsScreenshotTests: XCTestCase {
             XCTAssertTrue(isOnSettingsScreen(settingsElement(id, in: a), in: a), "'\(id)' is on screen",
                           file: file, line: line)
         }
+    }
+
+    /// The Apple Health row on the main screen, with Health Not Connected: it exists, it is on screen as the picture
+    /// shows it (no scrolling here — a row that is not on screen fails), it names "Apple Health", and it reads exactly
+    /// "Not Connected".
+    @MainActor private func assertAppleHealthRowNotConnected(_ a: XCUIApplication, file: StaticString = #filePath,
+                                                             line: UInt = #line) {
+        let id = "settingsAppleHealthRow"
+        let row = settingsElement(id, in: a)
+        XCTAssertTrue(row.exists, "the Apple Health row exists", file: file, line: line)
+        XCTAssertTrue(isOnSettingsScreen(row, in: a), "the Apple Health row is on screen", file: file, line: line)
+        let text = settingsRowText(id, in: a)
+        XCTAssertTrue(text.contains("Apple Health"), "the Apple Health row — got '\(text)'", file: file, line: line)
+        let healthValues = ["Connected", "Not Connected", "Off", "Unavailable", "Reading\u{2026}"]
+        XCTAssertEqual(currentSettingsRowValue(id, among: healthValues, in: a), "Not Connected",
+                       "the Apple Health row reads Not Connected — got '\(text)'", file: file, line: line)
     }
 
     /// A static text whose label is exactly `text` (an NSPredicate: XCUITest refuses a subscript lookup by a long
