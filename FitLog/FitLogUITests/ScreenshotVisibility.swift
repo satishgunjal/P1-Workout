@@ -590,4 +590,145 @@ extension XCTestCase {
             previous = (id, element)
         }
     }
+
+    // MARK: - Settings: switches and menus (2026-11-21)
+    //
+    // No FitLog UI test flipped a switch before the Automatic Backup switch, and which way of tapping one works on the
+    // pinned simulator is NOT measured — so `setSettingsSwitch` tries three different ways and confirms the result.
+
+    /// The switch carrying `id` (an element of type switch); it may not exist.
+    @MainActor
+    func settingsSwitch(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.switches.matching(identifier: id).firstMatch
+    }
+
+    /// The switch's state without asserting anything: true for the value "1", false for "0"; nil when there is no such
+    /// switch or its value is anything else.
+    @MainActor
+    private func settingsSwitchState(_ id: String, in app: XCUIApplication) -> Bool? {
+        let toggle = settingsSwitch(id, in: app)
+        guard toggle.exists else { return nil }
+        switch toggle.value as? String {
+        case "1": return true
+        case "0": return false
+        default:  return nil
+        }
+    }
+
+    /// What the switch reads, as words, for a failure message.
+    @MainActor
+    private func settingsSwitchReading(_ id: String, in app: XCUIApplication) -> String {
+        let toggle = settingsSwitch(id, in: app)
+        guard toggle.exists else { return "no such switch" }
+        return "value '\(toggle.value.map { "\($0)" } ?? "nil")'"
+    }
+
+    /// Reads the switch carrying `id`: its value "1" is on (true), "0" is off (false). Fails the test — and returns nil —
+    /// when there is no such switch or its value is another.
+    @MainActor
+    @discardableResult
+    func readSettingsSwitch(_ id: String, in app: XCUIApplication,
+                            file: StaticString = #filePath, line: UInt = #line) -> Bool? {
+        guard settingsSwitch(id, in: app).exists else {
+            XCTFail("there is no switch '\(id)'", file: file, line: line)
+            return nil
+        }
+        guard let state = settingsSwitchState(id, in: app) else {
+            XCTFail("the switch '\(id)' should read \"1\" or \"0\" — it reads \(settingsSwitchReading(id, in: app))",
+                    file: file, line: line)
+            return nil
+        }
+        return state
+    }
+
+    /// One try at flipping the switch `id`, in the way numbered `way` (1, 2 or 3); returns a note of what was done.
+    /// 1: the switch nested inside the element when there is one, else the element. 2: the element's right edge by
+    /// coordinate (dx 0.9, dy 0.5). 3: the element itself. A tap that needs a hittable element falls back to the
+    /// element's centre by coordinate when it is not hittable, so a try is always made.
+    @MainActor
+    private func tapSettingsSwitch(_ id: String, way: Int, in app: XCUIApplication) -> String {
+        let element = settingsElement(id, in: app)
+        guard element.exists else { return "the element does not exist" }
+        func tap(_ target: XCUIElement, _ name: String) -> String {
+            if target.isHittable {
+                target.tap()
+                return "\(name).tap()"
+            }
+            target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return "\(name)'s centre by coordinate (it was not hittable)"
+        }
+        switch way {
+        case 1:
+            let nested = element.switches.firstMatch
+            return nested.exists ? tap(nested, "the switch inside the element") : tap(element, "the element")
+        case 2:
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            return "the element's right edge by coordinate"
+        default:
+            return tap(element, "the element")
+        }
+    }
+
+    /// Sets the switch `id` to `wanted`. Brings it on screen; if it already reads the wanted value, does nothing.
+    /// Otherwise up to three tries, each a different way (`tapSettingsSwitch`), and after each polls up to 4 seconds for
+    /// the wanted value; the value is re-read before the next try, so a slow first tap is never followed by a second
+    /// flip. Fails the test, with every try's note, when the value never arrives.
+    @MainActor
+    func setSettingsSwitch(_ id: String, on wanted: Bool, in app: XCUIApplication,
+                           file: StaticString = #filePath, line: UInt = #line) {
+        let element = settingsElement(id, in: app)
+        XCTAssertTrue(element.waitForExistence(timeout: UITestWait.element), "the '\(id)' switch exists",
+                      file: file, line: line)
+        guard bringOnSettingsScreen(element, in: app, file: file, line: line) else { return }
+        var notes: [String] = []
+        for attempt in 1...3 {
+            if settingsSwitchState(id, in: app) == wanted {
+                if attempt > 1 {
+                    XCTContext.runActivity(named: "'\(id)' took \(wanted ? "on" : "off") by try \(attempt - 1) of 3 "
+                                           + "(slowly); tries: \(notes.joined(separator: " | "))") { _ in }
+                }
+                return
+            }
+            let way = tapSettingsSwitch(id, way: attempt, in: app)
+            if settingsPoll(timeout: 4, { settingsSwitchState(id, in: app) == wanted }) {
+                if attempt > 1 {
+                    XCTContext.runActivity(named: "'\(id)' took \(wanted ? "on" : "off") on try \(attempt) of 3 "
+                                           + "(\(way)); earlier tries: \(notes.joined(separator: " | "))") { _ in }
+                }
+                return
+            }
+            notes.append("try \(attempt): \(way); the switch then read \(settingsSwitchReading(id, in: app))")
+        }
+        XCTFail("the '\(id)' switch never read \(wanted ? "on" : "off") after three tries. "
+                + notes.joined(separator: " | "), file: file, line: line)
+    }
+
+    /// Tries to flip the switch `id` the same three ways as `setSettingsSwitch`, about a second apart, and asserts
+    /// nothing — for a switch that must NOT change (signed out): the test reads the value afterwards.
+    @MainActor
+    func attemptSettingsSwitchFlip(_ id: String, in app: XCUIApplication) {
+        for way in 1...3 {
+            _ = tapSettingsSwitch(id, way: way, in: app)
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
+    /// Opens the inline menu of the row `id` and waits until `option` is a hittable button in it. A menu that is already
+    /// open is left as it is. Taps the row; if no item shows, taps its right edge by coordinate. Fails the test when
+    /// the menu never shows `option`.
+    @MainActor
+    func openSettingsMenu(row id: String, showing option: String, in app: XCUIApplication,
+                          file: StaticString = #filePath, line: UInt = #line) {
+        let row = settingsElement(id, in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the '\(id)' row exists",
+                      file: file, line: line)
+        guard bringOnSettingsScreen(row, in: app, file: file, line: line) else { return }
+        if settingsMenuItem(option, in: app, timeout: 0) != nil { return }
+        row.tap()
+        if settingsMenuItem(option, in: app, timeout: 4) != nil { return }
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        if settingsMenuItem(option, in: app, timeout: UITestWait.element) != nil { return }
+        XCTFail("the menu of '\(id)' never showed a hittable '\(option)' — the row reads "
+                + "'\(settingsRowText(id, in: app))'", file: file, line: line)
+    }
 }

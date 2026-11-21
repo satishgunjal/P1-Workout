@@ -2,8 +2,8 @@ import XCTest
 @testable import FitLog
 
 /// The Settings main screen's row values (the Backup and Restore row's among them), Health footnote line and version
-/// line, the Coach screen's memory count, and the Backup and Restore screen's "Undo Last Restore" value,
-/// `SettingsRowValues`
+/// line, the Coach screen's memory count, and the Backup and Restore screen's "Undo Last Restore" value and Back Up
+/// footnote, `SettingsRowValues`
 /// (docs/features/settings-export.md, "The Settings screen"). Pure functions: no UserDefaults and no store are touched
 /// ((ga)). Every value is compared exactly.
 @MainActor
@@ -173,6 +173,22 @@ final class SettingsRowValuesTests: XCTestCase {
         copy = .unavailable
         await model.refresh()
         XCTAssertNil(backup(model.state, now: now))
+    }
+
+    // MARK: - The Back Up footnote
+
+    func testBackUpFootnote_endsWithTheAutomaticBackupSentence_onlyWhileTheSwitchIsOn() {
+        let base = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
+            + "use it if iCloud is full or off. Voice recordings make a backup larger."
+        let signIn = "Sign into iCloud to back up or restore. "
+        let automatic = " FitLog backs up when you open it, once your last backup is older than this — "
+            + "never during a workout."
+
+        XCTAssertEqual(SettingsRowValues.backUpFootnote(iCloudAvailable: true, automaticBackup: false), base)
+        XCTAssertEqual(SettingsRowValues.backUpFootnote(iCloudAvailable: true, automaticBackup: true), base + automatic)
+        XCTAssertEqual(SettingsRowValues.backUpFootnote(iCloudAvailable: false, automaticBackup: false), signIn + base)
+        XCTAssertEqual(SettingsRowValues.backUpFootnote(iCloudAvailable: false, automaticBackup: true),
+                       signIn + base + automatic)
     }
 
     // MARK: - Helpers

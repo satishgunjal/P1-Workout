@@ -32,6 +32,20 @@ enum UserDefaultsKeys {
     /// gate B1). Default false → backups carry text/transcript only (words live in `text`/`note`).
     static let backupIncludeAudio = "backupIncludeAudio"
 
+    /// The Automatic Backup switch (Settings → Backup and Restore). A DEVICE PREFERENCE: not in a backup, and not
+    /// changed by a restore or an import. ABSENT reads as off — nothing leaves the phone unless the user turned it on.
+    /// Read and written through `AutoBackupSettings.store`.
+    static let autoBackupEnabled = "autoBackupEnabled"
+
+    /// The automatic backup's frequency in days — 1, 7, 14 or 30 (`AutoBackupSettings.options`). A DEVICE PREFERENCE:
+    /// not in a backup, and not changed by a restore or an import. ABSENT reads as 30
+    /// (`AutoBackupSettings.defaultFrequencyDays`). Kept when the switch is turned off.
+    static let autoBackupFrequencyDays = "autoBackupFrequencyDays"
+
+    /// The day of the last automatic backup attempt. A DEVICE PREFERENCE: not in a backup, and not changed by a restore
+    /// or an import. Declared only: nothing reads or writes it yet — the schedule, not built yet, will write it.
+    static let autoBackupLastAttemptDay = "autoBackupLastAttemptDay"
+
     /// Operator-set monthly Coach spend ceiling, USD (agent-layer #14, Phase 5.2 Build 4). Adjustable
     /// from the Settings "Coach Usage" card — a ceiling only a rebuild could change is useless the first
     /// time it is wrong. `0` is legitimate and means Coach is paused. ABSENT reads as

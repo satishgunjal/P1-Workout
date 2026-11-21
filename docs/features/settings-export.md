@@ -310,8 +310,10 @@ is checked first — a $0 limit is also at the limit), `health` (the value and w
 `memoryFacts`; `backup` (the Backup and Restore row's value from an `ICloudBackupRow.State`, `now`, a calendar and a
 locale: nil for no value, or a `BackupRow` — `.text(value)` in the secondary colour, or `.failed`, drawn as the orange
 `backupFailedMark` "!" with the VoiceOver label `backupFailedLabel`, "Last backup failed"); and, for the Backup and
-Restore screen's Undo Last Restore row, `undoLastRestore` (the value and whether
-the row is tappable). Each main-screen header, row and the
+Restore screen, `undoLastRestore` (the Undo Last Restore row's value and whether
+the row is tappable) and `backUpFootnote` (the Back Up footnote from whether iCloud is available and whether Automatic
+Backup is on: the sign-in sentence when not available, the base footnote, the automatic sentence when on). Each
+main-screen header, row and the
 version line carries an accessibility identifier (`settingsHeaderGeneral` … `settingsHeaderDeveloper`,
 `settingsUnitsRow`, `settingsAppearanceRow`, `settingsRoutinesRow`, `settingsCustomExercisesRow`,
 `settingsBodyWeightRow`, `settingsCoachRow`, `settingsAppleHealthRow`, `settingsAppLockToggle`, `settingsBackupRow`,
@@ -360,10 +362,18 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   list of three groups in order, each header carrying an accessibility identifier (`backupHeaderBackUp`,
   `backupHeaderRestore`, `backupHeaderAddWorkouts`) and each with a small grey footnote. The action rows are standard
   list buttons in the accent colour — no icon, no chevron, no caption under the name.
-  - **Back Up:** **Back Up to iCloud** (the row below) · **Export a Backup File** (`backupExportRow`) · the **Include
-    voice recordings** switch (`backupIncludeAudioToggle`, the `backupIncludeAudio` setting, default off — it governs
-    every backup FitLog writes). Footnote: "iCloud keeps your latest backup. Export saves a copy wherever you choose —
-    use it if iCloud is full or off. Voice recordings make a backup larger."
+  - **Back Up:** **Back Up to iCloud** (the row below) · the **Automatic Backup** switch (`backupAutomaticToggle`, the
+    `autoBackupEnabled` preference, default off) · **Frequency** (`backupFrequencyRow`, only while the switch is on) ·
+    **Export a Backup File** (`backupExportRow`) · the **Include voice recordings** switch (`backupIncludeAudioToggle`,
+    the `backupIncludeAudio` setting, default off — it governs every backup FitLog writes). Footnote: "iCloud keeps your
+    latest backup. Export saves a copy wherever you choose — use it if iCloud is full or off. Voice recordings make a
+    backup larger." — and, while Automatic Backup is on, one space and "FitLog backs up when you open it, once your last
+    backup is older than this — never during a workout." (`SettingsRowValues.backUpFootnote`; still one text). The
+    Frequency row is a `.menu` `Picker`, the same kind of row as Units and Appearance, writing `autoBackupFrequencyDays`:
+    "Daily", "Every 7 days", "Every 14 days", "Every 30 days" (`AutoBackupSettings.options`; default "Every 30 days"),
+    its value on the right. It is hidden while the switch is off; the choice is kept when the switch is turned off and on
+    again and across relaunches. The switch and the frequency are device preferences (below). Today they only save a
+    preference: no automatic backup runs yet — nothing in the app starts a backup from them.
   - **The Back Up to iCloud row** (`Views/SettingsICloudBackUpRow.swift`): the button "Back Up to iCloud"
     (`backupICloudBackUpRow`; its label is exactly that in every state; disabled when iCloud is not available and while
     the backup is being built), and under its name, only when `ICloudBackupRow.text` gives a text, a status line in the
@@ -391,6 +401,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   - **Signed out of iCloud** (IC5, below), the two iCloud rows are dimmed and not tappable (`.disabled` alone), the
     Back Up to iCloud row shows no status line, and the Back Up footnote is one text that starts "Sign into iCloud to
     back up or restore." followed by the footnote above. Each iCloud row is also disabled while its own operation runs.
+    The Automatic Backup switch and, when the switch is on, the Frequency row are dimmed and not tappable the same way
+    (`.disabled` alone, one line on each); the saved switch and frequency are kept, and the footnote's sentences run in
+    this order: the sign-in sentence, the base footnote, and — with the switch on — the automatic sentence.
   - On this screen's list: the three confirmations ("Restore from a File?", "Undo Last Restore?", "Restore from iCloud
     Backup?"), the two import alerts ("Import Failed", "Import Successful") and the ONE file importer (SE4); no other
     view in Settings has a `.fileImporter`. The screen refreshes the newest safety copy's date and iCloud availability
@@ -476,7 +489,7 @@ Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/
 `Views/SettingsDeveloperToolsView.swift`, `Utilities/SettingsRowValues.swift`, `Utilities/ICloudBackupRow.swift`,
 `Utilities/ICloudBackupRowModel.swift`,
 `Utilities/SettingsBackupActions.swift`, `Utilities/BarWeightField.swift`,
-`Utilities/BodyWeightField.swift`, `Utilities/UserDefaultsKeys.swift`,
+`Utilities/BodyWeightField.swift`, `Utilities/UserDefaultsKeys.swift`, `Utilities/AutoBackupSettings.swift`,
 `Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
 
 ### Error surfacing
@@ -522,7 +535,10 @@ rather than a zip, because Foundation has no dependency-free unzip. The payload 
 
 Never in it: the Coach turn log (`AgentTurn`, a diagnostic log), the daily readiness history (`ReadinessDay` — it stays
 in the iPhone's own device backup, `docs/features/healthkit.md` HK3), the App Lock flag, `hasRequestedHealthAuth`, the last
-selected exercise, one-time flags, and the API key. So neither the iCloud backup (the same container) nor the
+selected exercise, one-time flags, the API key, and the three automatic-backup preferences (the Automatic Backup switch,
+its frequency and the day of the last automatic attempt — device preferences, `autoBackupEnabled`,
+`autoBackupFrequencyDays`, `autoBackupLastAttemptDay`). A restore or an import does not change them: the settings
+whitelist applies only the three settings above. So neither the iCloud backup (the same container) nor the
 pre-restore safety copy (the same payload) holds the history either.
 
 **Export.** Export a Backup File (Settings → Backup and Restore, the Back Up group) builds
@@ -805,6 +821,22 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     so the real `ICloudBackup.backUp` is never called), the percent
     query never starts, and the remembered failure lives in the fake's own UserDefaults suite, emptied once per launch.
     The main screen's Backup and Restore row shows the fake's state too (it reads the same model).
+- **The automatic-backup preferences:** three device preferences in `UserDefaults.standard`, none in a backup (not in
+  the settings whitelist) and none changed by a restore or an import: `autoBackupEnabled` (the switch; absent reads as
+  off), `autoBackupFrequencyDays` (1, 7, 14 or 30; absent reads as 30) and `autoBackupLastAttemptDay` (the day of the
+  last automatic attempt — declared in `UserDefaultsKeys`, and NOT yet read or written by anything; the schedule, not
+  built yet, will write it). `AutoBackupSettings` (`Utilities/AutoBackupSettings.swift`) holds the Frequency menu's four
+  `options` (days and label: 1 "Daily", 7 "Every 7 days", 14 "Every 14 days", 30 "Every 30 days", each label a literal
+  string), `defaultFrequencyDays` (30), the three `keys`, and `store`, where the preferences live
+  (`UserDefaults.standard`); the Backup and Restore screen reads and writes the switch and the frequency through
+  `@AppStorage(…, store: AutoBackupSettings.store)`. In a DEBUG simulator build, `store`'s initializer (a static, built
+  once per launch) first calls `AutoBackupSettings.resetForUITestLaunch(arguments:in:)`: on a UI-test launch (a launch
+  argument starting `-uitest`) without `-uitestKeepStore` it removes the three keys — and no other — from the
+  defaults, because the UI-test store reset empties the store only, so without it a switch one UI test turned on would
+  still be on in the next test; a relaunch inside one test keeps the preferences by passing `-uitestKeepStore`. The
+  Automatic Backup switch and the Frequency row are shown in the UI tests and the pictures through the fake status
+  (above), which makes iCloud available in the simulator; `Utilities/UITestSeed.swift` is not touched. Nothing starts a
+  backup from the switch or the frequency yet.
 - **Restore:** Restore from iCloud, after the workout-in-progress check (SE9), shows an alert, "Restore from iCloud
   Backup?" — "This replaces ALL current data with your iCloud backup. Your current data is backed up first. This can't
   be undone from within the app.", with Cancel and a red Restore; Cancel does nothing. Restore →
@@ -818,7 +850,8 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
   → "Restore Failed"; success → "Restore Complete".
 
 Files: `Repository/ICloudBackup.swift`, `Repository/ICloudBackupPercentQuery.swift`, `Utilities/ICloudBackupRow.swift`,
-`Utilities/ICloudBackupRowModel.swift`, `Utilities/ICloudBackupFakeStatus.swift`, `Views/SettingsICloudBackUpRow.swift`,
+`Utilities/ICloudBackupRowModel.swift`, `Utilities/ICloudBackupFakeStatus.swift`, `Utilities/AutoBackupSettings.swift`,
+`Views/SettingsICloudBackUpRow.swift`,
 `Views/SettingsBackupRowLabel.swift`, `Utilities/SettingsRowValues.swift`,
 `Views/SettingsBackupView.swift`, `Utilities/SettingsBackupActions.swift`, `FitLogApp.swift`.
 
@@ -1116,7 +1149,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   "Clear" or the stepper).
 - **The main screen's Coach row is redrawn after a limit change or a delete-all on the Coach screen** → NO GUARD.
 - **The Backup and Restore screen lists Back Up, Restore and Add Workouts, in that order, each header's words, with the
-  rows Back Up to iCloud, Export a Backup File, the Include voice recordings switch, Restore from iCloud, Restore from a
+  rows Back Up to iCloud, the Automatic Backup switch, Export a Backup File, the Include voice recordings switch,
+  Restore from iCloud, Restore from a
   File, Undo Last Restore and Add from a Backup File in that order, each plain button's name exactly; signed out of
   iCloud (the simulator) the two iCloud rows are not tappable, the Back Up to iCloud row has no status line, progress
   bar, tick or spinner, and the Back Up footnote is the one text starting "Sign
@@ -1125,7 +1159,48 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   ("On This Device", "iCloud", "Export Workout Data", "Import Workout Data", "Back up to iCloud", "Include voice
   recordings in backup", "Last pre-restore backup", "Sign into iCloud to back up", "Sign into iCloud to restore")** →
   `SettingsBackupScreenUITests.testBackupScreen_threeGroupsInOrder_theirRows_theFootnotes_andTheSignedOutICloudRows`.
-  The signed-in footnote and the rows enabled while signed in → NO GUARD (the simulator has no iCloud account).
+  Signed out, the Automatic Backup switch is reached in that walk between Back Up to iCloud and Export a Backup File,
+  reads off, is not enabled, and no Frequency row exists. Signed in, through the fake status: the Back Up group's order
+  and footnote → `SettingsBackupScreenUITests.testAutomaticBackup_offByDefaultWithNoFrequencyRow_turnedOnShowsFrequencyEvery30DaysAndTheFootnoteSentence`
+  (below); Restore from iCloud enabled while signed in → NO GUARD (no test reads it enabled; a restore needs a
+  signed-in iCloud account).
+- **Automatic Backup is off by default, and the Back Up group reads, in order: Back Up to iCloud, Automatic Backup (a
+  switch, off), Export a Backup File, Include voice recordings, with no Frequency row; turned on, Frequency appears
+  right under the switch reading "Every 30 days"; turned off, it is gone** →
+  `SettingsBackupScreenUITests.testAutomaticBackup_offByDefaultWithNoFrequencyRow_turnedOnShowsFrequencyEvery30DaysAndTheFootnoteSentence`
+  (through the fake status `-uitestICloudBackupUploaded`; the switch is turned with the shared `setSettingsSwitch`, which
+  confirms its result). Every picture that opens the screen through `SettingsScreenshotTests.openBackupScreen(fake:)`
+  asserts first that the switch is labelled exactly "Automatic Backup", reads off, is on screen, and that no Frequency
+  row exists. A row out of order, a switch on by default or a Frequency row shown while off fails these.
+- **The Frequency menu offers exactly "Daily", "Every 7 days", "Every 14 days", "Every 30 days", in that order, default
+  "Every 30 days"; a choice shows as the row's value and is kept when the switch is turned off and on and after a
+  relaunch** → `AutoBackupSettingsTests.testOptions_areExactlyDailyAnd7And14And30Days_inOrder_andTheDefaultIs30Days`
+  (the order and the words); `SettingsBackupScreenUITests.testFrequencyMenu_offersItsFourOptions_andTheChoiceIsKeptThroughOffAndOnAndARelaunch`
+  (each option a hittable button, once; each choice read back; kept through off and on and a relaunch with
+  `-uitestKeepStore`). The options' order on screen → NO GUARD (the unit test pins the order of the list).
+- **The Back Up footnote follows the switch: with Automatic Backup on it ends with " FitLog backs up when you open it,
+  once your last backup is older than this — never during a workout."; off, it has no such sentence; signed out, the
+  sign-in sentence comes first** → `SettingsRowValuesTests.testBackUpFootnote_endsWithTheAutomaticBackupSentence_onlyWhileTheSwitchIsOn`
+  (the four combinations, each whole string); on screen, on and off →
+  `SettingsBackupScreenUITests.testAutomaticBackup_offByDefaultWithNoFrequencyRow_turnedOnShowsFrequencyEvery30DaysAndTheFootnoteSentence`;
+  signed out with the switch on →
+  `SettingsBackupScreenUITests.testSignedOut_automaticBackupAndFrequencyAreNotTappable_andTheSavedSettingIsKept`.
+- **Signed out of iCloud, the Automatic Backup switch and the Frequency row are dimmed and not tappable, and the saved
+  switch and frequency are kept** → `SettingsBackupScreenUITests.testSignedOut_automaticBackupAndFrequencyAreNotTappable_andTheSavedSettingIsKept`
+  (launch 1 signed in sets the switch on and "Every 14 days"; launch 2 signed out reads the switch on and not enabled,
+  the row "Every 14 days" with no enabled button, a flip attempted three ways changes nothing, a tap on the row opens no
+  menu; launch 3 signed in again reads both back, the switch enabled); the dimmed look → NO GUARD (a UI test cannot see
+  dimming; the picture `settings-24-backup-automatic-signed-out-dark` shows it). That no automatic backup runs while
+  signed out → NO GUARD (nothing starts an automatic backup yet).
+- **The switch, the frequency and the day of the last automatic attempt are not in a backup, and a restore or an import
+  leaves them as they were** → `AutoBackupSettingsTests.testTheThreePreferences_areNotInABackup_andARestoreOrAnImportLeavesThemAsTheyWere`
+  (`payload.json`'s settings hold exactly the three whitelisted keys, its text holds none of the three key names nor their
+  values; a restore and an import each apply the whitelisted settings and leave the three preferences). Never add one of
+  them to `SettingsBackup`.
+- **The UI-test reset removes the three preferences, and only them, on a UI-test launch without `-uitestKeepStore`** →
+  `AutoBackupSettingsTests.testUITestReset_removesTheThreePreferences_onlyOnAUITestLaunchWithoutKeepStore` (the reset
+  function; DEBUG simulator only). That `store`'s initializer calls it with the process's launch arguments → NO GUARD
+  (the static is built once per launch; a test cannot rebuild it). Keep both inside `#if DEBUG && targetEnvironment(simulator)`.
 - **Add from a Backup File opens the file picker directly, with no alert** →
   `SettingsBackupScreenUITests.testAddFromABackupFile_opensTheFilePicker`.
 - **The Back Up to iCloud row's model is the app's one model, and the iCloud restore's in-flight flag is the main
@@ -1170,10 +1245,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence` — the two
   overview tests assert, before their shots, that the Apple Health row is on screen and reads "Not Connected" —
   `testBackupDataCardDark` — the top of the Backup and Restore screen, its Back Up and Restore groups and their
-  footnotes, without scrolling — `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark` — "Restore from a File?"
+  footnotes, without scrolling, the Automatic Backup switch among the rows (off, not enabled signed out) —
+  `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark` — "Restore from a File?"
   over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark`, and the Back Up to
-  iCloud row's states through the fake status, each asserting first the button's exact label, the Back Up footnote and
-  that what it names is on screen: `testBackupPreparingDark` ("Preparing…", the spinner, the button not tappable;
+  iCloud row's states through the fake status, each asserting first (`openBackupScreen(fake:)`) the button's exact
+  label, the Automatic Backup switch (labelled exactly "Automatic Backup", off, on screen, with no Frequency row), the
+  Back Up footnote and that what it names is on screen: `testBackupPreparingDark` ("Preparing…", the spinner, the button not tappable;
   `settings-11-backup-preparing-dark`), `testBackupUploadingDark` ("Uploading… 40%", the bar labelled "Uploading, 40
   percent"; `settings-12-backup-uploading-dark`), `testBackupBackedUpDark` ("Backed up", the tick labelled "Backed up";
   `settings-13-backup-backed-up-dark`), `testBackupLastBackedUpDark` ("Last backed up: Today at …", no tick, no bar;
@@ -1185,12 +1262,22 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   ("Not backed up yet"; `settings-18-main-backup-not-backed-up-dark`), `testMainBackupRowUploadingDark` ("Uploading…",
   no "%" and no "40"; `settings-19-main-backup-uploading-dark`), `testMainBackupRowWaitingDark` ("Waiting to upload";
   `settings-20-main-backup-waiting-dark`), `testMainBackupRowFailedDark` (the "!", read as "Last backup failed";
-  `settings-21-main-backup-failed-dark`), …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
+  `settings-21-main-backup-failed-dark`), and Automatic Backup through the same fake status, each reached with the
+  shared `setSettingsSwitch`: `testBackupAutomaticOnDark` (the switch on, the Frequency row reading "Every 30 days", the
+  footnote with the automatic sentence; `settings-22-backup-automatic-on-dark`), `testBackupFrequencyMenuDark` (the
+  menu open with its four options, then closed by choosing "Every 30 days"; `settings-23-backup-frequency-menu-dark`)
+  and `testBackupAutomaticSignedOutDark` (relaunched signed out, the switch on and dimmed, the Frequency row reading
+  "Every 30 days" and dimmed, Back Up to iCloud dimmed, the footnote with the sign-in sentence first and the automatic
+  sentence last; `settings-24-backup-automatic-signed-out-dark`), …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
   `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`, `CustomExercisesScreenshotTests`; regenerated with
   `scripts/regen-screenshots.sh`. Any screenshot target is brought fully into view with the shared
   `ScreenshotVisibility.scrollUntilFullyVisible`. The shared Settings helpers (opening Settings, a row's text and
   value, picking from a menu row, opening and leaving a pushed screen, walking a list in order) are in
-  `FitLogUITests/ScreenshotVisibility.swift`.
+  `FitLogUITests/ScreenshotVisibility.swift`, which also holds the shared switch helpers: `readSettingsSwitch` (a switch's
+  value "1" or "0" as on or off; fails on no such switch or another value), `setSettingsSwitch` (up to three different
+  tries, each followed by a 4-second wait for the value, re-read before the next try; fails with every try's note) and
+  `attemptSettingsSwitchFlip` (the same three ways, a second apart, asserting nothing — for a switch that must not
+  change), and `openSettingsMenu` (opens a row's inline menu and waits for an option to be a hittable button).
 
 ## Known issues
 

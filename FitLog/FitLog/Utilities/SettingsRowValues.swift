@@ -2,7 +2,7 @@ import Foundation
 
 /// The values the Settings main screen shows on the right of its rows, its Health and Privacy footnote line and its
 /// version line, the main screen's Backup and Restore row value (`backup`), the Coach screen's memory count and the
-/// Backup and Restore screen's "Undo Last Restore" value
+/// Backup and Restore screen's "Undo Last Restore" value and Back Up footnote (`backUpFootnote`)
 /// (docs/features/settings-export.md, "The Settings screen") — pure
 /// functions, without a view, a store or UserDefaults, so a unit test can call each one (`SettingsRowValuesTests`).
 enum SettingsRowValues {
@@ -117,6 +117,23 @@ enum SettingsRowValues {
         formatter.timeZone = calendar.timeZone
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
         return formatter.string(from: date)
+    }
+
+    /// The Back Up footnote's base text — iCloud, Export, and the size of a backup with voice recordings.
+    private static let backUpBaseFootnote = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
+        + "use it if iCloud is full or off. Voice recordings make a backup larger."
+
+    /// The Back Up footnote's sentence while Automatic Backup is on.
+    private static let backUpAutomaticSentence =
+        "FitLog backs up when you open it, once your last backup is older than this — never during a workout."
+
+    /// The Backup and Restore screen's Back Up footnote, one text: with iCloud not available, "Sign into iCloud to back
+    /// up or restore. " first; then the base footnote; and, with Automatic Backup on, a space and the automatic
+    /// sentence last.
+    static func backUpFootnote(iCloudAvailable: Bool, automaticBackup: Bool) -> String {
+        let signIn = iCloudAvailable ? "" : "Sign into iCloud to back up or restore. "
+        let automatic = automaticBackup ? " " + backUpAutomaticSentence : ""
+        return signIn + backUpBaseFootnote + automatic
     }
 
     /// The Health line of the Health and Privacy footnote for an access state; nil while Health is being read.

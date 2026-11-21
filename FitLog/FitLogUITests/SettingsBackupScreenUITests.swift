@@ -3,7 +3,8 @@ import XCTest
 /// Settings → Backup and Restore (docs/features/settings-export.md, "The Settings screen"): three groups in order —
 /// Back Up, Restore, Add Workouts — with their rows and footnotes, the two iCloud rows not tappable while the simulator
 /// is signed out of iCloud, none of the old cards' headers or labels, and Add from a Backup File opening the file
-/// picker. Not a screenshot test.
+/// picker; and the Automatic Backup switch and its Frequency row (signed in through the debug fake status
+/// `-uitestICloudBackupUploaded`, signed out without it). Not a screenshot test.
 final class SettingsBackupScreenUITests: XCTestCase {
 
     /// Each header's words, compared lowercased.
@@ -49,8 +50,8 @@ final class SettingsBackupScreenUITests: XCTestCase {
 
         // One walk, top to bottom: each header, then its rows — so each row sits under its own header and above the
         // next one.
-        let order = ["backupHeaderBackUp", "backupICloudBackUpRow", "backupExportRow", "backupIncludeAudioToggle",
-                     "backupHeaderRestore", "backupICloudRestoreRow", "backupRestoreFromFileRow", "backupUndoRow",
+        let order = ["backupHeaderBackUp", "backupICloudBackUpRow", "backupAutomaticToggle", "backupExportRow",
+                     "backupIncludeAudioToggle", "backupHeaderRestore", "backupICloudRestoreRow", "backupRestoreFromFileRow", "backupUndoRow",
                      "backupHeaderAddWorkouts", "backupAddFromFileRow"]
         var reachedHeaders: [String] = []
         walkSettingsList(order, in: app, afterEachStep: { assertNoOldCards(in: app) }, onReach: { id, element in
@@ -73,6 +74,12 @@ final class SettingsBackupScreenUITests: XCTestCase {
                 for part in ["backupICloudProgress", "backupICloudTick", "backupICloudSpinner"] {
                     XCTAssertFalse(settingsElement(part, in: app).exists, "signed out: no '\(part)'")
                 }
+            case "backupAutomaticToggle":
+                // Signed out: the switch reads off, is not tappable, and there is no Frequency row.
+                XCTAssertEqual(readSettingsSwitch(id, in: app), false, "signed out: Automatic Backup reads off")
+                XCTAssertFalse(settingsSwitch(id, in: app).isEnabled, "signed out: Automatic Backup is not tappable")
+                XCTAssertFalse(settingsElement("backupFrequencyRow", in: app).exists,
+                               "Automatic Backup is off: no Frequency row")
             case "backupIncludeAudioToggle":
                 let text = settingsRowText(id, in: app)
                 XCTAssertTrue(text.contains("Include voice recordings"), "the switch row — got '\(text)'")
@@ -212,7 +219,203 @@ final class SettingsBackupScreenUITests: XCTestCase {
         XCTAssertEqual(app.alerts.count, 0, "no alert is showing")
     }
 
+    // MARK: - 5. Automatic Backup: off by default, no Frequency row; on, Frequency "Every 30 days" and the footnote's sentence
+
+    @MainActor
+    func testAutomaticBackup_offByDefaultWithNoFrequencyRow_turnedOnShowsFrequencyEvery30DaysAndTheFootnoteSentence() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestClean", signedIn]
+        app.launch()
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+
+        // Off, signed in: the Back Up group in order, with no Frequency row.
+        walkSettingsList(["backupHeaderBackUp", "backupICloudBackUpRow", automaticId, "backupExportRow",
+                          "backupIncludeAudioToggle"], in: app, onReach: { id, _ in
+            guard id == automaticId else { return }
+            XCTAssertEqual(settingsSwitch(id, in: app).label, "Automatic Backup", "the switch's label, exactly")
+            XCTAssertEqual(readSettingsSwitch(id, in: app), false, "Automatic Backup is off by default")
+            XCTAssertTrue(settingsSwitch(id, in: app).isEnabled, "signed in: the switch is enabled")
+            XCTAssertFalse(settingsElement(frequencyId, in: app).exists, "off: no Frequency row")
+            XCTAssertEqual(staticTexts(labelled: "Frequency", in: app).count, 0, "off: no text 'Frequency'")
+        })
+        assertBackUpFootnote(baseBackUpFootnote, in: app)
+
+        // On: Frequency appears right under the switch, reading "Every 30 days"; the footnote gains the sentence.
+        setSettingsSwitch(automaticId, on: true, in: app)
+        bringOnSettingsScreen(settingsElement("backupICloudBackUpRow", in: app), in: app)
+        walkSettingsList(["backupICloudBackUpRow", automaticId, frequencyId, "backupExportRow",
+                          "backupIncludeAudioToggle"], in: app, onReach: { id, _ in
+            switch id {
+            case automaticId:
+                XCTAssertEqual(readSettingsSwitch(id, in: app), true, "the switch reads on")
+            case frequencyId:
+                let text = settingsRowText(id, in: app)
+                XCTAssertTrue(text.contains("Frequency"), "the Frequency row's name — got '\(text)'")
+                XCTAssertEqual(currentSettingsRowValue(id, among: frequencyOptions, in: app), "Every 30 days",
+                               "the Frequency row reads Every 30 days — got '\(text)'")
+            default:
+                break
+            }
+        })
+        assertBackUpFootnote(baseBackUpFootnote + " " + automaticSentence, in: app)
+        XCTAssertFalse(exactText(baseBackUpFootnote, in: app).exists,
+                       "the bare base footnote is no longer a text on screen")
+
+        // Off again: the row is gone and the footnote is the base text again.
+        setSettingsSwitch(automaticId, on: false, in: app)
+        XCTAssertTrue(settingsElement(frequencyId, in: app).waitForNonExistence(timeout: UITestWait.element),
+                      "off: the Frequency row is gone")
+        assertBackUpFootnote(baseBackUpFootnote, in: app)
+        XCTAssertFalse(exactText(baseBackUpFootnote + " " + automaticSentence, in: app).exists,
+                       "off: the footnote has no automatic sentence")
+        app.terminate()
+    }
+
+    // MARK: - 6. The Frequency menu: four options, the choice kept through off and on and a relaunch
+
+    @MainActor
+    func testFrequencyMenu_offersItsFourOptions_andTheChoiceIsKeptThroughOffAndOnAndARelaunch() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestClean", signedIn]
+        app.launch()
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        setSettingsSwitch(automaticId, on: true, in: app)
+
+        // The menu offers each of the four options, each exactly once. Their order on screen is not asserted here: the
+        // unit test pins it.
+        openSettingsMenu(row: frequencyId, showing: "Daily", in: app)
+        for option in frequencyOptions {
+            let items = app.buttons.matching(NSPredicate(format: "label == %@", option))
+            let offered = settingsPoll(timeout: UITestWait.element) { items.count == 1 && items.firstMatch.isHittable }
+            XCTAssertTrue(offered, "the menu offers '\(option)' once, as a hittable button — it has \(items.count)")
+        }
+
+        // Each choice shows as the row's value.
+        for option in ["Every 7 days", "Daily", "Every 14 days", "Every 7 days"] {
+            pickSettingsMenuOption(option, row: frequencyId, among: frequencyOptions, in: app)
+            XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: app), option,
+                           "the Frequency row reads \(option)")
+        }
+
+        // Kept through off and on.
+        setSettingsSwitch(automaticId, on: false, in: app)
+        XCTAssertTrue(settingsElement(frequencyId, in: app).waitForNonExistence(timeout: UITestWait.element),
+                      "off: the Frequency row is gone")
+        setSettingsSwitch(automaticId, on: true, in: app)
+        XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: app), "Every 7 days",
+                       "turned off and on again, the row still reads Every 7 days")
+
+        // Kept through a relaunch.
+        app.terminate()
+        let relaunched = XCUIApplication()
+        relaunched.launchArguments = ["-uitestKeepStore", signedIn]
+        relaunched.launch()
+        openSettingsFromToday(relaunched)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: relaunched)
+        assertAutomaticSwitch(reads: true, in: relaunched)
+        XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: relaunched), "Every 7 days",
+                       "after a relaunch the row still reads Every 7 days")
+        relaunched.terminate()
+    }
+
+    // MARK: - 7. Signed out: the switch and the Frequency row are not tappable, and the saved setting is kept
+
+    @MainActor
+    func testSignedOut_automaticBackupAndFrequencyAreNotTappable_andTheSavedSettingIsKept() throws {
+        // Launch 1, signed in: the switch on, "Every 14 days".
+        let first = XCUIApplication()
+        first.launchArguments = ["-uitestClean", signedIn]
+        first.launch()
+        openSettingsFromToday(first)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: first)
+        setSettingsSwitch(automaticId, on: true, in: first)
+        pickSettingsMenuOption("Every 14 days", row: frequencyId, among: frequencyOptions, in: first)
+        XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: first), "Every 14 days")
+        first.terminate()
+
+        // Launch 2, signed out (no fake status): both rows are there, still set, and not tappable.
+        let signedOut = XCUIApplication()
+        signedOut.launchArguments = ["-uitestKeepStore"]
+        signedOut.launch()
+        openSettingsFromToday(signedOut)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: signedOut)
+        assertAutomaticSwitch(reads: true, in: signedOut)
+        XCTAssertFalse(settingsSwitch(automaticId, in: signedOut).isEnabled, "signed out: the switch is not tappable")
+        XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: signedOut), "Every 14 days",
+                       "signed out: the saved frequency is kept")
+        let rowButtons = signedOut.buttons.matching(identifier: frequencyId).allElementsBoundByIndex
+        XCTAssertFalse(rowButtons.contains { $0.isEnabled }, "signed out: no Frequency button is enabled")
+
+        attemptSettingsSwitchFlip(automaticId, in: signedOut)
+        XCTAssertEqual(readSettingsSwitch(automaticId, in: signedOut), true, "a tap on the dimmed switch changed nothing")
+        XCTAssertTrue(settingsElement(frequencyId, in: signedOut).exists, "the Frequency row is still there")
+
+        // A tap on the dimmed Frequency row opens no menu: none of the four options shows as a button of its own.
+        let row = settingsElement(frequencyId, in: signedOut)
+        bringOnSettingsScreen(row, in: signedOut)
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        let menuOptions = signedOut.buttons.matching(
+            NSPredicate(format: "label IN %@ AND identifier != %@", argumentArray: [frequencyOptions, frequencyId]))
+        let opened = settingsPoll(timeout: 3) { menuOptions.allElementsBoundByIndex.contains { $0.exists && $0.isHittable } }
+        XCTAssertFalse(opened, "signed out: a tap on the Frequency row opens no menu")
+        assertAutomaticSwitch(reads: true, in: signedOut)
+        XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: signedOut), "Every 14 days",
+                       "signed out: the frequency is unchanged after the tap")
+
+        assertBackUpFootnote(signInSentence + baseBackUpFootnote + " " + automaticSentence, in: signedOut)
+        signedOut.terminate()
+
+        // Launch 3, signed in again: the saved setting is there and tappable.
+        let signedIn3 = XCUIApplication()
+        signedIn3.launchArguments = ["-uitestKeepStore", signedIn]
+        signedIn3.launch()
+        openSettingsFromToday(signedIn3)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: signedIn3)
+        assertAutomaticSwitch(reads: true, in: signedIn3)
+        XCTAssertTrue(settingsSwitch(automaticId, in: signedIn3).isEnabled, "signed in again: the switch is enabled")
+        XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: signedIn3), "Every 14 days",
+                       "signed in again: the saved frequency is still Every 14 days")
+        signedIn3.terminate()
+    }
+
     // MARK: - Helpers
+
+    private let automaticId = "backupAutomaticToggle"
+    private let frequencyId = "backupFrequencyRow"
+    /// The fake status that makes the simulator "signed into iCloud" (`ICloudBackupFakeStatus`).
+    private let signedIn = "-uitestICloudBackupUploaded"
+    private let frequencyOptions = ["Daily", "Every 7 days", "Every 14 days", "Every 30 days"]
+    private let signInSentence = "Sign into iCloud to back up or restore. "
+    private let baseBackUpFootnote = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
+        + "use it if iCloud is full or off. Voice recordings make a backup larger."
+    private let automaticSentence = "FitLog backs up when you open it, once your last backup is older than this — "
+        + "never during a workout."
+
+    /// The Automatic Backup switch reads `expected`: brings it on screen first; fails the test when it can't be found.
+    @MainActor private func assertAutomaticSwitch(reads expected: Bool, in app: XCUIApplication,
+                                                  file: StaticString = #filePath, line: UInt = #line) {
+        let element = settingsElement(automaticId, in: app)
+        XCTAssertTrue(element.waitForExistence(timeout: UITestWait.element), "the Automatic Backup switch exists",
+                      file: file, line: line)
+        bringOnSettingsScreen(element, in: app, file: file, line: line)
+        XCTAssertEqual(readSettingsSwitch(automaticId, in: app, file: file, line: line), expected,
+                       "the Automatic Backup switch reads \(expected ? "on" : "off")", file: file, line: line)
+    }
+
+    /// The Back Up footnote is, exactly, `text`: brings it on screen; fails the test when it never appears.
+    @MainActor private func assertBackUpFootnote(_ text: String, in app: XCUIApplication,
+                                                 file: StaticString = #filePath, line: UInt = #line) {
+        let footnote = exactText(text, in: app)
+        bringOnSettingsScreen(footnote, in: app, file: file, line: line)
+        XCTAssertTrue(footnote.exists, "the Back Up footnote reads exactly '\(text)'", file: file, line: line)
+    }
+
+    /// The static texts whose label is exactly `label`.
+    @MainActor private func staticTexts(labelled label: String, in app: XCUIApplication) -> XCUIElementQuery {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", label))
+    }
 
     private let couldNotBackUp = "Couldn't back up — please try again."
 

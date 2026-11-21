@@ -9,9 +9,16 @@ import UniformTypeIdentifiers
 /// alert, are the main screen's state (`outcome`), presented on Settings' NavigationStack (`SettingsBackupOutcomeAlerts`).
 /// The Back Up to iCloud row's states are `ICloudBackupRowModel`'s — the app's one model, handed down by the main screen. The four calls that replace
 /// or add to the data go through `SettingsBackupActions`, whose report (`onDataReplaced`) reaches the main screen's Bar
-/// Weight field.
+/// Weight field. The Back Up group also holds the Automatic Backup switch and its Frequency row: two device preferences
+/// this view owns (`AutoBackupSettings`) — today they only save a preference; nothing starts a backup from them.
 struct SettingsBackupView: View {
     @AppStorage(UserDefaultsKeys.backupIncludeAudio) private var backupIncludeAudio = false
+    /// The Automatic Backup switch — a device preference (not in a backup, not changed by a restore or an import).
+    @AppStorage(UserDefaultsKeys.autoBackupEnabled, store: AutoBackupSettings.store)
+    private var automaticBackup = false
+    /// The automatic backup's frequency in days — a device preference, kept while the switch is off.
+    @AppStorage(UserDefaultsKeys.autoBackupFrequencyDays, store: AutoBackupSettings.store)
+    private var autoBackupFrequencyDays = AutoBackupSettings.defaultFrequencyDays
     @Environment(\.modelContext) private var modelContext
 
     /// The Back Up to iCloud row's model — the app's one model (`ICloudBackupRowModel.shared`, handed down by the main
@@ -49,10 +56,6 @@ struct SettingsBackupView: View {
     // iCloud restore (Build B — pull + feed the existing restoreReplace). Same confirm + success/failed
     // alerts as local restore; a distinct informational "no backup found" alert.
     @State private var showICloudRestoreConfirm = false
-
-    /// The Back Up footnote; signed out of iCloud it follows "Sign into iCloud to back up or restore." as one text.
-    private static let backUpFootnote = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
-        + "use it if iCloud is full or off. Voice recordings make a backup larger."
 
     var body: some View {
         List {
@@ -127,12 +130,29 @@ struct SettingsBackupView: View {
 
     // MARK: - The groups
 
-    /// BACK UP: Back Up to iCloud (its states under its name — `SettingsICloudBackUpRow`), Export a Backup File, and the
-    /// Include voice recordings switch. Signed out of iCloud, the iCloud row is disabled (dimmed, not tappable) and the
-    /// footnote starts with "Sign into iCloud to back up or restore."
+    /// BACK UP: Back Up to iCloud (its states under its name — `SettingsICloudBackUpRow`), the Automatic Backup switch,
+    /// its Frequency menu (only while the switch is on), Export a Backup File, and the Include voice recordings switch.
+    /// Signed out of iCloud, the iCloud row, the switch and the Frequency row are disabled (dimmed, not tappable; the
+    /// saved preferences are kept) and the footnote starts with "Sign into iCloud to back up or restore." The footnote
+    /// is `SettingsRowValues.backUpFootnote`: it ends with the automatic sentence while the switch is on.
     private var backUpGroup: some View {
         Section {
             SettingsICloudBackUpRow(model: iCloudBackupRow, iCloudAvailable: iCloudAvailable, onTap: backUpToICloud)
+
+            Toggle("Automatic Backup", isOn: $automaticBackup)
+                .disabled(!iCloudAvailable)
+                .accessibilityIdentifier("backupAutomaticToggle")
+
+            if automaticBackup {
+                Picker("Frequency", selection: $autoBackupFrequencyDays) {
+                    ForEach(AutoBackupSettings.options, id: \.days) { option in
+                        Text(option.label).tag(option.days)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(!iCloudAvailable)
+                .accessibilityIdentifier("backupFrequencyRow")
+            }
 
             Button("Export a Backup File", action: exportWorkouts)
                 .accessibilityIdentifier("backupExportRow")
@@ -143,7 +163,7 @@ struct SettingsBackupView: View {
         } header: {
             Text("Back Up").accessibilityIdentifier("backupHeaderBackUp")
         } footer: {
-            Text(iCloudAvailable ? Self.backUpFootnote : "Sign into iCloud to back up or restore. " + Self.backUpFootnote)
+            Text(SettingsRowValues.backUpFootnote(iCloudAvailable: iCloudAvailable, automaticBackup: automaticBackup))
         }
     }
 

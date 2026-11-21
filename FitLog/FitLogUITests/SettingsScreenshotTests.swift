@@ -131,7 +131,8 @@ final class SettingsScreenshotTests: XCTestCase {
     // MARK: - 4. Backup and Restore (dark)
 
     /// Settings → Backup and Restore at the top of the screen, without scrolling: the Back Up group (Back Up to iCloud,
-    /// Export a Backup File, the Include voice recordings switch) with its signed-out footnote, and the Restore group
+    /// the Automatic Backup switch, Export a Backup File, the Include voice recordings switch) with its signed-out
+    /// footnote, and the Restore group
     /// (Restore from iCloud, Restore from a File, Undo Last Restore) with its footnote. Dark (app-forced via
     /// `-uitestDark`); a seeded pre-restore folder makes the Undo row show a date and time rather than "None yet".
     @MainActor
@@ -148,10 +149,14 @@ final class SettingsScreenshotTests: XCTestCase {
             XCTAssertTrue(header.waitForExistence(timeout: UITestWait.element), "the '\(words)' header")
             XCTAssertEqual(header.label.lowercased(), words)
         }
-        for id in ["backupICloudBackUpRow", "backupExportRow", "backupIncludeAudioToggle",
+        for id in ["backupICloudBackUpRow", "backupAutomaticToggle", "backupExportRow", "backupIncludeAudioToggle",
                    "backupICloudRestoreRow", "backupRestoreFromFileRow", "backupUndoRow"] {
             XCTAssertTrue(isOnSettingsScreen(settingsElement(id, in: app), in: app), "'\(id)' is on screen")
         }
+        // Signed out: the Automatic Backup switch reads off and is dimmed, and there is no Frequency row.
+        XCTAssertEqual(readSettingsSwitch("backupAutomaticToggle", in: app), false, "Automatic Backup reads off")
+        XCTAssertFalse(settingsSwitch("backupAutomaticToggle", in: app).isEnabled,
+                       "signed out: the Automatic Backup switch is not enabled")
         XCTAssertTrue(exactText("Sign into iCloud to back up or restore. iCloud keeps your latest backup. Export saves "
             + "a copy wherever you choose — use it if iCloud is full or off. Voice recordings make a backup larger.").exists,
             "the signed-out Back Up footnote, exactly")
@@ -393,6 +398,77 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-16-backup-failed-dark")
     }
 
+    // MARK: - 9b. Automatic Backup (dark) — the same fake status makes iCloud available
+
+    /// `-uitestICloudBackupUploaded`, the switch turned on: the Frequency row appears under it reading "Every 30 days"
+    /// and the Back Up footnote gains the automatic sentence.
+    @MainActor
+    func testBackupAutomaticOnDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: signedInFake)
+        turnAutomaticBackupOn()
+        let footnote = exactText(availableBackUpFootnote + " " + automaticSentence)
+        XCTAssertTrue(footnote.waitForExistence(timeout: UITestWait.element),
+                      "the Back Up footnote with the automatic sentence, exactly")
+        assertOnScreen(["backupAutomaticToggle", "backupFrequencyRow"])
+        XCTAssertTrue(isOnSettingsScreen(footnote, in: app), "the Back Up footnote is on screen")
+        shot("settings-22-backup-automatic-on-dark")
+    }
+
+    /// The same, with the Frequency menu open: the four options, each a button.
+    @MainActor
+    func testBackupFrequencyMenuDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: signedInFake)
+        turnAutomaticBackupOn()
+        openSettingsMenu(row: "backupFrequencyRow", showing: "Daily", in: app)
+        for option in frequencyOptions {
+            let items = app.buttons.matching(NSPredicate(format: "label == %@", option))
+            XCTAssertTrue(settingsPoll(timeout: UITestWait.element) {
+                items.allElementsBoundByIndex.contains { $0.exists && $0.isHittable }
+            }, "the menu offers '\(option)' as a hittable button")
+        }
+        shot("settings-23-backup-frequency-menu-dark")
+
+        // Pick "Every 30 days" so the menu closes.
+        closeFrequencyMenu(byChoosing: "Every 30 days")
+        XCTAssertEqual(settingsRowValue("backupFrequencyRow", among: frequencyOptions, in: app), "Every 30 days",
+                       "the Frequency row reads Every 30 days")
+    }
+
+    /// Signed out of iCloud (the second launch has no fake status), with the switch on and "Every 30 days" saved: the
+    /// switch and the Frequency row are dimmed, the Back Up to iCloud button too, and the footnote starts with the
+    /// sign-in sentence and ends with the automatic one.
+    @MainActor
+    func testBackupAutomaticSignedOutDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: signedInFake)
+        turnAutomaticBackupOn()
+        app.terminate()
+
+        app.launchArguments = ["-uitestKeepStore", "-uitestDark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+
+        let toggle = settingsElement("backupAutomaticToggle", in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: UITestWait.element), "the Automatic Backup switch")
+        XCTAssertEqual(readSettingsSwitch("backupAutomaticToggle", in: app), true, "the saved switch is still on")
+        XCTAssertFalse(settingsSwitch("backupAutomaticToggle", in: app).isEnabled, "signed out: the switch is not enabled")
+        XCTAssertEqual(settingsRowValue("backupFrequencyRow", among: frequencyOptions, in: app), "Every 30 days",
+                       "the saved frequency is still Every 30 days")
+        let rowButtons = app.buttons.matching(identifier: "backupFrequencyRow").allElementsBoundByIndex
+        XCTAssertFalse(rowButtons.contains { $0.isEnabled }, "signed out: no Frequency button is enabled")
+        XCTAssertFalse(app.buttons["backupICloudBackUpRow"].isEnabled, "signed out: Back Up to iCloud is not enabled")
+        let footnote = exactText(signInSentence + availableBackUpFootnote + " " + automaticSentence)
+        XCTAssertTrue(footnote.waitForExistence(timeout: UITestWait.element),
+                      "the signed-out Back Up footnote with the automatic sentence, exactly")
+        assertOnScreen(["backupAutomaticToggle", "backupFrequencyRow"])
+        XCTAssertTrue(isOnSettingsScreen(footnote, in: app), "the Back Up footnote is on screen")
+        shot("settings-24-backup-automatic-signed-out-dark")
+    }
+
     // MARK: - 10. The main screen's Backup and Restore row (dark) — the same fake status
 
     /// `-uitestICloudBackupUploaded`: a copy fully uploaded today — the row reads "Today".
@@ -474,9 +550,49 @@ final class SettingsScreenshotTests: XCTestCase {
     private let availableBackUpFootnote = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
         + "use it if iCloud is full or off. Voice recordings make a backup larger."
 
+    /// The fake status that makes iCloud available with a fully uploaded copy (`ICloudBackupFakeStatus`).
+    private let signedInFake = "-uitestICloudBackupUploaded"
+    private let frequencyOptions = ["Daily", "Every 7 days", "Every 14 days", "Every 30 days"]
+    private let signInSentence = "Sign into iCloud to back up or restore. "
+    /// The sentence the Back Up footnote ends with while Automatic Backup is on (after one space).
+    private let automaticSentence = "FitLog backs up when you open it, once your last backup is older than this — "
+        + "never during a workout."
+
+    /// Turns the Automatic Backup switch on and checks that it reads on and the Frequency row reads "Every 30 days".
+    @MainActor private func turnAutomaticBackupOn(file: StaticString = #filePath, line: UInt = #line) {
+        setSettingsSwitch("backupAutomaticToggle", on: true, in: app, file: file, line: line)
+        XCTAssertEqual(readSettingsSwitch("backupAutomaticToggle", in: app, file: file, line: line), true,
+                       "the Automatic Backup switch reads on", file: file, line: line)
+        XCTAssertEqual(settingsRowValue("backupFrequencyRow", among: frequencyOptions, in: app, file: file, line: line),
+                       "Every 30 days", "the Frequency row reads Every 30 days", file: file, line: line)
+    }
+
+    /// With the Frequency menu open, taps its item `option` so the menu closes; fails the test when the menu is still
+    /// open (its first item, "Daily", still a hittable button) 4 seconds after each of two taps — the item, then its
+    /// centre by coordinate. (`pickSettingsMenuOption` returns at once, tapping no item, when the row already reads
+    /// the option.)
+    @MainActor private func closeFrequencyMenu(byChoosing option: String, file: StaticString = #filePath,
+                                               line: UInt = #line) {
+        func hittableItems(_ label: String) -> [XCUIElement] {
+            app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+                .filter { $0.exists && $0.isHittable }
+        }
+        for attempt in 1...2 {
+            guard let item = hittableItems(option).last else { break }
+            if attempt == 1 {
+                item.tap()
+            } else {
+                item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            if settingsPoll(timeout: 4, { hittableItems("Daily").isEmpty }) { return }
+        }
+        XCTFail("the Frequency menu did not close after choosing '\(option)'", file: file, line: line)
+    }
+
     /// Launches with the seeded history, a safety copy, dark, and the fake status `fake`; opens Settings → Backup and
     /// Restore; and checks what every Back Up to iCloud picture shows: the button labelled exactly "Back Up to iCloud",
-    /// the Back Up footnote exactly, both on screen.
+    /// the Automatic Backup switch (labelled exactly "Automatic Backup", off, on screen, with no Frequency row), and
+    /// the Back Up footnote exactly, all on screen.
     @MainActor private func openBackupScreen(fake: String, file: StaticString = #filePath, line: UInt = #line) {
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark", fake]
         app.launch()
@@ -491,7 +607,17 @@ final class SettingsScreenshotTests: XCTestCase {
         let footnote = exactText(availableBackUpFootnote)
         XCTAssertTrue(footnote.waitForExistence(timeout: UITestWait.element), "the Back Up footnote, exactly",
                       file: file, line: line)
+        let toggle = settingsSwitch("backupAutomaticToggle", in: app)
+        XCTAssertTrue(toggle.waitForExistence(timeout: UITestWait.element), "the Automatic Backup switch",
+                      file: file, line: line)
+        XCTAssertEqual(toggle.label, "Automatic Backup", "the switch's label, exactly", file: file, line: line)
+        XCTAssertEqual(readSettingsSwitch("backupAutomaticToggle", in: app, file: file, line: line), false,
+                       "the switch reads off", file: file, line: line)
+        XCTAssertFalse(settingsElement("backupFrequencyRow", in: app).exists, "no Frequency row while the switch is off",
+                       file: file, line: line)
         XCTAssertTrue(isOnSettingsScreen(button, in: app), "the button is on screen", file: file, line: line)
+        XCTAssertTrue(isOnSettingsScreen(toggle, in: app), "the Automatic Backup switch is on screen",
+                      file: file, line: line)
         XCTAssertTrue(isOnSettingsScreen(footnote, in: app), "the Back Up footnote is on screen", file: file, line: line)
     }
 
