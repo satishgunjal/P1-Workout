@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// The results of the Backup and Restore screen's restores and iCloud backup (docs/features/settings-export.md, "The
-/// Settings screen") — the state of the six result alerts. Held by the Settings main screen (`SettingsView`) and handed
-/// to the Backup and Restore screen as a binding, like the two in-flight flags, so a result that arrives after the user
-/// left that screen is not thrown away: `SettingsBackupOutcomeAlerts` presents it on Settings' NavigationStack, over
-/// whichever Settings screen is on top.
+/// The results of the Backup and Restore screen's restores, and the iCloud backup's "iCloud Backup Failed" alert
+/// (docs/features/settings-export.md, "The Settings screen") — the state of the five result alerts. The iCloud backup's
+/// success and its other failures show in its row (`ICloudBackupRowModel`), not here. Held by the Settings main screen
+/// (`SettingsView`) and handed to the Backup and Restore screen as a binding, like the iCloud restore's in-flight flag,
+/// so a result that arrives after the user left that screen is not thrown away: `SettingsBackupOutcomeAlerts` presents
+/// it on Settings' NavigationStack, over whichever Settings screen is on top.
 struct SettingsBackupOutcome {
     var showRestoreSuccess = false
     var restoreErrorText: String? = nil
@@ -12,14 +13,14 @@ struct SettingsBackupOutcome {
     /// "Finish Your Workout First" — a restore refused because a workout is in progress (operator decision
     /// 2026-10-16). Raised by every restore entry point BEFORE its confirmation, picker or download.
     var showWorkoutInProgress = false
-    var showICloudBackupSuccess = false
+    /// "iCloud Backup Failed" — the iCloud backup or restore found iCloud not signed in, or (the backup) unavailable.
     var iCloudBackupErrorText: String? = nil
     var showICloudBackupError = false
     /// "No iCloud Backup Found" — informational, not an error.
     var showICloudNoBackup = false
 }
 
-/// The six result alerts of the Backup and Restore screen, attached to Settings' NavigationStack (`SettingsView`) so
+/// The five result alerts of the Backup and Restore screen, attached to Settings' NavigationStack (`SettingsView`) so
 /// they present over whichever Settings screen is showing.
 struct SettingsBackupOutcomeAlerts: ViewModifier {
     @Binding var outcome: SettingsBackupOutcome
@@ -40,11 +41,6 @@ struct SettingsBackupOutcomeAlerts: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(BackupService.RestoreError.workoutInProgress.localizedDescription)
-            }
-            .alert("Backed Up to iCloud", isPresented: $outcome.showICloudBackupSuccess) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text("A copy of your data was saved to iCloud. It uploads in the background when you're online.")
             }
             .alert("iCloud Backup Failed", isPresented: $outcome.showICloudBackupError) {
                 Button("OK", role: .cancel) {}

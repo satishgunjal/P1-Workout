@@ -1,0 +1,170 @@
+import Foundation
+import Observation
+
+/// The Back Up to iCloud row's model (docs/features/settings-export.md, "iCloud backup and restore" → "Back up"): the
+/// tap's backup, the readings of the iCloud copy, the tick, and the remembered failure. Held by the Settings main screen
+/// (`SettingsView`), so it lives as long as the Settings sheet; the Backup and Restore screen watches it while it shows.
+///
+/// The remembered failure is the ONLY thing it stores: one string under `failureKey` in `seams.defaults` — the
+/// failure's raw value. It stores no backup date: "Last backed up" is the iCloud copy's own date, from the seam.
+/// It never raises a toast; the only alerts it asks for are not signed in and iCloud unavailable.
+@MainActor
+@Observable
+final class ICloudBackupRowModel {
+
+    /// Everything the model reaches outside itself, so a test can drive it with fake states and a sleep that returns
+    /// at once. Every closure runs on the main actor, like the model.
+    struct Seams {
+        /// One reading of the iCloud copy.
+        var status: @MainActor () async -> ICloudCopy
+        /// Waits — the tick's 3 seconds and the watch's poll interval.
+        var sleep: @MainActor (Duration) async -> Void
+        /// Where the remembered failure lives.
+        var defaults: UserDefaults
+        /// Replaces the tap's write (the UI tests' fake); nil → the write the tap passes.
+        var writeOverride: (@MainActor () async throws -> Void)? = nil
+        /// Called when the screen starts and stops watching (the live percent query).
+        var startWatching: @MainActor () -> Void = {}
+        var stopWatching: @MainActor () -> Void = {}
+    }
+
+    /// The alerts the tap asks the view for — the existing "iCloud Backup Failed" alert's two messages.
+    enum Alert: Equatable { case notSignedIn, unavailable }
+
+    /// The remembered failure's key (declared here, beside the only code that reads or writes it).
+    static let failureKey = "iCloudBackupLastFailure"
+    static let tickDuration: Duration = .seconds(3)
+    static let pollInterval: Duration = .seconds(1)
+
+    private(set) var state: ICloudBackupRow.State = .hidden
+
+    private let seams: Seams
+    /// A backup is being built or written.
+    @ObservationIgnored private var isWriting = false
+    /// Bumped by every backup's start, so a reading that was in flight then is dropped.
+    @ObservationIgnored private var backupGeneration = 0
+    /// This model's backup returned and its upload is awaited: the first fully uploaded reading shows the tick.
+    @ObservationIgnored private var awaitingUpload = false
+    /// The backup whose tick is showing; nil when no tick shows.
+    @ObservationIgnored private var tickOwner: Int?
+
+    init(seams: Seams) {
+        self.seams = seams
+    }
+
+    // MARK: - The tap
+
+    /// The tap's backup. Starting it clears a remembered failure and shows "Preparing…"; a write that returns makes
+    /// the model await this backup's upload and read the copy once; not signed in or unavailable remembers nothing,
+    /// reads the copy once and asks for the matching alert; any other failure is remembered and shown in the row. No
+    /// alert on success, and never a toast. A tap while a backup is being built or written does nothing.
+    func backUp(_ write: () async throws -> Void) async -> Alert? {
+        guard !isWriting else { return nil }
+        isWriting = true
+        backupGeneration += 1
+        tickOwner = nil
+        awaitingUpload = false
+        seams.defaults.removeObject(forKey: Self.failureKey)
+        state = .preparing
+        do {
+            if let writeOverride = seams.writeOverride { try await writeOverride() } else { try await write() }
+            isWriting = false
+            awaitingUpload = true
+            await refresh()
+            return nil
+        } catch ICloudBackup.CloudError.notSignedIn {
+            isWriting = false
+            await refresh()
+            return .notSignedIn
+        } catch ICloudBackup.CloudError.unavailable {
+            isWriting = false
+            await refresh()
+            return .unavailable
+        } catch {
+            isWriting = false
+            print("[FitLog] ⚠️ iCloud backup failed: \(error)")
+            remember(.couldNotBackUp)
+            state = .failed(.couldNotBackUp)
+            return nil
+        }
+    }
+
+    // MARK: - Reading the copy
+
+    /// One reading of the seam. Does nothing while a backup is being built or written (R1); a reading that was in
+    /// flight when a backup started is dropped (R2); while the tick shows, the row is left alone (R3). Then: iCloud
+    /// unavailable → no status line, also with a remembered failure; a copy's failure is remembered; a remembered
+    /// failure shows until the next backup starts, whatever the seam says; otherwise the copy's state — and the first
+    /// fully uploaded reading of this model's own backup shows the tick for `tickDuration` before its date. A copy
+    /// already uploaded with no backup of this model awaited shows its date at once, with no tick.
+    func refresh() async {
+        guard !isWriting, tickOwner == nil else { return }
+        let generation = backupGeneration
+        let copy = await seams.status()
+        guard generation == backupGeneration, !isWriting, tickOwner == nil else { return }
+
+        if copy == .unavailable {
+            state = .hidden
+            return
+        }
+        if case .present(let status) = copy, let failure = status.failure {
+            remember(failure)
+        }
+        if let failure = rememberedFailure {
+            state = .failed(failure)
+            return
+        }
+        let next = ICloudBackupRow.state(for: copy)
+        if awaitingUpload, case .lastBackedUp = next {
+            awaitingUpload = false
+            tickOwner = generation
+            state = .backedUp
+            await seams.sleep(Self.tickDuration)
+            // A new backup that started meanwhile took over the row (it cleared `tickOwner`).
+            guard tickOwner == generation else { return }
+            tickOwner = nil
+            state = next
+            return
+        }
+        state = next
+    }
+
+    /// Follows the copy while the Backup and Restore screen shows: a reading, then `pollInterval`, until the task is
+    /// cancelled (the screen went away). Starts and stops the watching seams around it.
+    func watch() async {
+        seams.startWatching()
+        defer { seams.stopWatching() }
+        while !Task.isCancelled {
+            await refresh()
+            await seams.sleep(Self.pollInterval)
+        }
+    }
+
+    // MARK: - The remembered failure
+
+    private var rememberedFailure: ICloudBackupFailure? {
+        seams.defaults.string(forKey: Self.failureKey).flatMap(ICloudBackupFailure.init(rawValue:))
+    }
+
+    private func remember(_ failure: ICloudBackupFailure) {
+        seams.defaults.set(failure.rawValue, forKey: Self.failureKey)
+    }
+
+    // MARK: - The app's model
+
+    /// The model Settings uses: the live seams — the live reading with the percent query's percentage, a real sleep,
+    /// `UserDefaults.standard`, and the percent query started and stopped by `watch()` — or, in a DEBUG simulator build
+    /// launched with one of the fake arguments, the fake's seams (`ICloudBackupFakeStatus`).
+    static func forSettings() -> ICloudBackupRowModel {
+        #if DEBUG && targetEnvironment(simulator)
+        if let fake = ICloudBackupFakeStatus.active { return ICloudBackupRowModel(seams: fake.seams) }
+        #endif
+        let query = ICloudBackupPercentQuery()
+        return ICloudBackupRowModel(seams: Seams(
+            status: { await ICloudBackup.liveCopyState(percentUploaded: query.percentUploaded) },
+            sleep: { duration in try? await Task.sleep(for: duration) },
+            defaults: .standard,
+            startWatching: { query.start() },
+            stopWatching: { query.stop() }))
+    }
+}

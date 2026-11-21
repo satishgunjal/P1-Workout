@@ -1,6 +1,34 @@
 import Foundation
 import SwiftData
 
+/// The iCloud copy of the backup, as the upload-status seam reads it (`ICloudBackup.copyState`;
+/// docs/features/settings-export.md, "iCloud backup and restore" → "Back up").
+nonisolated enum ICloudCopy: Equatable, Sendable {
+    /// Signed out, no container, or iOS gave no usable answer (the reading threw, or had no date).
+    case unavailable
+    /// No copy in FitLog's iCloud folder — not even a not-yet-downloaded placeholder.
+    case absent
+    /// A copy is there, with its upload status.
+    case present(ICloudUploadStatus)
+}
+
+/// A present iCloud copy's upload status. `madeAt` is the copy's own date (the time that backup was made) — the app
+/// stores no backup date of its own.
+nonisolated struct ICloudUploadStatus: Equatable, Sendable {
+    var isUploaded: Bool
+    var isUploading: Bool
+    /// iOS's upload percentage, 0…100, when it gives one.
+    var percentUploaded: Double?
+    var failure: ICloudBackupFailure?
+    var madeAt: Date
+}
+
+/// A failure the Back Up to iCloud row shows. The seam only ever reports `iCloudFull` or `upload`; `couldNotBackUp`
+/// is the row's own (the backup could not be built or written). The raw value is what the row remembers.
+nonisolated enum ICloudBackupFailure: String, Equatable, Sendable {
+    case iCloudFull, upload, couldNotBackUp
+}
+
 /// Thin TRANSPORT layer between the existing local 4.0 backup and the app's iCloud Drive (iCloud
 /// Documents) container. **WRITE (Build A):** `backUp` REUSES `BackupService.exportContainer(to:)`
 /// verbatim to build the container, then writes it as the registered `.fitlogbackup` package (one
@@ -25,7 +53,7 @@ enum ICloudBackup {
     enum CloudError: Error, Equatable {
         case notSignedIn      // ubiquityIdentityToken == nil → actionable alert
         case unavailable      // signed in but the container URL is nil → actionable alert
-        case writeFailed      // build/coordination/copy failure → transient toast
+        case writeFailed      // build/coordination/copy failure → the row's "Couldn't back up" failure
         case noBackupFound    // (restore) no package in iCloud yet → INFORMATIONAL, not an error
         case downloadFailed   // (restore) the package didn't become fully local (fail/timeout) → actionable alert
     }
@@ -74,6 +102,77 @@ enum ICloudBackup {
         try? FileManager.default.removeItem(at: tmp)
     }
 
+    // MARK: - The upload-status seam — READ ONLY
+
+    /// What iOS gave for the iCloud copy, raw (each nil when iOS didn't say).
+    nonisolated struct UploadReading {
+        var isUploaded: Bool?
+        var isUploading: Bool?
+        var uploadingError: Error?
+        var percentUploaded: Double?
+        /// The date the copy was made (its modification date).
+        var madeAt: Date?
+    }
+
+    /// The upload-status seam, injectable in the style of `awaitDownload`, so every rule is unit-tested without
+    /// iCloud. In order: not available → `.unavailable`; not present → `.absent`; a reading that throws or has no
+    /// date → `.unavailable` (a date is never invented); otherwise `.present` with the reading's values — a missing
+    /// flag reads as false, a percentage is kept only when finite (limited to 0…100), and the upload error goes
+    /// through `uploadFailure(from:)`.
+    nonisolated static func copyState(available: () -> Bool, present: () -> Bool,
+                                      read: () throws -> UploadReading) -> ICloudCopy {
+        guard available() else { return .unavailable }
+        guard present() else { return .absent }
+        guard let reading = try? read(), let madeAt = reading.madeAt else { return .unavailable }
+        let percent = reading.percentUploaded.flatMap { $0.isFinite ? min(max($0, 0), 100) : nil }
+        return .present(ICloudUploadStatus(isUploaded: reading.isUploaded ?? false,
+                                           isUploading: reading.isUploading ?? false,
+                                           percentUploaded: percent,
+                                           failure: uploadFailure(from: reading.uploadingError),
+                                           madeAt: madeAt))
+    }
+
+    /// The row's failure for iOS's upload error: none → nil; iCloud full (the quota error) → `.iCloudFull`; no
+    /// internet is not an error (the server not available, or not connected to the internet) → nil; any other error
+    /// → `.upload`.
+    nonisolated static func uploadFailure(from error: Error?) -> ICloudBackupFailure? {
+        guard let error else { return nil }
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain && ns.code == NSUbiquitousFileNotUploadedDueToQuotaError { return .iCloudFull }
+        if ns.domain == NSCocoaErrorDomain && ns.code == NSUbiquitousFileUbiquityServerNotAvailable { return nil }
+        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorNotConnectedToInternet { return nil }
+        return .upload
+    }
+
+    /// The live reading of the iCloud copy, through `copyState`. Signed out → `.unavailable` at once; the container
+    /// is resolved off the main thread (`ubiquityContainerURL()`, nil → `.unavailable`); the package URL is built
+    /// FRESH on every call, because a URL caches its resource values; the presence check and the resource values are
+    /// read OFF the main thread and never inside an `NSFileCoordinator` block. It only reads: it never starts an
+    /// upload or a download, and never writes, moves or deletes anything. `percentUploaded` is the percent query's
+    /// (`ICloudBackupPercentQuery`).
+    static func liveCopyState(percentUploaded: Double?) async -> ICloudCopy {
+        guard isAvailable else { return .unavailable }
+        guard let container = await ubiquityContainerURL() else { return .unavailable }
+        let package = container.appendingPathComponent("Documents", isDirectory: true)
+            .appendingPathComponent(backupPackageName, isDirectory: true)
+        return await Task.detached(priority: .utility) {
+            ICloudBackup.copyState(available: { ICloudBackup.isAvailable },
+                                   present: { ICloudBackup.isUbiquitousItemPresent(at: package) },
+                                   read: { try ICloudBackup.readUpload(at: package, percentUploaded: percentUploaded) })
+        }.value
+    }
+
+    /// The package's upload resource values, read once (no coordination, no download).
+    nonisolated private static func readUpload(at url: URL, percentUploaded: Double?) throws -> UploadReading {
+        let values = try url.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey, .ubiquitousItemIsUploadingKey,
+                                                      .ubiquitousItemUploadingErrorKey, .contentModificationDateKey])
+        return UploadReading(isUploaded: values.ubiquitousItemIsUploaded,
+                             isUploading: values.ubiquitousItemIsUploading,
+                             uploadingError: values.ubiquitousItemUploadingError,
+                             percentUploaded: percentUploaded,
+                             madeAt: values.contentModificationDate)
+    }
+
     // MARK: - Restore from iCloud (Build B) — TRANSPORT ONLY
 
     /// Locate the single-latest package in iCloud, ENSURE IT'S FULLY DOWNLOADED (IC3), then feed its
@@ -108,7 +207,8 @@ enum ICloudBackup {
 
     /// True iff the ubiquitous item exists — downloaded OR as a not-yet-downloaded `.<name>.icloud`
     /// placeholder. `internal` so the found/not-found decision is testable with LOCAL files (no iCloud).
-    static func isUbiquitousItemPresent(at url: URL) -> Bool {
+    /// `nonisolated` so the upload-status reading can run it off the main thread.
+    nonisolated static func isUbiquitousItemPresent(at url: URL) -> Bool {
         if FileManager.default.fileExists(atPath: url.path) { return true }
         let placeholder = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.lastPathComponent).icloud")

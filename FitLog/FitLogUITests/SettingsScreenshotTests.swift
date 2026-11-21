@@ -310,9 +310,143 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-10-developer-tools-dark")
     }
 
+    // MARK: - 9. The Back Up to iCloud row's states (dark) — the debug-only fake status (`ICloudBackupFakeStatus`)
+
+    /// `-uitestICloudBackupPreparing`: no copy, and a tap's write never returns — "Preparing…" with the spinner, and the
+    /// button not tappable while the backup is built.
+    @MainActor
+    func testBackupPreparingDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: "-uitestICloudBackupPreparing")
+        assertStatus("Not backed up yet")
+        tapBackUpToICloud()
+        assertStatus("Preparing…")
+        let spinner = settingsElement("backupICloudSpinner", in: app)
+        XCTAssertTrue(spinner.waitForExistence(timeout: UITestWait.element), "the spinner beside 'Preparing…'")
+        XCTAssertFalse(app.buttons["backupICloudBackUpRow"].isEnabled, "the button is not tappable while it prepares")
+        assertOnScreen(["backupICloudStatus", "backupICloudSpinner"])
+        shot("settings-11-backup-preparing-dark")
+    }
+
+    /// `-uitestICloudBackupUploading40`: a copy uploading at 40 — "Uploading… 40%" and the progress bar.
+    @MainActor
+    func testBackupUploadingDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: "-uitestICloudBackupUploading40")
+        assertStatus("Uploading… 40%")
+        let bar = settingsElement("backupICloudProgress", in: app)
+        XCTAssertTrue(bar.waitForExistence(timeout: UITestWait.element), "the progress bar")
+        XCTAssertEqual(bar.label, "Uploading, 40 percent", "the progress bar's VoiceOver label, exactly")
+        assertOnScreen(["backupICloudStatus", "backupICloudProgress"])
+        shot("settings-12-backup-uploading-dark")
+    }
+
+    /// `-uitestICloudBackupTick`: a fully uploaded copy; a tap's write returns at once and the tick's wait does not end
+    /// — the green tick beside "Backed up".
+    @MainActor
+    func testBackupBackedUpDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: "-uitestICloudBackupTick")
+        tapBackUpToICloud()
+        assertStatus("Backed up")
+        let tick = settingsElement("backupICloudTick", in: app)
+        XCTAssertTrue(tick.waitForExistence(timeout: UITestWait.element), "the tick")
+        XCTAssertEqual(tick.label, "Backed up", "the tick's VoiceOver label, exactly")
+        assertOnScreen(["backupICloudStatus", "backupICloudTick"])
+        shot("settings-13-backup-backed-up-dark")
+    }
+
+    /// `-uitestICloudBackupUploaded`: a copy fully uploaded today at 09:41 — "Last backed up: Today at …", no tick and
+    /// no bar.
+    @MainActor
+    func testBackupLastBackedUpDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: "-uitestICloudBackupUploaded")
+        let prefix = "Last backed up: Today at "
+        let status = settingsElement("backupICloudStatus", in: app)
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { status.exists && status.label.hasPrefix(prefix) },
+                      "the row reads '\(prefix)…' — it reads '\(status.exists ? status.label : "nothing")'")
+        XCTAssertGreaterThan(status.label.count, prefix.count, "the time follows — got '\(status.label)'")
+        XCTAssertFalse(settingsElement("backupICloudTick", in: app).exists, "no tick")
+        XCTAssertFalse(settingsElement("backupICloudProgress", in: app).exists, "no progress bar")
+        assertOnScreen(["backupICloudStatus"])
+        shot("settings-14-backup-last-backed-up-dark")
+    }
+
+    /// `-uitestICloudBackupWaiting`: a copy present, not uploaded and not uploading — "Waiting to upload".
+    @MainActor
+    func testBackupWaitingToUploadDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: "-uitestICloudBackupWaiting")
+        assertStatus("Waiting to upload")
+        assertOnScreen(["backupICloudStatus"])
+        shot("settings-15-backup-waiting-dark")
+    }
+
+    /// `-uitestICloudBackupFull`: a copy that couldn't upload because iCloud is full — the failure, in the row.
+    @MainActor
+    func testBackupFailedDark() throws {
+        continueAfterFailure = false
+        openBackupScreen(fake: "-uitestICloudBackupFull")
+        assertStatus("iCloud is full — the backup couldn't upload. Free up space, or use Export a Backup File.")
+        assertOnScreen(["backupICloudStatus"])
+        shot("settings-16-backup-failed-dark")
+    }
+
     // MARK: - Helpers
 
     private let appearances = ["System", "Light", "Dark"]
+
+    /// The Back Up footnote with iCloud available (the fake status makes it so).
+    private let availableBackUpFootnote = "iCloud keeps your latest backup. Export saves a copy wherever you choose — "
+        + "use it if iCloud is full or off. Voice recordings make a backup larger."
+
+    /// Launches with the seeded history, a safety copy, dark, and the fake status `fake`; opens Settings → Backup and
+    /// Restore; and checks what every Back Up to iCloud picture shows: the button labelled exactly "Back Up to iCloud",
+    /// the Back Up footnote exactly, both on screen.
+    @MainActor private func openBackupScreen(fake: String, file: StaticString = #filePath, line: UInt = #line) {
+        app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark", fake]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears",
+                      file: file, line: line)
+        openSettingsFromToday(app, file: file, line: line)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app, file: file, line: line)
+        let button = app.buttons["backupICloudBackUpRow"]
+        XCTAssertTrue(button.waitForExistence(timeout: UITestWait.element), "the Back Up to iCloud button",
+                      file: file, line: line)
+        XCTAssertEqual(button.label, "Back Up to iCloud", "the button's label, exactly", file: file, line: line)
+        let footnote = exactText(availableBackUpFootnote)
+        XCTAssertTrue(footnote.waitForExistence(timeout: UITestWait.element), "the Back Up footnote, exactly",
+                      file: file, line: line)
+        XCTAssertTrue(isOnSettingsScreen(button, in: app), "the button is on screen", file: file, line: line)
+        XCTAssertTrue(isOnSettingsScreen(footnote, in: app), "the Back Up footnote is on screen", file: file, line: line)
+    }
+
+    /// Waits until the Back Up to iCloud row's status line reads exactly `expected`; fails the test when it doesn't.
+    @MainActor private func assertStatus(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        let status = settingsElement("backupICloudStatus", in: app)
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { status.exists && status.label == expected },
+                      "the Back Up to iCloud status reads '\(expected)' — it reads "
+                      + "'\(status.exists ? status.label : "nothing")'", file: file, line: line)
+    }
+
+    /// Taps Back Up to iCloud once it can be tapped; fails the test when it never can.
+    @MainActor private func tapBackUpToICloud(file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons["backupICloudBackUpRow"]
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.exists && button.isEnabled && button.isHittable },
+                      "Back Up to iCloud can be tapped", file: file, line: line)
+        button.tap()
+    }
+
+    /// Each element carrying one of `ids`, and the Back Up to iCloud button, is on screen.
+    @MainActor private func assertOnScreen(_ ids: [String], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(isOnSettingsScreen(app.buttons["backupICloudBackUpRow"], in: app), "the button is on screen",
+                      file: file, line: line)
+        for id in ids {
+            XCTAssertTrue(isOnSettingsScreen(settingsElement(id, in: app), in: app), "'\(id)' is on screen",
+                          file: file, line: line)
+        }
+    }
 
     /// The top of the main screen: the bar "Settings", "Done", the General and Workouts headers and their six rows,
     /// each on screen.

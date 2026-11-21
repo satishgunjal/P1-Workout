@@ -67,6 +67,12 @@ final class SettingsBackupScreenUITests: XCTestCase {
             case "backupICloudBackUpRow":
                 // The simulator is signed out of iCloud.
                 XCTAssertFalse(app.buttons["backupICloudBackUpRow"].isEnabled, "signed out: Back Up to iCloud is not tappable")
+                // Signed out, the row is the button alone: no status line, no progress bar, no tick, no spinner.
+                XCTAssertFalse(settingsElement("backupICloudStatus", in: app).waitForExistence(timeout: 3),
+                               "signed out: no status line under Back Up to iCloud")
+                for part in ["backupICloudProgress", "backupICloudTick", "backupICloudSpinner"] {
+                    XCTAssertFalse(settingsElement(part, in: app).exists, "signed out: no '\(part)'")
+                }
             case "backupIncludeAudioToggle":
                 let text = settingsRowText(id, in: app)
                 XCTAssertTrue(text.contains("Include voice recordings"), "the switch row — got '\(text)'")
@@ -121,7 +127,82 @@ final class SettingsBackupScreenUITests: XCTestCase {
         app.terminate()
     }
 
+    // MARK: - 3. A failed backup shows in the row and stays until the next one, which runs to the date
+
+    /// `-uitestICloudBackupFailsOnce` (the debug-only fake status, `ICloudBackupFakeStatus`): no copy until a write
+    /// succeeds; the first write fails; a later one succeeds, then the copy uploads (two readings at 40) and is fully
+    /// uploaded, made today at 09:41.
+    @MainActor
+    func testBackUp_failureShowsInTheRow_staysUntilTheNextBackup_whichRunsToTheDate_withNoAlert() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestClean", "-uitestICloudBackupFailsOnce"]
+        app.launch()
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        assertICloudStatus("Not backed up yet", in: app)
+
+        tapBackUpToICloud(in: app)
+        assertICloudStatus(couldNotBackUp, in: app)
+        XCTAssertEqual(app.alerts.count, 0, "a failed backup shows in the row, with no alert")
+        XCTAssertEqual(staticTexts(beginningWith: "Couldn't back up", in: app).count, 1,
+                       "exactly one text begins with \"Couldn't back up\" — the row's, and no toast")
+
+        // The screen closed and opened again.
+        goBackToSettings(from: "Backup and Restore", in: app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        assertICloudStatus(couldNotBackUp, in: app)
+
+        // Settings closed with Done, then opened again.
+        goBackToSettings(from: "Backup and Restore", in: app)
+        let done = app.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: UITestWait.element), "the 'Done' button")
+        done.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: UITestWait.nav), "Settings closes")
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        assertICloudStatus(couldNotBackUp, in: app)
+
+        // The next backup clears the failure and runs to the copy's date.
+        tapBackUpToICloud(in: app)
+        let prefix = "Last backed up: Today at "
+        let status = settingsElement("backupICloudStatus", in: app)
+        let reached = settingsPoll(timeout: 30) { status.exists && status.label.hasPrefix(prefix) }
+        XCTAssertTrue(reached, "within 30 seconds the row reads '\(prefix)…' — it reads "
+                      + "'\(status.exists ? status.label : "nothing")'")
+        XCTAssertGreaterThan(status.label.count, prefix.count, "the date's time follows — got '\(status.label)'")
+        XCTAssertFalse(settingsElement("backupICloudTick", in: app).exists, "the tick has given way to the date")
+        XCTAssertEqual(app.alerts.count, 0, "a successful backup shows no alert")
+        XCTAssertEqual(staticTexts(beginningWith: "Couldn't back up", in: app).count, 0,
+                       "the failure is gone after the next backup")
+    }
+
     // MARK: - Helpers
+
+    private let couldNotBackUp = "Couldn't back up — please try again."
+
+    /// Waits until the Back Up to iCloud row's status line reads exactly `expected`; fails the test when it doesn't.
+    @MainActor private func assertICloudStatus(_ expected: String, in app: XCUIApplication,
+                                               file: StaticString = #filePath, line: UInt = #line) {
+        let status = settingsElement("backupICloudStatus", in: app)
+        let reached = settingsPoll(timeout: UITestWait.element) { status.exists && status.label == expected }
+        XCTAssertTrue(reached, "the Back Up to iCloud status reads '\(expected)' — it reads "
+                      + "'\(status.exists ? status.label : "nothing")'", file: file, line: line)
+    }
+
+    /// Taps Back Up to iCloud once it can be tapped; fails the test when it never can.
+    @MainActor private func tapBackUpToICloud(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let row = app.buttons["backupICloudBackUpRow"]
+        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the Back Up to iCloud button",
+                      file: file, line: line)
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { row.isEnabled && row.isHittable },
+                      "Back Up to iCloud can be tapped", file: file, line: line)
+        row.tap()
+    }
+
+    /// The static texts whose label begins with `prefix`.
+    @MainActor private func staticTexts(beginningWith prefix: String, in app: XCUIApplication) -> XCUIElementQuery {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix))
+    }
 
     /// A static text whose label is exactly `text` (an NSPredicate: XCUITest refuses a subscript lookup by a long
     /// string).

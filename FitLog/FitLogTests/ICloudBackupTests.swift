@@ -151,4 +151,85 @@ final class ICloudBackupTests: XCTestCase {
         try FileManager.default.createDirectory(at: pkg, withIntermediateDirectories: true)
         XCTAssertTrue(ICloudBackup.isUbiquitousItemPresent(at: pkg), "downloaded package → present")
     }
+
+    // MARK: the upload-status seam — fake closures, no iCloud
+
+    @MainActor
+    func testCopyState_notAvailable_noCopy_unreadable_andAPresentCopysValues() {
+        struct ReadFailed: Error {}
+        let madeAt = Date(timeIntervalSince1970: 1_234_567_890)
+        let reading = ICloudBackup.UploadReading(isUploaded: false, isUploading: true, uploadingError: nil,
+                                                 percentUploaded: 40, madeAt: madeAt)
+
+        // Not available → unavailable, and nothing else is asked.
+        var asked: [String] = []
+        XCTAssertEqual(ICloudBackup.copyState(available: { false }, present: { asked.append("present"); return true },
+                                              read: { asked.append("read"); return reading }), .unavailable)
+        XCTAssertEqual(asked, [], "signed out: neither the presence nor the values are read")
+
+        // Not present → absent, and the values are not read.
+        XCTAssertEqual(ICloudBackup.copyState(available: { true }, present: { false },
+                                              read: { asked.append("read"); return reading }), .absent)
+        XCTAssertEqual(asked, [], "no copy: the values are not read")
+
+        // The read throws → unavailable.
+        XCTAssertEqual(ICloudBackup.copyState(available: { true }, present: { true }, read: { throw ReadFailed() }),
+                       .unavailable)
+
+        // No date → unavailable (a date is never invented).
+        var undated = reading
+        undated.madeAt = nil
+        XCTAssertEqual(ICloudBackup.copyState(available: { true }, present: { true }, read: { undated }), .unavailable)
+
+        // A present copy's five values, exactly.
+        let quota = NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileNotUploadedDueToQuotaError)
+        let full = ICloudBackup.UploadReading(isUploaded: true, isUploading: false, uploadingError: quota,
+                                              percentUploaded: 62.5, madeAt: madeAt)
+        XCTAssertEqual(ICloudBackup.copyState(available: { true }, present: { true }, read: { full }),
+                       .present(ICloudUploadStatus(isUploaded: true, isUploading: false, percentUploaded: 62.5,
+                                                   failure: .iCloudFull, madeAt: madeAt)))
+        XCTAssertEqual(ICloudBackup.copyState(available: { true }, present: { true }, read: { reading }),
+                       .present(ICloudUploadStatus(isUploaded: false, isUploading: true, percentUploaded: 40,
+                                                   failure: nil, madeAt: madeAt)))
+
+        // Missing flags read as false; a missing percentage stays nil.
+        let bare = ICloudBackup.UploadReading(isUploaded: nil, isUploading: nil, uploadingError: nil,
+                                              percentUploaded: nil, madeAt: madeAt)
+        XCTAssertEqual(ICloudBackup.copyState(available: { true }, present: { true }, read: { bare }),
+                       .present(ICloudUploadStatus(isUploaded: false, isUploading: false, percentUploaded: nil,
+                                                   failure: nil, madeAt: madeAt)))
+
+        // A percentage outside 0…100 is limited; one that is not a finite number is dropped.
+        func percent(_ value: Double) -> Double? {
+            var r = reading
+            r.percentUploaded = value
+            guard case .present(let status) = ICloudBackup.copyState(available: { true }, present: { true },
+                                                                     read: { r }) else { return -1 }
+            return status.percentUploaded
+        }
+        XCTAssertEqual(percent(140), 100)
+        XCTAssertEqual(percent(-5), 0)
+        XCTAssertNil(percent(.nan))
+        XCTAssertNil(percent(.infinity))
+    }
+
+    @MainActor
+    func testUploadFailure_quotaIsICloudFull_noInternetIsNoFailure_anyOtherErrorIsUpload() {
+        XCTAssertNil(ICloudBackup.uploadFailure(from: nil), "no error → no failure")
+        XCTAssertEqual(ICloudBackup.uploadFailure(
+            from: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileNotUploadedDueToQuotaError)),
+            .iCloudFull, "the quota error → iCloud full")
+        XCTAssertNil(ICloudBackup.uploadFailure(
+            from: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileUbiquityServerNotAvailable)),
+            "the iCloud server not available is no internet → no failure")
+        XCTAssertNil(ICloudBackup.uploadFailure(
+            from: NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)),
+            "not connected to the internet → no failure")
+        XCTAssertEqual(ICloudBackup.uploadFailure(
+            from: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileUnavailableError)),
+            .upload, "another Cocoa error → the general upload failure")
+        XCTAssertEqual(ICloudBackup.uploadFailure(
+            from: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))),
+            .upload, "an error of another domain → the general upload failure")
+    }
 }

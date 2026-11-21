@@ -24,14 +24,14 @@ struct SettingsView: View {
     @State private var showNoPasscodeWarning = false
     /// Bumped by the Coach screen after a limit change or a delete-all, so the Coach row's value is redrawn.
     @State private var coachUsageRevision = 0
-    /// An iCloud backup / an iCloud restore is running. Held here, not on the Backup and Restore screen, so they live
-    /// as long as the Settings sheet: leaving that screen and coming back while one runs still shows it running and
-    /// keeps its row disabled. Handed to the screen as bindings.
-    @State private var iCloudInFlight = false
+    /// The Back Up to iCloud row's model, and the flag for a running iCloud restore. Held here, not on the Backup and
+    /// Restore screen, so they live as long as the Settings sheet: leaving that screen and coming back while a backup or
+    /// restore runs still shows it and keeps its row disabled. Handed to the screen (the flag as a binding).
+    @State private var iCloudBackupRow = ICloudBackupRowModel.forSettings()
     @State private var iCloudRestoreInFlight = false
-    /// The results of the Backup and Restore screen's restores and iCloud backup — held here, beside the two flags, and
-    /// presented on the NavigationStack (`SettingsBackupOutcomeAlerts`), so a result that arrives after the user left
-    /// that screen still shows over whichever Settings screen is on top.
+    /// The results of the Backup and Restore screen's restores and the iCloud backup's alert — held here, beside the
+    /// row's model and the flag, and presented on the NavigationStack (`SettingsBackupOutcomeAlerts`), so a result that
+    /// arrives after the user left that screen still shows over whichever Settings screen is on top.
     @State private var backupOutcome = SettingsBackupOutcome()
 
     /// Shared readiness source (Stage 5 entry point). Reads Health only; Settings records nothing (the daily readiness
@@ -248,7 +248,7 @@ struct SettingsView: View {
     private var dataGroup: some View {
         Section {
             NavigationLink {
-                SettingsBackupView(iCloudInFlight: $iCloudInFlight, iCloudRestoreInFlight: $iCloudRestoreInFlight,
+                SettingsBackupView(iCloudBackupRow: iCloudBackupRow, iCloudRestoreInFlight: $iCloudRestoreInFlight,
                                    outcome: $backupOutcome,
                                    onDataReplaced: SettingsBackupActions.barWeightReload(for: $barWeight))
             } label: {

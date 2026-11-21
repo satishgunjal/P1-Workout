@@ -96,6 +96,10 @@ final class SettingsMainScreenUITests: XCTestCase {
                 XCTAssertTrue(exactText(appLockFootnote, in: app).exists, "the App Lock footnote line, exactly")
             case "settingsBackupRow":
                 XCTAssertTrue(text.contains("Backup and Restore"), "the Backup and Restore row — got '\(text)'")
+                // The row has no value: with every "Backup and Restore" removed, nothing but spaces and commas is left.
+                let rest = text.replacingOccurrences(of: "Backup and Restore", with: "")
+                    .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",")))
+                XCTAssertEqual(rest, "", "the Backup and Restore row has no value — got '\(text)'")
             case "settingsDeveloperToolsRow":
                 XCTAssertTrue(text.contains("Developer Tools"), "the Developer Tools row — got '\(text)'")
             case "settingsVersionLine":
