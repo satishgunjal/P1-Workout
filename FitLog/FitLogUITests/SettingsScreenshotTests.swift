@@ -393,7 +393,80 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-16-backup-failed-dark")
     }
 
+    // MARK: - 10. The main screen's Backup and Restore row (dark) — the same fake status
+
+    /// `-uitestICloudBackupUploaded`: a copy fully uploaded today — the row reads "Today".
+    @MainActor
+    func testMainBackupRowTodayDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupUploaded")
+        assertMainBackupRow(reads: "Today")
+        shot("settings-17-main-backup-today-dark")
+    }
+
+    /// `-uitestICloudBackupPreparing`: no copy (nothing is tapped, so the write that never returns never starts) — the
+    /// row reads "Not backed up yet".
+    @MainActor
+    func testMainBackupRowNotBackedUpDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupPreparing")
+        assertMainBackupRow(reads: "Not backed up yet")
+        shot("settings-18-main-backup-not-backed-up-dark")
+    }
+
+    /// `-uitestICloudBackupUploading40`: a copy uploading at 40 — the row reads "Uploading…", with no percentage.
+    @MainActor
+    func testMainBackupRowUploadingDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupUploading40")
+        assertMainBackupRow(reads: "Uploading…")
+        let text = settingsRowText("settingsBackupRow", in: app)
+        XCTAssertFalse(text.contains("%") || text.contains("40"), "the row shows no percentage — got '\(text)'")
+        shot("settings-19-main-backup-uploading-dark")
+    }
+
+    /// `-uitestICloudBackupWaiting`: a copy present, not uploaded and not uploading — the row reads "Waiting to upload".
+    @MainActor
+    func testMainBackupRowWaitingDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupWaiting")
+        assertMainBackupRow(reads: "Waiting to upload")
+        shot("settings-20-main-backup-waiting-dark")
+    }
+
+    /// `-uitestICloudBackupFull`: a copy that couldn't upload because iCloud is full — the row shows the orange "!",
+    /// which XCUITest reads through its VoiceOver label, "Last backup failed".
+    @MainActor
+    func testMainBackupRowFailedDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupFull")
+        assertMainBackupRow(reads: "Last backup failed")
+        shot("settings-21-main-backup-failed-dark")
+    }
+
     // MARK: - Helpers
+
+    /// Launches with the seeded history, Health not asked, dark and the fake status `fake`, and opens Settings.
+    @MainActor private func openMainScreen(fake: String, file: StaticString = #filePath, line: UInt = #line) {
+        app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked", "-uitestDark", fake]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears",
+                      file: file, line: line)
+        openSettingsFromToday(app, file: file, line: line)
+    }
+
+    /// What every main-screen Backup and Restore picture shows: the row reads `value`; the bar "Settings" is there; the
+    /// "Data" header is there, reads "data" and is on screen.
+    @MainActor private func assertMainBackupRow(reads value: String, file: StaticString = #filePath,
+                                                line: UInt = #line) {
+        assertSettingsBackupRow(reads: value, in: app, file: file, line: line)
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "the bar 'Settings'", file: file, line: line)
+        let header = settingsElement("settingsHeaderData", in: app)
+        XCTAssertTrue(header.waitForExistence(timeout: UITestWait.element), "the 'data' header", file: file, line: line)
+        XCTAssertEqual(header.label.lowercased(), "data", file: file, line: line)
+        XCTAssertTrue(isOnSettingsScreen(header, in: app), "the 'data' header is on screen — "
+                      + settingsScreenFacts(header, in: app), file: file, line: line)
+    }
 
     private let appearances = ["System", "Light", "Dark"]
 

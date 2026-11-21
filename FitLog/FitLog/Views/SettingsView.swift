@@ -82,6 +82,10 @@ struct SettingsView: View {
         .modifier(SettingsBackupOutcomeAlerts(outcome: $backupOutcome))
         // On the stack itself, so it runs when the sheet closes (Done or a swipe down), not on a push.
         .onDisappear { barWeight.save() }
+        // Also on the stack itself, not on the List (SwiftUI may cancel a List's task on a push): the model follows the
+        // iCloud copy for as long as the sheet is open, so the Backup and Restore row's value stays current, and stops
+        // when the sheet closes. This body never reads the model's state — the row's label does.
+        .task { await iCloudBackupRow.follow() }
     }
 
     // MARK: - The main screen's groups
@@ -243,7 +247,8 @@ struct SettingsView: View {
         .contentShape(Rectangle())
     }
 
-    /// DATA: Backup and Restore. The screen reports a successful restore or import back here, and the report reloads the
+    /// DATA: Backup and Restore, with the backup's state as its value (`SettingsBackupRowLabel`, from the same model the
+    /// screen's Back Up to iCloud row reads). The screen reports a successful restore or import back here, and the report reloads the
     /// Bar Weight field (`SettingsBackupActions.barWeightReload`), so closing Settings never writes the old bar back.
     private var dataGroup: some View {
         Section {
@@ -252,7 +257,7 @@ struct SettingsView: View {
                                    outcome: $backupOutcome,
                                    onDataReplaced: SettingsBackupActions.barWeightReload(for: $barWeight))
             } label: {
-                Text("Backup and Restore")
+                SettingsBackupRowLabel(model: iCloudBackupRow)
             }
             .accessibilityIdentifier("settingsBackupRow")
         } header: {

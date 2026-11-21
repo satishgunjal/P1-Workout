@@ -223,6 +223,63 @@ final class ICloudBackupRowModelTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: key))
     }
 
+    // MARK: - follow(): the loop the Settings sheet runs; watch(): the same loop inside the watching seams
+
+    /// What a followed model did: the readings, the sleeps and the watching seams' calls.
+    @MainActor private final class Tally {
+        var readings = 0
+        var sleeps: [Duration] = []
+        var starts = 0
+        var stops = 0
+    }
+
+    /// Builds a model whose status returns, in turn, no copy, a present copy that is not uploaded and not uploading, and
+    /// a fully uploaded copy (and that one after), and whose sleep cancels the task it runs in on its THIRD call — so
+    /// the loop ends by cancellation, never by a real wait. Runs `loop` on it in a Task and awaits the Task.
+    private func runLoop(madeAt: Date, _ loop: @escaping @MainActor (ICloudBackupRowModel) async -> Void)
+        async -> (Tally, ICloudBackupRow.State) {
+        let tally = Tally()
+        let readings: [ICloudCopy] = [
+            .absent,
+            present(madeAt: madeAt),
+            present(uploaded: true, madeAt: madeAt)
+        ]
+        let model = ICloudBackupRowModel(seams: .init(
+            status: {
+                defer { tally.readings += 1 }
+                return readings[min(tally.readings, readings.count - 1)]
+            },
+            sleep: { duration in
+                tally.sleeps.append(duration)
+                if tally.sleeps.count == 3 { withUnsafeCurrentTask { $0?.cancel() } }
+            },
+            defaults: makeTestDefaults(),
+            startWatching: { tally.starts += 1 },
+            stopWatching: { tally.stops += 1 }))
+        let task = Task { await loop(model) }
+        await task.value
+        return (tally, model.state)
+    }
+
+    func testFollow_readsTheCopyEveryPollInterval_untilCancelled_withoutTheWatchingSeams() async {
+        let madeAt = Date(timeIntervalSince1970: 1_300_000_000)
+        let threeSleeps = Array(repeating: ICloudBackupRowModel.pollInterval, count: 3)
+
+        let (followed, followedState) = await runLoop(madeAt: madeAt) { await $0.follow() }
+        XCTAssertEqual(followed.readings, 3, "follow(): a reading before each sleep, three in all")
+        XCTAssertEqual(followed.sleeps, threeSleeps, "follow(): each sleep is one poll interval")
+        XCTAssertEqual(followedState, .lastBackedUp(madeAt), "follow(): the state is the last reading's")
+        XCTAssertEqual(followed.starts, 0, "follow() does not start the watching seams")
+        XCTAssertEqual(followed.stops, 0, "follow() does not stop them")
+
+        let (watched, watchedState) = await runLoop(madeAt: madeAt) { await $0.watch() }
+        XCTAssertEqual(watched.readings, 3, "watch(): the same three readings")
+        XCTAssertEqual(watched.sleeps, threeSleeps, "watch(): the same sleeps")
+        XCTAssertEqual(watchedState, .lastBackedUp(madeAt), "watch(): the same state")
+        XCTAssertEqual(watched.starts, 1, "watch() starts the watching seams once")
+        XCTAssertEqual(watched.stops, 1, "watch() stops them once, when it ends")
+    }
+
     // MARK: - P9: not available → nothing shown
 
     func testNotAvailable_showsNothing_evenWithARememberedFailure() async {

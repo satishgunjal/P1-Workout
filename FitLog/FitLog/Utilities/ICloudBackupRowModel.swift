@@ -3,7 +3,10 @@ import Observation
 
 /// The Back Up to iCloud row's model (docs/features/settings-export.md, "iCloud backup and restore" → "Back up"): the
 /// tap's backup, the readings of the iCloud copy, the tick, and the remembered failure. Held by the Settings main screen
-/// (`SettingsView`), so it lives as long as the Settings sheet; the Backup and Restore screen watches it while it shows.
+/// (`SettingsView`), so it lives as long as the Settings sheet. Two views read its `state`: the main screen's Backup and
+/// Restore row (`SettingsBackupRowLabel`, its value, which the sheet keeps current with `follow()`) and the Back Up to
+/// iCloud row on the Backup and Restore screen (`SettingsICloudBackUpRow`, which also watches with `watch()` while it
+/// shows).
 ///
 /// The remembered failure is the ONLY thing it stores: one string under `failureKey` in `seams.defaults` — the
 /// failure's raw value. It stores no backup date: "Last backed up" is the iCloud copy's own date, from the seam.
@@ -23,7 +26,7 @@ final class ICloudBackupRowModel {
         var defaults: UserDefaults
         /// Replaces the tap's write (the UI tests' fake); nil → the write the tap passes.
         var writeOverride: (@MainActor () async throws -> Void)? = nil
-        /// Called when the screen starts and stops watching (the live percent query).
+        /// Called when the Backup and Restore screen starts and stops watching (the live percent query).
         var startWatching: @MainActor () -> Void = {}
         var stopWatching: @MainActor () -> Void = {}
     }
@@ -36,6 +39,8 @@ final class ICloudBackupRowModel {
     static let tickDuration: Duration = .seconds(3)
     static let pollInterval: Duration = .seconds(1)
 
+    /// What the Back Up to iCloud row shows, and — through `SettingsRowValues.backup` — the main screen's Backup and
+    /// Restore row's value.
     private(set) var state: ICloudBackupRow.State = .hidden
 
     private let seams: Seams
@@ -129,15 +134,22 @@ final class ICloudBackupRowModel {
         state = next
     }
 
-    /// Follows the copy while the Backup and Restore screen shows: a reading, then `pollInterval`, until the task is
-    /// cancelled (the screen went away). Starts and stops the watching seams around it.
-    func watch() async {
-        seams.startWatching()
-        defer { seams.stopWatching() }
+    /// Follows the copy for as long as the Settings sheet is open: a reading, then `pollInterval`, until the task is
+    /// cancelled (the sheet closed). It does not start the percent query — the main screen's row never shows a
+    /// percentage.
+    func follow() async {
         while !Task.isCancelled {
             await refresh()
             await seams.sleep(Self.pollInterval)
         }
+    }
+
+    /// Follows the copy while the Backup and Restore screen shows: `follow()` with the watching seams (the live percent
+    /// query) started before it and stopped after it, when the screen went away.
+    func watch() async {
+        seams.startWatching()
+        defer { seams.stopWatching() }
+        await follow()
     }
 
     // MARK: - The remembered failure

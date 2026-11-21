@@ -2,8 +2,8 @@ import XCTest
 
 /// The Settings main screen (docs/features/settings-export.md, "The Settings screen"): its groups and rows in order,
 /// with none of the old cards; the version line; the Units and Appearance menus writing their settings; the Body Weight
-/// screen; and Developer Tools holding the four developer tools, none of them left on the main screen. Not a screenshot
-/// test.
+/// screen; Developer Tools holding the four developer tools, none of them left on the main screen; and the Backup and
+/// Restore row's value after a failed backup and the next one. Not a screenshot test.
 final class SettingsMainScreenUITests: XCTestCase {
 
     /// The main screen's order, top to bottom: each group's header, then its rows; the version line last.
@@ -309,7 +309,50 @@ final class SettingsMainScreenUITests: XCTestCase {
                        "the row still reads Not Connected")
     }
 
+    // MARK: - 6. The Backup and Restore row: a failure shows the mark, and the row follows the next backup to "Today"
+
+    /// `-uitestICloudBackupFailsOnce` (the debug-only fake status): no copy until a write succeeds; the first write
+    /// fails; a later one succeeds, and the copy then uploads and is fully uploaded, made today. The main screen's row
+    /// reads "Not backed up yet", then — after the failed backup, seen from the Backup and Restore screen — "Last
+    /// backup failed" (the "!"'s VoiceOver label), then, after the next backup is started and the screen left at once,
+    /// "Today", with no alert.
+    @MainActor
+    func testBackupRow_aFailureShowsTheMark_andTheRowFollowsTheNextBackupToToday() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestClean", "-uitestICloudBackupFailsOnce"]
+        app.launch()
+        openSettingsFromToday(app)
+        assertSettingsBackupRow(reads: "Not backed up yet", in: app)
+
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        tapBackUpToICloud(in: app)
+        let status = settingsElement("backupICloudStatus", in: app)
+        let failure = "Couldn't back up — please try again."
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { status.exists && status.label == failure },
+                      "the Back Up to iCloud status reads '\(failure)' — it reads "
+                      + "'\(status.exists ? status.label : "nothing")'")
+        goBackToSettings(from: "Backup and Restore", in: app)
+        assertSettingsBackupRow(reads: "Last backup failed", in: app)
+
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        tapBackUpToICloud(in: app)
+        goBackToSettings(from: "Backup and Restore", in: app)
+        assertSettingsBackupRow(reads: "Today", timeout: 30, in: app)
+        XCTAssertEqual(app.alerts.count, 0, "no alert is showing")
+    }
+
     // MARK: - Helpers
+
+    /// Taps Back Up to iCloud once it can be tapped; fails the test when it never can.
+    @MainActor private func tapBackUpToICloud(in app: XCUIApplication, file: StaticString = #filePath,
+                                              line: UInt = #line) {
+        let button = app.buttons["backupICloudBackUpRow"]
+        XCTAssertTrue(button.waitForExistence(timeout: UITestWait.element), "the Back Up to iCloud button",
+                      file: file, line: line)
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.isEnabled && button.isHittable },
+                      "Back Up to iCloud can be tapped", file: file, line: line)
+        button.tap()
+    }
 
     /// A static text whose label is exactly `text` (an NSPredicate: XCUITest refuses a subscript lookup by a long
     /// string).

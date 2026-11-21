@@ -288,14 +288,27 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
   (Unavailable), none while Reading…. The states themselves → `docs/features/healthkit.md`.
 - **App Lock:** a switch in its row. Every change goes through `AppLock.setEnabled` (AK1, AK8, AK9) — the binding never
   writes `lockEnabled` — and with no device passcode the "Passcode Required" alert explains why it can't be turned on.
-- **Backup and Restore:** opens the Backup and Restore screen (below); no value.
+- **Backup and Restore:** opens the Backup and Restore screen (below). Its value on the right is the backup's state
+  (`SettingsRowValues.backup`, from the Back Up to iCloud row's model): the date of the last fully uploaded backup —
+  "Today", "Yesterday", or the short date ("Mar 10": the abbreviated month and the day, no year; decided by calendar
+  days, not hours); "Uploading…" while iOS reports the copy uploading — never a percentage; "Waiting to upload" while
+  the copy is present but neither uploaded nor uploading; "Not backed up yet" with no copy; and, after a failure
+  (remembered until the next backup starts), an orange "!" with the VoiceOver label "Last backup failed". With no
+  value, only the chevron: signed out of iCloud or iCloud unavailable (also with a remembered failure), while a backup
+  is being built, and during the tick. The date is the iCloud copy's own; the app stores no backup date. The row's
+  label (`SettingsBackupRowLabel`) reads the model's state itself, so the main screen's body is not redrawn by every
+  reading, and `SettingsView` keeps the model current with `follow()` on its NavigationStack for as long as the
+  sheet is open.
 - **Developer Tools** (debug builds only): opens the Developer Tools screen (below).
 
 The row values, the Health footnote line and the version line are pure functions in `SettingsRowValues`
 (`Utilities/SettingsRowValues.swift`, no view, no store, no UserDefaults): `count`, `bodyWeight`, `coachSpend` ("Paused"
 is checked first — a $0 limit is also at the limit), `health` (the value and whether the row is tappable),
 `healthFootnote` and `versionLine` (a missing field reads as an empty string); for the Coach screen's Memory row,
-`memoryFacts`; and, for the Backup and Restore screen's Undo Last Restore row, `undoLastRestore` (the value and whether
+`memoryFacts`; `backup` (the Backup and Restore row's value from an `ICloudBackupRow.State`, `now`, a calendar and a
+locale: nil for no value, or a `BackupRow` — `.text(value)` in the secondary colour, or `.failed`, drawn as the orange
+`backupFailedMark` "!" with the VoiceOver label `backupFailedLabel`, "Last backup failed"); and, for the Backup and
+Restore screen's Undo Last Restore row, `undoLastRestore` (the value and whether
 the row is tappable). Each main-screen header, row and the
 version line carries an accessibility identifier (`settingsHeaderGeneral` … `settingsHeaderDeveloper`,
 `settingsUnitsRow`, `settingsAppearanceRow`, `settingsRoutinesRow`, `settingsCustomExercisesRow`,
@@ -391,7 +404,8 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   - The Back Up to iCloud row's model (`ICloudBackupRowModel`, `SettingsView.iCloudBackupRow`) and the iCloud
     restore's in-flight flag are the MAIN screen's state (`SettingsView`), handed to this screen (the flag as a
     binding), so they live as long as the Settings sheet: leaving this screen and coming back while a backup is built
-    or a restore runs still shows it and keeps its row disabled, and a remembered failure still shows. The rest — the
+    or a restore runs still shows it and keeps its row disabled, and a remembered failure still shows. The main
+    screen's Backup and Restore row reads the same model (`SettingsBackupRowLabel`). The rest — the
     confirmations' and import alerts' state, the importer's mode, the safety copy's date and iCloud availability — is
     this screen's own state.
   - The four calls that replace or add to the data — Add from a Backup File, Restore from a File, Undo Last Restore,
@@ -454,6 +468,7 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
 
 Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/SettingsCoachView.swift`,
 `Views/SettingsBackupView.swift`, `Views/SettingsBackupAlerts.swift`, `Views/SettingsICloudBackUpRow.swift`,
+`Views/SettingsBackupRowLabel.swift`,
 `Views/SettingsDeveloperToolsView.swift`, `Utilities/SettingsRowValues.swift`, `Utilities/ICloudBackupRow.swift`,
 `Utilities/ICloudBackupRowModel.swift`,
 `Utilities/SettingsBackupActions.swift`, `Utilities/BarWeightField.swift`,
@@ -743,8 +758,11 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     (`ICloudBackupRow.state(for:)` — uploaded → its date, a failure, uploading with the rounded percentage, else
     waiting; no copy → "Not backed up yet"). The first fully uploaded reading of the model's own backup shows the tick
     for `tickDuration` (3 s), then the date — unless a new backup started meanwhile; a copy already uploaded with no
-    backup awaited shows its date at once, with no tick. `watch()` reads the copy every `pollInterval` (1 s) until its
-    task is cancelled.
+    backup awaited shows its date at once, with no tick. `follow()` reads the copy every `pollInterval` (1 s) until its
+    task is cancelled; `SettingsView` runs it on its NavigationStack for as long as the Settings sheet is open (so the
+    main screen's Backup and Restore row stays current), and it does not start the percent query. `watch()` is
+    `follow()` with the watching seams (the percent query) started before it and stopped after it; the Backup and
+    Restore screen runs it while it shows.
   - **The remembered failure** is the model's ONLY stored value: one string, the failure's raw value, under
     `iCloudBackupLastFailure` (`ICloudBackupRowModel.failureKey`) in `UserDefaults.standard`. It survives closing the
     screen, closing Settings and a relaunch, and is cleared when the next backup starts. The app stores no backup date:
@@ -757,6 +775,7 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     then two readings at 40, then fully uploaded). A copy's date is 09:41 local time today. With one active, the screen
     treats iCloud as available, the write is the fake's (the real `ICloudBackup.backUp` is never called), the percent
     query never starts, and the remembered failure lives in the fake's own UserDefaults suite, emptied once per launch.
+    The main screen's Backup and Restore row shows the fake's state too (it reads the same model).
 - **Restore:** Restore from iCloud, after the workout-in-progress check (SE9), shows an alert, "Restore from iCloud
   Backup?" — "This replaces ALL current data with your iCloud backup. Your current data is backed up first. This can't
   be undone from within the app.", with Cancel and a red Restore; Cancel does nothing. Restore →
@@ -771,6 +790,7 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
 
 Files: `Repository/ICloudBackup.swift`, `Repository/ICloudBackupPercentQuery.swift`, `Utilities/ICloudBackupRow.swift`,
 `Utilities/ICloudBackupRowModel.swift`, `Utilities/ICloudBackupFakeStatus.swift`, `Views/SettingsICloudBackUpRow.swift`,
+`Views/SettingsBackupRowLabel.swift`, `Utilities/SettingsRowValues.swift`,
 `Views/SettingsBackupView.swift`, `Utilities/SettingsBackupActions.swift`, `FitLogApp.swift`.
 
 ### Temporary files
@@ -923,9 +943,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **iCloud not available → no status line, even with a remembered failure** →
   `ICloudBackupRowModelTests.testNotAvailable_showsNothing_evenWithARememberedFailure`; on screen, signed out →
   `SettingsBackupScreenUITests.testBackupScreen_threeGroupsInOrder_theirRows_theFootnotes_andTheSignedOutICloudRows`.
-- **`watch()` reads the copy while the Backup and Restore screen shows and stops (with the percent query) when it goes
-  away; a reading in flight when a backup starts is dropped (R2); a reading while the tick shows leaves the row alone
-  (R3)** → NO GUARD.
+- **`follow()` reads the copy every poll interval until its task is cancelled, and starts and stops no watching seam;
+  `watch()` is the same loop with the watching seams started once and stopped once** →
+  `ICloudBackupRowModelTests.testFollow_readsTheCopyEveryPollInterval_untilCancelled_withoutTheWatchingSeams`. That the
+  Settings sheet calls `follow()` while it is open and the Backup and Restore screen calls `watch()` while it shows, and
+  that each stops (the percent query with it) when its screen goes away → no test of its own beyond the row's value on
+  screen (below). A reading in flight when a backup starts is dropped (R2); a reading while the tick shows leaves the
+  row alone (R3) → NO GUARD.
 - **The status line's colours — the secondary colour, orange for a failure — and the tick's green** → NO GUARD (a UI
   test cannot read a colour; the pictures `settings-11` to `settings-16` show them).
 - **The backup runs only from the user's tap** (`docs/security.md`, "user-initiated") → NO GUARD; never add another
@@ -1071,8 +1095,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The five result alerts are the main screen's state (`SettingsBackupOutcome`) and present on Settings'
   NavigationStack (`SettingsBackupOutcomeAlerts`), so they show after the user left the Backup and Restore screen** →
   NO GUARD (it needs a signed-in iCloud account).
-- **The main screen's Backup and Restore row has no value** →
-  `SettingsMainScreenUITests.testMainScreen_groupsAndRowsInOrder_noOldCards_andTheVersionLine`.
+- **The main screen's Backup and Restore row value — "Today", "Yesterday" or the short date ("Mar 10") for a fully
+  uploaded copy by calendar days, "Not backed up yet", "Uploading…" (never a percentage), "Waiting to upload", the "!"
+  with the VoiceOver label "Last backup failed" for any failure, and no value signed out, while a backup is built and
+  during the tick** → `SettingsRowValuesTests`
+  (`testBackup_eachStatesValue_todayYesterdayAndTheShortDate_neverAPercentage`,
+  `testBackup_throughTheRowsModel_followsTheICloudCopy_andARememberedFailureIsTheMark`). On screen, through the fake
+  status, the five `SettingsScreenshotTests` below (`testMainBackupRowTodayDark` and the four after it), and a failed
+  backup showing the mark and the next backup taking the row to "Today", with no alert →
+  `SettingsMainScreenUITests.testBackupRow_aFailureShowsTheMark_andTheRowFollowsTheNextBackupToToday`. Signed out (the
+  simulator without the fake status), no value →
+  `SettingsMainScreenUITests.testMainScreen_groupsAndRowsInOrder_noOldCards_andTheVersionLine`. The mark's orange → NO
+  GUARD (a UI test cannot read a colour; the picture `settings-21-main-backup-failed-dark` shows it).
 - **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
   builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence` — the two
@@ -1087,7 +1121,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `settings-13-backup-backed-up-dark`), `testBackupLastBackedUpDark` ("Last backed up: Today at …", no tick, no bar;
   `settings-14-backup-last-backed-up-dark`), `testBackupWaitingToUploadDark` ("Waiting to upload";
   `settings-15-backup-waiting-dark`), `testBackupFailedDark` (the iCloud-full failure;
-  `settings-16-backup-failed-dark`), …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
+  `settings-16-backup-failed-dark`), and the main screen's Backup and Restore row through the same fake status, each
+  asserting first the row's value through `assertSettingsBackupRow`, the bar "Settings" and the "Data" header on screen:
+  `testMainBackupRowTodayDark` ("Today"; `settings-17-main-backup-today-dark`), `testMainBackupRowNotBackedUpDark`
+  ("Not backed up yet"; `settings-18-main-backup-not-backed-up-dark`), `testMainBackupRowUploadingDark` ("Uploading…",
+  no "%" and no "40"; `settings-19-main-backup-uploading-dark`), `testMainBackupRowWaitingDark` ("Waiting to upload";
+  `settings-20-main-backup-waiting-dark`), `testMainBackupRowFailedDark` (the "!", read as "Last backup failed";
+  `settings-21-main-backup-failed-dark`), …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
   `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`, `CustomExercisesScreenshotTests`; regenerated with
   `scripts/regen-screenshots.sh`. Any screenshot target is brought fully into view with the shared
   `ScreenshotVisibility.scrollUntilFullyVisible`. The shared Settings helpers (opening Settings, a row's text and

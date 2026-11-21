@@ -1,8 +1,9 @@
 import XCTest
 @testable import FitLog
 
-/// The Settings main screen's row values, Health footnote line and version line, the Coach screen's memory count, and
-/// the Backup and Restore screen's "Undo Last Restore" value, `SettingsRowValues`
+/// The Settings main screen's row values (the Backup and Restore row's among them), Health footnote line and version
+/// line, the Coach screen's memory count, and the Backup and Restore screen's "Undo Last Restore" value,
+/// `SettingsRowValues`
 /// (docs/features/settings-export.md, "The Settings screen"). Pure functions: no UserDefaults and no store are touched
 /// ((ga)). Every value is compared exactly.
 @MainActor
@@ -74,6 +75,93 @@ final class SettingsRowValuesTests: XCTestCase {
     func testVersionLine_isBuiltFromTheBundlesTwoFields() {
         let info: [String: Any] = ["CFBundleShortVersionString": "1.4", "CFBundleVersion": "27"]
         XCTAssertEqual(SettingsRowValues.versionLine(info: info), "FitLog 1.4 (27)")
+    }
+
+    // MARK: - The main screen's Backup and Restore row
+
+    private let backupLocale = Locale(identifier: "en_US")
+    private var backupCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Chicago") ?? calendar.timeZone
+        return calendar
+    }
+
+    /// A moment in March 2011 in `backupCalendar`.
+    private func march(_ day: Int, _ hour: Int, _ minute: Int) throws -> Date {
+        try XCTUnwrap(backupCalendar.date(from: DateComponents(year: 2011, month: 3, day: day, hour: hour, minute: minute)))
+    }
+
+    private func backup(_ state: ICloudBackupRow.State, now: Date) -> SettingsRowValues.BackupRow? {
+        SettingsRowValues.backup(state, now: now, calendar: backupCalendar, locale: backupLocale)
+    }
+
+    func testBackup_eachStatesValue_todayYesterdayAndTheShortDate_neverAPercentage() throws {
+        let now = try march(15, 20, 30)
+        XCTAssertNil(backup(.hidden, now: now), "signed out or unavailable: no value")
+        XCTAssertNil(backup(.preparing, now: now), "a backup being built: no value")
+        XCTAssertNil(backup(.backedUp, now: now), "the tick: no value")
+        XCTAssertEqual(backup(.uploading(percent: nil), now: now), .text("Uploading…"))
+        XCTAssertEqual(backup(.uploading(percent: 40), now: now), .text("Uploading…"), "never a percentage")
+        XCTAssertEqual(backup(.waiting, now: now), .text("Waiting to upload"))
+        XCTAssertEqual(backup(.notBackedUp, now: now), .text("Not backed up yet"))
+        XCTAssertEqual(backup(.failed(.iCloudFull), now: now), .failed)
+        XCTAssertEqual(backup(.failed(.upload), now: now), .failed)
+        XCTAssertEqual(backup(.failed(.couldNotBackUp), now: now), .failed)
+        let justAfterMidnight = try march(15, 0, 5)
+        let lateYesterday = try march(14, 23, 50)
+        let twoDaysAgo = try march(13, 12, 0)
+        let fiveDaysAgo = try march(10, 21, 41)
+        XCTAssertEqual(backup(.lastBackedUp(justAfterMidnight), now: now), .text("Today"))
+        XCTAssertEqual(backup(.lastBackedUp(lateYesterday), now: now), .text("Yesterday"))
+        XCTAssertEqual(backup(.lastBackedUp(twoDaysAgo), now: now), .text("Mar 13"))
+        XCTAssertEqual(backup(.lastBackedUp(fiveDaysAgo), now: now), .text("Mar 10"))
+
+        // Yesterday is a calendar day: 20 minutes earlier, across midnight.
+        let justAfterMidnightNow = try march(15, 0, 10)
+        XCTAssertEqual(backup(.lastBackedUp(lateYesterday), now: justAfterMidnightNow), .text("Yesterday"))
+
+        XCTAssertEqual(SettingsRowValues.backupFailedMark, "!")
+        XCTAssertEqual(SettingsRowValues.backupFailedLabel, "Last backup failed")
+    }
+
+    func testBackup_throughTheRowsModel_followsTheICloudCopy_andARememberedFailureIsTheMark() async throws {
+        let now = try march(15, 20, 30)
+        let madeAt = try march(15, 9, 41)
+        let defaults = makeTestDefaults()
+        var copy: ICloudCopy = .unavailable
+        let model = ICloudBackupRowModel(seams: .init(status: { copy }, sleep: { _ in }, defaults: defaults))
+
+        await model.refresh()
+        XCTAssertNil(backup(model.state, now: now), "iCloud unavailable: no value")
+
+        copy = .absent
+        await model.refresh()
+        XCTAssertEqual(backup(model.state, now: now), .text("Not backed up yet"))
+
+        copy = .present(ICloudUploadStatus(isUploaded: false, isUploading: false, percentUploaded: nil,
+                                           failure: nil, madeAt: madeAt))
+        await model.refresh()
+        XCTAssertEqual(backup(model.state, now: now), .text("Waiting to upload"))
+
+        copy = .present(ICloudUploadStatus(isUploaded: false, isUploading: true, percentUploaded: 40,
+                                           failure: nil, madeAt: madeAt))
+        await model.refresh()
+        XCTAssertEqual(backup(model.state, now: now), .text("Uploading…"))
+
+        copy = .present(ICloudUploadStatus(isUploaded: true, isUploading: false, percentUploaded: nil,
+                                           failure: nil, madeAt: madeAt))
+        await model.refresh()
+        XCTAssertEqual(backup(model.state, now: now), .text("Today"))
+
+        // A remembered failure shows whatever the seam says.
+        defaults.set(ICloudBackupFailure.upload.rawValue, forKey: ICloudBackupRowModel.failureKey)
+        await model.refresh()
+        XCTAssertEqual(backup(model.state, now: now), .failed)
+
+        // Unavailable still shows nothing, even with the failure remembered.
+        copy = .unavailable
+        await model.refresh()
+        XCTAssertNil(backup(model.state, now: now))
     }
 
     // MARK: - Helpers

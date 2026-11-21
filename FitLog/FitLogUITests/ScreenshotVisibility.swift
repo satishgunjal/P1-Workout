@@ -295,6 +295,39 @@ extension XCTestCase {
         return value
     }
 
+    /// The main screen's Backup and Restore row (`settingsBackupRow`) reads exactly `expected` as its value, and is on
+    /// screen. Brings the row on screen; waits up to `timeout` seconds for the row to read `expected` among the values
+    /// the row can have (a failed backup's "!" is read through its VoiceOver label, "Last backup failed"); then checks
+    /// the row names "Backup and Restore" and that, with every "Backup and Restore" and every `expected` removed,
+    /// nothing but spaces and commas is left — so "Uploading… 40%" is not "Uploading…". Fails the test otherwise.
+    @MainActor
+    func assertSettingsBackupRow(reads expected: String, timeout: TimeInterval = UITestWait.element,
+                                 in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let id = "settingsBackupRow"
+        let values = ["Today", "Yesterday", "Not backed up yet", "Uploading…", "Waiting to upload",
+                      "Last backup failed"]
+        let row = settingsElement(id, in: app)
+        bringOnSettingsScreen(row, in: app, file: file, line: line)
+        let reached = settingsPoll(timeout: timeout) {
+            currentSettingsRowValue(id, among: values, in: app) == expected
+        }
+        guard reached else {
+            XCTFail("the Backup and Restore row should read '\(expected)' — it reads '\(settingsRowText(id, in: app))'",
+                    file: file, line: line)
+            return
+        }
+        let text = settingsRowText(id, in: app)
+        XCTAssertTrue(text.contains("Backup and Restore"), "the Backup and Restore row — got '\(text)'",
+                      file: file, line: line)
+        let rest = text.replacingOccurrences(of: "Backup and Restore", with: "")
+            .replacingOccurrences(of: expected, with: "")
+            .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",")))
+        XCTAssertEqual(rest, "", "the Backup and Restore row reads only '\(expected)' as its value — got '\(text)'",
+                       file: file, line: line)
+        XCTAssertTrue(isOnSettingsScreen(row, in: app), "the Backup and Restore row is on screen — "
+                      + settingsScreenFacts(row, in: app), file: file, line: line)
+    }
+
     /// Polls `condition` until it holds; returns whether it did within `timeout` seconds.
     @MainActor
     func settingsPoll(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
