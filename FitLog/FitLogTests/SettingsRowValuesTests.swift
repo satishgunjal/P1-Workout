@@ -153,12 +153,22 @@ final class SettingsRowValuesTests: XCTestCase {
         await model.refresh()
         XCTAssertEqual(backup(model.state, now: now), .text("Today"))
 
-        // A remembered failure shows whatever the seam says.
+        // A remembered failure shows while the copy is not fully uploaded.
+        copy = .present(ICloudUploadStatus(isUploaded: false, isUploading: false, percentUploaded: nil,
+                                           failure: nil, madeAt: madeAt))
         defaults.set(ICloudBackupFailure.upload.rawValue, forKey: ICloudBackupRowModel.failureKey)
         await model.refresh()
         XCTAssertEqual(backup(model.state, now: now), .failed)
 
-        // Unavailable still shows nothing, even with the failure remembered.
+        // Once iOS reports the copy fully uploaded, the remembered upload failure clears and the date shows.
+        copy = .present(ICloudUploadStatus(isUploaded: true, isUploading: false, percentUploaded: nil,
+                                           failure: nil, madeAt: madeAt))
+        await model.refresh()
+        XCTAssertEqual(backup(model.state, now: now), .text("Today"))
+        XCTAssertNil(defaults.object(forKey: ICloudBackupRowModel.failureKey))
+
+        // Unavailable still shows nothing, even with a failure remembered.
+        defaults.set(ICloudBackupFailure.upload.rawValue, forKey: ICloudBackupRowModel.failureKey)
         copy = .unavailable
         await model.refresh()
         XCTAssertNil(backup(model.state, now: now))

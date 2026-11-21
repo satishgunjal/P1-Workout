@@ -232,4 +232,74 @@ final class ICloudBackupTests: XCTestCase {
             from: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))),
             .upload, "an error of another domain → the general upload failure")
     }
+
+    @MainActor
+    func testUploadFailure_everyOfflineOrNetworkError_alsoWrapped_isNoFailure_andNothingElseIs() {
+        // The seven offline or network errors, each named for its assertion messages.
+        let offline: [(String, NSError)] = [
+            ("NSURLErrorDomain/NSURLErrorNotConnectedToInternet",
+             NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)),
+            ("NSURLErrorDomain/NSURLErrorNetworkConnectionLost",
+             NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)),
+            ("NSURLErrorDomain/NSURLErrorTimedOut",
+             NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)),
+            ("NSCocoaErrorDomain/NSUbiquitousFileUbiquityServerNotAvailable",
+             NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileUbiquityServerNotAvailable)),
+            ("NSFileProviderErrorDomain/-1004 (NSFileProviderErrorServerUnreachable)",
+             NSError(domain: "NSFileProviderErrorDomain", code: -1004)),
+            ("CKErrorDomain/3 (CKErrorNetworkUnavailable)", NSError(domain: "CKErrorDomain", code: 3)),
+            ("CKErrorDomain/4 (CKErrorNetworkFailure)", NSError(domain: "CKErrorDomain", code: 4))
+        ]
+        XCTAssertEqual(offline.count, 7)
+
+        // a. Each alone → no failure.
+        for (name, error) in offline {
+            XCTAssertNil(ICloudBackup.uploadFailure(from: error), "\(name) alone → no failure")
+        }
+
+        // b. Wrapped.
+        func wrapper(_ underlying: NSError? = nil) -> NSError {
+            var info: [String: Any] = [:]
+            if let underlying { info[NSUnderlyingErrorKey] = underlying }
+            return NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileUnavailableError, userInfo: info)
+        }
+        XCTAssertEqual(ICloudBackup.uploadFailure(from: wrapper()), .upload, "the wrapper alone is an upload failure")
+        for (name, error) in offline {
+            XCTAssertNil(ICloudBackup.uploadFailure(from: wrapper(error)), "the wrapper around \(name) → no failure")
+        }
+        let timedOut = NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)
+        XCTAssertNil(ICloudBackup.uploadFailure(from: wrapper(wrapper(timedOut))),
+                     "two levels deep around NSURLErrorDomain/NSURLErrorTimedOut → no failure")
+        let noSpace = NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))
+        let lost = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)
+        XCTAssertNil(ICloudBackup.uploadFailure(from: NSError(
+            domain: NSCocoaErrorDomain, code: NSUbiquitousFileUnavailableError,
+            userInfo: [NSMultipleUnderlyingErrorsKey: [noSpace, lost]])),
+            "several underlying errors, one of them NSURLErrorDomain/NSURLErrorNetworkConnectionLost → no failure")
+
+        // c. Not offline or network → the general upload failure.
+        XCTAssertEqual(ICloudBackup.uploadFailure(
+            from: NSError(domain: NSURLErrorDomain, code: NSURLErrorUserAuthenticationRequired)),
+            .upload, "NSURLErrorDomain/NSURLErrorUserAuthenticationRequired → upload")
+        XCTAssertEqual(ICloudBackup.uploadFailure(
+            from: NSError(domain: NSCocoaErrorDomain, code: NSURLErrorNotConnectedToInternet)),
+            .upload, "the not-connected code in the Cocoa domain → upload")
+        XCTAssertEqual(ICloudBackup.uploadFailure(from: NSError(domain: "CKErrorDomain", code: 1)),
+                       .upload, "CKErrorDomain/1 → upload")
+        XCTAssertEqual(ICloudBackup.uploadFailure(from: NSError(domain: "NSFileProviderErrorDomain", code: -1000)),
+                       .upload, "NSFileProviderErrorDomain/-1000 → upload")
+        XCTAssertEqual(ICloudBackup.uploadFailure(from: wrapper(noSpace)),
+                       .upload, "the wrapper around NSPOSIXErrorDomain/ENOSPC → upload")
+        let denied = NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))
+        XCTAssertEqual(ICloudBackup.uploadFailure(from: NSError(
+            domain: NSCocoaErrorDomain, code: NSUbiquitousFileUnavailableError,
+            userInfo: [NSMultipleUnderlyingErrorsKey: [noSpace, denied]])),
+            .upload, "several underlying errors, none offline or network → upload")
+
+        // d. The quota error wrapping a network error is still iCloud full.
+        XCTAssertEqual(ICloudBackup.uploadFailure(from: NSError(
+            domain: NSCocoaErrorDomain, code: NSUbiquitousFileNotUploadedDueToQuotaError,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)])),
+            .iCloudFull, "the quota error around NSURLErrorDomain/NSURLErrorNotConnectedToInternet → iCloud full")
+    }
 }

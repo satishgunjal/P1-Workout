@@ -9,7 +9,9 @@ import Observation
 /// shows).
 ///
 /// The remembered failure is the ONLY thing it stores: one string under `failureKey` in `seams.defaults` — the
-/// failure's raw value. It stores no backup date: "Last backed up" is the iCloud copy's own date, from the seam.
+/// failure's raw value. The next backup clears it when it starts; an upload failure (iCloud full, an upload error) is
+/// also cleared by the first reading that reports the copy fully uploaded, while "Couldn't back up" (the row's own)
+/// stays until the next backup. It stores no backup date: "Last backed up" is the iCloud copy's own date, from the seam.
 /// It never raises a toast; the only alerts it asks for are not signed in and iCloud unavailable.
 @MainActor
 @Observable
@@ -98,8 +100,11 @@ final class ICloudBackupRowModel {
 
     /// One reading of the seam. Does nothing while a backup is being built or written (R1); a reading that was in
     /// flight when a backup started is dropped (R2); while the tick shows, the row is left alone (R3). Then: iCloud
-    /// unavailable → no status line, also with a remembered failure; a copy's failure is remembered; a remembered
-    /// failure shows until the next backup starts, whatever the seam says; otherwise the copy's state — and the first
+    /// unavailable → no status line, also with a remembered failure; a copy iOS reports fully uploaded clears a
+    /// remembered upload failure (iCloud full or an upload error — never "Couldn't back up", the row's own) and its own
+    /// failure, if any, is not remembered; a copy not fully uploaded that carries a failure has it remembered; a
+    /// remembered failure shows, whatever the seam says, until the next backup starts or — an upload failure — until
+    /// a fully uploaded reading clears it; otherwise the copy's state — and the first
     /// fully uploaded reading of this model's own backup shows the tick for `tickDuration` before its date. A copy
     /// already uploaded with no backup of this model awaited shows its date at once, with no tick.
     func refresh() async {
@@ -112,8 +117,15 @@ final class ICloudBackupRowModel {
             state = .hidden
             return
         }
-        if case .present(let status) = copy, let failure = status.failure {
-            remember(failure)
+        if case .present(let status) = copy {
+            if status.isUploaded {
+                // iCloud has the copy: a remembered upload failure is over; the row's own failure stays.
+                if let remembered = rememberedFailure, remembered != .couldNotBackUp {
+                    seams.defaults.removeObject(forKey: Self.failureKey)
+                }
+            } else if let failure = status.failure {
+                remember(failure)
+            }
         }
         if let failure = rememberedFailure {
             state = .failed(failure)

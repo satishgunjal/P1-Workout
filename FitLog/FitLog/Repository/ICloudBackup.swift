@@ -132,16 +132,37 @@ enum ICloudBackup {
                                            madeAt: madeAt))
     }
 
-    /// The row's failure for iOS's upload error: none → nil; iCloud full (the quota error) → `.iCloudFull`; no
-    /// internet is not an error (the server not available, or not connected to the internet) → nil; any other error
-    /// → `.upload`.
+    /// The row's failure for iOS's upload error, in this order: none → nil; the error ITSELF is iCloud full (the quota
+    /// error) → `.iCloudFull` — checked first, so a quota error that wraps a network error is still iCloud full; an
+    /// offline or network error, or one that wraps one at any depth (`isOfflineOrNetwork`) → nil, because no internet
+    /// is not an error (the row then waits or shows the upload from the copy's flags); any other error → `.upload`.
     nonisolated static func uploadFailure(from error: Error?) -> ICloudBackupFailure? {
         guard let error else { return nil }
         let ns = error as NSError
         if ns.domain == NSCocoaErrorDomain && ns.code == NSUbiquitousFileNotUploadedDueToQuotaError { return .iCloudFull }
-        if ns.domain == NSCocoaErrorDomain && ns.code == NSUbiquitousFileUbiquityServerNotAvailable { return nil }
-        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorNotConnectedToInternet { return nil }
+        if isOfflineOrNetwork(ns) { return nil }
         return .upload
+    }
+
+    /// True when `error` is one of the seven offline or network errors below, or wraps one anywhere inside — its
+    /// `underlyingErrors` (both `NSUnderlyingErrorKey` and `NSMultipleUnderlyingErrorsKey`), followed recursively.
+    /// CloudKit and FileProvider are not imported: their domains are string literals and their codes integer literals.
+    nonisolated private static func isOfflineOrNetwork(_ error: NSError) -> Bool {
+        let code = error.code
+        switch error.domain {
+        case NSURLErrorDomain:
+            if code == NSURLErrorNotConnectedToInternet || code == NSURLErrorNetworkConnectionLost
+                || code == NSURLErrorTimedOut { return true }
+        case NSCocoaErrorDomain:
+            if code == NSUbiquitousFileUbiquityServerNotAvailable { return true }
+        case "NSFileProviderErrorDomain":   // NSFileProviderErrorDomain
+            if code == -1004 { return true }   // NSFileProviderErrorServerUnreachable ("Connecting to the servers failed")
+        case "CKErrorDomain":   // CKErrorDomain
+            if code == 3 || code == 4 { return true }   // CKErrorNetworkUnavailable (3), CKErrorNetworkFailure (4)
+        default:
+            break
+        }
+        return error.underlyingErrors.contains { isOfflineOrNetwork($0 as NSError) }
     }
 
     /// The live reading of the iCloud copy, through `copyState`. Signed out → `.unavailable` at once; the container

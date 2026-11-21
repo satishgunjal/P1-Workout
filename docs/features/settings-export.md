@@ -293,7 +293,9 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
   "Today", "Yesterday", or the short date ("Mar 10": the abbreviated month and the day, no year; decided by calendar
   days, not hours); "Uploading…" while iOS reports the copy uploading — never a percentage; "Waiting to upload" while
   the copy is present but neither uploaded nor uploading; "Not backed up yet" with no copy; and, after a failure
-  (remembered until the next backup starts), an orange "!" with the VoiceOver label "Last backup failed". With no
+  (remembered until the next backup starts — an upload failure, iCloud full or an upload error, also goes away as soon
+  as iOS reports the copy fully uploaded, and the date shows), an orange "!" with the VoiceOver label "Last backup
+  failed". With no
   value, only the chevron: signed out of iCloud or iCloud unavailable (also with a remembered failure), while a backup
   is being built, and during the tick. The date is the iCloud copy's own; the app stores no backup date. The row's
   label (`SettingsBackupRowLabel`) reads the model's state itself, so the main screen's body is not redrawn by every
@@ -730,10 +732,17 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     (not even a placeholder) → `.absent`; a reading that throws or has no date → `.unavailable` (a date is never
     invented); otherwise `.present(ICloudUploadStatus)` — uploaded, uploading (a missing flag reads as false), the
     percentage when finite (limited to 0…100), the failure, and `madeAt`, the copy's own date.
-    `ICloudBackup.uploadFailure(from:)` maps iOS's upload error: the quota error (`NSCocoaErrorDomain`,
-    `NSUbiquitousFileNotUploadedDueToQuotaError`) → iCloud full; no internet is not an error
-    (`NSUbiquitousFileUbiquityServerNotAvailable`, `NSURLErrorNotConnectedToInternet`) → none; any other → an upload
-    failure.
+    `ICloudBackup.uploadFailure(from:)` maps iOS's upload error, in this order: none → none; the error ITSELF the
+    quota error (`NSCocoaErrorDomain`, `NSUbiquitousFileNotUploadedDueToQuotaError`) → iCloud full — checked first, so
+    a quota error wrapping a network error is still iCloud full; an offline or network error, or an error that wraps
+    one at any depth → none, because no internet is not an error (the row then shows "Waiting to upload" or
+    "Uploading…" from the copy's flags); any other → an upload failure. The offline or network errors are exactly seven
+    domain and code pairs: `NSURLErrorDomain` `NSURLErrorNotConnectedToInternet`, `NSURLErrorNetworkConnectionLost`
+    and `NSURLErrorTimedOut`; `NSCocoaErrorDomain` `NSUbiquitousFileUbiquityServerNotAvailable`;
+    "NSFileProviderErrorDomain" -1004 (`NSFileProviderErrorServerUnreachable`); "CKErrorDomain" 3
+    (`CKErrorNetworkUnavailable`) and 4 (`CKErrorNetworkFailure`) — the last two domains written as strings, so neither
+    CloudKit nor FileProvider is imported. "Wraps" follows `NSError.underlyingErrors` (`NSUnderlyingErrorKey` and
+    `NSMultipleUnderlyingErrorsKey`) recursively: one offline or network error anywhere inside is enough.
   - **The live reading** (`ICloudBackup.liveCopyState(percentUploaded:)`): signed out → `.unavailable` at once; the
     container through `ubiquityContainerURL()`; the package URL built fresh on every call (a URL caches its resource
     values); the presence check and the resource values (`ubiquitousItemIsUploaded`, `ubiquitousItemIsUploading`,
@@ -753,8 +762,11 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     iOS Settings app."). Any other failure → the raw error logged (`[FitLog] ⚠️ iCloud backup failed: …`), "Couldn't
     back up — please try again." in the row, remembered; never a toast. A reading (`refresh()`): nothing while a backup
     is built or written (R1); a reading in flight when a backup started is dropped (R2); while the tick shows the row
-    is left alone (R3); unavailable → no status line, even with a remembered failure; a copy's failure is remembered; a
-    remembered failure shows until the next backup starts, whatever the seam says later; otherwise the copy's state
+    is left alone (R3); unavailable → no status line, even with a remembered failure; a present copy iOS reports fully
+    uploaded removes a remembered iCloud full or upload failure (never a remembered "Couldn't back up", which stays
+    until the next backup starts) and has its own failure, if it carries one, NOT remembered; a present copy not fully
+    uploaded that carries a failure has it remembered; a remembered failure then shows, whatever the seam says;
+    otherwise the copy's state
     (`ICloudBackupRow.state(for:)` — uploaded → its date, a failure, uploading with the rounded percentage, else
     waiting; no copy → "Not backed up yet"). The first fully uploaded reading of the model's own backup shows the tick
     for `tickDuration` (3 s), then the date — unless a new backup started meanwhile; a copy already uploaded with no
@@ -765,7 +777,10 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     Restore screen runs it while it shows.
   - **The remembered failure** is the model's ONLY stored value: one string, the failure's raw value, under
     `iCloudBackupLastFailure` (`ICloudBackupRowModel.failureKey`) in `UserDefaults.standard`. It survives closing the
-    screen, closing Settings and a relaunch, and is cleared when the next backup starts. The app stores no backup date:
+    screen, closing Settings and a relaunch, and is cleared when the next backup starts; an upload failure (iCloud full
+    or an upload error) is also cleared by the first reading that reports the copy fully uploaded, and the row shows the
+    copy's date (after the tick when this model's own backup is awaited), while "Couldn't back up" waits for the next
+    backup. The app stores no backup date:
     "Last backed up" is the iCloud copy's own date, shown only once iOS reports it fully uploaded.
   - **The fake status** (`Utilities/ICloudBackupFakeStatus.swift`, wholly `#if DEBUG && targetEnvironment(simulator)`),
     for the UI tests and the pictures (the simulator has no iCloud), one launch flag per scenario, in memory only:
@@ -915,10 +930,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **iCloud: fixed names, availability, the package is the export's output, the copy is not `.complete`, the replace
   overwrites, the download gate** (SE8) → `ICloudBackupTests`. A real iCloud round-trip → device-only (`docs/device-signoff.md`).
 - **The upload-status seam: not available → unavailable, no copy → absent, an unreadable or undated reading →
-  unavailable, a present copy's five values exactly, a percentage limited to 0…100; the quota error is iCloud full, the
-  two no-internet errors are no failure, any other error is an upload failure** →
+  unavailable, a present copy's five values exactly, a percentage limited to 0…100; the quota error is iCloud full, also
+  when it wraps a network error; each of the seven offline or network errors is no failure, alone or wrapped at any
+  depth (`NSUnderlyingErrorKey`, `NSMultipleUnderlyingErrorsKey`); any other error — a right code in the wrong domain,
+  a wrapper around no network error — is an upload failure** →
   `ICloudBackupTests` (`testCopyState_notAvailable_noCopy_unreadable_andAPresentCopysValues`,
-  `testUploadFailure_quotaIsICloudFull_noInternetIsNoFailure_anyOtherErrorIsUpload`). The live reading
+  `testUploadFailure_quotaIsICloudFull_noInternetIsNoFailure_anyOtherErrorIsUpload`,
+  `testUploadFailure_everyOfflineOrNetworkError_alsoWrapped_isNoFailure_andNothingElseIs`). Offline, a backup
+  shows "Waiting to upload", remembers nothing, and runs through "Uploading…" and the tick to the date once the copy
+  uploads, through the real seam fed a fake reading; an error that is not offline or network shows the upload failure
+  and is remembered → `ICloudBackupRowModelTests.testOffline_theRowWaits_remembersNothing_thenRunsToTheDateOnceUploaded`.
+  The live reading
   (`liveCopyState` — off the main thread, a fresh URL, never coordinated, never starting a transfer) and the percent
   query (`ICloudBackupPercentQuery`) → NO GUARD (the simulator has no iCloud; device-only).
 - **The Back Up to iCloud row's state for every reading of the seam, and its texts word for word — "Not backed up
@@ -934,9 +956,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testBackUp_asksForAnAlertOnlyWhenNotSignedInOrUnavailable`). On screen, the failure in the row with no alert and no
   toast → `SettingsBackupScreenUITests.testBackUp_failureShowsInTheRow_staysUntilTheNextBackup_whichRunsToTheDate_withNoAlert`.
 - **A failure — the row's own or the seam's — stays after the screen is closed and opened again and after a
-  relaunch, until the next backup starts, which clears it** →
-  `ICloudBackupRowModelTests.testFailure_staysAfterReopeningAndARelaunch_untilTheNextBackupStarts`; on screen, through
-  the fake status (the screen reopened, Settings closed with Done and reopened, then a backup that runs to the date) →
+  relaunch, until the next backup starts, which clears it; the seam's failure is checked while the copy is not fully
+  uploaded** → `ICloudBackupRowModelTests.testFailure_staysAfterReopeningAndARelaunch_untilTheNextBackupStarts`.
+  **A remembered upload failure (iCloud full or an upload error) clears by itself on the first reading that reports
+  the copy fully uploaded — also when remembered before a relaunch — and the row shows the date, after the tick when
+  this model's own backup is awaited and at once otherwise; a fully uploaded reading's own failure is not remembered;
+  a remembered "Couldn't back up" stays, whatever the copy reports** →
+  `ICloudBackupRowModelTests.testRememberedUploadFailure_clearsOnceTheCopyIsFullyUploaded_theRowsOwnFailureStays`.
+  On screen, the row's own failure staying, through the fake status (the screen reopened, Settings closed with Done and
+  reopened, then a backup that runs to the date) →
   `SettingsBackupScreenUITests.testBackUp_failureShowsInTheRow_staysUntilTheNextBackup_whichRunsToTheDate_withNoAlert`.
 - **The date shown is the iCloud copy's own; the model stores nothing but the remembered failure** →
   `ICloudBackupRowModelTests.testDate_isTheICloudCopysOwn_withEmptySettings_andNothingIsStored`.
@@ -1097,8 +1125,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   NO GUARD (it needs a signed-in iCloud account).
 - **The main screen's Backup and Restore row value — "Today", "Yesterday" or the short date ("Mar 10") for a fully
   uploaded copy by calendar days, "Not backed up yet", "Uploading…" (never a percentage), "Waiting to upload", the "!"
-  with the VoiceOver label "Last backup failed" for any failure, and no value signed out, while a backup is built and
-  during the tick** → `SettingsRowValuesTests`
+  with the VoiceOver label "Last backup failed" for any failure — a remembered upload failure while the copy is not
+  fully uploaded, then "Today" once it is — and no value signed out, while a backup is built and during the tick** →
+  `SettingsRowValuesTests`
   (`testBackup_eachStatesValue_todayYesterdayAndTheShortDate_neverAPercentage`,
   `testBackup_throughTheRowsModel_followsTheICloudCopy_andARememberedFailureIsTheMark`). On screen, through the fake
   status, the five `SettingsScreenshotTests` below (`testMainBackupRowTodayDark` and the four after it), and a failed

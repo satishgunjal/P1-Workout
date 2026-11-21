@@ -193,12 +193,173 @@ final class ICloudBackupRowModelTests: XCTestCase {
         await x.refresh()
         XCTAssertEqual(x.state, .failed(.iCloudFull), "the seam's failure stays when the copy later reports none")
 
-        let y = makeModel(defaults: second, status: { self.present(uploaded: true, madeAt: madeAt) })
+        let y = makeModel(defaults: second, status: { self.present(uploading: true, madeAt: madeAt) })
         await y.refresh()
-        XCTAssertEqual(y.state, .failed(.iCloudFull), "and after a relaunch")
+        XCTAssertEqual(y.state, .failed(.iCloudFull), "and after a relaunch, while the copy is not fully uploaded")
         _ = await y.backUp {}
-        XCTAssertEqual(y.state, .lastBackedUp(madeAt), "a successful backup clears it")
+        XCTAssertEqual(y.state, .uploading(percent: nil), "a successful backup clears it; the row shows the copy's state")
         XCTAssertNil(second.string(forKey: key))
+    }
+
+    // MARK: - A remembered upload failure clears once iOS reports the copy fully uploaded
+
+    /// The sleeps a model took, each with the state it was taken in.
+    @MainActor private final class SleepLog {
+        var entries: [Entry] = []
+    }
+
+    /// A model whose sleep returns at once and records itself, with the model's state at the time, in the log.
+    private func makeRecordingModel(defaults: UserDefaults, status: @escaping @MainActor () async -> ICloudCopy)
+        -> (ICloudBackupRowModel, SleepLog) {
+        let log = SleepLog()
+        let holder = ModelHolder()
+        let model = makeModel(defaults: defaults, status: status, sleep: { duration in
+            if let model = holder.model { log.entries.append(.sleep(model.state, duration)) }
+        })
+        holder.model = model
+        return (model, log)
+    }
+
+    func testRememberedUploadFailure_clearsOnceTheCopyIsFullyUploaded_theRowsOwnFailureStays() async {
+        let madeAt = Date(timeIntervalSince1970: 1_500_000_000)
+
+        // Part A — an upload failure the seam reported, then the copy fully uploaded.
+        for failure in [ICloudBackupFailure.upload, .iCloudFull] {
+            let defaults = makeTestDefaults()
+            var copy = present(failure: failure, madeAt: madeAt)
+            let (model, log) = makeRecordingModel(defaults: defaults, status: { copy })
+
+            await model.refresh()
+            XCTAssertEqual(model.state, .failed(failure), "\(failure): the seam's failure shows")
+            XCTAssertEqual(defaults.string(forKey: key), failure.rawValue, "\(failure): and is remembered")
+
+            copy = present(uploading: true, madeAt: madeAt)
+            await model.refresh()
+            XCTAssertEqual(model.state, .failed(failure), "\(failure): still shown while the copy uploads")
+            XCTAssertEqual(defaults.string(forKey: key), failure.rawValue, "\(failure): still remembered")
+
+            copy = present(uploaded: true, madeAt: madeAt)
+            await model.refresh()
+            XCTAssertEqual(model.state, .lastBackedUp(madeAt), "\(failure): fully uploaded → the copy's date")
+            XCTAssertNil(defaults.object(forKey: key), "\(failure): the remembered failure is cleared")
+            XCTAssertEqual(log.entries, [], "\(failure): no backup awaited, so no tick")
+
+            copy = present(madeAt: madeAt)
+            await model.refresh()
+            XCTAssertEqual(model.state, .waiting, "\(failure): a later reading shows the copy's state, no failure")
+
+            let relaunched = makeModel(defaults: defaults, status: { self.present(uploaded: true, madeAt: madeAt) })
+            await relaunched.refresh()
+            XCTAssertEqual(relaunched.state, .lastBackedUp(madeAt), "\(failure): a relaunch shows the date")
+        }
+
+        // Part B — remembered before the model exists (a relaunch), the copy fully uploaded.
+        let earlier = makeTestDefaults()
+        earlier.set("upload", forKey: key)
+        let b = makeModel(defaults: earlier, status: { self.present(uploaded: true, madeAt: madeAt) })
+        await b.refresh()
+        XCTAssertEqual(b.state, .lastBackedUp(madeAt))
+        XCTAssertNil(earlier.object(forKey: key))
+
+        // Part C — a fully uploaded reading that also carries a failure remembers nothing.
+        let empty = makeTestDefaults()
+        let c = makeModel(defaults: empty,
+                          status: { self.present(uploaded: true, failure: .upload, madeAt: madeAt) })
+        await c.refresh()
+        XCTAssertEqual(c.state, .lastBackedUp(madeAt))
+        XCTAssertNil(empty.object(forKey: key))
+
+        // Part D — the row's own failure stays until the next backup, whatever the copy reports.
+        let own = makeTestDefaults()
+        own.set("couldNotBackUp", forKey: key)
+        var ownCopy = present(uploaded: true, madeAt: madeAt)
+        let d = makeModel(defaults: own, status: { ownCopy })
+        await d.refresh()
+        await d.refresh()
+        XCTAssertEqual(d.state, .failed(.couldNotBackUp))
+        XCTAssertEqual(own.string(forKey: key), "couldNotBackUp")
+        ownCopy = present(uploaded: true, failure: .iCloudFull, madeAt: madeAt)
+        await d.refresh()
+        XCTAssertEqual(d.state, .failed(.couldNotBackUp))
+        XCTAssertEqual(own.string(forKey: key), "couldNotBackUp")
+
+        // Part E — this model's own backup: the failure, then fully uploaded → the tick, then the date.
+        let mine = makeTestDefaults()
+        var myCopy = present(failure: .upload, madeAt: madeAt)
+        let (e, log) = makeRecordingModel(defaults: mine, status: { myCopy })
+        _ = await e.backUp {}
+        XCTAssertEqual(e.state, .failed(.upload))
+        XCTAssertEqual(mine.string(forKey: key), "upload")
+        myCopy = present(uploaded: true, madeAt: madeAt)
+        await e.refresh()
+        XCTAssertEqual(log.entries, [.sleep(.backedUp, .seconds(3))], "exactly one tick, of 3 seconds")
+        XCTAssertEqual(e.state, .lastBackedUp(madeAt))
+        XCTAssertNil(mine.object(forKey: key))
+    }
+
+    // MARK: - Offline: the row waits, nothing is remembered, and the upload runs to the date
+
+    func testOffline_theRowWaits_remembersNothing_thenRunsToTheDateOnceUploaded() async throws {
+        let madeAt = try XCTUnwrap(calendar.date(from: DateComponents(year: 2012, month: 5, day: 8, hour: 9, minute: 41)))
+        let now = madeAt.addingTimeInterval(3600)
+        let time = DateFormatter()
+        time.locale = locale
+        time.calendar = calendar
+        time.timeZone = calendar.timeZone
+        time.dateStyle = .none
+        time.timeStyle = .short
+
+        let notConnected = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        let wrapped = NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileUnavailableError,
+                              userInfo: [NSUnderlyingErrorKey: notConnected])
+        let offline: [(String, NSError)] = [("not connected", notConnected), ("wrapped", wrapped)]
+
+        for (name, error) in offline {
+            let defaults = makeTestDefaults()
+            var reading = ICloudBackup.UploadReading(isUploaded: false, isUploading: false, uploadingError: error,
+                                                     percentUploaded: nil, madeAt: madeAt)
+            let (model, log) = makeRecordingModel(defaults: defaults, status: {
+                ICloudBackup.copyState(available: { true }, present: { true }, read: { reading })
+            })
+
+            let alert = await model.backUp {}
+            XCTAssertNil(alert, "\(name): no alert")
+            XCTAssertEqual(model.state, .waiting, "\(name): no internet → waiting")
+            XCTAssertEqual(text(model.state, now: now), "Waiting to upload", "\(name)")
+            XCTAssertNil(defaults.object(forKey: key), "\(name): nothing remembered")
+
+            await model.refresh()
+            XCTAssertEqual(model.state, .waiting, "\(name): still waiting")
+            XCTAssertNil(defaults.object(forKey: key), "\(name): still nothing remembered")
+
+            reading = ICloudBackup.UploadReading(isUploaded: false, isUploading: true, uploadingError: nil,
+                                                 percentUploaded: 40, madeAt: madeAt)
+            await model.refresh()
+            XCTAssertEqual(model.state, .uploading(percent: 40), "\(name): back online → uploading")
+
+            reading = ICloudBackup.UploadReading(isUploaded: true, isUploading: false, uploadingError: nil,
+                                                 percentUploaded: nil, madeAt: madeAt)
+            await model.refresh()
+            XCTAssertEqual(log.entries, [.sleep(.backedUp, .seconds(3))], "\(name): exactly one tick, of 3 seconds")
+            XCTAssertEqual(model.state, .lastBackedUp(madeAt), "\(name): then the copy's date")
+            XCTAssertEqual(text(model.state, now: now), "Last backed up: Today at \(time.string(from: madeAt))",
+                           "\(name)")
+            XCTAssertNil(defaults.object(forKey: key), "\(name): nothing remembered")
+        }
+
+        // Control — an error that is not offline or network is an upload failure, remembered.
+        let defaults = makeTestDefaults()
+        let failing = ICloudBackup.UploadReading(
+            isUploaded: false, isUploading: false,
+            uploadingError: NSError(domain: NSCocoaErrorDomain, code: NSUbiquitousFileUnavailableError),
+            percentUploaded: nil, madeAt: madeAt)
+        let (control, _) = makeRecordingModel(defaults: defaults, status: {
+            ICloudBackup.copyState(available: { true }, present: { true }, read: { failing })
+        })
+        _ = await control.backUp {}
+        XCTAssertEqual(control.state, .failed(.upload))
+        XCTAssertEqual(text(control.state, now: now), "The backup couldn't upload. Please try again later.")
+        XCTAssertEqual(defaults.string(forKey: key), "upload")
     }
 
     // MARK: - P6: the date is the iCloud copy's own; nothing is stored

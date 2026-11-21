@@ -20,7 +20,8 @@ nonisolated enum ICloudBackupRow {
         case waiting
         /// No copy in iCloud.
         case notBackedUp
-        /// A failure, shown in orange until the next backup starts.
+        /// A failure, shown in orange until the next backup starts — an upload failure also until iOS reports the copy
+        /// fully uploaded.
         case failed(ICloudBackupFailure)
     }
 
