@@ -10,7 +10,10 @@ import UniformTypeIdentifiers
 /// The Back Up to iCloud row's states are `ICloudBackupRowModel`'s — the app's one model, handed down by the main screen. The four calls that replace
 /// or add to the data go through `SettingsBackupActions`, whose report (`onDataReplaced`) reaches the main screen's Bar
 /// Weight field. The Back Up group also holds the Automatic Backup switch and its Frequency row: two device preferences
-/// this view owns (`AutoBackupSettings`) — today they only save a preference; nothing starts a backup from them.
+/// this view owns (`AutoBackupSettings`), which the automatic schedule reads (`AutoBackupTrigger`). Turning the switch
+/// on asks the schedule at once whether a backup is due (`AutoBackupTrigger.switchTurnedOn`); turning it off does nothing.
+/// From the tap on Restore from iCloud until Cancel or the restore's end, the screen holds the schedule back
+/// (`AutoBackupTrigger.restoreBegan()` / `restoreEnded()`).
 struct SettingsBackupView: View {
     @AppStorage(UserDefaultsKeys.backupIncludeAudio) private var backupIncludeAudio = false
     /// The Automatic Backup switch — a device preference (not in a backup, not changed by a restore or an import).
@@ -102,8 +105,12 @@ struct SettingsBackupView: View {
         // SAME deliberate-action wording as local restore (routes through the same restoreReplace, so
         // the pre-restore seatbelt fires). Restore → download-gate + restore.
         .alert("Restore from iCloud Backup?", isPresented: $showICloudRestoreConfirm) {
-            Button("Restore", role: .destructive) { restoreFromICloud() }
-            Button("Cancel", role: .cancel) {}
+            // The restore takes its own hold on the schedule first; only then is the confirmation's hold released.
+            Button("Restore", role: .destructive) {
+                restoreFromICloud()
+                AutoBackupTrigger.shared.restoreEnded()
+            }
+            Button("Cancel", role: .cancel) { AutoBackupTrigger.shared.restoreEnded() }
         } message: {
             Text("This replaces ALL current data with your iCloud backup. Your current data is backed up first. This can't be undone from within the app.")
         }
@@ -119,14 +126,8 @@ struct SettingsBackupView: View {
         // driven by `outcome` — see `SettingsBackupOutcomeAlerts`.
     }
 
-    /// iCloud is available: an identity token exists — or, in a DEBUG simulator build, a fake status scenario is active
-    /// (`ICloudBackupFakeStatus`).
-    private static var iCloudIsAvailable: Bool {
-        #if DEBUG && targetEnvironment(simulator)
-        if ICloudBackupFakeStatus.active != nil { return true }
-        #endif
-        return ICloudBackup.isAvailable
-    }
+    /// iCloud is available — the app's one rule, `ICloudBackupRowModel.iCloudIsAvailable`.
+    private static var iCloudIsAvailable: Bool { ICloudBackupRowModel.iCloudIsAvailable }
 
     // MARK: - The groups
 
@@ -142,6 +143,13 @@ struct SettingsBackupView: View {
             Toggle("Automatic Backup", isOn: $automaticBackup)
                 .disabled(!iCloudAvailable)
                 .accessibilityIdentifier("backupAutomaticToggle")
+                // Turned ON: the schedule's check runs at once, with no delay — an unstructured Task, like the tap's,
+                // so it survives leaving the screen. Turned off: nothing.
+                .onChange(of: automaticBackup) { _, isOn in
+                    guard isOn else { return }
+                    let context = modelContext
+                    Task { await AutoBackupTrigger.shared.switchTurnedOn(context: context) }
+                }
 
             if automaticBackup {
                 Picker("Frequency", selection: $autoBackupFrequencyDays) {
@@ -171,7 +179,13 @@ struct SettingsBackupView: View {
     /// Restore. Each asks `restoreAllowed()` FIRST, before its alert (SE9).
     private var restoreGroup: some View {
         Section {
-            Button(action: { if restoreAllowed() { showICloudRestoreConfirm = true } }) {
+            // Showing the confirmation holds the automatic schedule back (once per confirmation shown).
+            Button(action: {
+                if restoreAllowed(), !showICloudRestoreConfirm {
+                    AutoBackupTrigger.shared.restoreBegan()
+                    showICloudRestoreConfirm = true
+                }
+            }) {
                 HStack {
                     Text("Restore from iCloud")
                     Spacer()
@@ -266,8 +280,12 @@ struct SettingsBackupView: View {
     private func restoreFromICloud() {
         guard !iCloudRestoreInFlight else { return }
         iCloudRestoreInFlight = true
+        AutoBackupTrigger.shared.restoreBegan()
         Task {
-            defer { iCloudRestoreInFlight = false }
+            defer {
+                iCloudRestoreInFlight = false
+                AutoBackupTrigger.shared.restoreEnded()
+            }
             do {
                 try await actions.restoreFromICloud()   // reports to the main screen: its Bar Weight field reloads
                 refreshLastSnapshotDate()      // an iCloud restore wrote a pre-restore snapshot too

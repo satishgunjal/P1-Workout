@@ -372,8 +372,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     Frequency row is a `.menu` `Picker`, the same kind of row as Units and Appearance, writing `autoBackupFrequencyDays`:
     "Daily", "Every 7 days", "Every 14 days", "Every 30 days" (`AutoBackupSettings.options`; default "Every 30 days"),
     its value on the right. It is hidden while the switch is off; the choice is kept when the switch is turned off and on
-    again and across relaunches. The switch and the frequency are device preferences (below). Today they only save a
-    preference: no automatic backup runs yet — nothing in the app starts a backup from them.
+    again and across relaunches. The switch and the frequency are device preferences (below), read by the automatic
+    schedule ("iCloud backup and restore" → "The automatic schedule"): turning the switch on asks the schedule at once
+    whether a backup is due and, when it is, starts one with no delay; turning it off does nothing.
   - **The Back Up to iCloud row** (`Views/SettingsICloudBackUpRow.swift`): the button "Back Up to iCloud"
     (`backupICloudBackUpRow`; its label is exactly that in every state; disabled when iCloud is not available and while
     the backup is being built), and under its name, only when `ICloudBackupRow.text` gives a text, a status line in the
@@ -737,8 +738,9 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
   Backup and Restore screen — re-checked when the screen appears and on `NSUbiquityIdentityDidChange`; unavailable,
   both rows are dimmed and not tappable, and the Back Up footnote starts with "Sign into iCloud to back up or
   restore."
-- **Back up:** only from the user's tap on Back Up to iCloud (the app's one model's live `write` seam is the only call
-  of `ICloudBackup.backUp`) → `ICloudBackup.backUp` removes any earlier temp copy, builds the container with `exportContainer(to:)` as
+- **Back up:** only from the user's tap on Back Up to iCloud, or from the automatic schedule the user turned on (below),
+  both through the app's one model (its live `write` seam is the only call of `ICloudBackup.backUp`) →
+  `ICloudBackup.backUp` removes any earlier temp copy, builds the container with `exportContainer(to:)` as
   `tmp/FitLogBackup.fitlogbackup`, replaces the iCloud copy, and deletes the temp on SUCCESS only — a failure after
   the build leaves it ((cg)). The iCloud container URL is resolved OFF the main thread (`ubiquityContainerURL()`),
   because the first access can block. The tap starts an unstructured Task (so it survives leaving the screen) that
@@ -780,7 +782,12 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     tap's, which reads the "Include voice recordings" setting (`UserDefaultsKeys.backupIncludeAudio`, from
     `seams.settings`) at the moment it is called and runs the core `backUp(_:)` with `seams.write(context, thatValue)`;
     and `backUpAutomatically(context:)`, the same through `backUp(context:)` with the returned alert request dropped —
-    no alert, no toast, no text of its own. NOTHING CALLS `backUpAutomatically` yet. Two seams beside the others, each
+    no alert, no toast, no text of its own; its one caller is the automatic schedule's trigger (`AutoBackupTrigger`,
+    below), and it guards nothing beyond the tap's own rule. For the trigger the model also offers, read-only:
+    `isBackingUp` (a backup is being built or written), `readCopy()` (one reading of the `status` seam and nothing
+    else — `state` unchanged, no failure remembered or cleared), `rememberedFailure`, and the static
+    `iCloudIsAvailable` (an identity token exists, or, in a DEBUG simulator build, a fake status is active — the rule
+    the Backup and Restore screen's rows use too). Two seams beside the others, each
     without a default: `settings` (where the setting lives; `.standard` in the app; only read) and `write` (the
     backup's write, given the store and whether recordings are included; live: `ICloudBackup.backUp(context:includeAudio:)`).
     The tap: a tap while a backup is built or written does nothing; otherwise it clears
@@ -824,8 +831,8 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
 - **The automatic-backup preferences:** three device preferences in `UserDefaults.standard`, none in a backup (not in
   the settings whitelist) and none changed by a restore or an import: `autoBackupEnabled` (the switch; absent reads as
   off), `autoBackupFrequencyDays` (1, 7, 14 or 30; absent reads as 30) and `autoBackupLastAttemptDay` (the day of the
-  last automatic attempt — declared in `UserDefaultsKeys`, and NOT yet read or written by anything; the schedule, not
-  built yet, will write it). `AutoBackupSettings` (`Utilities/AutoBackupSettings.swift`) holds the Frequency menu's four
+  last automatic attempt, "yyyy-MM-dd" — written by the schedule's trigger just before each automatic backup it
+  starts, and read by it for the once-a-day retry after a remembered failure). `AutoBackupSettings` (`Utilities/AutoBackupSettings.swift`) holds the Frequency menu's four
   `options` (days and label: 1 "Daily", 7 "Every 7 days", 14 "Every 14 days", 30 "Every 30 days", each label a literal
   string), `defaultFrequencyDays` (30), the three `keys`, and `store`, where the preferences live
   (`UserDefaults.standard`); the Backup and Restore screen reads and writes the switch and the frequency through
@@ -835,11 +842,72 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
   defaults, because the UI-test store reset empties the store only, so without it a switch one UI test turned on would
   still be on in the next test; a relaunch inside one test keeps the preferences by passing `-uitestKeepStore`. The
   Automatic Backup switch and the Frequency row are shown in the UI tests and the pictures through the fake status
-  (above), which makes iCloud available in the simulator; `Utilities/UITestSeed.swift` is not touched. Nothing starts a
-  backup from the switch or the frequency yet.
+  (above), which makes iCloud available in the simulator; `Utilities/UITestSeed.swift` is not touched. The automatic
+  schedule (below) reads all three and writes only the attempt day.
+- **The automatic schedule:** FitLog backs up on its own, when the user turned Automatic Backup on, at an opening or
+  when the switch is turned on — never while FitLog is closed (no background task, no `Info.plist` change).
+  - **The decision** (`AutoBackupSchedule`, `Utilities/AutoBackupSchedule.swift`) is ONE pure function of its inputs
+    (`Inputs`: now, the calendar, the copy, the remembered failure, the day of the last automatic attempt, the
+    frequency, the switch, signed in, a workout in progress, a backup running, a Restore from iCloud in progress —
+    being confirmed, downloading or running — FitLog holds a workout) — no store, no UserDefaults, no clock of its
+    own. `shouldBackUp` is true only when ALL hold: the switch is on, signed in, no workout in progress, no backup
+    running, no Restore from iCloud being confirmed, downloading or running, FitLog holds a workout, and `isDue`. `isDue`, in this order: (1) the copy
+    is `.unavailable` → not due, also with a remembered failure; (2) a remembered failure (iCloud full, an upload
+    error or "Couldn't back up") → due exactly when the last attempt day is not today's day key (none is not today),
+    whatever the copy; (3) no copy → due; (4) a copy → due exactly when its own date (`madeAt`) is the frequency's
+    number of CALENDAR days or more before today, in the given calendar — only the date counts, not its upload flags
+    or its own failure, so a copy still waiting for internet counts as done, by the date it was made. `dayKey(for:calendar:)`
+    is "yyyy-MM-dd" from the date's year, month and day in the given calendar, zero-padded.
+  - **The two store reads** (`AutoBackupStore`, `Utilities/AutoBackupStore.swift`), each a fresh count (fetch limit 1)
+    on the given context, never cached: `workoutInProgress(in:)` (a `WorkoutSession` with status "active") and
+    `holdsAWorkout(in:)` (any `WorkoutSession`, finished or not). A read that throws answers on the side that starts
+    no backup (in progress → true; holds a workout → false) and logs `[FitLog] ⚠️ Automatic backup: couldn't read the
+    store: …`. They never write, save or delete.
+  - **The trigger** (`AutoBackupTrigger`, `Utilities/AutoBackupTrigger.swift`; the app's one is `shared`, tests build
+    their own with `init(seams:)`; seams: the clock, the calendar, the delay, the lock, signed in — the model's
+    `iCloudIsAvailable` — the preferences — `AutoBackupSettings.store` — and the app's one model). A PERIOD is the time
+    FitLog is in the foreground (`.active`) and not locked (`AppLock.shared.isLocked`, only read). Exactly one check
+    per period: when a period starts — `.active` while unlocked, or unlocking while active — `check` becomes a task
+    that waits `AutoBackupTrigger.delay` (5 seconds, so the opening is never slowed) and then runs the conditions; a
+    repeated `.active` within the period starts nothing. With the Face ID lock showing, no wait starts until it is
+    unlocked. The period ends on `.inactive`, `.background` or the lock showing: a pending check is DROPPED (`check`
+    nil) and, when its wait returns, does nothing at all — no reading, no store read, no attempt, no backup. A backup
+    already started is not stopped.
+  - **The conditions**, in order (after the opening's 5 seconds, or at once when the switch is turned on —
+    `switchTurnedOn(context:)`): (1) the switch off or iCloud signed out → stop, asking iCloud for nothing; (2) one
+    reading of the copy (`readCopy()`), then, for an opening, stop if its period ended meanwhile; (3) with NO
+    suspension point from here to the start, the two store reads fresh and every input gathered (the switch and signed
+    in read again, the frequency absent read as 30, the trigger's `restoreInProgress` — true while its count of
+    restores is above zero), and
+    `AutoBackupSchedule.shouldBackUp` asked — the decision is that
+    function's alone; (4) yes → today's day key written under `autoBackupLastAttemptDay`, then
+    `backUpAutomatically(context:)`. A second opening while a backup runs starts none and records no attempt. The
+    trigger raises no alert and no toast, shows no text, and writes nothing but the attempt day.
+  - **The empty-FitLog guard:** an automatic backup never starts while the store holds no workout session at all,
+    finished or not — read fresh immediately before each start (step 3), never from a value read earlier — so after a
+    "Database Recovery" the empty store can't replace the last good iCloud copy. It is silent: the row keeps the last
+    backup's date. A tap on Back Up to iCloud is NOT guarded and works as before. No other "data looks wrong" check is
+    made, and FitLog keeps one copy in iCloud.
+  - **Wiring:** `ContentView`'s one root scene-phase observer calls `AutoBackupTrigger.shared.scenePhaseChanged` after
+    the lock has handled the phase; its `lock.isLocked` observer calls `lockChanged`; and its `onAppear` forwards the
+    current phase once (SwiftUI does not reliably deliver the launch's first `.active` to `onChange`; the one check per
+    period makes a double delivery harmless). The Backup and Restore screen's `.onChange(of: automaticBackup)` starts
+    `switchTurnedOn` in an unstructured Task (like the tap's, so it survives leaving the screen) when the switch turns
+    on; turning it off does nothing. The trigger counts Restores from iCloud: `restoreBegan()` adds one,
+    `restoreEnded()` takes one away, never below zero, and `restoreInProgress` is true while the count is above zero.
+    The Backup and Restore screen calls `restoreBegan()` when the tap on Restore from iCloud shows the confirmation
+    "Restore from iCloud Backup?", and `restoreEnded()` on its Cancel; on its Restore, `restoreFromICloud()` calls
+    `restoreBegan()` before its restore starts and `restoreEnded()` when it ends, success or failure, beside
+    `iCloudRestoreInFlight`, and only after that call does the alert's button release the confirmation's hold. Why: an
+    automatic backup started while the confirmation shows or during the download would replace the very iCloud copy
+    being restored; and a count, because a second restore can start while the first still downloads
+    (`iCloudRestoreInFlight` is rebuilt with each Settings sheet), so one ending never releases another's hold. The
+    restore is never held back by a backup, a backup that started before the user asked for a restore is not stopped,
+    and a tap on Back Up to iCloud is not held back.
 - **Restore:** Restore from iCloud, after the workout-in-progress check (SE9), shows an alert, "Restore from iCloud
   Backup?" — "This replaces ALL current data with your iCloud backup. Your current data is backed up first. This can't
-  be undone from within the app.", with Cancel and a red Restore; Cancel does nothing. Restore →
+  be undone from within the app.", with Cancel and a red Restore; Cancel restores nothing (it only releases the
+  schedule's hold — "The automatic schedule", Wiring). Restore →
   `SettingsBackupActions.restoreFromICloud()` → `ICloudBackup.restore` finds the package
   (absent → "No iCloud Backup Found" — "Back up to iCloud first, then you can restore here.", informational, IC4), waits
   until it is fully downloaded (IC3, SE8 — `awaitDownload`: start the download, then poll up to 200 × 0.3 s; not
@@ -851,7 +919,8 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
 
 Files: `Repository/ICloudBackup.swift`, `Repository/ICloudBackupPercentQuery.swift`, `Utilities/ICloudBackupRow.swift`,
 `Utilities/ICloudBackupRowModel.swift`, `Utilities/ICloudBackupFakeStatus.swift`, `Utilities/AutoBackupSettings.swift`,
-`Views/SettingsICloudBackUpRow.swift`,
+`Utilities/AutoBackupSchedule.swift`, `Utilities/AutoBackupStore.swift`, `Utilities/AutoBackupTrigger.swift`,
+`ContentView.swift`, `Views/SettingsICloudBackUpRow.swift`,
 `Views/SettingsBackupRowLabel.swift`, `Utilities/SettingsRowValues.swift`,
 `Views/SettingsBackupView.swift`, `Utilities/SettingsBackupActions.swift`, `FitLogApp.swift`.
 
@@ -1027,8 +1096,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   row alone (R3) → NO GUARD.
 - **The status line's colours — the secondary colour, orange for a failure — and the tick's green** → NO GUARD (a UI
   test cannot read a colour; the pictures `settings-11` to `settings-16` show them).
-- **The backup runs only from the user's tap** (`docs/security.md`, "user-initiated") → NO GUARD; never add another
-  caller of `ICloudBackup.backUp`.
+- **The backup runs only from the user's tap or from the automatic schedule the user turned on** (`docs/security.md`, "user-initiated"), both through the app's one backup model (`ICloudBackupRowModel.shared`) → NO GUARD; never add another caller of `ICloudBackup.backUp`, or another start of the model.
 - **The fake status exists only in DEBUG simulator builds and never calls the real `ICloudBackup.backUp`** → NO GUARD;
   keep `ICloudBackupFakeStatus.swift` wholly inside `#if DEBUG && targetEnvironment(simulator)`, and each call site.
 - **The toast's reporter** → `ErrorReporterTests`. Its window — above sheets and covers, passing every touch, hidden
@@ -1191,7 +1259,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   the row "Every 14 days" with no enabled button, a flip attempted three ways changes nothing, a tap on the row opens no
   menu; launch 3 signed in again reads both back, the switch enabled); the dimmed look → NO GUARD (a UI test cannot see
   dimming; the picture `settings-24-backup-automatic-signed-out-dark` shows it). That no automatic backup runs while
-  signed out → NO GUARD (nothing starts an automatic backup yet).
+  signed out → `AutoBackupScheduleTests.testRunConditions_dueButEachConditionAloneStartsNoBackup` (signed out alone)
+  and `AutoBackupTriggerTests.testOpening_readsNothingFromICloud_whileTheSwitchIsOffOrSignedOut` (not even a reading).
 - **The switch, the frequency and the day of the last automatic attempt are not in a backup, and a restore or an import
   leaves them as they were** → `AutoBackupSettingsTests.testTheThreePreferences_areNotInABackup_andARestoreOrAnImportLeavesThemAsTheyWere`
   (`payload.json`'s settings hold exactly the three whitelisted keys, its text holds none of the three key names nor their
@@ -1224,6 +1293,59 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   and unavailable remember nothing; any other failure shows "Couldn't back up" and is remembered); the tap still asks
   for its two alerts and raises no toast either** →
   `ICloudBackupStartTests.testAutomaticBackup_raisesNoToast_whateverTheWriteThrows_andTheTapStillAsksForItsAlerts`.
+- **The due rule: no copy → due; a copy fully uploaded, uploading or waiting → due when made the frequency's number of
+  calendar days or more before today (1, 7, 14, 30), whatever its upload flags; a remembered failure of any of the
+  three kinds → due only when no automatic attempt was made today, whatever the copy; unavailable → not due, also with
+  a remembered failure; the day key is the calendar's day, zero-padded** →
+  `AutoBackupScheduleTests.testDueRule_noCopy_aCopyByCalendarDays_aRememberedFailureOncePerDay_andUnavailable` (a fixed
+  clock and a gregorian calendar in "Asia/Kathmandu"; each frequency and each kind of copy at 23:59 / 00:01 day
+  boundaries, so 24-hour spans or another time zone give a different answer).
+- **The run conditions: due, but the switch off, signed out, a workout in progress, a backup already running, a
+  Restore from iCloud in progress, or no workout in the store → no backup, each alone** →
+  `AutoBackupScheduleTests.testRunConditions_dueButEachConditionAloneStartsNoBackup`.
+- **A Restore from iCloud in progress starts no automatic backup, from an opening or the switch, until it ends** →
+  `AutoBackupTriggerTests.testRestoreFromICloudInProgress_startsNoBackup_untilItEnds`. That the Backup and Restore
+  screen calls `restoreBegan()` and `restoreEnded()` at the confirmation, on Cancel and around its restore → NO GUARD
+  (a restore needs a signed-in iCloud account, which the simulator doesn't have, and a UI test of the confirmation
+  would have to reach it inside the opening's 5 seconds).
+- **Two Restores from iCloud in progress: one ending starts no automatic backup until both have ended; the count never
+  goes below zero** → `AutoBackupTriggerTests.testTwoRestoresFromICloud_oneEnding_startsNoBackup_untilBothHaveEnded`.
+- **A Restore from iCloud begun during the opening's delay starts no automatic backup — the hold is read just before
+  the start, never earlier** →
+  `AutoBackupTriggerTests.testRestoreFromICloudBegunDuringTheDelay_startsNoBackup_theHoldIsReadJustBeforeTheStart`.
+- **The opening: becoming active, unlocked, with a backup due starts exactly one backup after the 5-second delay and
+  records today as the last attempt; leaving the foreground (`.inactive`, `.background`) or locking during the delay
+  starts none and reads nothing from iCloud; with the lock showing the delay starts only once unlocked; a second
+  opening while a backup runs starts no second backup and records no attempt** → `AutoBackupTriggerTests`
+  (`testOpening_startsOneBackupAfterTheDelay_andRecordsTodayAsTheLastAttempt`,
+  `testOpening_leavingTheForegroundOrLockingDuringTheDelay_startsNoBackup`,
+  `testOpening_whileTheLockShows_theDelayStartsOnlyOnceUnlocked`,
+  `testSecondOpening_whileABackupRuns_startsNoSecondBackup_andRecordsNoAttempt`). The app's trigger's own seams (the
+  real sleep, `AppLock.shared`) are built in no unit test; the real delay runs in the opening's UI test (below), which
+  allows it 30 seconds; that it waits at least 5 → NO GUARD.
+- **The switch off or signed out: the trigger asks iCloud for nothing** →
+  `AutoBackupTriggerTests.testOpening_readsNothingFromICloud_whileTheSwitchIsOffOrSignedOut`.
+- **Turning the switch on with a backup due starts one at once, with no delay; with none due, none** →
+  `AutoBackupTriggerTests.testSwitchTurnedOn_startsOneBackupAtOnceWhenDue_andNoneWhenNotDue`.
+- **The empty-FitLog guard: with no workout session in the store, neither an opening nor the switch starts an
+  automatic backup, and no toast or row change follows; one finished workout lets the next opening start one; a
+  workout deleted during the delay leaves none (the store is read just before the start); a tap with an empty store
+  still writes** → `AutoBackupTriggerTests`
+  (`testEmptyStore_noAutomaticBackupFromTheOpeningOrTheSwitch_oneWorkoutStartsOne_andATapStillWrites`,
+  `testWorkoutDeletedDuringTheDelay_startsNoBackup_theStoreIsReadJustBeforeTheStart`). Never put this guard in
+  `ICloudBackupRowModel`: the tap must stay unguarded. That a store read which throws answers on the no-backup side →
+  NO GUARD (an in-memory store's count does not throw on demand).
+- **A workout in progress (a session with status "active") starts no automatic backup until it is finished** →
+  `AutoBackupTriggerTests.testWorkoutInProgress_startsNoBackup_untilItIsFinished`.
+- **The wiring: the Automatic Backup switch turned on starts the backup from the screen, and opening FitLog with the
+  switch on and a backup due starts one, shown as "Preparing…", with no alert** →
+  `SettingsBackupScreenUITests.testAutomaticBackup_turnedOnWithABackupDue_showsPreparingAtOnce` and
+  `SettingsBackupScreenUITests.testAutomaticBackup_onAndDue_openingFitLogStartsABackup_shownAsPreparing` (through the
+  fake status; the first turns the switch on only after it has waited out the opening's check with the switch off,
+  asserting the row never read "Preparing…" meanwhile; the second's first launch reads the copy's date with the switch
+  on and nothing due). That a return
+  from the background or an unlock starts the check in the app (not the trigger alone) → NO GUARD (no UI test sends
+  FitLog to the background and brings it back, and none turns the Face ID lock on).
 - **The five result alerts are the main screen's state (`SettingsBackupOutcome`) and present on Settings'
   NavigationStack (`SettingsBackupOutcomeAlerts`), so they show after the user left the Backup and Restore screen** →
   NO GUARD (it needs a signed-in iCloud account).

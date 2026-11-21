@@ -107,14 +107,24 @@ final class ICloudBackupRowModel {
         return await backUp { try await seams.write(context, includeAudio) }
     }
 
-    /// The start the automatic schedule will use: the same backup as the tap's, with the returned alert request
-    /// dropped — it shows no alert, raises no toast and adds no text; the row shows what happened. Nothing calls it yet:
-    /// the schedule that will is a later slice of the feature.
+    /// The automatic schedule's start: the same backup as the tap's, with the returned alert request dropped — it shows
+    /// no alert, raises no toast and adds no text; the row shows what happened. Its one caller is the schedule's trigger
+    /// (`AutoBackupTrigger`), which decides first whether a backup is due and may start; this start itself guards
+    /// nothing beyond the tap's own rule (a start while a backup is built or written does nothing).
     func backUpAutomatically(context: ModelContext) async {
         _ = await backUp(context: context)
     }
 
+    /// A backup is being built or written — what the schedule's trigger reads as "a backup is already running".
+    var isBackingUp: Bool { isWriting }
+
     // MARK: - Reading the copy
+
+    /// One reading of the iCloud copy for the schedule's trigger: the seam's answer and nothing else — `state` is not
+    /// changed and no failure is remembered or cleared.
+    func readCopy() async -> ICloudCopy {
+        await seams.status()
+    }
 
     /// One reading of the seam. Does nothing while a backup is being built or written (R1); a reading that was in
     /// flight when a backup started is dropped (R2); while the tick shows, the row is left alone (R3). Then: iCloud
@@ -184,7 +194,9 @@ final class ICloudBackupRowModel {
 
     // MARK: - The remembered failure
 
-    private var rememberedFailure: ICloudBackupFailure? {
+    /// The remembered failure, read-only (the schedule's trigger reads it too); only `remember` and a backup's start or a
+    /// fully uploaded reading change it.
+    var rememberedFailure: ICloudBackupFailure? {
         seams.defaults.string(forKey: Self.failureKey).flatMap(ICloudBackupFailure.init(rawValue:))
     }
 
@@ -196,6 +208,15 @@ final class ICloudBackupRowModel {
 
     /// The app's one model, built once. Nothing else builds it; tests build their own with `init(seams:)`.
     static let shared = makeForApp()
+
+    /// iCloud is available: an identity token exists — or, in a DEBUG simulator build, a fake status scenario is active
+    /// (`ICloudBackupFakeStatus`). The Backup and Restore screen's rows and the schedule's trigger both read this.
+    static var iCloudIsAvailable: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if ICloudBackupFakeStatus.active != nil { return true }
+        #endif
+        return ICloudBackup.isAvailable
+    }
 
     /// The live seams — the live reading with the percent query's percentage, a real sleep, `UserDefaults.standard` for
     /// the remembered failure and for the voice-recordings setting, the write `ICloudBackup.backUp` (its only call in

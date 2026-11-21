@@ -42,8 +42,10 @@ enum UserDefaultsKeys {
     /// (`AutoBackupSettings.defaultFrequencyDays`). Kept when the switch is turned off.
     static let autoBackupFrequencyDays = "autoBackupFrequencyDays"
 
-    /// The day of the last automatic backup attempt. A DEVICE PREFERENCE: not in a backup, and not changed by a restore
-    /// or an import. Declared only: nothing reads or writes it yet — the schedule, not built yet, will write it.
+    /// The day of the last automatic backup attempt ("yyyy-MM-dd", `AutoBackupSchedule.dayKey`). A DEVICE PREFERENCE:
+    /// not in a backup, and not changed by a restore or an import. Written by the schedule's trigger
+    /// (`AutoBackupTrigger`) just before each automatic backup it starts, and read by it for the once-a-day retry after
+    /// a remembered failure.
     static let autoBackupLastAttemptDay = "autoBackupLastAttemptDay"
 
     /// Operator-set monthly Coach spend ceiling, USD (agent-layer #14, Phase 5.2 Build 4). Adjustable

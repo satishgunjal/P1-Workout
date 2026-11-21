@@ -4,7 +4,8 @@ import XCTest
 /// Back Up, Restore, Add Workouts — with their rows and footnotes, the two iCloud rows not tappable while the simulator
 /// is signed out of iCloud, none of the old cards' headers or labels, and Add from a Backup File opening the file
 /// picker; and the Automatic Backup switch and its Frequency row (signed in through the debug fake status
-/// `-uitestICloudBackupUploaded`, signed out without it). Not a screenshot test.
+/// `-uitestICloudBackupUploaded`, signed out without it), and the automatic backup that turning the switch on, or
+/// opening FitLog with it on, starts when one is due (`-uitestICloudBackupPreparing`). Not a screenshot test.
 final class SettingsBackupScreenUITests: XCTestCase {
 
     /// Each header's words, compared lowercased.
@@ -378,6 +379,76 @@ final class SettingsBackupScreenUITests: XCTestCase {
         XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: signedIn3), "Every 14 days",
                        "signed in again: the saved frequency is still Every 14 days")
         signedIn3.terminate()
+    }
+
+    // MARK: - 8. Automatic Backup turned on with a backup due starts one at once
+
+    /// `-uitestICloudBackupPreparing` (the debug-only fake status): no copy, so a backup is due, and the write never
+    /// returns; `-uitestSeedHistory` puts finished workouts in the store. First the test waits up to 10 seconds with the
+    /// switch still off and asserts the row never reads "Preparing…": the opening's own check runs 5 seconds after FitLog
+    /// becomes active and reads the switch only then, so the switch is turned on only once that check has had its time and started
+    /// nothing. Then turning the switch on starts the backup with no delay: the row reads "Preparing…" with its spinner
+    /// and Back Up to iCloud is not enabled, with no alert.
+    @MainActor
+    func testAutomaticBackup_turnedOnWithABackupDue_showsPreparingAtOnce() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestSeedHistory", "-uitestICloudBackupPreparing"]
+        app.launch()
+        openSettingsFromToday(app)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        assertICloudStatus("Not backed up yet", in: app)
+
+        // The opening's check runs out with the switch off.
+        let status = settingsElement("backupICloudStatus", in: app)
+        let startedWhileOff = settingsPoll(timeout: 10) { status.exists && status.label == "Preparing…" }
+        XCTAssertFalse(startedWhileOff, "with the switch off, the opening's check started no backup")
+        assertICloudStatus("Not backed up yet", in: app)
+
+        setSettingsSwitch(automaticId, on: true, in: app)
+        assertICloudStatus("Preparing…", in: app)
+        XCTAssertTrue(settingsElement("backupICloudSpinner", in: app).waitForExistence(timeout: UITestWait.element),
+                      "the spinner beside 'Preparing…'")
+        let button = app.buttons["backupICloudBackUpRow"]
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.exists && !button.isEnabled },
+                      "while the automatic backup is built, Back Up to iCloud is not enabled")
+        XCTAssertEqual(app.alerts.count, 0, "an automatic backup shows no alert")
+        app.terminate()
+    }
+
+    // MARK: - 9. Automatic Backup on and due: opening FitLog starts a backup
+
+    /// Launch 1, `-uitestICloudBackupUploaded` (a copy fully uploaded today, so nothing is due): with the switch turned
+    /// on, the row reads the copy's date. Launch 2 keeps the store and the switch
+    /// (`-uitestKeepStore`) with `-uitestICloudBackupPreparing` (no copy, so a backup is due; the write never returns):
+    /// without any tap on Back Up to iCloud, the opening's check — 5 seconds after the opening — starts the backup, and
+    /// the row reads "Preparing…".
+    @MainActor
+    func testAutomaticBackup_onAndDue_openingFitLogStartsABackup_shownAsPreparing() throws {
+        let first = XCUIApplication()
+        first.launchArguments = ["-uitestSeedHistory", "-uitestICloudBackupUploaded"]
+        first.launch()
+        openSettingsFromToday(first)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: first)
+        setSettingsSwitch(automaticId, on: true, in: first)
+        let prefix = "Last backed up: Today at "
+        let firstStatus = settingsElement("backupICloudStatus", in: first)
+        let dated = settingsPoll(timeout: UITestWait.element) { firstStatus.exists && firstStatus.label.hasPrefix(prefix) }
+        XCTAssertTrue(dated, "nothing was due: the row still reads '\(prefix)…' — it reads "
+                      + "'\(firstStatus.exists ? firstStatus.label : "nothing")'")
+        first.terminate()
+
+        let second = XCUIApplication()
+        second.launchArguments = ["-uitestKeepStore", "-uitestICloudBackupPreparing"]
+        second.launch()
+        openSettingsFromToday(second)
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: second)
+        let status = settingsElement("backupICloudStatus", in: second)
+        let preparing = settingsPoll(timeout: 30) { status.exists && status.label == "Preparing…" }
+        XCTAssertTrue(preparing, "within 30 seconds of the opening the row reads 'Preparing…' — it reads "
+                      + "'\(status.exists ? status.label : "nothing")'")
+        assertAutomaticSwitch(reads: true, in: second)
+        XCTAssertEqual(second.alerts.count, 0, "an automatic backup shows no alert")
+        second.terminate()
     }
 
     // MARK: - Helpers

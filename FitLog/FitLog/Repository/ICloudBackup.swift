@@ -37,9 +37,10 @@ nonisolated enum ICloudBackupFailure: String, Equatable, Sendable {
 /// package, DOWNLOAD-GATES it fully local (IC3), then feeds its URL to the existing `restoreReplace`.
 /// `BackupService`/`exportContainer`/`restoreReplace`/the seatbelt are UNCHANGED — this is transport only.
 ///
-/// LOCKED decisions: iCloud Documents NOT CloudKit; manual (button); app-private (NOT Files-visible);
-/// keep-both-local-and-iCloud (local export/import/restore untouched). **IC2 — the iCloud-bound copy is
-/// NOT `NSFileProtectionComplete`:** a `.complete` file is unreadable while the device is locked, so
+/// LOCKED decisions: iCloud Documents NOT CloudKit; app-private (NOT Files-visible);
+/// keep-both-local-and-iCloud (local export/import/restore untouched). The backup runs on the user's tap, or on the
+/// automatic schedule the user turned on — both through the app's one backup model (no doc locks "manual").
+/// **IC2 — the iCloud-bound copy is NOT `NSFileProtectionComplete`:** a `.complete` file is unreadable while the device is locked, so
 /// iCloud's upload daemon could stall until unlock. `copyItem` (used here + inside `exportContainer`)
 /// does not carry the source's `.complete` over, so the container copy inherits the container-default
 /// class, not `.complete` — the LOCAL originals stay `.complete`; the iCloud copy is account-protected.

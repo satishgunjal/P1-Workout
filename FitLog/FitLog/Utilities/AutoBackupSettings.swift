@@ -3,7 +3,8 @@ import Foundation
 /// The automatic iCloud backup's three DEVICE PREFERENCES (docs/features/settings-export.md, "iCloud backup and
 /// restore"): the switch, the frequency and the day of the last attempt — `UserDefaultsKeys.autoBackupEnabled`,
 /// `autoBackupFrequencyDays`, `autoBackupLastAttemptDay`. None is in a backup, and a restore or an import does not
-/// change them. Today the switch and the frequency only save a preference: nothing starts a backup from them.
+/// change them. The automatic schedule (`AutoBackupTrigger`, `AutoBackupSchedule`) reads all three and writes only the
+/// day of the last attempt.
 enum AutoBackupSettings {
 
     /// One choice in the Frequency menu: the interval in days and the words the menu and the row show.

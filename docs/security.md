@@ -6,8 +6,9 @@ pointer and roadmap.md carries any deferred hardening items.
 
 ## Threat model
 
-- **Model:** single-user, single-device — with TWO user-initiated off-device flows: iCloud backup, and Coach's
-  requests to OpenAI's API (both below). FitLog runs no server of its own.
+- **Model:** single-user, single-device — with TWO user-initiated off-device flows: iCloud backup (when the user
+  taps Back Up to iCloud, or on the automatic schedule the user turned on — off by default), and Coach's requests
+  to OpenAI's API (both below). FitLog runs no server of its own.
 - **In scope:** device-backup extraction, lock-screen data-at-rest, path/filename
   injection from a corrupted store OR an imported backup, unintended off-device
   audio, the iCloud backup off-device data flow, and Coach's network flow (below).
@@ -30,6 +31,10 @@ the copy inherits the container-default class; the LOCAL `VoiceNotes/*.m4a` orig
 iCloud **Documents (file), NOT CloudKit** — the SwiftData store is explicitly opted out of CloudKit mirroring
 (`cloudKitDatabase: .none`), so no store data is synced as CloudKit records. Restore-from-iCloud (Build B) will
 re-use the existing restore-replace input guards (filename-safety + validate-before-clear + seatbelt).
+**Automatic backup (approved 2026-11-21):** off by default; once the user turns it on, the same backup runs when
+FitLog is opened and the last backup in FitLog's iCloud folder is older than the chosen interval (1, 7, 14 or 30
+days), never while a workout is in progress and never while FitLog is closed — the same container and the same
+Apple-managed transport.
 
 **Coach's network flow — nothing is cached on disk (roadmap (db), 2026-10-12).** After the user's consent, Coach
 sends each turn to OpenAI's Responses API (`AgentConfiguration.endpoint`) over HTTPS: the conversation, the tool

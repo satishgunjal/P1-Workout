@@ -7,9 +7,11 @@ struct ContentView: View {
     @AppStorage(UserDefaultsKeys.storeRecoveryOccurred) private var storeRecoveryOccurred = false
     @Environment(\.scenePhase) private var scenePhase
 
-    /// Root app-lock controller (Face ID gate + app-switcher privacy cover). This is the ONLY
-    /// root-level scenePhase observer — it drives the grace timestamp + privacy cover. Per-screen
-    /// scenePhase handlers (ActiveWorkoutView / FinishWorkoutSheet audio) are separate & untouched.
+    /// Root app-lock controller (Face ID gate + app-switcher privacy cover). The scenePhase observer below is
+    /// the ONLY root-level one — it drives the lock's grace timestamp + privacy cover, then the automatic
+    /// iCloud backup's trigger (`AutoBackupTrigger`, which also hears the lock's `isLocked` changes and only
+    /// reads the lock). Per-screen scenePhase handlers (ActiveWorkoutView / FinishWorkoutSheet audio) are
+    /// separate & untouched.
     @State private var lock = AppLock.shared
     /// App-wide passive error surface (CRUD-save failures) — rendered as the top ZStack layer.
     @State private var errorReporter = ErrorReporter.shared
@@ -42,12 +44,20 @@ struct ContentView: View {
             .onChange(of: scenePhase) { _, phase in
                 lock.handleScenePhase(phase)
                 LockWindowManager.shared.refresh()   // sync window with the new phase (snapshot-critical on background)
+                // After the lock has seen the phase, so the trigger reads the lock's new state.
+                AutoBackupTrigger.shared.scenePhaseChanged(phase, context: modelContext)
             }
-            .onChange(of: lock.isLocked) { _, _ in LockWindowManager.shared.refresh() }
+            .onChange(of: lock.isLocked) { _, _ in
+                LockWindowManager.shared.refresh()
+                AutoBackupTrigger.shared.lockChanged(context: modelContext)
+            }
             .onChange(of: lock.showPrivacyCover) { _, _ in LockWindowManager.shared.refresh() }
             .onAppear {
                 ToastWindowManager.shared.install(reporter: errorReporter)
                 LockWindowManager.shared.install(lock: lock)   // installs + refreshes (cold-launch-locked shows now)
+                // SwiftUI does not reliably deliver the launch's first `.active` to `onChange`; the trigger's
+                // one-check-per-period rule makes a double delivery harmless.
+                AutoBackupTrigger.shared.scenePhaseChanged(scenePhase, context: modelContext)
             }
     }
 
