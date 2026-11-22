@@ -108,22 +108,35 @@ Files: `Views/ActiveWorkoutView.swift`, `Utilities/SetFormatting.swift`, `Reposi
 Log Set writes the set through `WriteCommandExecutor.logSet`, resets the input RIR to nil (LG7) and, for a WORKING
 set only, starts the rest timer: `restEndsAt` = now + the exercise's `defaultRestSeconds` (120 s if none), persisted
 on the session. After a working set SAVES, the load and reps re-seed to the next highlighted set (see "Load entry");
-a failed save or a warm-up leaves them as they are. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
+a failed save or a warm-up leaves them as they are. A failed Log stores nothing: the executor takes the new set back
+out (see "Failures"), so no row appears and no later save — the rest timer's, another write's or SwiftData's autosave
+— stores it; the toast "Couldn't save — please try again" shows, the typed load and reps stay, and one more tap on Log
+Set stores the set ONCE. After a failed Log the RIR chips still reset and, for a working set, the rest still starts,
+as after a saved one; the view reads the set kind for the rest and the re-seed before the write, never from the
+taken-out set. The rest card counts down from `restEndsAt` and offers −15s, +15s and Skip. The RIR chips toggle
 (LG8). Each logged row shows its RIR pill (LG9); tapping the pill opens an inline row of RIR choices to correct it
 (LG6, path 2).
-Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `endRest`, `LoggedSetRow`).
+Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `endRest`, `LoggedSetRow`),
+`Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteExecutor`, the executor each set write is built with).
 
 ### Editing and deleting a set
 Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
 Update, three equal-width buttons on one row — each label carries the full-width frame (`EditModeButtonsUITests`). The row's trash button deletes that set at once (LG14). Both deletes go through
-`WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest. Deleting the set being edited — from
-the edit card's Delete or from that set's row trash button — ends the edit and, once the delete has saved, re-seeds
-the load and reps to the highlighted set, with Working selected and RIR empty, as Cancel does; the re-seed reads the
-sets after the delete, never the deleted set. Volume, e1RM and the "Last time" block's highlight recompute from the
-live set query. When an edit ends by Cancel, or by an Update that saves, the load and reps re-seed to the highlighted
-set too. Deleting a set that is not being edited leaves the input card as it is, and the Working / Warmup toggle never
-re-seeds.
-Files: `Views/ActiveWorkoutView.swift` (`deleteSet`), `Agent/WriteCommandExecutor.swift`.
+`WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest (before the delete, whether or not it
+saves). Deleting the set being edited — from the edit card's Delete or from that set's row trash button — ends the
+edit and, once the delete has saved, re-seeds the load and reps to the highlighted set, with Working selected and RIR
+empty, as Cancel does; the re-seed reads the sets after the delete, never the deleted set. Volume, e1RM and the "Last
+time" block's highlight recompute from the live set query. When an edit ends by Cancel, or by an Update that saves,
+the load and reps re-seed to the highlighted set too. Deleting a set that is not being edited leaves the input card as
+it is, and the Working / Warmup toggle never re-seeds. An edit ends only after its write saved (`endEditingAndReseed`):
+- **A failed Update** shows "Couldn't save — please try again" and keeps the edit card open on that set, with the
+  numbers the user typed, so one more tap on Update retries; the executor put the set's stored values back, so its
+  row shows them meanwhile.
+- **A failed delete** shows "Couldn't delete — please try again" and the set stays in the list (the executor kept
+  it). If it was the set being edited — from the edit card's Delete or its row trash button — the edit card stays open
+  on it with the typed numbers and the input card is not refilled; with no edit open, nothing else changes.
+Files: `Views/ActiveWorkoutView.swift` (`logSet`, `deleteSet`, `endEditingAndReseed`),
+`Views/ActiveWorkoutSetWrites.swift`, `Agent/WriteCommandExecutor.swift`.
 
 ### Load entry
 `LoadEntryStyle.resolve` picks the control from the exercise's `loadKind` (owned by `docs/features/load-model.md`):
@@ -211,7 +224,16 @@ Files: `Views/FinishWorkoutSheet.swift`, `Views/ActiveWorkoutView.swift`, `Views
 
 ### Failures
 A failed set log, edit or delete, note save or delete, voice-note attach and RIR change shows the toast "Couldn't
-save — please try again" (or "Couldn't delete …"); a failed `restEndsAt` save is logged only.
+save — please try again" (or "Couldn't delete …"); a failed `restEndsAt` save is logged only. A failed set log, edit
+or delete is also UNDONE by `WriteCommandExecutor` (owned by `docs/features/agent-layer.md`, "Write tools and the
+command layer"): the new set is taken back out, the edited set's values are put back, the deleted set is kept — only
+that write's own change, never the context's other pending changes — so "Couldn't save" means nothing was saved, a
+retry saves once, and no later save stores the failed change. What the screen then shows is in "Logging, RIR and
+rest" and "Editing and deleting a set".
+The executor's save for the three set writes is injectable. A simulator-only seam,
+`Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteFailOnce`, inside `#if DEBUG && targetEnvironment(simulator)`),
+makes the FIRST save of one kind of logger set write in a launch fail — log, Update or delete, one launch argument
+each — for `LoggerFailedSaveUITests`; a release or device build builds the plain `WriteCommandExecutor(context:)`.
 
 ## Rules for changing it
 
@@ -235,9 +257,21 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   edited and deleted leaves last time's set 1, read after the delete),
   `testRowTrashOnEditedSet_refillsInputsFromHighlightedSet` (the same steps, the edited set deleted with its row trash
   button) and `testRowTrashWithNoEditOpen_leavesInputsUnchanged` (a delete with no edit open leaves 135, 9 and
-  Warmup as they were). That the view re-seeds after a saved working set and at an edit's end, and not after a failed
-  save, a warm-up, a failed delete or the toggle → NO UNIT GUARD (the view is not unit-testable; the UI tests cover
-  the log, Cancel and the deletes above). That a failed delete does not refill → NO GUARD.
+  Warmup as they were). That the view re-seeds after a saved working set and at an edit's end, and not after a
+  warm-up or the toggle → NO UNIT GUARD (the view is not unit-testable; the UI tests cover the log, Cancel and the
+  deletes above). That a failed Log, Update or delete does not re-seed → UI `LoggerFailedSaveUITests` (below).
+- **A failed set write is undone, and the screen shows what is stored** — the executor half (a failed log stores
+  nothing, also after a later save, and a retry stores once; a failed edit puts all eight set values back, in memory and
+  in the store; a failed delete keeps the set; the context's other pending changes survive each; Coach's `log_set`
+  and `delete_set` confirms alike) → `WriteCommandExecutorFailedSaveTests`. On screen, each with the simulator-only
+  fail-once seam → UI `LoggerFailedSaveUITests`: `testFailedUpdate_keepsEditOpen_rowShowsStoredValues_thenRetrySaves`
+  (the toast; Update still there, Log Set not; the typed 180 and 8 kept; row 1 still the stored 175 × 7; the second
+  Update saves 180 × 8 and ends the edit, with no row 2), `testFailedDeleteFromEditCard_keepsSetAndEditOpen_noRefill`
+  (the toast; row 1 still 135 × 8; the edit card open with the typed 135, 9 and Warmup — no refill; the second Delete
+  deletes it and refills 175, 7 and Working) and `testFailedLog_keepsTypedNumbers_thenRetryStoresOneSet` (the toast;
+  no row 1; the typed 180, 8 and Working kept and the block still on set 1; the second Log stores one set, 180 × 8,
+  the block moves to set 2 and the inputs re-seed to 175 and 6). A failed delete from the row trash button of the set
+  being edited, and of a set with no edit open → NO GUARD (the same `deleteSet` path as the edit card's Delete).
 - **The "Last time" block** — the highlight on last time's (N+1)th set, N counting working sets of this variation only
   (warm-ups, other variations, an edit to warm-up and a delete), every load mode through `SetFormatting.notation`,
   the heading's middle dots and "Today" in an injected calendar and locale, the VoiceOver label and the line breaks →
@@ -259,7 +293,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The per-set trash deletes immediately** (LG14) → NO GUARD.
 - **The note lifecycle** (LG15) → NO GUARD.
 - **The weight hint stays static, with no per-side figure** (LG17) → NO GUARD (ui-reviewer checks it).
-- **Failure toasts on user data, quiet on `restEndsAt`** → NO GUARD (device-verified with the CRUD-UX gate).
+- **Failure toasts on user data, quiet on `restEndsAt`** → the failed set log's and Update's "Couldn't save — please
+  try again" and the failed set delete's "Couldn't delete — please try again" → UI `LoggerFailedSaveUITests`; every
+  other site → NO GUARD (device-verified with the CRUD-UX gate).
+- **The fail-once seam exists only in a DEBUG simulator build; a release or device build builds the plain executor**
+  (`Views/ActiveWorkoutSetWrites.swift`) → NO GUARD (the `#if DEBUG && targetEnvironment(simulator)` condition is
+  read in review).
 
 ## Known issues
 

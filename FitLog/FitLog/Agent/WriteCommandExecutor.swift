@@ -13,8 +13,9 @@ import SwiftData
 /// - **Repo-backed (Slice 1):** routines, custom exercises, memory, session/variation deletes — these delegate
 ///   1:1 to `WorkoutRepository` (which stays the SwiftData boundary, unchanged).
 /// - **Inline (Slice 2):** set / session / note / bodyweight writes that used to live inline in views — the
-///   command performs the IDENTICAL `ModelContext` operation the view did (same insert/delete/property-set +
-///   `save`, same order). View-side concerns (input reading, unit conversion, the rest timer, the error toast,
+///   command performs the `ModelContext` operation the view did (same insert/delete/property-set + `save`, same
+///   order); a set log, edit or delete also undoes its own change when the save fails, and a set delete first saves
+///   the context's other pending changes (see "Sets"). View-side concerns (input reading, unit conversion, the rest timer, the error toast,
 ///   view-dictionary bookkeeping, and voice-note file I/O) stay in the view.
 ///
 /// **Workout notifications live here (follow-up aw, 2026-10-06).** A start, finish, discard, set log and set edit
@@ -41,6 +42,10 @@ struct WriteCommandExecutor {
     private let audioDirectoryOverride: URL?
     /// A TEST SEAM: makes `setRoutineWeekdays`' save fail (a real SwiftData save error can't be forced). nil in production.
     var weekdaysSaveFault: (() -> Error?)? = nil
+    /// The save `logSet`, `updateSet` and `deleteSet` — and only they — run (a real SwiftData save error can't be
+    /// forced). nil → the context's own `save()`. Unit tests pass a throwing one; the logger's simulator-only UI-test
+    /// seam (`LoggerSetWriteExecutor`, `Views/ActiveWorkoutSetWrites.swift`) passes one that fails once.
+    private let saveSetWrite: (() throws -> Void)?
     private var repository: WorkoutRepository {
         var repository = WorkoutRepository(context: context)
         repository.audioDirectoryOverride = audioDirectoryOverride
@@ -48,12 +53,18 @@ struct WriteCommandExecutor {
     }
 
     /// `notifier` defaults to the live `NotificationService` calls; only a test passes another — or an
-    /// `audioDirectoryOverride`.
+    /// `audioDirectoryOverride`, or a `saveSetWrite`.
     init(context: ModelContext, notifier: WorkoutNotifying = LiveWorkoutNotifier(),
-         audioDirectoryOverride: URL? = nil) {
+         audioDirectoryOverride: URL? = nil, saveSetWrite: (() throws -> Void)? = nil) {
         self.context = context
         self.notifier = notifier
         self.audioDirectoryOverride = audioDirectoryOverride
+        self.saveSetWrite = saveSetWrite
+    }
+
+    /// The save of a set write: the injected one, else the context's own.
+    private func saveSet() throws {
+        if let saveSetWrite { try saveSetWrite() } else { try context.save() }
     }
 
     /// Follow-up (aw): an ACTIVE workout ended (finish or discard) → cancel both of its alerts. Called only after
@@ -262,30 +273,50 @@ struct WriteCommandExecutor {
     }
 
     // MARK: - Sets (Slice 2 — inline view-writes)
+    //
+    // A FAILED SET WRITE IS UNDONE, for every origin (the logger's taps and Coach's confirms alike): when the save
+    // throws, `logSet`, `updateSet` and `deleteSet` undo their OWN change — and nothing else — before rethrowing, so
+    // no later save (another write's, or SwiftData's autosave) stores what the user was told did not save. `logSet`
+    // and `updateSet` undo their change by hand and never roll back. `deleteSet` saves the context's other pending
+    // changes first, then rolls back its own delete: SwiftData offers no call that takes back one pending delete —
+    // `context.insert` of the set does not. Every other pending change survives all three. The notification
+    // side effects stay after `run`, so they still run only when the save succeeded. docs/features/agent-layer.md
+    // ("Write tools and the command layer").
 
-    /// Log a newly-built set. Identical to the view's original: insert, stamp the session's interaction time,
-    /// save. The view still builds the `WorkoutSet` from its inputs and runs its own rest timer. After the save, a
-    /// set in an ACTIVE workout reschedules the stale-workout alert (follow-up aw).
-    /// `confirmed` is honored ONLY on the `.agent` path (see `run`). `.userUI` callers omit it (default nil)
-    /// and are unaffected — the logger tap is unchanged.
+    /// Log a newly-built set: insert, stamp the session's interaction time, save. The caller builds the
+    /// `WorkoutSet` (the view from its inputs, Coach in `confirmLogSet`); the view runs its own rest timer. A failed
+    /// save takes the set back out (a new, unsaved model is discarded by `delete`) and puts the session's
+    /// interaction time back. After the save, a set in an ACTIVE workout reschedules the stale-workout alert (aw).
+    /// `confirmed` is honored ONLY on the `.agent` path (see `run`). `.userUI` callers omit it (default nil).
     func logSet(_ set: WorkoutSet, in session: WorkoutSession, origin: WriteOrigin,
                 confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.logSet, origin: origin, confirmed: confirmed) {
+            let previousInteraction = session.lastInteractionAt
             context.insert(set)
             session.lastInteractionAt = Date()
-            try context.save()
+            do {
+                try saveSet()
+            } catch {
+                context.delete(set)
+                session.lastInteractionAt = previousInteraction
+                throw error
+            }
         }
         if session.status == "active" { notifier.scheduleStaleWorkoutAlert() }
     }
 
-    /// Apply an edit to an existing set. Mirrors the view's field assignments verbatim (the values are
-    /// computed by the view from its inputs), then stamps `loggedAt`, the session interaction time, and saves.
-    /// After the save, an edit in an ACTIVE workout reschedules the stale-workout alert (follow-up aw).
+    /// Apply an edit to an existing set: the field values the caller computed (the view from its inputs, Coach in
+    /// `confirmSetEdit`), then `loggedAt`, the session interaction time, and save. A failed save puts all nine values
+    /// back as they were in memory just before the write. After the save, an edit in an ACTIVE workout reschedules
+    /// the stale-workout alert (follow-up aw).
     func updateSet(_ set: WorkoutSet, loadMode: String, externalLoadKg: Double?, stackPosition: Int?,
                    bandLabel: String?, reps: Int, setKind: String, rir: Int?,
                    in session: WorkoutSession, origin: WriteOrigin,
                    confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.updateSet, origin: origin, confirmed: confirmed) {
+            let before = (loadMode: set.loadMode, externalLoadKg: set.externalLoadKg, stackPosition: set.stackPosition,
+                          bandLabel: set.bandLabel, reps: set.reps, setKind: set.setKind, rir: set.rir,
+                          loggedAt: set.loggedAt, interaction: session.lastInteractionAt)
             set.loadMode = loadMode
             set.externalLoadKg = externalLoadKg
             set.stackPosition = stackPosition
@@ -295,15 +326,39 @@ struct WriteCommandExecutor {
             set.rir = rir
             set.loggedAt = Date()
             session.lastInteractionAt = Date()
-            try context.save()
+            do {
+                try saveSet()
+            } catch {
+                set.loadMode = before.loadMode
+                set.externalLoadKg = before.externalLoadKg
+                set.stackPosition = before.stackPosition
+                set.bandLabel = before.bandLabel
+                set.reps = before.reps
+                set.setKind = before.setKind
+                set.rir = before.rir
+                set.loggedAt = before.loggedAt
+                session.lastInteractionAt = before.interaction
+                throw error
+            }
         }
         if session.status == "active" { notifier.scheduleStaleWorkoutAlert() }
     }
 
+    /// Delete a set and save. First the context's OWN save stores its other pending changes (if it throws, nothing
+    /// was deleted and the error leaves as is), so the delete is the only pending change; then the delete is saved
+    /// through `saveSet()` — the injectable save stands for the delete's own save. When that save throws,
+    /// `context.rollback()` discards the delete alone (as `WorkoutRepository.commitDeletion` rolls back a failed
+    /// delete), so the set stays stored and shown and no later save deletes it.
     func deleteSet(_ set: WorkoutSet, origin: WriteOrigin, confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.deleteSet, origin: origin, confirmed: confirmed) {
-            context.delete(set)
             try context.save()
+            context.delete(set)
+            do {
+                try saveSet()
+            } catch {
+                context.rollback()
+                throw error
+            }
         }
     }
 

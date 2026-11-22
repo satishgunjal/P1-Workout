@@ -441,7 +441,8 @@ re-check at confirm → `.rejected(message)`. Neither writes anything. A `WriteR
 workout that has finished → the approved finished-workout line; a `log_set` whose workout no longer exists → the
 approved workout-gone line (both lines: coach.md "Confirmation cards"). The one exception is a `log_set` whose
 exercise vanished (`unknownExercise`), which has no approved line and falls to the general catch. Any other
-thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending. Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
+thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending; when it is a failed save
+of a set write, nothing is stored (below), so a second Confirm writes once. Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
 summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmation cards").
 
 **Refusals.** A tool refuses in one of two ways. Back to the model with NO card:
@@ -462,6 +463,20 @@ the target workout is active at propose (`ConfirmedAgentWrite.resolve` / `resolv
 and again at confirm (a `.rejected` card), with the two lines above. WHY: symmetry — no screen can change a
 finished workout, and the card names no workout. Editing finished workouts is a separate future feature, for
 History and Coach together (`docs/roadmap.md`, "FEATURE — Edit finished workouts").
+
+**A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
+the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
+Coach's `log_set`, `edit_set` and `delete_set` confirms alike: a log takes the new set back out (`context.delete` of
+the unsaved set, which discards it) and puts the session's `lastInteractionAt` back; an edit puts back the nine
+values it changed (`loadMode`, `externalLoadKg`, `stackPosition`, `bandLabel`, `reps`, `setKind`, `rir`, `loggedAt`
+and the session's `lastInteractionAt`) as they were in memory just before the write; a delete first saves the
+context's other pending changes with the context's own `save()` (if that fails, the error is rethrown and nothing was
+deleted), then deletes and saves through `saveSetWrite`, and when that save throws it calls `context.rollback()`,
+which then has only the delete to discard, so the set stays. A log and an edit never roll back. Every other pending
+change of the context survives each of the three, and no later save — another write's, or SwiftData's autosave — stores the
+failed change. The three methods save through an injectable `saveSetWrite` (default nil → the context's own
+`save()`); no other method uses it. At a failed `log_set`, `edit_set` or `delete_set` confirm the card stays pending
+and nothing is stored. The screens' side is owned by `docs/features/logger.md` ("Failures").
 
 **Notification side effects come with the write.** A confirmed `start_session`, `finish_session`,
 `discard_session`, `log_set` or `edit_set` goes through the same `WriteCommandExecutor` method the screens
@@ -710,6 +725,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   confirm gives a `.rejected` card with its approved line, never a pending one.** →
   `AgentFinishedWorkoutGuardTests` (log_set and each set tool, propose and confirm, plus the active-workout
   regression).
+- **A failed set write is undone, per write — a log and an edit never roll back; a failed delete keeps the set by
+  saving the other pending changes first and rolling back the delete alone: a failed log stores nothing (also after a
+  later save) and a retry stores once; a failed edit puts the stored values back; a failed delete keeps the set; the
+  context's other pending changes survive; Coach's `log_set` and `delete_set` confirms alike.** A failed log and a
+  failed delete are proven also when the context processed its pending changes before the save threw. →
+  `WriteCommandExecutorFailedSaveTests`. Coach's `edit_set` confirm → NO GUARD of its own (it calls the same
+  `updateSet`).
 - **Coach's start, finish, discard, log_set and edit_set carry the screens' notification side effects, after
   the save, through the executor.** → `WorkoutNotificationSideEffectsTests` (every case for `.userUI` and
   `.agent`). Delivery → device only.

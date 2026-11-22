@@ -1174,8 +1174,8 @@ struct ActiveWorkoutView: View {
     /// set the "Last time" block highlights — and past its count, or with no last time, the last performed working set
     /// (`WorkoutRepository.inputSeedSet`); a fresh state with no history. RIR is never seeded (LG7). Never while a set
     /// is being edited. Called by `refreshDefaults`, `selectExercise` after its reset, a successful working-set log,
-    /// the end of an edit (Update or Cancel) and a saved delete of the set being edited (`deleteSet`, after the save,
-    /// so it reads the sets without the deleted one) — never by any other delete or the Working / Warmup toggle.
+    /// and `endEditingAndReseed` (Cancel, a saved Update, a saved delete of the set being edited) — never by any other
+    /// delete, a failed write or the Working / Warmup toggle.
     private func seedInputsFromHistory() {
         let vk = currentVariationKey
         guard editingSet == nil else { return }
@@ -1220,22 +1220,17 @@ struct ActiveWorkoutView: View {
             let mode = resolveLoadMode(loadKind: editKind, externalLoadKg: kg)
             let fields = mode.normalizedLoadFields(
                 externalLoadKg: kg, stackPosition: inputStackPosition, bandLabel: trimmedBandLabel)
-            var saved = false
             do {
-                try WriteCommandExecutor(context: modelContext).updateSet(
+                try LoggerSetWriteExecutor.make(modelContext, for: .update).updateSet(
                     existing, loadMode: mode.rawValue, externalLoadKg: fields.externalLoadKg,
                     stackPosition: fields.stackPosition, bandLabel: fields.bandLabel,
                     reps: inputReps, setKind: inputSetKind, rir: inputRIR, in: session, origin: .userUI)
-                saved = true
+                endEditingAndReseed()   // only a saved Update ends the edit (the executor reschedules the alert, aw)
             } catch {
+                // The edit card stays open with the typed numbers; the row shows the stored values the executor put back.
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
             }
-            // The stale-workout alert is rescheduled by the executor's updateSet after a successful save (aw).
-            cancelEditing()
-            // The edit ended: the inputs follow the highlight again (an edit to warm-up moves it back). Not after a
-            // failed save, as for a new set.
-            if saved { seedInputsFromHistory() }
         } else {
             // Write-path normalizer keeps only the field for this mode (kg → position/label nil;
             // stack → stackPosition; band → bandLabel). See docs/features/load-model.md.
@@ -1257,20 +1252,21 @@ struct ActiveWorkoutView: View {
                 stackPosition: fields.stackPosition,
                 bandLabel: fields.bandLabel
             )
+            let kind = set.setKind   // read BEFORE the write: a failed log takes `set` back out — never read it after
             var saved = false
             do {
-                try WriteCommandExecutor(context: modelContext).logSet(set, in: session, origin: .userUI)
+                try LoggerSetWriteExecutor.make(modelContext, for: .log).logSet(set, in: session, origin: .userUI)
                 saved = true
-            } catch {
+            } catch {   // nothing was stored (the set was taken back out); the typed numbers stay, so Log retries
                 print("[FitLog] ⚠️ Set save failed: \(error)")
                 ErrorReporter.shared.report("Couldn't save — please try again")
             }
             // The stale-workout alert is rescheduled by the executor's logSet after a successful save (aw).
             inputRIR = nil
-            startRest(for: set)
+            startRest(setKind: kind)
             // The next working set pre-fills last time's matching set (CLAUDE.md #5) — only after a SAVED working
             // set: a failed save, or a warm-up, leaves the inputs as they are.
-            if saved && set.setKind == "working" { seedInputsFromHistory() }
+            if saved && kind == "working" { seedInputsFromHistory() }
         }
     }
 
@@ -1291,8 +1287,9 @@ struct ActiveWorkoutView: View {
         inputRIR = nil
     }
 
-    /// The edit card's Cancel: the edit ends and the inputs follow the "Last time" highlight again. Deleting the set
-    /// being edited ends the edit through `cancelEditing` and re-seeds in `deleteSet`, once the delete has saved.
+    /// The edit ends and the inputs follow the "Last time" highlight again: the edit card's Cancel, a saved Update
+    /// (`logSet`), and a saved delete of the set being edited (`deleteSet`, after the save, so the seed reads the sets
+    /// without the deleted one). A failed Update or delete never calls it: the edit card stays open.
     private func endEditingAndReseed() {
         cancelEditing()
         seedInputsFromHistory()
@@ -1300,16 +1297,16 @@ struct ActiveWorkoutView: View {
 
     private func deleteSet(_ set: WorkoutSet) {
         let wasEditing = editingSet?.id == set.id
-        if wasEditing { cancelEditing() }
         // End rest if the deleted set is the last working set (the one we're resting on).
         if session.restEndsAt != nil && set.setKind == "working" &&
            allSessionSets.filter({ $0.setKind == "working" }).last?.id == set.id {
             endRest()
         }
         do {
-            try WriteCommandExecutor(context: modelContext).deleteSet(set, origin: .userUI)
-            if wasEditing { seedInputsFromHistory() }   // only after the delete saved: reads the sets without it
+            try LoggerSetWriteExecutor.make(modelContext, for: .delete).deleteSet(set, origin: .userUI)
+            if wasEditing { endEditingAndReseed() }   // only after the delete saved: reads the sets without it
         } catch {
+            // A failed delete changes nothing else: the executor kept the set, and an open edit stays open on it.
             print("[FitLog] ⚠️ Set delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't delete — please try again")
         }
@@ -1317,8 +1314,8 @@ struct ActiveWorkoutView: View {
 
     // MARK: - Rest timer
 
-    private func startRest(for set: WorkoutSet) {
-        guard set.setKind == "working" else { return }
+    private func startRest(setKind kind: String) {
+        guard kind == "working" else { return }
         let seconds = currentExercise?.defaultRestSeconds ?? 120
         let endsAt = Date().addingTimeInterval(Double(seconds))
         session.restEndsAt = endsAt
