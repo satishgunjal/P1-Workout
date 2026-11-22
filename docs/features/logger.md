@@ -116,10 +116,13 @@ Files: `Views/ActiveWorkoutView.swift` (`logSet`, `startRest`, `adjustRest`, `en
 ### Editing and deleting a set
 Tapping a row loads the set into the input card in edit mode (LG13): Cancel, Delete (with a confirmation) and
 Update, three equal-width buttons on one row — each label carries the full-width frame (`EditModeButtonsUITests`). The row's trash button deletes that set at once (LG14). Both deletes go through
-`WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest; deleting the set being edited
-cancels the edit. Volume, e1RM and the "Last time" block's highlight recompute from the live set query. When an edit
-ends by Cancel, or by an Update that saves, the load and reps re-seed to the highlighted set; a delete, from the row or
-the edit card, does not re-seed, and neither does the Working / Warmup toggle.
+`WriteCommandExecutor.deleteSet`; deleting the set being rested on ends the rest. Deleting the set being edited — from
+the edit card's Delete or from that set's row trash button — ends the edit and, once the delete has saved, re-seeds
+the load and reps to the highlighted set, with Working selected and RIR empty, as Cancel does; the re-seed reads the
+sets after the delete, never the deleted set. Volume, e1RM and the "Last time" block's highlight recompute from the
+live set query. When an edit ends by Cancel, or by an Update that saves, the load and reps re-seed to the highlighted
+set too. Deleting a set that is not being edited leaves the input card as it is, and the Working / Warmup toggle never
+re-seeds.
 Files: `Views/ActiveWorkoutView.swift` (`deleteSet`), `Agent/WriteCommandExecutor.swift`.
 
 ### Load entry
@@ -138,8 +141,8 @@ this session's latest, else the most recent finished session's). One method choo
 — and it counts N with its OWN store fetch, never the view's set query or `contextSets`, so a seed right after an
 exercise change (before the view reloads its recap) can't read the previous exercise's last time. The seed carries the
 reps plus the stack position, band label or signed kg; RIR is never seeded (LG7). It runs on opening, on an exercise or
-variation change, after a working set saves, and when an edit ends by Cancel or a saved Update — never while editing,
-on a delete or on the Working / Warmup toggle. Both repository queries pick "the most recent finished session" by
+variation change, after a working set saves, when an edit ends by Cancel or a saved Update, and after a saved delete
+of the set being edited — never while editing, on any other delete or on the Working / Warmup toggle. Both repository queries pick "the most recent finished session" by
 `dayKey`, and two on one day by `startedAt` — the later start wins (`WorkoutRepository.isOlderSession`).
 Files: `Views/ActiveWorkoutView.swift`, `Utilities/LoadMode.swift`, `Utilities/BodyweightLoadInput.swift`,
 `Repository/WorkoutRepository.swift`.
@@ -178,7 +181,7 @@ exercise's most recent set's `variationKey` (not its stored attributes). A mid-s
 Selecting an exercise — on opening as well as from the picker — resets the inputs and then re-applies the smart
 default for the variation it lands on (`seedInputsFromHistory`, the same seeding `refreshDefaults` runs on every
 variation change), so opening on the initial exercise and variation pre-fills the highlighted set instead of 0.
-Files: `Views/ActiveWorkoutView.swift` (the view and `LoggerResumeSeed`).
+Files: `Views/ActiveWorkoutView.swift` (the view), `Views/ActiveWorkoutResumeSeed.swift` (`LoggerResumeSeed`).
 
 ### One representation of the current variation
 `selectedAttributes` is always complete: every assignment goes through `setChoices(_:)`, which completes the
@@ -224,9 +227,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   label, signed bodyweight), the later of two same-day sessions, a different exercise's own last time, and past the
   count or with no history the `lastWorkingSet` fallback → `InputSeedSetTests`. On screen — opening on the initial
   exercise and variation, after one log, and after a cancelled edit → UI `LoggerScreenshotTests/testLastTimeBlock`
-  (175 and 7 on opening, last time's set 1; 175 and 6 after one log and after Cancel, set 2). That the view re-seeds
-  after a saved working set and at an edit's end, and not after a failed save, a warm-up, a delete or the toggle → NO
-  UNIT GUARD (the view is not unit-testable; the UI test covers the log and Cancel).
+  (175 and 7 on opening, last time's set 1; 175 and 6 after one log and after Cancel, set 2). That a saved delete of
+  the set being edited refills the input card from the highlighted set (load, reps, Working, RIR empty), from the edit
+  card's Delete or the row trash button alike, and that any other delete does not → UI `LoggerDeleteRefillUITests`:
+  `testDeleteFromEditCard_refillsInputsFromHighlightedSet` (a warm-up with RIR 2, edited and confirmed-deleted, leaves
+  the values a Cancel gave — 175 × 7, Working selected, the next logged set without an RIR — and then a working set
+  edited and deleted leaves last time's set 1, read after the delete),
+  `testRowTrashOnEditedSet_refillsInputsFromHighlightedSet` (the same steps, the edited set deleted with its row trash
+  button) and `testRowTrashWithNoEditOpen_leavesInputsUnchanged` (a delete with no edit open leaves 135, 9 and
+  Warmup as they were). That the view re-seeds after a saved working set and at an edit's end, and not after a failed
+  save, a warm-up, a failed delete or the toggle → NO UNIT GUARD (the view is not unit-testable; the UI tests cover
+  the log, Cancel and the deletes above). That a failed delete does not refill → NO GUARD.
 - **The "Last time" block** — the highlight on last time's (N+1)th set, N counting working sets of this variation only
   (warm-ups, other variations, an edit to warm-up and a delete), every load mode through `SetFormatting.notation`,
   the heading's middle dots and "Today" in an injected calendar and locale, the VoiceOver label and the line breaks →

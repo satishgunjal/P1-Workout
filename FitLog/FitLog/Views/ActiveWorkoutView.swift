@@ -2,32 +2,6 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// Which exercise the logger seeds on when it opens/resumes. The STORE is the source of truth on open: an
-/// active session with logged sets (from the logger OR the agent) seeds on its MOST-RECENT set's exercise, so
-/// a set the agent logged to another exercise is visible on Resume. A session with no sets falls back to the
-/// last-selected / default. One-shot per presentation (`alreadySeeded`), so a mid-session tap is never
-/// overridden on a later re-appear. Pure + testable — the view holds the lifecycle, this holds the decision.
-enum LoggerResumeSeed {
-    static func exerciseIDToSeed(alreadySeeded: Bool, mostRecentSetExerciseID: String?,
-                                 lastExerciseID: String) -> String? {
-        guard !alreadySeeded else { return nil }   // already seeded this presentation → do not re-seed
-        if let recent = mostRecentSetExerciseID, !recent.isEmpty { return recent }
-        return lastExerciseID.isEmpty ? ExerciseCatalog.defaultExerciseID : lastExerciseID
-    }
-
-    /// The current-VARIATION attributes to seed for the just-seeded exercise (Issue 3): the seeded exercise's
-    /// MOST-RECENT logged set, mapped `variationKey` → display attributes via `VariationFormatting.attributes`
-    /// (the catalog-driven inverse of `VariationKeyGenerator`). Derived from the variationKey — NOT the set's
-    /// `attributes` dict — so it is robust for OLD agent sets that stored empty attributes. `nil` = keep the
-    /// exercise defaults (no logged set for that exercise, or a zero-dimension exercise like dip). `sessionSets`
-    /// is orderIndex-ascending, so `.last(where:)` is the most recent.
-    static func variationAttributesToSeed(seedExerciseID: String, sessionSets: [WorkoutSet]) -> [String: String]? {
-        guard let recent = sessionSets.last(where: { $0.exerciseID == seedExerciseID }) else { return nil }
-        let attrs = VariationFormatting.attributes(exerciseID: seedExerciseID, variationKey: recent.variationKey)
-        return attrs.isEmpty ? nil : attrs
-    }
-}
-
 /// The logger's ONE representation of the current variation (2026-10-01). Before this, the logger kept two: what
 /// it DISPLAYED (`selectedAttributes[key] ?? default`) and what it WROTE (the raw dictionary). A seed parsed by the
 /// lenient `VariationFormatting.attributes` DROPS a missing dimension, so a stored `pull_up|grip_width=wide`
@@ -1200,7 +1174,8 @@ struct ActiveWorkoutView: View {
     /// set the "Last time" block highlights — and past its count, or with no last time, the last performed working set
     /// (`WorkoutRepository.inputSeedSet`); a fresh state with no history. RIR is never seeded (LG7). Never while a set
     /// is being edited. Called by `refreshDefaults`, `selectExercise` after its reset, a successful working-set log,
-    /// and the end of an edit (Update or Cancel) — never by a delete or the Working / Warmup toggle.
+    /// the end of an edit (Update or Cancel) and a saved delete of the set being edited (`deleteSet`, after the save,
+    /// so it reads the sets without the deleted one) — never by any other delete or the Working / Warmup toggle.
     private func seedInputsFromHistory() {
         let vk = currentVariationKey
         guard editingSet == nil else { return }
@@ -1316,15 +1291,16 @@ struct ActiveWorkoutView: View {
         inputRIR = nil
     }
 
-    /// The edit card's Cancel: the edit ends and the inputs follow the "Last time" highlight again. A delete ends an
-    /// edit through `cancelEditing` alone — no re-seed.
+    /// The edit card's Cancel: the edit ends and the inputs follow the "Last time" highlight again. Deleting the set
+    /// being edited ends the edit through `cancelEditing` and re-seeds in `deleteSet`, once the delete has saved.
     private func endEditingAndReseed() {
         cancelEditing()
         seedInputsFromHistory()
     }
 
     private func deleteSet(_ set: WorkoutSet) {
-        if editingSet?.id == set.id { cancelEditing() }
+        let wasEditing = editingSet?.id == set.id
+        if wasEditing { cancelEditing() }
         // End rest if the deleted set is the last working set (the one we're resting on).
         if session.restEndsAt != nil && set.setKind == "working" &&
            allSessionSets.filter({ $0.setKind == "working" }).last?.id == set.id {
@@ -1332,6 +1308,7 @@ struct ActiveWorkoutView: View {
         }
         do {
             try WriteCommandExecutor(context: modelContext).deleteSet(set, origin: .userUI)
+            if wasEditing { seedInputsFromHistory() }   // only after the delete saved: reads the sets without it
         } catch {
             print("[FitLog] ⚠️ Set delete failed: \(error)")
             ErrorReporter.shared.report("Couldn't delete — please try again")
