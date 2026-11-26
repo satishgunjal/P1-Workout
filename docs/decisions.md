@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-26 — warmup-set-counts, slice 2: the finish sheet's exercise chips stand in first-logged order](#2026-11-26--warmup-set-counts-slice-2-the-finish-sheets-exercise-chips-stand-in-first-logged-order)
 - [2026-11-26 — warmup-set-counts, slice 1: the finish sheet's exercise chips count warm-ups](#2026-11-26--warmup-set-counts-slice-1-the-finish-sheets-exercise-chips-count-warm-ups)
 - [2026-11-22 — logger: a deleted set's numbers, and failed saves, slice 2: a failed save of a set is undone, and a failed Update or edit-card Delete keeps the edit card open](#2026-11-22--logger-a-deleted-sets-numbers-and-failed-saves-slice-2-a-failed-save-of-a-set-is-undone-and-a-failed-update-or-edit-card-delete-keeps-the-edit-card-open)
 - [2026-11-22 — logger: a deleted set's numbers, and failed saves, slice 1: deleting the set being edited refills the input card](#2026-11-22--logger-a-deleted-sets-numbers-and-failed-saves-slice-1-deleting-the-set-being-edited-refills-the-input-card)
@@ -395,7 +396,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 378 entries -->
+<!-- index: 379 entries -->
+
+---
+
+## 2026-11-26 — warmup-set-counts, slice 2: the finish sheet's exercise chips stand in first-logged order
+WHY: the finish sheet's exercise chips were sorted alphabetically by the bare exercise name — the sort half of follow-up (cc) — so they did not read in the order the workout happened, while the session title above them already names the exercises in first-appearance order (HI7, `docs/features/history.md`). This is slice 2 of 3 of the feature "warmup-set-counts". Built in 3f78474.
+DECISION:
+- The chips stand left to right in the order each exercise was first logged: by the lowest `orderIndex` among ALL that exercise's sets in the session — never by name, never by the input array's order. The sheet now matches the session title, which takes the same first-appearance order (HI7).
+- Warm-ups count for the order as well as working sets: a warm-up is where the exercise started.
+- Only the order changed. The chips' naming (the session title's rule, HI7) and their counts (slice 1, `SetFormatting.setCountText`) are unchanged, and so is the rest of the sheet.
+- Technical choice: a tie — two exercises with the same lowest `orderIndex`, which one session's sets never make — falls back to the exercise id, so the order is stable. The change is in `FinishWorkoutChips.chips(for:)` (`FitLog/FitLog/Views/FinishWorkoutChips.swift`). `docs/features/logger.md` ("Finishing and discarding"; the (cc) known-issue line removed; "Rules for changing it" gains the finish-chip rule and its guards) updated in the build. No Locked decision changed, the schema did not change, and there is no new text.
+- Tests: three new unit tests in `FitLog/FitLogTests/FinishWorkoutChipsTests.swift`, and one new UI test in `FitLog/FitLogUITests/FinishWorkoutChipsUITests.swift`, which ends with the new picture `screenshots/logger/logger-16-finish-sheet-first-logged-order-dark.png`.
+ALTERNATIVES REJECTED:
+- (1) Keeping the alphabetical sort — the sheet would keep disagreeing with the session title's order, which is (cc).
+- (2) Ordering by working sets only — an exercise begun with warm-ups would stand after one logged later; the warm-up is where it started.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; they are follow-ups (ss)–(sz), word for word as the reviews gave them. (ss) is closed — its picture was committed with the code in 3f78474 — and (st) and (sx) are closed by this record round, which closes (cc). One more follow-up, from the operator's record-round brief: rename the slice-1 test once the engine can check a rename (ta).
+PROOF: the build renamed the slice-1 test `testChips_oneChipPerExercise_sortedByName_namedAsTheSessionTitle`, because its name is no longer true. The engine refused the gate on the rename twice — a fault in the engine, found by the Workshop: no renamed test can pass the gate in this version. By the operator's instruction the rename was taken back: the test keeps its old name and body (its fixture logs Bench Press first, so it still passes), and no existing test is renamed or removed for the rest of this run. Gate 2 passed — the gate this commit rests on. Three plants went RED. The gate's test counts are not recorded in this entry.
+ALSO RECORDED:
+- (1) (cc) is closed in `docs/roadmap.md` — slice 1 (66e3a2c) fixed its "0 sets" half, slice 2 (3f78474) its sort half. (ka) now keeps only the active card's working-sets-only behaviour (bu); the finish chips' order is protected by `FinishWorkoutChipsTests` and UI `FinishWorkoutChipsUITests`.
+- (2) (sr) is extended: `scripts/regen-screenshots.sh` does not know logger-16 either.
+- (3) The phone items are recorded at the feature's phone close; `docs/device-signoff.md` is unchanged for this slice.
 
 ---
 
