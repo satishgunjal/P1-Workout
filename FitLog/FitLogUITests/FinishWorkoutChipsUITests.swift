@@ -4,7 +4,9 @@ import XCTest
 /// counts its OWN exercise's working and warm-up sets through `SetFormatting.setCountText`. A workout is logged through
 /// the logger from a clean store — Bench Press one warm-up; Squat one warm-up, then two working sets — and the finish
 /// sheet's chips are read by their identifiers. Ends with the committed screenshot
-/// `logger-15-finish-sheet-warmup-chips-dark`.
+/// `logger-15-finish-sheet-warmup-chips-dark`. A second workout — a Squat warm-up, a Bench Press working set, a Squat
+/// working set — checks the chips stand left to right in first-logged order, warm-ups counted, and ends with
+/// `logger-16-finish-sheet-first-logged-order-dark`.
 ///
 /// The moves are the ones the passing logger suites make: `LoggerDeleteRefillUITests` / `LoggerFailedSaveUITests` for
 /// starting a workout, the Working / Warmup segment, Log Set and Skip (the input card is brought on screen by swiping
@@ -101,6 +103,92 @@ final class FinishWorkoutChipsUITests: XCTestCase {
         // STEP 9 — the committed screenshot.
         let s = XCTAttachment(screenshot: app.screenshot())
         s.name = "logger-15-finish-sheet-warmup-chips-dark"
+        s.lifetime = .keepAlways
+        add(s)
+    }
+
+    /// P3 on screen: Squat warmed up first, then a Bench Press working set, then a Squat working set — Squat's chip
+    /// stands left of Bench Press's (first logged, its warm-up counted), not in name order and not by first working
+    /// set. Ends with the committed screenshot `logger-16-finish-sheet-first-logged-order-dark`.
+    @MainActor
+    func testChips_standInFirstLoggedOrder_warmupsCounted() throws {
+        // STEP 1 — start a workout on a clean store; the logger opens on Bench Press.
+        openLogger()
+        XCTAssertTrue(app.buttons["Bench Press"].firstMatch.waitForExistence(timeout: UITestWait.element),
+                      "step 1: the logger opens on Bench Press (the clean store's default exercise)")
+
+        // STEP 2 — switch to Squat.
+        selectExercise(to: "Squat", from: "Bench Press", step: "step 2 (switch to Squat)")
+
+        // STEP 3 — Squat: one warm-up, the session's first set.
+        selectKind("Warmup", step: "step 3 (Squat warm-up)")
+        tapLogSet(step: "step 3 (Squat warm-up)")
+        XCTAssertTrue(locate(app.buttons["Delete set 1"]), "step 3: Squat's warm-up is logged as row 1")
+        XCTAssertFalse(app.buttons["Skip"].exists, "step 3: a warm-up starts no rest")
+
+        // STEP 4 — switch to Bench Press.
+        selectExercise(to: "Bench Press", from: "Squat", step: "step 4 (switch to Bench Press)")
+        XCTAssertTrue(app.buttons["Delete set 1"].waitForNonExistence(timeout: UITestWait.element),
+                      "step 4: the logger shows Bench Press's sets only — none yet")
+
+        // STEP 5 — Bench Press: one working set, its rest skipped.
+        selectKind("Working", step: "step 5 (Bench Press working set)")
+        tapLogSet(step: "step 5 (Bench Press working set)")
+        skipRest(step: "step 5 (Bench Press working set)")
+        XCTAssertTrue(locate(app.buttons["Delete set 1"]), "step 5: Bench Press's working set is logged as row 1")
+
+        // STEP 6 — switch back to Squat.
+        selectExercise(to: "Squat", from: "Bench Press", step: "step 6 (switch back to Squat)")
+        XCTAssertTrue(locate(app.buttons["Delete set 1"]), "step 6: the logger shows Squat's warm-up as row 1")
+
+        // STEP 7 — Squat: one working set, its rest skipped.
+        selectKind("Working", step: "step 7 (Squat working set)")
+        tapLogSet(step: "step 7 (Squat working set)")
+        skipRest(step: "step 7 (Squat working set)")
+        XCTAssertTrue(locate(app.buttons["Delete set 2"]), "step 7: Squat's working set is row 2")
+
+        // STEP 8 — open the finish sheet.
+        scrollToTop()
+        let finish = app.buttons["Finish"]
+        XCTAssertTrue(finish.waitForExistence(timeout: UITestWait.element), "step 8: the logger's Finish")
+        finish.tap()
+        XCTAssertTrue(app.buttons["Save Workout"].waitForExistence(timeout: UITestWait.nav),
+                      "step 8: the finish sheet opens")
+
+        // STEP 9 — the chips' counts.
+        let squatCount = app.staticTexts["finishChipCount-squat"]
+        let benchCount = app.staticTexts["finishChipCount-bench_press"]
+        let squatName = app.staticTexts["finishChipName-squat"]
+        let benchName = app.staticTexts["finishChipName-bench_press"]
+        let chipTexts = [(squatCount, "Squat's count"), (benchCount, "Bench Press's count"),
+                         (squatName, "Squat's name"), (benchName, "Bench Press's name")]
+        for (text, what) in chipTexts {
+            XCTAssertTrue(text.waitForExistence(timeout: UITestWait.element), "step 9: the chip text — \(what)")
+        }
+        XCTAssertEqual(squatCount.label, "1 set \u{00B7} 1 warmup",
+                       "step 9: Squat's chip counts its own working set and warm-up")
+        XCTAssertEqual(benchCount.label, "1 set", "step 9: Bench Press's chip counts its one working set")
+        let counts = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "finishChipCount-"))
+        XCTAssertEqual(counts.count, 2, "step 9: one chip per exercise")
+
+        // STEP 10 — the frames settle inside the window (the sheet slides up as it opens; polled), then each is
+        // checked exactly, and Squat's chip stands left of Bench Press's.
+        let window = stableWindowFrame(in: app)
+        _ = poll { chipTexts.allSatisfy { window.contains($0.0.frame) } }
+        for (text, what) in chipTexts {
+            XCTAssertTrue(window.contains(text.frame),
+                          "step 10: \(what) lies on screen — its frame \(text.frame), the window \(window)")
+        }
+        XCTAssertLessThanOrEqual(squatName.frame.maxX, benchName.frame.minX,
+                                 "step 10: Squat's chip name stands left of Bench Press's (first logged) — Squat "
+                                 + "\(squatName.frame), Bench Press \(benchName.frame)")
+        XCTAssertLessThanOrEqual(squatCount.frame.maxX, benchCount.frame.minX,
+                                 "step 10: Squat's chip count stands left of Bench Press's (first logged) — Squat "
+                                 + "\(squatCount.frame), Bench Press \(benchCount.frame)")
+
+        // STEP 11 — the committed screenshot.
+        let s = XCTAttachment(screenshot: app.screenshot())
+        s.name = "logger-16-finish-sheet-first-logged-order-dark"
         s.lifetime = .keepAlways
         add(s)
     }

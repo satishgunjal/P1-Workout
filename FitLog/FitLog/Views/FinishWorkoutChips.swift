@@ -19,15 +19,21 @@ enum FinishWorkoutChips {
 
     /// One chip per exercise: its name and the variation parts all its sets share — the session title's rule (HI7,
     /// `VariationFormatting.sessionExerciseEntries`, over ALL the session's sets), the bare catalog name when it has no
-    /// entry. Sorted by the bare exercise name (known issue (cc)). Each chip counts only its OWN exercise's sets: its
-    /// working sets and its warm-up sets.
+    /// entry. The chips stand in the order each exercise was first logged: by the lowest `orderIndex` among ALL that
+    /// exercise's sets, warm-ups counted as well as working sets — never by name, never by the input array's order
+    /// (ties, which one session's sets never make, fall back to the exercise id so the order is stable). Each chip
+    /// counts only its OWN exercise's sets: its working sets and its warm-up sets.
     static func chips(for sets: [WorkoutSet]) -> [FinishWorkoutChip] {
         let grouped = Dictionary(grouping: sets) { $0.exerciseID }
         let labels = Dictionary(
             VariationFormatting.sessionExerciseEntries(sets).map { ($0.exerciseID, $0.label) },
             uniquingKeysWith: { first, _ in first })
         let bareName: (String) -> String = { ExerciseCatalog.exercise(id: $0)?.name ?? $0 }
-        let sorted: [(key: String, value: [WorkoutSet])] = grouped.sorted { bareName($0.key) < bareName($1.key) }
+        let firstLogged: (String) -> Int = { id in grouped[id]?.map(\.orderIndex).min() ?? Int.max }
+        let sorted: [(key: String, value: [WorkoutSet])] = grouped.sorted { a, b in
+            let (fa, fb) = (firstLogged(a.key), firstLogged(b.key))
+            return fa != fb ? fa < fb : a.key < b.key
+        }
         return sorted.map { id, ownSets in
             FinishWorkoutChip(
                 id: id,

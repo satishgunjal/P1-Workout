@@ -217,7 +217,8 @@ exercise as the session title does — its name and the variation parts all its 
 (`VariationFormatting.sessionExerciseEntries`, rule owned by `docs/features/history.md` HI7) — with its own
 exercise's count through `SetFormatting.setCountText`: its working sets, and its warm-ups named — "3 sets", "1 warmup
 set", "2 warmup sets", "2 sets · 1 warmup" — counted from that exercise's sets only (`FinishWorkoutChips.chips`); the
-chips are sorted by exercise name (known issue (cc)). Save finishes through
+chips stand left to right in the order each exercise was first logged — its first set of any kind, warm-up or working,
+by `orderIndex`. Save finishes through
 `WriteCommandExecutor.finishSession`; Discard asks once, then deletes through `deleteSession` (owned by
 `docs/features/history.md` HI2). Both call `onEnded` (LG18). Today's card also has a one-tap Finish. An empty
 workout gets the LG20 choice from either entry. Today closes the cover when the active session disappears (LG19).
@@ -289,6 +290,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The excluded-volume count matches every other surface** → `ExcludedWorkingSetCountTests`.
 - **Discard and finish return to Today; the cover never strands** (LG18, LG19) → UI `DiscardWorkoutUITests`
   (empty discard, discard with a set, finish).
+- **The finish sheet's chips: each counts its own exercise's sets through `SetFormatting.setCountText`, and they
+  stand in first-logged order (each exercise's lowest `orderIndex`, warm-ups counted)** → `SetCountTextTests`,
+  `FinishWorkoutChipsTests`; UI `FinishWorkoutChipsUITests`.
 - **An empty finish offers the choice** (LG20) → `AgentEmptyFinishTests.testSharedHelper_isSessionEmpty_trueAtZero_falseAtOne`;
   UI `EmptyFinishDiscardScreenshotTests.testTodayEmptyFinishDialog`; the sheet's dialog → NO UNIT GUARD.
 - **Set order, card order, set numbering, RIR display and the layout rules** (LG1–LG5, LG7–LG13) → NO UNIT GUARD
@@ -305,7 +309,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 ## Known issues
 
-- The finish sheet's exercise chips sort alphabetically. → roadmap: (cc)
 - The rest card hides while a set is being edited, and no doc says whether that is intended. → roadmap: (by)
 - A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
 - `UnitConversion.formatWeight` shows one decimal after quarter-kg rounding (2.25 kg as "2.2"). → roadmap: (bn)

@@ -190,8 +190,8 @@ struct FinishWorkoutSheet: View {
                 .padding(.horizontal)
 
             // One chip per exercise, named as the session title names it (HI7), each counting its OWN exercise's
-            // working and warm-up sets (`FinishWorkoutChips`, `SetFormatting.setCountText`). Still sorted by the bare
-            // exercise name (known issue (cc)).
+            // working and warm-up sets (`FinishWorkoutChips`, `SetFormatting.setCountText`). Left to right in the
+            // order each exercise was first logged, warm-ups counted.
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(FinishWorkoutChips.chips(for: allSets)) { chip in

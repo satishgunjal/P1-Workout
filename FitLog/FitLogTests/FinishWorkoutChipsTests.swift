@@ -2,8 +2,9 @@ import XCTest
 @testable import FitLog
 
 /// The finish sheet's exercise chips, `FinishWorkoutChips.chips(for:)` (docs/features/logger.md, "Finishing and
-/// discarding"): one chip per exercise, named as the session title names it (HI7), sorted by the bare exercise name,
-/// each counting only its OWN exercise's working and warm-up sets through `SetFormatting.setCountText`.
+/// discarding"): one chip per exercise, named as the session title names it (HI7), standing in the order each exercise
+/// was first logged (its lowest `orderIndex`, warm-ups counted), each counting only its OWN exercise's working and
+/// warm-up sets through `SetFormatting.setCountText`.
 ///
 /// Sets are unattached `WorkoutSet`s, as in `SessionExerciseEntriesTests`: the function is pure, so no store.
 final class FinishWorkoutChipsTests: XCTestCase {
@@ -54,7 +55,8 @@ final class FinishWorkoutChipsTests: XCTestCase {
         XCTAssertNotEqual(bench.countText, "0 sets")
     }
 
-    /// One chip per exercise, sorted by name, each named by the session title's rule.
+    /// One chip per exercise, each named by the session title's rule. The name is kept for now: the chips stand in
+    /// first-logged order, and fixture A logs Bench Press first.
     func testChips_oneChipPerExercise_sortedByName_namedAsTheSessionTitle() {
         let sets = fixtureA()
         let chips = FinishWorkoutChips.chips(for: sets)
@@ -81,6 +83,45 @@ final class FinishWorkoutChipsTests: XCTestCase {
         XCTAssertEqual(try chip("squat", in: chips).countText, "3 sets")
         XCTAssertEqual(try chip("bench_press", in: chips).countText, "2 warmup sets")
         XCTAssertEqual(try chip("dip", in: chips).countText, "1 set \u{00B7} 1 warmup")
+    }
+
+    /// P3: Squat logged first, Bench Press second → Squat's chip first. PLANT: sort by the bare exercise name → RED
+    /// (Bench Press first).
+    func testChips_standInFirstLoggedOrder_notByName() {
+        var b = Builder()
+        b.add("squat", squatKey, kind: "working")
+        b.add("squat", squatKey, kind: "working")
+        b.add("bench_press", benchKey, kind: "working")
+        XCTAssertEqual(FinishWorkoutChips.chips(for: b.sets).map(\.id), ["squat", "bench_press"],
+                       "Squat was logged first, so its chip stands first")
+    }
+
+    /// P3: a warm-up counts as the exercise's first logged set. Squat warmed up first, Bench Press worked, then Squat
+    /// worked → Squat first. PLANT: order by each exercise's first WORKING set, or by name → RED (Bench Press first).
+    func testChips_order_countsWarmups() {
+        XCTAssertEqual(FinishWorkoutChips.chips(for: warmupFirstFixture()).map(\.id), ["squat", "bench_press"],
+                       "Squat's warm-up was the session's first set, so its chip stands first")
+    }
+
+    /// The order comes from `orderIndex`, not from the order of the array passed in. PLANT: keep the input's
+    /// first-seen order → RED (Bench Press stands first in the shuffled array).
+    func testChips_order_followsOrderIndex_notArrayOrder() {
+        let logged = warmupFirstFixture()
+        let shuffled = [logged[1], logged[2], logged[0]]
+        XCTAssertEqual(shuffled.map(\.exerciseID), ["bench_press", "squat", "squat"],
+                       "the fixture, shuffled so Bench Press comes first in the array")
+        XCTAssertEqual(shuffled.map(\.orderIndex), [2, 3, 1], "the shuffle keeps each set's orderIndex")
+        XCTAssertEqual(FinishWorkoutChips.chips(for: shuffled).map(\.id), ["squat", "bench_press"],
+                       "the chips follow orderIndex whatever the array's order")
+    }
+
+    /// In `orderIndex` order: Squat warm-up, Bench Press working, Squat working.
+    private func warmupFirstFixture() -> [WorkoutSet] {
+        var b = Builder()
+        b.add("squat", squatKey, kind: "warmup")
+        b.add("bench_press", benchKey, kind: "working")
+        b.add("squat", squatKey, kind: "working")
+        return b.sets
     }
 
     func testChips_noSets_isEmpty() {
