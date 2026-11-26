@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-26 — logger-strip-warmup-count, slice 1: the logger's totals strip counts warm-ups and ends after the set count when there is no volume to show](#2026-11-26--logger-strip-warmup-count-slice-1-the-loggers-totals-strip-counts-warm-ups-and-ends-after-the-set-count-when-there-is-no-volume-to-show)
 - [2026-11-26 — warmup-set-counts, slice 3: Today's in-progress card counts and names warm-ups, and is current when the logger closes](#2026-11-26--warmup-set-counts-slice-3-todays-in-progress-card-counts-and-names-warm-ups-and-is-current-when-the-logger-closes)
 - [2026-11-26 — warmup-set-counts, slice 2: the finish sheet's exercise chips stand in first-logged order](#2026-11-26--warmup-set-counts-slice-2-the-finish-sheets-exercise-chips-stand-in-first-logged-order)
 - [2026-11-26 — warmup-set-counts, slice 1: the finish sheet's exercise chips count warm-ups](#2026-11-26--warmup-set-counts-slice-1-the-finish-sheets-exercise-chips-count-warm-ups)
@@ -397,7 +398,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 380 entries -->
+<!-- index: 381 entries -->
+
+---
+
+## 2026-11-26 — logger-strip-warmup-count, slice 1: the logger's totals strip counts warm-ups and ends after the set count when there is no volume to show
+WHY: after a warm-up, the logger's totals strip read "Bench Press · 0 working sets · —", as if nothing was logged, and the "· —" at the end of the line added nothing the excluded-volume note does not already say. This is slice 1 of 1 — the only slice — of the feature "logger-strip-warmup-count" (operator-approved). Built in e7adaf4.
+DECISION:
+- (1) LG10 is amended (operator-approved feature; `docs/features/logger.md`, the original kept verbatim): the strip's set count names warm-ups with the shared words — `SetFormatting.setCountLabel(working, working: true)` with no warm-up, `SetFormatting.setCountText` otherwise — and the volume element is left out, with its separator, when there is no volume to show (no working sets, or a kg total of 0 with some set stack, band or reps-only). The strip now reads "Bench Press · 3 working sets · 1225 lbs" with no warm-up (unchanged), "Bench Press · 1 set · 1 warmup · 1225 lbs" with both, "Bench Press · 1 warmup set" with warm-ups only (no more "0 working sets · —"), and "Lat Pulldown · 1 working set" when nothing was weighed (no more " · —"). A real volume and a weighed zero ("0 lbs") read as before. The variation cards keep their Volume "—", and every finished-workout surface keeps AN27's "—" — unchanged.
+- (2) The volume figure stays `UnitConversion.formatValue`, with no thousands separator ("1500 lbs"). The feature's approved example "Bench Press · 3 sets · 2 warmup · 1,500 lbs" shows a comma; it is read as an illustration of the {volume} slot, since the property fixes the volume as the strip showed it before, and `UnitConversion` is outside the slice.
+- Technical choices: the strip's line comes from the new pure `FitLog/FitLog/Views/ActiveWorkoutTotalsLine.swift` (`volumeText`, `text`, `line`); `ActiveWorkoutView.exerciseTotals` now returns only the sums (working, warm-up, kg, hadUnweighted, excluded count); the strip carries the identifiers `loggerTotalsStripLine` and `loggerTotalsStripNote`. The excluded-volume note, the variation cards (their Volume "—", Best e1RM, set rows) and every other surface are unchanged. `docs/features/logger.md` (LG10, "Layout and order", "Rules for changing it") and `docs/features/load-model.md` ("The excluded-volume note") updated in the build. `ActiveWorkoutView.swift` went from 1,899 to 1,894 lines and its ceiling was lowered to 1,894. No schema change; no other lock changed.
+- Tests: seventeen new unit tests in `LoggerTotalsStripLineTests` and three UI tests in `LoggerTotalsStripUITests`, with the new pictures `screenshots/logger/logger-17-strip-warmup-only-dark.png`, `logger-18-strip-working-and-warmup-dark.png` and `logger-19-strip-stack-no-volume-dark.png`.
+ALTERNATIVES REJECTED:
+- (1) Keeping "0 working sets" and the closing "· —" — the line read as if nothing was logged, and the "—" repeated what the excluded-volume note says.
+- (2) Adding a thousands separator to the strip's volume, as the approved example shows — the property fixes the volume as the strip showed it before, and `UnitConversion` is outside the slice.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; they are follow-ups (ti)–(tk) in `docs/roadmap.md`, word for word as the reviews gave them. (ti): the UI reviewer's checklist (`.claude/agents/ui-reviewer.md`, section E, Logger layout) still describes the strip as `exercise · N working sets · total volume`, although CLAUDE.md asks for the checklist to follow a changed lock — its edit to the amended LG10 is a manual slice. (tj): `docs/features/load-model.md`'s new sentence says the excluded-volume note still shows beneath a line that ends after the count, which is not true for warm-ups only or for the reps-only fallback; `docs/features/logger.md` states it correctly. (tk) is closed by this record round, which updates (fc).
+PROOF: e7adaf4 was committed on the slice's gate (the commit guard requires a passing one); this record round was not given the gate's test counts or its plant results, so they are not recorded in this entry.
+ALSO RECORDED:
+- (1) Roadmap follow-up (fc) is updated: since this slice the strip has no "—" at all — its line lives in `ActiveWorkoutTotalsLine` and only ends early — so in the logger only the variation card's "—" rule (`ActiveWorkoutView` ~:1588) is left.
+- (2) The feature "logger-strip-warmup-count" is built — its one slice is done — and waits for the operator's phone test. Its one phone check (the feature file's section 12) is recorded in `docs/device-signoff.md`, under Phase 5.4, as an open [T2] item.
 
 ---
 
