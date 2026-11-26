@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-26 — warmup-set-counts, slice 1: the finish sheet's exercise chips count warm-ups](#2026-11-26--warmup-set-counts-slice-1-the-finish-sheets-exercise-chips-count-warm-ups)
 - [2026-11-22 — logger: a deleted set's numbers, and failed saves, slice 2: a failed save of a set is undone, and a failed Update or edit-card Delete keeps the edit card open](#2026-11-22--logger-a-deleted-sets-numbers-and-failed-saves-slice-2-a-failed-save-of-a-set-is-undone-and-a-failed-update-or-edit-card-delete-keeps-the-edit-card-open)
 - [2026-11-22 — logger: a deleted set's numbers, and failed saves, slice 1: deleting the set being edited refills the input card](#2026-11-22--logger-a-deleted-sets-numbers-and-failed-saves-slice-1-deleting-the-set-being-edited-refills-the-input-card)
 - [2026-11-21 — automatic iCloud backup, slice 3: the schedule, the trigger and the empty-FitLog guard](#2026-11-21--automatic-icloud-backup-slice-3-the-schedule-the-trigger-and-the-empty-fitlog-guard)
@@ -394,7 +395,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 377 entries -->
+<!-- index: 378 entries -->
+
+---
+
+## 2026-11-26 — warmup-set-counts, slice 1: the finish sheet's exercise chips count warm-ups
+WHY: on the finish sheet an exercise logged only as warm-ups read "0 sets" on its chip, because each chip counted working sets alone — the "0 sets" half of follow-up (cc). This is slice 1 of 3 of the feature "warmup-set-counts". Built in 66e3a2c.
+DECISION:
+- Each finish-sheet chip counts its OWN exercise's sets, working and warm-up, through the new shared `SetFormatting.setCountText(working:warmup:)`: working sets only read exactly as `setCountLabel` ("3 sets", "1 set", "0 sets"); warm-ups only read "1 warmup set" / "2 warmup sets", so a warm-up-only exercise never reads "0 sets"; both read "3 sets · 2 warmup".
+- The count text is ONE shared helper beside `setCountLabel`, so later surfaces that name warm-ups use the same words. `setCountLabel` is unchanged and stays the count for every surface that counts one kind.
+- The word is "warmup" — never hyphenated, plural or capitalised; the separator is the middle dot `·` (U+00B7) with one space each side (CLAUDE.md, Conventions: the middle dot separates elements within a line).
+- Only the finish sheet's chips changed. Every surface that describes a finished workout, Today's cards and weekly line, History, SessionRow and Coach keep counting working sets only.
+- The chips' sort is unchanged — still alphabetical by the bare exercise name; that half of (cc) stays open. The chip's naming (the session title's rule, HI7) is unchanged too.
+- Technical choices: the chip list moved out of `FinishWorkoutSheet` into the new pure `FitLog/FitLog/Views/FinishWorkoutChips.swift` (`FinishWorkoutChips.chips(for:)`, returning `FinishWorkoutChip` values), so it is unit-tested without a view; the chips' two texts carry the accessibility identifiers `finishChipName-<id>` / `finishChipCount-<id>`, for the UI test. The sheet's header blocks, note, voice note, buttons and dialogs are unchanged. `docs/features/logger.md` ("Finishing and discarding", Files, the (cc) known-issue line) updated in the build. No Locked decision changed and the schema did not change.
+- Tests: seven new unit tests in `FitLog/FitLogTests/SetCountTextTests.swift`, five in `FitLog/FitLogTests/FinishWorkoutChipsTests.swift`, and one UI test in `FitLog/FitLogUITests/FinishWorkoutChipsUITests.swift`, which ends with the new picture `screenshots/logger/logger-15-finish-sheet-warmup-chips-dark.png`.
+ALTERNATIVES REJECTED:
+- (1) Changing `setCountLabel` itself — it is the count for every one-kind surface, which this slice leaves alone.
+- (2) Counting warm-ups on the other surfaces (finished workouts, Today, History, SessionRow, Coach) in this slice — out of its scope.
+- (3) Fixing the chips' alphabetical sort in this slice — not part of slice 1; (cc) keeps its sort half.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; they are follow-ups (sm)–(sq), word for word as the reviews gave them. One more follow-up, from the operator's record-round brief: `scripts/regen-screenshots.sh` does not know the new picture (sr).
+PROOF: the first capture of the new UI test failed; one fix round hardened the test's steps to match the passing logger suites, with no assertion loosened. The second capture and gate run 1 passed — the gate this commit rests on. Seven plants went RED. The gate's test counts are not recorded in this entry.
+ALSO RECORDED:
+- (1) (cc) is narrowed to its sort half in `docs/roadmap.md`.
+- (2) The phone items are recorded at the feature's phone close; `docs/device-signoff.md` is unchanged for this slice.
 
 ---
 
