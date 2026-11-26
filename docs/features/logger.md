@@ -214,12 +214,15 @@ Files: `Views/ActiveWorkoutView.swift` (`loadAllNotes`, `saveNote`, `flushAllNot
 ### Finishing and discarding
 Finish opens `FinishWorkoutSheet` (exercise chips, session note, voice note, Save, Discard). Each chip names an
 exercise as the session title does — its name and the variation parts all its sets in the session share
-(`VariationFormatting.sessionExerciseEntries`, rule owned by `docs/features/history.md` HI7) — with its working-set
-count; the chips are sorted by exercise name (known issue (cc)). Save finishes through
+(`VariationFormatting.sessionExerciseEntries`, rule owned by `docs/features/history.md` HI7) — with its own
+exercise's count through `SetFormatting.setCountText`: its working sets, and its warm-ups named — "3 sets", "1 warmup
+set", "2 warmup sets", "2 sets · 1 warmup" — counted from that exercise's sets only (`FinishWorkoutChips.chips`); the
+chips are sorted by exercise name (known issue (cc)). Save finishes through
 `WriteCommandExecutor.finishSession`; Discard asks once, then deletes through `deleteSession` (owned by
 `docs/features/history.md` HI2). Both call `onEnded` (LG18). Today's card also has a one-tap Finish. An empty
 workout gets the LG20 choice from either entry. Today closes the cover when the active session disappears (LG19).
-Files: `Views/FinishWorkoutSheet.swift`, `Views/ActiveWorkoutView.swift`, `Views/TodayView.swift`
+Files: `Views/FinishWorkoutSheet.swift`, `Views/FinishWorkoutChips.swift`, `Views/ActiveWorkoutView.swift`,
+`Views/TodayView.swift`
 (`finishTapped`, the `activeSessions.isEmpty` reset).
 
 ### Failures
@@ -302,7 +305,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 
 ## Known issues
 
-- The finish sheet's exercise chips sort alphabetically, and a warm-up-only exercise shows "0 sets". → roadmap: (cc)
+- The finish sheet's exercise chips sort alphabetically. → roadmap: (cc)
 - The rest card hides while a set is being edited, and no doc says whether that is intended. → roadmap: (by)
 - A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
 - `UnitConversion.formatWeight` shows one decimal after quarter-kg rounding (2.25 kg as "2.2"). → roadmap: (bn)

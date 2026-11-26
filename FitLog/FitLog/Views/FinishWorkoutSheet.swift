@@ -189,16 +189,21 @@ struct FinishWorkoutSheet: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal)
 
+            // One chip per exercise, named as the session title names it (HI7), each counting its OWN exercise's
+            // working and warm-up sets (`FinishWorkoutChips`, `SetFormatting.setCountText`). Still sorted by the bare
+            // exercise name (known issue (cc)).
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(exerciseSummaries, id: \.id) { summary in
+                    ForEach(FinishWorkoutChips.chips(for: allSets)) { chip in
                         VStack(spacing: 2) {
-                            Text(summary.name)
+                            Text(chip.name)
                                 .font(.subheadline)
                                 .fontWeight(.medium)
-                            Text(SetFormatting.setCountLabel(summary.setCount))
+                                .accessibilityIdentifier("finishChipName-\(chip.id)")
+                            Text(chip.countText)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("finishChipCount-\(chip.id)")
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -222,31 +227,6 @@ struct FinishWorkoutSheet: View {
         let m = (seconds % 3600) / 60
         if h > 0 { return "\(h)h \(m)m" }
         return "\(m)m"
-    }
-
-    private struct ExerciseSummary {
-        let id: String
-        let name: String
-        let setCount: Int
-    }
-
-    /// One chip per exercise: its name and the variation parts all its sets share — the session title's rule (HI7,
-    /// `VariationFormatting.sessionExerciseEntries`, over ALL the session's sets). Still sorted by the bare exercise
-    /// name, and still counting working sets (both known issue (cc)).
-    private var exerciseSummaries: [ExerciseSummary] {
-        let grouped = Dictionary(grouping: allSets) { $0.exerciseID }
-        let labels = Dictionary(
-            VariationFormatting.sessionExerciseEntries(allSets).map { ($0.exerciseID, $0.label) },
-            uniquingKeysWith: { first, _ in first })
-        let bareName: (String) -> String = { ExerciseCatalog.exercise(id: $0)?.name ?? $0 }
-        let sorted: [(key: String, value: [WorkoutSet])] = grouped.sorted { bareName($0.key) < bareName($1.key) }
-        return sorted.map { id, sets in
-            ExerciseSummary(
-                id: id,
-                name: labels[id] ?? bareName(id),
-                setCount: sets.filter { $0.setKind == "working" }.count
-            )
-        }
     }
 
     // MARK: - Actions

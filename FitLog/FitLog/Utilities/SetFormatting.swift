@@ -80,6 +80,17 @@ enum SetFormatting {
         "\(count) \(working ? "working " : "")\(count == 1 ? "set" : "sets")"
     }
 
+    /// A set count that names the warm-ups too, for a surface that counts both kinds (the finish sheet's exercise
+    /// chips): no warm-ups → exactly `setCountLabel(working)` ("3 sets", "1 set", "0 sets"); warm-ups only → "1 warmup
+    /// set", "2 warmup sets"; both → "3 sets · 2 warmup" (the working count, then the warm-up count, the middle dot
+    /// with one space each side). The word is always "warmup" — never hyphenated, plural or capitalised.
+    /// `setCountLabel` is unchanged and still the count for every surface that counts one kind.
+    static func setCountText(working: Int, warmup: Int) -> String {
+        guard warmup > 0 else { return setCountLabel(working) }
+        guard working > 0 else { return "\(warmup) warmup \(warmup == 1 ? "set" : "sets")" }
+        return "\(setCountLabel(working)) · \(warmup) warmup"
+    }
+
     /// Plain-language note for a session whose volume total OMITS stack/band sets (Build 3d — the
     /// `sessionVolume.excludedNonKgSetCount` finally surfaces so a mixed total is never silently
     /// incomplete). nil when nothing was excluded. Shown wherever a session volume total appears.
