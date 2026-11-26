@@ -60,8 +60,9 @@ becomes lean index + rules.
   *formerly "RIR" bullet 4 · decisions.md: none — v1*
 
 ### Layout
-- **LG10** — Lower section = thin totals strip (exercise · N working sets · total volume; NO e1RM) + one self-contained card per variation (own sets/volume/e1RM/editable note). … Logger has NO exercise-count in strip; History DOES ("N exercises"). Intentional.
-  *formerly "Logger layout" bullets 1 and 3 · decisions.md: none — v1*
+- **LG10** — Lower section = thin totals strip (exercise · set count · total volume; NO e1RM) + one self-contained card per variation (own sets/volume/e1RM/editable note). The strip's set count: with no warm-up set of the exercise, "N working sets"; with warm-up sets, the shared count text that names them (`SetFormatting.setCountText`) — "1 warmup set", "2 warmup sets", "3 sets · 2 warmup". The strip shows the total volume only when there is one: with no volume to show — warm-up sets only, or working sets that contributed no kg — the strip ends after the set count, with no "—". … Logger has NO exercise-count in strip; History DOES ("N exercises"). Intentional. *(Amended 2026-11-26, operator-approved; original kept below.)*
+  Original, verbatim: “Lower section = thin totals strip (exercise · N working sets · total volume; NO e1RM) + one self-contained card per variation (own sets/volume/e1RM/editable note). … Logger has NO exercise-count in strip; History DOES ("N exercises"). Intentional.”
+  *formerly "Logger layout" bullets 1 and 3 · decisions.md: none — v1 · amended 2026-11-26 by operator decision (wording approved)*
 - **LG11** — Variation chip = pure input selector; all cards always visible.
   *formerly "Logger layout" bullet 4 · decisions.md: none — v1*
 - **LG12** — Rest card = one line, pinned outside ScrollView, timestamp-derived (restEndsAt persisted). No auto-scroll after logging.
@@ -100,9 +101,21 @@ Working / Warmup; the load and reps controls; the RIR chips; Log Set. Below the 
 (LG10) — with the excluded-volume note `SetFormatting.excludedVolumeNote` on its own line when stack or band sets
 are left out of the volume, on the strip and on each variation card — then one card per variation in recency-first order (LG1), each with its volume, best
 e1RM (external-load exercises only), its sets oldest-first as plain positions (LG2, LG4), "Tap a set to edit it",
-the note field and the voice-note control row. The volume label shows "—" when nothing contributed kg.
-Files: `Views/ActiveWorkoutView.swift`, `Utilities/SetFormatting.swift`, `Repository/WorkoutRepository.swift`
-(`excludedWorkingSetCount`).
+the note field and the voice-note control row. A variation card's volume label shows "—" when nothing contributed kg.
+The strip's line is `ActiveWorkoutTotalsLine.line`, over all the exercise's logged sets in this workout (every
+variation): the exercise's name · the set count · the total volume, joined by " · " (the middle dot, one space each
+side). The set count is `SetFormatting.setCountLabel(working, working: true)` with no warm-up set ("1 working set",
+"3 working sets"), else `SetFormatting.setCountText(working:warmup:)` ("1 warmup set", "2 warmup sets",
+"3 sets · 2 warmup") — never "0 working sets". The volume (movedLoadKg × reps over the working sets) is the
+display-unit figure through `UnitConversion.formatValue`, a space and the unit ("1225 lbs"; a weighed zero is
+"0 lbs"); it is left out, with its separator, when there is no volume to show — no working sets, or a kg total of 0
+with some working set unweighable (stack, band or the reps-only fallback) — so the strip ends after the count
+("Bench Press · 1 warmup set", "Lat Pulldown · 1 working set"), never with "—". A real volume above 0 shows also
+when some sets were stack or band. The line's Text carries the identifier `loggerTotalsStripLine`, the strip's
+excluded-volume note `loggerTotalsStripNote`.
+Files: `Views/ActiveWorkoutView.swift` (`exerciseTotalsStrip`, `exerciseTotals` — the sums only),
+`Views/ActiveWorkoutTotalsLine.swift` (`ActiveWorkoutTotalsLine` — the line), `Utilities/SetFormatting.swift`,
+`Repository/WorkoutRepository.swift` (`excludedWorkingSetCount`).
 
 ### Logging, RIR and rest
 Log Set writes the set through `WriteCommandExecutor.logSet`, resets the input RIR to nil (LG7) and, for a WORKING
@@ -288,6 +301,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The bodyweight sheet's sign comes from the mode** (LG16) → `BodyweightLoadInputTests`.
 - **Stack and band carry forward; the load control follows `loadKind`** → `StackBandEntryTests`.
 - **The excluded-volume count matches every other surface** → `ExcludedWorkingSetCountTests`.
+- **The totals strip's line** (LG10) — the count names the warm-ups as `SetFormatting.setCountText` does ("N working
+  sets" with none, never "0 working sets"); the volume reads as before, a weighed zero as "0" with the unit, and a
+  real volume shows also when some sets were stack or band; with no volume to show (no working sets, or 0 kg with
+  some working set unweighable) the line ends after the count, with no separator after it and no "—"; every
+  separator the middle dot with one space each side → `LoggerTotalsStripLineTests`. On screen, on
+  `-uitestSeedLastTime` — one warm-up ("Bench Press · 1 warmup set", nothing reading "0 working sets"), then a
+  working set 175 × 7 ("Bench Press · 1 set · 1 warmup · 1225 lbs"), then a Lat Pulldown stack working set
+  ("Lat Pulldown · 1 working set", the note "1 set not counted (stack/band)") → UI `LoggerTotalsStripUITests`. That
+  the view feeds the line the right sums (`exerciseTotals`) → the UI test only (the view is not unit-testable).
 - **Discard and finish return to Today; the cover never strands** (LG18, LG19) → UI `DiscardWorkoutUITests`
   (empty discard, discard with a set, finish).
 - **The finish sheet's chips: each counts its own exercise's sets through `SetFormatting.setCountText`, and they

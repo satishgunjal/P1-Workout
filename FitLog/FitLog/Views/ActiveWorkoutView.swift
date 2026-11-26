@@ -511,15 +511,18 @@ struct ActiveWorkoutView: View {
 
     private var exerciseTotalsStrip: some View {
         let t = exerciseTotals
-        let setLabel = SetFormatting.setCountLabel(t.setCount, working: true)
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(currentExercise?.name ?? "Exercise") · \(setLabel) · \(t.volumeLabel)")
+            Text(ActiveWorkoutTotalsLine.line(
+                exercise: currentExercise?.name ?? "Exercise", working: t.working, warmup: t.warmup,
+                volumeKg: t.volumeKg, hadUnweighted: t.hadUnweighted, displayUnit: displayUnit))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .accessibilityIdentifier("loggerTotalsStripLine")
             if let note = SetFormatting.excludedVolumeNote(t.excludedCount) {
                 Text(note)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                    .accessibilityIdentifier("loggerTotalsStripNote")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -918,11 +921,12 @@ struct ActiveWorkoutView: View {
         displayUnit == "lbs" ? 0.5 : 0.25
     }
 
-    // Exercise-level totals (all variations, working sets only) for the totals strip.
-    private var exerciseTotals: (setCount: Int, volumeLabel: String, excludedCount: Int) {
+    // Exercise-level sums (all variations) for the totals strip; its line is `ActiveWorkoutTotalsLine`.
+    private var exerciseTotals: (working: Int, warmup: Int, volumeKg: Double, hadUnweighted: Bool, excludedCount: Int) {
         let working = loggedSetsForExercise.filter { $0.setKind == "working" }
+        let warmup = loggedSetsForExercise.filter { $0.setKind == "warmup" }.count
         var volumeKg = 0.0
-        var hadUnweighted = false   // ANY set that contributed no kg (stack/band OR reps-only) — drives "—"
+        var hadUnweighted = false   // ANY working set that contributed no kg (stack/band OR reps-only)
         for set in working {
             if let moved = repo.movedLoadKg(for: set, bodyweightKg: session.bodyweightKg) {
                 volumeKg += moved * Double(set.reps)
@@ -930,18 +934,9 @@ struct ActiveWorkoutView: View {
                 hadUnweighted = true
             }
         }
-        // Note count is STACK/BAND ONLY (the reps-only case is NOT "(stack/band)" — it stays the "—" below).
+        // Note count is STACK/BAND ONLY (the reps-only case is NOT "(stack/band)" — it only ends the line early).
         let excluded = repo.excludedWorkingSetCount(loggedSetsForExercise)
-        let label: String
-        if working.isEmpty {
-            label = "—"
-        } else if volumeKg == 0 && hadUnweighted {
-            label = "—"
-        } else {
-            let v = UnitConversion.formatValue(UnitConversion.toDisplay(volumeKg, unit: displayUnit))
-            label = "\(v) \(displayUnit)"
-        }
-        return (working.count, label, excluded)
+        return (working.count, warmup, volumeKg, hadUnweighted, excluded)
     }
 
     private var bodyweightInputLabel: String {

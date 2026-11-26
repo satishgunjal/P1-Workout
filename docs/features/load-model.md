@@ -225,12 +225,17 @@ under every volume total that omits stack or band sets: `SessionRow`, Today's "L
 session-detail strip, the logger's totals strip and each variation card, the Analytics note list, and Progress's
 summary strip. Coach's training summary carries the count too.
 **A stack- or band-only workout's volume reads "—"**, not "0 lbs", on every session surface — `SessionRow`, Today's
-"Last Workout" line, History's session-detail strip and the Analytics note list — matching the logger and Progress:
+"Last Workout" line, History's session-detail strip and the Analytics note list — matching the logger's variation
+cards and Progress:
 `SetFormatting.sessionVolumeText` shows "—" when nothing contributed kg — the volume is 0, and some set was stack or
 band, or used the reps-only fallback (AN27, the logger's rule). Display only — the volume and `usedRepsOnlyFallback`
 are unchanged (docs/metrics.md), and any volume above 0 reads as its weight.
+The logger's totals strip shows no "—": with no volume to show — no working sets, or a kg total of 0 with some
+working set unweighable — its line ends after the set count ("Lat Pulldown · 1 working set"), and the
+excluded-volume note still shows beneath it (`ActiveWorkoutTotalsLine`; LG10 in docs/features/logger.md).
 Files: `Utilities/SetFormatting.swift`, `Views/SessionRow.swift`, `Views/TodayView.swift`, `Views/HistoryView.swift`,
-`Views/ActiveWorkoutView.swift`, `Views/AnalyticsView.swift`, `Views/ProgressChartView.swift`.
+`Views/ActiveWorkoutView.swift`, `Views/ActiveWorkoutTotalsLine.swift`, `Views/AnalyticsView.swift`,
+`Views/ProgressChartView.swift`.
 
 ### Stack and band on Progress and Analytics
 Progress lists only `external` and `externalAdded` exercises, so a stack or band exercise has no Progress row and no
