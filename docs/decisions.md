@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-26 — warmup-set-counts, slice 3: Today's in-progress card counts and names warm-ups, and is current when the logger closes](#2026-11-26--warmup-set-counts-slice-3-todays-in-progress-card-counts-and-names-warm-ups-and-is-current-when-the-logger-closes)
 - [2026-11-26 — warmup-set-counts, slice 2: the finish sheet's exercise chips stand in first-logged order](#2026-11-26--warmup-set-counts-slice-2-the-finish-sheets-exercise-chips-stand-in-first-logged-order)
 - [2026-11-26 — warmup-set-counts, slice 1: the finish sheet's exercise chips count warm-ups](#2026-11-26--warmup-set-counts-slice-1-the-finish-sheets-exercise-chips-count-warm-ups)
 - [2026-11-22 — logger: a deleted set's numbers, and failed saves, slice 2: a failed save of a set is undone, and a failed Update or edit-card Delete keeps the edit card open](#2026-11-22--logger-a-deleted-sets-numbers-and-failed-saves-slice-2-a-failed-save-of-a-set-is-undone-and-a-failed-update-or-edit-card-delete-keeps-the-edit-card-open)
@@ -396,7 +397,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 379 entries -->
+<!-- index: 380 entries -->
+
+---
+
+## 2026-11-26 — warmup-set-counts, slice 3: Today's in-progress card counts and names warm-ups, and is current when the logger closes
+WHY: Today's in-progress card was built from the workout's working sets only — follow-up (bu): an exercise logged only as warm-ups was missing from its exercise line until the workout finished, against HI7 (Home and History read identically, `docs/features/history.md`), and a logged warm-up never reached its count. The cause was Today's working-sets-only query feeding the card, not a missed refresh: the count stayed "2 sets" even after a relaunch. This is slice 3 of 3 — the last — of the feature "warmup-set-counts". Built in 4146735.
+DECISION:
+- The in-progress and stale cards read the active workout's sets through a live per-session query instead of Today's working-sets-only query, so the in-progress card redraws on any saved set of that workout: it is current when the logger closes, with no relaunch.
+- Both cards name every exercise of the workout, warm-up-only ones included: the entries are `VariationFormatting.sessionExerciseEntries` over all its sets, in first-logged order — what History shows (HI7).
+- The in-progress card counts all its sets through `SetFormatting.setCountText`: "2 warmup sets", "2 sets · 1 warmup", "2 sets", "0 sets". It is a live workout, so it shows everything logged; a finished workout's surfaces — the Last Workout card and its stat line, SessionRow, History, the weekly line — keep working-only counts, as the feature decided. The stale card still has no count.
+- Technical choices: the pure functions `TodayActiveCard.entries(for:)` and `TodayActiveCard.countText(for:)` and the `TodayActiveSessionSets` wrapper, which holds the per-session query, in the new `FitLog/FitLog/Views/TodayActiveCard.swift`. The in-progress card's button carries the identifier `todayActiveCard` and its count as its accessibility value, because its merged label hides the inner text from UI tests; the side effect is that VoiceOver reads the count after "Resume workout" — approved text only. The Last Workout card's link carries the identifier `todayLastWorkoutCard`. Because the entries now equal `sessionExerciseEntries` over all sets, an exercise missing from the catalog is no longer dropped from the cards; it shows as it does on the Last Workout card. `docs/features/history.md` ("The session title on Today", Files, the (bu) known-issue line removed, "Rules for changing it") updated in the build. No Locked decision changed, the schema did not change, and there is no new text beyond the approved.
+- Tests: nine new unit tests in `FitLog/FitLogTests/TodayActiveCardTests.swift`, three in `FitLog/FitLogTests/TodayLastWorkoutCountTests.swift`, and two UI tests in `FitLog/FitLogUITests/TodayActiveCardUITests.swift`, with the new picture `screenshots/home/home-09-active-warmup-count-dark.png`.
+ALTERNATIVES REJECTED:
+- (1) Refreshing the card when the logger closes — the cause was not a missed refresh: the count stayed "2 sets" even after a relaunch.
+- (2) Widening Today's working-sets query to all sets — the Last Workout card would then count warm-ups on a finished workout ("5 sets" for 3 working sets and 2 warm-ups), against the feature's decision (P7).
+REVIEW: the reviews' findings were all below 8, so the code was left alone; they are follow-ups (tb)–(th), word for word as the reviews gave them. (tc) is closed — its picture, home-09, was committed with the code in 4146735; the regeneration script's gap it also names is (sr) — and (td) is closed by this record round, which closes (bu) and (ka). (tg) also notes that roadmap follow-up (kb) still says an exercise missing from the catalog is hidden on Today; this record round extends (kb) — the Today half is settled: no Today surface hides an exercise missing from the catalog; the variation-value half stays open — and closes (jy): the active and stale cards read their sets through a live query, with no per-render fetch.
+PROOF: after gate 3 the plant design found that no test caught a realistic regression for P7: Today's working-sets query widened to all sets would make the Last Workout card read "5 sets". A fix round added the identifier `todayLastWorkoutCard` and the UI test `testLastWorkoutCard_finishedWorkoutWithWarmups_reads3Sets`, which logs a real finished workout and reads the card and its History row. Gate 4 passed — the gate this commit rests on. Four plants went RED, the P7 one exactly that widened query. The gate's test counts are not recorded in this entry.
+ALSO RECORDED:
+- (1) (bu) is closed in `docs/roadmap.md` — fixed by 4146735. (ka) is closed: its last open part, the active card's working-sets-only behaviour (bu), is now guarded by `TodayActiveCardTests` and UI `TodayActiveCardUITests`.
+- (2) (sr) is extended: `scripts/regen-screenshots.sh` maps the home folder only to `HomeScreenshotTests`, so it does not know home-09 either.
+- (3) The feature "warmup-set-counts" is built — its three slices are done — and waits for the operator's phone test. The feature's three phone checks are recorded in `docs/device-signoff.md` as open [T2] items under Phase 5.4.
 
 ---
 
