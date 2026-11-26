@@ -194,18 +194,26 @@ struct TodayView: View {
 
     // MARK: - Active session card (normal)
 
+    /// The count and the exercise line come from ALL the workout's sets — warm-ups too — read through a live query
+    /// (`TodayActiveSessionSets`), so the card is up to date when the logger closes (`TodayActiveCard`).
     private func activeSessionCard(session: WorkoutSession) -> some View {
+        TodayActiveSessionSets(sessionID: session.id) { sets in
+            activeSessionCardBody(countText: TodayActiveCard.countText(for: sets),
+                                  entries: TodayActiveCard.entries(for: sets))
+        }
+    }
+
+    private func activeSessionCardBody(countText: String, entries: [String]) -> some View {
         Button { showActiveWorkout = true } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("Workout in Progress")
                         .font(.headline)
                     Spacer()
-                    Text(SetFormatting.setCountLabel(activeSetCount(session: session)))
+                    Text(countText)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                let entries = activeExerciseEntries(session: session)
                 if !entries.isEmpty {
                     SessionTitleLine(entries: entries)
                         .font(.subheadline)
@@ -222,13 +230,23 @@ struct TodayView: View {
             .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.blue.opacity(0.3), lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("todayActiveCard")
         .accessibilityLabel("Resume workout")
+        .accessibilityValue(countText)
         .accessibilityHint("Opens the active workout")
     }
 
     // MARK: - Stale session card
 
+    /// The exercise line comes from ALL the workout's sets, through the same live query and function as the in-progress
+    /// card (`TodayActiveCard.entries`). This card shows no set count.
     private func staleSessionCard(session: WorkoutSession) -> some View {
+        TodayActiveSessionSets(sessionID: session.id) { sets in
+            staleSessionCardBody(session: session, entries: TodayActiveCard.entries(for: sets))
+        }
+    }
+
+    private func staleSessionCardBody(session: WorkoutSession, entries: [String]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text("Workout Still Active")
@@ -246,7 +264,6 @@ struct TodayView: View {
             Text("Started \(startedAgoText(session: session))")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            let entries = activeExerciseEntries(session: session)
             if !entries.isEmpty {
                 SessionTitleLine(entries: entries)
                     .font(.subheadline)
@@ -404,6 +421,7 @@ struct TodayView: View {
                     lastWorkoutCard(session: last)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("todayLastWorkoutCard")
             }
         }
     }
@@ -563,31 +581,6 @@ struct TodayView: View {
         let h = secs / 3600; let m = (secs % 3600) / 60
         if h > 0 { return "\(h)h \(m)m ago" }
         return "\(m) min ago"
-    }
-
-    /// The active/stale card's title entries, drawn by `SessionTitleLine` (cap-at-2 and "· +N more" there).
-    private func activeExerciseEntries(session: WorkoutSession) -> [String] {
-        // Which exercises, and their order: the session's WORKING sets, as before (known issue (bu)). Each one's label
-        // — its name and the variation parts all its sets share (HI7) — from ALL its sets, through the same shared
-        // function as SessionRow / History, so a named exercise reads exactly as it will once the workout finishes.
-        let labels = Dictionary(
-            VariationFormatting.sessionExerciseEntries((try? repo.orderedSets(forSessionID: session.id)) ?? [])
-                .map { ($0.exerciseID, $0.label) },
-            uniquingKeysWith: { first, _ in first })
-        var seen = Set<String>()
-        let names = allWorkingSets
-            .filter { $0.sessionID == session.id }
-            .sorted { $0.orderIndex < $1.orderIndex }
-            .compactMap { set -> String? in
-                guard seen.insert(set.exerciseID).inserted,
-                      ExerciseCatalog.exercise(id: set.exerciseID) != nil else { return nil }
-                return labels[set.exerciseID]
-            }
-        return names
-    }
-
-    private func activeSetCount(session: WorkoutSession) -> Int {
-        allWorkingSets.filter { $0.sessionID == session.id }.count
     }
 
     private func lastWorkoutStatLine(session: WorkoutSession) -> String {

@@ -131,13 +131,22 @@ Files: `Views/HistoryView.swift`, `Agent/WriteCommandExecutor.swift`, `Repositor
 Files: `Repository/BackupService.swift`, `Repository/WorkoutRepository.swift`.
 
 ### The session title on Today
-Today's "Workout in Progress" card (and its stale form) names its exercises through `SessionFormatting.exerciseTitle`:
-WHICH exercises, and their order, come from the session's working sets only (known issue (bu)); each one's entry —
-its name and shared parts — comes from `sessionExerciseEntries` over ALL the session's sets, so an exercise it names
-reads exactly as it will once the workout is finished. Its "Last Workout" card uses the same title with the stat line `count · volume · minutes · Top: <top set>` — the same
-volume as `SessionRow` and the detail header, with `—` when only reps-only sets contributed — plus the
-excluded-volume note on its own line when it applies.
-Files: `Views/TodayView.swift` (`activeExerciseEntries`, `lastWorkoutStatLine`), `Views/SessionTitleLine.swift`.
+Today's "Workout in Progress" card and its stale form ("Workout Still Active") name EVERY exercise of the active
+workout, warm-ups included, through `SessionFormatting.exerciseTitle` (drawn by `SessionTitleLine`): the entries are
+`TodayActiveCard.entries` — `sessionExerciseEntries` over ALL the workout's sets, working and warm-up, in first-logged
+(`orderIndex`) order — so an exercise logged only as warm-ups is named, and each one reads exactly as it will once the
+workout is finished. The in-progress card's count is `TodayActiveCard.countText` — `SetFormatting.setCountText` over
+ALL the workout's sets, of every exercise: "2 sets", "2 warmup sets", "2 sets · 1 warmup", "0 sets". It is also the
+card's VoiceOver value (the card is labelled "Resume workout"). The stale card has no count. Both cards read the
+workout's sets through a live query (`TodayActiveSessionSets`, filtered by the session's id), so a set logged or
+deleted in the logger shows on the card as soon as the logger closes, with no relaunch.
+Finished-workout surfaces keep counting WORKING sets only: the "Last Workout" card, `SessionRow` (History and Today's
+"Earlier"), the session detail and the weekly line. The "Last Workout" card uses the same title with the stat line
+`count · volume · minutes · Top: <top set>` — the working-set count, the same volume as `SessionRow` and the detail
+header, with `—` when only reps-only sets contributed — plus the excluded-volume note on its own line when it applies.
+Files: `Views/TodayView.swift` (`activeSessionCard`, `staleSessionCard`, `lastWorkoutStatLine`),
+`Views/TodayActiveCard.swift` (`TodayActiveCard`, `TodayActiveSessionSets`), `Views/SessionTitleLine.swift`,
+`Utilities/SetFormatting.swift` (`setCountText`).
 
 ## Rules for changing it
 
@@ -181,14 +190,26 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   repository); UI `HistoryScreenshotTests.testHistoryStates` step 8 (a barbell row and a dumbbell row, each exactly).
   Never read `set.attributes` here — it can be empty; the `variationKey` is the source of truth (CLAUDE.md
   architecture #3).
+- **Today's in-progress and stale cards name every exercise of the active workout, warm-ups included; the in-progress
+  card counts all its sets ("2 sets · 1 warmup") and is up to date when the logger closes; finished-workout surfaces
+  count working sets only.** → `TodayActiveCardTests` (a warm-up-only exercise named, warm-ups of one and working sets
+  of another both in first-logged order and equal to `sessionExerciseEntries`, `orderIndex` not array order; the count
+  for warm-ups only, both kinds, working only, no set, and across exercises); `TodayLastWorkoutCountTests` (a finished
+  workout of 3 working sets and 2 warm-ups reads "3 sets" on the Last Workout card's line and the workout row, while
+  `TodayActiveCard.countText` over the same sets reads "3 sets · 2 warmup"); UI
+  `TodayActiveCardUITests.testActiveCard_countsAWarmupLoggedInTheLogger_afterClose_noRelaunch` (a warm-up logged in
+  the logger, the logger closed → the card's value is "2 sets · 1 warmup", no relaunch); UI
+  `TodayActiveCardUITests.testLastWorkoutCard_finishedWorkoutWithWarmups_reads3Sets` (a workout of 2 warm-ups and 3
+  working sets logged and saved from a clean store → Today's Last Workout card, by its identifier
+  `todayLastWorkoutCard`, and its History row read "3 sets", never "5 sets" or a warm-up count). Never build the
+  active cards from the working-sets-only query, never give the stale card a count, and never count warm-ups on a
+  finished workout's surface.
 - **A failed delete shows the toast.** → NO GUARD (device-verified with the CRUD-UX gate, 2026-08-08).
 
 ## Known issues
 
 - One-frame overlap of the calendar's day numbers when scrolling back to the top with momentum — parked as
   cosmetic. → roadmap: "PARKED — History-tab calendar flicker"
-- Today's active-workout title is built from working sets only, so an exercise logged only as warm-ups is missing
-  until the workout finishes. → roadmap: (bu)
 - A source comment still points at this doc's pre-restructure section name. → roadmap: (cp)
 
 ## History
