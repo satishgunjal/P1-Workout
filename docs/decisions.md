@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-27 — settings-backup-row-busy-value, slice 1: the main Settings screen's Backup and Restore row keeps a value through a backup](#2026-11-27--settings-backup-row-busy-value-slice-1-the-main-settings-screens-backup-and-restore-row-keeps-a-value-through-a-backup)
 - [2026-11-26 — logger-strip-warmup-count, slice 1: the logger's totals strip counts warm-ups and ends after the set count when there is no volume to show](#2026-11-26--logger-strip-warmup-count-slice-1-the-loggers-totals-strip-counts-warm-ups-and-ends-after-the-set-count-when-there-is-no-volume-to-show)
 - [2026-11-26 — warmup-set-counts, slice 3: Today's in-progress card counts and names warm-ups, and is current when the logger closes](#2026-11-26--warmup-set-counts-slice-3-todays-in-progress-card-counts-and-names-warm-ups-and-is-current-when-the-logger-closes)
 - [2026-11-26 — warmup-set-counts, slice 2: the finish sheet's exercise chips stand in first-logged order](#2026-11-26--warmup-set-counts-slice-2-the-finish-sheets-exercise-chips-stand-in-first-logged-order)
@@ -398,7 +399,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 381 entries -->
+<!-- index: 382 entries -->
+
+---
+
+## 2026-11-27 — settings-backup-row-busy-value, slice 1: the main Settings screen's Backup and Restore row keeps a value through a backup
+WHY: the build of 2026-11-21 (iCloud backup you can watch finish, slice 3, f308d9e) chose no value on the main Settings screen's Backup and Restore row for two moments of a backup — while it is being built (`.preparing`) and during the 3-second tick (`.backedUp`) — and flagged that choice as reversible for the operator (this log, 2026-11-21, that slice's ALSO RECORDED (2); follow-up (qt)): after a tap on Back Up to iCloud the row went blank, showed "Uploading…", went blank again, then showed "Today". Since the automatic backup (2026-11-21) the blank also shows with no tap at all, a few seconds after FitLog opens, whenever a backup is due. This is slice 1 of 1 — the only slice — of the feature "settings-backup-row-busy-value" (operator-approved). Built in 4d47ae4.
+DECISION (operator-decided, 2026-11-27):
+- (1) While a backup is being built — the state `.preparing`, whoever started it, the tap or the automatic schedule — the main row reads "Preparing…" (the last character U+2026), drawn like the row's other text values.
+- (2) During the tick the main row reads the backup's own date — the date of the fully uploaded copy, by the row's existing rule ("Today", "Yesterday", or the short date "Mar 10"), so "Today" after a backup — never the moment of the tick; so the row does not change when the tick ends.
+- (3) The main row gets words only: no spinner, tick, bar or percentage, and never "Backed up". The Back Up to iCloud row inside the Backup and Restore screen is unchanged: it still reads "Preparing…" with its spinner and "Backed up" with its tick.
+- (4) Kept for the operator's next feature: signed out of iCloud or iCloud unavailable, and the moment before the model's first reading returns, the row still shows no value, only the chevron. The code cannot yet tell the two apart: both are the state `.hidden`. The new roadmap follow-up (tl) carries it.
+- Technical choices: `ICloudBackupRow.State.backedUp` now carries the copy's date (`.backedUp(Date)`), set by `ICloudBackupRowModel.refresh()` from the reading that starts the tick; the single 3-second tick and the state after it are unchanged. In `SettingsRowValues.backup`, `.preparing` is `.text("Preparing…")`, and `.backedUp(date)` and `.lastBackedUp(date)` share one arm, so the date rule has one copy; `.hidden` alone still gives no value. Doc comments in `SettingsRowValues`, `SettingsBackupRowLabel`, `ICloudBackupRow` and `ICloudBackupRowModel` brought in line. `docs/features/settings-export.md` (the Backup and Restore row's paragraph, the `SettingsRowValues` paragraph, the model's tick, "Rules for changing it") updated in the build. No lock changed, no schema change, no new text beyond the approved.
+- Tests: two new unit tests in `SettingsRowValuesTests` (`testBackup_whileABackupIsBuilt_readsPreparingWithTheEllipsis`, `testBackup_duringTheTick_isTheCopysOwnDate_exactlyAsLastBackedUp`) and one in `ICloudBackupRowModelTests` (`testBackUp_theMainRowsValue_preparing_thenTheTickCarriesTheReadingsCopyDate_thenTheSameValue`); the existing tick and preparing asserts restated with exact values, none renamed or removed. One new UI test, `SettingsMainScreenUITests.testBackupRow_duringTheTick_readsToday_andTheBackupScreenStillReadsBackedUp`, and one screenshot test, `SettingsScreenshotTests.testMainBackupRowPreparingDark`, with the new picture `screenshots/settings/settings-25-main-backup-preparing-dark.png`.
+ALTERNATIVES REJECTED:
+- (1) Keeping no value for the two moments (the 2026-11-21 choice) — the row went blank twice during one backup, and since the automatic backup it goes blank a few seconds after FitLog opens, with no tap.
+- (2) The moment of the tick, or "Backed up", on the main row — the row would change again when the tick ends; the backup's own date reads the same before and after it.
+- (3) A spinner, tick, bar or percentage on the main row — the operator chose words only; the Back Up to iCloud row inside the Backup and Restore screen keeps them.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; they are follow-ups (tm) and (tn) in `docs/roadmap.md`, word for word as the reviews gave them. (tm): the new rule "Words only: no spinner, tick, bar or percentage on this row" has no guard for the spinner, tick or bar, and is not marked NO GUARD; only "never a percentage" is guarded (score 2). (tn): the new UI test's last check, `XCTAssertEqual(app.alerts.count, 0)`, runs once in a scenario where nothing can raise an alert, so it can never fail — the same pattern as (ri) (score 1).
+PROOF: 4d47ae4 was committed on the slice's gate (the commit guard requires a passing one); this record round was not given the gate's test counts or its plant results, so they are not recorded in this entry.
+ALSO RECORDED:
+- (1) Roadmap follow-up (qt) is built by this slice (4d47ae4); it stays open and closes when the phone check is good.
+- (2) New roadmap follow-up (tl): the row's no value signed out of iCloud, with iCloud unavailable, and before the model's first reading returns — the operator's next feature.
+- (3) The feature "settings-backup-row-busy-value" is built — its one slice is done — and waits for the operator's phone test. Its one phone check is recorded in `docs/device-signoff.md`, under Phase 5.4, as an open [T2] item.
 
 ---
 
