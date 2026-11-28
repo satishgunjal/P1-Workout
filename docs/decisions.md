@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-28 — settings-backup-row-always-value, slice 2: the main Settings screen's Backup and Restore row always shows a value](#2026-11-28--settings-backup-row-always-value-slice-2-the-main-settings-screens-backup-and-restore-row-always-shows-a-value)
 - [2026-11-27 — settings-backup-row-busy-value, slice 1: the main Settings screen's Backup and Restore row keeps a value through a backup](#2026-11-27--settings-backup-row-busy-value-slice-1-the-main-settings-screens-backup-and-restore-row-keeps-a-value-through-a-backup)
 - [2026-11-26 — logger-strip-warmup-count, slice 1: the logger's totals strip counts warm-ups and ends after the set count when there is no volume to show](#2026-11-26--logger-strip-warmup-count-slice-1-the-loggers-totals-strip-counts-warm-ups-and-ends-after-the-set-count-when-there-is-no-volume-to-show)
 - [2026-11-26 — warmup-set-counts, slice 3: Today's in-progress card counts and names warm-ups, and is current when the logger closes](#2026-11-26--warmup-set-counts-slice-3-todays-in-progress-card-counts-and-names-warm-ups-and-is-current-when-the-logger-closes)
@@ -399,7 +400,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 382 entries -->
+<!-- index: 383 entries -->
+
+---
+
+## 2026-11-28 — settings-backup-row-always-value, slice 2: the main Settings screen's Backup and Restore row always shows a value
+WHY: the main Settings screen's Backup and Restore row showed no value, only the chevron, in three situations the code could not tell apart — signed out of iCloud, before the model's first reading returns, and when iOS gives no usable answer — because all three were one state, `.hidden` (this log, 2026-11-27, settings-backup-row-busy-value, DECISION (4); follow-up (tl)). Every other row of the main screen shows a value; now this one does too, in every state. This is slice 2 of 3 of the feature "settings-backup-row-always-value" (feature file approved by the operator 2026-11-28). Slice 1 (539a340) split `.hidden` into `.iCloudOff`, `.checking` and `.unavailable` with nothing changed on screen; this slice gives each its value. Built in d9a8ddb.
+DECISION (operator-decided, in the Feature Design session, 2026-11-28):
+- (1) Signed out, the main row reads "iCloud Off" — not "Off" nor "Not Signed In": it says what is off, and it also covers iCloud Drive switched off for FitLog alone, since the rule is `ICloudBackup.isAvailable` (the identity token), not the iCloud account. It is known without a reading, so "Checking…" never shows signed out; signed out wins over a remembered failure.
+- (2) Before the first reading, the main row reads "Checking…" (the last character U+2026) — not the blank. It shows from the model's build until its first reading returns, and never again afterwards. No reading is added at launch — the reading still happens only while the Settings sheet is open — so "Checking…" is shown, not avoided. Whether it flashes too fast on a real phone is the feature's phone check 1.
+- (3) With no usable answer from iOS, the main row reads "Unavailable" — in grey, never orange, because it is not a failed backup — also with a remembered failure, which is neither shown nor cleared. The Back Up to iCloud row inside the Backup and Restore screen is left as it is: no status line in these three states.
+- (4) All three values are drawn in the secondary colour, like the row's other text values, never the "!". Every other value of the row ("Preparing…", "Uploading…", "Waiting to upload", "Not backed up yet", "Today"/"Yesterday"/the short date, and the "!" for every failure) is unchanged.
+- Technical choices: `SettingsRowValues.backup` now returns the non-optional `BackupRow` for every state, and `SettingsBackupRowLabel` loses its name-alone arm, so no code path draws the row without a value. The debug-only fake status gains `-uitestICloudBackupChecking` (the reading held while the Settings sheet is open) and `-uitestICloudBackupNoAnswer` (every reading unavailable); the seven existing scenarios are unchanged. `docs/features/settings-export.md` (the Backup and Restore row's paragraph, the `SettingsRowValues` paragraph, the fake status list, "Rules for changing it", the screenshot tests' list) updated in the build. No lock changed, no schema change, no new text beyond the approved.
+- Tests: new unit tests in `SettingsBackupRowValueTests` (the three exact values, directly and through the model, with each kind of remembered failure); the no-value asserts in `SettingsRowValuesTests` restated as the exact values, none renamed or removed. `SettingsMainScreenUITests.testMainScreen_groupsAndRowsInOrder_noOldCards_andTheVersionLine` now asserts "iCloud Off"; `assertSettingsBackupRow` knows the three values. Three screenshot tests, `SettingsScreenshotTests.testMainBackupRowICloudOffDark`, `testMainBackupRowCheckingDark` and `testMainBackupRowUnavailableDark`, with the new pictures `screenshots/settings/settings-26-main-backup-icloud-off-dark.png`, `settings-27-main-backup-checking-dark.png` and `settings-28-main-backup-unavailable-dark.png`.
+ALTERNATIVES REJECTED:
+- (1) Keeping no value in the three states (the 2026-11-27 choice, kept then only because the code could not tell them apart) — it left the one row of the main screen without a value.
+- (2) "Off" or "Not Signed In" for signed out — "Off" does not say what is off, and "Not Signed In" is wrong when the account is signed in but iCloud Drive is off for FitLog alone.
+- (3) The blank before the first reading, or a reading added at launch to avoid "Checking…" — the blank is what this feature removes, and the reading still happens only while the Settings sheet is open, so "Checking…" is shown, not avoided.
+- (4) An orange value or the "!" with no usable answer, or showing a remembered failure there — no backup failed; the remembered failure is neither shown nor cleared.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; they are follow-ups (tq)–(tt) in `docs/roadmap.md`, word for word as the reviews gave them. (tq): the row reads "Unavailable" for as long as the live reading gives no usable answer, which (qm) records can last until the next backup on a new iPhone or after a reinstall — the approved wording for an approved state (score 6). (tr): (tp) can now be seen — launched signed out and signed in later, the main row reads "iCloud Off" instead of "Checking…" while the first reading runs (score 4). (ts): the test helpers still return an optional `BackupRow`, so one `XCTAssertNotNil` can never fail and a doc comment describes a case that no longer exists (score 1). (tt): the `-uitestICloudBackupChecking` comment, and its sentence in `docs/features/settings-export.md`, leave out that after a tap the row stays on "Preparing…" (score 1).
+PROOF: d9a8ddb was committed on the slice's gate (the commit guard requires a passing one); this record round was not given the gate's test counts or its plant results, so they are not recorded in this entry.
+ALSO RECORDED:
+- (1) Roadmap follow-up (tl) is built by slices 1 and 2 (539a340, d9a8ddb); it stays open and closes when the feature's phone checks 1 and 2 are good.
+- (2) Roadmap follow-up (qm) stays open; its first case (the status line disappears) now also reads "Unavailable" on the main screen's row.
+- (3) New roadmap follow-ups (tq)–(tt), from this slice's reviews.
+- (4) The feature's phone checks are recorded in `docs/device-signoff.md` at its phone close, not in this slice.
 
 ---
 
