@@ -83,14 +83,15 @@ enum SettingsRowValues {
     static let backupFailedLabel = "Last backup failed"
 
     /// The Backup and Restore row's value for the Back Up to iCloud row's state; nil is no value (only the chevron)
-    /// only when signed out or iCloud unavailable (`.hidden`). A backup being built is "Preparing…"; uploading is
+    /// only when signed out (`.iCloudOff`), before the first reading (`.checking`), or with no usable answer
+    /// (`.unavailable`). A backup being built is "Preparing…"; uploading is
     /// "Uploading…" — never a percentage; waiting, "Waiting to upload"; no copy, "Not backed up yet"; any failure, the
     /// "!" (`.failed`); a fully uploaded copy — also during the tick, which carries the copy's date — its own date
     /// through one rule: "Today" on `now`'s day, "Yesterday" on the day before (by calendar days in `calendar`, never by
     /// hours), otherwise the short date, the abbreviated month and the day ("Mar 10").
     static func backup(_ state: ICloudBackupRow.State, now: Date, calendar: Calendar, locale: Locale) -> BackupRow? {
         switch state {
-        case .hidden:
+        case .checking, .iCloudOff, .unavailable:
             return nil
         case .preparing:
             return .text("Preparing…")

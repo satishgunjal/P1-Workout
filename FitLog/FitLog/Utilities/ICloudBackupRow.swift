@@ -6,8 +6,15 @@ import Foundation
 nonisolated enum ICloudBackupRow {
 
     nonisolated enum State: Equatable {
-        /// No status line: iCloud is not available (signed out, no container, or no usable answer from iOS).
-        case hidden
+        /// Signed in, and no reading of the iCloud copy has returned yet — the model's state from the moment it is built
+        /// until its first reading returns; nothing sets it afterwards. No status line.
+        case checking
+        /// iCloud is not available to FitLog (`ICloudBackup.isAvailable` false — signed out, or iCloud Drive not usable
+        /// by FitLog): known without a reading. No status line, even with a remembered failure.
+        case iCloudOff
+        /// Signed in, but the reading gave no usable answer (`ICloudCopy.unavailable` — no container, or a copy that
+        /// could not be read or dated). No status line, even with a remembered failure.
+        case unavailable
         /// The backup is being built and written.
         case preparing
         /// iOS reports the copy uploading; the whole-number percentage when iOS gives one.
@@ -27,13 +34,13 @@ nonisolated enum ICloudBackupRow {
         case failed(ICloudBackupFailure)
     }
 
-    /// The row's state for a reading of the iCloud copy. A present copy, in this order: fully uploaded → its date; a
-    /// failure → the failure; uploading → the percentage rounded to a whole number (nil when iOS gave none); otherwise
-    /// waiting.
+    /// The row's state for a reading of the iCloud copy. No usable answer → `.unavailable`; no copy → not backed up; a
+    /// present copy, in this order: fully uploaded → its date; a failure → the failure; uploading → the percentage
+    /// rounded to a whole number (nil when iOS gave none); otherwise waiting.
     static func state(for copy: ICloudCopy) -> State {
         switch copy {
         case .unavailable:
-            return .hidden
+            return .unavailable
         case .absent:
             return .notBackedUp
         case .present(let status):
@@ -44,13 +51,14 @@ nonisolated enum ICloudBackupRow {
         }
     }
 
-    /// The status line under the row's name; nil (no line) when hidden. A date reads "Today at {time}" on `now`'s day,
-    /// "Yesterday at {time}" on the day before, otherwise "{date} at {time}" — {time} in the locale's short time style,
+    /// The status line under the row's name; nil (no line) before the first reading (`.checking`), with iCloud not
+    /// available (`.iCloudOff`) and with no usable answer (`.unavailable`). A date reads "Today at {time}" on `now`'s
+    /// day, "Yesterday at {time}" on the day before, otherwise "{date} at {time}" — {time} in the locale's short time style,
     /// {date} in its medium date style, both in `calendar` and its time zone. The tick reads "Backed up" whatever its
     /// date.
     static func text(for state: State, now: Date, calendar: Calendar, locale: Locale) -> String? {
         switch state {
-        case .hidden:
+        case .checking, .iCloudOff, .unavailable:
             return nil
         case .preparing:
             return "Preparing…"

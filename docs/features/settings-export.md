@@ -298,8 +298,10 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
   the copy is present but neither uploaded nor uploading; "Not backed up yet" with no copy; and, after a failure
   (remembered until the next backup starts — an upload failure, iCloud full or an upload error, also goes away as soon
   as iOS reports the copy fully uploaded, and the date shows), an orange "!" with the VoiceOver label "Last backup
-  failed". Words only: no spinner, tick, bar or percentage on this row. With no value, only the chevron: signed out of
-  iCloud or iCloud unavailable (also with a remembered failure), and before the model's first reading returns. The
+  failed". Words only: no spinner, tick, bar or percentage on this row. With no value, only the chevron, in the
+  model's three blank states (below, "Back up"): signed out of iCloud — iCloud not available to FitLog (`.iCloudOff`);
+  before the model's first reading returns (`.checking`); and signed in with no usable answer from iCloud
+  (`.unavailable`) — each also with a remembered failure. The
   date is the iCloud copy's own; the app stores no backup date. The row's
   label (`SettingsBackupRowLabel`) reads the model's state itself, so the main screen's body is not redrawn by every
   reading, and `SettingsView` keeps the model current with `follow()` on its NavigationStack for as long as the
@@ -311,8 +313,8 @@ The row values, the Health footnote line and the version line are pure functions
 is checked first — a $0 limit is also at the limit), `health` (the value and whether the row is tappable),
 `healthFootnote` and `versionLine` (a missing field reads as an empty string); for the Coach screen's Memory row,
 `memoryFacts`; `backup` (the Backup and Restore row's value from an `ICloudBackupRow.State`, `now`, a calendar and a
-locale: nil for no value — `.hidden` alone — or a `BackupRow` — `.text(value)` in the secondary colour, or `.failed`,
-drawn as the orange `backupFailedMark` "!" with the VoiceOver label `backupFailedLabel`, "Last backup failed";
+locale: nil for no value — `.checking`, `.iCloudOff` and `.unavailable` alone — or a `BackupRow` — `.text(value)` in
+the secondary colour, or `.failed`, drawn as the orange `backupFailedMark` "!" with the VoiceOver label `backupFailedLabel`, "Last backup failed";
 `.preparing` is `.text("Preparing…")`, and the tick `.backedUp(date)` and `.lastBackedUp(date)` share one case and so
 one Today / Yesterday / short-date rule); and, for the Backup and
 Restore screen, `undoLastRestore` (the Undo Last Restore row's value and whether
@@ -405,8 +407,8 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     workouts, routines, weigh-ins and more. Nothing is deleted. Your units, appearance and bar weight are taken from the
     file."
   - **Signed out of iCloud** (IC5, below), the two iCloud rows are dimmed and not tappable (`.disabled` alone), the
-    Back Up to iCloud row shows no status line, and the Back Up footnote is one text that starts "Sign into iCloud to
-    back up or restore." followed by the footnote above. Each iCloud row is also disabled while its own operation runs.
+    Back Up to iCloud row shows no status line (the model's state `.iCloudOff`), and the Back Up footnote is one text
+    that starts "Sign into iCloud to back up or restore." followed by the footnote above. Each iCloud row is also disabled while its own operation runs.
     The Automatic Backup switch and, when the switch is on, the Frequency row are dimmed and not tappable the same way
     (`.disabled` alone, one line on each); the saved switch and frequency are kept, and the footnote's sentences run in
     this order: the sign-in sentence, the base footnote, and — with the switch on — the automatic sentence.
@@ -795,22 +797,35 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     the Backup and Restore screen's rows use too). Two seams beside the others, each
     without a default: `settings` (where the setting lives; `.standard` in the app; only read) and `write` (the
     backup's write, given the store and whether recordings are included; live: `ICloudBackup.backUp(context:includeAudio:)`).
+    And `isSignedIn`, declared last with the default `{ true }` (signed in): whether iCloud is available to FitLog,
+    read when the model is built and at every reading, so signed out is known without a reading; live:
+    `ICloudBackup.isAvailable` (an identity token exists); the fake status keeps the default.
+    **Three blank states**, each with no status line and no value on the main screen's row, and none showing or
+    clearing a remembered failure: `.iCloudOff` — iCloud not available to FitLog (signed out, or iCloud Drive not
+    usable by FitLog), from `isSignedIn` alone; `.checking` — signed in, before the first reading returns;
+    `.unavailable` — signed in, but the reading gave no usable answer (`ICloudCopy.unavailable`). The model's state
+    when it is built is `.iCloudOff` when `isSignedIn` is false at that moment, otherwise `.checking`; the first
+    reading's result replaces `.checking`, and nothing sets it again (while a later reading is on its way the state
+    stays the previous reading's).
     The tap: a tap while a backup is built or written does nothing; otherwise it clears
     a remembered failure, shows "Preparing…" and writes. A write that returns → the model awaits that backup's upload
-    and reads the copy once; no alert. Not signed in or unavailable → nothing remembered, one reading, and the
+    and reads the copy once; no alert. Not signed in or unavailable → nothing remembered, one refresh (which makes no
+    reading when `isSignedIn` is false), and the
     "iCloud Backup Failed" alert with its unchanged message ("You're not signed into iCloud. Sign in from the iOS
     Settings app, then try again." / "iCloud isn't available right now. Check that iCloud Drive is on for FitLog in the
     iOS Settings app."). Any other failure → the raw error logged (`[FitLog] ⚠️ iCloud backup failed: …`), "Couldn't
     back up — please try again." in the row, remembered; never a toast. A reading (`refresh()`): nothing while a backup
     is built or written (R1); a reading in flight when a backup started is dropped (R2); while the tick shows the row
-    is left alone (R3); unavailable → no status line, even with a remembered failure; a present copy iOS reports fully
-    uploaded removes a remembered iCloud full or upload failure (never a remembered "Couldn't back up", which stays
+    is left alone (R3); then `isSignedIn` false → `.iCloudOff` at once, with NO reading; otherwise one reading of the
+    seam, and a reading with no usable answer → `.unavailable`, or `.iCloudOff` if `isSignedIn` has turned false
+    meanwhile — in both cases no status line, a remembered failure neither shown nor cleared; a present copy iOS
+    reports fully uploaded removes a remembered iCloud full or upload failure (never a remembered "Couldn't back up", which stays
     until the next backup starts) and has its own failure, if it carries one, NOT remembered; a present copy not fully
     uploaded that carries a failure has it remembered; a remembered failure then shows, whatever the seam says;
     otherwise the copy's state
     (`ICloudBackupRow.state(for:)` — uploaded → its date, a failure, uploading with the rounded percentage, else
-    waiting; no copy → "Not backed up yet"). The first fully uploaded reading of the model's own backup shows the tick
-    for `tickDuration` (3 s), then the date — unless a new backup started meanwhile; the tick's state,
+    waiting; no copy → "Not backed up yet"; no usable answer → `.unavailable`). The first fully uploaded reading of
+    the model's own backup shows the tick for `tickDuration` (3 s), then the date — unless a new backup started meanwhile; the tick's state,
     `.backedUp(date)`, carries that reading's copy date, so the main screen's Backup and Restore row shows the date
     during the tick while the Back Up to iCloud row reads "Backed up"; a copy already uploaded with no
     backup awaited shows its date at once, with no tick. `follow()` reads the copy every `pollInterval` (1 s) until its
@@ -833,7 +848,8 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     then two readings at 40, then fully uploaded). A copy's date is 09:41 local time today. With one active, the screen
     treats iCloud as available, the write is the fake's (its `write` seam ignores its arguments and runs the fake's own,
     so the real `ICloudBackup.backUp` is never called), the percent
-    query never starts, and the remembered failure lives in the fake's own UserDefaults suite, emptied once per launch.
+    query never starts, the `isSignedIn` seam keeps its default (signed in), and the remembered failure lives in the
+    fake's own UserDefaults suite, emptied once per launch.
     The main screen's Backup and Restore row shows the fake's state too (it reads the same model).
 - **The automatic-backup preferences:** three device preferences in `UserDefaults.standard`, none in a backup (not in
   the settings whitelist) and none changed by a restore or an import: `autoBackupEnabled` (the switch; absent reads as
@@ -1068,7 +1084,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   query (`ICloudBackupPercentQuery`) → NO GUARD (the simulator has no iCloud; device-only).
 - **The Back Up to iCloud row's state for every reading of the seam, and its texts word for word — "Not backed up
   yet", "Waiting to upload", "Uploading…", "Uploading… 40%", "Last backed up: Today / Yesterday / {date} at {time}",
-  the three failures; the tick's and the bar's VoiceOver labels** → `ICloudBackupRowTests`
+  the three failures; no usable answer → `.unavailable`; no status line for each of `.checking`, `.iCloudOff` and
+  `.unavailable`; the tick's and the bar's VoiceOver labels** → `ICloudBackupRowTests`
   (`testState_followsTheICloudCopy_stateByState`, `testText_eachState_wordForWord_todayYesterdayAndEarlier`,
   `testVoiceOverLabels_theTickAndTheProgressBar`).
 - **A tap shows "Preparing…", then the upload states, then the tick — carrying exactly the reading's copy date — for
@@ -1091,9 +1108,22 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `SettingsBackupScreenUITests.testBackUp_failureShowsInTheRow_staysUntilTheNextBackup_whichRunsToTheDate_withNoAlert`.
 - **The date shown is the iCloud copy's own; the model stores nothing but the remembered failure** →
   `ICloudBackupRowModelTests.testDate_isTheICloudCopysOwn_withEmptySettings_andNothingIsStored`.
-- **iCloud not available → no status line, even with a remembered failure** →
-  `ICloudBackupRowModelTests.testNotAvailable_showsNothing_evenWithARememberedFailure`; on screen, signed out →
+- **iCloud not available or no usable answer → no status line, even with a remembered failure** → no usable answer
+  (`.unavailable`): `ICloudBackupRowModelTests.testNotAvailable_showsNothing_evenWithARememberedFailure`; on screen,
+  signed out (`.iCloudOff`) →
   `SettingsBackupScreenUITests.testBackupScreen_threeGroupsInOrder_theirRows_theFootnotes_andTheSignedOutICloudRows`.
+- **The three blank states** → `ICloudBackupRowModelTests`: signed out at the build → `.iCloudOff` before any
+  reading, and a refresh makes no reading, even one that would never return →
+  `testSignedOut_isICloudOffBeforeAnyReading_andARefreshMakesNoReading`; signed in at the build → `.checking`, still
+  while the first reading is on its way, then the first reading's result (no copy → `.notBackedUp`, a fully uploaded
+  copy → its date), and while a later reading is on its way the previous reading's state, never `.checking` again →
+  `testSignedIn_isCheckingUntilTheFirstReadingReturns_thenTheReadingsState_neverCheckingAgain`; signed in with no
+  usable answer → `.unavailable`, signed out at a refresh → `.iCloudOff`, each also with a remembered failure of each
+  kind, not shown and still stored afterwards →
+  `testNoUsableAnswer_isUnavailable_signedOutIsICloudOff_aRememberedFailureNeitherShownNorCleared`; signed in, out
+  and in again across three refreshes over a fully uploaded copy → its date, `.iCloudOff`, its date, and signed out
+  while a reading with no usable answer is on its way → `.iCloudOff`, the remembered failure kept →
+  `testSignedInOutIn_readsTheDate_iCloudOff_theDate_andSignedOutDuringAReading_isICloudOff`.
 - **`follow()` reads the copy every poll interval until its task is cancelled, and starts and stops no watching seam;
   `watch()` is the same loop with the watching seams started once and stopped once** →
   `ICloudBackupRowModelTests.testFollow_readsTheCopyEveryPollInterval_untilCancelled_withoutTheWatchingSeams`. That the
@@ -1361,7 +1391,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   with the VoiceOver label "Last backup failed" for any failure — a remembered upload failure while the copy is not
   fully uploaded, then "Today" once it is — "Preparing…" (the last character U+2026) while a backup is built, during
   the tick the copy's own date exactly as `.lastBackedUp` with the same date reads (never "Backed up", never no value),
-  and no value only signed out or iCloud unavailable** →
+  and no value only in the three blank states — `.checking`, `.iCloudOff`, `.unavailable`** →
   `SettingsRowValuesTests`
   (`testBackup_eachStatesValue_todayYesterdayAndTheShortDate_neverAPercentage`,
   `testBackup_whileABackupIsBuilt_readsPreparingWithTheEllipsis`,

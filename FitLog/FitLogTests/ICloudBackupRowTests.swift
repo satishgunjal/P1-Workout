@@ -16,7 +16,7 @@ final class ICloudBackupRowTests: XCTestCase {
     }
 
     func testState_followsTheICloudCopy_stateByState() {
-        XCTAssertEqual(ICloudBackupRow.state(for: .unavailable), .hidden)
+        XCTAssertEqual(ICloudBackupRow.state(for: .unavailable), .unavailable)
         XCTAssertEqual(ICloudBackupRow.state(for: .absent), .notBackedUp)
         XCTAssertEqual(ICloudBackupRow.state(for: present()), .waiting)
         XCTAssertEqual(ICloudBackupRow.state(for: present(uploading: true)), .uploading(percent: nil))
@@ -60,7 +60,9 @@ final class ICloudBackupRowTests: XCTestCase {
         func text(_ state: ICloudBackupRow.State) -> String? {
             ICloudBackupRow.text(for: state, now: now, calendar: calendar, locale: locale)
         }
-        XCTAssertNil(text(.hidden))
+        XCTAssertNil(text(.checking), "before the first reading: no status line")
+        XCTAssertNil(text(.iCloudOff), "iCloud not available: no status line")
+        XCTAssertNil(text(.unavailable), "no usable answer: no status line")
         XCTAssertEqual(text(.preparing), "Preparing…")
         XCTAssertEqual(text(.uploading(percent: nil)), "Uploading…")
         XCTAssertEqual(text(.uploading(percent: 40)), "Uploading… 40%")

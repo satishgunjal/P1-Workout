@@ -2,17 +2,17 @@ import SwiftUI
 
 /// The Back Up to iCloud row on the Backup and Restore screen (docs/features/settings-export.md, "The Settings screen"):
 /// the button, and under its name the status line of `ICloudBackupRowModel` — "Preparing…" with a spinner, the upload
-/// states with a thin progress bar, the green tick, the copy's date, or a failure in orange. With no status (iCloud not
-/// available) the row is the button alone. The status text, the bar and the tick are their own accessibility elements,
-/// outside the button's label (a Button merges its label's children into one element), so the button's label is
-/// exactly "Back Up to iCloud" in every state.
+/// states with a thin progress bar, the green tick, the copy's date, or a failure in orange. With no status (signed
+/// out, before the first reading, or no usable answer from iCloud) the row is the button alone. The status text, the
+/// bar and the tick are their own accessibility elements, outside the button's label (a Button merges its label's
+/// children into one element), so the button's label is exactly "Back Up to iCloud" in every state.
 struct SettingsICloudBackUpRow: View {
     let model: ICloudBackupRowModel
     let iCloudAvailable: Bool
     let onTap: () -> Void
 
     var body: some View {
-        // The status line's ONE gate: the text for the state (nil when hidden).
+        // The status line's ONE gate: the text for the state (nil for `.checking`, `.iCloudOff` and `.unavailable`).
         if let text = ICloudBackupRow.text(for: model.state, now: Date(), calendar: .current, locale: .current) {
             VStack(alignment: .leading, spacing: 6) {
                 button

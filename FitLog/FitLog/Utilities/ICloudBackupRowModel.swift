@@ -11,6 +11,11 @@ import SwiftData
 /// copy's date during the tick — which the sheet keeps current with `follow()`) and the Back Up to iCloud row on the
 /// Backup and Restore screen (`SettingsICloudBackUpRow`, which also watches with `watch()` while it shows).
 ///
+/// It tells three blank situations apart: `.iCloudOff` — iCloud not available to FitLog, known without a reading from
+/// the `isSignedIn` seam (live: `ICloudBackup.isAvailable`) — at the model's build and at every reading; `.checking` —
+/// signed in, from the build until the first reading returns, and never again; `.unavailable` — signed in, but the
+/// reading gave no usable answer. None of the three shows a remembered failure, and none clears it.
+///
 /// The remembered failure is the ONLY thing it stores: one string under `failureKey` in `seams.defaults` — the
 /// failure's raw value. The next backup clears it when it starts; an upload failure (iCloud full, an upload error) is
 /// also cleared by the first reading that reports the copy fully uploaded, while "Couldn't back up" (the row's own)
@@ -37,6 +42,10 @@ final class ICloudBackupRowModel {
         /// Called when the Backup and Restore screen starts and stops watching (the live percent query).
         var startWatching: @MainActor () -> Void = {}
         var stopWatching: @MainActor () -> Void = {}
+        /// iCloud is available to FitLog — read at the model's build and before every reading, so signed out is known
+        /// without a reading. Live: `ICloudBackup.isAvailable`; the fake status and the tests keep the default, signed in.
+        /// Declared last, so the memberwise init's existing calls stay as they are.
+        var isSignedIn: @MainActor () -> Bool = { true }
     }
 
     /// The alerts the tap asks the view for — the existing "iCloud Backup Failed" alert's two messages.
@@ -48,8 +57,9 @@ final class ICloudBackupRowModel {
     static let pollInterval: Duration = .seconds(1)
 
     /// What the Back Up to iCloud row shows, and — through `SettingsRowValues.backup` — the main screen's Backup and
-    /// Restore row's value.
-    private(set) var state: ICloudBackupRow.State = .hidden
+    /// Restore row's value. At the build: `.iCloudOff` when `seams.isSignedIn()` is false, otherwise `.checking`, which
+    /// the first reading replaces; nothing sets `.checking` afterwards.
+    private(set) var state: ICloudBackupRow.State
 
     private let seams: Seams
     /// A backup is being built or written.
@@ -63,13 +73,15 @@ final class ICloudBackupRowModel {
 
     init(seams: Seams) {
         self.seams = seams
+        self.state = seams.isSignedIn() ? .checking : .iCloudOff
     }
 
     // MARK: - The tap
 
     /// The backup itself, whoever started it (the tap or the schedule). Starting it clears a remembered failure and shows "Preparing…"; a write that returns makes
     /// the model await this backup's upload and read the copy once; not signed in or unavailable remembers nothing,
-    /// reads the copy once and asks for the matching alert; any other failure is remembered and shown in the row. No
+    /// refreshes once (`refresh()`, which makes no reading when `seams.isSignedIn()` is false) and asks for the
+    /// matching alert; any other failure is remembered and shown in the row. No
     /// alert on success, and never a toast. A start while a backup is being built or written does nothing.
     func backUp(_ write: () async throws -> Void) async -> Alert? {
         guard !isWriting else { return nil }
@@ -128,8 +140,10 @@ final class ICloudBackupRowModel {
     }
 
     /// One reading of the seam. Does nothing while a backup is being built or written (R1); a reading that was in
-    /// flight when a backup started is dropped (R2); while the tick shows, the row is left alone (R3). Then: iCloud
-    /// unavailable → no status line, also with a remembered failure; a copy iOS reports fully uploaded clears a
+    /// flight when a backup started is dropped (R2); while the tick shows, the row is left alone (R3). Then: not signed
+    /// in (`seams.isSignedIn()` false) → `.iCloudOff` with NO reading; a reading with no usable answer → `.unavailable`,
+    /// or `.iCloudOff` if signed out meanwhile — neither shows a remembered failure nor clears it; a copy iOS reports
+    /// fully uploaded clears a
     /// remembered upload failure (iCloud full or an upload error — never "Couldn't back up", the row's own) and its own
     /// failure, if any, is not remembered; a copy not fully uploaded that carries a failure has it remembered; a
     /// remembered failure shows, whatever the seam says, until the next backup starts or — an upload failure — until
@@ -139,12 +153,17 @@ final class ICloudBackupRowModel {
     /// too. A copy already uploaded with no backup of this model awaited shows its date at once, with no tick.
     func refresh() async {
         guard !isWriting, tickOwner == nil else { return }
+        // Signed out is known without a reading.
+        guard seams.isSignedIn() else {
+            state = .iCloudOff
+            return
+        }
         let generation = backupGeneration
         let copy = await seams.status()
         guard generation == backupGeneration, !isWriting, tickOwner == nil else { return }
 
         if copy == .unavailable {
-            state = .hidden
+            state = seams.isSignedIn() ? .unavailable : .iCloudOff
             return
         }
         if case .present(let status) = copy {
@@ -222,8 +241,9 @@ final class ICloudBackupRowModel {
 
     /// The live seams — the live reading with the percent query's percentage, a real sleep, `UserDefaults.standard` for
     /// the remembered failure and for the voice-recordings setting, the write `ICloudBackup.backUp` (its only call in
-    /// the app), and the percent query started and stopped by `watch()` — or, in a DEBUG simulator build launched with
-    /// one of the fake arguments, the fake's seams (`ICloudBackupFakeStatus`).
+    /// the app), the percent query started and stopped by `watch()`, and `ICloudBackup.isAvailable` as `isSignedIn` — or,
+    /// in a DEBUG simulator build launched with one of the fake arguments, the fake's seams (`ICloudBackupFakeStatus`,
+    /// which keep `isSignedIn`'s default, signed in).
     private static func makeForApp() -> ICloudBackupRowModel {
         #if DEBUG && targetEnvironment(simulator)
         if let fake = ICloudBackupFakeStatus.active { return ICloudBackupRowModel(seams: fake.seams) }
@@ -238,6 +258,7 @@ final class ICloudBackupRowModel {
                 try await ICloudBackup.backUp(context: context, includeAudio: includeAudio)
             },
             startWatching: { query.start() },
-            stopWatching: { query.stop() }))
+            stopWatching: { query.stop() },
+            isSignedIn: { ICloudBackup.isAvailable }))
     }
 }

@@ -3,7 +3,8 @@ import XCTest
 
 /// The Back Up to iCloud row's model, `ICloudBackupRowModel` (docs/features/settings-export.md, "iCloud backup and
 /// restore" → "Back up"): the tap's states in order, the failures in the row and remembered, the alerts only for not
-/// signed in and unavailable, the date from the iCloud copy, and nothing shown when iCloud is not available. Driven by
+/// signed in and unavailable, the date from the iCloud copy, and the three states with nothing shown — iCloud off
+/// (signed out, known without a reading), checking (before the first reading) and no usable answer. Driven by
 /// fake states and a sleep that returns at once; every model gets its own UserDefaults suite (`makeTestDefaults()`),
 /// never `UserDefaults.standard`, and nothing touches iCloud.
 @MainActor
@@ -502,7 +503,205 @@ final class ICloudBackupRowModelTests: XCTestCase {
         defaults.set(ICloudBackupFailure.couldNotBackUp.rawValue, forKey: key)
         let model = makeModel(defaults: defaults, status: { .unavailable })
         await model.refresh()
-        XCTAssertEqual(model.state, .hidden)
+        XCTAssertEqual(model.state, .unavailable, "signed in (the seam's default), no usable answer")
         XCTAssertNil(text(model.state, now: Date(timeIntervalSince1970: 0)))
+    }
+
+    // MARK: - The three blank states: iCloud off, checking, no usable answer
+
+    /// The `isSignedIn` seam's answer, which the test changes between readings (or during one).
+    @MainActor private final class SignIn {
+        var isSignedIn: Bool
+        init(_ isSignedIn: Bool) { self.isSignedIn = isSignedIn }
+    }
+
+    /// A status seam that counts its calls and answers `copy`. `onCall` runs inside each call, after it is counted.
+    /// While `holds` is true each call suspends after that, until `release()` — so a reading can be kept in flight.
+    @MainActor private final class Reading {
+        var copy: ICloudCopy
+        var holds = false
+        var onCall: (@MainActor () -> Void)?
+        private(set) var calls = 0
+        private var held: [CheckedContinuation<Void, Never>] = []
+
+        init(_ copy: ICloudCopy) { self.copy = copy }
+
+        /// A reading is suspended, waiting for `release()`.
+        var isHolding: Bool { !held.isEmpty }
+
+        func read() async -> ICloudCopy {
+            calls += 1
+            onCall?()
+            if holds { await withCheckedContinuation { held.append($0) } }
+            return copy
+        }
+
+        /// Lets every held reading return (with `copy` as it is then); later readings no longer hold. Safe to call when
+        /// nothing is held.
+        func release() {
+            holds = false
+            let waiting = held
+            held = []
+            waiting.forEach { $0.resume() }
+        }
+    }
+
+    @MainActor private final class Flag {
+        var value = false
+    }
+
+    /// A model over `reading`, whose `isSignedIn` seam reads `signIn` at every call.
+    private func makeModel(signIn: SignIn, reading: Reading, defaults: UserDefaults) -> ICloudBackupRowModel {
+        ICloudBackupRowModel(seams: .init(status: { await reading.read() }, sleep: { _ in }, defaults: defaults,
+                                          settings: makeTestDefaults(), write: { _, _ in },
+                                          isSignedIn: { signIn.isSignedIn }))
+    }
+
+    /// Starts `refresh()` in a task and yields — at most 10,000 times — until it returns or `reading` holds a reading,
+    /// so a model that waits on a held reading ends the test RED instead of hanging it. Returns whether `refresh()`
+    /// returned, and the task: release `reading` before awaiting it.
+    private func startRefresh(_ model: ICloudBackupRowModel, reading: Reading) async
+        -> (returned: Bool, task: Task<Void, Never>) {
+        let done = Flag()
+        let task = Task { await model.refresh(); done.value = true }
+        var spins = 0
+        while !done.value && !reading.isHolding && spins < 10_000 { await Task.yield(); spins += 1 }
+        return (done.value, task)
+    }
+
+    /// P1: signed out is known without a reading — `.iCloudOff` from the build, and a refresh makes no reading, even
+    /// one that would never return.
+    func testSignedOut_isICloudOffBeforeAnyReading_andARefreshMakesNoReading() async {
+        let reading = Reading(present(uploaded: true, madeAt: Date(timeIntervalSince1970: 1_600_000_000)))
+        reading.holds = true
+        let model = makeModel(signIn: SignIn(false), reading: reading, defaults: makeTestDefaults())
+        XCTAssertEqual(model.state, .iCloudOff, "signed out at the build: iCloud off before any reading, not checking")
+
+        let (returned, task) = await startRefresh(model, reading: reading)
+        XCTAssertEqual(reading.calls, 0, "signed out: refresh() makes no reading")
+        XCTAssertFalse(reading.isHolding, "no reading in flight")
+        XCTAssertTrue(returned, "refresh() returned without waiting for a reading")
+        XCTAssertEqual(model.state, .iCloudOff, "still iCloud off after the refresh")
+
+        reading.release()
+        await task.value
+    }
+
+    /// P2: signed in, `.checking` until the first reading returns; its result replaces it; and while a later reading
+    /// is on its way the state is the previous reading's, never `.checking` again.
+    func testSignedIn_isCheckingUntilTheFirstReadingReturns_thenTheReadingsState_neverCheckingAgain() async {
+        let madeAt = Date(timeIntervalSince1970: 1_600_000_000)
+
+        // No copy — the first reading held in flight, then let through.
+        let none = Reading(.absent)
+        none.holds = true
+        let a = makeModel(signIn: SignIn(true), reading: none, defaults: makeTestDefaults())
+        XCTAssertEqual(a.state, .checking, "signed in at the build: checking before any reading")
+        XCTAssertEqual(none.calls, 0, "the build makes no reading")
+        let (firstReturned, first) = await startRefresh(a, reading: none)
+        XCTAssertFalse(firstReturned, "the first reading is held")
+        XCTAssertTrue(none.isHolding, "the first reading is in flight")
+        XCTAssertEqual(a.state, .checking, "still checking while the first reading is on its way")
+        none.release()
+        await first.value
+        XCTAssertEqual(a.state, .notBackedUp, "no copy: the first reading's result replaces checking")
+
+        // A fully uploaded copy.
+        let reading = Reading(present(uploaded: true, madeAt: madeAt))
+        let b = makeModel(signIn: SignIn(true), reading: reading, defaults: makeTestDefaults())
+        XCTAssertEqual(b.state, .checking, "signed in at the build: checking before any reading")
+        await b.refresh()
+        XCTAssertEqual(b.state, .lastBackedUp(madeAt), "a fully uploaded copy: its date")
+
+        // A second reading in flight: the first reading's state, seen from inside the reading and while it is held.
+        var seen: [ICloudBackupRow.State] = []
+        reading.onCall = { seen.append(b.state) }
+        reading.copy = .absent
+        reading.holds = true
+        let (secondReturned, second) = await startRefresh(b, reading: reading)
+        XCTAssertFalse(secondReturned, "the second reading is held")
+        XCTAssertTrue(reading.isHolding, "the second reading is in flight")
+        XCTAssertEqual(seen, [.lastBackedUp(madeAt)], "inside the second reading: the first reading's state")
+        XCTAssertEqual(b.state, .lastBackedUp(madeAt), "while the second reading is on its way: never checking")
+        reading.release()
+        await second.value
+        XCTAssertEqual(b.state, .notBackedUp, "the second reading's result")
+        XCTAssertEqual(reading.calls, 2)
+        reading.onCall = nil
+    }
+
+    /// P3: signed in, no usable answer → `.unavailable`; signed out at a refresh → `.iCloudOff`; neither shows a
+    /// remembered failure of any kind, and neither clears it.
+    func testNoUsableAnswer_isUnavailable_signedOutIsICloudOff_aRememberedFailureNeitherShownNorCleared() async {
+        let madeAt = Date(timeIntervalSince1970: 1_600_000_000)
+
+        // Nothing remembered.
+        let signIn = SignIn(true)
+        let reading = Reading(.unavailable)
+        let defaults = makeTestDefaults()
+        let model = makeModel(signIn: signIn, reading: reading, defaults: defaults)
+        await model.refresh()
+        XCTAssertEqual(model.state, .unavailable, "signed in, no usable answer: unavailable, not iCloud off")
+        XCTAssertEqual(reading.calls, 1)
+        signIn.isSignedIn = false
+        await model.refresh()
+        XCTAssertEqual(model.state, .iCloudOff, "signed out at the refresh: iCloud off, not unavailable")
+        XCTAssertEqual(reading.calls, 1, "signed out: no reading")
+        XCTAssertNil(defaults.object(forKey: key), "nothing remembered")
+
+        for failure in [ICloudBackupFailure.iCloudFull, .upload, .couldNotBackUp] {
+            // Signed in, no usable answer.
+            let kept = makeTestDefaults()
+            kept.set(failure.rawValue, forKey: key)
+            let unusable = Reading(.unavailable)
+            let signedIn = makeModel(signIn: SignIn(true), reading: unusable, defaults: kept)
+            await signedIn.refresh()
+            XCTAssertEqual(signedIn.state, .unavailable, "\(failure): unavailable, the failure not shown")
+            XCTAssertEqual(unusable.calls, 1, "\(failure): one reading")
+            XCTAssertEqual(kept.string(forKey: key), failure.rawValue, "\(failure): still remembered")
+
+            // Signed out at the refresh, over a fully uploaded copy (which, read, would clear an upload failure).
+            let stored = makeTestDefaults()
+            stored.set(failure.rawValue, forKey: key)
+            let out = SignIn(true)
+            let uploaded = Reading(present(uploaded: true, madeAt: madeAt))
+            let signedOut = makeModel(signIn: out, reading: uploaded, defaults: stored)
+            out.isSignedIn = false
+            await signedOut.refresh()
+            XCTAssertEqual(signedOut.state, .iCloudOff, "\(failure): iCloud off, the failure not shown")
+            XCTAssertEqual(uploaded.calls, 0, "\(failure): signed out, no reading")
+            XCTAssertEqual(stored.string(forKey: key), failure.rawValue, "\(failure): still remembered")
+        }
+    }
+
+    /// P3: signed in, out and in again across three refreshes over a fully uploaded copy; and signed out while a
+    /// reading with no usable answer is on its way → `.iCloudOff`, a remembered failure kept.
+    func testSignedInOutIn_readsTheDate_iCloudOff_theDate_andSignedOutDuringAReading_isICloudOff() async {
+        let madeAt = Date(timeIntervalSince1970: 1_600_000_000)
+        let signIn = SignIn(true)
+        let reading = Reading(present(uploaded: true, madeAt: madeAt))
+        let model = makeModel(signIn: signIn, reading: reading, defaults: makeTestDefaults())
+
+        await model.refresh()
+        XCTAssertEqual(model.state, .lastBackedUp(madeAt), "signed in: the copy's date")
+        signIn.isSignedIn = false
+        await model.refresh()
+        XCTAssertEqual(model.state, .iCloudOff, "signed out: iCloud off")
+        signIn.isSignedIn = true
+        await model.refresh()
+        XCTAssertEqual(model.state, .lastBackedUp(madeAt), "signed in again: the copy's date")
+        XCTAssertEqual(reading.calls, 2, "a reading only while signed in")
+
+        // Signed out while the reading is on its way, which then gives no usable answer.
+        let defaults = makeTestDefaults()
+        defaults.set(ICloudBackupFailure.upload.rawValue, forKey: key)
+        let during = SignIn(true)
+        let unusable = Reading(.unavailable)
+        unusable.onCall = { during.isSignedIn = false }
+        let signedOutDuring = makeModel(signIn: during, reading: unusable, defaults: defaults)
+        await signedOutDuring.refresh()
+        XCTAssertEqual(signedOutDuring.state, .iCloudOff, "signed out meanwhile: iCloud off, not unavailable")
+        XCTAssertEqual(unusable.calls, 1)
+        XCTAssertEqual(defaults.string(forKey: key), "upload", "the remembered failure is kept")
     }
 }

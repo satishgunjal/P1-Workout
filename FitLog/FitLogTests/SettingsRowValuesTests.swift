@@ -97,7 +97,9 @@ final class SettingsRowValuesTests: XCTestCase {
 
     func testBackup_eachStatesValue_todayYesterdayAndTheShortDate_neverAPercentage() throws {
         let now = try march(15, 20, 30)
-        XCTAssertNil(backup(.hidden, now: now), "signed out or unavailable: no value")
+        XCTAssertNil(backup(.checking, now: now), "before the first reading: no value")
+        XCTAssertNil(backup(.iCloudOff, now: now), "signed out: no value")
+        XCTAssertNil(backup(.unavailable, now: now), "no usable answer: no value")
         XCTAssertEqual(backup(.preparing, now: now), .text("Preparing\u{2026}"), "a backup being built")
         XCTAssertEqual(backup(.backedUp(try march(15, 9, 41)), now: now), .text("Today"), "the tick: the copy's date")
         XCTAssertEqual(backup(.uploading(percent: nil), now: now), .text("Uploading…"))
