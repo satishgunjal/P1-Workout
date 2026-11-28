@@ -305,7 +305,7 @@ extension XCTestCase {
                                  in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let id = "settingsBackupRow"
         let values = ["Today", "Yesterday", "Not backed up yet", "Uploading…", "Waiting to upload",
-                      "Last backup failed", "Preparing…", "iCloud Off", "Checking…", "Unavailable"]
+                      "Last backup failed", "Preparing…", "iCloud Off", "Checking…", "Unavailable", "iCloud Full"]
         let row = settingsElement(id, in: app)
         bringOnSettingsScreen(row, in: app, file: file, line: line)
         let reached = settingsPoll(timeout: timeout) {

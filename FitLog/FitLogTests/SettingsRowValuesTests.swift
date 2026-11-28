@@ -106,7 +106,8 @@ final class SettingsRowValuesTests: XCTestCase {
         XCTAssertEqual(backup(.uploading(percent: 40), now: now), .text("Uploading…"), "never a percentage")
         XCTAssertEqual(backup(.waiting, now: now), .text("Waiting to upload"))
         XCTAssertEqual(backup(.notBackedUp, now: now), .text("Not backed up yet"))
-        XCTAssertEqual(backup(.failed(.iCloudFull), now: now), .failed)
+        XCTAssertEqual(backup(.failed(.iCloudFull), now: now), .warning("iCloud Full"),
+                       "iCloud full: words, not the mark")
         XCTAssertEqual(backup(.failed(.upload), now: now), .failed)
         XCTAssertEqual(backup(.failed(.couldNotBackUp), now: now), .failed)
         let justAfterMidnight = try march(15, 0, 5)

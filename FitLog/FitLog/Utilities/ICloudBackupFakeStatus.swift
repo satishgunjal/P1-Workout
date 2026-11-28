@@ -36,6 +36,9 @@ final class ICloudBackupFakeStatus {
         /// Signed in; every reading gives no usable answer (`ICloudCopy.unavailable`), so the main screen's row reads
         /// "Unavailable"; a tap's write returns at once.
         case noAnswer = "-uitestICloudBackupNoAnswer"
+        /// A copy present, made today 09:41, not uploaded, not uploading, failure an upload error (`.upload`), so the
+        /// main screen's row shows the "!"; a tap's write returns at once.
+        case uploadError = "-uitestICloudBackupUploadError"
     }
 
     /// The fake's own suite for the remembered failure.
@@ -85,6 +88,7 @@ final class ICloudBackupFakeStatus {
         case .uploading40: return copy(uploaded: false, uploading: true, percent: 40)
         case .uploaded, .tick: return copy(uploaded: true, uploading: false)
         case .full:        return copy(uploaded: false, uploading: false, failure: .iCloudFull)
+        case .uploadError: return copy(uploaded: false, uploading: false, failure: .upload)
         case .preparing:   return .absent
         case .failsOnce:
             guard succeeded else { return .absent }
@@ -104,7 +108,7 @@ final class ICloudBackupFakeStatus {
             try? await Task.sleep(for: .seconds(1))
             succeeded = true
             readingsSinceSuccess = 0
-        case .waiting, .uploading40, .uploaded, .full, .tick, .checking, .noAnswer:
+        case .waiting, .uploading40, .uploaded, .full, .tick, .checking, .noAnswer, .uploadError:
             return
         }
     }

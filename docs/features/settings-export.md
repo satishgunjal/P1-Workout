@@ -297,12 +297,16 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
   percentage; "Waiting to upload" while
   the copy is present but neither uploaded nor uploading; "Not backed up yet" with no copy; and, after a failure
   (remembered until the next backup starts — an upload failure, iCloud full or an upload error, also goes away as soon
-  as iOS reports the copy fully uploaded, and the date shows), an orange "!" with the VoiceOver label "Last backup
-  failed". In the model's three states with no status line (below, "Back up") the row reads, in the same secondary
-  colour (grey): "iCloud Off" when iCloud is not available to FitLog — signed out, known without a reading
-  (`.iCloudOff`); "Checking…" (the last character the ellipsis U+2026) while signed in, before the model's first
+  as iOS reports the copy fully uploaded, and the date shows), in orange: "iCloud Full" (capital F) for the iCloud-full
+  failure — shown only after a backup failed for it, since FitLog never checks free space in advance; no VoiceOver
+  label of its own, so VoiceOver reads the row's name then "iCloud Full"; no icon beside it — and the "!" with the
+  VoiceOver label "Last backup failed" for the other two failures, the upload error and the backup that could not be
+  made. Both in the same orange, and both show and go away as above. In the model's three states with no status line
+  (below, "Back up") the row reads, in the same secondary colour (grey): "iCloud Off" when iCloud is not available to
+  FitLog — signed out, known without a reading (`.iCloudOff`); "Checking…" (the last character the ellipsis U+2026) while signed in, before the model's first
   reading returns (`.checking`); and "Unavailable" when signed in with no usable answer from iOS (`.unavailable`).
-  "iCloud Off" and "Unavailable" read so also with a remembered failure — never the orange "!". The row always has a
+  "iCloud Off" and "Unavailable" read so also with a remembered failure — never the orange "!" or "iCloud Full". The
+  row always has a
   value. Words only: no spinner, tick, bar or percentage on this row ("Checking…" included). The
   date is the iCloud copy's own; the app stores no backup date. The row's
   label (`SettingsBackupRowLabel`) reads the model's state itself, so the main screen's body is not redrawn by every
@@ -316,7 +320,10 @@ is checked first — a $0 limit is also at the limit), `health` (the value and w
 `healthFootnote` and `versionLine` (a missing field reads as an empty string); for the Coach screen's Memory row,
 `memoryFacts`; `backup` (the Backup and Restore row's value from an `ICloudBackupRow.State`, `now`, a calendar and a
 locale: a non-optional `BackupRow` for every state — `.text(value)` in
-the secondary colour, or `.failed`, drawn as the orange `backupFailedMark` "!" with the VoiceOver label `backupFailedLabel`, "Last backup failed";
+the secondary colour, `.warning(text)` — words drawn in orange, the same orange as the "!", with no accessibility label,
+value, hint or identifier of their own — or `.failed`, drawn as the orange `backupFailedMark` "!" with the VoiceOver
+label `backupFailedLabel`, "Last backup failed"; `.failed(.iCloudFull)` is `.warning("iCloud Full")`, `.failed(.upload)`
+and `.failed(.couldNotBackUp)` are `.failed`;
 `.iCloudOff` is `.text("iCloud Off")`, `.checking` `.text("Checking…")`, `.unavailable` `.text("Unavailable")`;
 `.preparing` is `.text("Preparing…")`, and the tick `.backedUp(date)` and `.lastBackedUp(date)` share one case and so
 one Today / Yesterday / short-date rule); and, for the Backup and
@@ -850,9 +857,12 @@ model container is opened with `cloudKitDatabase: .none` (SE6).
     (the tick's wait does not end), `-uitestICloudBackupFailsOnce` (the first write fails; a later one succeeds,
     then two readings at 40, then fully uploaded), `-uitestICloudBackupChecking` (a reading never returns while the
     Settings sheet is open — it returns no copy only once its task is cancelled, the sheet closed — so the main
-    screen's row stays on "Checking…"; a tap's write returns at once) and `-uitestICloudBackupNoAnswer` (every reading
+    screen's row stays on "Checking…"; a tap's write returns at once), `-uitestICloudBackupNoAnswer` (every reading
     gives no usable answer, `ICloudCopy.unavailable`, so the main screen's row reads "Unavailable"; a tap's write
-    returns at once). A copy's date is 09:41 local time today. With one active, the screen
+    returns at once) and `-uitestICloudBackupUploadError` (a copy present, not uploaded, not uploading, with the upload
+    error, `.upload`, so the main screen's row shows the "!"; a tap's write returns at once). With
+    `-uitestICloudBackupFull` the main screen's row reads "iCloud Full". A copy's date is 09:41 local time today. With
+    one active, the screen
     treats iCloud as available, the write is the fake's (its `write` seam ignores its arguments and runs the fake's own,
     so the real `ICloudBackup.backUp` is never called), the percent
     query never starts, the `isSignedIn` seam keeps its default (signed in), and the remembered failure lives in the
@@ -1394,9 +1404,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   NavigationStack (`SettingsBackupOutcomeAlerts`), so they show after the user left the Backup and Restore screen** →
   NO GUARD (it needs a signed-in iCloud account).
 - **The main screen's Backup and Restore row value — "Today", "Yesterday" or the short date ("Mar 10") for a fully
-  uploaded copy by calendar days, "Not backed up yet", "Uploading…" (never a percentage), "Waiting to upload", the "!"
-  with the VoiceOver label "Last backup failed" for any failure — a remembered upload failure while the copy is not
-  fully uploaded, then "Today" once it is — "Preparing…" (the last character U+2026) while a backup is built, during
+  uploaded copy by calendar days, "Not backed up yet", "Uploading…" (never a percentage), "Waiting to upload", exactly
+  "iCloud Full" (orange words, `.warning`) for the iCloud-full failure — never the mark, never "iCloud full" or "iCloud
+  is full" — and the "!" with the VoiceOver label "Last backup failed" for the upload error and the backup that could
+  not be made — never "iCloud Full" — a remembered upload failure while the copy is not fully uploaded, then "Today"
+  once it is — "Preparing…" (the last character U+2026) while a backup is built, during
   the tick the copy's own date exactly as `.lastBackedUp` with the same date reads (never "Backed up"), and in the
   three states with no status line exactly "iCloud Off" (`.iCloudOff`), "Checking…" (`.checking`, the last character
   U+2026) and "Unavailable" (`.unavailable`) — text, never the "!", never "iCloud off", "Checking..." or "Not
@@ -1416,13 +1428,25 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   signed in with no usable answer → "Unavailable", also with a remembered failure of each kind, never the mark and
   never "iCloud Full" →
   `SettingsBackupRowValueTests.testThroughTheModel_signedInWithNoUsableAnswer_isUnavailable_evenWithEachRememberedFailure`;
+  iCloud full exactly `.warning("iCloud Full")` (not the mark, not "iCloud full", "iCloud is full" or grey text), the
+  upload error and the backup that could not be made the mark (not "iCloud Full"), the mark "!" and its label "Last
+  backup failed" →
+  `SettingsBackupRowValueTests.testBackup_iCloudFull_isTheWarningICloudFull_exactly_andTheOtherFailuresKeepTheMark`;
+  through the model, "iCloud Full" from a reading of a copy not fully uploaded that carries iCloud full (and remembered
+  under `failureKey`), still "iCloud Full" after a relaunch's first reading, "Preparing…" from the next backup's start →
+  `SettingsBackupRowValueTests.testThroughTheModel_iCloudFull_isRemembered_outlivesARelaunch_andTheNextBackupsStartIsPreparing`,
+  and with iCloud full remembered a fully uploaded reading → the copy's date ("Today"), the stored failure gone →
+  `SettingsBackupRowValueTests.testThroughTheModel_iCloudFullRemembered_aFullyUploadedReading_isTheCopysDate_andClearsIt`;
   "Preparing…" while the write runs, the tick carrying EXACTLY the reading's copy date for its one 3-second wait, the
   same value after it →
   `ICloudBackupRowModelTests.testBackUp_theMainRowsValue_preparing_thenTheTickCarriesTheReadingsCopyDate_thenTheSameValue`
   (and the three tick entries of `ICloudBackupRowModelTests` assert `.backedUp(madeAt)` exactly); the status line still
   "Backed up" during the tick, whatever the date → `ICloudBackupRowTests.testText_eachState_wordForWord_todayYesterdayAndEarlier`.
   On screen, through the fake
-  status or none, the nine `SettingsScreenshotTests` below (`testMainBackupRowTodayDark` and the eight after it), a failed
+  status or none, the ten `SettingsScreenshotTests` below (`testMainBackupRowTodayDark` and the nine after it — the
+  upload error through `-uitestICloudBackupUploadError` showing the mark, read as "Last backup failed" →
+  `testMainBackupRowFailedDark`; iCloud full through `-uitestICloudBackupFull` reading "iCloud Full", the row's text
+  without "Last backup failed" and no element so labelled in the row → `testMainBackupRowICloudFullDark`), a failed
   backup showing the mark and the next backup taking the row to "Today", with no alert →
   `SettingsMainScreenUITests.testBackupRow_aFailureShowsTheMark_andTheRowFollowsTheNextBackupToToday`, and the row
   reading "Today" during the tick while the Backup and Restore screen still reads "Backed up" with the tick →
@@ -1432,10 +1456,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `SettingsScreenshotTests.testMainBackupRowICloudOffDark`; "Checking…" through `-uitestICloudBackupChecking` →
   `SettingsScreenshotTests.testMainBackupRowCheckingDark`; "Unavailable" through `-uitestICloudBackupNoAnswer`, and the
   Backup and Restore screen then showing the Back Up to iCloud row with no status line →
-  `SettingsScreenshotTests.testMainBackupRowUnavailableDark`. The mark's orange and the three values' grey → NO
-  GUARD (a UI test cannot read a colour; the pictures `settings-21-main-backup-failed-dark`,
-  `settings-26-main-backup-icloud-off-dark`, `settings-27-main-backup-checking-dark` and
-  `settings-28-main-backup-unavailable-dark` show them).
+  `SettingsScreenshotTests.testMainBackupRowUnavailableDark`. The mark's orange, the orange of "iCloud Full" and the
+  three values' grey → NO GUARD (a UI test cannot read a colour; the pictures `settings-21-main-backup-failed-dark`,
+  `settings-29-main-backup-icloud-full-dark`, `settings-26-main-backup-icloud-off-dark`,
+  `settings-27-main-backup-checking-dark` and `settings-28-main-backup-unavailable-dark` show them).
 - **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
   builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence` — the two
@@ -1458,8 +1482,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testMainBackupRowTodayDark` ("Today"; `settings-17-main-backup-today-dark`), `testMainBackupRowNotBackedUpDark`
   ("Not backed up yet"; `settings-18-main-backup-not-backed-up-dark`), `testMainBackupRowUploadingDark` ("Uploading…",
   no "%" and no "40"; `settings-19-main-backup-uploading-dark`), `testMainBackupRowWaitingDark` ("Waiting to upload";
-  `settings-20-main-backup-waiting-dark`), `testMainBackupRowFailedDark` (the "!", read as "Last backup failed";
-  `settings-21-main-backup-failed-dark`), `testMainBackupRowPreparingDark` ("Not backed up yet", then Back Up to iCloud
+  `settings-20-main-backup-waiting-dark`), `testMainBackupRowFailedDark` (`-uitestICloudBackupUploadError`: the "!",
+  read as "Last backup failed"; `settings-21-main-backup-failed-dark`), `testMainBackupRowICloudFullDark`
+  (`-uitestICloudBackupFull`: "iCloud Full", and not "Last backup failed"; `settings-29-main-backup-icloud-full-dark`),
+  `testMainBackupRowPreparingDark` ("Not backed up yet", then Back Up to iCloud
   tapped on the Backup and Restore screen, its status "Preparing…", and back on the main screen the row reads
   "Preparing…"; `settings-25-main-backup-preparing-dark`), `testMainBackupRowICloudOffDark` (no fake status, signed
   out: "iCloud Off"; `settings-26-main-backup-icloud-off-dark`), `testMainBackupRowCheckingDark`

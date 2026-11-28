@@ -510,14 +510,29 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-20-main-backup-waiting-dark")
     }
 
-    /// `-uitestICloudBackupFull`: a copy that couldn't upload because iCloud is full — the row shows the orange "!",
-    /// which XCUITest reads through its VoiceOver label, "Last backup failed".
+    /// `-uitestICloudBackupUploadError`: a copy that couldn't upload because of an upload error — the row shows the
+    /// orange "!", which XCUITest reads through its VoiceOver label, "Last backup failed".
     @MainActor
     func testMainBackupRowFailedDark() throws {
         continueAfterFailure = false
-        openMainScreen(fake: "-uitestICloudBackupFull")
+        openMainScreen(fake: "-uitestICloudBackupUploadError")
         assertMainBackupRow(reads: "Last backup failed")
         shot("settings-21-main-backup-failed-dark")
+    }
+
+    /// `-uitestICloudBackupFull`: a copy that couldn't upload because iCloud is full — the row reads "iCloud Full" (in
+    /// orange, which only the picture shows), never the "!" and its VoiceOver label "Last backup failed".
+    @MainActor
+    func testMainBackupRowICloudFullDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupFull")
+        assertMainBackupRow(reads: "iCloud Full")
+        let text = settingsRowText("settingsBackupRow", in: app)
+        XCTAssertFalse(text.contains("Last backup failed"), "iCloud full: not the mark — the row reads '\(text)'")
+        let marks = settingsElement("settingsBackupRow", in: app).descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", "Last backup failed"))
+        XCTAssertEqual(marks.count, 0, "iCloud full: no element labelled 'Last backup failed' in the row")
+        shot("settings-29-main-backup-icloud-full-dark")
     }
 
     /// `-uitestICloudBackupPreparing`: no copy; Back Up to iCloud is tapped on the Backup and Restore screen and its
