@@ -3,7 +3,7 @@ import XCTest
 /// The Settings main screen (docs/features/settings-export.md, "The Settings screen"): its groups and rows in order,
 /// with none of the old cards; the version line; the Units and Appearance menus writing their settings; the Body Weight
 /// screen; Developer Tools holding the four developer tools, none of them left on the main screen; and the Backup and
-/// Restore row's value after a failed backup and the next one. Not a screenshot test.
+/// Restore row's value after a failed backup and the next one, and during the tick. Not a screenshot test.
 final class SettingsMainScreenUITests: XCTestCase {
 
     /// The main screen's order, top to bottom: each group's header, then its rows; the version line last.
@@ -338,6 +338,40 @@ final class SettingsMainScreenUITests: XCTestCase {
         tapBackUpToICloud(in: app)
         goBackToSettings(from: "Backup and Restore", in: app)
         assertSettingsBackupRow(reads: "Today", timeout: 30, in: app)
+        XCTAssertEqual(app.alerts.count, 0, "no alert is showing")
+    }
+
+    // MARK: - 7. The Backup and Restore row during the tick: the copy's date, while the Backup screen reads "Backed up"
+
+    /// `-uitestICloudBackupTick` (the debug-only fake status): a copy fully uploaded, made today; a tap's write returns
+    /// at once and the tick's wait does not end. The main screen's row reads "Today"; after Back Up to iCloud is tapped
+    /// and the Backup and Restore screen's status reads "Backed up", the main screen's row still reads "Today" — the
+    /// tick's copy date, not only the row's name — and the Backup and Restore screen, opened again, still reads
+    /// "Backed up" with the tick. No alert.
+    @MainActor
+    func testBackupRow_duringTheTick_readsToday_andTheBackupScreenStillReadsBackedUp() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitestClean", "-uitestICloudBackupTick"]
+        app.launch()
+        openSettingsFromToday(app)
+        assertSettingsBackupRow(reads: "Today", in: app)
+
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        tapBackUpToICloud(in: app)
+        let status = settingsElement("backupICloudStatus", in: app)
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { status.exists && status.label == "Backed up" },
+                      "the Back Up to iCloud status reads 'Backed up' — it reads "
+                      + "'\(status.exists ? status.label : "nothing")'")
+        goBackToSettings(from: "Backup and Restore", in: app)
+        assertSettingsBackupRow(reads: "Today", in: app)
+
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        let again = settingsElement("backupICloudStatus", in: app)
+        XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { again.exists && again.label == "Backed up" },
+                      "opened again, the status still reads 'Backed up' — it reads "
+                      + "'\(again.exists ? again.label : "nothing")'")
+        XCTAssertTrue(settingsElement("backupICloudTick", in: app).waitForExistence(timeout: UITestWait.element),
+                      "the tick still shows")
         XCTAssertEqual(app.alerts.count, 0, "no alert is showing")
     }
 

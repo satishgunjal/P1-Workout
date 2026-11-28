@@ -12,8 +12,10 @@ nonisolated enum ICloudBackupRow {
         case preparing
         /// iOS reports the copy uploading; the whole-number percentage when iOS gives one.
         case uploading(percent: Int?)
-        /// The tick, for about 3 seconds after this model's backup is fully uploaded.
-        case backedUp
+        /// The tick, for about 3 seconds after this model's backup is fully uploaded, with the fully uploaded copy's own
+        /// date — the date of the reading that started the tick. The status line reads "Backed up" whatever the date;
+        /// the main screen's Backup and Restore row shows the date (`SettingsRowValues.backup`).
+        case backedUp(Date)
         /// A fully uploaded copy, with the copy's own date.
         case lastBackedUp(Date)
         /// A copy that is not fully uploaded and not uploading (no internet included).
@@ -44,7 +46,8 @@ nonisolated enum ICloudBackupRow {
 
     /// The status line under the row's name; nil (no line) when hidden. A date reads "Today at {time}" on `now`'s day,
     /// "Yesterday at {time}" on the day before, otherwise "{date} at {time}" — {time} in the locale's short time style,
-    /// {date} in its medium date style, both in `calendar` and its time zone.
+    /// {date} in its medium date style, both in `calendar` and its time zone. The tick reads "Backed up" whatever its
+    /// date.
     static func text(for state: State, now: Date, calendar: Calendar, locale: Locale) -> String? {
         switch state {
         case .hidden:

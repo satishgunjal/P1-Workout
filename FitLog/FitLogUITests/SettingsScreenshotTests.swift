@@ -520,6 +520,21 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-21-main-backup-failed-dark")
     }
 
+    /// `-uitestICloudBackupPreparing`: no copy; Back Up to iCloud is tapped on the Backup and Restore screen and its
+    /// write never returns — back on the main screen, the row reads "Preparing…" (words only, no spinner).
+    @MainActor
+    func testMainBackupRowPreparingDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupPreparing")
+        assertMainBackupRow(reads: "Not backed up yet")
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        tapBackUpToICloud()
+        assertStatus("Preparing…")
+        goBackToSettings(from: "Backup and Restore", in: app)
+        assertMainBackupRow(reads: "Preparing…")
+        shot("settings-25-main-backup-preparing-dark")
+    }
+
     // MARK: - Helpers
 
     /// Launches with the seeded history, Health not asked, dark and the fake status `fake`, and opens Settings.

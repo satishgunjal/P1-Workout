@@ -5,10 +5,11 @@ import SwiftData
 /// The Back Up to iCloud row's model (docs/features/settings-export.md, "iCloud backup and restore" → "Back up"): the
 /// tap's backup, the readings of the iCloud copy, the tick, and the remembered failure. It is the app's ONE model
 /// (`shared`), alive as long as the app and read by every Settings sheet, so a backup is visible and guarded wherever it
-/// started: a Settings sheet opened during a backup shows "Preparing…", and a start while a backup is being built or
-/// written does nothing. Two views read its `state`: the main screen's Backup and Restore row (`SettingsBackupRowLabel`,
-/// its value, which the sheet keeps current with `follow()`) and the Back Up to iCloud row on the Backup and Restore
-/// screen (`SettingsICloudBackUpRow`, which also watches with `watch()` while it shows).
+/// started: a Settings sheet opened during a backup shows "Preparing…" — on the main screen's row and on the Back Up to
+/// iCloud row — and a start while a backup is being built or written does nothing. Two views read its `state`: the main
+/// screen's Backup and Restore row (`SettingsBackupRowLabel`, its value — "Preparing…" while a backup is built, the
+/// copy's date during the tick — which the sheet keeps current with `follow()`) and the Back Up to iCloud row on the
+/// Backup and Restore screen (`SettingsICloudBackUpRow`, which also watches with `watch()` while it shows).
 ///
 /// The remembered failure is the ONLY thing it stores: one string under `failureKey` in `seams.defaults` — the
 /// failure's raw value. The next backup clears it when it starts; an upload failure (iCloud full, an upload error) is
@@ -133,8 +134,9 @@ final class ICloudBackupRowModel {
     /// failure, if any, is not remembered; a copy not fully uploaded that carries a failure has it remembered; a
     /// remembered failure shows, whatever the seam says, until the next backup starts or — an upload failure — until
     /// a fully uploaded reading clears it; otherwise the copy's state — and the first
-    /// fully uploaded reading of this model's own backup shows the tick for `tickDuration` before its date. A copy
-    /// already uploaded with no backup of this model awaited shows its date at once, with no tick.
+    /// fully uploaded reading of this model's own backup shows the tick for `tickDuration` before its date. The tick
+    /// carries that reading's copy date (`.backedUp(date)`), so the main screen's row shows the date during the tick
+    /// too. A copy already uploaded with no backup of this model awaited shows its date at once, with no tick.
     func refresh() async {
         guard !isWriting, tickOwner == nil else { return }
         let generation = backupGeneration
@@ -160,10 +162,10 @@ final class ICloudBackupRowModel {
             return
         }
         let next = ICloudBackupRow.state(for: copy)
-        if awaitingUpload, case .lastBackedUp = next {
+        if awaitingUpload, case .lastBackedUp(let date) = next {
             awaitingUpload = false
             tickOwner = generation
-            state = .backedUp
+            state = .backedUp(date)
             await seams.sleep(Self.tickDuration)
             // A new backup that started meanwhile took over the row (it cleared `tickOwner`).
             guard tickOwner == generation else { return }

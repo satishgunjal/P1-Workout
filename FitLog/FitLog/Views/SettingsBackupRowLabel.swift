@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// The label of the main Settings screen's Backup and Restore row (docs/features/settings-export.md, "The Settings
-/// screen"): the name, and on the right the backup's state from `ICloudBackupRowModel` — the date of the last fully
-/// uploaded backup, "Uploading…", "Waiting to upload", "Not backed up yet", or an orange "!" after a failure — or
-/// nothing but the chevron (signed out, a backup being built, the tick). It reads `model.state` itself, so
-/// `SettingsView`'s body is not redrawn by every reading.
+/// screen"): the name, and on the right the backup's state from `ICloudBackupRowModel` — "Preparing…" while a backup
+/// is being built, the date of the last fully uploaded backup (during the tick too: the tick carries the copy's date),
+/// "Uploading…", "Waiting to upload", "Not backed up yet", or an orange "!" after a failure — or nothing but the
+/// chevron (signed out or iCloud unavailable). Words only: no spinner, tick, bar or percentage. It reads `model.state`
+/// itself, so `SettingsView`'s body is not redrawn by every reading.
 struct SettingsBackupRowLabel: View {
     let model: ICloudBackupRowModel
 

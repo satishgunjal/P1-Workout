@@ -86,9 +86,10 @@ final class ICloudBackupRowModelTests: XCTestCase {
             .state(.waiting),
             .state(.uploading(percent: nil)),
             .state(.uploading(percent: 40)),
-            .sleep(.backedUp, .seconds(3)),
+            .sleep(.backedUp(madeAt), .seconds(3)),
             .state(.lastBackedUp(madeAt))
-        ], "Preparing, then the upload states, then the tick for exactly 3 seconds, then the copy's date")
+        ], "Preparing, then the upload states, then the tick (carrying the copy's date) for exactly 3 seconds, then the "
+            + "copy's date")
 
         await built.refresh()
         XCTAssertEqual(built.state, .lastBackedUp(madeAt), "a later reading leaves the date")
@@ -113,6 +114,54 @@ final class ICloudBackupRowModelTests: XCTestCase {
             "Preparing…", "Waiting to upload", "Uploading…", "Uploading… 40%", "Backed up",
             "Last backed up: Today at \(time.string(from: madeAt))"
         ])
+    }
+
+    /// The main screen's Backup and Restore row's value for a state, in this class's calendar and locale — the model
+    /// takes no `now`, so the test gives one.
+    private func row(_ state: ICloudBackupRow.State, now: Date) -> SettingsRowValues.BackupRow? {
+        SettingsRowValues.backup(state, now: now, calendar: calendar, locale: locale)
+    }
+
+    func testBackUp_theMainRowsValue_preparing_thenTheTickCarriesTheReadingsCopyDate_thenTheSameValue() async throws {
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2012, month: 5, day: 8, hour: 20, minute: 30)))
+        let cases: [(made: DateComponents, expected: String)] = [
+            (DateComponents(year: 2012, month: 5, day: 8, hour: 9, minute: 41), "Today"),
+            (DateComponents(year: 2012, month: 5, day: 7, hour: 23, minute: 50), "Yesterday"),
+            (DateComponents(year: 2012, month: 5, day: 6, hour: 9, minute: 41), "May 6")
+        ]
+        for (made, expected) in cases {
+            let madeAt = try XCTUnwrap(calendar.date(from: made))
+            var log: [(state: ICloudBackupRow.State, duration: Duration, value: SettingsRowValues.BackupRow?)] = []
+            // The sleep fake reads the model's state through a holder, filled once the model exists.
+            let holder = ModelHolder()
+            let model = makeModel(
+                defaults: makeTestDefaults(),
+                status: { self.present(uploaded: true, madeAt: madeAt) },
+                sleep: { duration in
+                    if let model = holder.model {
+                        log.append((model.state, duration, self.row(model.state, now: now)))
+                    }
+                })
+            holder.model = model
+
+            var inside: (state: ICloudBackupRow.State, value: SettingsRowValues.BackupRow?)?
+            let alert = await model.backUp { inside = (model.state, self.row(model.state, now: now)) }
+
+            let during = try XCTUnwrap(inside, "\(expected): the write ran")
+            XCTAssertEqual(during.state, .preparing, "\(expected): the backup is being built")
+            XCTAssertEqual(during.value, .text("Preparing\u{2026}"), "\(expected): the main row reads Preparing…")
+
+            XCTAssertEqual(log.count, 1, "\(expected): exactly one tick")
+            let tick = try XCTUnwrap(log.first, "\(expected): the tick's wait")
+            XCTAssertEqual(tick.state, .backedUp(madeAt), "\(expected): the tick carries the reading's copy date exactly")
+            XCTAssertEqual(tick.duration, .seconds(3), "\(expected): the tick lasts 3 seconds")
+            XCTAssertEqual(tick.value, .text(expected), "\(expected): the main row reads the copy's date during the tick")
+
+            XCTAssertEqual(model.state, .lastBackedUp(madeAt), "\(expected): then the copy's date")
+            XCTAssertEqual(row(model.state, now: now), .text(expected), "\(expected): the same value after the tick")
+            XCTAssertEqual(row(model.state, now: now), tick.value, "\(expected): unchanged from the tick's value")
+            XCTAssertNil(alert, "\(expected): a successful backup asks for no alert")
+        }
     }
 
     // MARK: - P4: a failed write shows in the row, is remembered, and raises no toast
@@ -293,7 +342,8 @@ final class ICloudBackupRowModelTests: XCTestCase {
         XCTAssertEqual(mine.string(forKey: key), "upload")
         myCopy = present(uploaded: true, madeAt: madeAt)
         await e.refresh()
-        XCTAssertEqual(log.entries, [.sleep(.backedUp, .seconds(3))], "exactly one tick, of 3 seconds")
+        XCTAssertEqual(log.entries, [.sleep(.backedUp(madeAt), .seconds(3))],
+                       "exactly one tick, of 3 seconds, carrying the copy's date")
         XCTAssertEqual(e.state, .lastBackedUp(madeAt))
         XCTAssertNil(mine.object(forKey: key))
     }
@@ -341,7 +391,8 @@ final class ICloudBackupRowModelTests: XCTestCase {
             reading = ICloudBackup.UploadReading(isUploaded: true, isUploading: false, uploadingError: nil,
                                                  percentUploaded: nil, madeAt: madeAt)
             await model.refresh()
-            XCTAssertEqual(log.entries, [.sleep(.backedUp, .seconds(3))], "\(name): exactly one tick, of 3 seconds")
+            XCTAssertEqual(log.entries, [.sleep(.backedUp(madeAt), .seconds(3))],
+                           "\(name): exactly one tick, of 3 seconds, carrying the copy's date")
             XCTAssertEqual(model.state, .lastBackedUp(madeAt), "\(name): then the copy's date")
             XCTAssertEqual(text(model.state, now: now), "Last backed up: Today at \(time.string(from: madeAt))",
                            "\(name)")

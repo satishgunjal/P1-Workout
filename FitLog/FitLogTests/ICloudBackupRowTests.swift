@@ -64,7 +64,9 @@ final class ICloudBackupRowTests: XCTestCase {
         XCTAssertEqual(text(.preparing), "Preparing…")
         XCTAssertEqual(text(.uploading(percent: nil)), "Uploading…")
         XCTAssertEqual(text(.uploading(percent: 40)), "Uploading… 40%")
-        XCTAssertEqual(text(.backedUp), "Backed up")
+        XCTAssertEqual(text(.backedUp(today)), "Backed up")
+        XCTAssertEqual(text(.backedUp(yesterday)), "Backed up", "the tick reads Backed up whatever its date")
+        XCTAssertEqual(text(.backedUp(earlier)), "Backed up", "the tick reads Backed up whatever its date")
         XCTAssertEqual(text(.lastBackedUp(today)), "Last backed up: Today at \(time.string(from: today))")
         XCTAssertEqual(text(.lastBackedUp(yesterday)), "Last backed up: Yesterday at \(time.string(from: yesterday))")
         XCTAssertEqual(text(.lastBackedUp(earlier)),

@@ -98,8 +98,8 @@ final class SettingsRowValuesTests: XCTestCase {
     func testBackup_eachStatesValue_todayYesterdayAndTheShortDate_neverAPercentage() throws {
         let now = try march(15, 20, 30)
         XCTAssertNil(backup(.hidden, now: now), "signed out or unavailable: no value")
-        XCTAssertNil(backup(.preparing, now: now), "a backup being built: no value")
-        XCTAssertNil(backup(.backedUp, now: now), "the tick: no value")
+        XCTAssertEqual(backup(.preparing, now: now), .text("Preparing\u{2026}"), "a backup being built")
+        XCTAssertEqual(backup(.backedUp(try march(15, 9, 41)), now: now), .text("Today"), "the tick: the copy's date")
         XCTAssertEqual(backup(.uploading(percent: nil), now: now), .text("Uploading…"))
         XCTAssertEqual(backup(.uploading(percent: 40), now: now), .text("Uploading…"), "never a percentage")
         XCTAssertEqual(backup(.waiting, now: now), .text("Waiting to upload"))
@@ -122,6 +122,39 @@ final class SettingsRowValuesTests: XCTestCase {
 
         XCTAssertEqual(SettingsRowValues.backupFailedMark, "!")
         XCTAssertEqual(SettingsRowValues.backupFailedLabel, "Last backup failed")
+    }
+
+    /// P1: while a backup is being built the row reads "Preparing…" — the last character the ellipsis U+2026.
+    func testBackup_whileABackupIsBuilt_readsPreparingWithTheEllipsis() throws {
+        let now = try march(15, 20, 30)
+        XCTAssertEqual(backup(.preparing, now: now), .text("Preparing\u{2026}"))
+        XCTAssertNotEqual(backup(.preparing, now: now), .text("Preparing..."), "the ellipsis, not three full stops")
+        XCTAssertNotEqual(backup(.preparing, now: now), .text("Uploading\u{2026}"))
+    }
+
+    /// P2: during the tick the row reads the copy's own date — exactly what `.lastBackedUp` with the same date reads,
+    /// never "Backed up" and never no value.
+    func testBackup_duringTheTick_isTheCopysOwnDate_exactlyAsLastBackedUp() throws {
+        let now = try march(15, 20, 30)
+        let justAfterMidnight = try march(15, 0, 5)
+        let lateYesterday = try march(14, 23, 50)
+        let twoDaysAgo = try march(13, 12, 0)
+        let fiveDaysAgo = try march(10, 21, 41)
+        XCTAssertEqual(backup(.backedUp(justAfterMidnight), now: now), .text("Today"))
+        XCTAssertEqual(backup(.backedUp(lateYesterday), now: now), .text("Yesterday"))
+        XCTAssertEqual(backup(.backedUp(twoDaysAgo), now: now), .text("Mar 13"))
+        XCTAssertEqual(backup(.backedUp(fiveDaysAgo), now: now), .text("Mar 10"))
+
+        // Yesterday is a calendar day: 20 minutes earlier, across midnight.
+        let justAfterMidnightNow = try march(15, 0, 10)
+        XCTAssertEqual(backup(.backedUp(lateYesterday), now: justAfterMidnightNow), .text("Yesterday"))
+
+        for date in [justAfterMidnight, lateYesterday, twoDaysAgo, fiveDaysAgo] {
+            let tick = backup(.backedUp(date), now: now)
+            XCTAssertNotNil(tick, "\(date): the tick has a value")
+            XCTAssertEqual(tick, backup(.lastBackedUp(date), now: now), "\(date): the same value as the copy's date")
+            XCTAssertNotEqual(tick, .text("Backed up"), "\(date): never the status line's tick text")
+        }
     }
 
     func testBackup_throughTheRowsModel_followsTheICloudCopy_andARememberedFailureIsTheMark() async throws {

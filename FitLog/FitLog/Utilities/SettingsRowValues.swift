@@ -82,15 +82,18 @@ enum SettingsRowValues {
     static let backupFailedMark = "!"
     static let backupFailedLabel = "Last backup failed"
 
-    /// The Backup and Restore row's value for the Back Up to iCloud row's state; nil is no value (only the chevron):
-    /// signed out or iCloud unavailable, a backup being built, and the tick. Uploading is "Uploading…" — never a
-    /// percentage; waiting, "Waiting to upload"; no copy, "Not backed up yet"; any failure, the "!" (`.failed`); a
-    /// fully uploaded copy, its own date — "Today" on `now`'s day, "Yesterday" on the day before (by calendar days in
-    /// `calendar`, never by hours), otherwise the short date, the abbreviated month and the day ("Mar 10").
+    /// The Backup and Restore row's value for the Back Up to iCloud row's state; nil is no value (only the chevron)
+    /// only when signed out or iCloud unavailable (`.hidden`). A backup being built is "Preparing…"; uploading is
+    /// "Uploading…" — never a percentage; waiting, "Waiting to upload"; no copy, "Not backed up yet"; any failure, the
+    /// "!" (`.failed`); a fully uploaded copy — also during the tick, which carries the copy's date — its own date
+    /// through one rule: "Today" on `now`'s day, "Yesterday" on the day before (by calendar days in `calendar`, never by
+    /// hours), otherwise the short date, the abbreviated month and the day ("Mar 10").
     static func backup(_ state: ICloudBackupRow.State, now: Date, calendar: Calendar, locale: Locale) -> BackupRow? {
         switch state {
-        case .hidden, .preparing, .backedUp:
+        case .hidden:
             return nil
+        case .preparing:
+            return .text("Preparing…")
         case .uploading:
             return .text("Uploading…")
         case .waiting:
@@ -99,7 +102,7 @@ enum SettingsRowValues {
             return .text("Not backed up yet")
         case .failed:
             return .failed
-        case .lastBackedUp(let date):
+        case .backedUp(let date), .lastBackedUp(let date):
             if calendar.isDate(date, inSameDayAs: now) { return .text("Today") }
             if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
                calendar.isDate(date, inSameDayAs: yesterday) {
