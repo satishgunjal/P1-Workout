@@ -469,7 +469,7 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-24-backup-automatic-signed-out-dark")
     }
 
-    // MARK: - 10. The main screen's Backup and Restore row (dark) — the same fake status
+    // MARK: - 10. The main screen's Backup and Restore row (dark) — the same fake status, or none (signed out)
 
     /// `-uitestICloudBackupUploaded`: a copy fully uploaded today — the row reads "Today".
     @MainActor
@@ -535,11 +535,51 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-25-main-backup-preparing-dark")
     }
 
+    /// No fake status: the simulator is signed out of iCloud — the row reads "iCloud Off".
+    @MainActor
+    func testMainBackupRowICloudOffDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: nil)
+        assertMainBackupRow(reads: "iCloud Off")
+        shot("settings-26-main-backup-icloud-off-dark")
+    }
+
+    /// `-uitestICloudBackupChecking`: signed in, and the reading of the copy does not return while the sheet is open —
+    /// the row reads "Checking…" (words only, no spinner).
+    @MainActor
+    func testMainBackupRowCheckingDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupChecking")
+        assertMainBackupRow(reads: "Checking…")
+        shot("settings-27-main-backup-checking-dark")
+    }
+
+    /// `-uitestICloudBackupNoAnswer`: signed in, every reading gives no usable answer — the row reads "Unavailable";
+    /// the Backup and Restore screen, opened after the picture, shows the Back Up to iCloud row with no status line.
+    @MainActor
+    func testMainBackupRowUnavailableDark() throws {
+        continueAfterFailure = false
+        openMainScreen(fake: "-uitestICloudBackupNoAnswer")
+        assertMainBackupRow(reads: "Unavailable")
+        shot("settings-28-main-backup-unavailable-dark")
+
+        openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
+        XCTAssertTrue(app.buttons["backupICloudBackUpRow"].waitForExistence(timeout: UITestWait.element),
+                      "the Back Up to iCloud row")
+        // Give a status line time to appear (the screen's watch reads the copy every second) before asserting none.
+        let status = settingsElement("backupICloudStatus", in: app)
+        XCTAssertFalse(settingsPoll(timeout: 3) { status.exists },
+                       "no usable answer: the Back Up to iCloud row has no status line — it reads "
+                       + "'\(status.exists ? status.label : "nothing")'")
+    }
+
     // MARK: - Helpers
 
-    /// Launches with the seeded history, Health not asked, dark and the fake status `fake`, and opens Settings.
-    @MainActor private func openMainScreen(fake: String, file: StaticString = #filePath, line: UInt = #line) {
-        app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked", "-uitestDark", fake]
+    /// Launches with the seeded history, Health not asked, dark and the fake status `fake` — or, with `fake` nil, no
+    /// fake status (the simulator is signed out of iCloud) — and opens Settings.
+    @MainActor private func openMainScreen(fake: String?, file: StaticString = #filePath, line: UInt = #line) {
+        app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked", "-uitestDark"]
+            + (fake.map { [$0] } ?? [])
         app.launch()
         XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears",
                       file: file, line: line)

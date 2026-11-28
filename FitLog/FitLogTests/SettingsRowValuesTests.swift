@@ -97,9 +97,9 @@ final class SettingsRowValuesTests: XCTestCase {
 
     func testBackup_eachStatesValue_todayYesterdayAndTheShortDate_neverAPercentage() throws {
         let now = try march(15, 20, 30)
-        XCTAssertNil(backup(.checking, now: now), "before the first reading: no value")
-        XCTAssertNil(backup(.iCloudOff, now: now), "signed out: no value")
-        XCTAssertNil(backup(.unavailable, now: now), "no usable answer: no value")
+        XCTAssertEqual(backup(.checking, now: now), .text("Checking\u{2026}"), "before the first reading")
+        XCTAssertEqual(backup(.iCloudOff, now: now), .text("iCloud Off"), "signed out")
+        XCTAssertEqual(backup(.unavailable, now: now), .text("Unavailable"), "no usable answer")
         XCTAssertEqual(backup(.preparing, now: now), .text("Preparing\u{2026}"), "a backup being built")
         XCTAssertEqual(backup(.backedUp(try march(15, 9, 41)), now: now), .text("Today"), "the tick: the copy's date")
         XCTAssertEqual(backup(.uploading(percent: nil), now: now), .text("Uploading…"))
@@ -168,7 +168,7 @@ final class SettingsRowValuesTests: XCTestCase {
                                                       settings: makeTestDefaults(), write: { _, _ in }))
 
         await model.refresh()
-        XCTAssertNil(backup(model.state, now: now), "iCloud unavailable: no value")
+        XCTAssertEqual(backup(model.state, now: now), .text("Unavailable"), "no usable answer from iCloud")
 
         copy = .absent
         await model.refresh()
@@ -203,11 +203,11 @@ final class SettingsRowValuesTests: XCTestCase {
         XCTAssertEqual(backup(model.state, now: now), .text("Today"))
         XCTAssertNil(defaults.object(forKey: ICloudBackupRowModel.failureKey))
 
-        // Unavailable still shows nothing, even with a failure remembered.
+        // No usable answer still reads "Unavailable" — never the mark — even with a failure remembered.
         defaults.set(ICloudBackupFailure.upload.rawValue, forKey: ICloudBackupRowModel.failureKey)
         copy = .unavailable
         await model.refresh()
-        XCTAssertNil(backup(model.state, now: now))
+        XCTAssertEqual(backup(model.state, now: now), .text("Unavailable"))
     }
 
     // MARK: - The Back Up footnote

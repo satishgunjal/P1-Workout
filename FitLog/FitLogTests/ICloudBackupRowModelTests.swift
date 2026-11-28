@@ -3,8 +3,9 @@ import XCTest
 
 /// The Back Up to iCloud row's model, `ICloudBackupRowModel` (docs/features/settings-export.md, "iCloud backup and
 /// restore" → "Back up"): the tap's states in order, the failures in the row and remembered, the alerts only for not
-/// signed in and unavailable, the date from the iCloud copy, and the three states with nothing shown — iCloud off
-/// (signed out, known without a reading), checking (before the first reading) and no usable answer. Driven by
+/// signed in and unavailable, the date from the iCloud copy, and the three states with no status line — iCloud off
+/// (signed out, known without a reading), checking (before the first reading) and no usable answer (the main screen's
+/// row values for them: `SettingsBackupRowValueTests`). Driven by
 /// fake states and a sleep that returns at once; every model gets its own UserDefaults suite (`makeTestDefaults()`),
 /// never `UserDefaults.standard`, and nothing touches iCloud.
 @MainActor
@@ -507,7 +508,7 @@ final class ICloudBackupRowModelTests: XCTestCase {
         XCTAssertNil(text(model.state, now: Date(timeIntervalSince1970: 0)))
     }
 
-    // MARK: - The three blank states: iCloud off, checking, no usable answer
+    // MARK: - The three states with no status line: iCloud off, checking, no usable answer
 
     /// The `isSignedIn` seam's answer, which the test changes between readings (or during one).
     @MainActor private final class SignIn {

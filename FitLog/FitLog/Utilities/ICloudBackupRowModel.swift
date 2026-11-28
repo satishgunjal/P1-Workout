@@ -11,10 +11,12 @@ import SwiftData
 /// copy's date during the tick — which the sheet keeps current with `follow()`) and the Back Up to iCloud row on the
 /// Backup and Restore screen (`SettingsICloudBackUpRow`, which also watches with `watch()` while it shows).
 ///
-/// It tells three blank situations apart: `.iCloudOff` — iCloud not available to FitLog, known without a reading from
-/// the `isSignedIn` seam (live: `ICloudBackup.isAvailable`) — at the model's build and at every reading; `.checking` —
-/// signed in, from the build until the first reading returns, and never again; `.unavailable` — signed in, but the
-/// reading gave no usable answer. None of the three shows a remembered failure, and none clears it.
+/// It tells three situations apart that have no status line on the Back Up to iCloud row, each with its own grey value
+/// on the main screen's row ("iCloud Off", "Checking…", "Unavailable"): `.iCloudOff` — iCloud not available to FitLog,
+/// known without a reading from the `isSignedIn` seam (live: `ICloudBackup.isAvailable`) — at the model's build and at
+/// every reading; `.checking` — signed in, from the build until the first reading returns, and never again;
+/// `.unavailable` — signed in, but the reading gave no usable answer. None of the three shows a remembered failure, and
+/// none clears it.
 ///
 /// The remembered failure is the ONLY thing it stores: one string under `failureKey` in `seams.defaults` — the
 /// failure's raw value. The next backup clears it when it starts; an upload failure (iCloud full, an upload error) is

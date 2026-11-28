@@ -29,6 +29,13 @@ final class ICloudBackupFakeStatus {
         /// succeeds, after which two readings report uploading at 40, then fully uploaded, made today 09:41; the
         /// tick's wait is the real 3 seconds.
         case failsOnce = "-uitestICloudBackupFailsOnce"
+        /// Signed in; a reading of the copy never returns while the Settings sheet is open (it returns no copy only
+        /// once its task is cancelled — the sheet closed), so the main screen's row stays on "Checking…"; a tap's
+        /// write returns at once.
+        case checking = "-uitestICloudBackupChecking"
+        /// Signed in; every reading gives no usable answer (`ICloudCopy.unavailable`), so the main screen's row reads
+        /// "Unavailable"; a tap's write returns at once.
+        case noAnswer = "-uitestICloudBackupNoAnswer"
     }
 
     /// The fake's own suite for the remembered failure.
@@ -59,7 +66,7 @@ final class ICloudBackupFakeStatus {
     /// The row model's seams for this scenario.
     var seams: ICloudBackupRowModel.Seams {
         ICloudBackupRowModel.Seams(
-            status: { self.status() },
+            status: { await self.status() },
             sleep: { duration in await self.sleep(duration) },
             defaults: defaults,
             settings: .standard,
@@ -68,8 +75,12 @@ final class ICloudBackupFakeStatus {
 
     // MARK: - The scenarios
 
-    private func status() -> ICloudCopy {
+    private func status() async -> ICloudCopy {
         switch scenario {
+        case .checking:
+            await Self.hold()
+            return .absent
+        case .noAnswer:    return .unavailable
         case .waiting:     return copy(uploaded: false, uploading: false)
         case .uploading40: return copy(uploaded: false, uploading: true, percent: 40)
         case .uploaded, .tick: return copy(uploaded: true, uploading: false)
@@ -93,7 +104,7 @@ final class ICloudBackupFakeStatus {
             try? await Task.sleep(for: .seconds(1))
             succeeded = true
             readingsSinceSuccess = 0
-        case .waiting, .uploading40, .uploaded, .full, .tick:
+        case .waiting, .uploading40, .uploaded, .full, .tick, .checking, .noAnswer:
             return
         }
     }

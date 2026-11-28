@@ -82,17 +82,22 @@ enum SettingsRowValues {
     static let backupFailedMark = "!"
     static let backupFailedLabel = "Last backup failed"
 
-    /// The Backup and Restore row's value for the Back Up to iCloud row's state; nil is no value (only the chevron)
-    /// only when signed out (`.iCloudOff`), before the first reading (`.checking`), or with no usable answer
-    /// (`.unavailable`). A backup being built is "Preparing…"; uploading is
-    /// "Uploading…" — never a percentage; waiting, "Waiting to upload"; no copy, "Not backed up yet"; any failure, the
-    /// "!" (`.failed`); a fully uploaded copy — also during the tick, which carries the copy's date — its own date
-    /// through one rule: "Today" on `now`'s day, "Yesterday" on the day before (by calendar days in `calendar`, never by
-    /// hours), otherwise the short date, the abbreviated month and the day ("Mar 10").
-    static func backup(_ state: ICloudBackupRow.State, now: Date, calendar: Calendar, locale: Locale) -> BackupRow? {
+    /// The Backup and Restore row's value for the Back Up to iCloud row's state — a value for every state, so the row
+    /// always has one. Signed out (`.iCloudOff`) is "iCloud Off"; before the first reading (`.checking`), "Checking…";
+    /// no usable answer (`.unavailable`), "Unavailable" — all three text in the secondary colour, never the "!", even
+    /// with a remembered failure (the model never shows one in these states). A backup being built is "Preparing…";
+    /// uploading is "Uploading…" — never a percentage; waiting, "Waiting to upload"; no copy, "Not backed up yet"; any
+    /// failure, the "!" (`.failed`); a fully uploaded copy — also during the tick, which carries the copy's date — its
+    /// own date through one rule: "Today" on `now`'s day, "Yesterday" on the day before (by calendar days in `calendar`,
+    /// never by hours), otherwise the short date, the abbreviated month and the day ("Mar 10").
+    static func backup(_ state: ICloudBackupRow.State, now: Date, calendar: Calendar, locale: Locale) -> BackupRow {
         switch state {
-        case .checking, .iCloudOff, .unavailable:
-            return nil
+        case .iCloudOff:
+            return .text("iCloud Off")
+        case .checking:
+            return .text("Checking…")
+        case .unavailable:
+            return .text("Unavailable")
         case .preparing:
             return .text("Preparing…")
         case .uploading:
