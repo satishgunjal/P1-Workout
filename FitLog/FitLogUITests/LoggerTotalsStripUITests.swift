@@ -6,7 +6,8 @@ import XCTest
 /// stack exercise Lat Pulldown, last time Stack 7 × 10 first) a workout is logged through the logger and the strip's
 /// line is read by its identifier, `loggerTotalsStripLine`; the excluded-volume note by `loggerTotalsStripNote`. Each
 /// test ends with a committed screenshot: `logger-17-strip-warmup-only-dark`, `logger-18-strip-working-and-warmup-dark`,
-/// `logger-19-strip-stack-no-volume-dark`.
+/// `logger-19-strip-stack-no-volume-dark`. The fourth test runs on an empty store (`-uitestClean`) and takes no
+/// picture: `testStrip_warmupOnly_homesEmptyWeekLineUnderTheLogger_isNotCounted` proves the count leaves Home out.
 ///
 /// The moves are the ones the passing logger suites make (`FinishWorkoutChipsUITests`, `LoggerDeleteRefillUITests`,
 /// `LoggerScreenshotTests`). The logger is anchored on Log Set, never on the weight field: the stack card has none.
@@ -30,18 +31,55 @@ final class LoggerTotalsStripUITests: XCTestCase {
 
     // MARK: - The tests
 
-    /// P5: one Bench Press warm-up → the line reads exactly "Bench Press · 1 warmup set", and nothing on screen reads
-    /// "0 working sets". Goes RED on the old line ("Bench Press · 0 working sets · —").
+    /// P5: one Bench Press warm-up → the line reads exactly "Bench Press · 1 warmup set", and nothing in the logger
+    /// reads "0 working sets". Goes RED on the old line ("Bench Press · 0 working sets · —"). The count reads only the
+    /// logger's main scroll view (`loggerTexts`), never Home's week line under the logger, so it holds on every day.
     @MainActor
     func testStrip_warmupOnly_namesTheWarmup_andEndsAfterTheCount() throws {
         openLogger()
         logWarmup()
 
         assertLine("Bench Press \u{00B7} 1 warmup set", "step 2: the strip after one warm-up")
-        let zeroWorking = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "0 working sets"))
-        XCTAssertEqual(zeroWorking.count, 0, "step 2: no text on the screen reads \"0 working sets\"")
+        let zeroWorking = loggerTexts(containing: "0 working sets", "step 2")
+        XCTAssertEqual(zeroWorking.count, 0, "step 2: no text in the logger reads \"0 working sets\"")
 
         picture("logger-17-strip-warmup-only-dark")
+    }
+
+    /// P2/P3 of the count's scope: on an empty store, with a workout started and one Bench Press warm-up logged, Home's
+    /// week line under the logger ("0 working sets · 0 workouts this week" today) is left out of the logger's count,
+    /// while a logger reading "0 working sets" is still caught. Step 3 holds that a text containing "0 working sets"
+    /// exists in the whole app; step 4 that none is inside the logger's main scroll view — the two can only hold
+    /// together when the search leaves Home out. Step 4 stands before the strip's exact line (step 5), so a strip
+    /// reading "0 working sets" turns this test RED at the logger's count itself, with Home's line present. A Home that
+    /// shows no such text in this state turns it RED at step 3. No picture.
+    @MainActor
+    func testStrip_warmupOnly_homesEmptyWeekLineUnderTheLogger_isNotCounted() throws {
+        // STEP 1 — an empty store; start a workout; the logger opens on Bench Press.
+        openLoggerOnEmptyStore()
+
+        // STEP 2 — one warm-up at the load and reps the logger shows.
+        let step = "step 2 (Bench Press warm-up)"
+        selectKind("Warmup", step: step)
+        tapLogSet(step: step)
+        XCTAssertTrue(locate(app.buttons["Delete set 1"]), "step 2: Bench Press's warm-up is logged as row 1")
+        XCTAssertFalse(app.buttons["Skip"].exists, "step 2: a warm-up starts no rest")
+
+        // STEP 3 — the decoy is there: somewhere in the whole app a text contains "0 working sets".
+        let anywhere = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "0 working sets"))
+        _ = poll { anywhere.count >= 1 }
+        XCTAssertGreaterThanOrEqual(
+            anywhere.count, 1,
+            "step 3: a text in the whole app contains \"0 working sets\" (today Home's week line under the logger) — "
+                + "without it this test proves nothing about Home. The app's texts read: "
+                + app.staticTexts.allElementsBoundByIndex.map { "'\($0.label)'" }.joined(separator: ", "))
+
+        // STEP 4 — the logger is clean: no text in its main scroll view contains "0 working sets".
+        let zeroWorking = loggerTexts(containing: "0 working sets", "step 4")
+        XCTAssertEqual(zeroWorking.count, 0, "step 4: no text in the logger reads \"0 working sets\"")
+
+        // STEP 5 — the strip's line.
+        assertLine("Bench Press \u{00B7} 1 warmup set", "step 5: the strip after one warm-up")
     }
 
     /// P6: the warm-up, then one working set 175 × 7 (rest skipped) → "Bench Press · 1 set · 1 warmup · 1225 lbs".
@@ -118,6 +156,21 @@ final class LoggerTotalsStripUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: UITestWait.nav), "step 1: the logger opens")
     }
 
+    /// STEP 1 on an empty store — launch with `-uitestClean` and open the logger (Start, or Resume after an
+    /// interrupted run), as `FinishWorkoutChipsUITests` does; the logger opens on Bench Press, the default exercise.
+    @MainActor
+    private func openLoggerOnEmptyStore() {
+        app.launchArguments = ["-uitestClean", "-uitestDark"]
+        app.launch()
+        let start = app.buttons["Start Workout"]
+        let resume = app.buttons["Resume Workout"]
+        if start.waitForExistence(timeout: UITestWait.nav) { start.tap() }
+        else if resume.waitForExistence(timeout: UITestWait.element) { resume.tap() }
+        XCTAssertTrue(app.buttons["Log Set"].waitForExistence(timeout: UITestWait.nav), "step 1: the logger opens")
+        XCTAssertTrue(app.buttons["Bench Press"].firstMatch.waitForExistence(timeout: UITestWait.element),
+                      "step 1: the logger opens on Bench Press (the empty store's default exercise)")
+    }
+
     /// STEP A — Bench Press: one warm-up at last time's set 1, 175 × 7. A warm-up starts no rest.
     @MainActor
     private func logWarmup() {
@@ -154,6 +207,24 @@ final class LoggerTotalsStripUITests: XCTestCase {
                       file: file, line: line)
         _ = poll { stripLine.exists && stripLine.label == expected }
         XCTAssertEqual(stripLine.label, expected, what, file: file, line: line)
+    }
+
+    /// THE LOGGER'S AREA — the static texts of the logger's main scroll view whose label contains `words`. That scroll
+    /// view is the one containing the strip's line (`loggerTotalsStripLine`), so texts outside the logger — Home's week
+    /// line under the full-screen logger — are never searched. First waits for the strip's line, then asserts that
+    /// exactly one scroll view contains it (the failure names the count found). There is no fallback: the search is
+    /// bound to that single scroll view through `.element`, which itself fails on none or several, so it can never
+    /// widen to the whole app nor be an empty search that lets a count of 0 pass by accident.
+    @MainActor
+    private func loggerTexts(containing words: String, _ what: String,
+                             file: StaticString = #filePath, line: UInt = #line) -> XCUIElementQuery {
+        XCTAssertTrue(stripLine.waitForExistence(timeout: UITestWait.element), "\(what): the strip's line exists",
+                      file: file, line: line)
+        let loggerScrollViews = app.scrollViews.containing(.staticText, identifier: "loggerTotalsStripLine")
+        let found = loggerScrollViews.count
+        XCTAssertEqual(found, 1, "\(what): exactly one scroll view contains the strip's line — found \(found)",
+                       file: file, line: line)
+        return loggerScrollViews.element.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words))
     }
 
     /// The weight field and the reps read `weight` and `reps` — polled, then checked exactly. Only on the bench card
