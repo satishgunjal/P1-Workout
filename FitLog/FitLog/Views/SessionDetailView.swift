@@ -5,8 +5,9 @@ import SwiftData
 
 /// One finished workout: its header, totals strip and one `VariationCard` per variation (HI1). Opened from a History
 /// row and from Today's "Last Workout" and "Earlier" rows. The plain view changes nothing; "Edit" in the navigation
-/// bar enters edit mode ("Done" leaves it), where each card shows its trash button (HI3, HI4). Edit mode is view
-/// state only — never stored — and ends when the screen is left (`docs/features/history.md` "Session detail").
+/// bar enters edit mode ("Done" leaves it), where each card shows its trash button (HI3, HI4) and each set row opens
+/// the Edit Set sheet (`SessionDetailSetSheet`). Edit mode is view state only — never stored — and ends when the
+/// screen is left (`docs/features/history.md` "Session detail", "Editing a finished workout").
 struct SessionDetailView: View {
     let session: WorkoutSession
 
@@ -26,6 +27,8 @@ struct SessionDetailView: View {
     /// Edit mode: entered with "Edit", left with "Done". View state only, never stored; it ends when the screen
     /// is left (`.onDisappear`).
     @State private var isEditing = false
+    /// The set whose Edit Set sheet is open (edit mode only). The sheet never changes `isEditing`.
+    @State private var setBeingEdited: SessionDetailSetEditTarget? = nil
 
     init(session: WorkoutSession) {
         self.session = session
@@ -54,6 +57,12 @@ struct SessionDetailView: View {
                         onDelete: {
                             isLastVariationDelete = variationGroups.count == 1
                             variationToDelete = group
+                        },
+                        onEditSet: { set, number in
+                            setBeingEdited = SessionDetailSetEditTarget(
+                                set: set, number: number,
+                                exerciseName: ExerciseCatalog.exercise(id: group.exerciseID)?.name ?? group.exerciseID,
+                                variation: group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? "")
                         }
                     )
                 }
@@ -74,6 +83,11 @@ struct SessionDetailView: View {
             isEditing = false
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }
+        // Edit a set (docs/features/history.md "Editing a finished workout"): Update saves and closes it; Cancel and
+        // swipe-down save nothing; a failed save keeps it open. The screen stays in edit mode either way.
+        .sheet(item: $setBeingEdited) { target in
+            SessionDetailSetSheet(target: target, session: session, displayUnit: displayUnit)
+        }
         .confirmationDialog(
             isLastVariationDelete ? "Delete Workout?" : "Delete Exercise?",
             isPresented: Binding(
@@ -245,9 +259,12 @@ private struct VariationCard: View {
     let note: ExerciseNote?
     let player: VoiceNotePlayer
     let displayUnit: String
-    /// The screen is in edit mode: the head shows the trash button. The plain view has no changing control.
+    /// The screen is in edit mode: the head shows the trash button and each set row is the "Edit set n" button. The
+    /// plain view has no changing control.
     let isEditing: Bool
     let onDelete: () -> Void
+    /// A set row tapped in edit mode: the set and its 1-based position in this card (LG4).
+    let onEditSet: (WorkoutSet, Int) -> Void
 
     /// The note's text, or nil when empty (a voice-only note has audio + empty text).
     private var noteText: String? {
@@ -302,19 +319,12 @@ private struct VariationCard: View {
 
             Divider()
 
-            // Set list — rendered via SetFormatting (no hand-rolled load rendering)
+            // Set list — rendered via SetFormatting (no hand-rolled load rendering); in edit mode each row is the
+            // "Edit set n" button (`SessionDetailSetRow`).
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(group.sets.enumerated()), id: \.element.id) { index, set in
-                    HStack(spacing: 10) {
-                        Text("\(index + 1)")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .frame(width: 30, alignment: .leading)
-                        Text(SetFormatting.notation(for: set, displayUnit: displayUnit))
-                            .font(.body).fontWeight(.medium)
-                        if set.setKind == "warmup" { warmupTag }
-                        Spacer()
-                        if let rir = set.rir { rirTag(rir) }
-                    }
+                    SessionDetailSetRow(set: set, number: index + 1, displayUnit: displayUnit,
+                                        isEditing: isEditing, onEdit: { onEditSet(set, index + 1) })
                 }
             }
 
@@ -378,22 +388,4 @@ private struct VariationCard: View {
         }
     }
 
-    private var warmupTag: some View {
-        Text("W")
-            .font(.caption2).fontWeight(.semibold)
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Color.orange.opacity(0.2))
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-    }
-
-    /// RIR 0 or 1 → amber (near-max effort); 2+ → neutral; nil → no tag (handled by caller).
-    private func rirTag(_ rir: Int) -> some View {
-        let nearMax = rir <= 1
-        return Text("RIR \(rir)")
-            .font(.caption2).fontWeight(.medium)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background((nearMax ? Color.orange : Color.gray).opacity(0.18))
-            .foregroundStyle(nearMax ? Color.orange : Color.secondary)
-            .clipShape(Capsule())
-    }
 }

@@ -31,4 +31,14 @@ enum FinishedWorkoutEdit {
             stackPosition: stackPosition,
             bandLabel: bandLabel)
     }
+
+    /// The set sheet's naming line: the exercise's name and its variation (`SetFormatting.variationSubtitle`), each
+    /// only when non-empty, joined by " · " (the middle dot, U+00B7, a space each side), then " · Set n" when a set
+    /// number is given — "Bench Press · Flat · Barbell · Set 1", "Dip · Set 2"; with no number,
+    /// "Bench Press · Flat · Barbell", "Dip".
+    static func namingLine(exerciseName: String, variation: String, setNumber: Int?) -> String {
+        var parts = [exerciseName, variation].filter { !$0.isEmpty }
+        if let setNumber { parts.append("Set \(setNumber)") }
+        return parts.joined(separator: " · ")
+    }
 }

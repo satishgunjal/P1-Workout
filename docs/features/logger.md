@@ -160,8 +160,10 @@ stays disabled until a band label is entered). The barbell hint reads "Enter tot
 caption for each entry style — "Weight (<unit>)" and that hint; "Per hand (<unit>)" and "Per hand · both arms count
 toward volume"; "Load" and "BW = bodyweight · + added · − assisted"; "Stack position" and "Machine pin/plate position
 (not counted in volume)"; "Band" and "Name or colour (not counted in volume)" — live in one place,
-`Utilities/LoadEntryText.swift` (`LoadEntryText.title`, `LoadEntryText.caption`), which the logger calls and
-History's set sheet is to share. The live input echo for
+`Utilities/LoadEntryText.swift` (`LoadEntryText.title`, `LoadEntryText.caption`), which the logger and History's
+Edit Set sheet (`Views/SessionDetailSetSheet.swift`, `docs/features/history.md` "Editing a finished workout") call.
+The same sheet writes through this logger's executor, `LoggerSetWriteExecutor.make(_:for: .update)`, so the
+`-uitestFailFirstSetUpdate` seam (see "Failures") fails its first Update too. The live input echo for
 bodyweight loads goes through `SetFormatting.loadLabel`, like every other set display. The smart default — the
 load and reps the input card pre-fills (CLAUDE.md architecture #5) — is last time's matching set, the set the
 "Last time" block highlights: the (N+1)th working set of the last finished session of the variation
@@ -255,7 +257,8 @@ rest" and "Editing and deleting a set".
 The executor's save for the three set writes is injectable. A simulator-only seam,
 `Views/ActiveWorkoutSetWrites.swift` (`LoggerSetWriteFailOnce`, inside `#if DEBUG && targetEnvironment(simulator)`),
 makes the FIRST save of one kind of logger set write in a launch fail — log, Update or delete, one launch argument
-each — for `LoggerFailedSaveUITests`; a release or device build builds the plain `WriteCommandExecutor(context:)`.
+each — for `LoggerFailedSaveUITests` (and, for Update, History's Edit Set sheet's `SessionDetailEditSetUITests`); a
+release or device build builds the plain `WriteCommandExecutor(context:)`.
 
 ## Rules for changing it
 

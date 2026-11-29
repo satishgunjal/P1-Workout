@@ -9,7 +9,8 @@ workout or one of its exercises is deleted, and the derived session title that H
 finished-only scoping of what counts as history, including the export's; the derived session title and date line
 on every screen that shows one (Today's cards, `SessionRow`, the session-detail header); and the session-detail
 screen's own layout (its header, totals strip and variation cards) and its edit mode ("Edit" / "Done"; the plain view
-changes nothing).
+changes nothing); editing a set of a finished workout (the Edit Set sheet, its draft, Update, Cancel and the failed
+save).
 
 **Does not own** (each is a pointer, never restated here):
 - Set order within a card, metrics on working sets only, and the set-number display style → `docs/features/logger.md`
@@ -97,15 +98,66 @@ its volume and e1RM, its sets as plain 1-based positions (LG4), and its note wit
 `docs/features/voice-notes.md`).
 **The plain view and edit mode.** The navigation bar's trailing item is one text button: "Edit" in the plain view,
 "Done" in edit mode; tapping it switches between the two. The plain view has no control that changes anything — no
-card trash button. Edit mode shows each card's trash button in its head (see "Deleting"). Edit mode is view state
-only, never stored: it ends when the screen is left (Back, or any other way off the screen), so the screen always
-opens in the plain view, from History and from Today alike. The Back button stays available in edit mode — it is the
-bar's leading item, "Edit" / "Done" the trailing one.
-Files: `Views/SessionDetailView.swift` (`SessionDetailView`, `VariationCard`); `Views/HistoryView.swift` (the row that
-opens it).
+card trash button, and each set row is the plain row (its position, notation, "W" tag and RIR tag) with no button.
+Edit mode shows each card's trash button in its head (see "Deleting"), and makes each set row ONE button: the same
+row with a pencil (`pencil`, `.subheadline`, `.secondary`) after the RIR tag, which VoiceOver reads as "Edit set
+{n}" — n the set's 1-based position in its card (LG4) — and which opens the Edit Set sheet (see "Editing a finished
+workout"). The row button is the first child of its row, so a later control can stand beside it, never inside it.
+Edit mode is view state only, never stored: it ends when the screen is left (Back, or any other way off the screen),
+so the screen always opens in the plain view, from History and from Today alike; opening and closing the Edit Set
+sheet leaves it on. The Back button stays available in edit mode — it is the bar's leading item, "Edit" / "Done" the
+trailing one.
+Files: `Views/SessionDetailView.swift` (`SessionDetailView`, `VariationCard`); `Views/SessionDetailSetRow.swift` (a
+set row, plain or the "Edit set {n}" button); `Views/HistoryView.swift` (the row that opens it).
 Screenshots: `screenshots/history/history-10-detail-plain-dark.png` (the plain view: "Edit", no trash button), from
 `SessionDetailEditModeUITests`; `history-04` to `history-08` (`HistoryScreenshotTests`) are also taken in the plain
 view.
+
+### Editing a finished workout
+In edit mode, tapping a set row opens the **Edit Set** sheet (`SessionDetailSetSheet`, opened with
+`.sheet(item:)` from `SessionDetailView`): a navigation bar titled "Edit Set" with no buttons, then
+- **the naming line** — `FinishedWorkoutEdit.namingLine`: the card's exercise name and variation
+  (`SetFormatting.variationSubtitle`), the non-empty parts joined by " · ", then " · Set {n}" — "Bench Press · Flat ·
+  Barbell · Set 1", "Dip · Set 2";
+- **Working / Warmup**, a segmented choice;
+- **the load**, by the set's entry style — the logger's `LoadEntryStyle.resolve` over the exercise's catalog
+  `loadKind` and `loadType` (an exercise missing from the catalog reads as `external`, the barbell style), with
+  Dumbbell read from the set's `variationKey` (`equipment=dumbbell`), never `set.attributes` — under the logger's
+  title and caption (`LoadEntryText`, the bar figure from `barWeightKg`): barbell or dumbbell, − / a weight field / +
+  (step 0.5 lbs or 0.25 kg, never below 0), beside the reps as in the logger; bodyweight, full width with the reps
+  under it, an inline BW / Added / Assisted choice and, for Added or Assisted, "Added ({unit})" / "Assisted ({unit})"
+  over a positive magnitude field — the sign comes only from the choice (LG16), never from typed text, and never a
+  second sheet; stack, − / the position / + (never below 1); band, a label field ("e.g. Green") with quick-pick chips
+  of the exercise's earlier labels (`WorkoutRepository.distinctBandLabels`);
+- **Reps**, − / the count / + (never below 1), and **RIR**, the chips 0, 1, 2, 3, "4+" (tapping the selected chip
+  clears it, LG8);
+- **Cancel** and **Update**, two equal-width buttons on one row pinned above the keyboard (Update filled blue,
+  disabled for a band set whose label is empty or spaces only). There is no Delete in this sheet.
+No field is focused when it opens. A typed weight or magnitude is read as the logger reads one (a comma is a point;
+a text that is not a number ≥ 0 keeps the value before it) when its field loses focus and at Update.
+Its values are a pure draft, `FinishedWorkoutEditDraft`, built from the set (kind, reps, RIR, and its load in the
+display unit). **An untouched load is stored unchanged:** until the user really changes the load — a step, a typed
+value different from the shown one, another bodyweight choice, a new stack position or band label — Update stores the
+set's four stored load values exactly (`loadMode`, `externalLoadKg`, `stackPosition`, `bandLabel`), so 61.2 kg shown as
+"135" lbs stays 61.2 kg when only the reps change. A changed load is stored the logger's way: the display value (for
+bodyweight the signed value from the choice and magnitude) → kg → `resolveLoadMode` → `normalizedLoadFields` with only
+the style's own field — so Assisted 20 lbs is a negative kg with the mode "assisted", BW is 0 and "bodyweight", a stack
+set keeps no kg and a band set its trimmed label and no kg.
+**Update** writes through `WriteCommandExecutor.updateSet`, origin `.userUI`, built by the logger's
+`LoggerSetWriteExecutor.make(_:for: .update)`; on success the sheet closes and the screen stays in edit mode, the row
+showing the new values. **Cancel** or a swipe down closes the sheet and saves nothing. **A failed save** shows the toast
+"Couldn't save — please try again" (CLAUDE.md CRUD-failure surfacing), keeps the `[FitLog] ⚠️` log and keeps the sheet
+open with the typed values, so one more Update retries; the executor put the set's stored values back, so its row
+behind the sheet shows them meanwhile.
+**What an edit never changes** (HI9): the set's `loggedAt`, its exercise and variation, and the session's `startedAt`,
+`finishedAt`, `dayKey` and `lastInteractionAt` — `updateSet` stamps times only for an ACTIVE session.
+Files: `Views/SessionDetailSetSheet.swift` (`SessionDetailSetSheet`, `SessionDetailSetEditTarget`),
+`Views/SessionDetailSetRow.swift`, `Views/SessionDetailView.swift`, `Utilities/FinishedWorkoutEditDraft.swift`,
+`Utilities/FinishedWorkoutEdit.swift` (`namingLine`), `Views/ActiveWorkoutSetWrites.swift` (the executor, owned by
+`docs/features/logger.md`), `Agent/WriteCommandExecutor.swift`.
+Screenshots: `screenshots/history/history-12-edit-set-sheet-barbell-dark.png` (Bench Press · Flat · Barbell set 1:
+Working, 135, 8, RIR 2, Cancel and Update) and `history-13-edit-set-sheet-bodyweight-dark.png` (the pull-up's −20 × 6:
+Assisted, 20), from `SessionDetailEditSetUITests`.
 
 ### Deleting
 - **The card's trash button is shown in edit mode only** (see "Session detail"); the plain view has none.
@@ -187,6 +239,36 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (`testEdit_fromTodaysLastWorkoutCard_andEditModeEndsWhenTheScreenIsLeft`). Never draw a changing control outside
   edit mode, never store edit mode, and keep "Edit" / "Done" the bar's trailing item so Back stays its first button
   (`HistoryScreenshotTests.back()` taps the bar's first button).
+- **In edit mode every set row is one button, "Edit set {n}" (n its position in its card); the plain view has none.**
+  → UI `SessionDetailEditSetUITests.testEditMode_everySetRowAnswersToEditSet_doneRemovesThem` (Bench: none in the
+  plain view, two "Edit set 1" and two "Edit set 2" and no "Edit set 3" in edit mode, none after "Done" and the plain
+  "135 × 8" back; Squat and Deadlift: two "Edit set 1", one "Edit set 2"); the plain view's "nothing named Edit set 1"
+  → `SessionDetailEditModeUITests` (above). Never put a set row's button in the plain view, and never put a second
+  control inside the row button.
+- **The Edit Set draft: built from a set it holds its kind, reps, RIR and load in the display unit; an untouched load
+  is stored back EXACTLY; a changed load is stored the logger's way, the bodyweight sign only from the choice; stack and
+  band carry no kg; a band label of spaces only cannot be saved; Dumbbell from the key.** →
+  `FinishedWorkoutEditDraftTests`: barbell 61.2 kg built as 135 lbs and stored as 61.2 exactly with only the reps
+  changed (no accuracy), steps and typed text (a comma, "abc", "", "-5", 0 never below 0, kg's 0.25 step), dumbbell from
+  the key with attributes saying Barbell, BW / Added 11.3 / Assisted −9.1 built and stored unchanged exactly, BW →
+  Assisted 20 negative, Assisted → BW 0, Added with no typing positive and a typed "-10" refused, stack 7 (no kg, never
+  below 1), band "Green" (trimmed, no kg, spaces-only not savable), kind and RIR alone leaving the load, the Add draft
+  with no RIR, and the naming line's four forms. Never re-read an untouched load from its rounded text, never take a
+  sign from typed text, never read Dumbbell from `set.attributes`.
+- **The Edit Set sheet: the naming line, the set's values, Cancel and Update only (no Delete); Update saves and leaves
+  edit mode on; Cancel saves nothing; the bodyweight choice is in the same sheet; a failed save keeps the sheet open
+  with the typed values while the row shows what is stored, and a retry saves.** → UI `SessionDetailEditSetUITests`:
+  `testEditSetSheet_barbell_showsTheSet_updateSaves_staysInEditMode` ("Bench Press · Flat · Barbell · Set 1", Working,
+  135, 8, RIR 2 alone selected, exactly "Cancel" and "Update", no "Delete"; reps + and Update → 135 × 9, 145 × 6 kept,
+  "Done" still there; saves `history-12`), `testEditSetSheet_cancel_savesNothing`,
+  `testEditSetSheet_bodyweight_assistedAddedBW_inTheSameSheet` (−20 × 6 → Assisted and 20, no "Edit load", no other
+  bar after choosing Added; Added 10 → +10 × 6, Assisted with no typing → −10 × 6, BW → BW × 6, rows 1 and 2 kept;
+  saves `history-13`), and with `-uitestFailFirstSetUpdate`
+  `testFailedUpdate_keepsTheSheetOpen_rowShowsStoredValues_retrySaves` (the toast, the sheet open with 9 and 135, the row
+  behind it still 135 × 8, the second Update → 135 × 9) and `testFailedUpdate_thenCancel_rowKeepsTheStoredValues`. That
+  the sheet writes through `LoggerSetWriteExecutor.make(_:for: .update)` and `updateSet` with origin `.userUI` → the
+  failed-save tests (the seam fails only that executor's Update) and review. The sheet's band and stack controls on
+  screen → NO UI GUARD (the seed has no stack or band set; the draft tests cover their values).
 - **Every delete is explicit** (HI5). → NO GUARD beyond the delete tests above; a new model linked by `sessionID`
   must be added to `deleteSession` by hand.
 - **A delete is all or nothing, and the recordings go only after its one save** (DATA SAFETY). A failed save leaves
