@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-29 — logger-strip-uitest-any-weekday, slice 1: the totals strip's warm-up UI test passes on every day of the week](#2026-11-29--logger-strip-uitest-any-weekday-slice-1-the-totals-strips-warm-up-ui-test-passes-on-every-day-of-the-week)
 - [2026-11-28 — settings-backup-row-always-value, slice 3: the main Settings screen's Backup and Restore row reads "iCloud Full" when the last backup failed because iCloud is full](#2026-11-28--settings-backup-row-always-value-slice-3-the-main-settings-screens-backup-and-restore-row-reads-icloud-full-when-the-last-backup-failed-because-icloud-is-full)
 - [2026-11-28 — settings-backup-row-always-value, slice 2: the main Settings screen's Backup and Restore row always shows a value](#2026-11-28--settings-backup-row-always-value-slice-2-the-main-settings-screens-backup-and-restore-row-always-shows-a-value)
 - [2026-11-27 — settings-backup-row-busy-value, slice 1: the main Settings screen's Backup and Restore row keeps a value through a backup](#2026-11-27--settings-backup-row-busy-value-slice-1-the-main-settings-screens-backup-and-restore-row-keeps-a-value-through-a-backup)
@@ -401,7 +402,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 384 entries -->
+<!-- index: 385 entries -->
+
+---
+
+## 2026-11-29 — logger-strip-uitest-any-weekday, slice 1: the totals strip's warm-up UI test passes on every day of the week
+WHY: the logger totals strip's warm-up UI test, `LoggerTotalsStripUITests.testStrip_warmupOnly_namesTheWarmup_andEndsAfterTheCount`, failed on main every Sunday, Monday and Tuesday with nothing wrong in the app. Its search for texts containing "0 working sets" ran over the whole app, so it also read Home's week line under the full-screen logger, which correctly reads "0 working sets · 0 workouts this week" when the calendar week has no finished workout — and the `-uitestSeedLastTime` seed's last workout, 3 days before launch, lies in the previous calendar week on those days. This is slice 1 of 1 — the only slice — of the feature "logger-strip-uitest-any-weekday" (test-only). Built in 7e428c9.
+DECISION (operator-approved, 2026-11-29):
+- (1) The test's search for "0 working sets" is narrowed, on purpose, to the logger's main scroll view: the one scroll view that contains `loggerTotalsStripLine`, found through the new private helper `loggerTexts(containing:_:)`, which waits for the strip's line, asserts exactly one such scroll view (naming the count found) and never falls back to the whole app. Inside the logger the check is as strict as before. The test's name, its launch on `-uitestSeedLastTime`, its moves, its exact line "Bench Press · 1 warmup set" and its picture `logger-17-strip-warmup-only-dark` are unchanged.
+- (2) The search never skips texts by Home's wording, and no test reads the clock or branches by weekday.
+- (3) A second test, `testStrip_warmupOnly_homesEmptyWeekLineUnderTheLogger_isNotCounted`, builds that state on every day, on an empty store (`-uitestClean`, one Bench Press warm-up), and holds, in order: the whole app has a text containing "0 working sets" (Home's week line under the logger); the logger's main scroll view has none; and the strip reads exactly "Bench Press · 1 warmup set". So Home's line is proven left out while a logger reading "0 working sets" is still caught. It takes no picture.
+- Scope: test-only. No app code, seed, feature doc or picture changed; the class's other two tests are unchanged. No lock changed, no schema change, no new text.
+ALTERNATIVES REJECTED:
+- (1) Keeping the whole-app search — it failed every Sunday, Monday and Tuesday with nothing wrong in the app.
+- (2) Skipping texts by Home's wording, or a test that branches by weekday — not taken (DECISION (2)); the narrowed search, with the second test, needs neither.
+PLANTS: property P3 (the new test fails if Home shows no text containing "0 working sets" in that state) has no counted RED plant. The review called the plant — Home's week line hidden while no workout is finished — not valid, as it breaks only the test's own setup check. The operator accepted the engine's question q1, which makes P3 a phone check.
+REVIEW: the review's findings were all below 8, so the code was left alone; the one follow-up is (tv) in `docs/roadmap.md`, word for word as the review gave it: the logger doc's test map for LG10 still lists only the three UI scenarios on `-uitestSeedLastTime` and still says "nothing reading '0 working sets'" as if the whole screen were checked; it names neither the new fourth UI test nor that the check now covers only the logger's main scroll view (score 2). The feature file's own follow-up — `docs/features/logger.md`, "Rules for changing it", the totals strip's bullet, should name the new test and say that "nothing reading \"0 working sets\"" is counted inside the logger's main scroll view; a doc edit, outside this test-only feature's fence — says the same thing, and is carried by the same entry.
+PROOF: 7e428c9 was committed on the slice's gate (the commit guard requires a passing one); this record round was not given the gate's test counts or its other plant results, so they are not recorded in this entry.
+ALSO RECORDED:
+- (1) The feature "logger-strip-uitest-any-weekday" is built — its one slice is done.
+- (2) New roadmap follow-up (tv), from this slice's review and the feature file.
+- (3) The feature file's section 12 (phone checks) is "none". P3 became a phone check by the operator's accept of q1, but this record round was given no phone item's words from the engine, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
