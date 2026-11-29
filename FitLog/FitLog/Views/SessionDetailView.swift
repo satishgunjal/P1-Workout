@@ -5,9 +5,12 @@ import SwiftData
 
 /// One finished workout: its header, totals strip and one `VariationCard` per variation (HI1). Opened from a History
 /// row and from Today's "Last Workout" and "Earlier" rows. The plain view changes nothing; "Edit" in the navigation
-/// bar enters edit mode ("Done" leaves it), where each card shows its trash button (HI3, HI4) and each set row opens
-/// the Edit Set sheet (`SessionDetailSetSheet`). Edit mode is view state only — never stored — and ends when the
-/// screen is left (`docs/features/history.md` "Session detail", "Editing a finished workout").
+/// bar enters edit mode ("Done" leaves it), where each card shows its trash button (HI3, HI4), each set row opens
+/// the Edit Set sheet (`SessionDetailSetSheet`) and each set's trash asks the question
+/// `FinishedWorkoutEdit.deleteQuestion` picks — "Delete Set?" (`SessionDetailSetDeleteDialog`), or for the last set of
+/// an exercise or of the workout this screen's own "Delete Exercise?" / "Delete Workout?". Edit mode is view state
+/// only — never stored — and ends when the screen is left (`docs/features/history.md` "Session detail", "Editing a
+/// finished workout", "Deleting").
 struct SessionDetailView: View {
     let session: WorkoutSession
 
@@ -29,6 +32,8 @@ struct SessionDetailView: View {
     @State private var isEditing = false
     /// The set whose Edit Set sheet is open (edit mode only). The sheet never changes `isEditing`.
     @State private var setBeingEdited: SessionDetailSetEditTarget? = nil
+    /// The set whose "Delete Set?" dialog is shown (edit mode only). The dialog never changes `isEditing`.
+    @State private var setToDelete: SessionDetailSetDeleteTarget? = nil
 
     init(session: WorkoutSession) {
         self.session = session
@@ -63,11 +68,15 @@ struct SessionDetailView: View {
                                 set: set, number: number,
                                 exerciseName: ExerciseCatalog.exercise(id: group.exerciseID)?.name ?? group.exerciseID,
                                 variation: group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? "")
-                        }
+                        },
+                        onDeleteSet: { set, number in requestDelete(of: set, number: number, in: group) }
                     )
                 }
             }
             .padding()
+            // On this inner container, not beside the screen's other dialog on the outer chain, so each of the two
+            // confirmation dialogs has a view of its own to present from.
+            .sessionDetailSetDeleteDialog(target: $setToDelete)
         }
         .navigationTitle(Self.dateLine(for: session.startedAt))
         .navigationBarTitleDisplayMode(.inline)
@@ -229,6 +238,26 @@ struct SessionDetailView: View {
         (try? repo.exerciseNames(sessionID: session.id)) ?? []
     }
 
+    // MARK: Deleting a set
+
+    /// A set's trash in edit mode: the question `FinishedWorkoutEdit.deleteQuestion` picks over the session's sets.
+    /// `.set` → "Delete Set?" for this set, its position and its row's notation; `.exercise` and `.workout` → exactly
+    /// the card trash's "Delete Exercise?" (HI4) and "Delete Workout?" (HI3), so a delete never leaves a card or a
+    /// workout with no set.
+    private func requestDelete(of set: WorkoutSet, number: Int, in group: VariationGroup) {
+        switch FinishedWorkoutEdit.deleteQuestion(for: set, in: sets) {
+        case .set:
+            setToDelete = SessionDetailSetDeleteTarget(
+                set: set, number: number, notation: SetFormatting.notation(for: set, displayUnit: displayUnit))
+        case .exercise:
+            isLastVariationDelete = false
+            variationToDelete = group
+        case .workout:
+            isLastVariationDelete = true
+            variationToDelete = group
+        }
+    }
+
     /// The totals strip's line — volume · set count · "N exercises" · minutes — the volume through
     /// `SetFormatting.sessionVolumeText`, the same rule as SessionRow and Today.
     static func totalsLineText(volume: (volumeKg: Double, usedRepsOnlyFallback: Bool, excludedNonKgSetCount: Int)?,
@@ -259,12 +288,14 @@ private struct VariationCard: View {
     let note: ExerciseNote?
     let player: VoiceNotePlayer
     let displayUnit: String
-    /// The screen is in edit mode: the head shows the trash button and each set row is the "Edit set n" button. The
-    /// plain view has no changing control.
+    /// The screen is in edit mode: the head shows the trash button and each set row is the "Edit set n" button with
+    /// its "Delete set n" trash. The plain view has no changing control.
     let isEditing: Bool
     let onDelete: () -> Void
     /// A set row tapped in edit mode: the set and its 1-based position in this card (LG4).
     let onEditSet: (WorkoutSet, Int) -> Void
+    /// A set's trash tapped in edit mode: the set and its 1-based position in this card (LG4).
+    let onDeleteSet: (WorkoutSet, Int) -> Void
 
     /// The note's text, or nil when empty (a voice-only note has audio + empty text).
     private var noteText: String? {
@@ -320,11 +351,12 @@ private struct VariationCard: View {
             Divider()
 
             // Set list — rendered via SetFormatting (no hand-rolled load rendering); in edit mode each row is the
-            // "Edit set n" button (`SessionDetailSetRow`).
+            // "Edit set n" button with the "Delete set n" trash beside it (`SessionDetailSetRow`).
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(group.sets.enumerated()), id: \.element.id) { index, set in
                     SessionDetailSetRow(set: set, number: index + 1, displayUnit: displayUnit,
-                                        isEditing: isEditing, onEdit: { onEditSet(set, index + 1) })
+                                        isEditing: isEditing, onEdit: { onEditSet(set, index + 1) },
+                                        onDelete: { onDeleteSet(set, index + 1) })
                 }
             }
 

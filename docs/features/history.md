@@ -10,7 +10,8 @@ finished-only scoping of what counts as history, including the export's; the der
 on every screen that shows one (Today's cards, `SessionRow`, the session-detail header); and the session-detail
 screen's own layout (its header, totals strip and variation cards) and its edit mode ("Edit" / "Done"; the plain view
 changes nothing); editing a set of a finished workout (the Edit Set sheet, its draft, Update, Cancel and the failed
-save).
+save); deleting a set of a finished workout (the row's trash, "Delete Set?", and the last set of an exercise or of the
+workout).
 
 **Does not own** (each is a pointer, never restated here):
 - Set order within a card, metrics on working sets only, and the set-number display style → `docs/features/logger.md`
@@ -102,13 +103,16 @@ card trash button, and each set row is the plain row (its position, notation, "W
 Edit mode shows each card's trash button in its head (see "Deleting"), and makes each set row ONE button: the same
 row with a pencil (`pencil`, `.subheadline`, `.secondary`) after the RIR tag, which VoiceOver reads as "Edit set
 {n}" — n the set's 1-based position in its card (LG4) — and which opens the Edit Set sheet (see "Editing a finished
-workout"). The row button is the first child of its row, so a later control can stand beside it, never inside it.
+workout"). The row button is the first child of its row; beside it, as the second child and never inside it, stands
+the set's trash button (`trash`, `.subheadline`, `.tertiary`), which VoiceOver reads as "Delete set {n}" and whose tap
+never opens the sheet (see "Editing a finished workout" — deleting a set). The plain view has neither.
 Edit mode is view state only, never stored: it ends when the screen is left (Back, or any other way off the screen),
 so the screen always opens in the plain view, from History and from Today alike; opening and closing the Edit Set
 sheet leaves it on. The Back button stays available in edit mode — it is the bar's leading item, "Edit" / "Done" the
 trailing one.
 Files: `Views/SessionDetailView.swift` (`SessionDetailView`, `VariationCard`); `Views/SessionDetailSetRow.swift` (a
-set row, plain or the "Edit set {n}" button); `Views/HistoryView.swift` (the row that opens it).
+set row, plain or the "Edit set {n}" button with its "Delete set {n}" trash); `Views/HistoryView.swift` (the row that
+opens it).
 Screenshots: `screenshots/history/history-10-detail-plain-dark.png` (the plain view: "Edit", no trash button), from
 `SessionDetailEditModeUITests`; `history-04` to `history-08` (`HistoryScreenshotTests`) are also taken in the plain
 view.
@@ -159,8 +163,36 @@ Screenshots: `screenshots/history/history-12-edit-set-sheet-barbell-dark.png` (B
 Working, 135, 8, RIR 2, Cancel and Update) and `history-13-edit-set-sheet-bodyweight-dark.png` (the pull-up's −20 × 6:
 Assisted, 20), from `SessionDetailEditSetUITests`.
 
+**Deleting a set.** In edit mode, a set's trash button ("Delete set {n}") asks one of three questions, picked by the
+pure `FinishedWorkoutEdit.deleteQuestion(for:in:)` over the session's sets — matched by `variationKey`, never
+`exerciseID`, so Flat and Incline bench are two variations:
+- **another set of the same variation remains** → **"Delete Set?"** (`SessionDetailSetDeleteDialog`, a confirmation
+  dialog with its title shown) with the message `FinishedWorkoutEdit.deleteSetMessage` — "This removes set {n}
+  ({notation}) from this workout.", n the set's position in its card (LG4) and the notation the row's own text
+  (`SetFormatting.notation`), e.g. "This removes set 2 (145 × 6) from this workout." — and the buttons "Delete"
+  (destructive) and "Cancel". "Delete" removes that one set through `WriteCommandExecutor.deleteSet`, origin
+  `.userUI`, built by the logger's `LoggerSetWriteExecutor.make(_:for: .delete)`. The variation's note (text and
+  recording) stays; no other set's `orderIndex` changes — the remaining rows simply show their new 1-based positions;
+  the screen stays in edit mode. "Cancel", or dismissing the dialog, deletes nothing.
+- **the only set of its variation, in a workout with other variations** → the card trash's own **"Delete Exercise?"**
+  and its `deleteVariation` delete — the set and the variation's note and recording (HI4); see "Deleting".
+- **the only set of the workout** → the card trash's own **"Delete Workout?"** and its `deleteSession` delete; the
+  screen closes and the workout's row leaves History (HI3); see "Deleting".
+So no delete leaves a card with no set or a workout with no set.
+**A failed set delete** changes nothing — `deleteSet` rolls its own delete back — and shows the toast "Couldn't delete
+— please try again" (CLAUDE.md CRUD-failure surfacing), keeping the `[FitLog] ⚠️` log; the dialog closes, both rows
+stay, the screen stays in edit mode, and one more delete retries.
+Files: `Views/SessionDetailSetDelete.swift` (`SessionDetailSetDeleteDialog`, `SessionDetailSetDeleteTarget`),
+`Views/SessionDetailView.swift` (the routing), `Views/SessionDetailSetRow.swift` (the trash),
+`Utilities/FinishedWorkoutEdit.swift` (`deleteQuestion`, `deleteSetMessage`).
+Screenshot: `screenshots/history/history-14-delete-set-dialog-dark.png` ("Delete Set?" for Flat · Barbell set 2, the
+message "This removes set 2 (145 × 6) from this workout."), from `SessionDetailDeleteSetUITests`.
+
 ### Deleting
 - **The card's trash button is shown in edit mode only** (see "Session detail"); the plain view has none.
+- **A set's trash button** (edit mode only) deletes one set through "Delete Set?" while its variation keeps another
+  set; the last set of an exercise is routed into the "Delete Exercise?" below, and the last set of the workout into
+  "Delete Workout?" — the same dialogs and deletes as the card's trash (see "Editing a finished workout").
 - **One exercise:** the card's trash button → "Delete Exercise?" → `WriteCommandExecutor.deleteVariation` →
   `WorkoutRepository.deleteVariation`, which deletes that variation's sets and its notes (and their audio files),
   and the session too if no sets remain (HI4, HI5); the screen closes if the session is gone.
@@ -188,9 +220,10 @@ Assisted, 20), from `SessionDetailEditSetUITests`.
 - A failed delete shows the toast "Couldn't delete — please try again" (a discard: "Couldn't discard — please try
   again"; Coach: "Couldn't save — please try again", the card left pending) and keeps the `[FitLog] ⚠️` log. A
   failed discard in the logger's finish sheet does not end the workout: the sheet stays open. A failed "Delete
-  Workout" in the session detail likewise leaves the screen open. The ghost cleanup has no user behind it, so its
-  failure is only logged, and it runs again at the next launch.
-Files: `Views/SessionDetailView.swift`, `Agent/WriteCommandExecutor.swift`, `Repository/WorkoutRepository.swift`.
+  Workout" in the session detail likewise leaves the screen open, and a failed set delete leaves the set and its row.
+  The ghost cleanup has no user behind it, so its failure is only logged, and it runs again at the next launch.
+Files: `Views/SessionDetailView.swift`, `Views/SessionDetailSetDelete.swift`, `Agent/WriteCommandExecutor.swift`,
+`Repository/WorkoutRepository.swift`.
 
 ### Finished-only scoping (HI6)
 `BackupService` exports only `status == "finished"` sessions, with sets and notes filtered to those session IDs.
@@ -313,7 +346,33 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `todayLastWorkoutCard`, and its History row read "3 sets", never "5 sets" or a warm-up count). Never build the
   active cards from the working-sets-only query, never give the stale card a count, and never count warm-ups on a
   finished workout's surface.
-- **A failed delete shows the toast.** → NO GUARD (device-verified with the CRUD-UX gate, 2026-08-08).
+- **A failed delete shows the toast.** → NO GUARD (device-verified with the CRUD-UX gate, 2026-08-08), except the
+  session detail's set delete → `SessionDetailDeleteSetUITests.testFailedDelete_showsTheToast_bothRowsStay_retryDeletes`
+  (below).
+- **A set's delete asks the question that fits: "Delete Set?" while its variation keeps another set; the variation's
+  only set → "Delete Exercise?"; the workout's only set → "Delete Workout?" — matched by `variationKey`, never
+  `exerciseID`; the message names the set's position and its row's notation.** → `FinishedWorkoutEditDeleteQuestionTests`
+  (flat ×2 beside incline ×2, dip ×2 alone and the middle of three pull-ups → `.set`; squat ×2 + deadlift ×1 → the
+  deadlift `.exercise`, a squat `.set`; squat ×1 + deadlift ×1 → both `.exercise`; flat ×1 + incline ×2 of one exercise
+  → flat `.exercise`, incline `.set`; dip ×1 alone → `.workout`; the message exactly, the real minus kept; arrays not in
+  `orderIndex` order). Never match by `exerciseID`, never let a set question remove a variation's or a workout's last
+  set.
+- **On screen: every set row in edit mode has its trash "Delete set {n}", none in the plain view or after "Done", and
+  its tap never opens the Edit Set sheet; "Delete Set?" has its exact title and message; "Delete" removes only that set
+  — the note stays, the other card is untouched, the screen stays in edit mode — and "Cancel" nothing; the last set of
+  an exercise asks "Delete Exercise?" and removes its card; the workout's last set asks "Delete Workout?", closes the
+  screen and takes the row off History; a failed delete shows the toast and leaves both rows, and a retry deletes.** →
+  UI `SessionDetailDeleteSetUITests`: `testDeleteSet_dialogWording_cancelKeepsBothRows` (saves `history-14`),
+  `testDeleteSet_delete_removesOnlyThatSet_noteStays_otherCardUntouched`,
+  `testLastSetOfExercise_asksDeleteExercise_confirmRemovesDeadliftKeepsSquat`,
+  `testLastSetOfWorkout_dip_setQuestionThenWorkoutQuestion_closesAndRowIsGone`,
+  `testEditMode_everySetRowAnswersToDeleteSet_doneRemovesThem_trashNeverOpensTheSheet`, and with
+  `-uitestFailFirstSetDelete` `testFailedDelete_showsTheToast_bothRowsStay_retryDeletes`; the plain view's "nothing
+  named Delete set 1" → `SessionDetailEditModeUITests`. That the delete goes through
+  `LoggerSetWriteExecutor.make(_:for: .delete)` and `deleteSet` with origin `.userUI` → the failed-delete test (the seam
+  fails only that executor's delete) and review. That no other set's `orderIndex` changes → NO GUARD beyond review
+  (`deleteSet` writes no other row). Never put the trash inside the row button, never give it the label "Delete" or the
+  identifier `sessionDetailCardTrash`, and never change the card trash's dialogs for it.
 - **An edit of a finished workout keeps every set's `loggedAt` and the session's times** (HI9). An edited set keeps its
   `loggedAt`; `WriteCommandExecutor.updateSet` and `logSet` stamp `loggedAt` and `lastInteractionAt` only for an ACTIVE
   session (the session's `startedAt`, `finishedAt`, `dayKey` and `status` are never written by a set write); an added

@@ -41,4 +41,31 @@ enum FinishedWorkoutEdit {
         if let setNumber { parts.append("Set \(setNumber)") }
         return parts.joined(separator: " · ")
     }
+
+    /// Which question a set's trash asks in the session detail's edit mode (docs/features/history.md "Editing a
+    /// finished workout", "Deleting").
+    enum DeleteQuestion: Equatable {
+        /// "Delete Set?" — the set's variation keeps at least one other set.
+        case set
+        /// Today's "Delete Exercise?" — the variation's only set, in a workout with other variations (HI4).
+        case exercise
+        /// Today's "Delete Workout?" — the workout's only set (HI3).
+        case workout
+    }
+
+    /// The question for deleting `set` from the workout whose sets are `sessionSets` (any order). Another set — a
+    /// different id — with the same `variationKey` → `.set`; else any set with another `variationKey` → `.exercise`;
+    /// else `.workout`. Matched by `variationKey`, never `exerciseID` (CLAUDE.md architecture #3): Flat and Incline
+    /// bench are two variations of one exercise. So a delete never leaves a card with no set or a workout with no set.
+    static func deleteQuestion(for set: WorkoutSet, in sessionSets: [WorkoutSet]) -> DeleteQuestion {
+        if sessionSets.contains(where: { $0.id != set.id && $0.variationKey == set.variationKey }) { return .set }
+        if sessionSets.contains(where: { $0.variationKey != set.variationKey }) { return .exercise }
+        return .workout
+    }
+
+    /// The "Delete Set?" dialog's message — "This removes set 2 (145 × 6) from this workout." `notation` is the row's
+    /// own text (`SetFormatting.notation`), used as given.
+    static func deleteSetMessage(number: Int, notation: String) -> String {
+        "This removes set \(number) (\(notation)) from this workout."
+    }
 }
