@@ -1,6 +1,6 @@
 # History
 
-The record of finished workouts: the History tab's calendar and list, the read-only session detail, how a
+The record of finished workouts: the History tab's calendar and list, the session detail with its edit mode, how a
 workout or one of its exercises is deleted, and the derived session title that Home and History share.
 
 ## Scope
@@ -8,7 +8,8 @@ workout or one of its exercises is deleted, and the derived session title that H
 **Owns:** the History card order; delete and discard (what is deleted, in what order, and from where); the
 finished-only scoping of what counts as history, including the export's; the derived session title and date line
 on every screen that shows one (Today's cards, `SessionRow`, the session-detail header); and the session-detail
-screen's own layout (its header, totals strip and variation cards).
+screen's own layout (its header, totals strip and variation cards) and its edit mode ("Edit" / "Done"; the plain view
+changes nothing).
 
 **Does not own** (each is a pointer, never restated here):
 - Set order within a card, metrics on working sets only, and the set-number display style → `docs/features/logger.md`
@@ -93,10 +94,21 @@ title and the header — and a totals strip —
 volume · set count · "N exercises" (the logger's strip has no exercise count, LG10) — with the excluded-volume
 note when it applies. Below it, one `VariationCard` per variation in first-appearance order (HI1): the variation,
 its volume and e1RM, its sets as plain 1-based positions (LG4), and its note with listen-only playback (owned by
-`docs/features/voice-notes.md`). Each card has a trash button.
-Files: `Views/HistoryView.swift` (`SessionDetailView`, `VariationCard`).
+`docs/features/voice-notes.md`).
+**The plain view and edit mode.** The navigation bar's trailing item is one text button: "Edit" in the plain view,
+"Done" in edit mode; tapping it switches between the two. The plain view has no control that changes anything — no
+card trash button. Edit mode shows each card's trash button in its head (see "Deleting"). Edit mode is view state
+only, never stored: it ends when the screen is left (Back, or any other way off the screen), so the screen always
+opens in the plain view, from History and from Today alike. The Back button stays available in edit mode — it is the
+bar's leading item, "Edit" / "Done" the trailing one.
+Files: `Views/SessionDetailView.swift` (`SessionDetailView`, `VariationCard`); `Views/HistoryView.swift` (the row that
+opens it).
+Screenshots: `screenshots/history/history-10-detail-plain-dark.png` (the plain view: "Edit", no trash button), from
+`SessionDetailEditModeUITests`; `history-04` to `history-08` (`HistoryScreenshotTests`) are also taken in the plain
+view.
 
 ### Deleting
+- **The card's trash button is shown in edit mode only** (see "Session detail"); the plain view has none.
 - **One exercise:** the card's trash button → "Delete Exercise?" → `WriteCommandExecutor.deleteVariation` →
   `WorkoutRepository.deleteVariation`, which deletes that variation's sets and its notes (and their audio files),
   and the session too if no sets remain (HI4, HI5); the screen closes if the session is gone.
@@ -126,7 +138,7 @@ Files: `Views/HistoryView.swift` (`SessionDetailView`, `VariationCard`).
   failed discard in the logger's finish sheet does not end the workout: the sheet stays open. A failed "Delete
   Workout" in the session detail likewise leaves the screen open. The ghost cleanup has no user behind it, so its
   failure is only logged, and it runs again at the next launch.
-Files: `Views/HistoryView.swift`, `Agent/WriteCommandExecutor.swift`, `Repository/WorkoutRepository.swift`.
+Files: `Views/SessionDetailView.swift`, `Agent/WriteCommandExecutor.swift`, `Repository/WorkoutRepository.swift`.
 
 ### Finished-only scoping (HI6)
 `BackupService` exports only `status == "finished"` sessions, with sets and notes filtered to those session IDs.
@@ -162,6 +174,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (HI3, HI4). → `WorkoutRepositoryTests.testDeleteVariation_removesSetsAndNoteLeavesSiblings`,
   `testDeleteLastVariation_removesSession`, `testDeleteSession_removesAllSetsAndNotes`.
 - **No delete control on History list rows** (HI3). → NO GUARD (ui-reviewer checks it).
+- **The session detail's plain view has no control that changes anything; "Edit" enters edit mode and "Done" leaves
+  it; a card's trash button shows in edit mode only and still asks "Delete Exercise?"; edit mode ends when the screen
+  is left.** → UI `SessionDetailEditModeUITests`: the plain view from a History row shows "Edit" (tappable), no
+  "Done", no card trash (identifier `sessionDetailCardTrash`), no "Add Set" and nothing named "Edit set 1" or "Delete
+  set 1" (`testPlainView_fromHistoryRow_showsEditAndNoChangingControl`, which also saves `history-10`); "Edit" →
+  "Done" and a trash on each of the two cards, "Done" → the plain view again
+  (`testEditMode_editBecomesDone_cardsShowTrash_doneReturnsPlainView`); on the Squat and Deadlift workout a card's
+  trash appears only in edit mode and asks "Delete Exercise?", not "Delete Workout?"
+  (`testEditMode_cardTrash_asksDeleteExercise_onSquatAndDeadlift`); the same "Edit" from Today's Last Workout card,
+  and the plain view again after Back and reopening
+  (`testEdit_fromTodaysLastWorkoutCard_andEditModeEndsWhenTheScreenIsLeft`). Never draw a changing control outside
+  edit mode, never store edit mode, and keep "Edit" / "Done" the bar's trailing item so Back stays its first button
+  (`HistoryScreenshotTests.back()` taps the bar's first button).
 - **Every delete is explicit** (HI5). → NO GUARD beyond the delete tests above; a new model linked by `sessionID`
   must be added to `deleteSession` by hand.
 - **A delete is all or nothing, and the recordings go only after its one save** (DATA SAFETY). A failed save leaves
