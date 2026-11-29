@@ -17,6 +17,7 @@ appends an entry regenerates this index in the SAME commit** — date-descending
 hand-edit individual lines.
 
 - [2026-11-29 — logger-strip-uitest-any-weekday, slice 1: the totals strip's warm-up UI test passes on every day of the week](#2026-11-29--logger-strip-uitest-any-weekday-slice-1-the-totals-strips-warm-up-ui-test-passes-on-every-day-of-the-week)
+- [2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time](#2026-11-28--edit-finished-workouts-history-first-an-edit-mode-and-an-edit-never-moves-a-workout-in-time)
 - [2026-11-28 — settings-backup-row-always-value, slice 3: the main Settings screen's Backup and Restore row reads "iCloud Full" when the last backup failed because iCloud is full](#2026-11-28--settings-backup-row-always-value-slice-3-the-main-settings-screens-backup-and-restore-row-reads-icloud-full-when-the-last-backup-failed-because-icloud-is-full)
 - [2026-11-28 — settings-backup-row-always-value, slice 2: the main Settings screen's Backup and Restore row always shows a value](#2026-11-28--settings-backup-row-always-value-slice-2-the-main-settings-screens-backup-and-restore-row-always-shows-a-value)
 - [2026-11-27 — settings-backup-row-busy-value, slice 1: the main Settings screen's Backup and Restore row keeps a value through a backup](#2026-11-27--settings-backup-row-busy-value-slice-1-the-main-settings-screens-backup-and-restore-row-keeps-a-value-through-a-backup)
@@ -402,7 +403,7 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 385 entries -->
+<!-- index: 386 entries -->
 
 ---
 
@@ -423,6 +424,32 @@ ALSO RECORDED:
 - (1) The feature "logger-strip-uitest-any-weekday" is built — its one slice is done.
 - (2) New roadmap follow-up (tv), from this slice's review and the feature file.
 - (3) The feature file's section 12 (phone checks) is "none". P3 became a phone check by the operator's accept of q1, but this record round was given no phone item's words from the engine, so nothing is added to `docs/device-signoff.md`.
+
+---
+
+## 2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time
+WHY: a logging mistake in a finished workout was permanent — once finished, nothing in the app or in Coach could change it (roadmap: "KNOWN LIMITATION — finished sessions are not editable"). This entry records the design of the feature "history-edit-finished-workout" (7 slices) and its slice 1, built in a217faf (committed 2026-11-29).
+DECISION (the operator's decisions of 2026-11-28, each by his own yes in the Design session):
+- (1) The decision of 2026-10-05 ("Coach's set writes target only the active workout": build 'Edit finished workouts' later as ONE feature for both History and Coach) is changed: two features, History first and Coach second, sharing one save path. That entry stays as written; this one changes it.
+- (2) History gets an Edit button and an edit mode, not tap-to-edit, because changing a finished workout must be an intentional act.
+- (3) Each set saves on its own, not one Save for the whole workout, because that reuses the one-set save that undoes itself on a failure.
+- (4) The exercise trash button moves into edit mode.
+- (5) Two new history locks, HI8 and HI9, wording approved. HI9 — an edit never moves a finished workout in time: an edited set keeps its `loggedAt`; an added set takes the `loggedAt` of the last set of its variation in that workout and goes last (`orderIndex` = the session's highest + 1); the session's `startedAt`, `finishedAt`, `dayKey` and `lastInteractionAt` never change. Its why: charts, PRs and rest times read `loggedAt`, so a correction made today must count on the day the set was done. HI8 is added to `docs/features/history.md` with the edit mode's last slice.
+FOUND IN THE ANALYSIS:
+- (1) The save methods (`WriteCommandExecutor`) never refused a finished workout; Coach's active-only guards (`ConfirmedAgentWrite.resolve`, `resolveSet`) sit above them.
+- (2) Every metric is computed at read time.
+- (3) FitLog never writes to Apple Health (`docs/features/healthkit.md` HK3, HK4), so the roadmap's open question on a workout already sent to Apple Health falls away.
+BUILT AT SLICE 1 (a217faf): the write path keeps a finished workout's times (HI9). `WriteCommandExecutor.updateSet` stamps the set's `loggedAt` and the session's `lastInteractionAt` only for an ACTIVE session, and `logSet` stamps `lastInteractionAt` only for an active session; for a finished workout every time stays as stored, an edit changes and on a failed save puts back seven values (`loadMode`, `externalLoadKg`, `stackPosition`, `bandLabel`, `reps`, `setKind`, `rir`), and no notifier call is made. For an active workout, logger and Coach alike, nothing changed. The new pure `FinishedWorkoutEdit.addedSet` (`Utilities/FinishedWorkoutEdit.swift`) builds an added set from its variation's last set (highest `orderIndex`: its session, exercise, variation key, attributes and `loggedAt`), with `orderIndex` = the whole session's highest + 1. The two doc comments above Coach's active-only guards in `Agent/ConfirmedAgentWrite.swift` were reworded (no code line changed); `docs/features/history.md` gains HI9 and its rule with guards; `docs/features/agent-layer.md` ("Set writes target only the ACTIVE workout", "A failed set write is undone") updated. New unit tests `FinishedWorkoutEditAddedSetTests` and `FinishedWorkoutEditWritePathTests`; no existing test changed. No schema change, no new text. No view calls either on a finished workout yet: the edit mode comes in later slices.
+ALTERNATIVES REJECTED:
+- (1) ONE feature for History and Coach together (the 2026-10-05 plan) — changed to two features, History first (DECISION (1)).
+- (2) Tap-to-edit on the session detail — changing a finished workout must be an intentional act (DECISION (2)).
+- (3) One Save for the whole workout — each set reuses the one-set save that undoes itself on a failure (DECISION (3)).
+REVIEW: the review's findings were all below 8, so the code was left alone. Its one follow-up is (tx) in `docs/roadmap.md`: the docs and code comments describe History's edit mode as if it already exists, while slice 1 builds only the write path and the pure builder (score 4).
+PROOF: a217faf was committed on the slice's gate (the commit guard requires a passing one); this record round was not given the gate's test counts or its plant results, so they are not recorded in this entry.
+ALSO RECORDED:
+- (1) New roadmap follow-ups: (tw), found in this feature's design, unscored, for the operator — an edit of a set in the ACTIVE workout stamps the set with the time of the edit, which can reorder it in that workout's rest-time and PR-order figures; (tx), the review's R1-F1 (score 4); (ty), the writer's note on a test's doc comment that goes out of date when History's Add Set ships (score 1).
+- (2) The roadmap's "KNOWN LIMITATION — finished sessions are not editable" and "FEATURE — Edit finished workouts" stay as they are until the feature's slice 6.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
