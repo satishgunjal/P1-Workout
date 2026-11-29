@@ -819,24 +819,13 @@ struct ActiveWorkoutView: View {
         .cornerRadius(12)
     }
 
+    // The texts live in `Utilities/LoadEntryText.swift` (shared; guarded by `LoadEntryTextTests`).
     private var loadTitle: String {
-        switch loadEntryStyle {
-        case .bodyweight: return "Load"
-        case .dumbbell:   return "Per hand (\(displayUnit))"
-        case .barbell:    return "Weight (\(displayUnit))"
-        case .stack:      return "Stack position"
-        case .band:       return "Band"
-        }
+        LoadEntryText.title(style: loadEntryStyle, displayUnit: displayUnit)
     }
 
     private var loadCaption: String? {
-        switch loadEntryStyle {
-        case .bodyweight: return "BW = bodyweight · + added · − assisted"
-        case .dumbbell:   return "Per hand · both arms count toward volume"
-        case .barbell:    return plateHintText
-        case .stack:      return "Machine pin/plate position (not counted in volume)"
-        case .band:       return "Name or colour (not counted in volume)"
-        }
+        LoadEntryText.caption(style: loadEntryStyle, displayUnit: displayUnit, barWeightKg: barWeightKg)
     }
 
     private func adjustStack(by delta: Int) {
@@ -1026,15 +1015,6 @@ struct ActiveWorkoutView: View {
         inputWeightDisplay = BodyweightLoadInput.signedValue(mode: editorMode, magnitude: magnitude)
         weightText = UnitConversion.formatValue(inputWeightDisplay)
         showLoadEditor = false
-    }
-
-    // LOCKED (docs/features/logger.md): a STATIC reminder to enter the TOTAL weight
-    // including the bar. barWeightKg is the displayed bar figure only — there is no
-    // per-side calculation (that requirement was reverted, see docs/decisions.md).
-    private var plateHintText: String? {
-        guard loadEntryStyle == .barbell else { return nil }
-        let bar = UnitConversion.formatValue(UnitConversion.toDisplay(barWeightKg, unit: displayUnit))
-        return "Enter total incl. \(bar) \(displayUnit) bar"
     }
 
     /// Today's working sets of the current variation — N for the "Last time" block's highlight.
