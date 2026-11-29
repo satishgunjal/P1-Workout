@@ -7,10 +7,23 @@ import SwiftData
 struct SessionRow: View {
     let session: WorkoutSession
 
+    /// The session's sets, ALL kinds, in `orderIndex` order, through a live SwiftData query filtered by the session's id —
+    /// so the row redraws on any saved insert or delete of its sets (a set added or deleted in the session detail's edit
+    /// mode shows on the row at Back, with no relaunch), although an edit changes no `WorkoutSession` (HI9). A load or
+    /// reps edit redraws it too: the body reads each working set's load and reps through `repo.sessionVolume`, from the
+    /// same context, so Observation tracks them.
+    @Query private var sets: [WorkoutSet]
+
     @Environment(\.modelContext) private var modelContext
     @AppStorage(UserDefaultsKeys.displayUnit) private var displayUnit = "lbs"
 
     private var repo: WorkoutRepository { WorkoutRepository(context: modelContext) }
+
+    init(session: WorkoutSession) {
+        self.session = session
+        let sid = session.id
+        _sets = Query(filter: #Predicate<WorkoutSet> { $0.sessionID == sid }, sort: \WorkoutSet.orderIndex)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -41,13 +54,14 @@ struct SessionRow: View {
         SessionFormatting.dateLabel(session.startedAt)
     }
 
-    /// The title's exercise entries (HI7), drawn by `SessionTitleLine`.
+    /// The title's exercise entries (HI7), drawn by `SessionTitleLine` — the queried sets through the same rule
+    /// `repo.exerciseNames` applies to the same `orderIndex`-ordered sets.
     private var exerciseEntries: [String] {
-        (try? repo.exerciseNames(sessionID: session.id)) ?? []
+        VariationFormatting.sessionExerciseEntries(sets).map(\.label)
     }
 
     private var statLine: String {
-        Self.statLineText(workingSetCount: (try? repo.workingSetCount(sessionID: session.id)) ?? 0,
+        Self.statLineText(workingSetCount: sets.filter { $0.setKind == "working" }.count,
                           volume: try? repo.sessionVolume(sessionID: session.id),
                           minutes: repo.durationMinutes(for: session), displayUnit: displayUnit)
     }

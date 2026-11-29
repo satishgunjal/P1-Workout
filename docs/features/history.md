@@ -63,6 +63,14 @@ finished workouts grouped by period ("This Week", "Last Week", …), newest firs
 HI7 title and date, the set count, volume and duration, set notation from `SetFormatting`, and the excluded-volume
 note when a workout mixes kg with stack or band sets. Rows have no delete control (HI3). Tapping a row opens the
 session detail.
+**A row follows an edit with no relaunch.** An edit of a finished workout changes no `WorkoutSession` (HI9), so
+`SessionRow` reads its sets through a live per-session query (`@Query` filtered by the session's id, in `orderIndex`
+order): its exercise line (`VariationFormatting.sessionExerciseEntries` over those sets — what
+`WorkoutRepository.exerciseNames` computes over the same ordered sets) and its working-set count come from them, so a
+set added or deleted in the session detail shows on the row at Back. The volume and the excluded-volume note stay on
+`WorkoutRepository.sessionVolume` (the metric rule stays in the repository), re-read whenever the row redraws; a load
+or reps edit redraws it too, since that read goes over the same context's sets. Today's "Earlier" rows are the same
+`SessionRow`.
 Files: `Views/HistoryView.swift`, `Views/SessionRow.swift`, `Utilities/SessionFormatting.swift`.
 
 ### The exercise line (HI7)
@@ -75,10 +83,10 @@ sets is dropped; when nothing is shared, or the exercise has no dimensions (Dip)
 and custom exercises alike, archived customs included. `SessionFormatting.exerciseTitle` then joins the entries with
 `, `, caps them at 2 and adds `· +N more`. A session of pull-ups in three grips and flat, incline and decline dumbbell
 bench reads `Pull-up, Bench Press · Dumbbell`; the same with barbell, `Pull-up, Bench Press · Barbell`.
-Every title line goes through it — `SessionRow` (the History list and Today's "Earlier"), the session-detail header,
-Today's "Last Workout" card (these three through `WorkoutRepository.exerciseNames`, which feeds it the session's
-`orderedSets`) and Today's active and stale cards — and so do the logger's finish-sheet chips (owned by
-`docs/features/logger.md`).
+Every title line goes through it — `SessionRow` (the History list and Today's "Earlier", over its live per-session
+query's sets in `orderIndex` order), the session-detail header and Today's "Last Workout" card (these two through
+`WorkoutRepository.exerciseNames`, which feeds it the session's `orderedSets`) and Today's active and stale cards —
+and so do the logger's finish-sheet chips (owned by `docs/features/logger.md`).
 On ONE line — `SessionRow`, Today's "Last Workout", active and stale cards — the line is drawn by ONE shared view,
 `SessionTitleLine`, so Home and History stay identical. A capped title is drawn in two pieces
 (`SessionFormatting.exerciseTitleParts`): the names, which shorten with "…" when the line is too narrow, and the cap
@@ -274,6 +282,9 @@ Finished-workout surfaces keep counting WORKING sets only: the "Last Workout" ca
 "Earlier"), the session detail and the weekly line. The "Last Workout" card uses the same title with the stat line
 `count · volume · minutes · Top: <top set>` — the working-set count, the same volume as `SessionRow` and the detail
 header, with `—` when only reps-only sets contributed — plus the excluded-volume note on its own line when it applies.
+Both follow an edit of the finished workout with no relaunch: the "Last Workout" card counts through Today's live
+working-set query (`allWorkingSets`), and `SessionRow` — Today's "Earlier" rows — reads its sets through its own live
+per-session query (see "The History tab").
 Files: `Views/TodayView.swift` (`activeSessionCard`, `staleSessionCard`, `lastWorkoutStatLine`),
 `Views/TodayActiveCard.swift` (`TodayActiveCard`, `TodayActiveSessionSets`), `Views/SessionTitleLine.swift`,
 `Utilities/SetFormatting.swift` (`setCountText`).
@@ -441,6 +452,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   and the session's times unchanged in memory and in the store, no notifier call; on an active workout still stamped
   and rescheduled; `totalVolume(range:)` over the workout's past day and over today after an edit and an add). Never
   stamp a finished workout's set or session with the time of the edit.
+- **The History row and Today's Last Workout card follow an edit of a finished workout with no relaunch** — a reps
+  edit shows the edited volume, a set delete the new count — although the edit changes no `WorkoutSession` (HI9). →
+  UI `SessionDetailFollowsUITests`: `testHistoryRow_followsARepsEditAndASetDelete_noRelaunch` (from the History row,
+  Flat set 1's reps 8 → 9, Back → the row reads "4 sets · 3875 lbs · 62 min", not the "4 sets · 3740 lbs · 62 min" it
+  showed before; then Flat set 2 deleted, Back → "3 sets · 3005 lbs · 62 min") and
+  `testTodayLastWorkoutCard_followsARepsEditAndASetDelete_noRelaunch` (the same from `todayLastWorkoutCard`: the card
+  shows "4 sets · 3875 lbs · 62 min" and no "3740 lbs", then "3 sets · 3005 lbs · 62 min" and no "4 sets"); neither
+  swipes the list nor switches a tab between Back and the check, so a rebuilt lazy row cannot hide a stale one. Never
+  read a `SessionRow` figure from a one-off fetch alone with nothing live behind it: keep its per-session `@Query` of
+  sets, and keep the Last Workout card's count on Today's live working-set query.
 
 ## Known issues
 
