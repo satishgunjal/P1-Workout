@@ -6,7 +6,8 @@ import SwiftData
 /// One finished workout: its header, totals strip and one `VariationCard` per variation (HI1). Opened from a History
 /// row and from Today's "Last Workout" and "Earlier" rows. The plain view changes nothing; "Edit" in the navigation
 /// bar enters edit mode ("Done" leaves it), where each card shows its trash button (HI3, HI4), each set row opens
-/// the Edit Set sheet (`SessionDetailSetSheet`) and each set's trash asks the question
+/// the Edit Set sheet (`SessionDetailSetSheet`), each card's "Add Set" row (`SessionDetailAddSetRow`) opens the same
+/// sheet as Add Set, filled from the card's last set, and each set's trash asks the question
 /// `FinishedWorkoutEdit.deleteQuestion` picks — "Delete Set?" (`SessionDetailSetDeleteDialog`), or for the last set of
 /// an exercise or of the workout this screen's own "Delete Exercise?" / "Delete Workout?". Edit mode is view state
 /// only — never stored — and ends when the screen is left (`docs/features/history.md` "Session detail", "Editing a
@@ -63,13 +64,14 @@ struct SessionDetailView: View {
                             isLastVariationDelete = variationGroups.count == 1
                             variationToDelete = group
                         },
-                        onEditSet: { set, number in
-                            setBeingEdited = SessionDetailSetEditTarget(
-                                set: set, number: number,
-                                exerciseName: ExerciseCatalog.exercise(id: group.exerciseID)?.name ?? group.exerciseID,
-                                variation: group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? "")
-                        },
-                        onDeleteSet: { set, number in requestDelete(of: set, number: number, in: group) }
+                        onEditSet: { set, number in openSetSheet(for: set, mode: .edit(number: number), in: group) },
+                        onDeleteSet: { set, number in requestDelete(of: set, number: number, in: group) },
+                        onAddSet: {
+                            // Filled from the card's LAST set (highest orderIndex), never another card's.
+                            guard let last = FinishedWorkoutEdit.lastSet(variationKey: group.variationKey, in: sets)
+                            else { return }
+                            openSetSheet(for: last, mode: .add, in: group)
+                        }
                     )
                 }
             }
@@ -92,10 +94,10 @@ struct SessionDetailView: View {
             isEditing = false
         }
         .onChange(of: scenePhase) { _, phase in if phase != .active { player.stop() } }
-        // Edit a set (docs/features/history.md "Editing a finished workout"): Update saves and closes it; Cancel and
-        // swipe-down save nothing; a failed save keeps it open. The screen stays in edit mode either way.
+        // Edit or add a set (docs/features/history.md "Editing a finished workout"): Update / Add saves and closes it;
+        // Cancel and swipe-down save nothing; a failed save keeps it open. The screen stays in edit mode either way.
         .sheet(item: $setBeingEdited) { target in
-            SessionDetailSetSheet(target: target, session: session, displayUnit: displayUnit)
+            SessionDetailSetSheet(target: target, session: session, displayUnit: displayUnit, sessionSets: sets)
         }
         .confirmationDialog(
             isLastVariationDelete ? "Delete Workout?" : "Delete Exercise?",
@@ -238,6 +240,17 @@ struct SessionDetailView: View {
         (try? repo.exerciseNames(sessionID: session.id)) ?? []
     }
 
+    // MARK: Editing and adding a set
+
+    /// Opens the set sheet for `set` — the set to edit, or for `.add` the card's last set — named by the card's
+    /// exercise and variation.
+    private func openSetSheet(for set: WorkoutSet, mode: SessionDetailSetSheetMode, in group: VariationGroup) {
+        setBeingEdited = SessionDetailSetEditTarget(
+            set: set, mode: mode,
+            exerciseName: ExerciseCatalog.exercise(id: group.exerciseID)?.name ?? group.exerciseID,
+            variation: group.sets.first.map { SetFormatting.variationSubtitle(for: $0) } ?? "")
+    }
+
     // MARK: Deleting a set
 
     /// A set's trash in edit mode: the question `FinishedWorkoutEdit.deleteQuestion` picks over the session's sets.
@@ -296,6 +309,8 @@ private struct VariationCard: View {
     let onEditSet: (WorkoutSet, Int) -> Void
     /// A set's trash tapped in edit mode: the set and its 1-based position in this card (LG4).
     let onDeleteSet: (WorkoutSet, Int) -> Void
+    /// The card's "Add Set" tapped in edit mode.
+    let onAddSet: () -> Void
 
     /// The note's text, or nil when empty (a voice-only note has audio + empty text).
     private var noteText: String? {
@@ -357,6 +372,10 @@ private struct VariationCard: View {
                     SessionDetailSetRow(set: set, number: index + 1, displayUnit: displayUnit,
                                         isEditing: isEditing, onEdit: { onEditSet(set, index + 1) },
                                         onDelete: { onDeleteSet(set, index + 1) })
+                }
+                // Edit mode only: under the last set row, above the note.
+                if isEditing {
+                    SessionDetailAddSetRow(variationKey: group.variationKey, onAdd: onAddSet)
                 }
             }
 

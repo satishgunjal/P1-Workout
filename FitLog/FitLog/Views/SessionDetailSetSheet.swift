@@ -1,26 +1,45 @@
 import SwiftUI
 import SwiftData
 
-/// The set an Edit Set sheet is open for: the set, its 1-based position in its card (LG4), and the card's exercise
-/// name and variation (`SetFormatting.variationSubtitle`), for the naming line.
+/// What the set sheet is open for: editing one set (its 1-based position in its card, LG4), or adding a set to a
+/// card.
+enum SessionDetailSetSheetMode {
+    case edit(number: Int)
+    case add
+}
+
+/// The set a set sheet is open for: in `.edit` the set being edited, in `.add` the card's LAST set
+/// (`FinishedWorkoutEdit.lastSet`), which fills the sheet; and the card's exercise name and variation
+/// (`SetFormatting.variationSubtitle`), for the naming line.
 struct SessionDetailSetEditTarget: Identifiable {
     let set: WorkoutSet
-    let number: Int
+    let mode: SessionDetailSetSheetMode
     let exerciseName: String
     let variation: String
     var id: UUID { self.set.id }
+
+    /// The naming line's set number: the set's position when editing, none when adding.
+    var setNumber: Int? {
+        if case .edit(let number) = mode { return number }
+        return nil
+    }
 }
 
-/// The Edit Set sheet of a FINISHED workout's set (docs/features/history.md "Editing a finished workout"): the
-/// naming line, Working / Warmup, the load by entry style (the logger's titles and captions, `LoadEntryText`), the
-/// reps, the RIR chips, and Cancel / Update. Its values are a pure `FinishedWorkoutEditDraft`; an untouched load is
-/// stored exactly as it was. Update writes through the logger's executor (`LoggerSetWriteExecutor.make(_:for:)` →
-/// `WriteCommandExecutor.updateSet`, origin `.userUI`), which leaves a finished workout's times alone (HI9); a failed
-/// save shows the toast and keeps the sheet open with the typed values. Cancel and swipe-down save nothing.
+/// The set sheet of a FINISHED workout (docs/features/history.md "Editing a finished workout"), in two modes. EDIT
+/// ("Edit Set"): the naming line, Working / Warmup, the load by entry style (the logger's titles and captions,
+/// `LoadEntryText`), the reps, the RIR chips, and Cancel / Update. Its values are a pure `FinishedWorkoutEditDraft`; an
+/// untouched load is stored exactly as it was. Update writes through the logger's executor
+/// (`LoggerSetWriteExecutor.make(_:for:)` → `WriteCommandExecutor.updateSet`, origin `.userUI`), which leaves a
+/// finished workout's times alone (HI9); a failed save shows the toast and keeps the sheet open with the typed values.
+/// ADD ("Add Set"): the same controls filled from the card's last set with no RIR, the naming line without a number,
+/// and Cancel / Add; Add logs a new set built by `FinishedWorkoutEdit.addedSet` through `WriteCommandExecutor.logSet`
+/// (last in its card, the session's times untouched, HI9). Cancel and swipe-down save nothing in either mode.
 struct SessionDetailSetSheet: View {
     let target: SessionDetailSetEditTarget
     let session: WorkoutSession
     let displayUnit: String
+    /// The workout's sets (the screen's live query), for numbering and dating an added set.
+    let sessionSets: [WorkoutSet]
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -34,15 +53,25 @@ struct SessionDetailSetSheet: View {
 
     private enum Field { case weight, magnitude }
 
-    init(target: SessionDetailSetEditTarget, session: WorkoutSession, displayUnit: String) {
+    init(target: SessionDetailSetEditTarget, session: WorkoutSession, displayUnit: String,
+         sessionSets: [WorkoutSet]) {
         self.target = target
         self.session = session
         self.displayUnit = displayUnit
+        self.sessionSets = sessionSets
         // An exercise missing from the catalog reads as "external" — the barbell style, as the card does.
         let exercise = ExerciseCatalog.exercise(id: target.set.exerciseID)
-        let draft = FinishedWorkoutEditDraft(set: target.set, displayUnit: displayUnit,
-                                             loadKind: exercise?.loadKind ?? "external",
-                                             loadType: exercise?.loadType ?? "")
+        let loadKind = exercise?.loadKind ?? "external"
+        let loadType = exercise?.loadType ?? ""
+        let draft: FinishedWorkoutEditDraft
+        switch target.mode {
+        case .edit:
+            draft = FinishedWorkoutEditDraft(set: target.set, displayUnit: displayUnit,
+                                             loadKind: loadKind, loadType: loadType)
+        case .add:
+            draft = FinishedWorkoutEditDraft(addingAfter: target.set, displayUnit: displayUnit,
+                                             loadKind: loadKind, loadType: loadType)
+        }
         _draft = State(initialValue: draft)
         _weightText = State(initialValue: draft.weightText)
         _magnitudeText = State(initialValue: draft.magnitudeText)
@@ -53,7 +82,7 @@ struct SessionDetailSetSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(FinishedWorkoutEdit.namingLine(exerciseName: target.exerciseName, variation: target.variation,
-                                                        setNumber: target.number))
+                                                        setNumber: target.setNumber))
                         .font(.headline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("editSetNamingLine")
@@ -73,7 +102,7 @@ struct SessionDetailSetSheet: View {
                 .padding()
             }
             .safeAreaInset(edge: .bottom) { actions }
-            .navigationTitle("Edit Set")
+            .navigationTitle(isAdding ? "Add Set" : "Edit Set")
             .navigationBarTitleDisplayMode(.inline)
         }
         .onChange(of: focusedField) { old, _ in
@@ -261,7 +290,14 @@ struct SessionDetailSetSheet: View {
 
     // MARK: Actions
 
-    /// Cancel and Update, two equal-width buttons on one row, pinned above the keyboard. No Delete here.
+    /// The sheet is adding a set (not editing one).
+    private var isAdding: Bool {
+        if case .add = target.mode { return true }
+        return false
+    }
+
+    /// Cancel and Update (Add when adding), two equal-width buttons on one row, pinned above the keyboard. No Delete
+    /// here.
     private var actions: some View {
         HStack(spacing: 12) {
             Button { dismiss() } label: {
@@ -270,8 +306,8 @@ struct SessionDetailSetSheet: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
 
-            Button(action: update) {
-                Text("Update").frame(maxWidth: .infinity)
+            Button(action: isAdding ? add : update) {
+                Text(isAdding ? "Add" : "Update").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(.blue)
@@ -321,6 +357,35 @@ struct SessionDetailSetSheet: View {
             try LoggerSetWriteExecutor.make(modelContext, for: .update).updateSet(
                 target.set, loadMode: f.loadMode, externalLoadKg: f.externalLoadKg, stackPosition: f.stackPosition,
                 bandLabel: f.bandLabel, reps: f.reps, setKind: f.setKind, rir: f.rir, in: session, origin: .userUI)
+            dismiss()
+        } catch {
+            print("[FitLog] ⚠️ Set save failed: \(error)")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+        }
+    }
+
+    /// Commit both fields, then log a NEW set to this card's variation through the logger's executor
+    /// (`LoggerSetWriteExecutor.make(_:for: .log)` → `WriteCommandExecutor.logSet`, origin `.userUI`). The set is built
+    /// afresh on every tap by `FinishedWorkoutEdit.addedSet` — identity and `loggedAt` from the variation's last set,
+    /// `orderIndex` the session's highest + 1 (HI9) — and never kept: after a failed save the executor has discarded
+    /// that unsaved model. Only a saved Add closes the sheet; a failed one stores nothing, keeps the sheet open with its
+    /// values and shows the toast (CLAUDE.md CRUD-failure surfacing). No rest timer, no notification; `logSet` leaves a
+    /// finished session's times alone.
+    private func add() {
+        commitWeight()
+        commitMagnitude()
+        guard draft.canSave else { return }
+        let f = draft.storedFields()
+        guard let new = FinishedWorkoutEdit.addedSet(
+            variationKey: target.set.variationKey, in: sessionSets, loadMode: f.loadMode,
+            externalLoadKg: f.externalLoadKg, stackPosition: f.stackPosition, bandLabel: f.bandLabel,
+            reps: f.reps, setKind: f.setKind, rir: f.rir) else {
+            print("[FitLog] ⚠️ Set save failed: no set of \(target.set.variationKey) in this workout")
+            ErrorReporter.shared.report("Couldn't save — please try again")
+            return
+        }
+        do {
+            try LoggerSetWriteExecutor.make(modelContext, for: .log).logSet(new, in: session, origin: .userUI)
             dismiss()
         } catch {
             print("[FitLog] ⚠️ Set save failed: \(error)")

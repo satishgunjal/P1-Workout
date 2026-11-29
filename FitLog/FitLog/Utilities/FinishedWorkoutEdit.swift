@@ -32,6 +32,13 @@ enum FinishedWorkoutEdit {
             bandLabel: bandLabel)
     }
 
+    /// The LAST set of `variationKey` among `sessionSets`: the one with the highest `orderIndex`, whatever the array's
+    /// order. nil when no set has that key. The Add Set sheet is filled from it (docs/features/history.md "Editing a
+    /// finished workout"), and `addedSet` copies its identity and `loggedAt` by the same rule.
+    static func lastSet(variationKey: String, in sessionSets: [WorkoutSet]) -> WorkoutSet? {
+        sessionSets.filter { $0.variationKey == variationKey }.max(by: { $0.orderIndex < $1.orderIndex })
+    }
+
     /// The set sheet's naming line: the exercise's name and its variation (`SetFormatting.variationSubtitle`), each
     /// only when non-empty, joined by " · " (the middle dot, U+00B7, a space each side), then " · Set n" when a set
     /// number is given — "Bench Press · Flat · Barbell · Set 1", "Dip · Set 2"; with no number,

@@ -11,7 +11,7 @@ on every screen that shows one (Today's cards, `SessionRow`, the session-detail 
 screen's own layout (its header, totals strip and variation cards) and its edit mode ("Edit" / "Done"; the plain view
 changes nothing); editing a set of a finished workout (the Edit Set sheet, its draft, Update, Cancel and the failed
 save); deleting a set of a finished workout (the row's trash, "Delete Set?", and the last set of an exercise or of the
-workout).
+workout); adding a set to a finished workout (a card's "Add Set", the Add Set sheet, Add and the failed save).
 
 **Does not own** (each is a pointer, never restated here):
 - Set order within a card, metrics on working sets only, and the set-number display style → `docs/features/logger.md`
@@ -50,6 +50,8 @@ authoritative docs/ system; CLAUDE.md becomes lean index + rules.
   Previous wording (the first amendment, 2026-10-18), verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
   Original, verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
   *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run) · amended 2026-10-18 by operator decision (wording approved) · amended 2026-11-02 by operator decision (wording approved): each exercise in the exercise line is followed by the variation parts all its sets in that session share, read from the variationKey — Home, History and the finish sheet's chips alike; the previous wording and the original are kept above*
+- **HI8** — A finished workout changes only in the session detail's edit mode, entered with "Edit" and left with "Done". Outside edit mode the session detail has no control that changes anything. In edit mode: a set's load, reps, RIR and working / warm-up kind can be edited; a set can be deleted, after a confirmation; a set can be added to a variation already in the workout; an exercise or the whole workout can be deleted (HI3, HI4). Each change saves on its own. Not editable: a set's exercise or variation, the workout's date and times, and its notes (`docs/features/voice-notes.md` VN21).
+  *decisions.md: 2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time · new 2026-11-28 by operator decision (wording approved)*
 - **HI9** — An edit never moves a finished workout in time. An edited set keeps its `loggedAt`. An added set takes the `loggedAt` of the last set of its variation in that workout and goes last (`orderIndex` = the session's highest + 1). The session's `startedAt`, `finishedAt`, `dayKey` and `lastInteractionAt` never change. WHY: charts, PRs and rest times read `loggedAt`; a correction made today must count on the day the set was done.
   *decisions.md: 2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time · new 2026-11-28 by operator decision (wording approved)*
 
@@ -106,16 +108,21 @@ row with a pencil (`pencil`, `.subheadline`, `.secondary`) after the RIR tag, wh
 workout"). The row button is the first child of its row; beside it, as the second child and never inside it, stands
 the set's trash button (`trash`, `.subheadline`, `.tertiary`), which VoiceOver reads as "Delete set {n}" and whose tap
 never opens the sheet (see "Editing a finished workout" — deleting a set). The plain view has neither.
+Edit mode also shows, in each card, an **"Add Set"** row under the card's last set row and above its note: one plain
+button (`plus.circle` and the text "Add Set", blue, the card's full width), which VoiceOver reads as "Add Set" and
+which opens the Add Set sheet for that card's variation (see "Editing a finished workout" — adding a set). The plain
+view has none.
 Edit mode is view state only, never stored: it ends when the screen is left (Back, or any other way off the screen),
 so the screen always opens in the plain view, from History and from Today alike; opening and closing the Edit Set
-sheet leaves it on. The Back button stays available in edit mode — it is the bar's leading item, "Edit" / "Done" the
-trailing one.
+or Add Set sheet leaves it on. The Back button stays available in edit mode — it is the bar's leading item, "Edit" /
+"Done" the trailing one.
 Files: `Views/SessionDetailView.swift` (`SessionDetailView`, `VariationCard`); `Views/SessionDetailSetRow.swift` (a
-set row, plain or the "Edit set {n}" button with its "Delete set {n}" trash); `Views/HistoryView.swift` (the row that
-opens it).
+set row, plain or the "Edit set {n}" button with its "Delete set {n}" trash); `Views/SessionDetailAddSetRow.swift` (a
+card's "Add Set" row); `Views/HistoryView.swift` (the row that opens it).
 Screenshots: `screenshots/history/history-10-detail-plain-dark.png` (the plain view: "Edit", no trash button), from
-`SessionDetailEditModeUITests`; `history-04` to `history-08` (`HistoryScreenshotTests`) are also taken in the plain
-view.
+`SessionDetailEditModeUITests`; `history-11-detail-edit-mode-dark.png` (edit mode: "Done", each card's trash, the set
+rows with their pencil and trash, "Add Set" under each card's last row), from `SessionDetailAddSetUITests`;
+`history-04` to `history-08` (`HistoryScreenshotTests`) are also taken in the plain view.
 
 ### Editing a finished workout
 In edit mode, tapping a set row opens the **Edit Set** sheet (`SessionDetailSetSheet`, opened with
@@ -162,6 +169,30 @@ Files: `Views/SessionDetailSetSheet.swift` (`SessionDetailSetSheet`, `SessionDet
 Screenshots: `screenshots/history/history-12-edit-set-sheet-barbell-dark.png` (Bench Press · Flat · Barbell set 1:
 Working, 135, 8, RIR 2, Cancel and Update) and `history-13-edit-set-sheet-bodyweight-dark.png` (the pull-up's −20 × 6:
 Assisted, 20), from `SessionDetailEditSetUITests`.
+
+**Adding a set.** In edit mode, a card's "Add Set" opens the **Add Set** sheet — the same `SessionDetailSetSheet`, from
+the same `.sheet(item:)`, in its add mode (`SessionDetailSetSheetMode.add`; editing is `.edit(number:)`). It is filled
+from the card's LAST set — `FinishedWorkoutEdit.lastSet(variationKey:in:)`, the set of that card's `variationKey` with
+the highest `orderIndex` among the session's sets, never another card's — through
+`FinishedWorkoutEditDraft(addingAfter:…)`: the same load, reps and working / warm-up kind, and **no RIR selected**. It
+differs from the Edit Set sheet only in its title, "Add Set"; its naming line, which has no set number —
+`FinishedWorkoutEdit.namingLine` with no number, "Bench Press · Flat · Barbell", or the bare name ("Dip"); and its right
+button, **Add** instead of Update. Every control, identifier and rule above is the same (no Delete; Add disabled for a
+band set with no label; a typed weight or magnitude read at Add).
+**Add** builds a NEW set on every tap with `FinishedWorkoutEdit.addedSet` from the draft's stored fields — its
+identity and `loggedAt` from the variation's last set, `orderIndex` the session's highest + 1 (HI9) — so the new row
+shows LAST in its card; the set is never kept between taps. It logs it through `WriteCommandExecutor.logSet`, origin
+`.userUI`, built by the logger's `LoggerSetWriteExecutor.make(_:for: .log)`; on success the sheet closes and the screen
+stays in edit mode. No rest timer starts and no notification is scheduled, and the session changes in no field —
+`logSet` stamps `lastInteractionAt` only for an ACTIVE session. **Cancel** or a swipe down stores nothing. **A failed
+save** stores nothing — `logSet` takes the unsaved set back out — shows the toast "Couldn't save — please try again"
+(CLAUDE.md CRUD-failure surfacing), keeps the `[FitLog] ⚠️` log and keeps the sheet open with its values, so one more
+Add retries and stores exactly one set.
+Files: `Views/SessionDetailSetSheet.swift` (`SessionDetailSetSheetMode`, `add()`), `Views/SessionDetailAddSetRow.swift`,
+`Views/SessionDetailView.swift`, `Utilities/FinishedWorkoutEdit.swift` (`lastSet`, `addedSet`, `namingLine`),
+`Utilities/FinishedWorkoutEditDraft.swift` (`init(addingAfter:…)`).
+Screenshot: `screenshots/history/history-15-add-set-sheet-dark.png` (Add Set for Bench Press · Flat · Barbell: 145, 6,
+Working, no RIR, Cancel and Add), from `SessionDetailAddSetUITests`.
 
 **Deleting a set.** In edit mode, a set's trash button ("Delete set {n}") asks one of three questions, picked by the
 pure `FinishedWorkoutEdit.deleteQuestion(for:in:)` over the session's sets — matched by `variationKey`, never
@@ -373,6 +404,32 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   fails only that executor's delete) and review. That no other set's `orderIndex` changes → NO GUARD beyond review
   (`deleteSet` writes no other row). Never put the trash inside the row button, never give it the label "Delete" or the
   identifier `sessionDetailCardTrash`, and never change the card trash's dialogs for it.
+- **The Add Set sheet is filled from its OWN card's last set — the highest `orderIndex` of that `variationKey`, whatever
+  the array order; nil for a variation not in the workout.** → `FinishedWorkoutEditLastSetTests` (flat 1, 2 beside
+  incline 3, 4 → flat's 2 and incline's 4; the same shuffled with flat's 2 first → still flat's 2; flat 1, 2, 5 beside
+  incline 3, 4 → flat's 5; an unknown key → nil). Never take the workout's last set, the variation's first, or the last
+  in array order.
+- **On screen: every card shows "Add Set" in edit mode, under its last set row and above its note, none in the plain
+  view or after "Done"; it opens "Add Set" filled from that card's last set (load, reps, kind) with no RIR selected,
+  the naming line with no set number, and exactly "Cancel" and "Add"; "Add" stores ONE set, last in its card, with no
+  RIR tag, the other card untouched, the totals counting it, the screen still in edit mode; "Cancel" stores nothing; a
+  failed Add shows the toast, keeps the sheet open with its values and stores nothing, and a retry stores exactly one.**
+  → UI `SessionDetailAddSetUITests`:
+  `testAddSet_flat_sheetFilledFromTheCardsLastSet_addStoresItLast_noRIR_fiveSets` ("Bench Press · Flat · Barbell", 145
+  not 105, 6, Working, no selected RIR chip, "Cancel" and "Add" and no "Update"; then rows 135 × 8, 145 × 6, 145 × 6 and
+  no fourth, Incline's two rows kept, "· 5 sets · 1 exercise"; in the plain view the lower 145 × 6 has no RIR tag;
+  saves `history-15`), `testAddSet_changedReps_newRowIsTheThirdOfItsCard` (145 × 7 the third row),
+  `testAddSet_incline_filledFromItsOwnLastSet_cancelStoresNothing` (105, 8, no RIR; Cancel → both cards keep two rows),
+  `testEditMode_everyCardShowsAddSet_noneInThePlainViewOrAfterDone` (two in edit mode, their places against Flat's row
+  2, its note and Incline's row 2, none in the plain view or after "Done", two on the Squat and Deadlift workout; saves
+  `history-11`), and with `-uitestFailFirstSetLog`
+  `testFailedAdd_toast_sheetStays_nothingStored_retryStoresExactlyOne` (the toast, the sheet open with 145 and 6, two
+  flat rows a second later, the retry → three rows and never four, also after leaving and reopening the workout). That
+  the add goes through `LoggerSetWriteExecutor.make(_:for: .log)` and `logSet` with origin `.userUI` → the failed-add
+  test (the seam fails only that executor's log) and review. That Add starts no rest timer and schedules no
+  notification → NO GUARD beyond review and `FinishedWorkoutEditWritePathTests` (`logSet` on a finished workout makes
+  no notifier call). Never keep the built set between taps (after a failed save the executor has discarded it), never
+  copy the last set's RIR, and never show "Add Set" outside edit mode.
 - **An edit of a finished workout keeps every set's `loggedAt` and the session's times** (HI9). An edited set keeps its
   `loggedAt`; `WriteCommandExecutor.updateSet` and `logSet` stamp `loggedAt` and `lastInteractionAt` only for an ACTIVE
   session (the session's `startedAt`, `finishedAt`, `dayKey` and `status` are never written by a set write); an added
