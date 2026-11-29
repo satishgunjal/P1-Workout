@@ -283,22 +283,24 @@ struct WriteCommandExecutor {
     // side effects stay after `run`, so they still run only when the save succeeded. docs/features/agent-layer.md
     // ("Write tools and the command layer").
 
-    /// Log a newly-built set: insert, stamp the session's interaction time, save. The caller builds the
-    /// `WorkoutSet` (the view from its inputs, Coach in `confirmLogSet`); the view runs its own rest timer. A failed
-    /// save takes the set back out (a new, unsaved model is discarded by `delete`) and puts the session's
-    /// interaction time back. After the save, a set in an ACTIVE workout reschedules the stale-workout alert (aw).
-    /// `confirmed` is honored ONLY on the `.agent` path (see `run`). `.userUI` callers omit it (default nil).
+    /// Log a newly-built set: insert, stamp the session's interaction time only when the session is ACTIVE, save. A
+    /// set added to a finished workout leaves the session's times as they are (history.md HI9; its caller builds it
+    /// with `FinishedWorkoutEdit.addedSet`). The caller builds the `WorkoutSet` (the view from its inputs, Coach in
+    /// `confirmLogSet`); the view runs its own rest timer. A failed save takes the set back out (a new, unsaved model is
+    /// discarded by `delete`) and puts back the interaction time it stamped. After the save, a set in an ACTIVE workout
+    /// reschedules the stale-workout alert (aw). `confirmed` is honored ONLY on the `.agent` path (see `run`).
     func logSet(_ set: WorkoutSet, in session: WorkoutSession, origin: WriteOrigin,
                 confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.logSet, origin: origin, confirmed: confirmed) {
+            let stamps = session.status == "active"   // HI9: a finished workout's times never change
             let previousInteraction = session.lastInteractionAt
             context.insert(set)
-            session.lastInteractionAt = Date()
+            if stamps { session.lastInteractionAt = Date() }
             do {
                 try saveSet()
             } catch {
                 context.delete(set)
-                session.lastInteractionAt = previousInteraction
+                if stamps { session.lastInteractionAt = previousInteraction }
                 throw error
             }
         }
@@ -306,14 +308,16 @@ struct WriteCommandExecutor {
     }
 
     /// Apply an edit to an existing set: the field values the caller computed (the view from its inputs, Coach in
-    /// `confirmSetEdit`), then `loggedAt`, the session interaction time, and save. A failed save puts all nine values
-    /// back as they were in memory just before the write. After the save, an edit in an ACTIVE workout reschedules
-    /// the stale-workout alert (follow-up aw).
+    /// `confirmSetEdit`), then — only when the session is ACTIVE — `loggedAt` and the session interaction time, and
+    /// save. An edit of a finished workout keeps both as they are (history.md HI9). A failed save puts back what the
+    /// write changed — all nine values, or the seven field values for a finished workout — as they were in memory just
+    /// before the write. After the save, an edit in an ACTIVE workout reschedules the stale-workout alert (aw).
     func updateSet(_ set: WorkoutSet, loadMode: String, externalLoadKg: Double?, stackPosition: Int?,
                    bandLabel: String?, reps: Int, setKind: String, rir: Int?,
                    in session: WorkoutSession, origin: WriteOrigin,
                    confirmed: ConfirmedAgentWrite? = nil) throws {
         try run(.updateSet, origin: origin, confirmed: confirmed) {
+            let stamps = session.status == "active"   // HI9: a finished workout's times never change
             let before = (loadMode: set.loadMode, externalLoadKg: set.externalLoadKg, stackPosition: set.stackPosition,
                           bandLabel: set.bandLabel, reps: set.reps, setKind: set.setKind, rir: set.rir,
                           loggedAt: set.loggedAt, interaction: session.lastInteractionAt)
@@ -324,8 +328,7 @@ struct WriteCommandExecutor {
             set.reps = reps
             set.setKind = setKind
             set.rir = rir
-            set.loggedAt = Date()
-            session.lastInteractionAt = Date()
+            if stamps { set.loggedAt = Date(); session.lastInteractionAt = Date() }
             do {
                 try saveSet()
             } catch {
@@ -336,8 +339,7 @@ struct WriteCommandExecutor {
                 set.reps = before.reps
                 set.setKind = before.setKind
                 set.rir = before.rir
-                set.loggedAt = before.loggedAt
-                session.lastInteractionAt = before.interaction
+                if stamps { set.loggedAt = before.loggedAt; session.lastInteractionAt = before.interaction }
                 throw error
             }
         }

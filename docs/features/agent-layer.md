@@ -460,19 +460,22 @@ Every other refusal records a `.rejected` card the user sees (and returns its me
 
 **Set writes target only the ACTIVE workout.** `log_set`, `change_set_rir`, `edit_set` and `delete_set` check
 the target workout is active at propose (`ConfirmedAgentWrite.resolve` / `resolveSet`; no card, `unavailable`)
-and again at confirm (a `.rejected` card), with the two lines above. WHY: symmetry — no screen can change a
-finished workout, and the card names no workout. Editing finished workouts is a separate future feature, for
-History and Coach together (`docs/roadmap.md`, "FEATURE — Edit finished workouts").
+and again at confirm (a `.rejected` card), with the two lines above. WHY: History's edit mode changes a finished
+workout (`docs/features/history.md` HI9), but the read tools hand out finished-session ids and the card names no
+workout, so Coach's set writes stay active-only until Coach's own feature (`docs/roadmap.md`, "FEATURE — Edit
+finished workouts").
 
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
 the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
 Coach's `log_set`, `edit_set` and `delete_set` confirms alike: a log takes the new set back out (`context.delete` of
-the unsaved set, which discards it) and puts the session's `lastInteractionAt` back; an edit puts back the nine
-values it changed (`loadMode`, `externalLoadKg`, `stackPosition`, `bandLabel`, `reps`, `setKind`, `rir`, `loggedAt`
-and the session's `lastInteractionAt`) as they were in memory just before the write; a delete first saves the
-context's other pending changes with the context's own `save()` (if that fails, the error is rethrown and nothing was
-deleted), then deletes and saves through `saveSetWrite`, and when that save throws it calls `context.rollback()`,
-which then has only the delete to discard, so the set stays. A log and an edit never roll back. Every other pending
+the unsaved set, which discards it) and puts the session's `lastInteractionAt` back only when it stamped it (an
+active workout; a log into a finished one leaves it untouched, `docs/features/history.md` HI9); an edit of an active
+workout puts back the nine values it changed (`loadMode`, `externalLoadKg`, `stackPosition`, `bandLabel`, `reps`,
+`setKind`, `rir`, `loggedAt` and the session's `lastInteractionAt`), an edit of a finished workout changes and puts
+back only the seven field values (no `loggedAt`, no `lastInteractionAt`), as they were in memory just before the
+write; a delete first saves the context's other pending changes with the context's own `save()` (if that fails, the
+error is rethrown and nothing was deleted), then deletes and saves through `saveSetWrite`, and when that save throws
+it calls `context.rollback()`, which then has only the delete to discard, so the set stays. A log and an edit never roll back. Every other pending
 change of the context survives each of the three, and no later save — another write's, or SwiftData's autosave — stores the
 failed change. The three methods save through an injectable `saveSetWrite` (default nil → the context's own
 `save()`); no other method uses it. At a failed `log_set`, `edit_set` or `delete_set` confirm the card stays pending

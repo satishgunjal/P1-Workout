@@ -47,6 +47,8 @@ authoritative docs/ system; CLAUDE.md becomes lean index + rules.
   Previous wording (the first amendment, 2026-10-18), verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22` — with the year only when the date is not in the current year — e.g. `Fri · Oct 17, 2025`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
   Original, verbatim: “Session title is **derived** at display time (not stored, not a routine name), via `Utilities/SessionFormatting.swift`, in two parts: - **Exercise line:** cap names at 2, then `· +N more` — e.g. `Bench Press, Squat · +1 more`. - **Date line:** weekday-prefixed short date joined by the ` · ` separator — e.g. `Wed · Jul 22`. - Both Home (`TodayView`, `SessionRow`) and History use the same `SessionFormatting` helper so the two screens read identically.”
   *formerly "Session title (derived)" — the LOCKED session-title rule · decisions.md: 2026-07-25 — Fixed 6 pre-existing v1 UI-drift findings (ui-reviewer's first run) · amended 2026-10-18 by operator decision (wording approved) · amended 2026-11-02 by operator decision (wording approved): each exercise in the exercise line is followed by the variation parts all its sets in that session share, read from the variationKey — Home, History and the finish sheet's chips alike; the previous wording and the original are kept above*
+- **HI9** — An edit never moves a finished workout in time. An edited set keeps its `loggedAt`. An added set takes the `loggedAt` of the last set of its variation in that workout and goes last (`orderIndex` = the session's highest + 1). The session's `startedAt`, `finishedAt`, `dayKey` and `lastInteractionAt` never change. WHY: charts, PRs and rest times read `loggedAt`; a correction made today must count on the day the set was done.
+  *decisions.md: 2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time · new 2026-11-28 by operator decision (wording approved)*
 
 ## Current behaviour
 
@@ -205,6 +207,17 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   active cards from the working-sets-only query, never give the stale card a count, and never count warm-ups on a
   finished workout's surface.
 - **A failed delete shows the toast.** → NO GUARD (device-verified with the CRUD-UX gate, 2026-08-08).
+- **An edit of a finished workout keeps every set's `loggedAt` and the session's times** (HI9). An edited set keeps its
+  `loggedAt`; `WriteCommandExecutor.updateSet` and `logSet` stamp `loggedAt` and `lastInteractionAt` only for an ACTIVE
+  session (the session's `startedAt`, `finishedAt`, `dayKey` and `status` are never written by a set write); an added
+  set is built by `FinishedWorkoutEdit.addedSet` — identity and `loggedAt` from its variation's last set (highest
+  `orderIndex`), `orderIndex` = the session's highest + 1 — and counts on the workout's own day, never today. →
+  `FinishedWorkoutEditAddedSetTests` (the builder: identity, `loggedAt` and numbering against a session whose highest
+  set is another variation's, array order shuffled, the given values carried, an unknown variation → nil);
+  `FinishedWorkoutEditWritePathTests` (`updateSet` and `logSet` on a finished workout: the values stored, `loggedAt`
+  and the session's times unchanged in memory and in the store, no notifier call; on an active workout still stamped
+  and rescheduled; `totalVolume(range:)` over the workout's past day and over today after an edit and an add). Never
+  stamp a finished workout's set or session with the time of the edit.
 
 ## Known issues
 

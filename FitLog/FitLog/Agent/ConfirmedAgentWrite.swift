@@ -213,9 +213,9 @@ struct ConfirmedAgentWrite {
     ///
     /// **ACTIVE ONLY.** A `log_set` may append only to the ACTIVE workout: a session that is not active (it has
     /// finished) → `.sessionNotActive`; a missing one → `.sessionNotFound`. Checked at propose AND confirm (both
-    /// call this). WHY: symmetry — no screen can add a set to a finished workout, and the read tools hand out
-    /// finished-session ids, so without this check a finished workout could change through Coach with a card that
-    /// names no workout. "Edit finished workouts" will open this deliberately, for History and Coach together, later.
+    /// call this). WHY: History's edit mode changes a finished workout; Coach's set writes stay active-only until
+    /// Coach's own feature — the read tools hand out finished-session ids, so without this check a finished workout
+    /// could change through Coach with a card that names no workout.
     static func resolve(_ args: LogSetArgs, in context: ModelContext)
         -> Result<(session: WorkoutSession, loadKind: String), WriteResolveError> {
         guard let uuid = UUID(uuidString: args.sessionID),
@@ -288,9 +288,9 @@ struct ConfirmedAgentWrite {
     /// workout no longer exists — the graceful set-gone path: no mint, no write.
     ///
     /// **ACTIVE ONLY.** A set whose workout is not active (it has finished) THROWS
-    /// `WriteResolveError.sessionNotActive`: a set write may change only the ACTIVE workout. WHY: symmetry — no
-    /// screen can edit a finished workout, and nothing on the card names one. "Edit finished workouts" will open
-    /// this deliberately, for History and Coach together, later.
+    /// `WriteResolveError.sessionNotActive`: a Coach set write may change only the ACTIVE workout. WHY: History's
+    /// edit mode changes a finished workout, but nothing on Coach's card names one, so Coach's set writes stay
+    /// active-only until Coach's own feature.
     static func resolveSet(_ target: SetTargetArgs, in context: ModelContext) throws -> WorkoutSet? {
         guard let uuid = UUID(uuidString: target.setID),
               let set = (try? context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == uuid })))?.first
