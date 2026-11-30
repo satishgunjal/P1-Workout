@@ -22,7 +22,7 @@ final class SettingsScreenshotTests: XCTestCase {
     func testSettingsLayout() throws {
         app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: 5))
 
         openSettingsFromToday(app)
 
@@ -45,7 +45,7 @@ final class SettingsScreenshotTests: XCTestCase {
     func testDarkModePersistence() throws {
         app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: 5))
 
         openSettingsFromToday(app)
         // Pick "Dark" from the Appearance menu.
@@ -139,7 +139,7 @@ final class SettingsScreenshotTests: XCTestCase {
     func testBackupDataCardDark() throws {
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: 5))
 
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
@@ -185,7 +185,7 @@ final class SettingsScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestSeedHistory", "-uitestDark",
                                "-uitestClearAgentTurns", "-uitestSeedAgentSpend"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: 5))
 
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsCoachRow", title: "Coach", in: app)
@@ -239,12 +239,12 @@ final class SettingsScreenshotTests: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
 
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from a File")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the 'Restore from a File' row exists")
+        XCTAssertTrue(row.appears(within: UITestWait.element), "the 'Restore from a File' row exists")
         XCTAssertTrue(scrollUntilHittable(row, in: app), "the 'Restore from a File' row can be tapped")
         row.tap()
 
@@ -258,7 +258,7 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-08-restore-confirm-dark")
 
         cancel.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
+        XCTAssertTrue(alert.disappears(within: UITestWait.element), "Cancel closes the alert")
         XCTAssertTrue(waitUntilHittable(row, timeout: UITestWait.element), "the row can be tapped again")
         XCTAssertFalse(waitUntilNotHittable(row, timeout: 3), "no file picker covers Settings after Cancel")
         XCTAssertTrue(app.navigationBars["Backup and Restore"].exists, "still on the Backup and Restore screen")
@@ -276,11 +276,11 @@ final class SettingsScreenshotTests: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["-uitestSeedProgress", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBodyWeightRow", title: "Body Weight", in: app)
 
-        XCTAssertTrue(app.textFields["bodyWeightField"].waitForExistence(timeout: UITestWait.element), "the field")
+        XCTAssertTrue(app.textFields["bodyWeightField"].appears(within: UITestWait.element), "the field")
         XCTAssertTrue(app.buttons["Log"].exists, "the Log button")
         let lastLogged = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last logged: ")).firstMatch
         XCTAssertTrue(lastLogged.waitForExistence(timeout: UITestWait.element), "the 'Last logged: …' line")
@@ -298,7 +298,7 @@ final class SettingsScreenshotTests: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["-uitestSeedAgentSpend", "-uitestDark", "-uitestClearAgentKey"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
 
@@ -448,12 +448,12 @@ final class SettingsScreenshotTests: XCTestCase {
 
         app.launchArguments = ["-uitestKeepStore", "-uitestDark"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
 
         let toggle = settingsElement("backupAutomaticToggle", in: app)
-        XCTAssertTrue(toggle.waitForExistence(timeout: UITestWait.element), "the Automatic Backup switch")
+        XCTAssertTrue(toggle.appears(within: UITestWait.element), "the Automatic Backup switch")
         XCTAssertEqual(readSettingsSwitch("backupAutomaticToggle", in: app), true, "the saved switch is still on")
         XCTAssertFalse(settingsSwitch("backupAutomaticToggle", in: app).isEnabled, "signed out: the switch is not enabled")
         XCTAssertEqual(settingsRowValue("backupFrequencyRow", among: frequencyOptions, in: app), "Every 30 days",
@@ -579,7 +579,7 @@ final class SettingsScreenshotTests: XCTestCase {
         shot("settings-28-main-backup-unavailable-dark")
 
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
-        XCTAssertTrue(app.buttons["backupICloudBackUpRow"].waitForExistence(timeout: UITestWait.element),
+        XCTAssertTrue(app.buttons["backupICloudBackUpRow"].appears(within: UITestWait.element),
                       "the Back Up to iCloud row")
         // Give a status line time to appear (the screen's watch reads the copy every second) before asserting none.
         let status = settingsElement("backupICloudStatus", in: app)
@@ -596,7 +596,7 @@ final class SettingsScreenshotTests: XCTestCase {
         app.launchArguments = ["-uitestSeedHistory", "-uitestHealthNotAsked", "-uitestDark"]
             + (fake.map { [$0] } ?? [])
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears",
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears",
                       file: file, line: line)
         openSettingsFromToday(app, file: file, line: line)
     }
@@ -666,19 +666,19 @@ final class SettingsScreenshotTests: XCTestCase {
     @MainActor private func openBackupScreen(fake: String, file: StaticString = #filePath, line: UInt = #line) {
         app.launchArguments = ["-uitestSeedHistory", "-uitestSeedPreRestore", "-uitestDark", fake]
         app.launch()
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears",
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears",
                       file: file, line: line)
         openSettingsFromToday(app, file: file, line: line)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app, file: file, line: line)
         let button = app.buttons["backupICloudBackUpRow"]
-        XCTAssertTrue(button.waitForExistence(timeout: UITestWait.element), "the Back Up to iCloud button",
+        XCTAssertTrue(button.appears(within: UITestWait.element), "the Back Up to iCloud button",
                       file: file, line: line)
         XCTAssertEqual(button.label, "Back Up to iCloud", "the button's label, exactly", file: file, line: line)
         let footnote = exactText(availableBackUpFootnote)
-        XCTAssertTrue(footnote.waitForExistence(timeout: UITestWait.element), "the Back Up footnote, exactly",
+        XCTAssertTrue(footnote.appears(within: UITestWait.element), "the Back Up footnote, exactly",
                       file: file, line: line)
         let toggle = settingsSwitch("backupAutomaticToggle", in: app)
-        XCTAssertTrue(toggle.waitForExistence(timeout: UITestWait.element), "the Automatic Backup switch",
+        XCTAssertTrue(toggle.appears(within: UITestWait.element), "the Automatic Backup switch",
                       file: file, line: line)
         XCTAssertEqual(toggle.label, "Automatic Backup", "the switch's label, exactly", file: file, line: line)
         XCTAssertEqual(readSettingsSwitch("backupAutomaticToggle", in: app, file: file, line: line), false,
@@ -762,13 +762,13 @@ final class SettingsScreenshotTests: XCTestCase {
     }
     @MainActor private func closeSettingsIn(_ a: XCUIApplication) {
         let done = a.buttons["Done"]
-        if done.waitForExistence(timeout: 2) { done.tap() }
+        if done.appears(within: 2) { done.tap() }
         _ = a.staticTexts["FitLog"].waitForExistence(timeout: 3)
     }
 
     @MainActor private func openWorkout() {
         let fab = app.buttons["Start Workout"]
-        if fab.waitForExistence(timeout: 3) { fab.tap() }
+        if fab.appears(within: 3) { fab.tap() }
         // Wait for the logger to appear (exercise picker or set input)
         _ = app.navigationBars.firstMatch.waitForExistence(timeout: 4)
     }
