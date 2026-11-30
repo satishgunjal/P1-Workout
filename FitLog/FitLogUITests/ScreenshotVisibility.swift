@@ -770,4 +770,98 @@ extension XCTestCase {
         XCTFail("the menu of '\(id)' never showed a hittable '\(option)' — the row reads "
                 + "'\(settingsRowText(id, in: app))'", file: file, line: line)
     }
+
+    // MARK: - A tap the app did not take: sent again (2026-11-30)
+
+    /// The most taps `tapUntilTaken` sends in one call.
+    private static let tapUntilTakenTries = 3
+    /// The seconds of no change on the screen after which `tapUntilTaken` sends its next tap.
+    private static let tapUntilTakenNoChangeSeconds: TimeInterval = 2
+
+    /// The shared "sent again" taps (2026-11-30): `tapUntilTaken`, and `tapChoice` for a choice among several buttons.
+    ///
+    /// **WHY — the app sometimes does not complete a tap.** In a whole-suite run the app does not complete one tap in
+    /// about one run of five. The cause is not known (measured by the Workshop, 2026-11-30: `FinishWorkoutChipsUITests`
+    /// failed five times in about 28 runs, one caught on a screen recording; a Settings row lost its tap in the same
+    /// run).
+    ///
+    /// So the helper taps `element`, then reads the screen: `reading` returns, as text, what the screen shows of the
+    /// thing the tap should change (read once before the first tap), and `taken` says whether the wanted effect is
+    /// there. `limit` is the whole time allowed, counted from the moment the first tap returns. Three outcomes:
+    /// 1. **Taken** — the wanted effect is there: it returns `true`. A choice already selected before the tap is tapped
+    ///    once and found taken at the first reading.
+    /// 2. **No change** — the screen still reads what it read before the tap: the tap is sent again, up to 3 tries
+    ///    inside the caller's limit, a new tap after 2 s of no change (the last try reads for the rest of the limit).
+    ///    When no try is taken, the test fails with "TAP NOT TAKEN" and every try's note.
+    /// 3. **Taken, other answer** — the screen changed, but not to the wanted effect: no second tap is sent, and the
+    ///    test fails with "TAP TAKEN, OTHER ANSWER" unless the wanted effect arrives within the limit.
+    /// A tap taken on a later try is written in the test's log as ONE line per call, opening with the fixed words
+    /// `TAP SENT AGAIN:`. Those words are counted, so they are never changed and never written for anything else.
+    ///
+    /// The rule for a new test: a tap whose effect is checked at once uses this helper ONLY when a second tap cannot do
+    /// harm — a choice among several, or a row that opens a screen while the helper's reading shows the first screen
+    /// unchanged. A tap that acts each time it lands (Log Set, Delete, Update, Save, a switch, a weekday chip, a thumb)
+    /// never uses it: a first tap that was only slow, sent again, would act twice.
+    @MainActor
+    @discardableResult
+    func tapUntilTaken(_ element: XCUIElement, limit: TimeInterval, message: String, reading: () -> String,
+                       taken: () -> Bool, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        let before = reading()
+        var notes: [String] = []
+        var deadline = Date.distantFuture
+        var isTaken = false
+        var current = before
+        for attempt in 1...Self.tapUntilTakenTries {
+            element.tap()
+            if attempt == 1 { deadline = Date().addingTimeInterval(limit) }
+            let rest = max(deadline.timeIntervalSinceNow, 0)
+            let window = attempt < Self.tapUntilTakenTries ? min(Self.tapUntilTakenNoChangeSeconds, rest) : rest
+            _ = settingsPoll(timeout: window) {
+                isTaken = taken()
+                current = reading()
+                return isTaken || current != before
+            }
+            if !isTaken && current != before {
+                // Taken, other answer: no further tap in this call — read on for the rest of the limit.
+                _ = settingsPoll(timeout: max(deadline.timeIntervalSinceNow, 0)) {
+                    isTaken = taken()
+                    current = reading()
+                    return isTaken
+                }
+                guard isTaken else {
+                    XCTFail("\(message) — TAP TAKEN, OTHER ANSWER: after try \(attempt) the screen read '\(current)' "
+                            + "(before the tap: '\(before)')", file: file, line: line)
+                    return false
+                }
+            }
+            if isTaken {
+                if attempt > 1 {
+                    XCTContext.runActivity(named: "TAP SENT AGAIN: \(message) — taken on try \(attempt) of "
+                                           + "\(Self.tapUntilTakenTries); \(notes.joined(separator: "; "))") { _ in }
+                }
+                return true
+            }
+            notes.append("try \(attempt): no change after \(Int(window.rounded())) s, the screen read '\(current)'")
+            if Date() >= deadline { break }
+        }
+        XCTFail("\(message) — TAP NOT TAKEN: \(notes.count) tries, no change on the screen; "
+                + notes.joined(separator: "; "), file: file, line: line)
+        return false
+    }
+
+    /// Taps the button `name`, one of the buttons `choices` of which one at a time is selected, through
+    /// `tapUntilTaken`: taken when `name` is selected; the reading is the selected names in the order of `choices`,
+    /// joined by ", " ("none" when none is).
+    @MainActor
+    @discardableResult
+    func tapChoice(_ name: String, among choices: [String], in app: XCUIApplication, limit: TimeInterval,
+                   message: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        tapUntilTaken(app.buttons[name], limit: limit, message: message,
+                      reading: {
+                          let selected = choices.filter { app.buttons[$0].isSelected }
+                          return selected.isEmpty ? "none" : selected.joined(separator: ", ")
+                      },
+                      taken: { app.buttons[name].isSelected },
+                      file: file, line: line)
+    }
 }

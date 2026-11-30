@@ -127,8 +127,8 @@ final class SessionDetailEditSetUITests: XCTestCase {
         XCTAssertEqual(labelled("Edit load").count, 0, "no 'Edit load' button")
         shot("history-13-edit-set-sheet-bodyweight-dark")
 
-        app.buttons["Added"].tap()
-        XCTAssertTrue(poll { self.app.buttons["Added"].isSelected }, "Added is selected after the tap")
+        tapChoice("Added", among: ["BW", "Added", "Assisted"], in: app, limit: UITestWait.element,
+                  message: "Added is selected after the tap")
         XCTAssertTrue(sheetBar.exists, "still the Edit Set sheet")
         XCTAssertEqual(app.navigationBars.count, barsWithSheet, "no other sheet or bar appeared")
         XCTAssertFalse(app.navigationBars["Load"].exists, "no load sheet")
@@ -142,15 +142,15 @@ final class SessionDetailEditSetUITests: XCTestCase {
         openRow(pullUp, 3)
         XCTAssertTrue(app.buttons["Added"].isSelected, "reopened: Added is selected")
         XCTAssertEqual(magnitudeField.value as? String, "10", "reopened: 10")
-        app.buttons["Assisted"].tap()
-        XCTAssertTrue(poll { self.app.buttons["Assisted"].isSelected }, "Assisted is selected after the tap")
+        tapChoice("Assisted", among: ["BW", "Added", "Assisted"], in: app, limit: UITestWait.element,
+                  message: "Assisted is selected after the tap")
         actionButton("Update").tap()
         XCTAssertTrue(sheetBar.waitForNonExistence(timeout: UITestWait.element), "Update closes the sheet")
         assertRowText(pullUp, 3, "−10 × 6")
 
         openRow(pullUp, 3)
-        app.buttons["BW"].tap()
-        XCTAssertTrue(poll { self.app.buttons["BW"].isSelected }, "BW is selected after the tap")
+        tapChoice("BW", among: ["BW", "Added", "Assisted"], in: app, limit: UITestWait.element,
+                  message: "BW is selected after the tap")
         XCTAssertTrue(magnitudeField.waitForNonExistence(timeout: UITestWait.element), "BW has no magnitude field")
         actionButton("Update").tap()
         XCTAssertTrue(sheetBar.waitForNonExistence(timeout: UITestWait.element), "Update closes the sheet")

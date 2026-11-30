@@ -257,8 +257,8 @@ final class FinishWorkoutChipsUITests: XCTestCase {
         let segment = app.buttons[name]
         XCTAssertTrue(segment.waitForExistence(timeout: UITestWait.element), "\(step): the '\(name)' choice",
                       file: file, line: line)
-        segment.tap()
-        XCTAssertTrue(poll { segment.isSelected }, "\(step): '\(name)' is selected after the tap", file: file, line: line)
+        tapChoice(name, among: ["Working", "Warmup"], in: app, limit: UITestWait.element,
+                  message: "\(step): '\(name)' is selected after the tap", file: file, line: line)
     }
 
     @MainActor

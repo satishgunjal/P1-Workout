@@ -290,8 +290,8 @@ final class LoggerDeleteRefillUITests: XCTestCase {
         showInputCard(file: file, line: line)
         let segment = app.buttons[name]
         XCTAssertTrue(segment.waitForExistence(timeout: UITestWait.element), "the '\(name)' choice", file: file, line: line)
-        segment.tap()
-        XCTAssertTrue(poll { segment.isSelected }, "'\(name)' is selected after the tap", file: file, line: line)
+        tapChoice(name, among: ["Working", "Warmup"], in: app, limit: UITestWait.element,
+                  message: "'\(name)' is selected after the tap", file: file, line: line)
     }
 
     /// The weight field holds no text: it has no value, an empty one, or — an empty field reports its hint as its
