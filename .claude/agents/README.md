@@ -139,7 +139,7 @@ made 4b inert.
 **Long-running subagent steps MUST set an explicit Bash timeout.** A subagent's Bash tool
 inherits the DEFAULT 120000ms cap. Any `xcodebuild` that can run longer — the clean build, the
 unit build+run — must be run with an explicit generous timeout (verify-fitlog uses **600000ms / 10
-min**). The UI-smoke suite takes about 12 minutes, beyond even that maximum, so verify-fitlog runs it
+min**). The UI-smoke suite takes about 25 minutes (4 workers, measured 2026-11-30), beyond even that maximum, so verify-fitlog runs it
 as a background job it polls to completion. WHY: when a
 foreground command exceeds the cap the harness backgrounds it and the completion notification
 re-invokes the MAIN session, not the ephemeral subagent — so the subagent can never observe it

@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-30 — Gate speed: the UI tests run on four simulators](#2026-11-30--gate-speed-the-ui-tests-run-on-four-simulators)
 - [2026-11-29 — logger-strip-uitest-any-weekday, slice 1: the totals strip's warm-up UI test passes on every day of the week](#2026-11-29--logger-strip-uitest-any-weekday-slice-1-the-totals-strips-warm-up-ui-test-passes-on-every-day-of-the-week)
 - [2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time](#2026-11-28--edit-finished-workouts-history-first-an-edit-mode-and-an-edit-never-moves-a-workout-in-time)
 - [2026-11-28 — settings-backup-row-always-value, slice 3: the main Settings screen's Backup and Restore row reads "iCloud Full" when the last backup failed because iCloud is full](#2026-11-28--settings-backup-row-always-value-slice-3-the-main-settings-screens-backup-and-restore-row-reads-icloud-full-when-the-last-backup-failed-because-icloud-is-full)
@@ -403,7 +404,24 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 386 entries -->
+<!-- index: 387 entries -->
+
+---
+
+## 2026-11-30 — Gate speed: the UI tests run on four simulators
+WHY: "2026-10-05 — Gate speed" deferred MORE SIMULATOR WORKERS until a trial of three was proven over several runs at that exact count. "2026-10-12 — The 'frozen safe area' flake is explained and fixed" re-opened that deferral's premise: the flake it feared was a landscape test copy, not load. This entry ends the deferral.
+DECISION (the operator, 2026-11-30): the gate's UI run uses FOUR simulators in place of two — `-parallel-testing-worker-count 4` in `.claude/agents/verify-fitlog.md`, step 5a.
+MEASURED FIRST (2026-11-30; a scratch copy of FitLog at fbaf945, outside the repo; step 5a's own command with only the worker count changed; this Mac: M5 Pro, 18 cores, 24 GB, Xcode 27.2; each result bundle read with xcresulttool):
+- 2 workers — 43.3 min, 174 of 174 passed (one run).
+- 3 workers — 30.5, 31.0 and 30.4 min; 174, 174 and 173 of 174 passed.
+- 4 workers — 24.1, 24.7 and 24.6 min; 174 of 174 passed, three times.
+WHY FOUR AND NOT THREE: four is about 6 minutes faster than three, and all three runs at four passed. The runner-launch failure that capped the gate at two in July 2026 (FBSOpenApplicationServiceErrorDomain / RequestDenied) did not show in three runs at four.
+THE ONE FAILURE, at three workers: `FinishWorkoutChipsUITests/testChips_standInFirstLoggedOrder_warmupsCounted` ("step 3 (Squat warm-up): 'Warmup' is selected after the tap"). The same test failed two gates at two workers on 2026-11-29, so the failure is not laid on the worker count. The operator's word, 2026-11-30: that test is left as it is for now.
+NOT MEASURED in the trial: a whole gate at four (the trial ran the UI run alone, with no text checks and no ui-reviewer beside it); `scripts/count-tests.sh` on a 4-worker log (the logs were not kept). The proof gate shows both.
+WHAT CHANGED: `verify-fitlog.md` step 5 — the worker count; the comment that stated the cap of two, which now gives the trial's figures and the way back; and the step's stated time, about 12 minutes → about 25 minutes for 174 tests. `.claude/agents/README.md` — the same time, in one sentence. UNCHANGED: every other part of step 5a's command; the dated notes of 2026-09-18 and of the count step; `scripts/count-tests.sh`; every verdict rule; every test still runs in every gate. No app code, no test, no script, no picture.
+PROCESS: a changed gate instruction takes effect only in a fresh session, so this slice is committed BEFORE its proof, as on 2026-10-05, under GATE_OVERRIDE (a slice with no gate). THE PROOF is the first /gate in a fresh Writer session, on the clean tree: it must PASS with the UI run on four simulators; its ⏱ timing line and the count script's lines for the UI run are read then.
+THE WAY BACK: if a runner-launch failure or a failure from load comes back, the count goes back to two by the same kind of change.
+ALSO RECORDED: roadmap follow-ups (ab) and (de) are closed by this decision.
 
 ---
 

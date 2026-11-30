@@ -585,7 +585,8 @@ verdict.
 ### 5. Key-flow smoke (ONLY with `--full`) — 5a starts right after step 2, 5b runs after step 4
 
 **This step runs as a BACKGROUND job — it does not fit a foreground Bash call.**
-A clean UI-test build plus the full UI suite on 2 workers takes about **12 minutes**.
+A clean UI-test build plus the full UI suite on 4 workers takes about **25 minutes** for 174 tests
+(measured 2026-11-30).
 `600000` ms (10 min) is the Bash tool's MAXIMUM timeout, and the run is killed mid-suite at exactly
 that mark with `** BUILD INTERRUPTED **` and 0/0 counts. Raising the timeout is not available.
 
@@ -614,9 +615,13 @@ rm -rf "$TMPDIR/fitlog-verify.xcresult" "$TMPDIR/fitlog-ui.exit" "$TMPDIR/fitlog
 # not a pass/fail assertion — it must never red the health verdict) AND testAllExerciseStates
 # (regen-EXCLUDED per scripts/regen-screenshots.sh — its logger-08/09 shots are not regenerated and
 # it captures in LIGHT mode, conflicting with the committed dark shots; it is not part of the
-# committed screenshot set, so it must not gate the health verdict). Parallelism is capped at 2
-# runners: 4-way cloning caused a flaky runner-launch failure (FBSOpenApplicationServiceErrorDomain /
-# RequestDenied) that is environmental, not an app bug.
+# committed screenshot set, so it must not gate the health verdict). Parallelism is 4 runners
+# (operator, 2026-11-30), from a trial of this command on this Mac (M5 Pro, 18 cores, 24 GB, Xcode 27.2):
+#   2 workers: 43.3 min, 174/174 (one run) · 3 workers: 30.5 / 31.0 / 30.4 min, 174 / 174 / 173 of 174
+#   4 workers: 24.1 / 24.7 / 24.6 min, 174 of 174 passed in each of the three runs
+# The flaky runner-launch failure that capped it at 2 in July 2026 (FBSOpenApplicationServiceErrorDomain /
+# RequestDenied — environmental, not an app bug) did not show in three runs at 4 on this Mac. If a
+# runner-launch failure comes back, the count goes back to 2 by the same kind of change.
 #
 # `-collect-test-diagnostics never` (added 2026-09-18): Xcode 27 runs a post-failure simulator
 # diagnostics collection (a sysdiagnose, ~600s timeout) after ANY test failure. On the 2-worker gate that
@@ -637,7 +642,7 @@ nohup bash -c '
     -only-testing:FitLogUITests \
     -skip-testing:FitLogUITests/LoggerScreenshotTests/testRecaptureLogger \
     -skip-testing:FitLogUITests/LoggerScreenshotTests/testAllExerciseStates \
-    -parallel-testing-worker-count 2 \
+    -parallel-testing-worker-count 4 \
     -collect-test-diagnostics never \
     test \
     -resultBundlePath "$TMPDIR/fitlog-verify.xcresult" > "$TMPDIR/fitlog-ui.log" 2>&1
