@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-30 — uitest-settings-look-first-waits, slice 1: the Settings UI tests' shared appear wait looks at the screen first](#2026-11-30--uitest-settings-look-first-waits-slice-1-the-settings-ui-tests-shared-appear-wait-looks-at-the-screen-first)
 - [2026-11-30 — Gate speed: the UI tests run on four simulators](#2026-11-30--gate-speed-the-ui-tests-run-on-four-simulators)
 - [2026-11-29 — logger-strip-uitest-any-weekday, slice 1: the totals strip's warm-up UI test passes on every day of the week](#2026-11-29--logger-strip-uitest-any-weekday-slice-1-the-totals-strips-warm-up-ui-test-passes-on-every-day-of-the-week)
 - [2026-11-28 — Edit finished workouts, History first: an edit mode, and an edit never moves a workout in time](#2026-11-28--edit-finished-workouts-history-first-an-edit-mode-and-an-edit-never-moves-a-workout-in-time)
@@ -404,7 +405,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 387 entries -->
+<!-- index: 388 entries -->
+
+---
+
+## 2026-11-30 — uitest-settings-look-first-waits, slice 1: the Settings UI tests' shared appear wait looks at the screen first
+WHY: XCTest's `waitForExistence(timeout:)` and `waitForNonExistence(timeout:)` make their first check about one second after the call, also when the thing is already on the screen; a plain `exists` read takes about 0.07 s. Measured by the Workshop on 2026-11-30 from the gate's result bundle at main e7abd0c (four simulators, 174 tests): 1,416 such waits in one gate, 26.3 test-minutes; 482 of them in the seven Settings-side classes (`SettingsScreenshotTests`, `BarWeightUnitFlipUITests`, `SettingsBackupScreenUITests`, `SettingsMainScreenUITests`, `BodyWeightFieldUITests`, `SettingsConfirmAlertUITests`, `SettingsCoachScreenUITests`), 9.2 test-minutes. This is slice 1 of 3 of the feature "uitest-settings-look-first-waits" (test-only); the feature file assigns this entry to slice 1. Built in 6b1c98c.
+DECISION (operator-approved, 2026-11-30):
+- (1) The Settings tests now wait through one shared pair that looks first — `appears(within:)` (slice 1) and `disappears(within:)` (slice 2) — with the same check, the same limit and the same failure when the thing never comes or never goes.
+- (2) Three kinds of wait keep XCTest's raw call ON PURPOSE: a wait whose result is thrown away (a deliberate pause); the last wait before a picture; "must not appear within 3 s".
+- (3) The one real lean on the pause — the Bar Weight field following a unit pick one screen update after the Units row — gets its own condition in `BarWeightUnitFlipUITests.pickUnit` (slice 2).
+- (4) The other UI-test classes are unchanged, by the operator's decision; whether they change is his later decision, on measured figures.
+- Feature slices: 1 (the appear wait and the shared helpers), 2 (the disappear wait, six Settings classes, `pickUnit`), 3 (`SettingsScreenshotTests`; the stays can then be counted).
+WHAT SLICE 1 BUILT: the new `XCUIElement.appears(within:)` in `FitLog/FitLogUITests/ScreenshotVisibility.swift`, directly after `UITestWait` — `@MainActor`, `exists || waitForExistence(timeout:)` — returns at once when the thing is already on the screen and otherwise waits exactly as before, with the same limit and the same `false` after the whole limit. Its doc comment names the measured one-second first check, says that a new UI-test wait uses the pair, and names the three kinds of wait of DECISION (2). The nine waits of the shared Settings helpers use it (`openSettingsFromToday` ×2, `settingsRowValue`, `pickSettingsMenuOption`, `openSettingsScreen`, `goBackToSettings` ×2, `setSettingsSwitch`, `openSettingsMenu`), each changed in place with the same element, limit, assertion, message and `file:`/`line:`; the two thrown-away waits (`openSettingsScreen`, `walkSettingsList`) are unchanged. Scope: test-only; only `ScreenshotVisibility.swift` changed. No test method changed, added, removed, renamed or skipped; no time limit changed; no app code, no lock changed, no schema change, no new text.
+REVIEW: the review's findings were all below 8, so the code was left alone; its two follow-ups are (vj) and (vk) in `docs/roadmap.md`, recorded there word for word as the review gave them; in short: (vj) the helpers' old one-second first check also worked as a settle time, which is now gone, so a next step that does not wait for the screen to settle could act during a push or sheet animation — every helper just before a `shot(...)` has another wait or a full-visibility check in between, so at most an occasional flaky UI test (score 2); (vk) the doc comment's rule "A new wait in a UI test uses this pair", with its three exceptions, lives only in that test-file comment, and the pair's disappear half does not exist yet (score 2).
+PROOF: the compile check: TEST BUILD SUCCEEDED, 3 warning lines, all three the expected App Intents ones, none in a changed file; file sizes OK. The hidden review: PASSED, 0 blocking findings, 2 follow-ups ((vj), (vk)). The gate (gate 1 of the run): PASSED, on the first run, with no failed test; 6b1c98c was committed on that PASSED gate, not under GATE_OVERRIDE. The plant for P1 (`SettingsBackupView.swift`: the Frequency row shown only `if automaticBackup && iCloudAvailable`, i.e. hidden while signed out): `SettingsBackupScreenUITests/testSignedOut_automaticBackupAndFrequencyAreNotTappable_andTheSavedSettingIsKept` went RED; the control run PASSED. The plant was removed again; no app code is in the commit. The gate's test counts are not recorded in this entry.
+ALSO RECORDED:
+- (1) Slice 1 of 3 of the feature "uitest-settings-look-first-waits" is done; slices 2 and 3 follow.
+- (2) New roadmap follow-ups (vj) and (vk), from this slice's review. The roadmap follow-up about the other UI-test classes (DECISION (4)) belongs to slice 3 and is not added here.
+- (3) The feature file's section 12 (phone checks) is "none", so nothing is added to `docs/device-signoff.md`.
 
 ---
 
