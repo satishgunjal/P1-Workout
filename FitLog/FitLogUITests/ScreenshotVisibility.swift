@@ -458,7 +458,8 @@ extension XCTestCase {
     /// Dark" for the whole wait. The cause was not measured. So each try waits for the item's frame to settle before
     /// tapping, taps a different way (the element, then its centre, then its left quarter by coordinate), and notes
     /// what it saw; a pick that takes on a later try is recorded in the test's log, and three tries that don't take
-    /// fail the test with every try's note.
+    /// fail the test with every try's note. A later tap's log line (a later try, or the row's second tap that showed
+    /// the menu) opens with the counted words `TAP SENT AGAIN:`.
     @MainActor
     func pickSettingsMenuOption(_ option: String, row id: String, among options: [String], in app: XCUIApplication,
                                 file: StaticString = #filePath, line: UInt = #line) {
@@ -484,6 +485,7 @@ extension XCTestCase {
                 if item == nil {
                     row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
                     item = settingsMenuItem(option, in: app, timeout: UITestWait.element)
+                    if item != nil { noteMenuShownBySecondTap(row: id, option: option) }
                 }
             }
             guard let item else {
@@ -505,7 +507,7 @@ extension XCTestCase {
             // d. Did the row take it?
             if settingsPoll(timeout: 4, { currentSettingsRowValue(id, among: options, in: app) == option }) {
                 if attempt > 1 {
-                    XCTContext.runActivity(named: "'\(id)' took '\(option)' on try \(attempt) of 3; "
+                    XCTContext.runActivity(named: "TAP SENT AGAIN: '\(id)' took '\(option)' on try \(attempt) of 3; "
                                            + "earlier tries: \(notes.joined(separator: " | "))") { _ in }
                 }
                 return
@@ -560,6 +562,11 @@ extension XCTestCase {
     /// on screen (`bringOnSettingsScreen`, which tolerates a row that doesn't exist yet and fails the test when it
     /// never comes on screen), and only then asserted to exist and tapped. The short wait before it is not an
     /// assertion: it only lets a row that is already on screen render.
+    ///
+    /// The row tap goes through `tapUntilTaken`: it is sent again only while the screen shows no change — the same
+    /// navigation bars as before the tap, and the row still there to be tapped. A pushed screen, a sheet or an alert
+    /// over the row ends the tapping. The reading names every bar that exists, so the helper works from any screen
+    /// (Settings, Coach, …).
     @MainActor
     func openSettingsScreen(row id: String, title: String, in app: XCUIApplication,
                             file: StaticString = #filePath, line: UInt = #line) {
@@ -567,9 +574,15 @@ extension XCTestCase {
         _ = row.waitForExistence(timeout: 2)
         guard bringOnSettingsScreen(row, in: app, file: file, line: line) else { return }
         XCTAssertTrue(row.exists, "the '\(id)' row exists", file: file, line: line)
-        row.tap()
-        XCTAssertTrue(app.navigationBars[title].appears(within: UITestWait.nav),
-                      "'\(id)' opens the screen titled '\(title)'", file: file, line: line)
+        tapUntilTaken(row, limit: UITestWait.nav, message: "'\(id)' opens the screen titled '\(title)'",
+                      reading: {
+                          let bars = app.navigationBars.allElementsBoundByIndex.filter { $0.exists }
+                              .map { $0.identifier }.joined(separator: ", ")
+                          let tappable = row.exists && row.isHittable
+                          return bars + (tappable ? "; the row can be tapped" : "; the row cannot be tapped")
+                      },
+                      taken: { app.navigationBars[title].exists },
+                      file: file, line: line)
     }
 
     /// From the pushed screen titled `title`, back to the Settings main screen (its bar's back button); checks the
@@ -705,7 +718,8 @@ extension XCTestCase {
     /// Sets the switch `id` to `wanted`. Brings it on screen; if it already reads the wanted value, does nothing.
     /// Otherwise up to three tries, each a different way (`tapSettingsSwitch`), and after each polls up to 4 seconds for
     /// the wanted value; the value is re-read before the next try, so a slow first tap is never followed by a second
-    /// flip. Fails the test, with every try's note, when the value never arrives.
+    /// flip. Fails the test, with every try's note, when the value never arrives. A later try's log line opens with the
+    /// counted words `TAP SENT AGAIN:`.
     @MainActor
     func setSettingsSwitch(_ id: String, on wanted: Bool, in app: XCUIApplication,
                            file: StaticString = #filePath, line: UInt = #line) {
@@ -725,7 +739,8 @@ extension XCTestCase {
             let way = tapSettingsSwitch(id, way: attempt, in: app)
             if settingsPoll(timeout: 4, { settingsSwitchState(id, in: app) == wanted }) {
                 if attempt > 1 {
-                    XCTContext.runActivity(named: "'\(id)' took \(wanted ? "on" : "off") on try \(attempt) of 3 "
+                    XCTContext.runActivity(named: "TAP SENT AGAIN: '\(id)' took \(wanted ? "on" : "off") on try "
+                                           + "\(attempt) of 3 "
                                            + "(\(way)); earlier tries: \(notes.joined(separator: " | "))") { _ in }
                 }
                 return
@@ -749,7 +764,8 @@ extension XCTestCase {
     /// Opens the inline menu of the row `id` and waits until `option` is a hittable button in it. A menu that is already
     /// open is left as it is. Taps the row; if no item shows, taps its right edge by coordinate. Fails the test when
     /// the menu never shows `option`. Before tapping the row it waits until the row can be tapped (the look-first waits
-    /// no longer give the sheet a one-second pause before the tap), and fails the test when it never can.
+    /// no longer give the sheet a one-second pause before the tap), and fails the test when it never can. A menu shown
+    /// only by the second tap writes a log line opening with the counted words `TAP SENT AGAIN:`.
     @MainActor
     func openSettingsMenu(row id: String, showing option: String, in app: XCUIApplication,
                           file: StaticString = #filePath, line: UInt = #line) {
@@ -766,9 +782,21 @@ extension XCTestCase {
         row.tap()
         if settingsMenuItem(option, in: app, timeout: 4) != nil { return }
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        if settingsMenuItem(option, in: app, timeout: UITestWait.element) != nil { return }
+        if settingsMenuItem(option, in: app, timeout: UITestWait.element) != nil {
+            noteMenuShownBySecondTap(row: id, option: option)
+            return
+        }
         XCTFail("the menu of '\(id)' never showed a hittable '\(option)' — the row reads "
                 + "'\(settingsRowText(id, in: app))'", file: file, line: line)
+    }
+
+    /// Writes the test's log line for a menu of the row `id` that showed `option` only after the row's second tap
+    /// (its right edge) — `pickSettingsMenuOption` and `openSettingsMenu`. It opens with the counted words
+    /// `TAP SENT AGAIN:`.
+    @MainActor
+    private func noteMenuShownBySecondTap(row id: String, option: String) {
+        XCTContext.runActivity(named: "TAP SENT AGAIN: the menu of '\(id)' showed '\(option)' after a second tap of "
+                               + "the row (its right edge); the first tap showed no item within 4 s") { _ in }
     }
 
     // MARK: - A tap the app did not take: sent again (2026-11-30)
