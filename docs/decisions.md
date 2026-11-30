@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-30 — uitest-lost-tap-sent-again, slice 2: the Settings row tap is sent again, and every later tap says so](#2026-11-30--uitest-lost-tap-sent-again-slice-2-the-settings-row-tap-is-sent-again-and-every-later-tap-says-so)
 - [2026-11-30 — uitest-lost-tap-sent-again, slice 1: a choice tap the app did not take is sent again](#2026-11-30--uitest-lost-tap-sent-again-slice-1-a-choice-tap-the-app-did-not-take-is-sent-again)
 - [2026-11-30 — uitest-settings-look-first-waits, slice 3: SettingsScreenshotTests waits through the look-first pair; the stays can be counted](#2026-11-30--uitest-settings-look-first-waits-slice-3-settingsscreenshottests-waits-through-the-look-first-pair-the-stays-can-be-counted)
 - [2026-11-30 — uitest-settings-look-first-waits, slice 2: the six Settings classes without pictures wait through the look-first pair](#2026-11-30--uitest-settings-look-first-waits-slice-2-the-six-settings-classes-without-pictures-wait-through-the-look-first-pair)
@@ -408,7 +409,12 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 391 entries -->
+<!-- index: 392 entries -->
+
+---
+
+## 2026-11-30 — uitest-lost-tap-sent-again, slice 2: the Settings row tap is sent again, and every later tap says so
+SLICE 2 (slice 2 of 2, the feature's last; built in 026a66a, recorded 2026-11-30): UI tests only. The row tap of the shared `openSettingsScreen` in `FitLog/FitLogUITests/ScreenshotVisibility.swift` now goes through `tapUntilTaken`: it is sent again only while the same navigation bars show and the row can still be tapped, inside `UITestWait.nav`, with the same message. The later taps of `pickSettingsMenuOption`, `setSettingsSwitch` and `openSettingsMenu` now write log lines opening with the fixed words `TAP SENT AGAIN: `; in `FitLog/FitLogUITests/` those words stand only in `ScreenshotVisibility.swift`. No app code changed. Gate 2 PASSED on its first run; the code review found no blocking finding — its findings were all below 8, so the code was left alone, and its three follow-ups are (vu), (vv) and (vw) in `docs/roadmap.md`, word for word as the review gave them. P8 and P9 (the Backup and Restore row) have no counted plant: the plant review called the two plants not valid, because the test fails at the setup step that opens the Backup screen; by the operator's accept (engine questions q6 and q7, 2026-11-30) they became phone checks. Also new in `docs/roadmap.md`: (vx), the cause of the lost tap is not known, and (vy), the taps left as one tap (DECISION (5)) — whether a navigation tap among them gets `tapUntilTaken` is the operator's later decision, when a loss is measured there; both unscored, for the operator. No phone item was given for this slice, so nothing is added to `docs/device-signoff.md`. The feature's two slices are done (40e6b4e, 026a66a); next is the operator's phone test of this feature.
 
 ---
 
