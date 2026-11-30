@@ -12,6 +12,26 @@ enum UITestWait {
     static let element: TimeInterval = 8
 }
 
+/// The shared "look first" appear wait (2026-11-30).
+///
+/// **WHY — XCTest's own wait looks late.** XCTest's `waitForExistence(timeout:)` and `waitForNonExistence(timeout:)`
+/// make their FIRST check about one second after the call, also when the thing is already on the screen, while a plain
+/// `exists` read takes about 0.07 s (measured by the Workshop from the gate's result bundle, 2026-11-30). So this
+/// helper reads the screen first and only falls back to XCTest's own wait when the thing is not there yet: the same
+/// check, the same time limit, the same `false` after the whole limit when the thing never comes. A real wait still
+/// shows in the step list as XCTest's "Waiting … to exist".
+///
+/// A new wait in a UI test uses this pair (the disappear half comes with its first uses). Three kinds of wait keep
+/// XCTest's raw call ON PURPOSE: a wait whose result is thrown away (`_ = ….waitForExistence(…)`, a deliberate
+/// pause); the last wait before a picture (`shot(…)`) in a screenshot test; and "must not appear within 3 s"
+/// (`XCTAssertFalse(….waitForExistence(timeout: 3), …)`), which needs its whole time.
+extension XCUIElement {
+    @MainActor
+    func appears(within timeout: TimeInterval) -> Bool {
+        exists || waitForExistence(timeout: timeout)
+    }
+}
+
 /// Shared visibility helpers for the screenshot suites (Phase 5.2, 2026-08-20).
 ///
 /// **WHY THIS EXISTS — the wrong predicate.** Every screenshot suite had its own `scrollTo` /
@@ -244,10 +264,10 @@ extension XCTestCase {
     @MainActor
     func openSettingsFromToday(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let gear = app.buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "the Settings button is on Today",
+        XCTAssertTrue(gear.appears(within: UITestWait.nav), "the Settings button is on Today",
                       file: file, line: line)
         gear.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opens",
+        XCTAssertTrue(app.navigationBars["Settings"].appears(within: UITestWait.nav), "Settings opens",
                       file: file, line: line)
     }
 
@@ -285,7 +305,7 @@ extension XCTestCase {
     @discardableResult
     func settingsRowValue(_ id: String, among options: [String], in app: XCUIApplication,
                           file: StaticString = #filePath, line: UInt = #line) -> String? {
-        XCTAssertTrue(settingsElement(id, in: app).waitForExistence(timeout: UITestWait.element),
+        XCTAssertTrue(settingsElement(id, in: app).appears(within: UITestWait.element),
                       "the '\(id)' row exists", file: file, line: line)
         guard let value = currentSettingsRowValue(id, among: options, in: app) else {
             XCTFail("'\(id)' should read exactly one of \(options) — it reads '\(settingsRowText(id, in: app))'",
@@ -435,7 +455,7 @@ extension XCTestCase {
     func pickSettingsMenuOption(_ option: String, row id: String, among options: [String], in app: XCUIApplication,
                                 file: StaticString = #filePath, line: UInt = #line) {
         let row = settingsElement(id, in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the '\(id)' row exists",
+        XCTAssertTrue(row.appears(within: UITestWait.element), "the '\(id)' row exists",
                       file: file, line: line)
         if currentSettingsRowValue(id, among: options, in: app) == option { return }
         bringOnSettingsScreen(row, in: app, file: file, line: line)
@@ -535,7 +555,7 @@ extension XCTestCase {
         guard bringOnSettingsScreen(row, in: app, file: file, line: line) else { return }
         XCTAssertTrue(row.exists, "the '\(id)' row exists", file: file, line: line)
         row.tap()
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: UITestWait.nav),
+        XCTAssertTrue(app.navigationBars[title].appears(within: UITestWait.nav),
                       "'\(id)' opens the screen titled '\(title)'", file: file, line: line)
     }
 
@@ -545,12 +565,12 @@ extension XCTestCase {
     func goBackToSettings(from title: String, in app: XCUIApplication,
                           file: StaticString = #filePath, line: UInt = #line) {
         let bar = app.navigationBars[title]
-        XCTAssertTrue(bar.waitForExistence(timeout: UITestWait.nav), "on the '\(title)' screen", file: file, line: line)
+        XCTAssertTrue(bar.appears(within: UITestWait.nav), "on the '\(title)' screen", file: file, line: line)
         let named = bar.buttons["Settings"]
         let back = named.exists ? named : (bar.buttons["Back"].exists ? bar.buttons["Back"] : bar.buttons.element(boundBy: 0))
         XCTAssertTrue(back.exists, "the '\(title)' screen has a back button", file: file, line: line)
         back.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav),
+        XCTAssertTrue(app.navigationBars["Settings"].appears(within: UITestWait.nav),
                       "back on the Settings main screen", file: file, line: line)
     }
 
@@ -677,7 +697,7 @@ extension XCTestCase {
     func setSettingsSwitch(_ id: String, on wanted: Bool, in app: XCUIApplication,
                            file: StaticString = #filePath, line: UInt = #line) {
         let element = settingsElement(id, in: app)
-        XCTAssertTrue(element.waitForExistence(timeout: UITestWait.element), "the '\(id)' switch exists",
+        XCTAssertTrue(element.appears(within: UITestWait.element), "the '\(id)' switch exists",
                       file: file, line: line)
         guard bringOnSettingsScreen(element, in: app, file: file, line: line) else { return }
         var notes: [String] = []
@@ -720,7 +740,7 @@ extension XCTestCase {
     func openSettingsMenu(row id: String, showing option: String, in app: XCUIApplication,
                           file: StaticString = #filePath, line: UInt = #line) {
         let row = settingsElement(id, in: app)
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the '\(id)' row exists",
+        XCTAssertTrue(row.appears(within: UITestWait.element), "the '\(id)' row exists",
                       file: file, line: line)
         guard bringOnSettingsScreen(row, in: app, file: file, line: line) else { return }
         if settingsMenuItem(option, in: app, timeout: 0) != nil { return }
