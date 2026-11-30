@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-11-30 — uitest-lost-tap-sent-again, slice 1: a choice tap the app did not take is sent again](#2026-11-30--uitest-lost-tap-sent-again-slice-1-a-choice-tap-the-app-did-not-take-is-sent-again)
 - [2026-11-30 — uitest-settings-look-first-waits, slice 3: SettingsScreenshotTests waits through the look-first pair; the stays can be counted](#2026-11-30--uitest-settings-look-first-waits-slice-3-settingsscreenshottests-waits-through-the-look-first-pair-the-stays-can-be-counted)
 - [2026-11-30 — uitest-settings-look-first-waits, slice 2: the six Settings classes without pictures wait through the look-first pair](#2026-11-30--uitest-settings-look-first-waits-slice-2-the-six-settings-classes-without-pictures-wait-through-the-look-first-pair)
 - [2026-11-30 — uitest-settings-look-first-waits, slice 1: the Settings UI tests' shared appear wait looks at the screen first](#2026-11-30--uitest-settings-look-first-waits-slice-1-the-settings-ui-tests-shared-appear-wait-looks-at-the-screen-first)
@@ -407,7 +408,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 390 entries -->
+<!-- index: 391 entries -->
+
+---
+
+## 2026-11-30 — uitest-lost-tap-sent-again, slice 1: a choice tap the app did not take is sent again
+WHY: in a whole-suite run the app does not complete one tap in about one run of five. Measured by the Workshop, 2026-11-30: `FinishWorkoutChipsUITests` failed five times in about 28 runs, once caught with its screen recording; a Settings row lost its tap in the same run; the cause is not known (the flaky failures of follow-ups (um), (ve) and (vr) in `docs/roadmap.md`). This is slice 1 of 2 of the feature "uitest-lost-tap-sent-again" (test-only). Built in 40e6b4e.
+DECISION (operator-approved, 2026-11-30):
+- (1) A tap whose effect is checked at once, and which a second tap cannot harm, is sent again when the screen shows no change: three tries, a new tap after 2 seconds, inside today's limit.
+- (2) A wrong answer gets no second tap.
+- (3) A later try writes a line that opens `TAP SENT AGAIN:`.
+- (4) `XCTExpectFailure` is not used.
+- (5) The taps that act each time they land are left as one tap.
+- (6) The gate does not count the lines yet; the Workshop builds that after the merge.
+WHAT SLICE 1 BUILT: the new shared `tapUntilTaken` and `tapChoice` in `FitLog/FitLogUITests/ScreenshotVisibility.swift` (`@MainActor`, `@discardableResult`, in the `extension XCTestCase`; the 3 tries and the 2 s of no change are named constants beside them). `tapUntilTaken` taps, then reads the screen through `settingsPoll`, with three outcomes: taken — it returns at once; no change for 2 s — the same `element.tap()` is sent again, up to three tries inside the caller's limit, and with no try taken the test fails with "<message> — TAP NOT TAKEN: <n> tries, …"; a changed screen that is not the wanted one — no second tap, and the test fails with "<message> — TAP TAKEN, OTHER ANSWER: after try <n> …" unless the wanted effect arrives within the limit. A later try that was needed writes one activity line opening `TAP SENT AGAIN: `. `tapChoice` taps one button of a choice among several through `tapUntilTaken`, taken when that button is selected. The doc comment names the measured lost tap (about one whole-suite run of five, cause not known), the three outcomes, the fixed words, which it calls counted, and the rule for a new test: the helper is used ONLY where a second tap cannot do harm; a tap that acts each time it lands (Log Set, Delete, Update, Save, a switch, a weekday chip, a thumb) never uses it. The five private `selectKind` helpers (`FinishWorkoutChipsUITests`, `LoggerTotalsStripUITests`, `TodayActiveCardUITests`, `LoggerDeleteRefillUITests`, `LoggerFailedSaveUITests`) and the three inline taps of `SessionDetailEditSetUITests/testEditSetSheet_bodyweight_assistedAddedBW_inTheSameSheet` ("Added", "Assisted", "BW") each turned their tap and `isSelected` assertion into one `tapChoice` call with the same element, check, limit (`UITestWait.element`) and message. Scope: test-only. No test method's name changed, none added, removed or skipped; no time limit changed; no sleep added; no picture added, retaken or renamed; no app code, no lock changed, no schema change, no new text.
+PROOF: P6 and P7 (the Edit Set sheet's load choice) are proven by RED plants. P1 to P5 (the logger's Warmup tap) have no counted plant: the plant review called the five plants not valid, because each test fails at that setup tap before what the test mainly checks; by the operator's accept (engine questions q1 to q5, 2026-11-30) they became phone checks. Gate 1 PASSED on the slice's code, on its first run; the code review found no blocking finding.
+REVIEW: the review's findings were all below 8, so the code was left alone; its two follow-ups are (vs) and (vt) in `docs/roadmap.md`, recorded there word for word as the review gave them; in short: (vs) the seven changed call sites now pass when the app drops the first tap (or the first two) on the Working/Warmup or BW/Added/Assisted picker, so a first tap the app itself really ignored would only write a `TAP SENT AGAIN:` line, and nothing in the repository counts those lines yet — the Workshop builds the count after the merge, by DECISION (6) (score 4); (vt) the rule for test writers lives only in the code comment and no `docs/` file lists the helper or the rule — this entry's DECISION (1) and (5) record it; `docs/features/settings-export.md`, which lists the other shared UI-test helpers, is outside this feature's fence (score 2).
+ALSO RECORDED:
+- (1) Slice 1 of 2 of the feature "uitest-lost-tap-sent-again" is done; slice 2 follows.
+- (2) The roadmap follow-ups (um), (ve) and (vr) each gain a note: the lost tap of `FinishWorkoutChipsUITests` is now sent again by the feature "uitest-lost-tap-sent-again"; the cause is not found.
+- (3) New roadmap follow-ups (vs) and (vt), from this slice's review.
+- (4) No phone item was given for this slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
