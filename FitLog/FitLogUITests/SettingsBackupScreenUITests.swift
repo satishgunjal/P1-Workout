@@ -163,9 +163,9 @@ final class SettingsBackupScreenUITests: XCTestCase {
         // Settings closed with Done, then opened again.
         goBackToSettings(from: "Backup and Restore", in: app)
         let done = app.buttons["Done"]
-        XCTAssertTrue(done.waitForExistence(timeout: UITestWait.element), "the 'Done' button")
+        XCTAssertTrue(done.appears(within: UITestWait.element), "the 'Done' button")
         done.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: UITestWait.nav), "Settings closes")
+        XCTAssertTrue(app.navigationBars["Settings"].disappears(within: UITestWait.nav), "Settings closes")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
         assertICloudStatus(couldNotBackUp, in: app)
@@ -206,14 +206,14 @@ final class SettingsBackupScreenUITests: XCTestCase {
 
         goBackToSettings(from: "Backup and Restore", in: app)
         let done = app.buttons["Done"]
-        XCTAssertTrue(done.waitForExistence(timeout: UITestWait.element), "the 'Done' button")
+        XCTAssertTrue(done.appears(within: UITestWait.element), "the 'Done' button")
         done.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: UITestWait.nav), "Settings closes")
+        XCTAssertTrue(app.navigationBars["Settings"].disappears(within: UITestWait.nav), "Settings closes")
 
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
         assertICloudStatus("Preparing…", in: app)
-        XCTAssertTrue(settingsElement("backupICloudSpinner", in: app).waitForExistence(timeout: UITestWait.element),
+        XCTAssertTrue(settingsElement("backupICloudSpinner", in: app).appears(within: UITestWait.element),
                       "the spinner beside 'Preparing…'")
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.exists && !button.isEnabled },
                       "Back Up to iCloud is still not enabled after Settings was opened again")
@@ -265,7 +265,7 @@ final class SettingsBackupScreenUITests: XCTestCase {
 
         // Off again: the row is gone and the footnote is the base text again.
         setSettingsSwitch(automaticId, on: false, in: app)
-        XCTAssertTrue(settingsElement(frequencyId, in: app).waitForNonExistence(timeout: UITestWait.element),
+        XCTAssertTrue(settingsElement(frequencyId, in: app).disappears(within: UITestWait.element),
                       "off: the Frequency row is gone")
         assertBackUpFootnote(baseBackUpFootnote, in: app)
         XCTAssertFalse(exactText(baseBackUpFootnote + " " + automaticSentence, in: app).exists,
@@ -302,7 +302,7 @@ final class SettingsBackupScreenUITests: XCTestCase {
 
         // Kept through off and on.
         setSettingsSwitch(automaticId, on: false, in: app)
-        XCTAssertTrue(settingsElement(frequencyId, in: app).waitForNonExistence(timeout: UITestWait.element),
+        XCTAssertTrue(settingsElement(frequencyId, in: app).disappears(within: UITestWait.element),
                       "off: the Frequency row is gone")
         setSettingsSwitch(automaticId, on: true, in: app)
         XCTAssertEqual(settingsRowValue(frequencyId, among: frequencyOptions, in: app), "Every 7 days",
@@ -406,7 +406,7 @@ final class SettingsBackupScreenUITests: XCTestCase {
 
         setSettingsSwitch(automaticId, on: true, in: app)
         assertICloudStatus("Preparing…", in: app)
-        XCTAssertTrue(settingsElement("backupICloudSpinner", in: app).waitForExistence(timeout: UITestWait.element),
+        XCTAssertTrue(settingsElement("backupICloudSpinner", in: app).appears(within: UITestWait.element),
                       "the spinner beside 'Preparing…'")
         let button = app.buttons["backupICloudBackUpRow"]
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.exists && !button.isEnabled },
@@ -468,7 +468,7 @@ final class SettingsBackupScreenUITests: XCTestCase {
     @MainActor private func assertAutomaticSwitch(reads expected: Bool, in app: XCUIApplication,
                                                   file: StaticString = #filePath, line: UInt = #line) {
         let element = settingsElement(automaticId, in: app)
-        XCTAssertTrue(element.waitForExistence(timeout: UITestWait.element), "the Automatic Backup switch exists",
+        XCTAssertTrue(element.appears(within: UITestWait.element), "the Automatic Backup switch exists",
                       file: file, line: line)
         bringOnSettingsScreen(element, in: app, file: file, line: line)
         XCTAssertEqual(readSettingsSwitch(automaticId, in: app, file: file, line: line), expected,
@@ -502,7 +502,7 @@ final class SettingsBackupScreenUITests: XCTestCase {
     /// Taps Back Up to iCloud once it can be tapped; fails the test when it never can.
     @MainActor private func tapBackUpToICloud(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let row = app.buttons["backupICloudBackUpRow"]
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the Back Up to iCloud button",
+        XCTAssertTrue(row.appears(within: UITestWait.element), "the Back Up to iCloud button",
                       file: file, line: line)
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { row.isEnabled && row.isHittable },
                       "Back Up to iCloud can be tapped", file: file, line: line)

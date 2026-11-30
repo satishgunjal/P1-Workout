@@ -103,7 +103,7 @@ final class SettingsCoachScreenUITests: XCTestCase {
         let cancel = alert.buttons["Cancel"]
         XCTAssertTrue(waitUntilHittable(cancel, timeout: UITestWait.element), "the alert has settled")
         cancel.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
+        XCTAssertTrue(alert.disappears(within: UITestWait.element), "Cancel closes the alert")
         XCTAssertTrue(app.navigationBars["Coach"].exists, "still on the Coach screen")
     }
 

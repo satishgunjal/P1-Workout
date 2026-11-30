@@ -12,16 +12,17 @@ enum UITestWait {
     static let element: TimeInterval = 8
 }
 
-/// The shared "look first" appear wait (2026-11-30).
+/// The shared "look first" waits (2026-11-30): `appears(within:)` and `disappears(within:)`.
 ///
 /// **WHY — XCTest's own wait looks late.** XCTest's `waitForExistence(timeout:)` and `waitForNonExistence(timeout:)`
 /// make their FIRST check about one second after the call, also when the thing is already on the screen, while a plain
-/// `exists` read takes about 0.07 s (measured by the Workshop from the gate's result bundle, 2026-11-30). So this
-/// helper reads the screen first and only falls back to XCTest's own wait when the thing is not there yet: the same
-/// check, the same time limit, the same `false` after the whole limit when the thing never comes. A real wait still
-/// shows in the step list as XCTest's "Waiting … to exist".
+/// `exists` read takes about 0.07 s (measured by the Workshop from the gate's result bundle, 2026-11-30). So these
+/// helpers read the screen first and only fall back to XCTest's own wait when the thing is not there yet (appears) or
+/// still there (disappears): the same check, the same time limit, the same `false` after the whole limit when the
+/// thing never comes (appears) or never goes (disappears). A real wait still shows in the step list as XCTest's
+/// own wait step (for `appears`, "Waiting … to exist").
 ///
-/// A new wait in a UI test uses this pair (the disappear half comes with its first uses). Three kinds of wait keep
+/// A new wait in a UI test uses this pair, `appears(within:)` and `disappears(within:)`. Three kinds of wait keep
 /// XCTest's raw call ON PURPOSE: a wait whose result is thrown away (`_ = ….waitForExistence(…)`, a deliberate
 /// pause); the last wait before a picture (`shot(…)`) in a screenshot test; and "must not appear within 3 s"
 /// (`XCTAssertFalse(….waitForExistence(timeout: 3), …)`), which needs its whole time.
@@ -29,6 +30,11 @@ extension XCUIElement {
     @MainActor
     func appears(within timeout: TimeInterval) -> Bool {
         exists || waitForExistence(timeout: timeout)
+    }
+
+    @MainActor
+    func disappears(within timeout: TimeInterval) -> Bool {
+        !exists || waitForNonExistence(timeout: timeout)
     }
 }
 
@@ -443,7 +449,9 @@ extension XCTestCase {
     }
 
     /// Picks `option` from the inline menu of the row `id` (Units, Appearance) and waits until the row reads it. If
-    /// the row already reads it, does nothing. Fails the test when the row never reads the option.
+    /// the row already reads it, does nothing. Fails the test when the row never reads the option. Before tapping the
+    /// row it waits until the row can be tapped (the look-first waits no longer give the sheet a one-second pause
+    /// before the tap), and fails the test when it never can.
     ///
     /// Up to three tries. Measured once on the pinned simulator (capture run, 2026-11-19): a pick of "System" from the
     /// Appearance menu was not taken — the item was found hittable and tapped, and the row kept reading "Appearance,
@@ -466,6 +474,11 @@ extension XCTestCase {
             // a. An earlier try may have left the menu open: use its item without tapping the row again.
             var item = settingsMenuItem(option, in: app, timeout: 0)
             if item == nil {
+                guard waitUntilHittable(row, timeout: UITestWait.element) else {
+                    XCTFail("the '\(id)' row never became tappable within \(Int(UITestWait.element)) s — it reads "
+                            + "'\(settingsRowText(id, in: app))'", file: file, line: line)
+                    return
+                }
                 row.tap()
                 item = settingsMenuItem(option, in: app, timeout: 4)
                 if item == nil {
@@ -735,7 +748,8 @@ extension XCTestCase {
 
     /// Opens the inline menu of the row `id` and waits until `option` is a hittable button in it. A menu that is already
     /// open is left as it is. Taps the row; if no item shows, taps its right edge by coordinate. Fails the test when
-    /// the menu never shows `option`.
+    /// the menu never shows `option`. Before tapping the row it waits until the row can be tapped (the look-first waits
+    /// no longer give the sheet a one-second pause before the tap), and fails the test when it never can.
     @MainActor
     func openSettingsMenu(row id: String, showing option: String, in app: XCUIApplication,
                           file: StaticString = #filePath, line: UInt = #line) {
@@ -744,6 +758,11 @@ extension XCTestCase {
                       file: file, line: line)
         guard bringOnSettingsScreen(row, in: app, file: file, line: line) else { return }
         if settingsMenuItem(option, in: app, timeout: 0) != nil { return }
+        guard waitUntilHittable(row, timeout: UITestWait.element) else {
+            XCTFail("the '\(id)' row never became tappable within \(Int(UITestWait.element)) s — it reads "
+                    + "'\(settingsRowText(id, in: app))'", file: file, line: line)
+            return
+        }
         row.tap()
         if settingsMenuItem(option, in: app, timeout: 4) != nil { return }
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()

@@ -15,7 +15,7 @@ extension XCTestCase {
     func assertConfirmationAlert(_ title: String, message: String, action: String, in app: XCUIApplication,
                                  file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let alert = app.alerts[title]
-        XCTAssertTrue(alert.waitForExistence(timeout: UITestWait.element), "'\(title)' appears as an alert",
+        XCTAssertTrue(alert.appears(within: UITestWait.element), "'\(title)' appears as an alert",
                       file: file, line: line)
         // Compared as Swift strings: XCUITest refuses a subscript lookup by a string this long.
         let texts = alert.staticTexts.allElementsBoundByIndex.map { $0.label }
@@ -80,7 +80,7 @@ final class SettingsConfirmAlertUITests: XCTestCase {
         openSettings(in: app)
 
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Undo Last Restore")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the 'Undo Last Restore' row exists")
+        XCTAssertTrue(row.appears(within: UITestWait.element), "the 'Undo Last Restore' row exists")
         XCTAssertTrue(scrollUntilHittable(row, in: app), "the 'Undo Last Restore' row can be tapped")
         row.tap()
 
@@ -89,7 +89,7 @@ final class SettingsConfirmAlertUITests: XCTestCase {
         XCTAssertFalse(alert.buttons["Restore"].exists, "'Undo Last Restore?': no button titled 'Restore'")
         XCTAssertFalse(app.alerts["Restore from Last Backup?"].exists, "no alert carries the old title")
         alert.buttons["Cancel"].tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Cancel closes the alert")
+        XCTAssertTrue(alert.disappears(within: UITestWait.element), "Cancel closes the alert")
         XCTAssertFalse(app.alerts["Restore Complete"].waitForExistence(timeout: 3), "Cancel runs no restore")
         XCTAssertFalse(app.alerts["Restore Failed"].exists, "Cancel runs no restore")
         XCTAssertTrue(app.navigationBars["Backup and Restore"].exists, "still on the Backup and Restore screen")
@@ -101,8 +101,8 @@ final class SettingsConfirmAlertUITests: XCTestCase {
         XCTAssertFalse(again.buttons["Restore"].exists, "'Undo Last Restore?': no button titled 'Restore'")
         XCTAssertFalse(app.alerts["Restore from Last Backup?"].exists, "no alert carries the old title")
         again.buttons["Undo"].tap()
-        XCTAssertTrue(again.waitForNonExistence(timeout: UITestWait.element), "Undo closes the alert")
-        if !app.alerts["Restore Failed"].waitForExistence(timeout: UITestWait.element) {
+        XCTAssertTrue(again.disappears(within: UITestWait.element), "Undo closes the alert")
+        if !app.alerts["Restore Failed"].appears(within: UITestWait.element) {
             XCTAssertTrue(app.alerts["Restore Complete"].exists, "Restore runs the undo, which reports a result")
         }
     }
@@ -118,13 +118,13 @@ final class SettingsConfirmAlertUITests: XCTestCase {
         openSettings(in: app)
 
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Restore from a File")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: UITestWait.element), "the 'Restore from a File' row exists")
+        XCTAssertTrue(row.appears(within: UITestWait.element), "the 'Restore from a File' row exists")
         XCTAssertTrue(scrollUntilHittable(row, in: app), "the 'Restore from a File' row can be tapped")
         row.tap()
 
         let alert = assertConfirmationAlert("Restore from a File?", message: fileMessage, action: "Restore", in: app)
         alert.buttons["Restore"].tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: UITestWait.element), "Restore closes the alert")
+        XCTAssertTrue(alert.disappears(within: UITestWait.element), "Restore closes the alert")
         sleep(1)   // let the alert's own dismissal finish
         XCTAssertTrue(waitUntilNotHittable(row, timeout: UITestWait.nav),
                       "the file picker opens over Settings, so the row can no longer be tapped")
@@ -134,7 +134,7 @@ final class SettingsConfirmAlertUITests: XCTestCase {
     /// Today → Settings → Backup and Restore, every step asserted.
     @MainActor
     private func openSettings(in app: XCUIApplication) {
-        XCTAssertTrue(app.staticTexts["FitLog"].waitForExistence(timeout: UITestWait.nav), "Today appears")
+        XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsBackupRow", title: "Backup and Restore", in: app)
     }

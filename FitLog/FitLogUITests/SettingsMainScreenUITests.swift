@@ -157,7 +157,7 @@ final class SettingsMainScreenUITests: XCTestCase {
                        "picking Dark: Appearance reads Dark")
 
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: UITestWait.nav), "Settings closed")
+        XCTAssertTrue(app.navigationBars["Settings"].disappears(within: UITestWait.nav), "Settings closed")
         openSettingsFromToday(app)
         XCTAssertEqual(settingsRowValue("settingsUnitsRow", among: units, in: app), "kg", "Units is still kg")
         XCTAssertEqual(settingsElement("barWeightUnit", in: app).label, "kg", "the Bar Weight unit is still kg")
@@ -180,7 +180,7 @@ final class SettingsMainScreenUITests: XCTestCase {
         openSettingsScreen(row: "settingsBodyWeightRow", title: "Body Weight", in: app)
 
         let field = app.textFields["bodyWeightField"]
-        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the field 'bodyWeightField'")
+        XCTAssertTrue(field.appears(within: UITestWait.element), "the field 'bodyWeightField'")
         let log = app.buttons["Log"]
         XCTAssertTrue(log.exists, "the Log button")
         XCTAssertFalse(log.isEnabled, "Log is disabled while nothing is typed")
@@ -199,8 +199,8 @@ final class SettingsMainScreenUITests: XCTestCase {
                        "the main screen did not come back — the Body Weight screen stays open")
         let logged = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last logged: 80 \(unit) · "))
             .firstMatch
-        XCTAssertTrue(logged.waitForExistence(timeout: UITestWait.element), "the footnote reads 'Last logged: 80 \(unit) · …'")
-        XCTAssertTrue(app.staticTexts["No weight logged yet"].waitForNonExistence(timeout: UITestWait.element),
+        XCTAssertTrue(logged.appears(within: UITestWait.element), "the footnote reads 'Last logged: 80 \(unit) · …'")
+        XCTAssertTrue(app.staticTexts["No weight logged yet"].disappears(within: UITestWait.element),
                       "'No weight logged yet' is gone")
         XCTAssertTrue(app.staticTexts["Each weigh-in is added to your history."].exists, "the second line stays")
         XCTAssertTrue(app.navigationBars["Body Weight"].exists, "the bar 'Body Weight' is still there")
@@ -291,7 +291,7 @@ final class SettingsMainScreenUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Not Now"].exists, "the Health primer is not open before the tap")
         row.tap()
 
-        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForExistence(timeout: UITestWait.nav),
+        XCTAssertTrue(app.staticTexts["Connect Apple Health"].appears(within: UITestWait.nav),
                       "the tap opened the Health primer")
         let notNow = app.buttons["Not Now"]
         XCTAssertTrue(notNow.exists, "the primer's 'Not Now' button")
@@ -299,9 +299,9 @@ final class SettingsMainScreenUITests: XCTestCase {
         // Never "Continue": it asks iOS for Health access.
         XCTAssertTrue(waitUntilHittable(notNow, timeout: UITestWait.element), "'Not Now' can be tapped")
         notNow.tap()
-        XCTAssertTrue(app.staticTexts["Connect Apple Health"].waitForNonExistence(timeout: UITestWait.nav),
+        XCTAssertTrue(app.staticTexts["Connect Apple Health"].disappears(within: UITestWait.nav),
                       "'Not Now' closed the primer")
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav),
+        XCTAssertTrue(app.navigationBars["Settings"].appears(within: UITestWait.nav),
                       "the bar 'Settings' is showing again")
         XCTAssertEqual(settingsRowValue("settingsAppleHealthRow", among: healthValues, in: app), "Not Connected",
                        "the row still reads Not Connected")
@@ -368,7 +368,7 @@ final class SettingsMainScreenUITests: XCTestCase {
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { again.exists && again.label == "Backed up" },
                       "opened again, the status still reads 'Backed up' — it reads "
                       + "'\(again.exists ? again.label : "nothing")'")
-        XCTAssertTrue(settingsElement("backupICloudTick", in: app).waitForExistence(timeout: UITestWait.element),
+        XCTAssertTrue(settingsElement("backupICloudTick", in: app).appears(within: UITestWait.element),
                       "the tick still shows")
         XCTAssertEqual(app.alerts.count, 0, "no alert is showing")
     }
@@ -379,7 +379,7 @@ final class SettingsMainScreenUITests: XCTestCase {
     @MainActor private func tapBackUpToICloud(in app: XCUIApplication, file: StaticString = #filePath,
                                               line: UInt = #line) {
         let button = app.buttons["backupICloudBackUpRow"]
-        XCTAssertTrue(button.waitForExistence(timeout: UITestWait.element), "the Back Up to iCloud button",
+        XCTAssertTrue(button.appears(within: UITestWait.element), "the Back Up to iCloud button",
                       file: file, line: line)
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { button.isEnabled && button.isHittable },
                       "Back Up to iCloud can be tapped", file: file, line: line)

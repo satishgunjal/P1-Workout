@@ -119,15 +119,30 @@ final class BarWeightUnitFlipUITests: XCTestCase {
         settingsRowValue("settingsUnitsRow", among: units, in: a) ?? "lbs"
     }
 
-    /// Picks `unit` from the Units row's menu and checks the row then reads it.
+    /// Picks `unit` from the Units row's menu and checks the row then reads it. When the pick changed the unit, it also
+    /// checks the Bar Weight field then shows something else (its text or its hint): the row reads the new unit first,
+    /// and the field follows one screen update later (`.onChange(of: displayUnit)`), so a read straight after could
+    /// still see the old unit.
     @MainActor private func pickUnit(_ unit: String, _ a: XCUIApplication) {
+        let field = a.textFields["barWeightField"]
+        let before = selectedUnit(a) == unit ? nil : shown(field)
         pickSettingsMenuOption(unit, row: "settingsUnitsRow", among: units, in: a)
+        guard let before else { return }
+        let followed = settingsPoll(timeout: UITestWait.element) { field.exists && shown(field) != before }
+        let now = field.exists ? shown(field) : (value: nil, hint: nil)
+        XCTAssertTrue(followed, "the Bar Weight field followed the pick of '\(unit)' — it still shows "
+                      + "'\(now.value ?? "")' (hint '\(now.hint ?? "")')")
+    }
+
+    /// What the Bar Weight field shows: its value and its hint.
+    @MainActor private func shown(_ field: XCUIElement) -> (value: String?, hint: String?) {
+        (field.value as? String, field.placeholderValue)
     }
 
     /// The Bar Weight field, found by its identifier only, scrolled until it can be tapped.
     @MainActor private func barField(_ a: XCUIApplication) -> XCUIElement {
         let field = a.textFields["barWeightField"]
-        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the Bar Weight field")
+        XCTAssertTrue(field.appears(within: UITestWait.element), "the Bar Weight field")
         if !field.isHittable { scrollUntilHittable(field, in: a) }
         return field
     }
@@ -149,27 +164,27 @@ final class BarWeightUnitFlipUITests: XCTestCase {
 
     @MainActor private func openSettings(_ a: XCUIApplication) {
         let gear = a.buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "Today's Settings button")
+        XCTAssertTrue(gear.appears(within: UITestWait.nav), "Today's Settings button")
         gear.tap()
-        XCTAssertTrue(a.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opened")
-        XCTAssertTrue(a.buttons["Done"].waitForExistence(timeout: UITestWait.nav), "Settings' Done button")
+        XCTAssertTrue(a.navigationBars["Settings"].appears(within: UITestWait.nav), "Settings opened")
+        XCTAssertTrue(a.buttons["Done"].appears(within: UITestWait.nav), "Settings' Done button")
     }
 
     @MainActor private func closeSettings(_ a: XCUIApplication) {
         a.buttons["Done"].tap()
-        XCTAssertTrue(a.navigationBars["Settings"].waitForNonExistence(timeout: UITestWait.nav), "Settings closed")
-        XCTAssertTrue(a.buttons["Settings"].waitForExistence(timeout: UITestWait.nav), "back on Today")
+        XCTAssertTrue(a.navigationBars["Settings"].disappears(within: UITestWait.nav), "Settings closed")
+        XCTAssertTrue(a.buttons["Settings"].appears(within: UITestWait.nav), "back on Today")
     }
 
     /// Closes Settings by dragging the sheet down from its navigation bar — never Done — and fails the test unless
     /// Settings closed.
     @MainActor private func swipeSettingsDown(_ a: XCUIApplication) {
         let bar = a.navigationBars["Settings"]
-        XCTAssertTrue(bar.waitForExistence(timeout: UITestWait.nav), "Settings is open")
+        XCTAssertTrue(bar.appears(within: UITestWait.nav), "Settings is open")
         let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let end = a.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))
         start.press(forDuration: 0.1, thenDragTo: end)
-        XCTAssertTrue(bar.waitForNonExistence(timeout: UITestWait.nav), "swiping down closed Settings")
-        XCTAssertTrue(a.buttons["Settings"].waitForExistence(timeout: UITestWait.nav), "back on Today")
+        XCTAssertTrue(bar.disappears(within: UITestWait.nav), "swiping down closed Settings")
+        XCTAssertTrue(a.buttons["Settings"].appears(within: UITestWait.nav), "back on Today")
     }
 }

@@ -40,7 +40,7 @@ final class BodyWeightFieldUITests: XCTestCase {
         pickSettingsMenuOption("lbs", row: "settingsUnitsRow", among: units, in: app)
         openSettingsScreen(row: "settingsBodyWeightRow", title: "Body Weight", in: app)
         let field = app.textFields["bodyWeightField"]
-        XCTAssertTrue(field.waitForExistence(timeout: UITestWait.element), "the Body Weight field")
+        XCTAssertTrue(field.appears(within: UITestWait.element), "the Body Weight field")
         if !field.isHittable { scrollUntilHittable(field, in: app) }
         XCTAssertTrue(field.isHittable, "the Body Weight field can be tapped")
 
@@ -70,7 +70,7 @@ final class BodyWeightFieldUITests: XCTestCase {
         log.tap()
 
         // 7. The line reads 81.8 kg; the field is empty and Log is off.
-        XCTAssertTrue(loggedLine.waitForExistence(timeout: UITestWait.element), "Last logged reads 81.8 kg")
+        XCTAssertTrue(loggedLine.appears(within: UITestWait.element), "Last logged reads 81.8 kg")
         let after = (field.value as? String) ?? ""
         XCTAssertTrue(after.isEmpty || after == field.placeholderValue, "the field no longer holds a number: '\(after)'")
         XCTAssertFalse(log.isEnabled, "Log is off after logging")
@@ -79,7 +79,7 @@ final class BodyWeightFieldUITests: XCTestCase {
         changeUnit(to: "lbs")
         let loggedInLbs = NSPredicate(format: "label BEGINSWITH %@", "Last logged: 180 lbs · ")
         XCTAssertTrue(
-            app.staticTexts.matching(loggedInLbs).firstMatch.waitForExistence(timeout: UITestWait.element),
+            app.staticTexts.matching(loggedInLbs).firstMatch.appears(within: UITestWait.element),
             "Last logged reads 180 lbs"
         )
 
@@ -105,15 +105,15 @@ final class BodyWeightFieldUITests: XCTestCase {
 
     @MainActor private func openSettings(_ a: XCUIApplication) {
         let gear = a.buttons["Settings"]
-        XCTAssertTrue(gear.waitForExistence(timeout: UITestWait.nav), "Today's Settings button")
+        XCTAssertTrue(gear.appears(within: UITestWait.nav), "Today's Settings button")
         gear.tap()
-        XCTAssertTrue(a.navigationBars["Settings"].waitForExistence(timeout: UITestWait.nav), "Settings opened")
-        XCTAssertTrue(a.buttons["Done"].waitForExistence(timeout: UITestWait.nav), "Settings' Done button")
+        XCTAssertTrue(a.navigationBars["Settings"].appears(within: UITestWait.nav), "Settings opened")
+        XCTAssertTrue(a.buttons["Done"].appears(within: UITestWait.nav), "Settings' Done button")
     }
 
     @MainActor private func closeSettings(_ a: XCUIApplication) {
         a.buttons["Done"].tap()
-        XCTAssertTrue(a.navigationBars["Settings"].waitForNonExistence(timeout: UITestWait.nav), "Settings closed")
-        XCTAssertTrue(a.buttons["Settings"].waitForExistence(timeout: UITestWait.nav), "back on Today")
+        XCTAssertTrue(a.navigationBars["Settings"].disappears(within: UITestWait.nav), "Settings closed")
+        XCTAssertTrue(a.buttons["Settings"].appears(within: UITestWait.nav), "back on Today")
     }
 }
