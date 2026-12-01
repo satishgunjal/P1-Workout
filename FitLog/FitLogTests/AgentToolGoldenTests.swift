@@ -24,6 +24,11 @@ final class AgentToolGoldenTests: XCTestCase {
 
     private let benchID = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
     private let pullID  = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+    // Fixed set ids, so `get_session_detail`'s `setRefs` is byte-stable.
+    private let benchSet1ID = UUID(uuidString: "B1000000-0000-0000-0000-000000000001")!
+    private let benchSet2ID = UUID(uuidString: "B1000000-0000-0000-0000-000000000002")!
+    private let pullSet1ID  = UUID(uuidString: "C2000000-0000-0000-0000-000000000001")!
+    private let pullSet2ID  = UUID(uuidString: "C2000000-0000-0000-0000-000000000002")!
 
     private let benchKey = "bench_press|angle=flat|equipment=barbell"
     private let pullKey = "pull_up|grip_direction=overhand|grip_width=wide"
@@ -52,10 +57,10 @@ final class AgentToolGoldenTests: XCTestCase {
             dayKey: DateFormatter.localDayKey(from: benchStart), status: "finished",
             lastInteractionAt: benchStart, note: "Felt strong.", bodyweightKg: 80)
         ctx.insert(bench)
-        ctx.insert(WorkoutSet(sessionID: benchID, exerciseID: "bench_press", variationKey: benchKey,
+        ctx.insert(WorkoutSet(id: benchSet1ID, sessionID: benchID, exerciseID: "bench_press", variationKey: benchKey,
                               externalLoadKg: 60, reps: 8, rir: 2, orderIndex: 0, setKind: "working",
                               loggedAt: benchStart))
-        ctx.insert(WorkoutSet(sessionID: benchID, exerciseID: "bench_press", variationKey: benchKey,
+        ctx.insert(WorkoutSet(id: benchSet2ID, sessionID: benchID, exerciseID: "bench_press", variationKey: benchKey,
                               externalLoadKg: 62.5, reps: 6, rir: 1, orderIndex: 1, setKind: "working",
                               loggedAt: benchStart.addingTimeInterval(120)))
         ctx.insert(ExerciseNote(sessionID: benchID, exerciseID: "bench_press",
@@ -68,10 +73,10 @@ final class AgentToolGoldenTests: XCTestCase {
             lastInteractionAt: pullStart, note: nil, bodyweightKg: 80,
             audioPath: "voice/abc.m4a", durationSec: 12)
         ctx.insert(pull)
-        ctx.insert(WorkoutSet(sessionID: pullID, exerciseID: "pull_up", variationKey: pullKey,
+        ctx.insert(WorkoutSet(id: pullSet1ID, sessionID: pullID, exerciseID: "pull_up", variationKey: pullKey,
                               externalLoadKg: 0, reps: 8, rir: nil, orderIndex: 0, setKind: "working",
                               loggedAt: pullStart))
-        ctx.insert(WorkoutSet(sessionID: pullID, exerciseID: "pull_up", variationKey: pullKey,
+        ctx.insert(WorkoutSet(id: pullSet2ID, sessionID: pullID, exerciseID: "pull_up", variationKey: pullKey,
                               externalLoadKg: 10, reps: 6, rir: nil, orderIndex: 1, setKind: "working",
                               loggedAt: pullStart.addingTimeInterval(120)))
         try ctx.save()
@@ -136,8 +141,8 @@ final class AgentToolGoldenTests: XCTestCase {
     func testGolden_sessionDetail_loadedLift() async throws {
         let ctx = try makeContext(); try seed(ctx)
         let args = "{\"sessionId\":\"\(benchID.uuidString)\"}"
-        let kg = "{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityKgPerMin\":17.100000000000001,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"60 kg × 8\",\"e1RMKg\":76,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"kg\",\"variations\":[{\"exerciseId\":\"bench_press\",\"loadKind\":\"external\",\"metrics\":{\"e1RMKg\":76,\"volumeKg\":855},\"name\":\"Bench Press\",\"sets\":[\"60 kg × 8 · RIR 2\",\"62.5 kg × 6 · RIR 1\"],\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}],\"volumeIsPartial\":false,\"volumeKg\":855}"
-        let lbs = "{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityLbsPerMin\":37.700000000000003,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"132.5 lbs × 8\",\"e1RMLbs\":167.5,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"lbs\",\"variations\":[{\"exerciseId\":\"bench_press\",\"loadKind\":\"external\",\"metrics\":{\"e1RMLbs\":167.5,\"volumeLbs\":1885},\"name\":\"Bench Press\",\"sets\":[\"132.5 lbs × 8 · RIR 2\",\"138 lbs × 6 · RIR 1\"],\"unit\":\"lbs\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}],\"volumeIsPartial\":false,\"volumeLbs\":1885}"
+        let kg = "{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityKgPerMin\":17.100000000000001,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"60 kg × 8\",\"e1RMKg\":76,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"kg\",\"variations\":[{\"exerciseId\":\"bench_press\",\"loadKind\":\"external\",\"metrics\":{\"e1RMKg\":76,\"volumeKg\":855},\"name\":\"Bench Press\",\"setRefs\":[{\"id\":\"B1000000-0000-0000-0000-000000000001\",\"position\":1,\"set\":\"60 kg × 8 · RIR 2\"},{\"id\":\"B1000000-0000-0000-0000-000000000002\",\"position\":2,\"set\":\"62.5 kg × 6 · RIR 1\"}],\"sets\":[\"60 kg × 8 · RIR 2\",\"62.5 kg × 6 · RIR 1\"],\"unit\":\"kg\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}],\"volumeIsPartial\":false,\"volumeKg\":855}"
+        let lbs = "{\"averageRIR\":1.5,\"date\":\"\(day(3))\",\"densityLbsPerMin\":37.700000000000003,\"durationMinutes\":50,\"excludedSetCount\":0,\"exerciseNotes\":[{\"exerciseId\":\"bench_press\",\"hasAudio\":false,\"kind\":\"text\",\"name\":\"Bench Press\",\"text\":\"⟦USER_NOTE⟧ Elbows tucked. ⟦END_USER_NOTE⟧\"}],\"sessionId\":\"11111111-1111-1111-1111-111111111111\",\"sessionNote\":{\"hasAudio\":false,\"kind\":\"text\",\"text\":\"⟦USER_NOTE⟧ Felt strong. ⟦END_USER_NOTE⟧\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"132.5 lbs × 8\",\"e1RMLbs\":167.5,\"exerciseId\":\"bench_press\",\"name\":\"Bench Press\"}],\"unit\":\"lbs\",\"variations\":[{\"exerciseId\":\"bench_press\",\"loadKind\":\"external\",\"metrics\":{\"e1RMLbs\":167.5,\"volumeLbs\":1885},\"name\":\"Bench Press\",\"setRefs\":[{\"id\":\"B1000000-0000-0000-0000-000000000001\",\"position\":1,\"set\":\"132.5 lbs × 8 · RIR 2\"},{\"id\":\"B1000000-0000-0000-0000-000000000002\",\"position\":2,\"set\":\"138 lbs × 6 · RIR 1\"}],\"sets\":[\"132.5 lbs × 8 · RIR 2\",\"138 lbs × 6 · RIR 1\"],\"unit\":\"lbs\",\"variationKey\":\"bench_press|angle=flat|equipment=barbell\"}],\"volumeIsPartial\":false,\"volumeLbs\":1885}"
         try await expect(ctx, "kg", "get_session_detail", args, kg)
         try await expect(ctx, "lbs", "get_session_detail", args, lbs)
     }
@@ -146,8 +151,8 @@ final class AgentToolGoldenTests: XCTestCase {
     func testGolden_sessionDetail_bodyweightAdded() async throws {
         let ctx = try makeContext(); try seed(ctx)
         let args = "{\"sessionId\":\"\(pullID.uuidString)\"}"
-        let kg = "{\"date\":\"\(day(5))\",\"densityKgPerMin\":29.5,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"kg\",\"variations\":[{\"exerciseId\":\"pull_up\",\"loadKind\":\"externalAdded\",\"metrics\":{\"volumeKg\":1180},\"name\":\"Pull-up\",\"sets\":[\"BW × 8\",\"+10 kg × 6\"],\"unit\":\"kg\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}],\"volumeIsPartial\":false,\"volumeKg\":1180}"
-        let lbs = "{\"date\":\"\(day(5))\",\"densityLbsPerMin\":65,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"lbs\",\"variations\":[{\"exerciseId\":\"pull_up\",\"loadKind\":\"externalAdded\",\"metrics\":{\"volumeLbs\":2601.5},\"name\":\"Pull-up\",\"sets\":[\"BW × 8\",\"+22 lbs × 6\"],\"unit\":\"lbs\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}],\"volumeIsPartial\":false,\"volumeLbs\":2601.5}"
+        let kg = "{\"date\":\"\(day(5))\",\"densityKgPerMin\":29.5,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"kg\",\"variations\":[{\"exerciseId\":\"pull_up\",\"loadKind\":\"externalAdded\",\"metrics\":{\"volumeKg\":1180},\"name\":\"Pull-up\",\"setRefs\":[{\"id\":\"C2000000-0000-0000-0000-000000000001\",\"position\":1,\"set\":\"BW × 8\"},{\"id\":\"C2000000-0000-0000-0000-000000000002\",\"position\":2,\"set\":\"+10 kg × 6\"}],\"sets\":[\"BW × 8\",\"+10 kg × 6\"],\"unit\":\"kg\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}],\"volumeIsPartial\":false,\"volumeKg\":1180}"
+        let lbs = "{\"date\":\"\(day(5))\",\"densityLbsPerMin\":65,\"durationMinutes\":40,\"excludedSetCount\":0,\"exerciseNotes\":[],\"sessionId\":\"22222222-2222-2222-2222-222222222222\",\"sessionNote\":{\"audioSeconds\":12,\"hasAudio\":true,\"kind\":\"voice\",\"text\":\"voice note, 12s, no transcript\"},\"status\":\"data\",\"topSetsPerExercise\":[{\"bestSet\":\"BW × 8\",\"exerciseId\":\"pull_up\",\"name\":\"Pull-up\"}],\"unit\":\"lbs\",\"variations\":[{\"exerciseId\":\"pull_up\",\"loadKind\":\"externalAdded\",\"metrics\":{\"volumeLbs\":2601.5},\"name\":\"Pull-up\",\"setRefs\":[{\"id\":\"C2000000-0000-0000-0000-000000000001\",\"position\":1,\"set\":\"BW × 8\"},{\"id\":\"C2000000-0000-0000-0000-000000000002\",\"position\":2,\"set\":\"+22 lbs × 6\"}],\"sets\":[\"BW × 8\",\"+22 lbs × 6\"],\"unit\":\"lbs\",\"variationKey\":\"pull_up|grip_direction=overhand|grip_width=wide\"}],\"volumeIsPartial\":false,\"volumeLbs\":2601.5}"
         try await expect(ctx, "kg", "get_session_detail", args, kg)
         try await expect(ctx, "lbs", "get_session_detail", args, lbs)
     }

@@ -223,6 +223,10 @@ struct AgentSessionVariation {
     let setNotations: [String]
     let volume: Double
     let e1RM: Double?
+    /// One entry per set, in the order of `setNotations`: position within this variation, the same line,
+    /// and the stored set id — so Coach can address a set of a finished workout. Defaulted only so a
+    /// metrics-only value can be built without sets; the registry always fills it.
+    var setRefs: [AgentPastWorkoutSetRef] = []
 
     func jsonObject(unit: AgentUnit) -> [String: Any] {
         var metrics: [String: Any] = [unit.key("volume"): volume]
@@ -234,6 +238,7 @@ struct AgentSessionVariation {
             "loadKind": loadKind,
             "unit": unit.token,
             "sets": setNotations,
+            "setRefs": setRefs.map { $0.jsonObject },
             "metrics": metrics,
         ]
     }

@@ -382,7 +382,16 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
   never converted. A voice note with no transcript says so. `bestSet` is a different set from
   `get_variation_trend`'s `heaviest_load` (best e1RM or most reps versus heaviest load per day); both descriptions
   say so.
-- `get_session_detail(sessionId)` — one session: every set's line, per-variation metrics, all notes.
+- `get_session_detail(sessionId)` — one finished session: every set's line, per-variation metrics, all notes.
+  Each variation also carries `setRefs`: one entry per set, in the order of `sets` (ascending `orderIndex`), each
+  with exactly `position` (1-based, counted within that variation only, never over the whole workout), `set`
+  (the same line as `sets` at that index, built from the one line list) and `id` (the stored `WorkoutSet.id`).
+  WHY: Coach can address a set of a finished workout only by its id, so the tool that shows the set also names
+  it; the description tells the model to pass that id as the `setId` of `change_set_rir` / `edit_set` /
+  `delete_set` and never to show an id to the user. Every other key of the result is unchanged. Guarded by
+  `AgentPastWorkoutSetRefsTests` (interleaved variations inserted out of order, kg and lbs, plus the description)
+  and the two `get_session_detail` goldens in `AgentToolGoldenTests`. The ref value is `AgentPastWorkoutSetRef`
+  (`Agent/AgentPastWorkoutSetRefs.swift`).
 - `get_variation_trend(exerciseId, variationKey, metric, range)` — `e1RM`, `heaviest_load` or `volume` over
   time; an unknown exercise id or e1RM on a bodyweight-added exercise returns `unavailable`.
 - `list_routines` — routines with ordered entries (each with its id and label); no performance figure, and no
@@ -402,7 +411,8 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
 
 `get_variation_trend` checks its exercise id against the catalog (its `variationKey` is not checked). The descriptions steer the model away from
 over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap).
-Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentDomain.swift`, `Agent/DisplayUnitProvider.swift`.
+Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentDomain.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
+`Agent/DisplayUnitProvider.swift`.
 
 ### Exercise matching
 

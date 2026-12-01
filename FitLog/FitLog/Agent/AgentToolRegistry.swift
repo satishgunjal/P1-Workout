@@ -259,17 +259,21 @@ struct AgentToolRegistry: ToolExecutor {
             let vSets = sets.filter { $0.variationKey == key }
             guard let first = vSets.first else { return nil }
             let def = ExerciseCatalog.exercise(id: first.exerciseID)
+            // Read-parity (Phase 5.3c): each set line now carries its set-TYPE (warmup) and RIR, not
+            // just load × reps — so the model can see and talk about a past session's warmups + RIR.
+            // ONE line list feeds both `sets` and `setRefs`, so the two can never disagree.
+            let lines = vSets.map { SetFormatting.agentSetLine(for: $0, displayUnit: displayUnit) }
             return AgentSessionVariation(
                 exerciseId: first.exerciseID,
                 name: def?.name ?? first.exerciseID,
                 variationKey: key,
                 // loadKind — LOAD SEMANTICS. `loadType` (equipment) has no place in a domain value.
                 loadKind: def?.loadKind ?? "external",
-                // Read-parity (Phase 5.3c): each set line now carries its set-TYPE (warmup) and RIR, not
-                // just load × reps — so the model can see and talk about a past session's warmups + RIR.
-                setNotations: vSets.map { SetFormatting.agentSetLine(for: $0, displayUnit: displayUnit) },
+                setNotations: lines,
                 volume: w(try repo.variationVolume(variationKey: key, sessionID: uuid).volumeKg),
-                e1RM: try repo.bestE1RM(variationKey: key, sessionID: uuid).map { w($0) })
+                e1RM: try repo.bestE1RM(variationKey: key, sessionID: uuid).map { w($0) },
+                // Each set's id, so Coach can address a set of this FINISHED workout (never shown).
+                setRefs: AgentPastWorkoutSetRef.refs(ids: vSets.map { $0.id }, lines: lines))
         }
 
         let detail = AgentSessionDetail(summary: try sessionSummary(session), variations: variations)
@@ -710,7 +714,7 @@ struct AgentToolRegistry: ToolExecutor {
             parametersJSON: #"{"type":"object","properties":{"range":{"type":"string","enum":["last_month","last_3_months","last_6_months","last_year","all"],"description":"Time window."},"limit":{"type":"integer","description":"Optional soft limit; the hard cap of 20 always applies."}},"required":["range"],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "get_session_detail",
-            description: "EXPENSIVE — full detail for ONE session only: every set in notation, per-variation metrics, and all notes. Notes carry `hasAudio` and `audioSeconds` (seconds, never a weight) for both the session note and each per-exercise note; a dictated note is `kind: \"text\"` WITH `hasAudio: true`. Use this ONLY when get_noted_sessions or get_training_summary is missing a specific set-level fact you need; do NOT loop over many sessions with it.",
+            description: "EXPENSIVE — full detail for ONE session only: every set in notation, per-variation metrics, and all notes. Notes carry `hasAudio` and `audioSeconds` (seconds, never a weight) for both the session note and each per-exercise note; a dictated note is `kind: \"text\"` WITH `hasAudio: true`. Use this ONLY when get_noted_sessions or get_training_summary is missing a specific set-level fact you need; do NOT loop over many sessions with it. Each variation also carries `setRefs`: one entry per set, in the same order as `sets`, with its `position` (1-based within the variation), its `set` line and its `id`. To change a set of this FINISHED workout, pass that `id` as the setId of change_set_rir / edit_set / delete_set. Never show an id to the user.",
             parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"A sessionId returned by get_noted_sessions or get_training_summary."}},"required":["sessionId"],"additionalProperties":false}"#),
         LLMToolSchema(
             name: "get_variation_trend",
