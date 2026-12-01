@@ -670,7 +670,16 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
 - **Signals.** The copy block (`copySignalBody`) gives the exact next target ("set N of M" with every value), the
   un-copyable set with its reason, or the finish step. It forbids consulting the active-session block for the
   next step, states the faithful-only rule, and carries a notice when the last turn's extras were dropped. The
-  confirm, Continue copy and Skip this set paths each open with their own line and share this block.
+  confirm, Continue copy and Skip this set paths each open with their own line and share this block. The
+  faithful-only rule is the copy guard (`overrideGuard`, coach.md C19), which says of a change to a source set: "Do
+  NOT alter these values and do NOT claim such a change was made; if the user asked to change a source set, say
+  plainly the copy reproduces each source set exactly and that change can't be part of it — you MAY add that the
+  set can be changed once the copied workout is finished, and you make that change ONLY then, never during the
+  copy." `start_session`'s description carries the same rule for the first turn, before any signal exists: "do NOT
+  agree to it and do NOT claim it was applied; you MAY say that the set can be changed once the copied workout is
+  finished." Neither says a finished workout can't be edited: since 2026-12-01 Coach changes one through a card
+  that names its date ("Write tools and the command layer"). Guarded string-level by
+  `AgentPastWorkoutCopyInstructionsTests`.
 - **At settle, for a continuation that began during a copy:** every card for a finished workout is dropped first
   (above); then `cappedCopyProposals` keeps one proposal (a
   `finish_session` over a set, else the first) and records how many were dropped; then `validatedCopyProposals`
@@ -796,7 +805,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **No default exposed** (A30). → `ResolveExerciseToolTests.testResult_exposesNoDefaultAnywhere`.
 - **Tool-description wording (ask rule, copy rule, rir).** → `AgentVariationChoiceGuidanceTests`,
   `AgentCopyContinuationTests` `testStartSessionDescription_*`, `AgentLogSetRIRSchemaTests` (strings only — the
-  model's behaviour is proven on device).
+  model's behaviour is proven on device). The copy guard and `start_session`'s description no longer say a finished
+  workout can't be edited nor "do NOT offer", and the guard keeps "never during the copy" →
+  `AgentPastWorkoutCopyInstructionsTests` (strings only).
 - **An agent write needs a token; blocked commands never write** (A35, A36). →
   `AgentWriteSlice1Tests.testKeystone_agentWriteWithoutToken_throws_andWritesNothing`;
   `AgentWriteSlice2Tests.testClassification_onlyTheFiveAreBlocked_withVerbatimRedirects`,

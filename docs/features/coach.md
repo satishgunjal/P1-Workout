@@ -119,11 +119,14 @@ entry's decisions.md pointer is its heading's date and title.
   (Slice 3) (Amended 2026-10-06, operator-approved; original in docs/decisions.md.)
 - **C19 — Copies are faithful.** A copy reproduces each source set exactly; changing a source set as it is copied
   is not supported; an extra set the user asks for is logged as an extra, outside the copy. Coach says plainly
-  that a copy is exact, and never agrees to a change, claims one was made, or offers to make it after the copy
-  finishes. WHY: on device Coach agreed to a change it could not make, then claimed it. (formerly faithful-only
-  copying, held in agent-layer.md) · decisions.md: 2026-09-24 — Copy-override trust guard, and the
-  finished-session immutability limitation it exposed; 2026-10-04 — Coach always knows where a copy stands
-  (Slice 3)
+  that a copy is exact, and never agrees to a change in the copy or claims one was made. Coach may say that the
+  set can be changed once the copied workout is finished. WHY: on device Coach agreed to a change it could not
+  make, then claimed it. (formerly faithful-only copying, held in agent-layer.md) · decisions.md: 2026-09-24 —
+  Copy-override trust guard, and the finished-session immutability limitation it exposed; 2026-10-04 — Coach
+  always knows where a copy stands (Slice 3); 2026-12-01 — Coach edits a finished workout: a card that names the
+  workout's date (Amended 2026-12-01, operator-approved; original kept below.)
+  Original, verbatim: “Coach says plainly that a copy is exact, and never agrees to a change, claims one was
+  made, or offers to make it after the copy finishes.”
 
 ## Current behaviour
 
@@ -432,6 +435,12 @@ Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentW
   will reproduce. After it is confirmed, Coach proposes one set at a time, each its own card.
 - The copy moves on only when the card for its next set is confirmed (C18); an extra the user asks for is saved
   outside the copy (C19).
+- When the user asks to change a source set as it is copied, Coach says plainly that the copy reproduces each
+  source set exactly and that change can't be part of it; it never agrees to the change or claims it was made. It
+  may add that the set can be changed once the copied workout is finished, and it makes that change only then,
+  through a card that names the workout's date ("Confirmation cards") — never during the copy (C19). The words are
+  the copy guard in every copy signal and `start_session`'s description (agent-layer "Continuations and copy
+  machinery").
 - A card that changes a finished workout (it names the workout's date) never comes from a turn Coach takes on its
   own during the copy; the user can still ask for one in a typed message, and it never moves the copy ("Confirmation
   cards").
@@ -537,8 +546,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   card.** → `AgentCopyTieTests` `testSetLine_tiedCard_namesItsPlace_countingUncopyableSets`,
   `testSetLine_absentOnAnUntiedExtra`; UI `testCopySetCard_retiredCardAndSetNumber` (coach-16).
 - **Copies are faithful** (C19). → the ledger takes no override input (`AgentCopyLedgerTests`); the honesty wording
-  is string-level only (`AgentCopyContinuationTests` `testStartSessionDescription_*`) — model behaviour is proven on
+  is string-level only (`AgentCopyContinuationTests` `testStartSessionDescription_*`,
+  `testCopySignal_statesChangingASourceSetUnsupported_extrasLoggedOutsideTheCopy`) — model behaviour is proven on
   device.
+- **During a copy Coach never agrees to a change or claims one; it may say the set can be changed once the copied
+  workout is finished, and makes the change only then** (C19): neither the copy signal of a running copy nor
+  `start_session`'s description says "a finished workout can't be edited" or "do NOT offer"; the signal keeps "never
+  during the copy". → `AgentPastWorkoutCopyInstructionsTests` (string-level only; model behaviour is proven on
+  device).
 - **Confirm/Cancel per card; Cancel removes only its card** (C14). →
   `AgentMultiCardCarryTests.testTwoCards_cancelA_removesA_leavesB`, `testMixedOutcomes_oneConfirmedOneGone`.
 - **The confirmed line.** → `AgentConfirmedRowTests`.

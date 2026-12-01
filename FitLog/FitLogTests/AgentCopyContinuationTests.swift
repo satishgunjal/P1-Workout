@@ -405,8 +405,15 @@ final class AgentCopyContinuationTests: XCTestCase {
         XCTAssertTrue(signal.contains("Skipping a source set happens ONLY through the \"Skip this set\" button"),
                       "skipping only via the button (Slice 3)")
         XCTAssertFalse(signal.contains("skipping or adding a set"), "the out-of-date wording is gone")
-        XCTAssertTrue(signal.contains("do NOT offer to apply one after finishing"),
-                      "forbids the false post-finish edit offer")
+        // RECONCILED (coach-edit-finished-workout slice 5, decision 12; C19 amended 2026-12-01): a finished workout
+        // can now be edited through a dated Coach card, so the post-finish offer is no longer false — the old
+        // prohibition is gone and the signal says the change may be made once the copied workout is finished.
+        XCTAssertFalse(signal.contains("do NOT offer to apply one after finishing"),
+                       "the old post-finish prohibition is gone")
+        XCTAssertFalse(signal.contains("a finished workout can't be edited"),
+                       "the signal no longer claims a finished workout can't be edited")
+        XCTAssertTrue(signal.contains("you MAY add that the set can be changed once the copied workout is finished"),
+                      "the signal says the set can be changed once the copied workout is finished")
         // coach-scope note-fix (2026-09-30): the guard now NARROWS to per-set and states a session note IS supported.
         XCTAssertTrue(signal.contains("SESSION-LEVEL note") && signal.contains("IS supported"),
                       "a session-level finish note is explicitly supported on a copy (not a per-set change)")
