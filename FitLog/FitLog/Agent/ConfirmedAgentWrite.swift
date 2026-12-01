@@ -88,40 +88,6 @@ struct LogBodyweightArgs: Codable, Equatable {
     let weightKg: Double
 }
 
-/// Durable args for the routine-level agent writes (Family 4, B1). IDs + values only, never live objects —
-/// the confirm-tap re-resolves an id to a live `Routine` exactly as the session/set tools do. None of these
-/// touches an exercise or a variation (that is a later slice).
-struct CreateRoutineArgs: Codable, Equatable {
-    let name: String            // the new routine's name (trimmed at propose)
-}
-struct RoutineTargetArgs: Codable, Equatable {
-    let routineID: String       // Routine.id as a UUID string — re-resolved fresh
-}
-struct RenameRoutineArgs: Codable, Equatable {
-    let routineID: String
-    let newName: String
-}
-struct ReorderRoutinesArgs: Codable, Equatable {
-    let orderedRoutineIDs: [String]   // MUST be an EXACT permutation of the current routine id set
-}
-
-/// Durable args for the routine-ENTRY agent writes (Family 4, B2). IDs + option VALUES only — the model
-/// supplies a RESOLVED exerciseID (via resolve_exercise) + chosen option values; Swift builds the
-/// canonical variationKey (`RoutineEntryKeyBuilder`). The model never authors a key.
-struct AddEntryArgs: Codable, Equatable {
-    let routineID: String       // parent Routine.id
-    let exerciseID: String      // RESOLVED catalog/custom id (never a raw spoken name)
-    let attributes: [String: String]   // chosen option value for EVERY dimension; a missing one is REFUSED (never default-filled)
-}
-struct RemoveEntryArgs: Codable, Equatable {
-    let routineID: String       // the routine the entry must belong to (cross-routine scoping guard)
-    let entryID: String         // RoutineExercise.id
-}
-struct ReorderEntriesArgs: Codable, Equatable {
-    let routineID: String
-    let orderedEntryIDs: [String]   // MUST be an EXACT permutation of THIS routine's entry id set
-}
-
 /// Durable args for the custom-exercise "FREE" agent writes (Family 4, B3). The model supplies loadKind as
 /// the enum rawValue + (label, options) dimension rows; Swift derives loadType + builds dimension keys (never
 /// the model). rename/defaults target a RESOLVED custom id (via resolve_exercise).
@@ -169,6 +135,9 @@ enum WriteResolveError: Error, CustomStringConvertible {
     case unknownExercise(String)
     /// The variationKey was refused by `VariationKeyValidator` (Issue 1, step 1); carries its displayed-copy reason.
     case invalidVariation(String)
+    /// A finished workout's `delete_set` card whose set is now the only set of its variation (the other was deleted
+    /// while the card waited); carries the approved only-set line (`AgentPastWorkoutSets.onlySetLine`).
+    case onlySetOfVariation(String)
 
     /// What the MODEL hears at propose time (an `unavailable` tool result). DISPLAYED COPY where the model may relay
     /// it: `sessionNotActive` is the approved finished-workout line.
@@ -177,7 +146,7 @@ enum WriteResolveError: Error, CustomStringConvertible {
         case .sessionNotFound(let id): return "no workout session with id '\(id)'"
         case .sessionNotActive: return ConfirmedAgentWrite.workoutFinishedMessage
         case .unknownExercise(let id): return "unknown exercise '\(id)'"
-        case .invalidVariation(let message): return message
+        case .invalidVariation(let message), .onlySetOfVariation(let message): return message
         }
     }
 
@@ -188,7 +157,7 @@ enum WriteResolveError: Error, CustomStringConvertible {
         switch self {
         case .sessionNotFound: return ConfirmedAgentWrite.workoutGoneMessage
         case .sessionNotActive: return ConfirmedAgentWrite.workoutFinishedMessage
-        case .invalidVariation(let message): return message
+        case .invalidVariation(let message), .onlySetOfVariation(let message): return message
         case .unknownExercise: return nil
         }
     }
@@ -284,22 +253,20 @@ struct ConfirmedAgentWrite {
     }
 
     /// **The reusable EXISTING-SET resolver (Slice 3b-1a)**, used by change_set_rir, edit_set and delete_set at
-    /// propose AND confirm. Returns `nil` when the set no longer exists (deleted between propose and tap), or its
-    /// workout no longer exists — the graceful set-gone path: no mint, no write.
+    /// CONFIRM. Returns `nil` when the set no longer exists (deleted between propose and tap), or its workout no
+    /// longer exists — the graceful set-gone path: no mint, no write.
     ///
-    /// **ACTIVE ONLY.** A set whose workout is not active (it has finished) THROWS
-    /// `WriteResolveError.sessionNotActive`: a Coach set write may change only the ACTIVE workout. WHY: History's
-    /// edit mode changes a finished workout, but nothing on Coach's card names one, so Coach's set writes stay
-    /// active-only until Coach's own feature.
-    static func resolveSet(_ target: SetTargetArgs, in context: ModelContext) throws -> WorkoutSet? {
-        guard let uuid = UUID(uuidString: target.setID),
-              let set = (try? context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.id == uuid })))?.first
-        else { return nil }
-        let sid = set.sessionID
-        guard let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
-            predicate: #Predicate { $0.id == sid })))?.first else { return nil }
-        guard session.status == "active" else { throw WriteResolveError.sessionNotActive(sid.uuidString) }
-        return set
+    /// **The card's kind decides the workout.** An undated card (`finishedWorkout` false, the default) writes only
+    /// into the ACTIVE workout: one that has finished THROWS `WriteResolveError.sessionNotActive`. A dated card
+    /// (`finishedWorkout` true) writes only into a FINISHED workout: an active one reads as `nil` (gone, no write).
+    /// WHY: a card that changes a finished workout names its date; a card without the date never changes one.
+    static func resolveSet(_ target: SetTargetArgs, in context: ModelContext,
+                           finishedWorkout: Bool = false) throws -> WorkoutSet? {
+        guard let found = AgentPastWorkoutSets.setAndWorkout(target, in: context) else { return nil }
+        let isActive = found.session.status == "active"
+        if finishedWorkout { return isActive ? nil : found.set }
+        guard isActive else { throw WriteResolveError.sessionNotActive(found.set.sessionID.uuidString) }
+        return found.set
     }
 
     /// SOLE mint site for a set-RIR change (Slice 3b-1a). Re-resolves the target: `nil` → set-gone, returns
@@ -307,9 +274,9 @@ struct ConfirmedAgentWrite {
     /// `WriteCommand.updateSetRIR` chokepoint on the `.agent` path. Returns the updated set (or `nil` if gone)
     /// so a caller/test can assert. `newRIR == nil` clears the RIR — a valid write, not a no-op.
     @discardableResult
-    static func confirmSetRIR(_ args: SetRIRArgs, context: ModelContext,
-                              executor: WriteCommandExecutor) throws -> WorkoutSet? {
-        guard let set = try resolveSet(args.target, in: context) else { return nil }   // set-gone: no mint, no write
+    static func confirmSetRIR(_ args: SetRIRArgs, context: ModelContext, executor: WriteCommandExecutor,
+                              finishedWorkout: Bool = false) throws -> WorkoutSet? {
+        guard let set = try resolveSet(args.target, in: context, finishedWorkout: finishedWorkout) else { return nil }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.updateSetRIR(set, to: args.rir, origin: .agent, confirmed: token)
         return set
@@ -373,9 +340,9 @@ struct ConfirmedAgentWrite {
     /// `loadKg` on a non-kg-bearing (stack/band) set. Otherwise applies the SUBSET of {load, reps, setKind}
     /// supplied (unsupplied fields unchanged; RIR is untouched — `change_set_rir` owns it), mints the token,
     /// and writes via the EXISTING `WriteCommand.updateSet` chokepoint on the `.agent` path.
-    static func confirmSetEdit(_ args: SetEditArgs, context: ModelContext,
-                               executor: WriteCommandExecutor) throws -> SetWriteOutcome {
-        guard let set = try resolveSet(args.target, in: context) else { return .gone }
+    static func confirmSetEdit(_ args: SetEditArgs, context: ModelContext, executor: WriteCommandExecutor,
+                               finishedWorkout: Bool = false) throws -> SetWriteOutcome {
+        guard let set = try resolveSet(args.target, in: context, finishedWorkout: finishedWorkout) else { return .gone }
         // The set's own load FAMILY is the ground truth (in production its stored mode == the exercise's
         // loadKind; `resolvedLoadMode` honors the stored mode). A kg edit stays in this family.
         let family = set.resolvedLoadMode.loadKindFamily
@@ -446,9 +413,13 @@ struct ConfirmedAgentWrite {
 
     /// SOLE mint site for a set DELETE (Slice 3b-1b). Re-resolves the target (`nil` → `.gone`); present → mint
     /// the token and remove the set via the EXISTING `WriteCommand.deleteSet` chokepoint on the `.agent` path.
-    static func confirmSetDelete(_ args: SetTargetArgs, context: ModelContext,
-                                 executor: WriteCommandExecutor) throws -> SetWriteOutcome {
-        guard let set = try resolveSet(args, in: context) else { return .gone }
+    /// A finished workout's card whose set is now its variation's only set THROWS `.onlySetOfVariation` — no write.
+    static func confirmSetDelete(_ args: SetTargetArgs, context: ModelContext, executor: WriteCommandExecutor,
+                                 finishedWorkout: Bool = false) throws -> SetWriteOutcome {
+        guard let set = try resolveSet(args, in: context, finishedWorkout: finishedWorkout) else { return .gone }
+        if finishedWorkout, let line = AgentPastWorkoutSets.onlySetLine(for: set, in: context) {
+            throw WriteResolveError.onlySetOfVariation(line)
+        }
         let token = ConfirmedAgentWrite()   // ← private init reachable only here
         try executor.deleteSet(set, origin: .agent, confirmed: token)
         return .wrote

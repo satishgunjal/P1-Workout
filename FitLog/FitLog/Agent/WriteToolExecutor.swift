@@ -68,9 +68,9 @@ struct WriteProposal: Equatable, Identifiable {
 
     /// The date label of the FINISHED workout a set card was offered for — `SessionFormatting.dateLabel` of that
     /// session's `startedAt`, e.g. "Mon · Nov 23" — fixed at propose and never recomputed. `nil` for every other
-    /// card. A card with it may write only into a finished workout; a card without it never changes one. Nothing
-    /// sets it yet: every card today carries `nil`, and the line after the tap reads exactly as before. The words
-    /// that use it are `AgentPastWorkoutWords`. See docs/features/coach.md "Confirmation cards".
+    /// card. A card with it may write only into a finished workout; a card without it never changes one. Set by
+    /// change_set_rir, edit_set and delete_set for a set of a finished workout (`AgentPastWorkoutSets`); log_set
+    /// never sets it. The words are `AgentPastWorkoutWords`. See docs/features/coach.md "Confirmation cards".
     let finishedWorkoutDate: String?
 
     init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending,
@@ -130,22 +130,22 @@ struct WriteProposal: Equatable, Identifiable {
             name: "change_set_rir",
             schema: LLMToolSchema(
                 name: "change_set_rir",
-                description: "Prepare to change the reps-in-reserve (RIR) of ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the target set (its exercise, load and reps) which they must tap to apply. Pass the set's id — the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn) — and the new rir. Send rir as null to CLEAR the RIR. The app re-reads the set when the user confirms, so if it was deleted meanwhile nothing is written.",
-                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) — the `id:` shown for the set in the ACTIVE WORKOUT SESSION context."},"rir":{"type":["integer","null"],"description":"New reps-in-reserve; null clears it."}},"required":["setId","rir"],"additionalProperties":false}"#)),
+                description: "Prepare to change the reps-in-reserve (RIR) of ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the target set (its exercise, load and reps) which they must tap to apply. Pass the set's id — for the workout in progress, the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn); for a FINISHED workout, the `id` of that set in get_session_detail's `setRefs` (read that workout first; never guess an id or reuse one from memory). A FINISHED workout's card names the workout's date. — and the new rir. Send rir as null to CLEAR the RIR. The app re-reads the set when the user confirms, so if it was deleted meanwhile nothing is written.",
+                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) — the `id:` shown for the set in the ACTIVE WORKOUT SESSION context, or, for a FINISHED workout, the `id` in get_session_detail's `setRefs`."},"rir":{"type":["integer","null"],"description":"New reps-in-reserve; null clears it."}},"required":["setId","rir"],"additionalProperties":false}"#)),
         Descriptor(
             command: .updateSet,
             name: "edit_set",
             schema: LLMToolSchema(
                 name: "edit_set",
-                description: "Prepare to edit ONE existing logged set — change any of its load, reps, or set kind (working/warmup). This does NOT write — it shows the user a confirmation card naming the set and the change, which they must tap to apply. Pass the set's id — the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn) — and ONLY the fields you are changing; omit the rest. Load is loadKg (kilograms, the app's internal unit). It works on any set that carries a kilogram load: a barbell/external lift AND a BODYWEIGHT-ADDED lift (Dip, Pull-up) — a bodyweight-added set's ADDED weight IS a kilogram load you edit the same way. To change a Dip/Pull-up added weight, pass the new loadKg ONLY and do NOT pass a load type/mode. You CANNOT change a set's load TYPE here (barbell ↔ machine-stack ↔ band); leave loadMode off, or pass it equal to the set's current mode. Machine-stack and band sets have no kilogram load, so loadKg does not apply to them. To change RIR use change_set_rir instead. The app re-reads the set on confirm; if it was deleted meanwhile nothing is written.",
-                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) — the `id:` shown for the set in the ACTIVE WORKOUT SESSION context."},"loadKg":{"type":"number","description":"New load in KILOGRAMS; same load type only. Omit to leave the load unchanged."},"reps":{"type":"integer","description":"New rep count. Omit to leave reps unchanged."},"setKind":{"type":"string","enum":["working","warmup"],"description":"New set kind. Omit to leave it unchanged."},"loadMode":{"type":"string","description":"Optional; if given it MUST equal the set's current mode. Changing mode is not supported."}},"required":["setId"],"additionalProperties":false}"#)),
+                description: "Prepare to edit ONE existing logged set — change any of its load, reps, or set kind (working/warmup). This does NOT write — it shows the user a confirmation card naming the set and the change, which they must tap to apply. Pass the set's id — for the workout in progress, the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn); for a FINISHED workout, the `id` of that set in get_session_detail's `setRefs` (read that workout first; never guess an id or reuse one from memory). A FINISHED workout's card names the workout's date. — and ONLY the fields you are changing; omit the rest. Load is loadKg (kilograms, the app's internal unit). It works on any set that carries a kilogram load: a barbell/external lift AND a BODYWEIGHT-ADDED lift (Dip, Pull-up) — a bodyweight-added set's ADDED weight IS a kilogram load you edit the same way. To change a Dip/Pull-up added weight, pass the new loadKg ONLY and do NOT pass a load type/mode. You CANNOT change a set's load TYPE here (barbell ↔ machine-stack ↔ band); leave loadMode off, or pass it equal to the set's current mode. Machine-stack and band sets have no kilogram load, so loadKg does not apply to them. To change RIR use change_set_rir instead. The app re-reads the set on confirm; if it was deleted meanwhile nothing is written.",
+                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) — the `id:` shown for the set in the ACTIVE WORKOUT SESSION context, or, for a FINISHED workout, the `id` in get_session_detail's `setRefs`."},"loadKg":{"type":"number","description":"New load in KILOGRAMS; same load type only. Omit to leave the load unchanged."},"reps":{"type":"integer","description":"New rep count. Omit to leave reps unchanged."},"setKind":{"type":"string","enum":["working","warmup"],"description":"New set kind. Omit to leave it unchanged."},"loadMode":{"type":"string","description":"Optional; if given it MUST equal the set's current mode. Changing mode is not supported."}},"required":["setId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .deleteSet,
             name: "delete_set",
             schema: LLMToolSchema(
                 name: "delete_set",
-                description: "Prepare to DELETE ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the exact set (exercise, load × reps, and its position) which they must tap to apply. Deleting cannot be undone from chat, so the card names the full target. Pass only the set's id — the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn). The app re-reads the set on confirm; if it was already deleted nothing happens.",
-                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) to delete — the `id:` shown for the set in the ACTIVE WORKOUT SESSION context."}},"required":["setId"],"additionalProperties":false}"#)),
+                description: "Prepare to DELETE ONE existing logged set. This does NOT write — it shows the user a confirmation card naming the exact set (exercise, load × reps, and its position) which they must tap to apply. Deleting cannot be undone from chat, so the card names the full target. Pass only the set's id — for the workout in progress, the `id:` shown for that set in the ACTIVE WORKOUT SESSION context (the current-workout block injected each turn); for a FINISHED workout, the `id` of that set in get_session_detail's `setRefs` (read that workout first; never guess an id or reuse one from memory). A FINISHED workout's card names the workout's date. In a FINISHED workout the only set of an exercise variation cannot be deleted here; the app refuses it and names History. The app re-reads the set on confirm; if it was already deleted nothing happens.",
+                parametersJSON: #"{"type":"object","properties":{"setId":{"type":"string","description":"The existing WorkoutSet id (UUID) to delete — the `id:` shown for the set in the ACTIVE WORKOUT SESSION context, or, for a FINISHED workout, the `id` in get_session_detail's `setRefs`."}},"required":["setId"],"additionalProperties":false}"#)),
         Descriptor(
             command: .startSession,
             name: "start_session",
@@ -979,15 +979,15 @@ struct WriteProposal: Equatable, Identifiable {
         }
         let newRIR = args["rir"] as? Int   // null/absent → nil = clear the RIR
         let target = SetTargetArgs(setID: setID)
-        let set: WorkoutSet
+        let set: WorkoutSet, date: String?
         switch resolveSetForPropose(target) {
-        case .found(let s):              set = s
+        case .found(let s, let d):       set = s; date = d
         case .refused(let result):       return result
         }
-        let summary = ConfirmedAgentWrite.summaryForSetRIR(
-            set: set, newRIR: newRIR, displayUnit: displayUnitProvider.displayUnit)
+        let summary = AgentPastWorkoutSets.summary(date, ConfirmedAgentWrite.summaryForSetRIR(
+            set: set, newRIR: newRIR, displayUnit: displayUnitProvider.displayUnit))
         sink.record(WriteProposal(command: .updateSetRIR, payload: .setRIR(SetRIRArgs(target: target, rir: newRIR)),
-                                  summary: summary))
+                                  summary: summary, finishedWorkoutDate: date))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
@@ -1002,9 +1002,9 @@ struct WriteProposal: Equatable, Identifiable {
             target: SetTargetArgs(setID: setID),
             loadKg: args["loadKg"] as? Double, reps: args["reps"] as? Int,
             setKind: args["setKind"] as? String, loadMode: args["loadMode"] as? String)
-        let set: WorkoutSet
+        let set: WorkoutSet, date: String?
         switch resolveSetForPropose(editArgs.target) {
-        case .found(let s):              set = s
+        case .found(let s, let d):       set = s; date = d
         case .refused(let result):       return result
         }
         // Cross-TYPE reject at propose time (mirrors confirmSetEdit): an EXPLICIT loadMode from a DIFFERENT
@@ -1018,47 +1018,47 @@ struct WriteProposal: Equatable, Identifiable {
         if let editKg = editArgs.loadKg, !resolveLoadMode(loadKind: family, externalLoadKg: editKg).isKgBearing {
             return Self.json(["status": "error", "message": "this set (\(set.resolvedLoadMode.rawValue)) has no kilogram load to change"])
         }
-        let summary = ConfirmedAgentWrite.summaryForSetEdit(set: set, args: editArgs, displayUnit: displayUnitProvider.displayUnit)
-        sink.record(WriteProposal(command: .updateSet, payload: .editSet(editArgs), summary: summary))
+        let summary = AgentPastWorkoutSets.summary(date, ConfirmedAgentWrite.summaryForSetEdit(
+            set: set, args: editArgs, displayUnit: displayUnitProvider.displayUnit))
+        sink.record(WriteProposal(command: .updateSet, payload: .editSet(editArgs), summary: summary, finishedWorkoutDate: date))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
-    /// delete_set (Slice 3b-1b) — id-only target. Re-resolves NOW; the card names the full target (exercise,
-    /// load × reps, position) — that specificity is the safety while undo is deferred.
+    /// delete_set (Slice 3b-1b) — id-only target. Re-resolves NOW; the card names the full target (exercise, load ×
+    /// reps, position) — the safety while undo is deferred. A FINISHED workout's only set of a variation: NO card.
     private func deleteSet(_ args: [String: Any]) -> String {
         guard let setID = args["setId"] as? String, !setID.isEmpty else {
             return Self.json(["status": "error", "message": "delete_set needs setId"])
         }
         let target = SetTargetArgs(setID: setID)
-        let set: WorkoutSet
+        let set: WorkoutSet, date: String?
         switch resolveSetForPropose(target) {
-        case .found(let s):              set = s
+        case .found(let s, let d):       set = s; date = d
         case .refused(let result):       return result
         }
+        if date != nil, let line = AgentPastWorkoutSets.onlySetLine(for: set, in: context) {
+            return Self.json(["status": "unavailable", "message": line])
+        }
         let position = ConfirmedAgentWrite.setPosition(of: set, in: context)
-        let summary = ConfirmedAgentWrite.summaryForSetDelete(set: set, position: position,
-                                                              displayUnit: displayUnitProvider.displayUnit)
-        sink.record(WriteProposal(command: .deleteSet, payload: .deleteSet(target), summary: summary))
+        let summary = AgentPastWorkoutSets.summary(date, ConfirmedAgentWrite.summaryForSetDelete(
+            set: set, position: position, displayUnit: displayUnitProvider.displayUnit))
+        sink.record(WriteProposal(command: .deleteSet, payload: .deleteSet(target), summary: summary, finishedWorkoutDate: date))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
     private enum SetProposeResolution {
-        case found(WorkoutSet)
+        case found(WorkoutSet, String?)   // the set, and its FINISHED workout's date label (nil = the active workout)
         case refused(String)   // the tool result to return — NO card is recorded
     }
 
     /// The set tools' shared PROPOSE-time resolve (change_set_rir / edit_set / delete_set). A set that no longer
-    /// exists → `unavailable` ("no set with id …"); a set whose workout is not ACTIVE → `unavailable` with the
-    /// approved finished-workout line. Neither records a card: the model hears it now, and nothing is offered.
+    /// exists → `unavailable` ("no set with id …"), no card. Otherwise the set, with its workout's date label when
+    /// that workout has finished — the card then names the date (`WriteProposal.finishedWorkoutDate`).
     private func resolveSetForPropose(_ target: SetTargetArgs) -> SetProposeResolution {
-        do {
-            guard let set = try ConfirmedAgentWrite.resolveSet(target, in: context) else {
-                return .refused(Self.json(["status": "unavailable", "message": "no set with id '\(target.setID)'"]))
-            }
-            return .found(set)
-        } catch {
-            return .refused(Self.json(["status": "unavailable", "message": String(describing: error)]))
+        guard let found = AgentPastWorkoutSets.proposeTarget(target, in: context) else {
+            return .refused(Self.json(["status": "unavailable", "message": "no set with id '\(target.setID)'"]))
         }
+        return .found(found.set, found.finishedDate)
     }
 
     /// A tiny status-JSON helper (the write tools return the same three-state shape as the read `ToolResult`,

@@ -330,10 +330,13 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
   at the container width.
 - the target set gone → "That set no longer exists — nothing was changed."
 - refused → a rejected card with one of these lines:
-  - sets: "That workout has finished, so nothing was changed." (a set write whose workout finished) · "That
-    workout no longer exists, so nothing was changed." (a `log_set` whose workout vanished) · "This set is
-    <mode>; I can't change its load type here." · "This set has no kilogram load; I can't set a weight on it here."
-    · a variation line (below).
+  - sets: "That workout has finished, so nothing was changed." (a card with no date, offered while its workout
+    was in progress and confirmed after it finished; Coach also relays it, with no card, for a `log_set` on a
+    finished workout) · "That workout no longer exists, so nothing was changed." (a `log_set` whose workout
+    vanished) · "That is the only <label> set in that workout, so nothing was changed. You can delete the exercise
+    in History." (a finished workout's delete card whose variation has only that set left — the other was deleted
+    in History while the card waited) · "This set is <mode>; I can't change its load type here." · "This set has no
+    kilogram load; I can't set a weight on it here." · a variation line (below).
   - sessions: "A workout is already active (started <start time>)." — `<start time>` is the user's LOCAL start time
     (`SessionFormatting.startTimeLabel`): the time of day when it was today ("started 6:42 PM"), or the date in
     `<date>`'s style plus the time for an earlier day ("started Mon · Oct 5 · 6:42 PM"), following the device's
@@ -373,17 +376,23 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
     takes no variation choices." (an unknown exercise gets the problem line alone).
 - A save that throws for any other reason toasts "Couldn't save — please try again" and leaves the card pending.
 
-**A finished workout's card — words only, nothing offers one yet.** The words are built, pure, in
-`AgentPastWorkoutWords`; no tool proposes such a card today, so every card reads as above. A card carries
-`WriteProposal.finishedWorkoutDate`, the finished workout's `<date>` fixed when the card is offered; it is nil on
-every card today. For a dated card: the summary is "<date> — <summary>" (one of the four set summaries above, e.g.
-"Mon · Nov 23 — Edit Bench Press · Flat · Barbell: 135 lbs × 8 → 135 lbs × 9"); the line after the tap puts the
-date between the verb and the summary, with the leading imperative stripped as above — "Updated — <date> — <label>:
-<old set> → <new set>" · "Updated — <date> — <label>: <set> · RIR <old> → <new>" · "Deleted — <date> — <label>:
-<set> · set <position>" · "Logged — <date> — <label>: <load> × <reps>". With no date the line after the tap is
-exactly the confirmed line above (`CoachView`'s confirmed note passes the proposal's date to
-`AgentPastWorkoutWords.confirmedLine`). The two refusal lines: "That is the only <label> set in that workout, so
-nothing was changed. You can delete the exercise in History." · "That workout has no <label> set, so nothing was
+**A finished workout's card names its date.** When Coach changes the RIR of, edits or deletes a set of a
+FINISHED workout, the card's title is today's and its summary is "<date> — <summary>" — the change-RIR, edit or
+delete summary above for that set, after the workout's `<date>` (e.g. "Mon · Nov 23 — Edit Bench Press · Flat ·
+Barbell: 135 lbs × 8 → 135 lbs × 9", "Mon · Nov 23 — Bench Press · Flat · Barbell: 135 lbs × 8 · RIR 2 → 1", "Mon ·
+Nov 23 — Delete Bench Press · Flat · Barbell: 135 lbs × 8 · RIR 2 · set 2"). The card carries
+`WriteProposal.finishedWorkoutDate`, that `<date>`, fixed when the card is offered; a card for the workout in
+progress has none and reads exactly as above. After the tap a dated card's line puts the date between the verb and
+the summary, with the leading imperative stripped as above — "Updated — <date> — <label>: <old set> → <new set>" ·
+"Updated — <date> — <label>: <set> · RIR <old> → <new>" · "Deleted — <date> — <label>: <set> · set <position>"
+(`CoachView`'s confirmed note passes the proposal's date to `AgentPastWorkoutWords.confirmedLine`); with no date
+the line is exactly the confirmed line above. A dated card whose set is gone at the tap reads "That set no longer
+exists — nothing was changed."; a failed save toasts "Couldn't save — please try again" and leaves it pending.
+**The only set of a variation** in a finished workout is never deleted through Coach: no card is offered, and Coach
+relays "That is the only <label> set in that workout, so nothing was changed. You can delete the exercise in
+History." (the same line rejects a waiting delete card whose other set went meanwhile — above). Built, pure, in
+`AgentPastWorkoutWords` and not yet offered by any tool: the dated `log_set` summary "<date> — <summary>" and its
+line "Logged — <date> — <label>: <load> × <reps>", and the refusal "That workout has no <label> set, so nothing was
 changed. A set can only be added to an exercise already in that workout."
 
 **An empty workout's finish** offers two cards — finish anyway and discard — and Coach relays "This workout is
@@ -521,7 +530,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The confirmed line.** → `AgentConfirmedRowTests`.
 - **A workout's start time reads local and readable — on the "already active" card and in Coach's active-workout
   block, through one helper.** → `StartTimeLabelTests`; `ActiveSessionContextTests.testFormatter_activeSession_exactBlock`.
-- **A finished or deleted workout gives a rejected card, never a pending one.** → `AgentFinishedWorkoutGuardTests`.
+- **A card with no date never changes a finished workout: one confirmed after its workout finished, or a `log_set`
+  whose workout was deleted, gives a rejected card, never a pending one.** → `AgentFinishedWorkoutGuardTests`.
+- **A finished workout's set card names its date, before and after the tap; the only set of a variation is never
+  deleted through Coach.** → `AgentPastWorkoutSetCardsTests`; `AgentPastWorkoutWordsTests` (the words).
 - **Focus resigns on send and re-focuses on a cap block.** → NO GUARD (device-verified 2026-09-18).
 - **Starter copy is displayed copy (no unit).** → NO GUARD (ui-reviewer checks it).
 - **Coach is unreachable from the logger** (C5). → NO GUARD.
@@ -545,8 +557,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   "extra" set that exactly matches the copy's next set is tied to that set and counted as it — the copy moves on,
   and the copy's own card for that set would then read out of date. Pinned by
   `AgentCopyTieTests.testAcceptedResidual_aTypedExactMatchIsTied_andCountedAsTheNextSet`.
-- Copy-time overrides, and editing finished workouts. → roadmap: "DEFERRED — Copy-time overrides (Fix 2)";
-  "FEATURE — Edit finished workouts"
+- Copy-time overrides, and adding a set to a finished workout through Coach (Coach can already edit, re-rate and
+  delete one of its sets). → roadmap: "DEFERRED — Copy-time overrides (Fix 2)"; "FEATURE — Edit finished workouts"
 - A `log_set` card whose custom exercise was deleted before confirm stays pending behind the generic toast. →
   roadmap: (ay)
 - Stale code and test comments (`CoachModel.swift:23–24, 98–101, 135–137`; `StreamingTapProvider.swift:10`;

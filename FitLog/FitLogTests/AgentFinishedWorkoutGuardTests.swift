@@ -2,10 +2,12 @@ import XCTest
 import SwiftData
 @testable import FitLog
 
-/// Coach's set writes target ONLY the ACTIVE workout (operator decision 2026-10-05 — closes the finished-workout
-/// gap, follow-up (aj)). `log_set`, `change_set_rir`, `edit_set` and `delete_set` are checked at PROPOSE (no card;
-/// the model hears `unavailable` with the approved line) and at CONFIRM (a `.rejected` card with the approved line,
-/// nothing written, never left pending). An ACTIVE workout's sets are written exactly as before.
+/// A card WITHOUT a date never changes a finished workout (operator decisions 2026-10-05 and 2026-12-01). `log_set`
+/// on a finished workout is refused at PROPOSE (no card; the model hears `unavailable` with the approved line).
+/// `change_set_rir` and `edit_set` on a set of a finished workout offer a DATED card, and `delete_set` on its
+/// variation's only set offers none (the only-set line). Any card offered while its workout was ACTIVE and confirmed
+/// after it finished is `.rejected` with the approved line, nothing written, never left pending. An ACTIVE workout's
+/// sets are written exactly as before.
 @MainActor
 final class AgentFinishedWorkoutGuardTests: XCTestCase {
 
@@ -160,19 +162,32 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
 
     // MARK: - The set tools — PROPOSE
 
-    /// Each set tool on a set in a FINISHED workout: NO card, `unavailable`, the approved line, the set unchanged.
-    /// PLANT P4: remove the active check from `ConfirmedAgentWrite.resolveSet` → RED (cards are recorded).
-    func testSetTools_propose_setInFinishedWorkout_noCard_unavailable() async throws {
+    /// Each set tool on the ONLY set of a FINISHED workout (decision 12): change_set_rir and edit_set each record ONE
+    /// pending card whose summary names the workout's date; delete_set records NO card and returns `unavailable` with
+    /// the only-set line — Coach never deletes an exercise or a whole finished workout. Nothing is stored at propose.
+    /// PLANT P4: drop the date from the set tools' summary, or the only-set check from delete_set → RED.
+    func testSetTools_propose_setInFinishedWorkout_datedCards_onlySetNotDeleted() async throws {
         let ctx = try makeContext()
         let finished = try session(ctx, status: "finished")
         let set = try insertSet(ctx, finished, rir: 2)
+        let datePrefix = SessionFormatting.dateLabel(finished.startedAt) + " — "
+        let onlySetLine = "That is the only Bench Press · Flat · Barbell set in that workout, so nothing was changed. "
+            + "You can delete the exercise in History."
 
         for call in setToolCalls(set) {
             let sink = WriteProposalSink()
             let r = try result(try await executor(ctx, sink).execute(name: call.name, argumentsJSON: call.json))
-            XCTAssertEqual(r["status"] as? String, "unavailable", call.name)
-            XCTAssertEqual(r["message"] as? String, finishedLine, call.name)
-            XCTAssertTrue(sink.proposals.isEmpty, "\(call.name) offers no card for a finished workout")
+            if call.name == "delete_set" {
+                XCTAssertEqual(r["status"] as? String, "unavailable", call.name)
+                XCTAssertEqual(r["message"] as? String, onlySetLine, call.name)
+                XCTAssertTrue(sink.proposals.isEmpty, "delete_set offers no card for a workout's only set")
+            } else {
+                XCTAssertEqual(r["status"] as? String, "awaiting_confirmation", call.name)
+                XCTAssertEqual(sink.proposals.count, 1, "\(call.name) offers one card")
+                let card = try XCTUnwrap(sink.proposals.first)
+                XCTAssertTrue(card.summary.hasPrefix(datePrefix), "\(call.name) names the date — got \(card.summary)")
+                XCTAssertEqual(card.state, .pending, call.name)
+            }
         }
         XCTAssertEqual(try setCount(ctx, finished), 1)
         XCTAssertEqual(set.rir, 2); XCTAssertEqual(set.reps, 5)

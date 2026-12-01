@@ -444,16 +444,18 @@ both written in `ActiveWorkoutView`.
 **Propose, then confirm.** A write tool never writes. It records a `WriteProposal` (stable id, command, payload,
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.
 A `WriteProposal` also has `finishedWorkoutDate: String?` — the date label of the FINISHED workout a set card is
-offered for, fixed at propose; nil on every other card. Nothing sets it yet, so it is nil on every card today; the
-pure words of such a card (its dated summary, the dated line after the tap, two refusal lines) are in
-`AgentPastWorkoutWords`, and their wording is owned by coach.md "Confirmation cards".
+offered for, fixed at propose; nil on every other card. `change_set_rir`, `edit_set` and `delete_set` set it for a
+set of a finished workout (below); `log_set` never does yet. The pure words of such a card (its dated summary, the
+dated line after the tap, two refusal lines) are in `AgentPastWorkoutWords`, and their wording is owned by coach.md
+"Confirmation cards".
 The user's Confirm runs `CoachModel.confirmWrite`, which re-resolves through the matching `confirm…` function and
 writes through the executor — no model round. `.gone` is used only by the three
 set-target tools (`change_set_rir`, `edit_set`, `delete_set`); for every other tool a target gone or failing its
 re-check at confirm → `.rejected(message)`. Neither writes anything. A `WriteResolveError` thrown at confirm
-(before any write) resolves the card to `.rejected` with its line: a refused key → the validator's reason; a
-workout that has finished → the approved finished-workout line; a `log_set` whose workout no longer exists → the
-approved workout-gone line (both lines: coach.md "Confirmation cards"). The one exception is a `log_set` whose
+(before any write) resolves the card to `.rejected` with its line: a refused key → the validator's reason; an
+undated card whose workout has finished → the approved finished-workout line; a `log_set` whose workout no longer
+exists → the approved workout-gone line; a dated `delete_set` card whose set has become its variation's only set →
+the only-set line (`WriteResolveError.onlySetOfVariation`; all three lines: coach.md "Confirmation cards"). The one exception is a `log_set` whose
 exercise vanished (`unknownExercise`), which has no approved line and falls to the general catch. Any other
 thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending; when it is a failed save
 of a set write, nothing is stored (below), so a second Confirm writes once. Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
@@ -464,20 +466,37 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
 - `log_set` with an unknown session or exercise → `"unavailable"`; with a workout that is not active →
   `"unavailable"` with the approved finished-workout line; its key refused by the validator →
   `"rejected"` with every dimension and its options;
-- `change_set_rir` / `edit_set` / `delete_set` on a set that does not exist → `"unavailable"`; on a set whose
-  workout is not active → `"unavailable"` with the approved finished-workout line;
+- `change_set_rir` / `edit_set` / `delete_set` on a set that does not exist → `"unavailable"`; `delete_set` on the
+  only set of its `variationKey` in a FINISHED workout (`FinishedWorkoutEdit.deleteQuestion` answers `.exercise` or
+  `.workout`) → `"unavailable"` with the only-set line for that set's label (a set of a finished workout otherwise
+  gets a dated card — below);
 - `edit_set` with an explicit load mode from another family, or a kg load on a stack or band set → `"error"`;
 - `log_bodyweight` with a non-numeric weight → `"error"`;
 - a taken routine or custom-exercise name (create, rename, unarchive) → `"rejected"`, naming the holder.
 
 Every other refusal records a `.rejected` card the user sees (and returns its message to the model).
 
-**Set writes target only the ACTIVE workout.** `log_set`, `change_set_rir`, `edit_set` and `delete_set` check
-the target workout is active at propose (`ConfirmedAgentWrite.resolve` / `resolveSet`; no card, `unavailable`)
-and again at confirm (a `.rejected` card), with the two lines above. WHY: History's edit mode changes a finished
-workout (`docs/features/history.md` HI9), but the read tools hand out finished-session ids and the card names no
-workout, so Coach's set writes stay active-only until Coach's own feature (`docs/roadmap.md`, "FEATURE — Edit
-finished workouts").
+**A set of a finished workout: a card that names its date.** `change_set_rir`, `edit_set` and `delete_set`
+re-read the set by its id at propose (`AgentPastWorkoutSets.proposeTarget`). When its workout is ACTIVE the card is
+exactly today's, with no date. When its workout has FINISHED the card's summary is "{date} — " + the summary the
+same tool builds today (`AgentPastWorkoutWords.datedSummary`, the date `SessionFormatting.dateLabel` of the
+session's `startedAt`), the proposal carries that date in `finishedWorkoutDate`, and the `awaiting_confirmation`
+result returns the dated summary; every other rule of each tool is unchanged, and nothing is stored at propose.
+At confirm, `CoachModel.confirmWrite` passes `finishedWorkout: proposal.finishedWorkoutDate != nil` to
+`confirmSetRIR` / `confirmSetEdit` / `confirmSetDelete` and on to `resolveSet`. A dated card writes only into a
+finished workout: the set or its workout gone, or the workout active, → `.gone`, nothing written; a `delete_set` whose
+set has become its variation's only set → `.rejected` with the only-set line, nothing written; otherwise the write
+goes through the same `WriteCommandExecutor.updateSetRIR` / `updateSet` / `deleteSet`, origin `.agent`, with the
+token minted in the same confirm function as before — so the workout never moves in time by the executor's own rule
+(`docs/features/history.md` HI9: the set's `loggedAt`, the session's times and status unchanged, no notification
+scheduled or cancelled, a deleted set takes nothing else). An undated card always writes only into the ACTIVE
+workout: one that finished while it waited → `.rejected` with the approved finished-workout line. `log_set` stays
+active-only for now: a finished workout is refused at propose (`ConfirmedAgentWrite.resolve`; no card,
+`unavailable`) and at confirm (a `.rejected` card), with the finished-workout line. WHY: a card that changes a
+finished workout must say WHICH workout, so it names the date; a card without the date was offered for the workout
+in progress and never changes a finished one. Coach never deletes an exercise or a whole finished workout — the
+only set of a variation is refused and History named — because those deletes take the note and recording too
+(`docs/features/history.md` HI3, HI4).
 
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
 the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
@@ -510,8 +529,11 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   options; a formatting variant is tidied to the canonical key. Re-checked on confirm. Load mode, normalized load
   fields, `orderIndex` and `attributes` are computed by Swift at confirm. `rir` is nullable; 0 means failure.
 - **`change_set_rir(setId, rir)`**, **`edit_set(setId, loadKg?, reps?, setKind?, loadMode?)`**,
-  **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm, and its workout must be
-  active. `edit_set` changes only the fields supplied, leaves the rest unchanged and never
+  **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm: for the workout in
+  progress, the `id:` in the ACTIVE WORKOUT SESSION context; for a FINISHED workout, the `id` in
+  `get_session_detail`'s `setRefs`, and the card names the workout's date (above). The descriptions say both, and
+  `delete_set`'s that a finished workout's only set of a variation is refused and History named. `edit_set`
+  changes only the fields supplied, leaves the rest unchanged and never
   touches RIR (that is `change_set_rir`'s job). It keeps the set's load family: a kg change re-derives the mode within the family (a dip or pull-up's added weight is in
   family); an explicit mode from another family, or kg on a stack or band set, is refused. A same-family mode that
   differs from the set's, or an unknown mode string, is not refused (known issue). The delete card names exercise,
@@ -739,10 +761,26 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentWriteSlice1Tests.testKeystone_agentWriteWithoutToken_throws_andWritesNothing`;
   `AgentWriteSlice2Tests.testClassification_onlyTheFiveAreBlocked_withVerbatimRedirects`,
   `testEachBlockedOp_agentBlocksVerbatim_writesNothing_userUIPassesGate`.
-- **Set writes target only the active workout, at propose and at confirm; a finished or deleted workout at
-  confirm gives a `.rejected` card with its approved line, never a pending one.** →
-  `AgentFinishedWorkoutGuardTests` (log_set and each set tool, propose and confirm, plus the active-workout
-  regression).
+- **A card without the date never changes a finished workout: `log_set` on a finished workout is refused at
+  propose; any card offered while its workout was active and confirmed after it finished is `.rejected` with the
+  finished-workout line; a deleted workout at a `log_set` confirm gives the workout-gone line, never a pending card.**
+  → `AgentFinishedWorkoutGuardTests` (`testLogSet_*`, `testSetTools_confirm_afterWorkoutFinished_*`, plus the
+  active-workout regression).
+- **`change_set_rir`, `edit_set` and `delete_set` on a set of a FINISHED workout record ONE card whose summary is
+  "{date} — " + today's summary and which carries the date; on the ACTIVE workout, today's card with no date;
+  nothing stored at propose.** → `AgentPastWorkoutSetCardsTests.testPropose_*`;
+  `AgentFinishedWorkoutGuardTests.testSetTools_propose_setInFinishedWorkout_datedCards_onlySetNotDeleted`.
+- **A dated card's confirm writes through the same executor method: the new reps or RIR stored, or exactly that set
+  deleted; the set's `loggedAt`, the session's `startedAt`, `finishedAt`, `dayKey`, `lastInteractionAt` and `status`,
+  the note and the other set's `orderIndex` unchanged.** → `AgentPastWorkoutSetCardsTests.testConfirm_finished*`.
+- **Coach never deletes the only set of a variation in a finished workout: no card at propose; `.rejected` with
+  the only-set line at confirm when the other set went meanwhile; a dated card whose set is gone ends `.gone`.** →
+  `AgentPastWorkoutSetCardsTests.testProposeDelete_*`, `testConfirm_finishedDelete_otherSetDeletedMeanwhile_*`,
+  `testConfirm_finishedSetCards_setDeletedBeforeConfirm_*`. A dated card whose workout is ACTIVE at confirm ending
+  `.gone` → NO GUARD.
+- **The set tools' descriptions name both id sources (the ACTIVE WORKOUT SESSION context and
+  `get_session_detail`'s `setRefs`) and `delete_set`'s the only-set refusal.** → `AgentPastWorkoutDescriptionsTests`
+  (strings only); `AgentLayeringTests.testSetTools_stillCarrySetIdSource`.
 - **A failed set write is undone, per write — a log and an edit never roll back; a failed delete keeps the set by
   saving the other pending changes first and rolling back the delete alone: a failed log stores nothing (also after a
   later save) and a retry stores once; a failed edit puts the stored values back; a failed delete keeps the set; the

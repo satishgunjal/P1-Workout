@@ -748,20 +748,23 @@ final class CoachModel {
                 // `WriteResolveError` BEFORE any write; the catch below maps each to a `.rejected` card (see there).
                 try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
             case .setRIR(let args):
-                // Existing-set write (Slice 3b-1a): a nil result = the set was deleted between propose and
-                // tap → this proposal goes to `.gone`, having written NOTHING. Not an error, not a toast.
-                if try ConfirmedAgentWrite.confirmSetRIR(args, context: context, executor: executor) == nil {
+                // Existing-set write (Slice 3b-1a): a nil result = the set is gone (or a dated card's workout is not
+                // finished) → this proposal goes to `.gone`, having written NOTHING. Not an error, not a toast.
+                if try ConfirmedAgentWrite.confirmSetRIR(args, context: context, executor: executor,
+                                                         finishedWorkout: proposal.finishedWorkoutDate != nil) == nil {
                     thread[ei].proposals[pi].state = .gone; return
                 }
             case .editSet(let args):
                 // Slice 3b-1b: .gone → set-gone; .crossMode → a clear reject; both write NOTHING.
-                switch try ConfirmedAgentWrite.confirmSetEdit(args, context: context, executor: executor) {
+                switch try ConfirmedAgentWrite.confirmSetEdit(args, context: context, executor: executor,
+                                                              finishedWorkout: proposal.finishedWorkoutDate != nil) {
                 case .gone:             thread[ei].proposals[pi].state = .gone; return
                 case .crossMode(let m): thread[ei].proposals[pi].state = .rejected(m); return
                 case .wrote:            break
                 }
             case .deleteSet(let args):
-                if try ConfirmedAgentWrite.confirmSetDelete(args, context: context, executor: executor) == .gone {
+                if try ConfirmedAgentWrite.confirmSetDelete(args, context: context, executor: executor,
+                                                            finishedWorkout: proposal.finishedWorkoutDate != nil) == .gone {
                     thread[ei].proposals[pi].state = .gone; return
                 }
             case .startSession(let startArgs):
@@ -944,10 +947,10 @@ final class CoachModel {
             maybeStartContinuation(after: proposal, inExchange: exchangeID)
         } catch let error as WriteResolveError where error.confirmRejectionMessage != nil {
             // A set write whose target failed its confirm-time re-check — thrown BEFORE any write, so NOTHING was
-            // written: a refused variationKey (Issue 1 step 1); a workout that has FINISHED since propose (log_set,
-            // change_set_rir, edit_set, delete_set — set writes target only the ACTIVE workout); or a workout that
-            // no longer exists (log_set). Each resolves the card to `.rejected` with its approved line — never the
-            // generic "Couldn't save" toast, whose retry can't succeed and which used to leave the card pending.
+            // written: a refused variationKey (Issue 1 step 1); an UNDATED card whose workout FINISHED since propose
+            // (log_set and the set tools); a workout that no longer exists (log_set); or a dated delete_set card whose
+            // set is now its variation's only set (the only-set line). Each resolves the card to `.rejected` with its
+            // approved line — never the generic "Couldn't save" toast, whose retry can't succeed.
             thread[ei].proposals[pi].state = .rejected(error.confirmRejectionMessage ?? "")
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
@@ -1137,34 +1140,6 @@ final class CoachModel {
         // D10 — a user reject ends the copy task's auto-continuation and clears the ledger. The user is
         // steering; this build does NOT re-sync the ledger to manual edits, it simply stops driving.
         if isCopyActive { clearCopyLedger() }
-    }
-
-    /// The past-tense confirmed-line verb for a write command (Slice 3b-1b).
-    static func confirmedVerb(for command: WriteCommand) -> String {
-        switch command {
-        case .deleteSet:               return "Deleted"
-        case .updateSet, .updateSetRIR: return "Updated"
-        case .startSession:            return "Started"
-        case .finishSession:           return "Finished"
-        case .deleteSession:           return "Discarded"
-        case .insertNote, .updateNoteText: return "Saved"
-        case .deleteNote:              return "Cleared"
-        case .createRoutine:           return "Created"
-        case .renameRoutine:           return "Renamed"
-        case .deleteRoutine:           return "Deleted"
-        case .reorderRoutines:         return "Reordered"
-        case .addRoutineEntry:         return "Added"
-        case .removeRoutineEntry:      return "Removed"
-        case .reorderRoutineEntries:   return "Reordered"
-        case .createCustomExercise:    return "Created"
-        case .renameCustomExercise:    return "Renamed"
-        case .setCustomExerciseDefaults: return "Updated"
-        case .setCustomExerciseDimensions, .setCustomExerciseLoadKind: return "Updated"
-        case .deleteCustomExercise:    return "Deleted"
-        case .archiveCustomExercise:   return "Archived"
-        case .unarchiveCustomExercise: return "Unarchived"
-        default:                       return "Logged"
-        }
     }
 
     /// The confirmed-row line: the past-tense verb PLUS the same summary the pending card showed, so a

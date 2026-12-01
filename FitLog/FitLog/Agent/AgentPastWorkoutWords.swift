@@ -7,9 +7,9 @@ import Foundation
 /// tap both name the workout's date. The date is a clause, so it is joined by the spaced em dash " — "
 /// (U+2014), never the middle dot " · ", which joins elements within a line (CLAUDE.md Conventions).
 ///
-/// Nothing offers a dated card yet: `WriteProposal.finishedWorkoutDate` is nil on every card, and with nil the
-/// line after the tap is exactly `CoachModel.confirmedLine(verb:summary:)`. See docs/features/coach.md
-/// "Confirmation cards".
+/// change_set_rir, edit_set and delete_set offer a dated card for a set of a finished workout (`AgentPastWorkoutSets`);
+/// every other card has no date, and with none the line after the tap is exactly `CoachModel.confirmedLine(verb:summary:)`.
+/// See docs/features/coach.md "Confirmation cards".
 enum AgentPastWorkoutWords {
 
     /// The workout's date label, e.g. "Mon · Nov 23" — `SessionFormatting.dateLabel` of its `startedAt`, so
