@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-01 — coach-edit-finished-workout, slice 2: the words of a finished workout's card, with nothing offering one yet](#2026-12-01--coach-edit-finished-workout-slice-2-the-words-of-a-finished-workouts-card-with-nothing-offering-one-yet)
 - [2026-12-01 — Coach edits a finished workout: a card that names the workout's date](#2026-12-01--coach-edits-a-finished-workout-a-card-that-names-the-workouts-date)
 - [2026-11-30 — uitest-lost-tap-sent-again, slice 2: the Settings row tap is sent again, and every later tap says so](#2026-11-30--uitest-lost-tap-sent-again-slice-2-the-settings-row-tap-is-sent-again-and-every-later-tap-says-so)
 - [2026-11-30 — uitest-lost-tap-sent-again, slice 1: a choice tap the app did not take is sent again](#2026-11-30--uitest-lost-tap-sent-again-slice-1-a-choice-tap-the-app-did-not-take-is-sent-again)
@@ -410,7 +411,20 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 393 entries -->
+<!-- index: 394 entries -->
+
+---
+
+## 2026-12-01 — coach-edit-finished-workout, slice 2: the words of a finished workout's card, with nothing offering one yet
+Slice 2 of 5 of the feature "coach-edit-finished-workout"; built in 1acb06a, recorded 2026-12-01. The feature's WHY, its DECISION (1)–(6) and its slice 1 are in this log's entry "2026-12-01 — Coach edits a finished workout: a card that names the workout's date", directly below.
+WHAT SLICE 2 BUILT: the new pure `AgentPastWorkoutWords` in `Agent/AgentPastWorkoutWords.swift` holds the words of a finished workout's card: `dateLabel(for:)` (`SessionFormatting.dateLabel`), `datedSummary` ("{date} — {summary}"), `confirmedLine(verb:dateLabel:summary:)` (the dated line after the tap; with no date it is exactly `CoachModel.confirmedLine(verb:summary:)`, which keeps its signature and result), `label(exerciseID:variationKey:)` (`VariationFormatting.entryLabel`), and the two approved refusal lines `onlySetLine` and `notInWorkoutLine`. `WriteProposal` gains `finishedWorkoutDate: String?` (a `let`, nil by default), which nothing sets yet. `CoachView`'s confirmed note passes it to the dated line, so with no date the line is exactly today's: no card offers a date yet, and every card in the app reads as before — no layout, title, button or identifier changed. To make room, `CompositeToolExecutor` moved word for word into the new `Agent/WriteToolExecutorComposite.swift`, and `WriteToolExecutor.swift`'s ceiling in `scripts/file-size-ceilings.txt` was lowered 1098 → 1083. `docs/features/coach.md` ("Confirmation cards") and `docs/features/agent-layer.md` note the words and the field. No lock changed, no schema change.
+WHY: the dated words are pure, so unit tests read them without a screen; and the card's words are settled and proven before any card offers them, so the later slices that set the date only wire them in.
+PROOF: P2 and P3 are proven by nine RED plants in the new `AgentPastWorkoutWordsTests`. 1acb06a was committed on the slice's gate (the commit guard requires a passing one); this record round was not given the gate's test counts, so they are not recorded in this entry.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (wc) and (wd) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (wc) the approved C19 amendment listed for this slice is not in the tree, so C19 still reads word for word as the original — the safer reading while Coach's set writes still refuse a finished workout; the operator should confirm which slice applies it (score 2); (wd) `CoachModel.validatedCopyProposals` rebuilds the `WriteProposal` without `finishedWorkoutDate`, so a dated card on that path would lose its date and read as the active workout's — it cannot happen now, a trap for the later slice that starts setting the date (score 3).
+ALSO RECORDED:
+- (1) Slice 2 of 5 of the feature "coach-edit-finished-workout" is done; slices 3 to 5 follow.
+- (2) New roadmap follow-ups (wc) and (wd), from this slice's reviews.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
