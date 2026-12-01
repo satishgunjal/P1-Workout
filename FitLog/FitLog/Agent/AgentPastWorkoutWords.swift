@@ -7,8 +7,9 @@ import Foundation
 /// tap both name the workout's date. The date is a clause, so it is joined by the spaced em dash " — "
 /// (U+2014), never the middle dot " · ", which joins elements within a line (CLAUDE.md Conventions).
 ///
-/// change_set_rir, edit_set and delete_set offer a dated card for a set of a finished workout (`AgentPastWorkoutSets`);
-/// every other card has no date, and with none the line after the tap is exactly `CoachModel.confirmedLine(verb:summary:)`.
+/// change_set_rir, edit_set and delete_set offer a dated card for a set of a finished workout (`AgentPastWorkoutSets`),
+/// and log_set for a set added to one (`AgentPastWorkoutAdds`); every other card has no date, and with none the line
+/// after the tap is exactly `CoachModel.confirmedLine(verb:summary:)`.
 /// See docs/features/coach.md "Confirmation cards".
 enum AgentPastWorkoutWords {
 

@@ -2,8 +2,8 @@
 # Only lower or remove an entry; raising or adding one is the operator's decision alone.
 1874 FitLog/FitLog/Views/ActiveWorkoutView.swift
 1875 FitLog/FitLog/Agent/CoachModel.swift
-1383 FitLog/FitLog/Agent/ConfirmedAgentWrite.swift
+1358 FitLog/FitLog/Agent/ConfirmedAgentWrite.swift
 1408 FitLog/FitLog/Repository/WorkoutRepository.swift
 1005 FitLog/FitLog/Utilities/UITestSeed.swift
 1133 FitLog/FitLog/Repository/BackupService.swift
-1083 FitLog/FitLog/Agent/WriteToolExecutor.swift
+1082 FitLog/FitLog/Agent/WriteToolExecutor.swift

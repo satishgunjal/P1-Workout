@@ -88,45 +88,6 @@ struct LogBodyweightArgs: Codable, Equatable {
     let weightKg: Double
 }
 
-/// Durable args for the custom-exercise "FREE" agent writes (Family 4, B3). The model supplies loadKind as
-/// the enum rawValue + (label, options) dimension rows; Swift derives loadType + builds dimension keys (never
-/// the model). rename/defaults target a RESOLVED custom id (via resolve_exercise).
-struct CreateCustomExerciseArgs: Codable, Equatable {
-    let name: String
-    let loadKind: String        // enum rawValue: external | externalAdded | stack | band
-    let dimensions: [CustomExerciseCreateValidator.DimRow]
-    let increment: Double?      // in `displayUnit` (follow-up bg); omitted → repo default 2.5 kg
-    let restSeconds: Int?       // omitted → repo default 120
-    let displayUnit: String     // the user's display unit at propose — the unit `increment` is in
-}
-struct RenameCustomExerciseArgs: Codable, Equatable {
-    let exerciseID: String      // CustomExercise.id ("custom_<uuid>"); a bundled id resolves to nil → gone
-    let newName: String
-}
-struct SetCustomExerciseDefaultsArgs: Codable, Equatable {
-    let exerciseID: String
-    let increment: Double?      // in `displayUnit` (follow-up bg); nil = keep the stored increment
-    let restSeconds: Int?       // nil = keep the stored rest
-    let displayUnit: String     // the user's display unit at propose — the unit `increment` is in
-}
-
-/// Durable args for the custom-exercise FROZEN agent writes (Family 4, B4). All target a RESOLVED custom id
-/// (via resolve_exercise); a bundled id resolves to nil → gone. set-dimensions carries (label, options) rows
-/// (Swift builds the keys); set-loadKind carries the enum rawValue (Swift derives loadType). The
-/// reference-count freeze is re-read LIVE at propose AND confirm — never from a model-supplied count.
-struct SetCustomExerciseDimensionsArgs: Codable, Equatable {
-    let exerciseID: String
-    let dimensions: [CustomExerciseCreateValidator.DimRow]
-}
-struct SetCustomExerciseLoadKindArgs: Codable, Equatable {
-    let exerciseID: String
-    let loadKind: String        // enum rawValue: external | externalAdded | stack | band
-}
-/// Shared id-only target for delete / archive / unarchive (no other args).
-struct CustomExerciseTargetArgs: Codable, Equatable {
-    let exerciseID: String
-}
-
 /// Re-resolution failure — names WHAT was missing, never a force-unwrap or crash.
 enum WriteResolveError: Error, CustomStringConvertible {
     case sessionNotFound(String)
@@ -138,6 +99,9 @@ enum WriteResolveError: Error, CustomStringConvertible {
     /// A finished workout's `delete_set` card whose set is now the only set of its variation (the other was deleted
     /// while the card waited); carries the approved only-set line (`AgentPastWorkoutSets.onlySetLine`).
     case onlySetOfVariation(String)
+    /// A finished workout's `log_set` card whose variation has no set left in that workout (every one was deleted
+    /// while the card waited); carries the approved add line (`AgentPastWorkoutWords.notInWorkoutLine`).
+    case variationNotInWorkout(String)
 
     /// What the MODEL hears at propose time (an `unavailable` tool result). DISPLAYED COPY where the model may relay
     /// it: `sessionNotActive` is the approved finished-workout line.
@@ -146,7 +110,8 @@ enum WriteResolveError: Error, CustomStringConvertible {
         case .sessionNotFound(let id): return "no workout session with id '\(id)'"
         case .sessionNotActive: return ConfirmedAgentWrite.workoutFinishedMessage
         case .unknownExercise(let id): return "unknown exercise '\(id)'"
-        case .invalidVariation(let message), .onlySetOfVariation(let message): return message
+        case .invalidVariation(let message), .onlySetOfVariation(let message), .variationNotInWorkout(let message):
+            return message
         }
     }
 
@@ -157,7 +122,8 @@ enum WriteResolveError: Error, CustomStringConvertible {
         switch self {
         case .sessionNotFound: return ConfirmedAgentWrite.workoutGoneMessage
         case .sessionNotActive: return ConfirmedAgentWrite.workoutFinishedMessage
-        case .invalidVariation(let message), .onlySetOfVariation(let message): return message
+        case .invalidVariation(let message), .onlySetOfVariation(let message), .variationNotInWorkout(let message):
+            return message
         case .unknownExercise: return nil
         }
     }
@@ -180,18 +146,21 @@ struct ConfirmedAgentWrite {
 
     /// Re-resolve a `LogSetArgs` to live objects, mirroring the read-tool lookup (id → `#Predicate` fetch).
     ///
-    /// **ACTIVE ONLY.** A `log_set` may append only to the ACTIVE workout: a session that is not active (it has
-    /// finished) → `.sessionNotActive`; a missing one → `.sessionNotFound`. Checked at propose AND confirm (both
-    /// call this). WHY: History's edit mode changes a finished workout; Coach's set writes stay active-only until
-    /// Coach's own feature — the read tools hand out finished-session ids, so without this check a finished workout
-    /// could change through Coach with a card that names no workout.
-    static func resolve(_ args: LogSetArgs, in context: ModelContext)
+    /// **The card's kind decides the workout.** An undated card (`finishedWorkout` false, the default) appends only
+    /// to the ACTIVE workout: a session that is not active (it has finished) → `.sessionNotActive`. A dated card
+    /// (`finishedWorkout` true) appends only to a FINISHED workout: an active one → `.sessionNotFound` (the
+    /// workout-gone line; it cannot happen in practice). A missing one → `.sessionNotFound`. Checked at propose AND
+    /// confirm (both call this). WHY: the read tools hand out finished-session ids, so without this check a finished
+    /// workout could change through Coach with a card that names no workout.
+    static func resolve(_ args: LogSetArgs, in context: ModelContext, finishedWorkout: Bool = false)
         -> Result<(session: WorkoutSession, loadKind: String), WriteResolveError> {
         guard let uuid = UUID(uuidString: args.sessionID),
               let session = (try? context.fetch(FetchDescriptor<WorkoutSession>(
                 predicate: #Predicate { $0.id == uuid })))?.first
         else { return .failure(.sessionNotFound(args.sessionID)) }
-        guard session.status == "active" else { return .failure(.sessionNotActive(args.sessionID)) }
+        let isActive = session.status == "active"
+        if finishedWorkout, isActive { return .failure(.sessionNotFound(args.sessionID)) }
+        if !finishedWorkout, !isActive { return .failure(.sessionNotActive(args.sessionID)) }
         guard let def = ExerciseCatalog.exercise(id: args.exerciseID) else {
             return .failure(.unknownExercise(args.exerciseID))
         }
@@ -202,11 +171,12 @@ struct ConfirmedAgentWrite {
     /// `resolveLoadMode(...).normalizedLoadFields(...)` path the logger view uses), mints the token, and writes
     /// through the executor on the `.agent` path. Throws `WriteResolveError` on a bad/stale id (no write) and
     /// `WriteGateError` if the executor gate rejects (it will not, given a real token). Returns the created set
-    /// so a caller/test can assert its fields.
+    /// so a caller/test can assert its fields. A dated card (`finishedWorkout` true) adds to a FINISHED workout the
+    /// set `AgentPastWorkoutAdds.addedSet` builds (History's Add Set rule), through the same mint and `logSet` call.
     @discardableResult
-    static func confirmLogSet(_ args: LogSetArgs, context: ModelContext,
-                              executor: WriteCommandExecutor) throws -> WorkoutSet {
-        let resolved = try resolve(args, in: context).get()
+    static func confirmLogSet(_ args: LogSetArgs, context: ModelContext, executor: WriteCommandExecutor,
+                              finishedWorkout: Bool = false) throws -> WorkoutSet {
+        let resolved = try resolve(args, in: context, finishedWorkout: finishedWorkout).get()
 
         // Issue 1 step 1 — the variationKey is RE-CHECKED on confirm (the add_entry / note-snap pattern). The
         // propose-time handler already canonicalized it, but a key can also reach here without passing that check
@@ -222,8 +192,13 @@ struct ConfirmedAgentWrite {
         let mode = resolveLoadMode(loadKind: resolved.loadKind, externalLoadKg: args.loadKg)
         let fields = mode.normalizedLoadFields(externalLoadKg: args.loadKg, stackPosition: nil, bandLabel: nil)
 
-        // orderIndex — next index for THIS session (mirrors the view's `nextOrderIndex`).
         let sid = resolved.session.id
+        // A dated card adds to a FINISHED workout: identity, attributes and `loggedAt` from its variation's last set,
+        // `orderIndex` after the workout's highest; no set of the variation left → throws the add line, nothing stored.
+        let added: WorkoutSet? = try finishedWorkout ? AgentPastWorkoutAdds.addedSet(
+            args, variationKey: variationKey, sessionID: sid, loadMode: mode.rawValue, fields: fields, in: context) : nil
+
+        // orderIndex — next index for THIS session (mirrors the view's `nextOrderIndex`).
         let existing = (try? context.fetch(FetchDescriptor<WorkoutSet>(
             predicate: #Predicate { $0.sessionID == sid }))) ?? []
         let nextOrder = (existing.map { $0.orderIndex }.max() ?? 0) + 1
@@ -233,7 +208,7 @@ struct ConfirmedAgentWrite {
         // was BLANK when the agent left it `[:]`. variationKey is the source of truth the agent always writes.
         let attributes = VariationFormatting.attributes(exerciseID: args.exerciseID, variationKey: variationKey)
 
-        let set = WorkoutSet(
+        let set = added ?? WorkoutSet(
             sessionID: sid,
             exerciseID: args.exerciseID,
             variationKey: variationKey,

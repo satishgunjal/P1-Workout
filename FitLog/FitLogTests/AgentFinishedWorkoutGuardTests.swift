@@ -3,7 +3,7 @@ import SwiftData
 @testable import FitLog
 
 /// A card WITHOUT a date never changes a finished workout (operator decisions 2026-10-05 and 2026-12-01). `log_set`
-/// on a finished workout is refused at PROPOSE (no card; the model hears `unavailable` with the approved line).
+/// on a finished workout, for a variation already in it, offers a DATED card (nothing stored at propose).
 /// `change_set_rir` and `edit_set` on a set of a finished workout offer a DATED card, and `delete_set` on its
 /// variation's only set offers none (the only-set line). Any card offered while its workout was ACTIVE and confirmed
 /// after it finished is `.rejected` with the approved line, nothing written, never left pending. An ACTIVE workout's
@@ -78,10 +78,10 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
 
     // MARK: - log_set — PROPOSE
 
-    /// A FINISHED workout's id (the read tools hand these out) is refused at propose: NO card, `unavailable`, the
-    /// approved line, and the finished workout is unchanged.
-    /// PLANT P1: remove the active check from `ConfirmedAgentWrite.resolve` → RED (a card is recorded).
-    func testLogSet_propose_finishedWorkout_noCard_unavailable_approvedLine() async throws {
+    /// A FINISHED workout's id (the read tools hand these out), for a variation already in it (decision 12): ONE
+    /// pending card whose summary names the workout's date, and nothing stored at propose.
+    /// PLANT P1: drop the date from log_set's summary on a finished workout → RED.
+    func testLogSet_propose_finishedWorkout_variationInWorkout_datedCard() async throws {
         let ctx = try makeContext()
         let finished = try session(ctx, status: "finished")
         try insertSet(ctx, finished)
@@ -89,10 +89,13 @@ final class AgentFinishedWorkoutGuardTests: XCTestCase {
 
         let r = try result(try await executor(ctx, sink).execute(name: "log_set", argumentsJSON: logSetJSON(finished)))
 
-        XCTAssertEqual(r["status"] as? String, "unavailable")
-        XCTAssertEqual(r["message"] as? String, finishedLine)
-        XCTAssertTrue(sink.proposals.isEmpty, "no card is offered for a finished workout")
-        XCTAssertEqual(try setCount(ctx, finished), 1, "the finished workout's sets are unchanged")
+        XCTAssertEqual(r["status"] as? String, "awaiting_confirmation")
+        XCTAssertEqual(sink.proposals.count, 1, "one card is offered for the finished workout")
+        let card = try XCTUnwrap(sink.proposals.first)
+        XCTAssertTrue(card.summary.hasPrefix(SessionFormatting.dateLabel(finished.startedAt) + " — "),
+                      "the card names the workout's date — got \(card.summary)")
+        XCTAssertEqual(card.state, .pending)
+        XCTAssertEqual(try setCount(ctx, finished), 1, "nothing is stored at propose")
     }
 
     /// A workout id that does not exist keeps today's propose behaviour: `unavailable`, no card.

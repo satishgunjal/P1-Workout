@@ -228,15 +228,19 @@ Files: `Views/SessionDetailSetDelete.swift` (`SessionDetailSetDeleteDialog`, `Se
 Screenshot: `screenshots/history/history-14-delete-set-dialog-dark.png` ("Delete Set?" for Flat · Barbell set 2, the
 message "This removes set 2 (145 × 6) from this workout."), from `SessionDetailDeleteSetUITests`.
 
-**Through Coach.** Coach can change a set's RIR, edit its load, reps or working / warm-up kind, or delete it, in a
-finished workout, with a card the user confirms that names the workout's date ("Mon · Nov 23 — Edit Bench Press ·
-Flat · Barbell: …"; the words: `docs/features/coach.md` "Confirmation cards"). The Confirm writes through the same
-`WriteCommandExecutor.updateSet`, `updateSetRIR` or `deleteSet` as these sheets and dialogs, origin `.agent`, so
-HI9 holds by the executor's own rule: the set's `loggedAt` and the session's `startedAt`, `finishedAt`, `dayKey`,
-`lastInteractionAt` and status stay, and a deleted set takes nothing else (the note and recording stay, no other
-set's `orderIndex` changes). Coach never deletes the only set of a variation — that is "Delete Exercise?" or "Delete
-Workout?" here — so it refuses and names History. Adding a set through Coach is not built yet. How it works:
-`docs/features/agent-layer.md` ("A set of a finished workout: a card that names its date").
+**Through Coach.** Coach can change a set's RIR, edit its load, reps or working / warm-up kind, delete it, or add a
+set to a variation already in the workout, in a finished workout, with a card the user confirms that names the
+workout's date ("Mon · Nov 23 — Edit Bench Press · Flat · Barbell: …", "Mon · Nov 23 — Log Bench Press · Flat ·
+Barbell: …"; the words: `docs/features/coach.md` "Confirmation cards"). The Confirm writes through the same
+`WriteCommandExecutor.updateSet`, `updateSetRIR`, `deleteSet` or `logSet` as these sheets and dialogs, origin
+`.agent`, so HI9 holds by the executor's own rule: the set's `loggedAt` and the session's `startedAt`, `finishedAt`,
+`dayKey`, `lastInteractionAt` and status stay, and a deleted set takes nothing else (the note and recording stay, no
+other set's `orderIndex` changes). An added set is built by the same `FinishedWorkoutEdit.addedSet` as Add — its
+variation's identity, attributes and `loggedAt` from that variation's last set, `orderIndex` after the workout's
+highest — and starts no rest timer and schedules no notification. Coach never deletes the only set of a variation —
+that is "Delete Exercise?" or "Delete Workout?" here — so it refuses and names History; and it adds a set only to a
+variation the workout already has, refusing any other. How it works: `docs/features/agent-layer.md` ("A set of a
+finished workout: a card that names its date", "A set added to a finished workout").
 
 ### Deleting
 - **The card's trash button is shown in edit mode only** (see "Session detail"); the plain view has none.
@@ -462,8 +466,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `FinishedWorkoutEditWritePathTests` (`updateSet` and `logSet` on a finished workout: the values stored, `loggedAt`
   and the session's times unchanged in memory and in the store, no notifier call; on an active workout still stamped
   and rescheduled; `totalVolume(range:)` over the workout's past day and over today after an edit and an add);
-  `AgentPastWorkoutSetCardsTests` `testConfirm_finished*` (Coach's confirmed edit, RIR change and delete). Never
-  stamp a finished workout's set or session with the time of the edit.
+  `AgentPastWorkoutSetCardsTests` `testConfirm_finished*` (Coach's confirmed edit, RIR change and delete);
+  `AgentPastWorkoutAddSetTests` `testConfirm_finishedAdd_*` (Coach's confirmed add: its own variation's `loggedAt` and
+  attributes, numbered after the workout's highest, the session's times unchanged, no notifier call). Never stamp a
+  finished workout's set or session with the time of the edit.
 - **The History row and Today's Last Workout card follow an edit of a finished workout with no relaunch** — a reps
   edit shows the edited volume, a set delete the new count — although the edit changes no `WorkoutSession` (HI9). →
   UI `SessionDetailFollowsUITests`: `testHistoryRow_followsARepsEditAndASetDelete_noRelaunch` (from the History row,

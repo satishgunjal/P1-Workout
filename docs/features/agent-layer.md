@@ -445,7 +445,7 @@ both written in `ActiveWorkoutView`.
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.
 A `WriteProposal` also has `finishedWorkoutDate: String?` — the date label of the FINISHED workout a set card is
 offered for, fixed at propose; nil on every other card. `change_set_rir`, `edit_set` and `delete_set` set it for a
-set of a finished workout (below); `log_set` never does yet. The pure words of such a card (its dated summary, the
+set of a finished workout, and `log_set` for a set added to one (below). The pure words of such a card (its dated summary, the
 dated line after the tap, two refusal lines) are in `AgentPastWorkoutWords`, and their wording is owned by coach.md
 "Confirmation cards".
 The user's Confirm runs `CoachModel.confirmWrite`, which re-resolves through the matching `confirm…` function and
@@ -455,7 +455,9 @@ re-check at confirm → `.rejected(message)`. Neither writes anything. A `WriteR
 (before any write) resolves the card to `.rejected` with its line: a refused key → the validator's reason; an
 undated card whose workout has finished → the approved finished-workout line; a `log_set` whose workout no longer
 exists → the approved workout-gone line; a dated `delete_set` card whose set has become its variation's only set →
-the only-set line (`WriteResolveError.onlySetOfVariation`; all three lines: coach.md "Confirmation cards"). The one exception is a `log_set` whose
+the only-set line (`WriteResolveError.onlySetOfVariation`); a dated `log_set` card whose variation has no set left in
+its workout → the add line (`WriteResolveError.variationNotInWorkout`; all four lines: coach.md "Confirmation
+cards"). The one exception is a `log_set` whose
 exercise vanished (`unknownExercise`), which has no approved line and falls to the general catch. Any other
 thrown error logs and toasts "Couldn't save — please try again" and leaves the card pending; when it is a failed save
 of a set write, nothing is stored (below), so a second Confirm writes once. Several proposals in one turn are separate cards, each confirmed on its own. The cards' WORDING — titles,
@@ -463,9 +465,10 @@ summaries and refusal lines — is owned by `docs/features/coach.md` ("Confirmat
 
 **Refusals.** A tool refuses in one of two ways. Back to the model with NO card:
 - missing or malformed arguments → `status: "error"` (every tool);
-- `log_set` with an unknown session or exercise → `"unavailable"`; with a workout that is not active →
-  `"unavailable"` with the approved finished-workout line; its key refused by the validator →
-  `"rejected"` with every dimension and its options;
+- `log_set` with an unknown session or exercise → `"unavailable"`; its key refused by the validator →
+  `"rejected"` with every dimension and its options; on a FINISHED workout, a valid key that no set of that workout
+  has (matched by `variationKey`, never by `exerciseID`) → `"unavailable"` with the add line for that label (a
+  variation already in the workout gets a dated card — below);
 - `change_set_rir` / `edit_set` / `delete_set` on a set that does not exist → `"unavailable"`; `delete_set` on the
   only set of its `variationKey` in a FINISHED workout (`FinishedWorkoutEdit.deleteQuestion` answers `.exercise` or
   `.workout`) → `"unavailable"` with the only-set line for that set's label (a set of a finished workout otherwise
@@ -490,13 +493,33 @@ goes through the same `WriteCommandExecutor.updateSetRIR` / `updateSet` / `delet
 token minted in the same confirm function as before — so the workout never moves in time by the executor's own rule
 (`docs/features/history.md` HI9: the set's `loggedAt`, the session's times and status unchanged, no notification
 scheduled or cancelled, a deleted set takes nothing else). An undated card always writes only into the ACTIVE
-workout: one that finished while it waited → `.rejected` with the approved finished-workout line. `log_set` stays
-active-only for now: a finished workout is refused at propose (`ConfirmedAgentWrite.resolve`; no card,
-`unavailable`) and at confirm (a `.rejected` card), with the finished-workout line. WHY: a card that changes a
-finished workout must say WHICH workout, so it names the date; a card without the date was offered for the workout
-in progress and never changes a finished one. Coach never deletes an exercise or a whole finished workout — the
-only set of a variation is refused and History named — because those deletes take the note and recording too
+workout: one that finished while it waited → `.rejected` with the approved finished-workout line. WHY: a card that
+changes a finished workout must say WHICH workout, so it names the date; a card without the date was offered for the
+workout in progress and never changes a finished one. Coach never deletes an exercise or a whole finished workout —
+the only set of a variation is refused and History named — because those deletes take the note and recording too
 (`docs/features/history.md` HI3, HI4).
+
+**A set added to a finished workout.** `log_set` resolves the session and the exercise and validates and
+canonicalises the `variationKey` exactly as for the active workout (a missing session, an unknown exercise and a
+refused key are answered as there). When the session has FINISHED (`AgentPastWorkoutAdds.finishedDate`) and at least
+one set of that workout has the canonical `variationKey`, it records ONE pending card whose summary is "{date} — " +
+today's log summary (`AgentPastWorkoutSets.summary`), carrying the date in `finishedWorkoutDate`, and the
+`awaiting_confirmation` result returns the dated summary; when no set has that key — matched by `variationKey`
+only, never by `exerciseID` (Flat and Incline bench are two) — there is NO card and `unavailable` with the add line
+(`AgentPastWorkoutAdds.notInWorkoutLine`). Nothing is stored at propose. For an ACTIVE session `log_set` is
+unchanged. At confirm, `CoachModel.confirmWrite` passes `finishedWorkout: proposal.finishedWorkoutDate != nil` to
+`confirmLogSet` and on to `resolve`: with it, the workout gone → `.rejected` with the workout-gone line
+(`sessionNotFound`); the workout ACTIVE → the same (it cannot happen in practice); no set of the variation left →
+`.rejected` with the add line (`WriteResolveError.variationNotInWorkout`); otherwise the set is built by
+`FinishedWorkoutEdit.addedSet` unchanged, through `AgentPastWorkoutAdds.addedSet` — its session, exercise,
+`variationKey`, `attributes` and `loggedAt` from that variation's LAST set (highest `orderIndex`), `orderIndex` = the
+workout's highest over ALL its sets + 1 — with the load fields `confirmLogSet` works out for every card
+(`resolveLoadMode` then `normalizedLoadFields`) and the card's reps, kind and RIR, and stored through the same
+`executor.logSet(set, in: session, origin: .agent, confirmed: token)` call, the token minted in `confirmLogSet` as
+before. The executor stamps no time and calls no notifier for a session that is not active, so the session changes
+in no field (HI9); no rest timer runs. A failed save behaves as for every set write (toast, card pending, nothing
+stored). Such a card is never part of a copy, and on a copy continuation turn it is not offered at all (below).
+`AgentPastWorkoutAdds` reads and builds only: no token, no clock, no write.
 
 **A failed set write is undone.** When the save of `WriteCommandExecutor.logSet`, `updateSet` or `deleteSet` throws,
 the method undoes its OWN change before rethrowing the same error — for every origin, so the logger's taps and
@@ -524,10 +547,14 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
 
 **The tools** (`WriteToolExecutor`, behind `CompositeToolExecutor` with the read registry; 24 in all):
 - **`log_set(sessionId, exerciseId, variationKey, reps, rir?, setKind?, loadKg?)`** — checks the session and
-  exercise exist and that the session is active, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
+  exercise exist, then `VariationKeyValidator`: a key that changes meaning (missing, unknown or doubled dimension,
   invalid value, wrong exercise, strays on a no-dimension exercise) is refused with every dimension and its
   options; a formatting variant is tidied to the canonical key. Re-checked on confirm. Load mode, normalized load
-  fields, `orderIndex` and `attributes` are computed by Swift at confirm. `rir` is nullable; 0 means failure.
+  fields, `orderIndex` and `attributes` are computed by Swift at confirm. `rir` is nullable; 0 means failure. On a
+  FINISHED workout it adds a set only to a variation already in it, with a dated card (above). Its description
+  offers a finished workout ONLY when the user asked to add a set to a past workout they named, with that workout's
+  session id and a `variationKey` as `get_session_detail` shows it, and says never to pick a finished workout
+  because none is active (offer `start_session`); its `sessionId` parameter names both.
 - **`change_set_rir(setId, rir)`**, **`edit_set(setId, loadKg?, reps?, setKind?, loadMode?)`**,
   **`delete_set(setId)`** — the target is the set's id only, re-read at propose and confirm: for the workout in
   progress, the `id:` in the ACTIVE WORKOUT SESSION context; for a FINISHED workout, the `id` in
@@ -579,7 +606,9 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   model as `"rejected"`. The cards' wording is owned by coach.md.
 
 Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/WriteToolExecutor.swift`,
-`Agent/WriteToolExecutorComposite.swift` (`CompositeToolExecutor`), `Agent/AgentPastWorkoutWords.swift`,
+`Agent/WriteToolExecutorComposite.swift` (`CompositeToolExecutor`), `Agent/WriteToolExecutorSink.swift`
+(`WriteProposalSink`), `Agent/AgentPastWorkoutWords.swift`, `Agent/AgentPastWorkoutAdds.swift`,
+`Agent/ConfirmedAgentWriteCustomExerciseArgs.swift` (the custom-exercise args),
 `Agent/ConfirmedAgentWrite.swift`, `Agent/VariationKeyValidator.swift`, `Agent/RoutineEntryKeyBuilder.swift`,
 `Agent/CustomExerciseCreateValidator.swift`, `Utilities/NameRule.swift`, `Utilities/SessionFactory.swift`.
 
@@ -604,7 +633,16 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   stands for the captured target: a copy continuation's surviving card whose captured target is copyable, or — on
   a typed turn — the first `log_set` that exactly matches the captured target (`confirmedSetFulfils`: same
   exercise, key, kind, reps, RIR — nil versus 0 exact — and load, nil == 0). A typed turn's cards are never
-  corrected; every other card is untied. The tie is copy bookkeeping only: never in `LogSetArgs`, the summary, the
+  corrected; every other card is untied. A card for a FINISHED workout (`finishedWorkoutDate` set — a dated
+  `log_set`, `change_set_rir`, `edit_set` or `delete_set`) is never part of the copy. On a copy CONTINUATION turn
+  (the user typed nothing, the Continue copy turn included) it is not offered at all: settle drops it
+  (`AgentPastWorkoutCopyTurn.droppingFinishedWorkoutCards`) BEFORE the one-per-turn cap, so the turn behaves as a
+  continuation that proposed nothing — the pointer and the ledger stay, and the copy pauses where it is, resumed by
+  Continue copy as usual; no new text is shown. On a TYPED turn it is offered, never tied and never corrected, even
+  when its values equal the captured target (`tiedTypedTurnProposals` passes it by); confirming it stores the set in
+  the finished workout and leaves the pointer and the next target where they were. WHY: on a continuation the user
+  asked for nothing, and a dated card aimed at the copy's own source would store a duplicate of the source's set while
+  the copy asks for the same set again. The tie is copy bookkeeping only: never in `LogSetArgs`, the summary, the
   confirmed line or the model's input.
 - **The pointer** advances by one only when the card TIED to its current set is confirmed. An untied card is saved
   as asked and never advances it, even when its values equal the next set. Skip this set advances it by one
@@ -633,7 +671,8 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   un-copyable set with its reason, or the finish step. It forbids consulting the active-session block for the
   next step, states the faithful-only rule, and carries a notice when the last turn's extras were dropped. The
   confirm, Continue copy and Skip this set paths each open with their own line and share this block.
-- **At settle, for a continuation that began during a copy:** `cappedCopyProposals` keeps one proposal (a
+- **At settle, for a continuation that began during a copy:** every card for a finished workout is dropped first
+  (above); then `cappedCopyProposals` keeps one proposal (a
   `finish_session` over a set, else the first) and records how many were dropped; then `validatedCopyProposals`
   overwrites a diverging `log_set` with the CAPTURED target's values, and ties it when that target is copyable — the
   rebuild carries both the `correctionNote` (kept but not shown) and the tie. A `log_set` proposed at an un-copyable
@@ -642,7 +681,8 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   the next set (or the un-copyable set, or the finish step), and the rules for this message. It is never stored.
 - **Derived state.** `isCopyPausedState` = copy active, no run, no pending card in the latest exchange. Continue
   copy shows when the next step is copyable; Skip this set when it is not.
-- File: `Agent/CoachModel.swift`. Copy design labels D1–D10 map here (see History).
+- File: `Agent/CoachModel.swift`; `Agent/AgentPastWorkoutCopyTurn.swift` (the drop of finished-workout cards). Copy
+  design labels D1–D10 map here (see History).
 
 ### Failures
 
@@ -761,11 +801,33 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentWriteSlice1Tests.testKeystone_agentWriteWithoutToken_throws_andWritesNothing`;
   `AgentWriteSlice2Tests.testClassification_onlyTheFiveAreBlocked_withVerbatimRedirects`,
   `testEachBlockedOp_agentBlocksVerbatim_writesNothing_userUIPassesGate`.
-- **A card without the date never changes a finished workout: `log_set` on a finished workout is refused at
-  propose; any card offered while its workout was active and confirmed after it finished is `.rejected` with the
-  finished-workout line; a deleted workout at a `log_set` confirm gives the workout-gone line, never a pending card.**
-  → `AgentFinishedWorkoutGuardTests` (`testLogSet_*`, `testSetTools_confirm_afterWorkoutFinished_*`, plus the
-  active-workout regression).
+- **A card without the date never changes a finished workout: any card offered while its workout was active and
+  confirmed after it finished is `.rejected` with the finished-workout line (and `confirmLogSet` without the flag
+  throws `sessionNotActive`); a deleted workout at a `log_set` confirm gives the workout-gone line, never a pending
+  card.** → `AgentFinishedWorkoutGuardTests` (`testLogSet_confirm_*`, `testConfirmLogSet_*`,
+  `testSetTools_confirm_afterWorkoutFinished_*`, plus the active-workout regression).
+- **`log_set` on a FINISHED workout, for a canonical `variationKey` a set of that workout has (also passed in another
+  order or letter case), records ONE card whose summary is "{date} — " + today's log summary and which carries the
+  date; for a valid key no set of that workout has, NO card and `unavailable` with the add line (matched by
+  `variationKey`, never `exerciseID`); on the ACTIVE workout, today's card with no date; nothing stored at
+  propose.** → `AgentPastWorkoutAddSetTests.testPropose_*`;
+  `AgentFinishedWorkoutGuardTests.testLogSet_propose_finishedWorkout_variationInWorkout_datedCard`.
+- **A dated `log_set` card's confirm stores exactly one set built by `FinishedWorkoutEdit.addedSet` — the `loggedAt`
+  and `attributes` of its own variation's last set, `orderIndex` = the workout's highest + 1, the load fields
+  `confirmLogSet` gives for the same arguments, the card's reps, kind and RIR — through the same `logSet` call; the
+  session's `startedAt`, `finishedAt`, `dayKey`, `lastInteractionAt` and `status` unchanged, no notifier call;
+  `.confirmed` "Logged". Confirmed after every set of its variation was deleted → `.rejected` with the add line;
+  after the workout was deleted → the workout-gone line; nothing stored.** →
+  `AgentPastWorkoutAddSetTests.testConfirm_finishedAdd_*`. A dated `log_set` card whose workout is ACTIVE at confirm
+  → NO GUARD (it cannot happen in practice).
+- **A card for a finished workout is never part of a copy: on a copy continuation turn none is offered (the copy
+  stays where it is; undated cards are offered and tied as before); on a typed turn a dated `log_set` card is
+  offered, not tied, not corrected, and confirming it moves neither the pointer nor the next target.** →
+  `AgentPastWorkoutAddDuringCopyTests`; `AgentPastWorkoutCopyTurnTests` (the pure drop).
+- **`log_set`'s description offers a finished workout only when the user named a past workout to add to, and never
+  because none is active; it still names the ACTIVE workout session.** →
+  `AgentPastWorkoutAddSetTests.testLogSetDescription_namesThePastWorkoutLimits_andStillTheActiveSession` (strings
+  only — the model's behaviour is proven on device).
 - **`change_set_rir`, `edit_set` and `delete_set` on a set of a FINISHED workout record ONE card whose summary is
   "{date} — " + today's summary and which carries the date; on the ACTIVE workout, today's card with no date;
   nothing stored at propose.** → `AgentPastWorkoutSetCardsTests.testPropose_*`;

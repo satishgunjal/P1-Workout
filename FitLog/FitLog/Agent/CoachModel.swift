@@ -419,12 +419,12 @@ final class CoachModel {
     ///
     /// Follow-up (y): the target is the one CAPTURED when the turn began (`capture.target`), never the pointer at
     /// settle. A surviving `log_set` aimed at a COPYABLE target is also TIED to it (`copyTie`), which the rebuild
-    /// carries; at an un-copyable target it is validated as before but left untied.
+    /// carries; at an un-copyable target it is validated as before but left untied. Settle drops a dated card first.
     private func validatedCopyProposals(_ proposals: [WriteProposal], against capture: CopyCapture) -> [WriteProposal] {
         // The one-per-turn cap runs FIRST, so a copy continuation reaches here with at most one write. Validate
         // that single survivor against the captured target — the old `proposals.count == 1` EXCLUSION is removed:
         // it was what routed the device's six-card batch AROUND validation. Now the survivor is always validated.
-        guard let first = proposals.first, first.command == .logSet,
+        guard let first = proposals.first, first.command == .logSet, first.finishedWorkoutDate == nil,
               let target = capture.target,
               case .logSet(let args) = first.payload
         else { return proposals }
@@ -441,7 +441,7 @@ final class CoachModel {
         return fixed
     }
 
-    /// A TYPED turn during a copy (follow-up y): its cards are NEVER corrected. The first `log_set` that EXACTLY
+    /// A TYPED turn during a copy (follow-up y): its cards are NEVER corrected. The first undated `log_set` that EXACTLY
     /// matches the captured target (`confirmedSetFulfils`) is tied to it and counts as that source set; every other
     /// card — including a second identical one — stays an untied extra. Accepted residual (operator decision
     /// 2026-10-06): an extra the user asks for that exactly matches the next copy set is counted as that set.
@@ -449,7 +449,7 @@ final class CoachModel {
         guard let target = capture.target else { return proposals }
         var tied = proposals
         if let i = tied.firstIndex(where: {
-            guard $0.command == .logSet, case .logSet(let args) = $0.payload else { return false }
+            guard $0.command == .logSet, $0.finishedWorkoutDate == nil, case .logSet(let args) = $0.payload else { return false }
             return Self.confirmedSetFulfils(args, target)
         }) {
             tied[i].copyTie = WriteProposal.CopyTie(copyID: capture.copyID, index: capture.index)
@@ -744,9 +744,9 @@ final class CoachModel {
             let executor = WriteCommandExecutor(context: context, audioDirectoryOverride: audioDirectoryOverride)
             switch proposal.payload {
             case .logSet(let args):
-                // A refused variationKey, a workout that is no longer ACTIVE, or one that no longer exists all throw a
-                // `WriteResolveError` BEFORE any write; the catch below maps each to a `.rejected` card (see there).
-                try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor)
+                // Each refusal throws a `WriteResolveError` BEFORE any write; the catch below maps it to `.rejected`.
+                try ConfirmedAgentWrite.confirmLogSet(args, context: context, executor: executor,
+                                                      finishedWorkout: proposal.finishedWorkoutDate != nil)
             case .setRIR(let args):
                 // Existing-set write (Slice 3b-1a): a nil result = the set is gone (or a dated card's workout is not
                 // finished) → this proposal goes to `.gone`, having written NOTHING. Not an error, not a toast.
@@ -948,9 +948,9 @@ final class CoachModel {
         } catch let error as WriteResolveError where error.confirmRejectionMessage != nil {
             // A set write whose target failed its confirm-time re-check — thrown BEFORE any write, so NOTHING was
             // written: a refused variationKey (Issue 1 step 1); an UNDATED card whose workout FINISHED since propose
-            // (log_set and the set tools); a workout that no longer exists (log_set); or a dated delete_set card whose
-            // set is now its variation's only set (the only-set line). Each resolves the card to `.rejected` with its
-            // approved line — never the generic "Couldn't save" toast, whose retry can't succeed.
+            // (log_set and the set tools); a workout that no longer exists (log_set); a dated delete_set card whose set
+            // is now its variation's only set; or a dated log_set card whose variation has no set left. Each resolves
+            // to `.rejected` with its approved line — never the generic "Couldn't save" toast, whose retry can't succeed.
             thread[ei].proposals[pi].state = .rejected(error.confirmRejectionMessage ?? "")
         } catch {
             print("[FitLog] ⚠️ Coach write confirm failed: \(error)")
@@ -1288,10 +1288,10 @@ final class CoachModel {
             // pointer, and TIE the card that stands for that target (see `WriteProposal.copyTie`).
             if let copyCapture {
                 if turn.userText.isEmpty {
-                    // CAP then VALIDATE: at most one write survives a copy continuation (keep first, drop rest), and
-                    // the survivor is validated against the captured target. A normal log and a user-driven log
-                    // during a copy never reach here (the gate), so multi-card carry on non-copy turns is untouched.
-                    settledProposals = validatedCopyProposals(cappedCopyProposals(settledProposals), against: copyCapture)
+                    // DROP every card for a FINISHED workout (the user typed nothing, so none was asked for), then CAP
+                    // (keep the first write) and VALIDATE it against the captured target. Typed turns never reach here.
+                    let copyCards = AgentPastWorkoutCopyTurn.droppingFinishedWorkoutCards(settledProposals)
+                    settledProposals = validatedCopyProposals(cappedCopyProposals(copyCards), against: copyCapture)
                 } else {
                     // A TYPED turn: nothing is corrected; only an exact match of the captured target is tied.
                     settledProposals = tiedTypedTurnProposals(settledProposals, against: copyCapture)

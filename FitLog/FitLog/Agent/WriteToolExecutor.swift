@@ -69,8 +69,9 @@ struct WriteProposal: Equatable, Identifiable {
     /// The date label of the FINISHED workout a set card was offered for — `SessionFormatting.dateLabel` of that
     /// session's `startedAt`, e.g. "Mon · Nov 23" — fixed at propose and never recomputed. `nil` for every other
     /// card. A card with it may write only into a finished workout; a card without it never changes one. Set by
-    /// change_set_rir, edit_set and delete_set for a set of a finished workout (`AgentPastWorkoutSets`); log_set
-    /// never sets it. The words are `AgentPastWorkoutWords`. See docs/features/coach.md "Confirmation cards".
+    /// change_set_rir, edit_set and delete_set for a set of a finished workout (`AgentPastWorkoutSets`), and by log_set
+    /// for a set added to one (`AgentPastWorkoutAdds`); such a log_set card is never tied to or corrected by a copy.
+    /// The words are `AgentPastWorkoutWords`. See docs/features/coach.md "Confirmation cards".
     let finishedWorkoutDate: String?
 
     init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending,
@@ -78,14 +79,6 @@ struct WriteProposal: Equatable, Identifiable {
         self.id = id; self.command = command; self.payload = payload; self.summary = summary; self.state = state
         self.correctionNote = correctionNote; self.copyTie = copyTie; self.finishedWorkoutDate = finishedWorkoutDate
     }
-}
-
-/// The confirm SEAM: each write tool APPENDS its proposal here DURING the turn (order = the order the model
-/// proposed); `CoachModel` reads the WHOLE array on settle and attaches it to the new exchange. One sink per
-/// turn. **Appends, not last-write-wins** (Slice 3b-1c) — a turn may propose several writes.
-@MainActor final class WriteProposalSink {
-    private(set) var proposals: [WriteProposal] = []
-    func record(_ proposal: WriteProposal) { proposals.append(proposal) }
 }
 
 /// The agent's WRITE tools (Phase 5.3 write-tools Slice 1) — SEPARATE from the read `AgentToolRegistry`, which
@@ -123,8 +116,8 @@ struct WriteProposal: Equatable, Identifiable {
             name: "log_set",
             schema: LLMToolSchema(
                 name: "log_set",
-                description: "Prepare to log ONE set to the user's ACTIVE workout session. This does NOT write — it shows the user a confirmation card they must tap to apply. Pass the session's id, the exercise id (resolve a spoken name with resolve_exercise first — its match lists the exercise's variation dimensions and their options), the variationKey (format: see the variationKey parameter), reps, and the load in the user's own unit is NOT accepted here — pass loadKg (kilograms, the app's internal unit; positive added load, 0 for bodyweight). CHOOSING THE VARIATION — this applies ONLY when no exact variation was given, by the user or by a CONTINUATION note (a copy's note hands the exact variationKey: use it exactly as given and skip this paragraph): every dimension must be chosen. If the user did not say which option they want for a dimension, ASK before calling this tool — in ONE question that lists EACH dimension separately with its own options (e.g. \"Grip width: wide, standard or narrow? Grip direction: overhand, neutral or underhand?\"); never merge separate dimensions into one list, and never pick an option yourself — the order the options are listed in is not a preference. Do not treat an ordinary word (\"standard\", \"regular\", \"normal\") as a dimension choice unless the user clearly meant that dimension. SAME VARIATION MID-WORKOUT: if the ACTIVE WORKOUT SESSION context shows this exercise logged in EXACTLY ONE variation in this workout and the user named none, use that variation's [variationKey] as is — the confirmation card shows it before anything is saved; if the exercise is logged in two or more variations in this workout, ask. Do not compute orderIndex or load mode; the app does that on confirm.",
-                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The active WorkoutSession id (UUID)."},"exerciseId":{"type":"string"},"variationKey":{"type":"string","description":"Format: exerciseId|dimension=option|… — the exercise id, then one dimension=option pair for EVERY dimension, using the dimension keys and option names from resolve_exercise (e.g. pull_up|grip_direction=overhand|grip_width=wide). Order and letter case do not matter. An exercise with no dimensions (e.g. dip) uses its bare id. When continuing an exercise already logged in this workout, its [variationKey] from the ACTIVE WORKOUT SESSION context can be used as is."},"reps":{"type":"integer"},"rir":{"type":["integer","null"],"description":"Reps in reserve. Omit or send null when no RIR was recorded; 0 is NOT the same as none — 0 means the set was taken to failure, so do NOT send 0 for a set with no RIR."},"setKind":{"type":"string","enum":["working","warmup"],"description":"Defaults to working."},"loadKg":{"type":"number","description":"Load in KILOGRAMS (internal unit). Omit or 0 for bodyweight."}},"required":["sessionId","exerciseId","variationKey","reps"],"additionalProperties":false}"#)),
+                description: "Prepare to log ONE set to the user's ACTIVE workout session — or, ONLY when the user asked to add a set to a PAST workout they named, to that FINISHED workout: pass that workout's session id (from get_training_summary or get_session_detail) and a variationKey exactly as get_session_detail shows it for that workout; a set can be added only to an exercise variation already in that workout, and the card names the workout's date. NEVER pick a finished workout because no workout is active: with no active workout and no past workout named, offer start_session. This does NOT write — it shows the user a confirmation card they must tap to apply. Pass the session's id, the exercise id (resolve a spoken name with resolve_exercise first — its match lists the exercise's variation dimensions and their options), the variationKey (format: see the variationKey parameter), reps, and the load in the user's own unit is NOT accepted here — pass loadKg (kilograms, the app's internal unit; positive added load, 0 for bodyweight). CHOOSING THE VARIATION — this applies ONLY when no exact variation was given, by the user or by a CONTINUATION note (a copy's note hands the exact variationKey: use it exactly as given and skip this paragraph): every dimension must be chosen. If the user did not say which option they want for a dimension, ASK before calling this tool — in ONE question that lists EACH dimension separately with its own options (e.g. \"Grip width: wide, standard or narrow? Grip direction: overhand, neutral or underhand?\"); never merge separate dimensions into one list, and never pick an option yourself — the order the options are listed in is not a preference. Do not treat an ordinary word (\"standard\", \"regular\", \"normal\") as a dimension choice unless the user clearly meant that dimension. SAME VARIATION MID-WORKOUT: if the ACTIVE WORKOUT SESSION context shows this exercise logged in EXACTLY ONE variation in this workout and the user named none, use that variation's [variationKey] as is — the confirmation card shows it before anything is saved; if the exercise is logged in two or more variations in this workout, ask. Do not compute orderIndex or load mode; the app does that on confirm.",
+                parametersJSON: #"{"type":"object","properties":{"sessionId":{"type":"string","description":"The WorkoutSession id (UUID): the active session's, or the FINISHED workout's the user named."},"exerciseId":{"type":"string"},"variationKey":{"type":"string","description":"Format: exerciseId|dimension=option|… — the exercise id, then one dimension=option pair for EVERY dimension, using the dimension keys and option names from resolve_exercise (e.g. pull_up|grip_direction=overhand|grip_width=wide). Order and letter case do not matter. An exercise with no dimensions (e.g. dip) uses its bare id. When continuing an exercise already logged in this workout, its [variationKey] from the ACTIVE WORKOUT SESSION context can be used as is."},"reps":{"type":"integer"},"rir":{"type":["integer","null"],"description":"Reps in reserve. Omit or send null when no RIR was recorded; 0 is NOT the same as none — 0 means the set was taken to failure, so do NOT send 0 for a set with no RIR."},"setKind":{"type":"string","enum":["working","warmup"],"description":"Defaults to working."},"loadKg":{"type":"number","description":"Load in KILOGRAMS (internal unit). Omit or 0 for bodyweight."}},"required":["sessionId","exerciseId","variationKey","reps"],"additionalProperties":false}"#)),
         Descriptor(
             command: .updateSetRIR,
             name: "change_set_rir",
@@ -938,10 +931,10 @@ struct WriteProposal: Equatable, Identifiable {
             reps: reps, rir: args["rir"] as? Int, setKind: (args["setKind"] as? String) ?? "working",
             loadKg: args["loadKg"] as? Double)
 
-        // Validate the ids up front so the model hears "unavailable" now, not only on the tap — including a session
-        // that is not ACTIVE (it has finished): `resolve` refuses it with the approved finished-workout line, and NO
-        // card is recorded. A set write targets only the active workout.
-        if case .failure(let error) = ConfirmedAgentWrite.resolve(suppliedArgs, in: context) {
+        // Validate the ids up front so the model hears "unavailable" now, not only on the tap (NO card). A FINISHED
+        // workout gets a card that names its date (`date`); a missing or active one is resolved exactly as before.
+        let date = AgentPastWorkoutAdds.finishedDate(sessionID: sessionID, in: context)
+        if case .failure(let error) = ConfirmedAgentWrite.resolve(suppliedArgs, in: context, finishedWorkout: date != nil) {
             return Self.json(["status": "unavailable", "message": String(describing: error)])
         }
 
@@ -964,9 +957,15 @@ struct WriteProposal: Equatable, Identifiable {
         let logArgs = LogSetArgs(
             sessionID: sessionID, exerciseID: exerciseID, variationKey: canonicalKey,
             reps: suppliedArgs.reps, rir: suppliedArgs.rir, setKind: suppliedArgs.setKind, loadKg: suppliedArgs.loadKg)
-
-        let summary = ConfirmedAgentWrite.summary(for: logArgs, displayUnit: displayUnitProvider.displayUnit)
-        sink.record(WriteProposal(command: .logSet, payload: .logSet(logArgs), summary: summary))
+        // A FINISHED workout takes a set only for a variation it already has — matched by the canonical key, never by
+        // exerciseID — else NO card and the add line.
+        if date != nil, let uuid = UUID(uuidString: sessionID), let line = AgentPastWorkoutAdds.notInWorkoutLine(
+            exerciseID: exerciseID, variationKey: canonicalKey, sessionID: uuid, in: context) {
+            return Self.json(["status": "unavailable", "message": line])
+        }
+        let summary = AgentPastWorkoutSets.summary(date, ConfirmedAgentWrite.summary(
+            for: logArgs, displayUnit: displayUnitProvider.displayUnit))
+        sink.record(WriteProposal(command: .logSet, payload: .logSet(logArgs), summary: summary, finishedWorkoutDate: date))
         return Self.json(["status": "awaiting_confirmation", "summary": summary])
     }
 
