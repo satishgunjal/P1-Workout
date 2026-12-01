@@ -443,6 +443,10 @@ both written in `ActiveWorkoutView`.
 
 **Propose, then confirm.** A write tool never writes. It records a `WriteProposal` (stable id, command, payload,
 Swift-built summary, state) on the turn's `WriteProposalSink` and returns `awaiting_confirmation` with the summary.
+A `WriteProposal` also has `finishedWorkoutDate: String?` — the date label of the FINISHED workout a set card is
+offered for, fixed at propose; nil on every other card. Nothing sets it yet, so it is nil on every card today; the
+pure words of such a card (its dated summary, the dated line after the tap, two refusal lines) are in
+`AgentPastWorkoutWords`, and their wording is owned by coach.md "Confirmation cards".
 The user's Confirm runs `CoachModel.confirmWrite`, which re-resolves through the matching `confirm…` function and
 writes through the executor — no model round. `.gone` is used only by the three
 set-target tools (`change_set_rir`, `edit_set`, `delete_set`); for every other tool a target gone or failing its
@@ -553,6 +557,7 @@ reschedules the stale-workout alert. Each runs only after the save succeeds. The
   model as `"rejected"`. The cards' wording is owned by coach.md.
 
 Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/WriteToolExecutor.swift`,
+`Agent/WriteToolExecutorComposite.swift` (`CompositeToolExecutor`), `Agent/AgentPastWorkoutWords.swift`,
 `Agent/ConfirmedAgentWrite.swift`, `Agent/VariationKeyValidator.swift`, `Agent/RoutineEntryKeyBuilder.swift`,
 `Agent/CustomExerciseCreateValidator.swift`, `Utilities/NameRule.swift`, `Utilities/SessionFactory.swift`.
 

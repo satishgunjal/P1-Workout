@@ -66,10 +66,17 @@ struct WriteProposal: Equatable, Identifiable {
     }
     var copyTie: CopyTie? = nil
 
+    /// The date label of the FINISHED workout a set card was offered for — `SessionFormatting.dateLabel` of that
+    /// session's `startedAt`, e.g. "Mon · Nov 23" — fixed at propose and never recomputed. `nil` for every other
+    /// card. A card with it may write only into a finished workout; a card without it never changes one. Nothing
+    /// sets it yet: every card today carries `nil`, and the line after the tap reads exactly as before. The words
+    /// that use it are `AgentPastWorkoutWords`. See docs/features/coach.md "Confirmation cards".
+    let finishedWorkoutDate: String?
+
     init(id: UUID = UUID(), command: WriteCommand, payload: Payload, summary: String, state: State = .pending,
-         correctionNote: String? = nil, copyTie: CopyTie? = nil) {
+         correctionNote: String? = nil, copyTie: CopyTie? = nil, finishedWorkoutDate: String? = nil) {
         self.id = id; self.command = command; self.payload = payload; self.summary = summary; self.state = state
-        self.correctionNote = correctionNote; self.copyTie = copyTie
+        self.correctionNote = correctionNote; self.copyTie = copyTie; self.finishedWorkoutDate = finishedWorkoutDate
     }
 }
 
@@ -1072,27 +1079,5 @@ struct WriteProposal: Equatable, Identifiable {
     /// refusal, whose `dimensions` array lets the model rebuild the key. Sorted keys, so the bytes are stable.
     private static func jsonObject(_ payload: [String: Any]) -> String {
         (try? String(data: JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), encoding: .utf8)) ?? "{}"
-    }
-}
-
-/// The loop's single `toolExecutor`: the untouched READ registry plus the WRITE executor. `schemas` merges
-/// both; `execute` routes by name (write tools first). Read-registry construction stays `AgentToolRegistry(context:)`
-/// — the confirm seam (`sink`) is injected only into the write executor.
-@MainActor struct CompositeToolExecutor: ToolExecutor {
-    let read: AgentToolRegistry
-    let write: WriteToolExecutor
-    /// Merged at construction (both sides' `schemas` are nonisolated); a `nonisolated let` so it satisfies the
-    /// protocol's nonisolated `schemas` requirement exactly as `AgentToolRegistry` does.
-    nonisolated let schemas: [LLMToolSchema]
-
-    init(read: AgentToolRegistry, write: WriteToolExecutor) {
-        self.read = read
-        self.write = write
-        self.schemas = read.schemas + write.schemas
-    }
-
-    func execute(name: String, argumentsJSON: String) async throws -> String {
-        if write.handles(name) { return try await write.execute(name: name, argumentsJSON: argumentsJSON) }
-        return try await read.execute(name: name, argumentsJSON: argumentsJSON)
     }
 }

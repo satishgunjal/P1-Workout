@@ -373,6 +373,19 @@ line is not part of the summary, the confirmed line or anything sent to Coach; a
     takes no variation choices." (an unknown exercise gets the problem line alone).
 - A save that throws for any other reason toasts "Couldn't save — please try again" and leaves the card pending.
 
+**A finished workout's card — words only, nothing offers one yet.** The words are built, pure, in
+`AgentPastWorkoutWords`; no tool proposes such a card today, so every card reads as above. A card carries
+`WriteProposal.finishedWorkoutDate`, the finished workout's `<date>` fixed when the card is offered; it is nil on
+every card today. For a dated card: the summary is "<date> — <summary>" (one of the four set summaries above, e.g.
+"Mon · Nov 23 — Edit Bench Press · Flat · Barbell: 135 lbs × 8 → 135 lbs × 9"); the line after the tap puts the
+date between the verb and the summary, with the leading imperative stripped as above — "Updated — <date> — <label>:
+<old set> → <new set>" · "Updated — <date> — <label>: <set> · RIR <old> → <new>" · "Deleted — <date> — <label>:
+<set> · set <position>" · "Logged — <date> — <label>: <load> × <reps>". With no date the line after the tap is
+exactly the confirmed line above (`CoachView`'s confirmed note passes the proposal's date to
+`AgentPastWorkoutWords.confirmedLine`). The two refusal lines: "That is the only <label> set in that workout, so
+nothing was changed. You can delete the exercise in History." · "That workout has no <label> set, so nothing was
+changed. A set can only be added to an exercise already in that workout."
+
 **An empty workout's finish** offers two cards — finish anyway and discard — and Coach relays "This workout is
 empty — nothing was logged. Finish it anyway, or discard it?"
 
@@ -380,8 +393,8 @@ A corrected copy card shows silently: the correction note is never rendered. Car
 transient: they are never stored, so a relaunched Coach shows none (known issue).
 
 Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/ConfirmedAgentWrite.swift`,
-`Agent/WriteToolExecutor.swift`, `Agent/VariationKeyValidator.swift`, `Agent/CustomExerciseCreateValidator.swift`,
-`Utilities/RoutineNameRule.swift`, `Utilities/CustomExerciseNameRule.swift`.
+`Agent/WriteToolExecutor.swift`, `Agent/AgentPastWorkoutWords.swift`, `Agent/VariationKeyValidator.swift`,
+`Agent/CustomExerciseCreateValidator.swift`, `Utilities/RoutineNameRule.swift`, `Utilities/CustomExerciseNameRule.swift`.
 
 ### Continuations as the user sees them
 

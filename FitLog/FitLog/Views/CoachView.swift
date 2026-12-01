@@ -269,7 +269,7 @@ struct CoachView: View {
             ForEach(exchange.proposals) { proposal in
                 switch proposal.state {
                 case .pending:              confirmCard(exchange, proposal: proposal)
-                case .confirmed(let verb):  confirmedNote(verb, summary: proposal.summary)
+                case .confirmed(let verb):  confirmedNote(verb, summary: proposal.summary, dateLabel: proposal.finishedWorkoutDate)
                 case .gone:                 setGoneNote
                 case .rejected(let reason): rejectNote(reason)
                 }
@@ -359,8 +359,8 @@ struct CoachView: View {
     /// scrolled-back transcript states WHAT was approved instead of a row of bare checkmarks. The join +
     /// duplicate-verb guard live in `CoachModel.confirmedLine` (one place, unit-tested). Same footnote/
     /// secondary styling and checkmark; the longer text wraps at the container width (no lineLimit).
-    private func confirmedNote(_ verb: String, summary: String) -> some View {
-        Label(CoachModel.confirmedLine(verb: verb, summary: summary), systemImage: "checkmark.circle.fill")
+    private func confirmedNote(_ verb: String, summary: String, dateLabel: String?) -> some View {
+        Label(AgentPastWorkoutWords.confirmedLine(verb: verb, dateLabel: dateLabel, summary: summary), systemImage: "checkmark.circle.fill")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("coachWriteLogged")
