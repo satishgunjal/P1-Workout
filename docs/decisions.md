@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-01 — Coach edits a finished workout: a card that names the workout's date](#2026-12-01--coach-edits-a-finished-workout-a-card-that-names-the-workouts-date)
 - [2026-11-30 — uitest-lost-tap-sent-again, slice 2: the Settings row tap is sent again, and every later tap says so](#2026-11-30--uitest-lost-tap-sent-again-slice-2-the-settings-row-tap-is-sent-again-and-every-later-tap-says-so)
 - [2026-11-30 — uitest-lost-tap-sent-again, slice 1: a choice tap the app did not take is sent again](#2026-11-30--uitest-lost-tap-sent-again-slice-1-a-choice-tap-the-app-did-not-take-is-sent-again)
 - [2026-11-30 — uitest-settings-look-first-waits, slice 3: SettingsScreenshotTests waits through the look-first pair; the stays can be counted](#2026-11-30--uitest-settings-look-first-waits-slice-3-settingsscreenshottests-waits-through-the-look-first-pair-the-stays-can-be-counted)
@@ -409,7 +410,31 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 392 entries -->
+<!-- index: 393 entries -->
+
+---
+
+## 2026-12-01 — Coach edits a finished workout: a card that names the workout's date
+WHY: History can correct a finished workout since 2026-11-29 (the feature "history-edit-finished-workout", this log's entry 2026-11-28) and Coach could not, so "copy and fix it afterwards" had no path through Coach. This entry records the design of the feature "coach-edit-finished-workout" (5 slices) and its slice 1, built in 97130fb.
+DECISION (the operator's decisions of 2026-12-01, each by his own yes in the Feature Design session):
+- (1) This feature comes before the move to the Claude API.
+- (2) Coach gets exactly History's set edits and no more: no exercise or workout delete, no new exercise, no notes, no stack position or band label.
+- (3) The card's summary begins with the workout's date, and the line after the tap keeps it, while the active workout's cards stay undated — so a date on a card always means a past workout.
+- (4) The last set of a variation, and a variation not in the workout, are refused, each with its own line.
+- (5) HI8 (`docs/features/history.md`) and C19 (`docs/features/coach.md`) are amended; the operator approved the wording. Neither amendment is in the tree at slice 1.
+- (6) The string plants are approved in advance.
+FOUND IN THE ANALYSIS: the save path already kept a finished workout's times (HI9, built at slice 1 of "history-edit-finished-workout", a217faf). The only blocks were Coach's two active-only checks (`ConfirmedAgentWrite.resolve`, `resolveSet`), the missing set ids in `get_session_detail`, the undated card, and an added set stamped "now".
+ALTERNATIVES REJECTED:
+- (1) A new read tool for a past workout's set ids — one more schema on every turn.
+- (2) The ids inside the `sets` lines — the model copies those lines into its answers.
+- (3) Keeping C19 and only deleting its false sentence.
+BUILT SO FAR — SLICE 1 (97130fb): `get_session_detail` gives each variation one new key, `setRefs`: one entry per set, in the order of `sets` (ascending `orderIndex`), each with `position` (1-based within its own variation), `set` (the same line as `sets` at that index) and `id` (the stored `WorkoutSet.id`); the value type is `AgentPastWorkoutSetRef` in the new `Agent/AgentPastWorkoutSetRefs.swift`. `sets` and every other key are unchanged, and the tool still answers only for a finished session. The tool's description now names `setRefs`, tells the model to pass the `id` as the setId of change_set_rir / edit_set / delete_set for a FINISHED workout, and says "Never show an id to the user." `docs/features/agent-layer.md` ("Read tools") states it. So far this is the read side only: Coach's write tools still refuse every set of a finished workout, and the dated cards, the two refusal lines and the amended HI8 and C19 do not exist yet — they follow in the feature's later slices. No lock changed, no schema change, no text shown to the user.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (vz), (wa) and (wb) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (vz) the new description tells the model to pass the id to change_set_rir / edit_set / delete_set for a finished workout, while those three tools still refuse such a set and their own `setId` schemas still name the ACTIVE WORKOUT SESSION context — two instructions that contradict each other, the clash this log's 2026-09-29 entry and the roadmap's "Per-workflow id-source scoping" said must be scoped first; nothing is written, but the user gets a wasted round and a refusal, until the feature's write slice lands (score 6); (wa) `docs/features/agent-layer.md`'s new paragraph does not say those tools still refuse a finished workout's set (score 4); (wb) `setRefs` makes a session detail about four times longer per set, so a long session can now pass the 12,000-character tool-result limit and lose the whole result, with no size guard (score 6).
+PROOF: by the commit, P1 is proven by three RED plants in the new `AgentPastWorkoutSetRefsTests` (interleaved variations inserted out of order, kg and lbs, the description); the two session-detail goldens of `AgentToolGoldenTests` gain `setRefs`. 97130fb was committed on the slice's gate (the commit guard requires a passing one); this record round was not given the gate's test counts, so they are not recorded in this entry.
+ALSO RECORDED:
+- (1) Slice 1 of 5 of the feature "coach-edit-finished-workout" is done; slices 2 to 5 follow.
+- (2) New roadmap follow-ups (vz), (wa) and (wb), from this slice's reviews.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
