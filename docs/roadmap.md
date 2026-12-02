@@ -1664,7 +1664,8 @@ the bar weight and "Last time": ten; all below 8), captures, ui-reviewer, gate a
   2026-11-28): the save methods never treated `finished` as terminal; every metric is computed at read time;
   FitLog never writes to Apple Health; History edits a set in its own sheet, not the logger. **Coach's half is
   built** (the feature "coach-edit-finished-workout", slices 1–5, 2026-12-01: 97130fb, 1acb06a, 03e5f79,
-  a6b4210, 1a7173c; it waits for the operator's iPhone test, `docs/device-signoff.md`): Coach edits, re-rates,
+  a6b4210, 1a7173c; its phone test passed on the operator's iPhone on 2026-12-02 (items 1–8 good; 8 good,
+  0 later) — its eight phone checks are signed off in `docs/device-signoff.md`): Coach edits, re-rates,
   deletes and adds a set of a finished workout through the same save path, within HI8's limits, behind a card
   the user confirms that names the workout's date; per-workflow id-source scoping was done first (slice 3,
   below). See `docs/decisions.md` 2026-12-01 — "Coach edits a finished workout: a card that names the workout's
