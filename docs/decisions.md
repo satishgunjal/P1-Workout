@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model](#2026-12-12--coach-claude-provider-slice-2-coach-spend-is-priced-by-each-turns-own-model)
 - [2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools](#2026-12-12--coach-can-answer-through-claude-a-second-adapter-behind-the-same-protocol-chosen-in-developer-tools)
 - [2026-12-01 — coach-edit-finished-workout, slice 5: the copy instructions follow C19 as amended](#2026-12-01--coach-edit-finished-workout-slice-5-the-copy-instructions-follow-c19-as-amended)
 - [2026-12-01 — coach-edit-finished-workout, slice 4: Coach adds a set to a finished workout](#2026-12-01--coach-edit-finished-workout-slice-4-coach-adds-a-set-to-a-finished-workout)
@@ -415,7 +416,24 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 398 entries -->
+<!-- index: 399 entries -->
+
+---
+
+## 2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model
+Slice 2 of 10 of the feature "coach-claude-provider"; built in 1902782, recorded 2026-12-12. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools", directly below. That entry is not changed (this log is append-only), so its heading "BUILT SO FAR — SLICE 1" stays as committed; slice 2 is recorded here.
+WHAT SLICE 2 BUILT: Coach spend is priced by each turn's own model. One list-price table, `AgentConfiguration.listPrices(forModelId:)`, per million tokens input / output / reasoning: `gpt-5.6-terra` 2.00 / 12.00 / 12.00; `claude-sonnet-5-5` 2.00 / 10.00 / 10.00; `claude-haiku-5-5` 0.10 / 0.50 / 0.50; `claude-opus-5-5` 4.00 / 20.00 / 20.00; any other id 1.25 / 10.00 / 10.00 (exact ids only). `AgentSpendMeter` with no explicit prices sums each turn's own cost and prices "Last turn" by that turn's model; a meter given a price set still prices every turn with it, as before. Cost stays computed, never stored (A46). The four production meters use the table: `AgentLoop.live`'s default spend gate, the Coach row on Settings, the headline on Settings → Coach and Coach Spend on Developer Tools, whose last sentence now reads "Reasoning tokens are billed and are included above. Each turn is priced at its own model's list price — an estimate, not a bill." `docs/features/agent-layer.md` ("Consent and spend") and `docs/features/settings-export.md` follow. No schema change.
+WHAT THE USER SEES: the OpenAI figure now reads higher than before for the same turns, because it is priced at `gpt-5.6-terra`'s list price instead of the placeholder: the seeded month reads $0.26, not $0.19. The figure is an estimate at the full list price (the feature's decision 27).
+TECHNICAL CHOICES OF SLICE 2:
+- (1) `coach-feedback-01-settings-card-dark` was retaken in slice 2 as well as in slice 4, because it shows the Coach Spend figure and sentence this slice changes.
+- (2) The test of `AgentLoop.live`'s default gate reads the simulator's real cap read-only and scales the Opus turn's tokens to it, so no unit test writes the real UserDefaults.
+PROOF: P3 and P4 are proven by thirteen RED plants in the new `AIProviderPricesTests` and `AIProviderSpendUITests`. The pictures: `settings-30-developer-tools-coach-spend-dark` is new; `settings-07`, `settings-10` and `coach-feedback-01` were retaken.
+PROCESS: the first review hit its 1800-second cap and gave no form (not counted); the second review PASSED with no blocking finding. Gate 3 PASSED first time. Before the plants, the compile check passed its 20-minute limit twice (NOT RUN); the operator force-quit the CoreSimulator service and Simulator Trampoline, and the third check PASSED. 1902782 was committed on the slice's passing gate (the commit guard requires a passing one).
+REVIEW: the review's findings were all below 8, so the code was left alone; their three follow-ups are (xc), (xd) and (xe) in `docs/roadmap.md`, recorded there word for word as the review gave them; in short: (xc) the golden-set run estimate in `Views/GoldenSetView.swift` is still priced at the placeholder set (1.25 / 10 / 10), while a golden run sends `gpt-5.6-terra` (2 / 12 / 12), so in Developer Tools the estimate reads about a third lower than the meter will charge (score 6); (xd) stale pictures and examples — `settings-07` and `settings-10` were taken at placeholder prices, and coach.md:247 still gives "$0.19 of $10" (score 4; the build did retake `settings-07` and `settings-10`, see PROOF); (xe) the two `testLive_withNoSpendGate_*` tests in `AIProviderPricesTests` depend on the simulator's real cap being above $0, so a cap left at $0 on the test simulator fails their precondition; nothing is written to real state (score 2).
+ALSO RECORDED:
+- (1) Slice 2 of 10 of the feature "coach-claude-provider" is done; slices 3 to 10 follow.
+- (2) New roadmap follow-ups (xc)–(xe), from this slice's review; (xf), from the feature file's section 11 for slice 2: an exact spend figure for Claude — store the cached-token counts per turn (a schema change, a manual loop); until then the figure counts every input token at the full price and can read a fraction of a cent low on a single-round turn (decision 27); (xg), from this slice's build: `screenshots/coach-data/coach-data-01-card-dark.png` still shows the placeholder's "About $0.19 of $10 used this month" and "$9.81 left", outside this feature's fence, to be retaken outside the run; (xh) the "$0.19 of $10" format example at `Utilities/SettingsRowValues.swift:24` and coach.md:247, a small tidy-up.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
