@@ -243,9 +243,26 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **Capabilities.** `LLMProviderCapabilities` declares `supportsStreaming` and `maxContextTokens`; the default is
   streaming with no declared window. The shipped adapter declares streaming and no window, so the budget clamp
   (below) is inert for it. Price per token is not a capability: it stays in `AgentConfiguration`.
-- **Configuration.** `AgentConfiguration` holds the model (`gpt-5.6-terra`), effort (`low`), `promptVersion`
-  (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window and result bounds, and the
-  token prices (placeholders).
+- **Configuration.** `AgentConfiguration` holds the provider (`AIProvider`: `openai` or `anthropic`), the model,
+  effort (`low`), `promptVersion` (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window
+  and result bounds, and the token prices (placeholders). `AgentConfiguration()` is the OpenAI default: OpenAI,
+  `gpt-5.6-terra`, `low`, `https://api.openai.com/v1/responses`. Its `extension AIProvider` holds each provider's
+  models in menu order with its default — OpenAI: `gpt-5.6-terra` (the default); Anthropic: `claude-sonnet-5-5`
+  (the default), `claude-haiku-5-5`, `claude-opus-5-5` — and its endpoint: OpenAI's Responses API
+  (`https://api.openai.com/v1/responses`) or Anthropic's Messages API (`https://api.anthropic.com/v1/messages`).
+  The Anthropic API version is `AgentConfiguration.anthropicVersion`, `2026-10-21`. Effort is `low` for every
+  model. `AgentConfiguration.standard(for:modelId:)` is the one place that pairs a provider with its model and
+  endpoint: a nil or unlisted model id becomes the provider's default.
+- **The choice.** Which provider and model Coach is to use is a device preference in UserDefaults under three keys —
+  `agentProvider` (the raw word), `agentModelOpenAI` and `agentModelAnthropic` (`UserDefaultsKeys`) — not schema
+  and not in the backup. One model is remembered per provider, and each provider reads only its own slot. Reads
+  go through the pure `AIProviderResolver`: an unknown provider word reads as OpenAI, and a missing or unlisted
+  model — the other provider's id included — reads as that provider's default. `UserDefaultsAIProviderChoiceStore`
+  writes only the three keys and a read never writes; `InMemoryAIProviderChoiceStore` holds the choice in memory
+  from the default. `AIProviderChoiceSource` decides the app's store once per process: only a DEBUG build honours
+  the stored choice (a Release build uses the OpenAI default whatever is stored); a UI-test launch holds it in
+  memory from the default; a unit-test host does not read it. Nothing sends on the choice yet: every request still
+  goes to OpenAI with `gpt-5.6-terra`.
 - **The key.** `KeychainKeyProvider` reads a generic-password item (`AgentKeychain`: service
   `com.satish.FitLog.agent`, account `openai-api-key`) — the single identifier source for both the reader and the
   writer; a miss throws `missingKey`. The only writer is the `#if DEBUG` Settings entry (`AgentKeyDebugStore.swift`,
@@ -261,8 +278,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   deletes that old cache's four entries; the gate's `verify-fitlog` step 4f fails on any shared-session use. Detail:
   `docs/security.md` "Coach's network flow".
 - Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/NoStoreNetworkSession.swift`,
-  `Agent/AgentConfiguration.swift`, `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`,
-  `Utilities/NetworkCacheSweeper.swift`.
+  `Agent/AgentConfiguration.swift`, `Agent/AIProvider.swift`, `Agent/AIProviderChoice.swift`,
+  `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`, `Utilities/NetworkCacheSweeper.swift`.
 
 ### The loop
 
@@ -789,6 +806,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Memory is fenced; empty memory adds nothing.** →
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).
+- **The provider choice: the resolver's rules, a provider always paired with its own model and endpoint, honoured
+  only when told to.** → `AIProviderResolverTests` (the catalog literals included). **One remembered model per
+  provider, kept across two stores, only the three keys written; the store in each build and test run.** →
+  `AIProviderChoiceStoreTests`. The `#if DEBUG` and simulator checks that feed the source's mode → NO GUARD (the
+  pure `mode` is tested, and the unit-test host's own source).
 - **`store: false` and stateless echo.** → `AgentLoopTests.testStoreFalse_onEveryRequest`,
   `testSecondRequest_echoesFunctionCall_thenMatchingOutput_inOrder`.
 - **No live API call in the gate** (A43). → structural only (`#if DEBUG` runner, no provider default, key-gated

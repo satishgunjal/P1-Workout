@@ -66,6 +66,14 @@ enum UserDefaultsKeys {
     /// once per 24h rather than on every launch (Build 9d).
     static let lastAgentPruneAt = "lastAgentPruneAt"
 
+    /// Coach's AI provider and the model remembered for each provider (`Agent/AIProviderChoice.swift`): the raw
+    /// provider word ("openai" | "anthropic") and one model id per provider. A DEVICE PREFERENCE, not schema, and not
+    /// in the backup. Read and written only through `AIProviderChoiceStore`; reads are validated by
+    /// `AIProviderResolver`, so an unknown word or an unlisted model reads as the default.
+    static let agentProvider = "agentProvider"
+    static let agentModelOpenAI = "agentModelOpenAI"
+    static let agentModelAnthropic = "agentModelAnthropic"
+
     /// US standard Olympic bar, 45 lb ≈ 20.41 kg. Used for the plate-math hint.
     static let defaultBarWeightKg = 20.41
 

@@ -1,11 +1,15 @@
 import Foundation
 
-/// Central configuration for the agent provider (component #1). Model id, reasoning effort, prompt
-/// version, and endpoint live HERE — never scattered through code — so a model/effort/endpoint swap
-/// is a one-line change and every turn is stamped with a value read from one place (forward-compat:
-/// safe model swaps). Defaults are the Q4-resolved choice (decisions 2026-08-15): `gpt-5.6-terra`
-/// at reasoning effort `low`.
+/// Central configuration for the agent provider (component #1). The provider, model id, reasoning effort, prompt
+/// version, endpoint and the Anthropic API version live HERE — never scattered through code (A8) — so a
+/// model/effort/endpoint swap is a one-line change and every turn is stamped with a value read from one place
+/// (forward-compat: safe model swaps). Defaults are the Q4-resolved choice (decisions 2026-08-15): OpenAI's
+/// `gpt-5.6-terra` at reasoning effort `low`. The `extension AIProvider` below lists each provider's models, its
+/// default model and its endpoint; `standard(for:modelId:)` is the one place that pairs a provider with a model
+/// and an endpoint.
 struct AgentConfiguration {
+    /// The AI provider the request is for. Default: OpenAI.
+    var provider: AIProvider
     /// Model id sent on every request. Default: the Q4-chosen model.
     var modelId: String
     /// Reasoning effort sent on every request ("none" omits it). Default: the Q4-chosen effort.
@@ -13,12 +17,16 @@ struct AgentConfiguration {
     /// The system-prompt + primer version in effect, stamped onto each turn record (a later build).
     var promptVersion: String
     /// The provider endpoint. In configuration (LOCKED #1: endpoint not hardcoded); defaults to the
-    /// OpenAI Responses API. A future server proxy (release-readiness) just changes this URL.
+    /// OpenAI Responses API. `standard(for:modelId:)` sets the chosen provider's own endpoint. A future
+    /// server proxy (release-readiness) just changes this URL.
     var endpoint: URL
     /// Whether the provider may retain requests/responses server-side (the request's `store` flag).
     /// Default `false`: the loop threads statelessly (echoing items, not `previous_response_id`), so
     /// server-side retention is unnecessary and we do not want personal training data retained.
     var storeServerSide: Bool
+
+    /// The Anthropic API version sent with every request to Anthropic's Messages API.
+    static let anthropicVersion = "2026-10-21"
 
     // MARK: - Loop bounds (Phase 5.2 Build 1 — spec L10/L20)
     // These three are the ONLY place the bounds live; never a literal at a call site.
@@ -51,6 +59,7 @@ struct AgentConfiguration {
     var prices: AgentTokenPrices
 
     init(
+        provider: AIProvider = .openAI,
         modelId: String = "gpt-5.6-terra",
         reasoningEffort: String = "low",
         // Names the SHIPPING Coach scope prompt (Build 10a, S8) — one source of truth in
@@ -64,6 +73,7 @@ struct AgentConfiguration {
         toolResultCharacterLimit: Int = 12_000,
         prices: AgentTokenPrices = AgentTokenPrices()
     ) {
+        self.provider = provider
         self.modelId = modelId
         self.reasoningEffort = reasoningEffort
         self.promptVersion = promptVersion
@@ -73,5 +83,44 @@ struct AgentConfiguration {
         self.historyCharacterBudget = historyCharacterBudget
         self.toolResultCharacterLimit = toolResultCharacterLimit
         self.prices = prices
+    }
+
+    /// The configuration for `provider` with `modelId`: the one place that pairs a provider with its model and
+    /// endpoint, so a request can never carry one provider's model with the other's endpoint. A nil model id, or
+    /// one not in `provider.modelIds` (the other provider's id included), becomes `provider.defaultModelId`. Effort
+    /// is `low` for every model; the endpoint is `provider.endpoint`; everything else is `AgentConfiguration()`'s.
+    static func standard(for provider: AIProvider, modelId: String?) -> AgentConfiguration {
+        let model = modelId.flatMap { provider.modelIds.contains($0) ? $0 : nil } ?? provider.defaultModelId
+        return AgentConfiguration(provider: provider, modelId: model, reasoningEffort: "low",
+                                  endpoint: provider.endpoint)
+    }
+}
+
+/// Each provider's models, default model and endpoint (A8: these literals live in this file only).
+extension AIProvider {
+    /// The provider's model ids, in menu order.
+    nonisolated var modelIds: [String] {
+        switch self {
+        case .openAI: return ["gpt-5.6-terra"]
+        case .anthropic: return ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]
+        }
+    }
+
+    /// The model used when none is chosen, or when the chosen one is not in `modelIds`.
+    nonisolated var defaultModelId: String {
+        switch self {
+        case .openAI: return "gpt-5.6-terra"
+        case .anthropic: return "claude-sonnet-5-5"
+        }
+    }
+
+    /// The provider's API endpoint: OpenAI's Responses API, or Anthropic's Messages API.
+    nonisolated var endpoint: URL {
+        switch self {
+        case .openAI:
+            return URL(string: "https://api.openai.com/v1/responses")!
+        case .anthropic:
+            return URL(string: "https://api.anthropic.com/v1/messages")!
+        }
     }
 }
