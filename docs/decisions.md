@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one](#2026-12-12--coach-claude-provider-slice-3-the-anthropic-key-slot-beside-the-openai-one)
 - [2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model](#2026-12-12--coach-claude-provider-slice-2-coach-spend-is-priced-by-each-turns-own-model)
 - [2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools](#2026-12-12--coach-can-answer-through-claude-a-second-adapter-behind-the-same-protocol-chosen-in-developer-tools)
 - [2026-12-01 — coach-edit-finished-workout, slice 5: the copy instructions follow C19 as amended](#2026-12-01--coach-edit-finished-workout-slice-5-the-copy-instructions-follow-c19-as-amended)
@@ -416,7 +417,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 399 entries -->
+<!-- index: 400 entries -->
+
+---
+
+## 2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one
+Slice 3 of 10 of the feature "coach-claude-provider"; built in 1de5e97, recorded 2026-12-12. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools"; slice 2 is in the entry "2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model", directly below. Neither entry is changed (this log is append-only); slice 3 is recorded here.
+WHAT SLICE 3 BUILT: the Anthropic key slot beside the OpenAI one. `AgentKeychain.account(for:)` maps the provider to its Keychain account (`openai-api-key`, `anthropic-api-key`) under the one service `com.satish.FitLog.agent`. The reader (`KeychainKeyProvider`) and the DEBUG writer (`KeychainAgentKeyStore`) take the provider; how a key is stored, read and protected is unchanged. Developer Tools' API Key group shows two key blocks, always — "OpenAI" then "Anthropic" — each with a label, a presence line, a SecureField, Save and Clear; the footnote appears once. `-uitestClearAgentKey` clears both accounts. Nothing reads the Anthropic key to send anything yet (slice 9). `docs/features/agent-layer.md` ("Provider") and `docs/features/settings-export.md` follow. No schema change.
+TECHNICAL CHOICES OF SLICE 3:
+- (1) Each block has a label identifier as well (`agentKeyLabel`, `anthropicKeyLabel`), beyond the feature's list, because from slice 4 the Provider menu also shows "OpenAI", and a test that finds the label by its text alone would be ambiguous.
+- (2) The group stays ONE list row, so all its controls are in the tree at once.
+- (3) Each block's model reads presence only at its own save or clear. So a plant that made every block's real store the OpenAI item stays green in the UI tests and is caught only by the unit test `testBlockKeychainStores_areEachProvidersOwnAccount`.
+PROOF: P5 and P6 are proven by twenty-one RED plants in the new `AIProviderKeyTests` and `AIProviderKeyUITests`. The pictures: `settings-31-agent-key-anthropic-present-dark` is new; `settings-04`, `settings-05`, `settings-06` and `settings-10` were retaken.
+PROCESS: the review marked the changed old test `SettingsScreenshotTests/testDeveloperToolsScreenDark` as weakened: its frame check no longer holds the Coach Spend header, which no longer fits under the taller key group. That is exactly the change the feature's decision 32 orders; Coach Spend is checked and pictured by slice 2's `AIProviderSpendUITests`. The engine raised question q2 and the operator accepted it. Gate 4 PASSED first time. 1de5e97 was committed on that passing gate (the commit guard requires a passing one).
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (xi) and (xj) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (xi) in `Views/SettingsDeveloperToolsView.swift`, Save is enabled by a check that trims only spaces while `AgentKeyDebugModel.save` trims spaces and newlines, so a field holding only a pasted newline enables Save, which then does nothing without saying so; carried over from the old single block into both new blocks; debug builds only, no data lost or leaked (score 1); (xj) `AIProviderKeyUITests.testAPIKeyGroup_twoBlocksInOrder_anthropicSaveAndClear_dark` has no teardown, so a failure between its save and its clear leaves the fake Anthropic key in the simulator Keychain until a later launch passes `-uitestClearAgentKey`; test hygiene only (score 1).
+ALSO RECORDED:
+- (1) Slice 3 of 10 of the feature "coach-claude-provider" is done; slices 4 to 10 follow.
+- (2) New roadmap follow-ups (xi) and (xj), from this slice's reviews; (xk), from this slice's build: after Save the SecureField keeps focus, so the keyboard may cover the lower part of the group in `settings-05` and `settings-31`; the frame checks do not count the keyboard — a small picture-quality follow-up.
+- (3) Roadmap item (p), the API-key server proxy, gains one sentence (the feature file's section 11 for slice 3): "Today there are two DEBUG-only key entries, one per provider (OpenAI and Anthropic), on Settings → Developer Tools."
+- (4) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
