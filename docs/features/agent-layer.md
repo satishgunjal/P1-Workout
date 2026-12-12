@@ -265,11 +265,17 @@ All code paths are under `FitLog/FitLog/` unless stated.
   the stored choice (a Release build uses the OpenAI default whatever is stored); a UI-test launch holds it in
   memory from the default; a unit-test host does not read it. Nothing sends on the choice yet: every request still
   goes to OpenAI with `gpt-5.6-terra`.
-- **The key.** `KeychainKeyProvider` reads a generic-password item (`AgentKeychain`: service
-  `com.satish.FitLog.agent`, account `openai-api-key`) — the single identifier source for both the reader and the
-  writer; a miss throws `missingKey`. The only writer is the `#if DEBUG` Settings entry (`AgentKeyDebugStore.swift`,
-  this-device-only accessibility). The key is never displayed, logged or put in an error (writer errors carry only
-  the `OSStatus`). The shipping key path is a server proxy, not built.
+- **The key.** `KeychainKeyProvider` reads a generic-password item (`AgentKeychain`: ONE service,
+  `com.satish.FitLog.agent`, and one account per provider — `openai-api-key` for OpenAI, `anthropic-api-key` for
+  Anthropic — from the one mapping `AgentKeychain.account(for:)`; `AgentKeychain.account` is OpenAI's) — the single
+  identifier source for both the reader and the writer; a miss throws `missingKey`. The reader
+  (`KeychainKeyProvider(provider:)`) and the DEBUG writer (`KeychainAgentKeyStore(provider:)`) each take the provider;
+  their no-argument inits are OpenAI's, and only OpenAI's key is read to send anything. The only writer is the
+  `#if DEBUG` Settings entry (`AgentKeyDebugStore.swift`, this-device-only accessibility): two key blocks
+  (`AgentKeyBlock.all`, OpenAI then Anthropic), each with its own model over its own provider's store
+  (`AgentKeyGroupModel`), so saving or clearing one never changes the other. `-uitestClearAgentKey` clears both
+  (`AgentKeyBlock.clearAllStoredKeys()`). The key is never displayed, logged or put in an error (writer errors
+  carry only the `OSStatus`). The shipping key path is a server proxy, not built.
 - **The network session — nothing is stored (roadmap (db), 2026-10-12).** The provider's `session` defaults to
   `NoStoreNetworkSession.session`: ONE reused session from an `.ephemeral` configuration with `urlCache = nil` and
   `requestCachePolicy = .reloadIgnoringLocalCacheData`, so every call site (`CoachComposition`, `AgentLoop`,
@@ -832,6 +838,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   provider, kept across two stores, only the three keys written; the store in each build and test run.** →
   `AIProviderChoiceStoreTests`. The `#if DEBUG` and simulator checks that feed the source's mode → NO GUARD (the
   pure `mode` is tested, and the unit-test host's own source).
+- **One Keychain account per provider under the one service; the reader and the DEBUG writer built for a provider
+  name that provider's account; `-uitestClearAgentKey` clears both; a save or clear in one key block reaches only
+  that block's store, trimmed, and no presence line holds the value.** → `AIProviderKeyTests`;
+  `AIProviderKeyUITests.testClearAgentKeyArgument_clearsBothKeys`,
+  `testAPIKeyGroup_twoBlocksInOrder_anthropicSaveAndClear_dark`;
+  `AgentKeyDebugStoreTests.testWriterAndReaderShareIdentifiers` (OpenAI's defaults).
 - **`store: false` and stateless echo.** → `AgentLoopTests.testStoreFalse_onEveryRequest`,
   `testSecondRequest_echoesFunctionCall_thenMatchingOutput_inOrder`.
 - **No live API call in the gate** (A43). → structural only (`#if DEBUG` runner, no provider default, key-gated
@@ -944,7 +956,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentMemoryProposalTests.testFirstFact_endPositionMarkerWins_notMidText`.
 - **Golden runs never reach the thread.** → `GoldenRunnerTests.testRun_recordsAnswersAndMemory_andDeletesGoldenTurns`.
 - **Feedback export defaults to all turns.** → `FeedbackExportTests.testDefaultFilter_isAll_notRatedOnly`.
-- **The API key is never shown or leaked.** → `AgentKeyDebugStoreTests`; `AgentPRSettingsToolsTests` (`get_settings`).
+- **The API key is never shown or leaked.** → `AgentKeyDebugStoreTests`; `AIProviderKeyTests`
+  (`testStatusLines_neverContainTheValue`); `AgentPRSettingsToolsTests` (`get_settings`).
 - **No production force-unwraps in `Agent/`.** → verify-fitlog step 4a.
 - **Tool RESULT strings follow the displayed-copy rules.** → verify-fitlog step 4b.
 - **Schema v11 and v12 migrations.** → `AgentTurnMigrationTests`, `AgentMemoryMigrationTests`, and the

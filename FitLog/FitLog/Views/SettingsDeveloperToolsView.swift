@@ -6,13 +6,13 @@ import UIKit
 /// Settings → Developer Tools (docs/features/settings-export.md, "The Settings screen"). The WHOLE file is `#if DEBUG`:
 /// the screen, and the Settings row and group that open it, do not exist in a Release build (App Store, TestFlight).
 /// Four groups — API Key, Coach Spend, Coach Feedback, Golden Set — each holding the developer tool that was a debug
-/// card on the Settings screen, with every string and accessibility identifier unchanged.
+/// card on the Settings screen. The API Key group holds one key block per provider (OpenAI, then Anthropic); the
+/// OpenAI block keeps the original strings and accessibility identifiers.
 struct SettingsDeveloperToolsView: View {
     @Environment(\.modelContext) private var modelContext
 
-    // Debug-only agent API-key entry (Build H). Not compiled into release.
-    @State private var agentKeyInput = ""
-    @StateObject private var agentKeyModel = AgentKeyDebugModel()
+    // Debug-only agent API-key entry (Build H): one model per provider's key block. Not compiled into release.
+    @StateObject private var keyGroup = AgentKeyGroupModel()
     // Debug-only feedback export (Build 10, agent-layer #18). The filter the export applies.
     @State private var feedbackFilter = FeedbackExportFilter()
 
@@ -44,36 +44,13 @@ struct SettingsDeveloperToolsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// Agent API-key entry (Build H). Writes the SAME Keychain item `KeychainKeyProvider` reads (via `AgentKeychain`).
-    /// The stored key is NEVER shown — only a presence status line — and the paste field is a `SecureField`.
+    /// Agent API-key entry (Build H): one key block per provider, OpenAI first, then the one footnote under both. Each
+    /// block writes the SAME Keychain item `KeychainKeyProvider` reads for its provider (via `AgentKeychain`). The
+    /// group is ONE list row, so every control is in the tree at once. Shown whichever provider is chosen.
     private var agentKeyContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(agentKeyModel.statusText)
-                    .font(.subheadline)
-                    .accessibilityIdentifier("agentKeyStatus")
-                Spacer()
-                Image(systemName: agentKeyModel.isPresent ? "checkmark.seal.fill" : "key.slash")
-                    .foregroundStyle(agentKeyModel.isPresent ? Color.green : Color.secondary)
-            }
-            SecureField("Paste OpenAI API key", text: $agentKeyInput)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .textContentType(.oneTimeCode)   // avoid the password-autofill accessory
-                .accessibilityIdentifier("agentKeyField")
-            HStack {
-                Button("Save") {
-                    agentKeyModel.save(agentKeyInput)
-                    agentKeyInput = ""            // never keep the pasted value around
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(agentKeyInput.trimmingCharacters(in: .whitespaces).isEmpty)
-                .accessibilityIdentifier("agentKeySave")
-
-                Button("Clear", role: .destructive) { agentKeyModel.clear() }
-                    .buttonStyle(.bordered)
-                    .disabled(!agentKeyModel.isPresent)
-                    .accessibilityIdentifier("agentKeyClear")
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(AgentKeyBlock.all, id: \.provider) { block in
+                AgentKeyBlockView(block: block, model: keyGroup.model(for: block.provider))
             }
             Text("Debug builds only. Stored in the Keychain (after first unlock, this device only) — never synced to iCloud, never displayed. Release will use a server proxy instead.")
                 .font(.caption)
@@ -196,6 +173,51 @@ struct SettingsDeveloperToolsView: View {
         var presenter = root
         while let presented = presenter.presentedViewController { presenter = presented }
         presenter.present(av, animated: true)
+    }
+}
+
+/// One provider's key block in the API Key group: the small label, the presence line with its icon, the paste field
+/// and Save / Clear. The stored key is NEVER shown — only the presence line — and the paste field is a `SecureField`
+/// whose value is dropped as soon as it is saved.
+private struct AgentKeyBlockView: View {
+    let block: AgentKeyBlock
+    @ObservedObject var model: AgentKeyDebugModel
+    @State private var input = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(block.label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier(block.labelID)
+            HStack {
+                Text(model.statusText)
+                    .font(.subheadline)
+                    .accessibilityIdentifier(block.statusID)
+                Spacer()
+                Image(systemName: model.isPresent ? "checkmark.seal.fill" : "key.slash")
+                    .foregroundStyle(model.isPresent ? Color.green : Color.secondary)
+            }
+            SecureField(block.placeholder, text: $input)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .textContentType(.oneTimeCode)   // avoid the password-autofill accessory
+                .accessibilityIdentifier(block.fieldID)
+            HStack {
+                Button("Save") {
+                    model.save(input)
+                    input = ""                    // never keep the pasted value around
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier(block.saveID)
+
+                Button("Clear", role: .destructive) { model.clear() }
+                    .buttonStyle(.bordered)
+                    .disabled(!model.isPresent)
+                    .accessibilityIdentifier(block.clearID)
+            }
+        }
     }
 }
 #endif

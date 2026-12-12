@@ -491,7 +491,15 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   Developer group and its row are `#if DEBUG`, so none of them exists in a Release build (App Store, TestFlight).
   Titled "Developer Tools", four groups in order (header identifiers `developerHeaderAPIKey`,
   `developerHeaderCoachSpend`, `developerHeaderCoachFeedback`, `developerHeaderGoldenSet`), each holding one tool:
-  - **API Key** — a `SecureField`, Save, Clear and a presence line; the key is never shown.
+  - **API Key** — two key blocks, always (whichever provider is chosen), "OpenAI" then "Anthropic", in ONE list row
+    with the footnote once under both. Each block, top to bottom: the small label (the provider's name), the
+    presence line with its icon ("API key stored on this device" / "No API key stored"), a `SecureField` with its
+    placeholder ("Paste OpenAI API key" / "Paste Anthropic API key"), then Save (enabled once something is typed; it
+    empties the field after saving) and Clear (enabled while a key is stored). Identifiers: OpenAI's `agentKeyLabel`,
+    `agentKeyStatus`, `agentKeyField`, `agentKeySave`, `agentKeyClear`; Anthropic's `anthropicKeyLabel`,
+    `anthropicKeyStatus`, `anthropicKeyField`, `anthropicKeySave`, `anthropicKeyClear`. Each block saves to and
+    clears only its own provider's Keychain item, so one never changes the other (`docs/features/agent-layer.md`
+    "Provider"). The key is never shown.
   - **Coach Spend** — "Last turn · $X" (priced at that turn's own model's list price) with "in N · out N ·
     reasoning N" (or "No turns yet this install."), and "Month total · N tokens across N turns"; reasoning tokens are
     billed and included. Its last line: "Reasoning tokens are billed and are included above. Each turn is priced at
@@ -1265,6 +1273,18 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Developer Tools holds API Key, Coach Spend, Coach Feedback and Golden Set, in that order, each tool under its
   header, and the main screen holds none of them** →
   `SettingsMainScreenUITests.testDeveloperTools_holdsTheFourTools_andTheMainScreenHoldsNone`.
+- **The API Key group holds two key blocks in order — "OpenAI" (label, `agentKeyStatus`, `agentKeyField` with "Paste
+  OpenAI API key", Save, Clear), then "Anthropic" (label, `anthropicKeyStatus`, `anthropicKeyField` with "Paste
+  Anthropic API key", Save, Clear) — and one footnote under both; with both empty no Save or Clear is enabled; a save
+  in the Anthropic block makes only its line read "API key stored on this device" (OpenAI's still reads "No API key
+  stored"), empties the field and shows the value nowhere, and its Clear returns it to "No API key stored"** →
+  `AIProviderKeyUITests.testAPIKeyGroup_twoBlocksInOrder_anthropicSaveAndClear_dark`
+  (`settings-31-agent-key-anthropic-present-dark`); through spy stores, each block calls only its own store with the
+  trimmed value → `AIProviderKeyTests`. **The OpenAI block's three states, the Anthropic block empty in each** →
+  `AgentKeyScreenshotTests.testAgentKeySectionStates` (`settings-04-agent-key-empty-dark`,
+  `settings-05-agent-key-present-dark`, `settings-06-agent-key-cleared-dark`). **`-uitestClearAgentKey` clears both
+  keys, and two saved keys survive a relaunch without it** →
+  `AIProviderKeyUITests.testClearAgentKeyArgument_clearsBothKeys`.
 - **The Coach screen lists Usage, Memory, Conversation and Data, in that order, each header's words, with the headline,
   the detail line, the "Monthly limit" stepper between the detail line and the Memory header, the Usage footnote,
   "What Coach Remembers" reading "None" on an empty store, the footnote "Coach uses these facts on every question.",
@@ -1478,7 +1498,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testBackupDataCardDark` — the top of the Backup and Restore screen, its Back Up and Restore groups and their
   footnotes, without scrolling, the Automatic Backup switch among the rows (off, not enabled signed out) —
   `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark` — "Restore from a File?"
-  over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark`, and the Back Up to
+  over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark` — the API Key header
+  and both key fields in frame at the top of Developer Tools, both keys empty; `settings-10-developer-tools-dark` —
+  and the Back Up to
   iCloud row's states through the fake status, each asserting first (`openBackupScreen(fake:)`) the button's exact
   label, the Automatic Backup switch (labelled exactly "Automatic Backup", off, on screen, with no Frequency row), the
   Back Up footnote and that what it names is on screen: `testBackupPreparingDark` ("Preparing…", the spinner, the button not tappable;
@@ -1509,7 +1531,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   menu open with its four options, then closed by choosing "Every 30 days"; `settings-23-backup-frequency-menu-dark`)
   and `testBackupAutomaticSignedOutDark` (relaunched signed out, the switch on and dimmed, the Frequency row reading
   "Every 30 days" and dimmed, Back Up to iCloud dimmed, the footnote with the sign-in sentence first and the automatic
-  sentence last; `settings-24-backup-automatic-signed-out-dark`), …), `AgentKeyScreenshotTests`, `FeedbackExportScreenshotTests`,
+  sentence last; `settings-24-backup-automatic-signed-out-dark`), …), `AgentKeyScreenshotTests`, `AIProviderKeyUITests`
+  (`settings-31-agent-key-anthropic-present-dark`), `FeedbackExportScreenshotTests`,
   `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`, `CustomExercisesScreenshotTests`; regenerated with
   `scripts/regen-screenshots.sh`. Any screenshot target is brought fully into view with the shared
   `ScreenshotVisibility.scrollUntilFullyVisible`. The shared Settings helpers (opening Settings, a row's text and

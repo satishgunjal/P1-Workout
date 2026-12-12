@@ -2,11 +2,12 @@
 import Foundation
 import Security
 
-/// DEBUG-ONLY writing of the agent API key into the Keychain (Phase 5.1 Build H). The whole file is
+/// DEBUG-ONLY writing of the agent API keys into the Keychain (Phase 5.1 Build H). The whole file is
 /// wrapped in `#if DEBUG`, so NONE of this can compile into a release build — the shipping key path is
-/// a server proxy (App Attest), a later phase. It writes the SAME generic-password item that
-/// `KeychainKeyProvider` reads (identifiers from `AgentKeychain`, the single source of truth), so a
-/// saved key is exactly the key the agent reads.
+/// a server proxy (App Attest), a later phase. For each provider it writes the SAME generic-password
+/// item that `KeychainKeyProvider` reads for that provider (identifiers from `AgentKeychain`, the single
+/// source of truth: one service, one account per provider), so a saved key is exactly the key the agent
+/// reads, and one provider's key never lands in the other's item.
 ///
 /// The key value NEVER appears in a status line, a log, a print, or an error: errors carry only the
 /// OSStatus code, presence is a Bool, and the stored value is never read back into the UI.
@@ -25,7 +26,8 @@ protocol AgentKeyStore {
 /// A Keychain error that carries ONLY the OSStatus — never the key material.
 enum AgentKeyStoreError: Error { case keychain(OSStatus) }
 
-/// The real Keychain-backed store. Writes/deletes the generic-password item `KeychainKeyProvider` reads.
+/// The real Keychain-backed store. Writes/deletes the generic-password item `KeychainKeyProvider` reads for the
+/// same provider (the no-argument init: OpenAI's).
 /// `nonisolated`: a pure value type (Keychain wrapper; only two String fields), so its init is callable
 /// from the nonisolated default-argument context of the `@MainActor` `AgentKeyDebugModel` without a
 /// warning. The `AgentKeyStore` protocol is left as-is so the tests' `@MainActor` spy still conforms.
@@ -36,6 +38,11 @@ nonisolated struct KeychainAgentKeyStore: AgentKeyStore {
     init(service: String = AgentKeychain.service, account: String = AgentKeychain.account) {
         self.service = service
         self.account = account
+    }
+
+    /// The writer of `provider`'s own Keychain item (the one service, that provider's account).
+    init(provider: AIProvider) {
+        self.init(account: AgentKeychain.account(for: provider))
     }
 
     private var baseQuery: [String: Any] {
@@ -68,6 +75,54 @@ nonisolated struct KeychainAgentKeyStore: AgentKeyStore {
         let status = SecItemDelete(baseQuery as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw AgentKeyStoreError.keychain(status)
+        }
+    }
+}
+
+/// One provider's key block in Developer Tools' API Key group: its label, its field's placeholder, its accessibility
+/// identifiers and its Keychain store. A pure value; `all` is the order on screen (OpenAI, then Anthropic).
+/// `nonisolated`: pure constants, so any context may read it; only `clearAllStoredKeys` touches a store, on the
+/// main actor.
+nonisolated struct AgentKeyBlock: Equatable {
+    let provider: AIProvider
+
+    /// The blocks in their order on screen.
+    static let all: [AgentKeyBlock] = [AgentKeyBlock(provider: .openAI), AgentKeyBlock(provider: .anthropic)]
+
+    /// The small label above the block: the provider's name.
+    var label: String { provider.displayName }
+
+    /// The key field's placeholder.
+    var placeholder: String {
+        switch provider {
+        case .openAI: return "Paste OpenAI API key"
+        case .anthropic: return "Paste Anthropic API key"
+        }
+    }
+
+    /// The identifiers' prefix: OpenAI keeps the block's original identifiers (`agentKey…`).
+    private var idPrefix: String {
+        switch provider {
+        case .openAI: return "agentKey"
+        case .anthropic: return "anthropicKey"
+        }
+    }
+
+    var statusID: String { idPrefix + "Status" }
+    var fieldID: String { idPrefix + "Field" }
+    var saveID: String { idPrefix + "Save" }
+    var clearID: String { idPrefix + "Clear" }
+    var labelID: String { idPrefix + "Label" }
+
+    /// The real Keychain store of this block's own provider.
+    var keychainStore: KeychainAgentKeyStore { KeychainAgentKeyStore(provider: provider) }
+
+    /// Clears every block's stored key, each once, in `all`'s order (`-uitestClearAgentKey`). A failure is ignored,
+    /// as the launch handler always did: it only readies a test's empty start.
+    @MainActor
+    static func clearAllStoredKeys(storeFor: (AgentKeyBlock) -> AgentKeyStore = { $0.keychainStore }) {
+        for block in all {
+            try? storeFor(block).clear()
         }
     }
 }
@@ -117,5 +172,26 @@ final class AgentKeyDebugModel: ObservableObject {
 
     /// Re-read presence (e.g. on section appear).
     func refresh() { isPresent = store.hasKey() }
+}
+
+/// The API Key group's models: one `AgentKeyDebugModel` per key block, each over its own provider's store, so a save
+/// or clear in one block never reaches the other's Keychain item. Tests inject spy stores through `storeFor`.
+@MainActor
+final class AgentKeyGroupModel: ObservableObject {
+    private let openAIModel: AgentKeyDebugModel
+    private let anthropicModel: AgentKeyDebugModel
+
+    init(storeFor: (AgentKeyBlock) -> AgentKeyStore = { $0.keychainStore }) {
+        openAIModel = AgentKeyDebugModel(store: storeFor(AgentKeyBlock(provider: .openAI)))
+        anthropicModel = AgentKeyDebugModel(store: storeFor(AgentKeyBlock(provider: .anthropic)))
+    }
+
+    /// The model of `provider`'s block.
+    func model(for provider: AIProvider) -> AgentKeyDebugModel {
+        switch provider {
+        case .openAI: return openAIModel
+        case .anthropic: return anthropicModel
+        }
+    }
 }
 #endif

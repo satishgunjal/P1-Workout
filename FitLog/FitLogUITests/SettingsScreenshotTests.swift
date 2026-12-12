@@ -292,7 +292,9 @@ final class SettingsScreenshotTests: XCTestCase {
 
     // MARK: - 8. Developer Tools (dark)
 
-    /// Settings → Developer Tools at the top of the screen: the API Key and Coach Spend groups, with an empty key.
+    /// Settings → Developer Tools at the top of the screen: the API Key group — its header and both key blocks, OpenAI's
+    /// and Anthropic's fields in frame — with both keys empty. The Coach Spend group below it is checked, and pictured,
+    /// by `AIProviderSpendUITests` (`settings-30`).
     @MainActor
     func testDeveloperToolsScreenDark() throws {
         continueAfterFailure = false
@@ -309,9 +311,12 @@ final class SettingsScreenshotTests: XCTestCase {
         XCTAssertTrue(spend.exists, "the Coach Spend header")
         XCTAssertEqual(spend.label.lowercased(), "coach spend")
         let field = app.secureTextFields["agentKeyField"]
-        XCTAssertTrue(field.exists, "the key field")
-        XCTAssertTrue(isFullyVisible(apiKey, in: app) && isFullyVisible(field, in: app) && isFullyVisible(spend, in: app),
-                      "the API Key group and the Coach Spend header are in frame at the top of the screen")
+        XCTAssertTrue(field.exists, "the OpenAI key field")
+        let anthropicField = app.secureTextFields["anthropicKeyField"]
+        XCTAssertTrue(anthropicField.exists, "the Anthropic key field")
+        XCTAssertTrue(isFullyVisible(apiKey, in: app) && isFullyVisible(field, in: app)
+                      && isFullyVisible(anthropicField, in: app),
+                      "the API Key header and both key fields are in frame at the top of the screen")
         shot("settings-10-developer-tools-dark")
     }
 
