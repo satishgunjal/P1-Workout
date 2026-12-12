@@ -272,7 +272,7 @@ Under the last group, centred and grey, the version line "FitLog {version} ({bui
 - **Body Weight:** the last weigh-in in the display unit with the display rounding (80 kg reads "176.5 lbs") or
   "None"; opens the Body Weight screen (below). The three Workouts values are read with `@Query`, so each is current
   when the user comes back from its screen.
-- **Coach:** the month's estimate and the limit in the allowance's money format ("$0.19 of $10"); "Paused" when the
+- **Coach:** the month's estimate and the limit in the allowance's money format ("$0.26 of $10"); "Paused" when the
   limit is $0; "Limit reached" once the estimate has reached the limit — from the same `AgentSpendMeter` summary the
   Coach screen's Usage group reads. Opens the Coach screen (below). A limit change or a delete-all on the Coach screen
   redraws this row: the Coach screen calls back (`onUsageChanged`), which bumps `SettingsView.coachUsageRevision`, a
@@ -455,10 +455,11 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
 - **The Coach screen** (`Views/SettingsCoachView.swift`), titled "Coach": an inset-grouped list of four groups in order,
   each header carrying an accessibility identifier (`coachHeaderUsage`, `coachHeaderMemory`, `coachHeaderConversation`,
   `coachHeaderData`) and each with a small grey footnote:
-  - **Usage:** one row with a headline ("About $0.19 of $10 used this month", identifier `coachUsageHeadline`), a
-    progress bar (red at the limit, the accent colour otherwise) and a detail line ("3 questions · $9.81 left",
-    `coachUsageDetail`), every figure computed from `AgentTurn`'s input, output and reasoning tokens ×
-    `AgentConfiguration`'s prices (no cost is stored); at the cap, one more line (`coachUsageAtCap`) — "Coach is paused —
+  - **Usage:** one row with a headline ("About $0.26 of $10 used this month", identifier `coachUsageHeadline`), a
+    progress bar (red at the limit, the accent colour otherwise) and a detail line ("3 questions · $9.74 left",
+    `coachUsageDetail`), every figure computed from `AgentTurn`'s input, output and reasoning tokens, each turn at its
+    own model's list price (`AgentConfiguration.listPrices(forModelId:)`, `docs/features/agent-layer.md` "Consent and
+    spend"; no cost is stored); at the cap, one more line (`coachUsageAtCap`) — "Coach is paused —
     the monthly limit is set to $0. Raise it in Settings to ask again." when the limit is $0, otherwise "You've reached
     this month's $10 Coach limit. Raise it in Settings, or wait for the reset." (`AgentSpendSummary.capReachedMessage`).
     Then, its own row, a Stepper "Monthly limit · $10" (`coachUsageCapStepper`) from $0 to $200 in $5 steps, writing
@@ -491,8 +492,10 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
   Titled "Developer Tools", four groups in order (header identifiers `developerHeaderAPIKey`,
   `developerHeaderCoachSpend`, `developerHeaderCoachFeedback`, `developerHeaderGoldenSet`), each holding one tool:
   - **API Key** — a `SecureField`, Save, Clear and a presence line; the key is never shown.
-  - **Coach Spend** — "Last turn · $X" with "in N · out N · reasoning N" (or "No turns yet this install."), and
-    "Month total · N tokens across N turns"; reasoning tokens are billed and included.
+  - **Coach Spend** — "Last turn · $X" (priced at that turn's own model's list price) with "in N · out N ·
+    reasoning N" (or "No turns yet this install."), and "Month total · N tokens across N turns"; reasoning tokens are
+    billed and included. Its last line: "Reasoning tokens are billed and are included above. Each turn is priced at
+    its own model's list price — an estimate, not a bill."
   - **Coach Feedback** — a summary line ("N turns logged · N unrated · N made no tool call"), a Rating filter
     (All turns · Rated only · Thumbs up · Thumbs down · Unrated only; default All turns), a Dates filter (All time ·
     Last 30 days · Last 7 days; default All time), a Prompt version filter (All versions, or one; shown only when the
@@ -1462,6 +1465,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `settings-27-main-backup-checking-dark` and `settings-28-main-backup-unavailable-dark` show them).
 - **Developer Tools — its group, its row and its screen — is compiled in Debug builds only** → NO GUARD (the gate
   builds Debug); keep `SettingsDeveloperToolsView.swift` wholly inside `#if DEBUG`, and the Developer group too.
+- **Coach spend reads at each turn's own model's list price on every surface — with `-uitestSeedAgentSpend` the
+  Coach row shows "$0.26 of $10" (never the placeholder's "$0.19") and the Usage headline reads exactly "About $0.26
+  of $10 used this month"; Coach Spend's "Last turn" is that turn's own price, its month total reads 69,400 tokens
+  across 3 turns, and its last line is exactly the new sentence, once, with no "Prices are placeholders"** →
+  `AIProviderSpendUITests.testSeededSpend_coachRowAndHeadline_atListPrices`,
+  `AIProviderSpendUITests.testCoachSpendGroup_listPricesAndTheNewSentence_dark`
+  (`settings-30-developer-tools-coach-spend-dark`); the meter's arithmetic → `AIProviderPricesTests`
+  (`docs/features/agent-layer.md` "Rules for changing it").
 - **The Settings screens** → `SettingsScreenshotTests` (`testSettingsLayout`, `testDarkModePersistence` — the two
   overview tests assert, before their shots, that the Apple Health row is on screen and reads "Not Connected" —
   `testBackupDataCardDark` — the top of the Backup and Restore screen, its Back Up and Restore groups and their

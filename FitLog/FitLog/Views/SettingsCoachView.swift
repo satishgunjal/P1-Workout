@@ -46,8 +46,7 @@ struct SettingsCoachView: View {
     ///
     /// Every figure is COMPUTED from the token counts on `AgentTurn` — nothing is stored.
     private var usageGroup: some View {
-        let summary = AgentSpendMeter(context: modelContext,
-                                      prices: AgentConfiguration().prices).summary()
+        let summary = AgentSpendMeter(context: modelContext).summary()
         return Section {
             VStack(alignment: .leading, spacing: 10) {
                 Text(summary.headline)

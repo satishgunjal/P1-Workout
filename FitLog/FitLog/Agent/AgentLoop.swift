@@ -183,10 +183,11 @@ final class AgentLoop {
             memory: StoreAgentMemory(context: context),
             // Component #11 (Slice 3a): the live path carries the ambient active-session block every turn.
             activeSession: StoreActiveSessionContext(context: context),
-            // The REAL spend meter (#14): reads this month's turns, prices them from configuration, and
-            // compares against the operator's UserDefaults cap. Injectable for the same reason
-            // `provider`/`consent` are — so a test path goes THROUGH this factory rather than around it.
-            spendGate: spendGate ?? AgentSpendMeter(context: context, prices: config.prices))
+            // The REAL spend meter (#14): reads this month's turns, prices each at its own model's list
+            // price (the table in AgentConfiguration), and compares against the operator's UserDefaults cap.
+            // Injectable for the same reason `provider`/`consent` are — so a test path goes THROUGH this
+            // factory rather than around it.
+            spendGate: spendGate ?? AgentSpendMeter(context: context))
     }
 
     /// The CONSENT-GATED public entry (Build F, component #7). Enforces the `workout` consent scope

@@ -162,7 +162,7 @@ struct SettingsView: View {
     /// `coachUsageRevision` so a limit change or a delete-all on the Coach screen redraws this row.
     private var coachGroup: some View {
         _ = coachUsageRevision
-        let summary = AgentSpendMeter(context: modelContext, prices: AgentConfiguration().prices).summary()
+        let summary = AgentSpendMeter(context: modelContext).summary()
         return Section {
             NavigationLink {
                 SettingsCoachView(onUsageChanged: { coachUsageRevision += 1 })

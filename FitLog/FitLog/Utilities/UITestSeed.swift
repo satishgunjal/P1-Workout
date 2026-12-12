@@ -213,8 +213,8 @@ enum UITestSeed {
                     inputTokens: input, outputTokens: output, reasoningTokens: reasoning))
             }
             if overCap {
-                // THREE turns priced past the $1 cap set below (~$0.36 each at the shipped placeholder
-                // prices, so ~$1.07 total). Three rather than a dozen: these rows are also thread
+                // THREE turns priced past the $1 cap set below (~$0.46 each at gpt-5.6-terra's list
+                // price, so ~$1.37 total). Three rather than a dozen: these rows are also thread
                 // exchanges, and a screenshot of the cap message should show a plausible conversation
                 // that ran out of allowance, not a wall of fixture rows.
                 spendTurn(180, "How did my last session go?",

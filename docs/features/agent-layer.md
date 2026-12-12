@@ -245,7 +245,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   (below) is inert for it. Price per token is not a capability: it stays in `AgentConfiguration`.
 - **Configuration.** `AgentConfiguration` holds the provider (`AIProvider`: `openai` or `anthropic`), the model,
   effort (`low`), `promptVersion` (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window
-  and result bounds, and the token prices (placeholders). `AgentConfiguration()` is the OpenAI default: OpenAI,
+  and result bounds, one price set `prices` (the placeholder 1.25 / 10 / 10, read only by the golden-set run
+  estimate), and the price table `listPrices(forModelId:)` (see "Consent and spend"). `AgentConfiguration()` is
+  the OpenAI default: OpenAI,
   `gpt-5.6-terra`, `low`, `https://api.openai.com/v1/responses`. Its `extension AIProvider` holds each provider's
   models in menu order with its default — OpenAI: `gpt-5.6-terra` (the default); Anthropic: `claude-sonnet-5-5`
   (the default), `claude-haiku-5-5`, `claude-opus-5-5` — and its endpoint: OpenAI's Responses API
@@ -318,10 +320,22 @@ All code paths are under `FitLog/FitLog/` unless stated.
   schema, not backup). The gate passes only when a record exists, is granted, and its version is at least the
   scope's current version. No record, a decline, or an older version → not granted; nothing grants by default.
   A new scope (health, 5.4) is a new enum case.
-- **Spend.** `AgentSpendMeter` sums this calendar month's `AgentTurn` tokens (every status) and prices them with
-  `AgentConfiguration.prices`. At or over the cap (`agentMonthlyCapUSD`, default $10; $0 means Coach is paused) a
+- **Spend.** `AgentSpendMeter` reads this calendar month's `AgentTurn` rows (every status), prices each turn at
+  its own stored model's list price, and sums those costs; the last-turn figure is priced by that turn's own
+  model. The price table is `AgentConfiguration.listPrices(forModelId:)`, in USD per million input / output /
+  reasoning tokens, matched on the exact id: `gpt-5.6-terra` 2.00 / 12.00 / 12.00, `claude-sonnet-5-5` 2.00 /
+  10.00 / 10.00, `claude-haiku-5-5` 0.10 / 0.50 / 0.50, `claude-opus-5-5` 4.00 / 20.00 / 20.00, and any other id
+  1.25 / 10.00 / 10.00 (the placeholder row). A meter given an explicit price set prices every turn with that set
+  (tests only). The four production meters — the loop's gate in `AgentLoop.live`, the Settings Coach row, Settings
+  → Coach's Usage group and Developer Tools' Coach Spend — pass no price set, so they use the table. Cost is
+  computed, never stored (A46). At or over the cap (`agentMonthlyCapUSD`, default $10; $0 means Coach is paused) a
   turn does not start — no provider call, no turn. A failed fetch reports zero spend, so the guardrail fails open.
   The cap is a local guardrail, not enforceable (a reinstall resets it); real enforcement is the release proxy.
+- **The figure is an ESTIMATE at the full list price, not the bill.** Claude's real bill differs: input seen in
+  the last five minutes (the cached prefix) is billed at 5% (Sonnet, Opus) or 10% (Haiku) of the input price, and
+  the first sending of the cached prefix at 125%. So over a turn with tool rounds the estimate reads high, and on a
+  single-round turn after a pause it reads low, by a quarter of the cached prefix's input price. An exact figure
+  needs a stored cached-token count per turn — a schema change, a follow-up.
 - Files: `Agent/AgentConsent.swift`, `Agent/AgentSpend.swift`.
 
 ### Messages sent each turn
@@ -774,6 +788,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Consent before spend; at the cap nothing runs.** → `AgentSpendTests.testConsentIsCheckedBeforeTheCap`,
   `testAtTheCap_theLoopMakesZEROProviderCalls_andWritesNoTurn`.
 - **Cost is computed, never stored** (A46). → `AgentSpendTests.testChangingThePrices_repricesTheSameStoredTurns`.
+- **Each turn is priced at its own model's list price; the production meters use the table.** →
+  `AIProviderPricesTests.testPriceTable_givesEachModelItsOwnRow`, `testPriceTable_anyOtherIdGetsThePlaceholderRow`,
+  `testMeterWithNoPrices_sumsEachTurnAtItsOwnModelsPrice`, `testMeterWithNoPrices_lastTurnIsPricedByItsOwnModel`,
+  `testMeterWithExplicitPrices_pricesEveryTurnWithThatSet`, `testSeededSpendTurns_readAtListPrices`,
+  `testLive_withNoSpendGate_stopsAtTheCapAnOpusTurnReaches` (control:
+  `testLive_withNoSpendGate_runsWhenTheSameTokensAreNotOpus`); `AIProviderSpendUITests` (the Coach row, the
+  Usage headline and the Coach Spend group).
 - **Iteration cap, reasoning-aware budget, window clamp.** → `AgentLoopTests.testIterationCap_yieldsDegraded`,
   `testTokenBudget_exceeded_yieldsDegraded_andStops`, `testReasoningTokensAlone_exceedBudget`;
   `AgentCapabilityTests.testSmallerContextWindow_clampsTheBudget`.

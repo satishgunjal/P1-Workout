@@ -15,7 +15,8 @@ import SwiftData
 /// counts; money is derived at read time by multiplying them by the prices in `AgentConfiguration`. A
 /// price change therefore reprices all history correctly instead of requiring a rewrite, and no stored
 /// figure can drift away from the tokens it came from. A unit test proves it by changing the prices and
-/// watching the same rows report a different spend.
+/// watching the same rows report a different spend. Each turn is priced at its OWN stored model's list
+/// price (`AgentConfiguration.listPrices(forModelId:)`), and the month is the sum of those.
 ///
 /// **REASONING TOKENS COUNT.** They are billed and invisible. The Q4 benchmark measured a run spending
 /// 10,725 output tokens on an answer no longer than a 1,452-token run; a spend figure that ignores
@@ -27,10 +28,10 @@ import SwiftData
 
 /// Per-million-token prices, the multipliers that turn stored tokens into money.
 ///
-/// ⚠️ **THE DEFAULTS ARE PLACEHOLDERS, not quoted prices.** They are a plausible order of magnitude so
-/// the meter reads sensibly out of the box; the operator must set them to what their provider actually
-/// charges. Everything this file reports is therefore an ESTIMATE, and the UI says so — it is not a
-/// bill, and it cannot see anything spent outside this app.
+/// The real prices are the per-model list prices in `AgentConfiguration.listPrices(forModelId:)`; this
+/// type's defaults (1.25 / 10 / 10) are the PLACEHOLDER row that table gives any id it does not know.
+/// Everything this file reports is an ESTIMATE at the full list price, and the UI says so — it is not a
+/// bill (prompt caching and other discounts are not seen), and it cannot see anything spent outside this app.
 struct AgentTokenPrices: Equatable {
     /// USD per 1,000,000 input (prompt) tokens.
     var inputPerMillionUSD: Double
@@ -169,7 +170,8 @@ struct AgentSpendSummary: Equatable {
     let inputTokens: Int
     let outputTokens: Int
     let reasoningTokens: Int
-    /// Estimated spend in USD, from the tokens above and the current prices.
+    /// Estimated spend in USD: the sum of each turn's own cost (its own model's list price, or the meter's
+    /// explicit price set).
     let estimatedUSD: Double
     /// The operator's ceiling for the period. `0` = Coach paused.
     let capUSD: Double
@@ -220,29 +222,39 @@ struct AgentSpendSummary: Equatable {
 @MainActor
 struct AgentSpendMeter: AgentSpendGate {
     private let context: ModelContext
-    private let prices: AgentTokenPrices
+    /// An explicit price set for EVERY turn, or nil: each turn at its own model's list price.
+    private let prices: AgentTokenPrices?
     private let capStore: AgentSpendCapStore
     private let now: () -> Date
 
-    /// `prices` and `capStore` are nil-defaulted and resolved in the BODY rather than as default
-    /// arguments: a default argument is evaluated in a nonisolated context, and constructing a
-    /// main-actor-isolated value there warns. `AgentLoop.init` documents the same trap for
+    /// `prices`: nil (the production meters) prices each turn at its own stored model's list price from
+    /// `AgentConfiguration.listPrices(forModelId:)`; an explicit set prices EVERY turn with that set.
+    /// `capStore` nil means the UserDefaults cap. Both are nil-defaulted and resolved in the BODY rather
+    /// than as default arguments: a default argument is evaluated in a nonisolated context, and
+    /// constructing a main-actor-isolated value there warns. `AgentLoop.init` documents the same trap for
     /// `AgentConfiguration` and `AgentConsentStore` — this follows it rather than re-learning it.
     init(context: ModelContext,
          prices: AgentTokenPrices? = nil,
          capStore: AgentSpendCapStore? = nil,
          now: @escaping () -> Date = Date.init) {
         self.context = context
-        self.prices = prices ?? AgentTokenPrices()
+        self.prices = prices
         self.capStore = capStore ?? UserDefaultsAgentSpendCapStore()
         self.now = now
     }
 
-    /// The current period's summary. Reads only `AgentTurn` rows at or after the period start.
+    /// The prices for `turn`: the explicit set when one was given, else the turn's own model's list price.
+    private func pricesForTurn(_ turn: AgentTurn) -> AgentTokenPrices {
+        prices ?? AgentConfiguration.listPrices(forModelId: turn.modelId)
+    }
+
+    /// The current period's summary. Reads only `AgentTurn` rows at or after the period start. The money
+    /// figure is the SUM of each turn's own cost, so turns of different models are each priced correctly.
     func summary() -> AgentSpendSummary {
         let today = now()
         let periodStart = AgentSpendPeriod.start(containing: today)
         var input = 0, output = 0, reasoning = 0, count = 0
+        var usd = 0.0
         let descriptor = FetchDescriptor<AgentTurn>(
             predicate: #Predicate<AgentTurn> { $0.createdAt >= periodStart })
         do {
@@ -251,6 +263,7 @@ struct AgentSpendMeter: AgentSpendGate {
                 input += turn.inputTokens
                 output += turn.outputTokens
                 reasoning += turn.reasoningTokens
+                usd += pricesForTurn(turn).cost(of: turn)
             }
         } catch {
             // TRANSIENT per the LOCKED CRUD convention: a failed READ costs a figure on a card, not
@@ -269,17 +282,17 @@ struct AgentSpendMeter: AgentSpendGate {
             inputTokens: input,
             outputTokens: output,
             reasoningTokens: reasoning,
-            estimatedUSD: prices.cost(inputTokens: input, outputTokens: output, reasoningTokens: reasoning),
+            estimatedUSD: usd,
             capUSD: capStore.monthlyCapUSD)
     }
 
-    /// The most recent turn's estimated cost — the DEBUG per-turn figure, so an expensive question is
-    /// visible immediately instead of at the end of the month.
+    /// The most recent turn's estimated cost, priced by that turn's own model (or the explicit set) — the
+    /// DEBUG per-turn figure, so an expensive question is visible immediately instead of at the end of the month.
     func lastTurnEstimate() -> (turn: AgentTurn, usd: Double)? {
         var descriptor = FetchDescriptor<AgentTurn>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
         descriptor.fetchLimit = 1
         guard let turn = try? context.fetch(descriptor).first else { return nil }
-        return (turn, prices.cost(of: turn))
+        return (turn, pricesForTurn(turn).cost(of: turn))
     }
 
     // MARK: AgentSpendGate

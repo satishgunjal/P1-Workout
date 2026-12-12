@@ -88,7 +88,7 @@ struct SettingsDeveloperToolsView: View {
     /// This tells you it was the one you just asked, while you still remember what you asked — which is the only moment
     /// the information can change what you do next.
     private var spendContent: some View {
-        let meter = AgentSpendMeter(context: modelContext, prices: AgentConfiguration().prices)
+        let meter = AgentSpendMeter(context: modelContext)
         let summary = meter.summary()
         let last = meter.lastTurnEstimate()
         return VStack(alignment: .leading, spacing: 8) {
@@ -112,7 +112,7 @@ struct SettingsDeveloperToolsView: View {
             // REASONING tokens are billed and invisible in the answer; a figure that drops them is
             // not a spend figure (the Q4 benchmark: 10,725 reasoning-heavy output tokens for an
             // answer no longer than a 1,452-token run).
-            Text("Reasoning tokens are billed and are included above. Prices are placeholders in AgentConfiguration — set them to your provider's real rates.")
+            Text("Reasoning tokens are billed and are included above. Each turn is priced at its own model's list price — an estimate, not a bill.")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }

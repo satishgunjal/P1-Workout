@@ -1,8 +1,9 @@
 import Foundation
 
 /// Central configuration for the agent provider (component #1). The provider, model id, reasoning effort, prompt
-/// version, endpoint and the Anthropic API version live HERE — never scattered through code (A8) — so a
-/// model/effort/endpoint swap is a one-line change and every turn is stamped with a value read from one place
+/// version, endpoint, the Anthropic API version and the price table (`listPrices(forModelId:)`) live HERE —
+/// never scattered through code (A8) — so a model/effort/endpoint swap is a one-line change and every turn
+/// is stamped with a value read from one place
 /// (forward-compat: safe model swaps). Defaults are the Q4-resolved choice (decisions 2026-08-15): OpenAI's
 /// `gpt-5.6-terra` at reasoning effort `low`. The `extension AIProvider` below lists each provider's models, its
 /// default model and its endpoint; `standard(for:modelId:)` is the one place that pairs a provider with a model
@@ -51,11 +52,10 @@ struct AgentConfiguration {
 
     // MARK: - Cost (Phase 5.2 Build 4 — component #14)
 
-    /// Per-million-token prices used to turn the token counts stored on each `AgentTurn` into money.
-    /// **Cost is COMPUTED from these, never stored** (locked at Build A), so changing them reprices all
-    /// history correctly rather than requiring a rewrite. The shipped values are PLACEHOLDERS, not
-    /// quoted prices — see `AgentTokenPrices`. Prices live HERE for the same reason the model id does:
-    /// one place, never a literal at a call site.
+    /// A single per-million-token price set. The spend meter no longer reads it — each turn is priced at its
+    /// own model's list price (`listPrices(forModelId:)`); only the golden-set run estimate reads this one.
+    /// Default: the placeholder set, `AgentTokenPrices()` (1.25 / 10 / 10). **Cost is COMPUTED, never stored**
+    /// (locked at Build A), so a price change reprices all history rather than requiring a rewrite.
     var prices: AgentTokenPrices
 
     init(
@@ -93,6 +93,26 @@ struct AgentConfiguration {
         let model = modelId.flatMap { provider.modelIds.contains($0) ? $0 : nil } ?? provider.defaultModelId
         return AgentConfiguration(provider: provider, modelId: model, reasoningEffort: "low",
                                   endpoint: provider.endpoint)
+    }
+
+    /// THE price table (A8: every price literal lives in this file): the list price, in USD per million input,
+    /// output and reasoning tokens, of the model whose EXACT id is `modelId` (no lowercasing, no prefix match).
+    /// Any other id — an old turn's model, a typo, an id this table doesn't know yet — gets the placeholder row
+    /// `AgentTokenPrices()` (1.25 / 10 / 10). The spend meter prices each stored turn through this by the turn's
+    /// own `modelId`. List prices: an ESTIMATE, not a bill (prompt caching and other discounts are not seen).
+    static func listPrices(forModelId modelId: String) -> AgentTokenPrices {
+        switch modelId {
+        case "gpt-5.6-terra":
+            return AgentTokenPrices(inputPerMillionUSD: 2.00, outputPerMillionUSD: 12.00, reasoningPerMillionUSD: 12.00)
+        case "claude-sonnet-5-5":
+            return AgentTokenPrices(inputPerMillionUSD: 2.00, outputPerMillionUSD: 10.00, reasoningPerMillionUSD: 10.00)
+        case "claude-haiku-5-5":
+            return AgentTokenPrices(inputPerMillionUSD: 0.10, outputPerMillionUSD: 0.50, reasoningPerMillionUSD: 0.50)
+        case "claude-opus-5-5":
+            return AgentTokenPrices(inputPerMillionUSD: 4.00, outputPerMillionUSD: 20.00, reasoningPerMillionUSD: 20.00)
+        default:
+            return AgentTokenPrices(inputPerMillionUSD: 1.25, outputPerMillionUSD: 10.00, reasoningPerMillionUSD: 10.00)
+        }
     }
 }
 
