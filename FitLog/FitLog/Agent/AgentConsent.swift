@@ -83,16 +83,34 @@ extension AgentConsentStore {
 
 /// The shipping store — persists each scope's decision as a JSON blob in UserDefaults. A device
 /// preference, not user data (see file header). Never touches SwiftData; never appears in backups.
+///
+/// **One record per provider** (feature "coach-claude-provider", decision 11). Every read and every write goes to the
+/// record of the provider chosen AT THAT MOMENT, read from `choice` each time: OpenAI's under
+/// `fitlog.agent.consent.<scope>` — the key used before there was a second provider, so a grant stored then keeps
+/// counting, for OpenAI only — and Anthropic's under `fitlog.agent.consent.<scope>.anthropic`. A grant or a decline for
+/// one provider never changes the other's record, so the gate (A10) checks the chosen provider's record.
 struct UserDefaultsAgentConsentStore: AgentConsentStore {
     private let defaults: UserDefaults
+    private let choice: AIProviderChoiceStore
     private let now: () -> Date
 
-    init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
+    /// `choice` nil = the app's store (`AIProviderChoiceSource.live`), resolved in the body: a default argument
+    /// reading it would warn under the main-actor default isolation.
+    init(defaults: UserDefaults = .standard, choice: AIProviderChoiceStore? = nil,
+         now: @escaping () -> Date = Date.init) {
         self.defaults = defaults
+        self.choice = choice ?? AIProviderChoiceSource.live
         self.now = now
     }
 
-    private func key(_ scope: AgentConsentScope) -> String { "fitlog.agent.consent.\(scope.rawValue)" }
+    /// The key of `scope`'s record for the provider chosen now.
+    private func key(_ scope: AgentConsentScope) -> String {
+        let base = "fitlog.agent.consent.\(scope.rawValue)"
+        switch choice.provider {
+        case .openAI: return base
+        case .anthropic: return base + ".anthropic"
+        }
+    }
 
     func record(for scope: AgentConsentScope) -> AgentConsentRecord? {
         guard let data = defaults.data(forKey: key(scope)) else { return nil }
@@ -103,6 +121,18 @@ struct UserDefaultsAgentConsentStore: AgentConsentStore {
         let record = AgentConsentRecord(scope: scope.rawValue, granted: granted, decidedAt: now(), version: version)
         guard let data = try? JSONEncoder().encode(record) else { return }
         defaults.set(data, forKey: key(scope))
+    }
+}
+
+/// The consent prompt's sentence, by provider (decision 13): it names where the data goes. PURE.
+nonisolated enum AgentConsentPrompt {
+    static func sentence(for provider: AIProvider) -> String {
+        switch provider {
+        case .openAI:
+            return "To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it."
+        case .anthropic:
+            return "To answer, Coach sends your logged sets, notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it."
+        }
     }
 }
 

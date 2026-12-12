@@ -512,7 +512,7 @@ struct CoachView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Send workout data to AI?")
                 .font(.headline)
-            Text("To answer, Coach sends your logged sets, notes, and dates to the OpenAI API. Nothing is sent until you allow it.")
+            Text(AgentConsentPrompt.sentence(for: AIProviderChoiceSource.live.provider))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {

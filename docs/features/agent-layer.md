@@ -264,8 +264,15 @@ All code paths are under `FitLog/FitLog/` unless stated.
   from the default. `AIProviderChoiceSource` decides the app's store once per process: only a DEBUG build honours
   the stored choice (a Release build uses the OpenAI default whatever is stored); a UI-test launch holds it in
   memory from the default; a unit-test host does not read it. The choice is made on Settings → Developer Tools' AI
-  Provider group (`AIProviderChoiceModel`, `#if DEBUG`; `docs/features/settings-export.md`). Nothing sends on the
-  choice yet: every request still goes to OpenAI with `gpt-5.6-terra`.
+  Provider group (`AIProviderChoiceModel`, `#if DEBUG`; `docs/features/settings-export.md`). The choice already
+  picks which consent record is read and written ("Consent and spend") and the consent prompt's sentence
+  (`docs/features/coach.md`), but sending does not follow it yet. The provider that sends comes from ONE factory,
+  `AIProviderSending.makeProvider(chosen:)` (`makeProviderForCurrentChoice()` reads the app's choice when called),
+  used by Coach's composition (per turn), the golden-set composition and the `AgentLoop.live` default. With OpenAI
+  chosen it gives `OpenAIResponsesProvider`, and every request goes to OpenAI with `gpt-5.6-terra`. With Anthropic
+  chosen (a debug build) it gives `ProviderNotWiredYet`, which holds no session and no key, makes no request, and
+  fails as `.keyProblem` (detail "provider not wired: anthropic"): Coach's turn fails as "not set up" and sends
+  nothing, so no data leaves under Anthropic's consent.
 - **The key.** `KeychainKeyProvider` reads a generic-password item (`AgentKeychain`: ONE service,
   `com.satish.FitLog.agent`, and one account per provider — `openai-api-key` for OpenAI, `anthropic-api-key` for
   Anthropic — from the one mapping `AgentKeychain.account(for:)`; `AgentKeychain.account` is OpenAI's) — the single
@@ -288,7 +295,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `docs/security.md` "Coach's network flow".
 - Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/NoStoreNetworkSession.swift`,
   `Agent/AgentConfiguration.swift`, `Agent/AIProvider.swift`, `Agent/AIProviderChoice.swift`,
-  `Agent/AIProviderChoiceModel.swift`, `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`, `Utilities/NetworkCacheSweeper.swift`.
+  `Agent/AIProviderSending.swift`, `Agent/AIProviderChoiceModel.swift`, `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`, `Utilities/NetworkCacheSweeper.swift`.
 
 ### The loop
 
@@ -299,8 +306,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **Tool schemas are defined once** — the read schemas in `AgentToolRegistry.schemas`, the write schemas in
   `WriteToolExecutor`'s descriptors — and the loop takes them from its executor (`ToolExecutor.schemas`; the
   composite merges both). Nothing else lists them.
-- **A production loop is built only through `AgentLoop.live(...)`**, which wires the OpenAI provider, the
-  Keychain key, the read registry (plus the write executor when a proposal sink is passed), UserDefaults consent,
+- **A production loop is built only through `AgentLoop.live(...)`**, which wires, when given no provider, the
+  sending provider for the chosen provider (`AIProviderSending`; OpenAI's with the Keychain key), the read registry (plus the write executor when a proposal sink is passed), UserDefaults consent,
   store-backed history and memory, the active-session context and the real spend meter. Every dependency is
   injectable; the plain initializer's defaults are empty or not-granted.
 - **One round.** Send → consume the stream → if the model called tools, echo its `function_call` items, then run
@@ -323,10 +330,15 @@ All code paths are under `FitLog/FitLog/` unless stated.
 ### Consent and spend
 
 - **Consent.** One scope today, `workout`, at version 1. A decision persists as `AgentConsentRecord {scope,
-  granted, decidedAt, version}` under `fitlog.agent.consent.<scope>` in UserDefaults (a device preference: not
-  schema, not backup). The gate passes only when a record exists, is granted, and its version is at least the
-  scope's current version. No record, a decline, or an older version → not granted; nothing grants by default.
-  A new scope (health, 5.4) is a new enum case.
+  granted, decidedAt, version}` in UserDefaults (a device preference: not schema, not backup), ONE RECORD PER
+  PROVIDER: OpenAI's under `fitlog.agent.consent.<scope>`, Anthropic's under `fitlog.agent.consent.<scope>.anthropic`.
+  `UserDefaultsAgentConsentStore` reads and writes the record of the provider chosen at that moment, through an
+  `AIProviderChoiceStore` (the app's, `AIProviderChoiceSource.live`, by default). A grant or a decline for one
+  provider never changes the other's record, and a grant stored before there were two providers counts for OpenAI
+  only. The gate passes only when a record exists, is granted, and its version is at least the scope's current
+  version. No record, a decline, or an older version → not granted; nothing grants by default. The gate (A10) is
+  unchanged, so it checks the chosen provider's record. `InMemoryAgentConsentStore` holds one record, for any
+  provider (tests and the scripted UI-test launch). A new scope (health, 5.4) is a new enum case.
 - **Spend.** `AgentSpendMeter` reads this calendar month's `AgentTurn` rows (every status), prices each turn at
   its own stored model's list price, and sums those costs; the last-turn figure is priced by that turn's own
   model. The price table is `AgentConfiguration.listPrices(forModelId:)`, in USD per million input / output /
@@ -792,6 +804,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   calls, no turn. → `AgentConsentGateTests.testConsentAbsent_returnsConsentRequired_noProviderCall_noAgentTurn`,
   `testFreshStore_grantsNothing`, `testOlderVersionConsent_doesNotSatisfyCurrentVersion`;
   `AgentLoopTests.testConsentBlocked_writesNoAgentTurn_theNarrowedInvariant`.
+- **Consent is kept per provider; the gate checks the chosen provider's record.** One record per provider, a grant
+  or decline for one never changes the other, a grant stored before counts for OpenAI only. →
+  `AIProviderConsentStoreTests`; `AIProviderConsentGateTests` (another provider's grant does not open the gate).
+- **Nothing is sent under a consent for a provider that does not send:** the sending factory gives the OpenAI
+  provider only when OpenAI is chosen; with Anthropic chosen and granted, a turn fails as `.keyProblem` and nothing
+  is sent. → `AIProviderSendingTests`.
 - **Consent before spend; at the cap nothing runs.** → `AgentSpendTests.testConsentIsCheckedBeforeTheCap`,
   `testAtTheCap_theLoopMakesZEROProviderCalls_andWritesNoTurn`.
 - **Cost is computed, never stored** (A46). → `AgentSpendTests.testChangingThePrices_repricesTheSameStoredTurns`.

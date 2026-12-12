@@ -173,8 +173,7 @@ final class AgentLoop {
             toolExecutor = AgentToolRegistry(context: context)
         }
         return AgentLoop(
-            provider: provider ?? OpenAIResponsesProvider(configuration: config,
-                                                          keyProvider: KeychainKeyProvider()),
+            provider: provider ?? AIProviderSending.makeProviderForCurrentChoice(configuration: config),
             toolExecutor: toolExecutor,
             context: context,
             configuration: config,

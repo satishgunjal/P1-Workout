@@ -2,8 +2,8 @@ import Foundation
 import SwiftData
 
 /// Composition root for the Coach surface's model (Phase 5.2 Build 2b), mirroring
-/// the retired note-analysis card's composition root. In production it wires the real OpenAI provider + Keychain key + the
-/// UserDefaults consent store. Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
+/// the retired note-analysis card's composition root. In production it wires the sending provider for the chosen
+/// provider, read per turn (`AIProviderSending`: the real OpenAI provider + Keychain key) + the UserDefaults consent store. Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
 /// a chosen consent state instead, so screenshots and the gate never hit the live API (LOCKED #5). The
 /// scripted path is INERT unless its argument is present, and exists only in DEBUG simulator builds.
 ///
@@ -51,8 +51,7 @@ enum CoachComposition {
         return CoachModel(
             context: context,
             consent: UserDefaultsAgentConsentStore(),
-            makeProvider: { OpenAIResponsesProvider(configuration: AgentConfiguration(),
-                                                    keyProvider: KeychainKeyProvider()) })
+            makeProvider: { AIProviderSending.makeProviderForCurrentChoice() })
     }
 }
 

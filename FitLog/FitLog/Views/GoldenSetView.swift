@@ -116,7 +116,7 @@ enum GoldenSetComposition {
         }
         #endif
         return GoldenRunner(context: context, makeProvider: {
-            OpenAIResponsesProvider(configuration: AgentConfiguration(), keyProvider: KeychainKeyProvider())
+            AIProviderSending.makeProviderForCurrentChoice()
         })
     }
 }
