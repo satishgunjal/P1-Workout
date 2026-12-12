@@ -4,8 +4,10 @@ import XCTest
 /// P18 — the Claude URL request (feature "coach-claude-provider", slice 7, decision 19): a POST to the configuration's
 /// endpoint with the key in `x-api-key` only, the pinned `anthropic-version`, JSON in and an event stream out; local
 /// cache data ignored; the one no-store session by default; and a missing key thrown before anything else, with no
-/// request made. NO live network: nothing here sends a request; the missing-key test injects an ephemeral session whose
-/// delegate counts every task it creates. The key is a placeholder, never a real key.
+/// request made — and, as its positive control (slice 8), a key present hands the session exactly one request. NO live
+/// network: both `send` tests inject an ephemeral session whose delegate counts every task it creates, and the one
+/// request handed over goes to an unsupported scheme, so it fails inside URL loading with no DNS lookup and no socket.
+/// The key is a placeholder, never a real key.
 @MainActor
 final class ClaudeMessagesProviderTests: XCTestCase {
 
@@ -98,6 +100,38 @@ final class ClaudeMessagesProviderTests: XCTestCase {
             XCTAssertEqual(error as? LLMError, .missingKey)
         }
         XCTAssertEqual(counter.count, 0, "the injected session was handed no request")
+    }
+
+    /// The positive control for the test above: the same counting session DOES see a request when there is a key, so
+    /// its zero is not a counter that never counts.
+    func testSend_withAKey_handsTheSessionExactlyOneRequest() async throws {
+        let counter = ClaudeTestTaskCounter()
+        let session = URLSession(configuration: .ephemeral, delegate: counter, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        var configuration = config
+        configuration.endpoint = try XCTUnwrap(URL(string: "fitlog-test-no-network://claude.invalid/v1/messages"))
+        let provider = ClaudeMessagesProvider(configuration: configuration, keyProvider: PlaceholderKey(),
+                                              session: session)
+
+        var caught: Error?
+        do {
+            let stream = try await provider.send(request())
+            for try await _ in stream {}
+        } catch {
+            caught = error
+        }
+        var waitedSteps = 0
+        while counter.count < 1 && waitedSteps < 500 {   // up to 5 s, in 10 ms steps
+            try await Task.sleep(nanoseconds: 10_000_000)
+            waitedSteps += 1
+        }
+
+        XCTAssertEqual(counter.count, 1, "the injected session was handed exactly one request")
+        guard case .failure(let failure)? = caught as? LLMError else {
+            return XCTFail("the unsupported scheme fails as a classified failure, got \(String(describing: caught))")
+        }
+        XCTAssertTrue(failure.detail.hasPrefix("URLError "), failure.detail)
+        XCTAssertFalse(failure.detail.contains(claudeTestPlaceholderKey), "the key is never put in an error")
     }
 
     // MARK: - Capabilities

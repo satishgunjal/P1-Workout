@@ -1,12 +1,17 @@
 import Foundation
 
-/// The Claude adapter: an `LLMProvider` for Anthropic's **Messages API** with streaming (decisions 15–19 of the
-/// feature "coach-claude-provider"; `docs/features/agent-layer.md` "Provider"). This is its REQUEST side: the body
-/// comes from the pure `ClaudeRequestBody`, and `makeURLRequest` is pure too, so both are unit-tested with NO network.
+/// The Claude adapter: an `LLMProvider` for Anthropic's **Messages API** with streaming (decisions 15–22 of the
+/// feature "coach-claude-provider"; `docs/features/agent-layer.md` "Provider").
 ///
-/// **Not built yet: its answer side.** `send` reads the key and builds the request, then ends with an unknown
-/// failure and makes no network call; the stream decoder and the failure map come next. Nothing in the app builds
-/// this adapter yet (`AIProviderSending` still gives `ProviderNotWiredYet` with Anthropic chosen).
+/// * **The request side.** The body comes from the pure `ClaudeRequestBody`, and `makeURLRequest` is pure too, so
+///   both are unit-tested with NO network.
+/// * **The answer side** (decisions 20–22). `send` reads the key first, then streams the response: a status other
+///   than 200 has its body read (bounded) and classified by `ClaudeFailureClassifier` (`mapStatus`); a 200 is decoded
+///   line by line by the pure `ClaudeStreamDecoder`, whose failure ends the stream; a network error goes through
+///   `OpenAIResponsesProvider.mapURLError`, shared by both adapters.
+///
+/// Nothing in the app builds this adapter yet (`AIProviderSending` still gives `ProviderNotWiredYet` with Anthropic
+/// chosen).
 struct ClaudeMessagesProvider: LLMProvider {
     let configuration: AgentConfiguration
     let keyProvider: KeyProvider
@@ -34,11 +39,47 @@ struct ClaudeMessagesProvider: LLMProvider {
     func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
         // Pre-flight: a missing key throws FIRST, before anything else is built; then an un-encodable body throws.
         let key = try keyProvider.apiKey()
-        _ = try Self.makeURLRequest(request, endpoint: configuration.endpoint, key: key)
-        // The answer side is not built: no network call is made, and the stream ends at once with a failure.
-        let failure = LLMError.failure(AgentFailure(.unknown, detail: "Claude stream decoding is not built yet"))
+        let urlRequest = try Self.makeURLRequest(request, endpoint: configuration.endpoint, key: key)
+        let session = self.session
+
         return AsyncThrowingStream { continuation in
-            continuation.finish(throwing: failure)
+            let task = Task {
+                do {
+                    let (bytes, response) = try await session.bytes(for: urlRequest)
+                    guard let http = response as? HTTPURLResponse else {
+                        continuation.finish(throwing: LLMError.failure(
+                            AgentFailure(.unknown, detail: "non-HTTP response"))); return
+                    }
+                    guard http.statusCode == 200 else {
+                        var raw = ""
+                        for try await line in bytes.lines {
+                            raw += line + "\n"
+                            if raw.count > 4000 { break }   // bound the error body we read
+                        }
+                        continuation.finish(throwing: Self.mapStatus(http.statusCode, body: raw)); return
+                    }
+                    var decoder = ClaudeStreamDecoder()   // one per stream: it holds the response's blocks
+                    for try await line in bytes.lines {
+                        try Task.checkCancellation()
+                        let step = decoder.decode(sseLine: line)
+                        for event in step.events {
+                            continuation.yield(event)
+                        }
+                        if let failure = step.failure {
+                            continuation.finish(throwing: LLMError.failure(failure)); return
+                        }
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish(throwing: LLMError.cancelled)
+                } catch let urlError as URLError {
+                    continuation.finish(throwing: OpenAIResponsesProvider.mapURLError(urlError))
+                } catch {
+                    continuation.finish(throwing: LLMError.failure(
+                        AgentFailure(.unknown, detail: String(describing: error))))
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
         }
     }
 
@@ -59,5 +100,12 @@ struct ClaudeMessagesProvider: LLMProvider {
         r.setValue("text/event-stream", forHTTPHeaderField: "accept")
         r.httpBody = data
         return r
+    }
+
+    // MARK: - Error mapping (no retry/backoff — that is the loop's job)
+
+    /// An HTTP error status and its body → a failure classified by Claude's own map, `ClaudeFailureClassifier`.
+    static func mapStatus(_ code: Int, body: String) -> LLMError {
+        .failure(ClaudeFailureClassifier.classify(httpStatus: code, body: body))
     }
 }

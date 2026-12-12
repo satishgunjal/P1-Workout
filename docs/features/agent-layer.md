@@ -255,7 +255,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `response.failed` and `error` events throw a classified failure. An HTTP error body is read up to 4,000
   characters. It never emits `assistantPayload` and ignores one on a message: its body is the same, byte for byte,
   with or without it.
-- **The Claude adapter (request side).** `ClaudeMessagesProvider` targets Anthropic's Messages API. Its body comes
+- **The Claude adapter.** `ClaudeMessagesProvider` targets Anthropic's Messages API. **Request side:** its body comes
   from the pure `ClaudeRequestBody.body(for:)`, encoded with sorted keys (`ClaudeRequestBody.data(for:)`), so two
   builds of the same request give the same bytes. Top-level fields: `model`, `max_tokens` (the request's
   `maxOutputTokens`), `stream: true`, `output_config: {"effort": …}` (omitted when the effort is "none"), `tools`
@@ -280,10 +280,34 @@ All code paths are under `FitLog/FitLog/` unless stated.
   (`AgentConfiguration.anthropicVersion`), `content-type: application/json` and `accept: text/event-stream`; there is
   no `Authorization` header, and the key is in neither the URL nor the body. Its cache policy is
   `.reloadIgnoringLocalCacheData`, and its session defaults to `NoStoreNetworkSession.session`; its configuration has
-  no default. `send` reads the key FIRST, so a missing key throws `missingKey` before anything else. **True today:**
-  its answer side is not built — after building the request, `send` returns a stream that ends at once with an
-  `unknown` failure ("Claude stream decoding is not built yet") and makes no request — and nothing in the app builds
-  it: `AIProviderSending` still gives `ProviderNotWiredYet` with Anthropic chosen.
+  no default. **Answer side — `send`:** it reads the key FIRST, so a missing key throws `missingKey` before anything
+  else; then it builds the URL request and streams the response from its session. A response that is not HTTP fails
+  as `unknown` ("non-HTTP response"). A status other than 200 has its body read, up to about 4,000 characters, and
+  classified by Claude's own map, `ClaudeFailureClassifier` (`mapStatus`; see "Failures"). A network error goes
+  through `OpenAIResponsesProvider.mapURLError`, shared by both adapters (a cancelled load is `.cancelled`); a
+  cancelled task is `.cancelled`; dropping the stream cancels the request. **The decoder:**
+  `ClaudeStreamDecoder.decode(sseLine:)`, pure, one decoder per stream, never throws: each line gives a step of
+  events and, at most, a failure that ends the stream. A line not starting `data:`, an empty payload, a payload that
+  is not a JSON object, `ping`, `content_block_stop` and every unknown event type give nothing. Blocks are kept by
+  their `index`: a text block's `text_delta` is appended AND emitted at once as a `textDelta` by its own line; a
+  `tool_use` block's `input_json_delta` pieces are joined; a thinking block keeps its `thinking_delta` text and its
+  `signature_delta` signature; a redacted-thinking block is kept whole. **Usage:** each token field (`input_tokens`,
+  `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`, `output_tokens_details.thinking_tokens`)
+  from `message_start` and `message_delta` replaces the earlier value field by field, and an absent field keeps its
+  value. At `message_stop` usage is emitted with input = input + cache write + cache read, reasoning = the thinking
+  tokens, and output = output − thinking, never below 0 (zeros if none arrived). **The endings, at `message_stop`, by
+  `stop_reason`:** `tool_use` → one `toolCall` per tool block in block order (the arguments are the joined pieces,
+  `{}` when empty), then ONE `assistantPayload` — every block in block order, encoded with sorted keys: thinking
+  (`thinking`, `signature`), redacted thinking as received, text (left out when it received no text), and
+  `tool_use` (`id`, `name`, `input` = the parsed arguments) — then usage, then `completed`; if any tool block's
+  arguments are not a JSON object, the response fails as `unknown` ("Claude tool_use arguments are not a JSON
+  object") with no events. `refusal` → usage, then an `unknown` failure ("Claude stop_reason: refusal"), never a
+  completed turn. `model_context_window_exceeded` → usage, then `conversationTooLong`. `end_turn`, `stop_sequence`,
+  `pause_turn`, `max_tokens` and any other or missing reason → usage, then `completed`: never a tool call or a
+  payload, so a tool call cut off by `max_tokens` is never emitted. **An `error` event** → the failure
+  `ClaudeFailureClassifier.classify(streamEventPayload:)` gives. After `message_stop` or a failure every later line
+  gives nothing. **True today:** nothing in the app builds the adapter: `AIProviderSending` still gives
+  `ProviderNotWiredYet` with Anthropic chosen.
 - **Capabilities.** `LLMProviderCapabilities` declares `supportsStreaming` and `maxContextTokens`; the default is
   streaming with no declared window. Both adapters declare streaming and no window, so the budget clamp (below) is
   inert for them. Price per token is not a capability: it stays in `AgentConfiguration`.
@@ -339,7 +363,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   deletes that old cache's four entries; the gate's `verify-fitlog` step 4f fails on any shared-session use. Detail:
   `docs/security.md` "Coach's network flow".
 - Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/ClaudeMessagesProvider.swift`,
-  `Agent/ClaudeRequestBody.swift`, `Agent/NoStoreNetworkSession.swift`,
+  `Agent/ClaudeRequestBody.swift`, `Agent/ClaudeStreamDecoder.swift`, `Agent/ClaudeFailureClassifier.swift`,
+  `Agent/NoStoreNetworkSession.swift`,
   `Agent/AgentConfiguration.swift`, `Agent/AIProvider.swift`, `Agent/AIProviderChoice.swift`,
   `Agent/AIProviderSending.swift`, `Agent/AIProviderChoiceModel.swift`, `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`, `Utilities/NetworkCacheSweeper.swift`.
 
@@ -803,15 +828,40 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
 
 ### Failures
 
-`AgentFailureClassifier` sorts every failure into one category: `outOfCredit`, `rateLimited`, `serverProblem`,
-`offline`, `timeout`, `keyProblem`, `conversationTooLong` or `unknown`. An HTTP body's `error.type`/`error.code`
+Every failure is sorted into one category: `outOfCredit`, `rateLimited`, `serverProblem`, `offline`, `timeout`,
+`keyProblem`, `conversationTooLong` or `unknown`. The category alone decides the retry and the copy, whichever
+adapter failed.
+
+**OpenAI's map — `AgentFailureClassifier`.** An HTTP body's `error.type`/`error.code`
 wins; otherwise 401/403 → keyProblem, 429 → rateLimited, 5xx → serverProblem. Stream `error` events (flat or
 nested) and `response.failed` are read the same way. Identifier rules run non-retryable first: `insufficient_quota`
 or anything containing `credit` or `billing` → outOfCredit; `invalid_api_key` → keyProblem;
 `context_length_exceeded` → conversationTooLong; `rate_limit` → rateLimited; `server_error` or `overloaded` →
-serverProblem. URL errors: the offline set → offline; timed out → timeout. A missing key → keyProblem. The turn
-records `<category>: <detail>` (plus the retries spent) on `errorMessage`; the on-screen copy per category
-(`AgentFailureCopy`) is owned by coach.md. File: `Agent/AgentFailure.swift`.
+serverProblem. URL errors (both adapters): the offline set → offline; timed out → timeout. A missing key →
+keyProblem. File: `Agent/AgentFailure.swift`.
+
+**Claude's map — `ClaudeFailureClassifier`.** An HTTP status with its body (detail `HTTP <status>: <trimmed body>`,
+or `(no body)`) and a stream `error` event (detail `stream error event: <payload>`) are both read in Anthropic's
+shape, `{"type":"error","error":{"type","message","details":{"error_code"}}}`; a body that is not JSON gives no
+fields. The type and the code are compared lowercased and exactly, the message lowercased. The first rule that
+matches wins:
+1. the message contains "credit balance is too low" → outOfCredit;
+2. type `billing_error`, or status 402 → outOfCredit;
+3. code `enforced_spend_limit_reached`, or the message begins "you have reached your specified api usage limits" →
+   outOfCredit;
+4. type `authentication_error` or `permission_error`, or status 401 or 403 → keyProblem;
+5. type `request_too_large`, or status 413, or the message contains "prompt is too long" → conversationTooLong;
+6. type `rate_limit_error`, or status 429 → rateLimited;
+7. type `timeout_error`, or status 504 → timeout;
+8. type `overloaded_error` or `api_error`, or a status from 500 to 599 → serverProblem;
+9. anything else → unknown.
+
+So the credit message wins over a 403 or a 429, and a reached spend limit is never retried. A stream event has no
+status, so only the type, code and message decide. The decoder's own endings add `refusal` → unknown and
+`model_context_window_exceeded` → conversationTooLong ("Provider"). File: `Agent/ClaudeFailureClassifier.swift`.
+
+The turn records `<category>: <detail>` (plus the retries spent) on `errorMessage`; the on-screen copy per category
+(`AgentFailureCopy`) is owned by coach.md.
 
 ### Turn log, retention and delete-all
 
@@ -905,7 +955,15 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testMessages_areNeverEmpty_andNeverStartWithAnAssistantOrSystemMessage`).
 - **The Claude body and URL request: the fields, the cache marker on the first system block only, the payload
   handed back verbatim, one user message of tool results, the key in `x-api-key` only, the no-store session, the
-  missing key first.** → `ClaudeRequestBodyTests`; `ClaudeMessagesProviderTests`.
+  missing key first (and, with a key, exactly one request).** → `ClaudeRequestBodyTests`;
+  `ClaudeMessagesProviderTests`.
+- **The Claude stream: text deltas emitted as their lines arrive; usage with the cache tokens in the input and the
+  thinking tokens out of the output; a tool call only at `stop_reason` `tool_use`, its arguments joined, with ONE
+  payload of every block in block order (signatures kept, an empty text block left out); `max_tokens` never emits a
+  cut-off call; a refusal never completes.** → `ClaudeStreamDecoderTests`.
+- **Claude's failure map: the nine rules in order — the credit message wins over the status; a spend limit is
+  outOfCredit, never rateLimited; a refused key is keyProblem; a stream event gives the same category as the same
+  type over HTTP; the provider's `mapStatus` uses Claude's map.** → `ClaudeFailureClassifierTests`.
 - **Message order: one system prompt first, the block at index 1, a date-only anchor.** →
   `ActiveSessionContextTests.testAssembly_activeSession_blockAtIndex1_dateAnchorAtIndex2_historyFollows`;
   `AgentLayeringTests.testDateAnchor_isDateOnly`; `AgentLoopBoundsTests` `testSystemPrompt_isFirstAndSingle_*`.
