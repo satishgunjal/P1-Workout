@@ -230,16 +230,21 @@ All code paths are under `FitLog/FitLog/` unless stated.
   or cancelling the task cancels the request. A request carries messages, tool schemas (data — the adapter
   defines none), `modelId`, `reasoningEffort` ("none" omits it), `maxOutputTokens` (the loop sends 4,096) and
   `store`. A message is a role + text (system, developer, user, assistant), the assistant's echoed
-  `functionCall`, or a `toolResult`.
-- **Events.** `textDelta`, `toolCall(id, name, argumentsJSON)`, `usage(input, output, reasoning)` — reasoning
-  tokens are their own field — and `completed`.
+  `functionCall`, or a `toolResult`. A function-call message may also carry `assistantPayload` — a provider's own
+  content of the response that made the call, handed back to it — nil by default and nil on every other message.
+- **Events.** `textDelta`, `toolCall(id, name, argumentsJSON)`, `assistantPayload(String)`, `usage(input, output,
+  reasoning)` — reasoning tokens are their own field — and `completed`. `assistantPayload` is the assistant's
+  content of this response as a JSON array string, sent at most once per response, after its tool calls; the loop
+  hands it back on the first function-call echo (below). It is never stored and never shown, and it is not output
+  for the retry rule.
 - **Errors.** `LLMError.failure(AgentFailure)`, `.cancelled`, `.missingKey`. Retry and backoff belong to the loop.
 - **The adapter.** `OpenAIResponsesProvider` targets the OpenAI Responses API with `stream: true` and `store:
   false`. Every message maps 1:1 into the request's `input` in order (nothing is hoisted into `instructions`), so
   a request may end in a system message. The SSE decoder is pure (`ResponsesStreamDecoder.events(forSSELine:)`):
   it skips undecodable lines; `response.completed` and `response.incomplete` both emit usage then `completed`;
   `response.failed` and `error` events throw a classified failure. An HTTP error body is read up to 4,000
-  characters.
+  characters. It never emits `assistantPayload` and ignores one on a message: its body is the same, byte for byte,
+  with or without it.
 - **Capabilities.** `LLMProviderCapabilities` declares `supportsStreaming` and `maxContextTokens`; the default is
   streaming with no declared window. The shipped adapter declares streaming and no window, so the budget clamp
   (below) is inert for it. Price per token is not a capability: it stays in `AgentConfiguration`.
@@ -313,7 +318,12 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **One round.** Send → consume the stream → if the model called tools, echo its `function_call` items, then run
   each tool and append the matching outputs → send again. Threading is stateless (items are echoed; no
   `previous_response_id`). A throwing tool returns `{"error": …}` to the model rather than crashing. Text from a
-  later round is separated from earlier text by a paragraph break.
+  later round is separated from earlier text by a paragraph break. A round's `assistantPayload` goes on the FIRST
+  function-call echo of that round only — never on a second call's echo, never on a later round's — and stays
+  there in the turn's own message list for the rest of the turn; a round with no tool call, or one that hits the
+  budget, drops it, and a retried attempt starts without one. With no payload the messages are exactly as before.
+  The payload is not written to the `AgentTurn` (its text, `toolCallsJSON` or error) and is not in a later turn's
+  history window.
 - **Bounds.** At most 6 iterations (rounds); a turn that runs out ends `degraded`. A 100,000-token budget per turn
   counts input + output + reasoning across every round; exceeding it ends the turn `degraded`. A provider's
   declared `maxContextTokens`, when smaller, clamps the budget. Every tool result is capped at 12,000 characters:
@@ -865,6 +875,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentKeyDebugStoreTests.testWriterAndReaderShareIdentifiers` (OpenAI's defaults).
 - **`store: false` and stateless echo.** → `AgentLoopTests.testStoreFalse_onEveryRequest`,
   `testSecondRequest_echoesFunctionCall_thenMatchingOutput_inOrder`.
+- **A provider's payload is handed back on its round's first function-call echo only, the messages are otherwise
+  today's, and it is never stored or in a later turn's history.** → `AIProviderPayloadHandBackTests`. **OpenAI's
+  body is the same with or without the payload, and no field holds it.** → `AIProviderOpenAIBodyUnchangedTests`.
 - **No live API call in the gate** (A43). → structural only (`#if DEBUG` runner, no provider default, key-gated
   harness); NO explicit check.
 - **Tool output is byte-stable, deterministic and three-state.** → `AgentToolGoldenTests` (both units),

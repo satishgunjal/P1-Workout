@@ -36,7 +36,7 @@ extension LLMProvider {
 /// exactly as long as the behaviour that consumes it. Build 7 will add to it by needing to.
 ///
 /// **Why it exists:** it is one of the four things that make a model or provider swap safe (see
-/// "Forward compatibility" in `docs/features/agent-layer.md`). The loop was written against the
+/// "Provider" in `docs/features/agent-layer.md`). The loop was written against the
 /// OpenAI Responses API and hardcodes its shape; a second adapter, or the documented cost-fallback
 /// model, may not match. Today a missing feature fails at runtime — with a declaration it degrades.
 struct LLMProviderCapabilities: Equatable {
@@ -135,19 +135,31 @@ struct LLMMessage {
 
     let kind: Kind
 
+    /// The provider's own content of the response that made this tool call, as a JSON array string, handed
+    /// back to that provider on the next request (decision 14 of "coach-claude-provider"). Only a
+    /// `.functionCall` message may carry it — the loop puts it on the FIRST function-call echo of its round
+    /// only — and it is nil on every other message. It is NEVER stored (not on `AgentTurn`, not in history).
+    /// A stored property rather than a `Kind` case or an associated value, so every existing match on `kind`
+    /// is unchanged; an adapter that does not use it (`OpenAIResponsesProvider`) simply never reads it.
+    let assistantPayload: String?
+
     /// A normal role+content message (unchanged Build B call shape).
     init(role: Role, content: String) {
         self.kind = .text(role: role, content: content)
+        self.assistantPayload = nil
     }
 
-    /// The assistant's `function_call` item, echoed back for stateless threading (Build D1).
-    init(functionCallID callID: String, name: String, argumentsJSON: String) {
+    /// The assistant's `function_call` item, echoed back for stateless threading (Build D1). `assistantPayload`
+    /// defaults to nil, so the three-argument call is unchanged.
+    init(functionCallID callID: String, name: String, argumentsJSON: String, assistantPayload: String? = nil) {
         self.kind = .functionCall(callID: callID, name: name, argumentsJSON: argumentsJSON)
+        self.assistantPayload = assistantPayload
     }
 
     /// A tool result threaded back to the model as `function_call_output`.
     init(toolResultCallID callID: String, output: String) {
         self.kind = .toolResult(callID: callID, output: output)
+        self.assistantPayload = nil
     }
 }
 
@@ -180,6 +192,12 @@ enum LLMEvent: Equatable {
     case textDelta(String)
     /// The model asked to call a tool: its call id, the tool name, and the arguments JSON string.
     case toolCall(id: String, name: String, argumentsJSON: String)
+    /// The assistant's content of this response as a JSON array string, for a provider that needs its own
+    /// content handed back on the next request (decision 14 of "coach-claude-provider"). At most once per
+    /// response, after its tool calls. The loop hands it back on the first function-call echo of the round
+    /// (`LLMMessage.assistantPayload`); it is never stored and never shown. Not output: it does not count
+    /// toward the retry rule.
+    case assistantPayload(String)
     /// Token accounting for the response. Emitted once, at completion.
     case usage(inputTokens: Int, outputTokens: Int, reasoningTokens: Int)
     /// The response finished cleanly.

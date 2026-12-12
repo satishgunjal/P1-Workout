@@ -393,15 +393,21 @@ final class AgentLoop {
                 status = .cancelled; break iterations
             case .budgetExceeded:
                 status = .degraded; break iterations
-            case .answered(let toolCalls):
+            case .answered(let toolCalls, let assistantPayload):
                 if toolCalls.isEmpty {
-                    status = .completed; break iterations   // final text, no tools → done
+                    status = .completed; break iterations   // final text, no tools → done (a payload is dropped)
                 }
                 // Stateless threading (Build D1 — no previous_response_id): echo the assistant's own
                 // function_call items FIRST, then their matching outputs, in the order the Responses
                 // API expects (assistant tool calls, then tool results).
-                for call in toolCalls {
-                    messages.append(LLMMessage(functionCallID: call.id, name: call.name, argumentsJSON: call.argumentsJSON))
+                //
+                // The provider's own content of this round (decision 14 of "coach-claude-provider") rides the
+                // FIRST echo of THIS round only, so a provider that needs it back gets it on the next request.
+                // It stays on that echo in the local `messages` for the rest of the turn, is never attached to
+                // a later round's echoes, and is never written to `AgentTurn` or history. nil = today's messages.
+                for (index, call) in toolCalls.enumerated() {
+                    messages.append(LLMMessage(functionCallID: call.id, name: call.name, argumentsJSON: call.argumentsJSON,
+                                               assistantPayload: index == 0 ? assistantPayload : nil))
                 }
                 var cancelledDuringTools = false
                 for call in toolCalls {
@@ -443,7 +449,9 @@ final class AgentLoop {
     // MARK: - One provider round (with transient retry)
 
     private enum RoundResult {
-        case answered([ToolCallEvent])   // stream completed cleanly; toolCalls may be empty (final text)
+        // stream completed cleanly; toolCalls may be empty (final text). `assistantPayload` is the provider's own
+        // content of this round (`LLMEvent.assistantPayload`), nil when it sent none.
+        case answered([ToolCallEvent], assistantPayload: String?)
         case failed(AgentFailure, retries: Int)   // the classified failure + how many retries were spent
         case cancelled
         case budgetExceeded
@@ -479,6 +487,8 @@ final class AgentLoop {
             do {
                 let stream = try await provider.send(request)
                 var toolCalls: [ToolCallEvent] = []
+                // Local to ONE attempt of ONE round: a retried attempt starts without one.
+                var assistantPayload: String?
                 var budgetHit = false
                 var firstDeltaThisRound = true
                 for try await event in stream {
@@ -501,6 +511,10 @@ final class AgentLoop {
                     case .toolCall(let id, let name, let args):
                         producedOutput = true
                         toolCalls.append(ToolCallEvent(id: id, name: name, argumentsJSON: args))
+                    case .assistantPayload(let payload):
+                        // Not output (`producedOutput` untouched): nothing of it is shown or stored, so a retry
+                        // after it duplicates nothing. The retry rule is unchanged.
+                        assistantPayload = payload
                     case .usage(let input, let output, let reasoning):
                         totals.input += input
                         totals.output += output
@@ -511,7 +525,7 @@ final class AgentLoop {
                     }
                     if budgetHit { break }
                 }
-                return budgetHit ? .budgetExceeded : .answered(toolCalls)
+                return budgetHit ? .budgetExceeded : .answered(toolCalls, assistantPayload: assistantPayload)
             } catch let error as LLMError {
                 switch error {
                 case .failure(let failure):
