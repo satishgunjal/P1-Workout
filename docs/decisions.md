@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — coach-claude-provider, slice 8: the Claude adapter's answer side](#2026-12-12--coach-claude-provider-slice-8-the-claude-adapters-answer-side)
 - [2026-12-12 — coach-claude-provider, slice 7: the Claude adapter's request side](#2026-12-12--coach-claude-provider-slice-7-the-claude-adapters-request-side)
 - [2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back](#2026-12-12--coach-claude-provider-slice-6-the-loop-hands-a-providers-own-content-back)
 - [2026-12-12 — coach-claude-provider, slice 5: consent per provider](#2026-12-12--coach-claude-provider-slice-5-consent-per-provider)
@@ -421,7 +422,37 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 404 entries -->
+<!-- index: 405 entries -->
+
+---
+
+## 2026-12-12 — coach-claude-provider, slice 8: the Claude adapter's answer side
+Slice 8 of 10 of the feature "coach-claude-provider"; built in 5f4d9d2, recorded 2026-12-12. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools"; slices 2 to 7 are in the entries "2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model", "2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one", "2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools", "2026-12-12 — coach-claude-provider, slice 5: consent per provider", "2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back" and "2026-12-12 — coach-claude-provider, slice 7: the Claude adapter's request side", directly below. None of those entries is changed (this log is append-only); slice 8 is recorded here.
+WHAT SLICE 8 BUILT: the Claude adapter's answer side. The new pure `ClaudeStreamDecoder` decodes the stream one step per line. The new `ClaudeFailureClassifier` applies the feature's decision 22's nine rules in order. `ClaudeMessagesProvider.send` streams the response and classifies a non-200 body through Claude's map; network errors go through the shared `OpenAIResponsesProvider.mapURLError`. Nothing in the app builds the adapter until slice 9. `docs/features/agent-layer.md` ("Provider" and "Failures") follows. No screens, no schema change.
+TECHNICAL CHOICES OF SLICE 8:
+- (1) The decoder returns a step (events plus an optional failure) instead of throwing, because one `message_stop` line must give usage AND a failure (a refusal, the context window exceeded).
+- (2) It parses with `JSONSerialization`, so the payload can be rebuilt and a redacted thinking block kept whole.
+- (3) Any other or missing `stop_reason` is treated as `end_turn`.
+- (4) A `tool_use` stop whose arguments are not a JSON object fails as `unknown`.
+- (5) P18's positive control uses an unsupported URL scheme, so a task is created and fails with no DNS lookup, no socket and no provider contacted.
+- (6) `OpenAIResponsesProvider.swift` needed no change: `mapURLError` was already static.
+- (7) `docs/security.md`'s texts stay with slice 9.
+PROOF: P19–P22 are proven by 22 plants, all RED, in the new `ClaudeStreamDecoderTests` and `ClaudeFailureClassifierTests`. P18's positive control is added to `ClaudeMessagesProviderTests` (`testSend_withAKey_handsTheSessionExactlyOneRequest`): with a key present, exactly one task is handed to the session, failed inside URL loading by an unsupported URL scheme, with no network. No pictures.
+PROCESS:
+- (1) The review PASSED with nothing blocking. Gate 9 PASSED first time.
+- (2) The 22 plants, all RED, covered: the usage arithmetic, text held back or dropped, arguments taken from one piece, a lost signature, the payload's order, cut-off tool calls, the refusal and context-window endings, the classifier's rule order and rows, and `mapStatus` using OpenAI's map.
+KNOWN, NOT BUILT (reported):
+- (1) `send`'s own line loop is not driven by any test (no `URLProtocol` subclass is allowed in test files); the per-line proof is at the decoder, and the real stream is a phone check.
+- (2) A block type the decoder does not know is left out of the payload.
+- (3) A stream that ends without `message_stop` has no `completed`.
+- (4) A `tool_use` stop with bad arguments counts no usage.
+- (5) The `LLMError.failure` doc comment in `LLMProvider.swift` still names only `AgentFailureClassifier`.
+REVIEW: the reviews' remaining findings were all below 8, so the code was left alone; their two follow-ups are (yb) and (yc) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (yb) a 200 stream that ends without `message_stop` ends with no `completed` and no failure, so the loop saves the partial text as a complete answer, an already streamed tool call is dropped and the round's usage is never reported; the OpenAI adapter has the same end-of-stream handling (score 6); (yc) the error-body limit is checked only after each whole line, and Anthropic's error body is one JSON line, so a body of any size is stored in full on `errorMessage` (score 2).
+ALSO RECORDED:
+- (1) Slice 8 of 10 of the feature "coach-claude-provider" is done; slices 9 and 10 follow.
+- (2) Roadmap follow-up (ya) is closed: P18's positive control is in (above).
+- (3) New roadmap follow-ups (yb) and (yc), from this slice's reviews; (yd), from the feature file's record list for slice 8: after the operator's golden run on Claude, judge `max_tokens` (4,096 today), the effort per provider and prompt caching beyond the one breakpoint (decision 16), from what Claude answered and what it cost (owner: the operator); (ye), from known-not-built item (5) above: the `LLMError.failure` doc comment names only `AgentFailureClassifier` (owner: a later slice that may touch `LLMProvider.swift`).
+- (4) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
