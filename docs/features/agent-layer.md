@@ -77,9 +77,19 @@ entry's decisions.md pointer is its heading's date and title.
   Consent bypass closed: wrapped-entry approach REVERTED
 - **A11 — A continuation only proposes.** It never acts on its own, never fabricates a user turn, and never
   fires another continuation: only a confirmed write, or a Continue copy / Skip this set tap, starts one, and the
-  confirm path is bounded by `maxConsecutiveContinuations` (2). WHY: every write stays behind the user's tap, and the saved conversation holds only what
-  the user said. (newly locked 2026-10-05; already true and test-guarded) · decisions.md: 2026-09-21 — Coach
-  multi-step continuation (sub-phase 5.3c)
+  confirm path is bounded by `maxConsecutiveContinuations` (2). One exception, inside the Claude adapter only: the
+  Claude API takes an instruction only directly after a user message, and a conversation only when it starts with
+  one, so where a continuation leaves no user message there the adapter sends one fixed marker line in the user
+  role — "(FitLog: no new message from the user. The app's note follows.)" — which says that the user typed
+  nothing. The marker is never saved and never shown, the instruction itself stays a system message, and the
+  request to OpenAI is unchanged. WHY: every write stays behind the user's tap, and the saved conversation holds
+  only what the user said. (newly locked 2026-10-05; already true and test-guarded) · decisions.md: 2026-09-21 —
+  Coach multi-step continuation (sub-phase 5.3c); 2026-12-12 — Coach can answer through Claude: a second adapter
+  behind the same protocol, chosen in Developer Tools (Amended 2026-12-12, operator-approved; original kept below.)
+  Original, verbatim: “It never acts on its own, never fabricates a user turn, and never fires another
+  continuation: only a confirmed write, or a Continue copy / Skip this set tap, starts one, and the confirm path
+  is bounded by `maxConsecutiveContinuations` (2). WHY: every write stays behind the user's tap, and the saved
+  conversation holds only what the user said.”
 
 ### Conversation context
 
@@ -245,9 +255,38 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `response.failed` and `error` events throw a classified failure. An HTTP error body is read up to 4,000
   characters. It never emits `assistantPayload` and ignores one on a message: its body is the same, byte for byte,
   with or without it.
+- **The Claude adapter (request side).** `ClaudeMessagesProvider` targets Anthropic's Messages API. Its body comes
+  from the pure `ClaudeRequestBody.body(for:)`, encoded with sorted keys (`ClaudeRequestBody.data(for:)`), so two
+  builds of the same request give the same bytes. Top-level fields: `model`, `max_tokens` (the request's
+  `maxOutputTokens`), `stream: true`, `output_config: {"effort": …}` (omitted when the effort is "none"), `tools`
+  (each `name`, `description` and the parsed parameters as `input_schema`; omitted when there are none), `system`
+  (omitted when there is no leading system message) and `messages` (always present, never empty). It never sends
+  `thinking`, `temperature`, `top_p`, `top_k`, `tool_choice` or `store`. **System:** the run of system or developer
+  messages at the start of the list becomes `system`, one text block each, in order; only the FIRST block — the
+  system prompt with memory — carries `cache_control: {"type": "ephemeral"}`, so the active-session block and the
+  date are never cached. **Messages:** the rest, in order. A user message stays a user message. Two assistant
+  answers in a row become one, joined by a blank line; two system notes in a row become one system message, joined
+  by a blank line. A run of function-call echoes becomes ONE assistant message: when the first echo carries an
+  `assistantPayload` that parses to a JSON array, its content is that array, block for block and field for field
+  (thinking blocks and their signatures included), and nothing else; otherwise one `tool_use` block per echo
+  (`id`, `name`, `input` = the parsed arguments, `{}` when they are empty or not an object). A run of tool results
+  becomes ONE user message of `tool_result` blocks (`tool_use_id`, `content` = the output), in order. **The marker
+  line (A11):** `ClaudeRequestBody.noUserMessageMarker`, "(FitLog: no new message from the user. The app's note
+  follows.)", sent in the user role — before a system note that would not otherwise follow a user message (a
+  continuation's signal after Coach's answer); at the start when the window starts with an assistant answer; and
+  alone when nothing follows the leading system messages. A user message of tool results
+  counts as a user message, so a note after a user's question or after tool results gets no marker. **The URL
+  request** (`makeURLRequest`): a POST to the configuration's endpoint with `x-api-key` (the key), `anthropic-version`
+  (`AgentConfiguration.anthropicVersion`), `content-type: application/json` and `accept: text/event-stream`; there is
+  no `Authorization` header, and the key is in neither the URL nor the body. Its cache policy is
+  `.reloadIgnoringLocalCacheData`, and its session defaults to `NoStoreNetworkSession.session`; its configuration has
+  no default. `send` reads the key FIRST, so a missing key throws `missingKey` before anything else. **True today:**
+  its answer side is not built — after building the request, `send` returns a stream that ends at once with an
+  `unknown` failure ("Claude stream decoding is not built yet") and makes no request — and nothing in the app builds
+  it: `AIProviderSending` still gives `ProviderNotWiredYet` with Anthropic chosen.
 - **Capabilities.** `LLMProviderCapabilities` declares `supportsStreaming` and `maxContextTokens`; the default is
-  streaming with no declared window. The shipped adapter declares streaming and no window, so the budget clamp
-  (below) is inert for it. Price per token is not a capability: it stays in `AgentConfiguration`.
+  streaming with no declared window. Both adapters declare streaming and no window, so the budget clamp (below) is
+  inert for them. Price per token is not a capability: it stays in `AgentConfiguration`.
 - **Configuration.** `AgentConfiguration` holds the provider (`AIProvider`: `openai` or `anthropic`), the model,
   effort (`low`), `promptVersion` (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window
   and result bounds, one price set `prices` (the placeholder 1.25 / 10 / 10, read only by the golden-set run
@@ -293,12 +332,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `NoStoreNetworkSession.session`: ONE reused session from an `.ephemeral` configuration with `urlCache = nil` and
   `requestCachePolicy = .reloadIgnoringLocalCacheData`, so every call site (`CoachComposition`, `AgentLoop`,
   `GoldenSetView`, the golden harness) gets it without naming it. `makeURLRequest` also sets `cachePolicy =
-  .reloadIgnoringLocalCacheData` on every request. WHY: the system's shared session, the old default, caches on
+  .reloadIgnoringLocalCacheData` on every request. The Claude adapter has the same default session and sets the
+  same cache policy on every request. WHY: the system's shared session, the old default, caches on
   disk, and its `Library/Caches/<bundle id>/Cache.db` held Coach's requests — the key in the `Authorization`
   header — and very likely the responses. A launch sweep (`NetworkCacheSweeper`, run from the app delegate)
   deletes that old cache's four entries; the gate's `verify-fitlog` step 4f fails on any shared-session use. Detail:
   `docs/security.md` "Coach's network flow".
-- Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/NoStoreNetworkSession.swift`,
+- Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/ClaudeMessagesProvider.swift`,
+  `Agent/ClaudeRequestBody.swift`, `Agent/NoStoreNetworkSession.swift`,
   `Agent/AgentConfiguration.swift`, `Agent/AIProvider.swift`, `Agent/AIProviderChoice.swift`,
   `Agent/AIProviderSending.swift`, `Agent/AIProviderChoiceModel.swift`, `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`, `Utilities/NetworkCacheSweeper.swift`.
 
@@ -388,8 +429,15 @@ All code paths are under `FitLog/FitLog/` unless stated.
 5. **The input** — the user's message, followed by the copy status note when a copy is active; or, for a
    continuation, the signal as a system message. Nothing fabricated enters as a user message.
 
+**On Claude** (`ClaudeRequestBody`, "Provider" above): the leading system messages (1 to 3 above) go to the request's
+top-level `system`, the first one alone marked for caching; the rest go to `messages`, where the copy status note
+and a continuation's signal stay system messages. Where a system message would not follow a user message, or the
+list would not start with one, the fixed marker line "(FitLog: no new message from the user. The app's note
+follows.)" goes in the user role (A11). The marker is never saved and never shown, and OpenAI's request never
+holds it.
+
 Files: `Agent/AgentLoop.swift`, `Agent/ActiveSessionContext.swift`, `Agent/CoachModel.swift` (the note and
-signals).
+signals), `Agent/ClaudeRequestBody.swift`.
 
 ### System prompt and memory injection
 
@@ -851,6 +899,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testContinuation_persistsEmptyUserText_andHistoryReSendsAssistantOnly`,
   `testContinuationRequest_endsWithSystemSignal_neverAUserMessage`,
   `testOneConfirmFiresAtMostOneContinuation_andCannotChain`.
+- **On Claude, the marker line only where no user message would precede the note or start the list; the signal
+  stays a system message; OpenAI never gets the marker** (A11). → `ClaudeRequestBodyTests`
+  (`testContinuation_*_markerThenTheSignalAsSystem`, `testUserTurn_withTheCopyStatusNote_isUserThenSystem_andNoMarker`,
+  `testMessages_areNeverEmpty_andNeverStartWithAnAssistantOrSystemMessage`).
+- **The Claude body and URL request: the fields, the cache marker on the first system block only, the payload
+  handed back verbatim, one user message of tool results, the key in `x-api-key` only, the no-store session, the
+  missing key first.** → `ClaudeRequestBodyTests`; `ClaudeMessagesProviderTests`.
 - **Message order: one system prompt first, the block at index 1, a date-only anchor.** →
   `ActiveSessionContextTests.testAssembly_activeSession_blockAtIndex1_dateAnchorAtIndex2_historyFollows`;
   `AgentLayeringTests.testDateAnchor_isDateOnly`; `AgentLoopBoundsTests` `testSystemPrompt_isFirstAndSingle_*`.
