@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools](#2026-12-12--coach-claude-provider-slice-4-the-ai-provider-group-on-developer-tools)
 - [2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one](#2026-12-12--coach-claude-provider-slice-3-the-anthropic-key-slot-beside-the-openai-one)
 - [2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model](#2026-12-12--coach-claude-provider-slice-2-coach-spend-is-priced-by-each-turns-own-model)
 - [2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools](#2026-12-12--coach-can-answer-through-claude-a-second-adapter-behind-the-same-protocol-chosen-in-developer-tools)
@@ -417,7 +418,29 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 400 entries -->
+<!-- index: 401 entries -->
+
+---
+
+## 2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools
+Slice 4 of 10 of the feature "coach-claude-provider"; built in f14de51, recorded 2026-12-12. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools"; slice 2 is in the entry "2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model", and slice 3 in the entry "2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one", directly below. None of those entries is changed (this log is append-only); slice 4 is recorded here.
+WHAT SLICE 4 BUILT: the AI Provider group, a new FIRST group on Developer Tools. It has a "Provider" menu ("OpenAI", "Anthropic"), a "Model" menu (the chosen provider's model ids, raw, in menu order) and the footnote "Debug builds only. Coach uses this provider and model from your next question." The new `AIProviderChoiceModel` (DEBUG only): a provider pick writes only the provider and shows that provider's remembered model, or its default on the first pick; a model pick is remembered per provider. The groups read AI Provider, API Key, Coach Spend, Coach Feedback, Golden Set. Coach's requests do not follow the choice yet (slice 9): every request still goes to OpenAI with `gpt-5.6-terra`. `docs/features/settings-export.md` and `docs/features/agent-layer.md` follow. No schema change.
+TECHNICAL CHOICES OF SLICE 4:
+- (1) The choice model takes an optional store and resolves `AIProviderChoiceSource.live` inside its init body. A default argument that names `.live` warned under the project's MainActor default isolation; one fix round removed the warning.
+- (2) `settings-04`, `settings-05`, `settings-06` and `settings-31` were retaken as well, because the new first group now shows above the API Key group in those frames.
+- (3) In `testDeveloperToolsScreenDark` the check that the Coach Spend header exists was KEPT; only the frame check changed, as the feature's decision 32 says.
+PROOF: P7 is proven by fifteen RED plants in the new `AIProviderChoiceModelTests` and `AIProviderGroupUITests`. The pictures: `settings-32-ai-provider-anthropic-dark` and `settings-33-ai-provider-model-menu-dark` are new; `settings-04`, `settings-05`, `settings-06`, `settings-10`, `settings-31` and `coach-feedback-01` were retaken.
+PROCESS:
+- (1) The review again marked `SettingsScreenshotTests/testDeveloperToolsScreenDark` as weakened: its frame check moved to the AI Provider header, both menus and the API Key header, exactly as the feature's decision 32 orders "from slice 4". The operator accepted question q3.
+- (2) The capture failed twice on slice 3's `AIProviderKeyUITests.testAPIKeyGroup_twoBlocksInOrder_anthropicSaveAndClear_dark`. With the taller screen the Anthropic Save sat under the software keyboard ("the Anthropic Save can be tapped"). A first fix that dismissed the keyboard did not work in this SwiftUI List ("the keyboard is gone"). The second fix raises each key block near the top of the screen before typing, so Save and Clear sit above the keyboard; every assertion of the test was kept.
+- (3) The engine then held the renamed test `SettingsMainScreenUITests.testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone` (formerly `testDeveloperTools_holdsTheFourTools_andTheMainScreenHoldsNone`) with question q4. Its facts said the new name "is not a test in the tree", although the test is in `FitLogUITests/SettingsMainScreenUITests.swift` at line 219. The operator accepted q4.
+- (4) Gate 5 PASSED first time. f14de51 was committed on that passing gate (the commit guard requires a passing one).
+- (5) Of nineteen plants, the plant review judged four not valid, because each broke more than P7 names: a provider pick that writes a model; a model pick under the other provider; a new model that ignores the stored provider; a Model binding that drops picks. They were not run. The other fifteen were RED.
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their six follow-ups are (xl)–(xq) in `docs/roadmap.md`, recorded there word for word as the reviews gave them (several reviews, so one finding appears three times); in short: (xl), (xo) and (xq) — the AI Provider footnote says "Coach uses this provider and model from your next question.", but nothing sends on the choice yet, so on a debug build the operator can pick Anthropic and still get OpenAI answers billed and logged as `gpt-5.6-terra`; the text is approved for the feature's finished state and becomes true when a later slice wires the choice in; no data lost or leaked (score 6 each); (xm) `testDeveloperToolsScreenDark` now checks only that the OpenAI and Anthropic key fields exist, not that they are fully in frame — a deliberate, documented weakening (score 2); (xn) code comments in `Views/SettingsDeveloperToolsView.swift` cite "decision 7" and "decision 6", which in this log's list for the feature are the key slot and list prices — perhaps only a mismatch with the feature file's numbering (score 2); (xp) `AIProviderGroupUITests`, run by hand on a real device in a Debug build, would write Anthropic and `claude-opus-5-5` into the device's real UserDefaults, the UI-test twin of (xb); the gate runs on the pinned simulator (score 2).
+ALSO RECORDED:
+- (1) Slice 4 of 10 of the feature "coach-claude-provider" is done; slices 5 to 10 follow.
+- (2) New roadmap follow-ups (xl)–(xq), from this slice's reviews; (xr), for the Workshop (the Runner's engine, not FitLog code): the engine's check of a renamed test reported the new name "is not a test in the tree (of a changed or new test file)" and "not in the gone test's target FitLogUITests", while the renamed test was in that file, so question q4 had to be accepted to go on.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
