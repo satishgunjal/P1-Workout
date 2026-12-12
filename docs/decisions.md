@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools](#2026-12-12--coach-can-answer-through-claude-a-second-adapter-behind-the-same-protocol-chosen-in-developer-tools)
 - [2026-12-01 — coach-edit-finished-workout, slice 5: the copy instructions follow C19 as amended](#2026-12-01--coach-edit-finished-workout-slice-5-the-copy-instructions-follow-c19-as-amended)
 - [2026-12-01 — coach-edit-finished-workout, slice 4: Coach adds a set to a finished workout](#2026-12-01--coach-edit-finished-workout-slice-4-coach-adds-a-set-to-a-finished-workout)
 - [2026-12-01 — coach-edit-finished-workout, slice 3: Coach edits, re-rates and deletes a set of a finished workout](#2026-12-01--coach-edit-finished-workout-slice-3-coach-edits-re-rates-and-deletes-a-set-of-a-finished-workout)
@@ -414,7 +415,38 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 397 entries -->
+<!-- index: 398 entries -->
+
+---
+
+## 2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools
+WHY: PRIORITIES.md item 5 — the move to the Claude API — is taken before Coach's Health tools, so that tools built afterwards are built once. This entry records the design of the feature "coach-claude-provider" (10 slices) and its slice 1, built in aa6692e.
+DECISION (the operator's decisions of 2026-12-12):
+- (1) Claude is called directly from the app with his own key, in debug builds, with no server. For other users the later path is a server proxy — not App Attest (Claude-only, a beta package that needs iOS 27, no per-user limit) and not a ready-made gateway yet.
+- (2) OpenAI stays the default until his golden run.
+- (3) The marker line and A11's amendment. A first wording, "the user confirmed the card and typed nothing", was approved and then replaced the same day, because a continuation also starts from "Continue copy" and "Skip this set".
+- (4) Consent per provider, naming the company.
+- (5) The AI Provider group, in Developer Tools.
+- (6) List prices per model, shown as an estimate.
+- (7) The key slot is built by the Runner and is not security work for the Runner, with one review of the merged change afterwards.
+FOUND IN THE ANALYSIS: the plug point existed with one adapter; the loop echoed only tool calls; a continuation ends in a system message with no user message; one price set priced every model; one consent record and one key slot.
+ALTERNATIVES REJECTED:
+- (1) Anthropic's OpenAI-compatible endpoint.
+- (2) Sending the continuation's instruction in the user role.
+- (3) A new `LLMMessage` kind for the payload.
+- (4) One consent for both providers.
+- (5) Automatic prompt caching of the whole conversation.
+BUILT SO FAR — SLICE 1 (aa6692e): the provider, its models and the stored choice, with nothing using it yet. The new `Agent/AIProvider.swift` (`openai` shown "OpenAI", `anthropic` shown "Anthropic"). `AgentConfiguration` knows its provider, each provider's model list in menu order (`gpt-5.6-terra`; `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`), its default model, its endpoint (Claude's `https://api.anthropic.com/v1/messages`) and `anthropicVersion` `2026-10-21`, every literal in that one file (A8 unchanged); `AgentConfiguration.standard(for:modelId:)` is the one place a provider is paired with its model and endpoint, and `AgentConfiguration()` is exactly today's. The new `Agent/AIProviderChoice.swift`: the pure `AIProviderResolver` (an unknown provider word reads as OpenAI, a missing or unlisted model as that provider's default, "do not honour" gives the OpenAI default), the UserDefaults store under the three new keys `agentProvider`, `agentModelOpenAI` and `agentModelAnthropic` (a device preference, not schema, not in the backup), an in-memory store, and `AIProviderChoiceSource` (a DEBUG build honours the stored choice; a UI-test launch holds it in memory from the default; the unit-test host does not read it). Nothing calls it yet, so every request still goes to OpenAI with `gpt-5.6-terra`. `docs/features/agent-layer.md` ("Provider") follows. No text shown to the user, no schema change.
+TECHNICAL CHOICES OF SLICE 1:
+- (1) The resolver builds a configuration only through `AgentConfiguration.standard(for:modelId:)`, so a provider and its model and endpoint always belong together. The memberwise init stays open, because slice 10 passes `GOLDEN_MODEL` as typed.
+- (2) Two tests cover decision 5's source rules (`AIProviderChoiceStoreTests.testSourceMode_byBuildAndTestRun`, `AIProviderChoiceStoreTests.testInTheUnitTestHost_theLiveSourceIsNotTheRealDefaults`) as cover with no plant; no listed property names that rule.
+- (3) The writer left the A11 amendment and the `docs/security.md` texts for the slices that build that behaviour (slices 7 and 9), so the docs never say something untrue. Neither is in the tree at slice 1.
+PROOF: P1 and P2 are proven by eight RED plants in the new `AIProviderResolverTests` and `AIProviderChoiceStoreTests`. Gate 1 of slice 1 FAILED because the UI test runner failed to start ("Timed out waiting for AX loaded notification"; 168 of 174 UI tests). The operator accepted question q1, and gate 2 on the same tree PASSED: a flaky pass. aa6692e was committed on that passing gate (the commit guard requires a passing one).
+REVIEW: the reviews' findings were all below 8, so the code was left alone; their two follow-ups are (xa) and (xb) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (xa) the OpenAI default model and endpoint are written twice in `Agent/AgentConfiguration.swift` — as `AgentConfiguration.init`'s defaults and in `extension AIProvider` — so an edit of one copy alone would make a plain `AgentConfiguration()` stop matching `AIProvider.openAI`; the literal tests in `AIProviderResolverTests` would turn RED on such drift (score 3); (xb) the unit-test-host check in `Agent/AIProviderChoice.swift` exists only in a DEBUG simulator build, so unit tests run by hand on a device would read, but never write, the operator's stored choice, and `testInTheUnitTestHost_theLiveSourceIsNotTheRealDefaults` would fail; the gate runs on the pinned simulator, and nothing is written or sent (score 2).
+ALSO RECORDED:
+- (1) Slice 1 of 10 of the feature "coach-claude-provider" is done; slices 2 to 10 follow.
+- (2) New roadmap follow-ups (xa) and (xb), from this slice's reviews.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
