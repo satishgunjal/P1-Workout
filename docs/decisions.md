@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — coach-claude-provider, slice 5: consent per provider](#2026-12-12--coach-claude-provider-slice-5-consent-per-provider)
 - [2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools](#2026-12-12--coach-claude-provider-slice-4-the-ai-provider-group-on-developer-tools)
 - [2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one](#2026-12-12--coach-claude-provider-slice-3-the-anthropic-key-slot-beside-the-openai-one)
 - [2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model](#2026-12-12--coach-claude-provider-slice-2-coach-spend-is-priced-by-each-turns-own-model)
@@ -418,7 +419,34 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 401 entries -->
+<!-- index: 402 entries -->
+
+---
+
+## 2026-12-12 — coach-claude-provider, slice 5: consent per provider
+Slice 5 of 10 of the feature "coach-claude-provider"; built in 007ff67, recorded 2026-12-12. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools"; slice 2 is in the entry "2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model", slice 3 in the entry "2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one", and slice 4 in the entry "2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools", directly below. None of those entries is changed (this log is append-only); slice 5 is recorded here.
+WHAT SLICE 5 BUILT: consent is remembered per provider. OpenAI's record stays under the old key `fitlog.agent.consent.workout`, so a grant stored before counts for OpenAI only; Anthropic's is under `fitlog.agent.consent.workout.anthropic`. A grant or decline for one never changes the other. The A10 gate is unchanged, so it now checks the chosen provider's record; switching back to an allowed provider does not ask again. The consent prompt's sentence follows the chosen provider (`AgentConsentPrompt.sentence(for:)`). `docs/features/agent-layer.md`, `docs/features/coach.md` and `docs/features/settings-export.md` follow. No schema change.
+THE REVIEW'S BLOCKING FINDING AND ITS FIX:
+- (1) The first review raised R5-1:F1 (blocking, data loss). With per-provider consent in, a debug build with Anthropic chosen would ask and record Anthropic's consent, then send the turn to OpenAI, because sending follows the choice only from slice 9 (the feature's decision 6). Workout data could leave for OpenAI on a consent given for Anthropic, under a sentence naming the wrong destination.
+- (2) The build session's technical choice for the fix round: one factory, `AIProviderSending` (`Agent/AIProviderSending.swift`), used by Coach's composition, the golden-set composition and the `AgentLoop.live` default. It sends through OpenAI only when OpenAI is chosen. With Anthropic chosen it gives `ProviderNotWiredYet`, which makes no request and fails as `.keyProblem`, so Coach shows "Coach isn't set up — the AI key is missing or not working." and nothing is sent.
+- (3) A new property, P25, was added to the slice for this. Slice 9 replaces the stopgap with the real factory.
+- (4) Decision 6's intent holds: no request goes anywhere but OpenAI, and only under OpenAI's consent. The window existed only on the run branch.
+- (5) The second review marked R5-1:F1 fixed, with nothing blocking.
+TECHNICAL CHOICES OF SLICE 5:
+- (1) The consent store keeps the choice STORE and reads the provider at every read and write. A nil choice resolves to `AIProviderChoiceSource.live` inside the init body (MainActor default isolation).
+- (2) The scripted UI-test launch keeps `InMemoryAgentConsentStore`, one record. So on screen the UI test proves only the sentence; the records and the gate are proved by unit tests over an injected suite.
+- (3) No new launch argument.
+KNOWN GAP IN THE PROOF (for the record, not a defect found):
+- (1) No test reaches the three call sites of the factory (`CoachComposition.makeModel`, `GoldenSetComposition.makeRunner`, the `AgentLoop.live` no-provider default). A call site that bypassed the factory would stay green.
+- (2) `makeProviderForCurrentChoice` is proved for OpenAI only, because the unit-test host's choice is always OpenAI.
+- (3) P25 is proved for `makeProvider(chosen:)`.
+PROOF: P8, P9, P10 and P25 are proven by twelve plants, all RED, in the new `AIProviderConsentStoreTests`, `AIProviderConsentGateTests`, `AIProviderSendingTests` and `AIProviderConsentUITests`. The pictures: `coach-17-consent-prompt-anthropic-dark` is new; `coach-04` is unchanged.
+PROCESS: Gate 6 PASSED first time. 007ff67 was committed on that passing gate (the commit guard requires a passing one).
+REVIEW: apart from R5-1:F1, the reviews' findings were all below 8, so the code was left alone; their three follow-ups are (xs), (xt) and (xu) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (xs) `AIProviderConsentStoreTests.testNoChoiceGiven_inTheUnitTestHost_usesOpenAIsKey` assumes the in-memory choice of the unit-test host, which exists only in a DEBUG simulator build, so a manual DEBUG run on a device whose stored choice is Anthropic fails it; the twin of (xb); the gate runs on the pinned simulator (score 1); (xt) with Anthropic chosen (debug builds only) every Coach turn fails as `.keyProblem`, so Coach shows "Coach isn't set up — the AI key is missing or not working." even when an Anthropic key is stored and works — the planned stopgap until the Claude adapter is wired, but the on-screen reason is wrong; nothing is sent or lost (score 6); (xu) an Anthropic turn that fails is still saved as an AgentTurn stamped with OpenAI's model id (`gpt-5.6-terra`, from `AgentConfiguration()`), so the turn log, the debug feedback export and a golden run record name an OpenAI model for a turn tried under Anthropic; spend is unaffected ($0); diagnostics only, debug only (score 4).
+ALSO RECORDED:
+- (1) Slice 5 of 10 of the feature "coach-claude-provider" is done; slices 6 to 10 follow.
+- (2) New roadmap follow-ups (xs)–(xu), from this slice's reviews; (xv), from the known gap in the proof above: no test proves that Coach's composition, the golden-set composition and the `AgentLoop.live` default use `AIProviderSending`; slice 9's wiring tests should reach them.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
