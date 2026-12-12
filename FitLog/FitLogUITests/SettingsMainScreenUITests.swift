@@ -2,7 +2,7 @@ import XCTest
 
 /// The Settings main screen (docs/features/settings-export.md, "The Settings screen"): its groups and rows in order,
 /// with none of the old cards; the version line; the Units and Appearance menus writing their settings; the Body Weight
-/// screen; Developer Tools holding the four developer tools, none of them left on the main screen; and the Backup and
+/// screen; Developer Tools holding the five developer tools, none of them left on the main screen; and the Backup and
 /// Restore row's value after a failed backup and the next one, and during the tick. Not a screenshot test.
 final class SettingsMainScreenUITests: XCTestCase {
 
@@ -213,17 +213,17 @@ final class SettingsMainScreenUITests: XCTestCase {
         XCTAssertTrue(rowAfter.contains("80 \(unit)"), "the Body Weight row reads 80 \(unit) — got '\(rowAfter)'")
     }
 
-    // MARK: - 4. Developer Tools holds the four tools; the main screen holds none
+    // MARK: - 4. Developer Tools holds the five tools; the main screen holds none
 
     @MainActor
-    func testDeveloperTools_holdsTheFourTools_andTheMainScreenHoldsNone() throws {
+    func testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-uitestSeedAgentSpend", "-uitestClearAgentKey"]
         app.launch()
         openSettingsFromToday(app)
 
         // The main screen, from the top down to the Developer Tools row and on to the very bottom.
-        let tools = ["agentKeyField", "feedbackExportButton", "goldenSetRow"]
+        let tools = ["aiProviderPicker", "agentKeyField", "feedbackExportButton", "goldenSetRow"]
         func assertNoToolOnTheMainScreen() {
             for id in tools {
                 XCTAssertFalse(settingsElement(id, in: app).exists, "'\(id)' is not on the main screen")
@@ -246,9 +246,11 @@ final class SettingsMainScreenUITests: XCTestCase {
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
         // One walk, top to bottom: each header, then its tools — so each tool sits under its own header and above the
         // next one.
-        let words = ["developerHeaderAPIKey": "API Key", "developerHeaderCoachSpend": "Coach Spend",
+        let words = ["developerHeaderAIProvider": "AI Provider",
+                     "developerHeaderAPIKey": "API Key", "developerHeaderCoachSpend": "Coach Spend",
                      "developerHeaderCoachFeedback": "Coach Feedback", "developerHeaderGoldenSet": "Golden Set"]
-        let order = ["developerHeaderAPIKey", "agentKeyField",
+        let order = ["developerHeaderAIProvider", "aiProviderPicker",
+                     "developerHeaderAPIKey", "agentKeyField",
                      "developerHeaderCoachSpend", "agentSpendLastTurn",
                      "developerHeaderCoachFeedback", "feedbackExportStats", "feedbackExportButton",
                      "developerHeaderGoldenSet", "goldenSetRow"]
@@ -262,9 +264,10 @@ final class SettingsMainScreenUITests: XCTestCase {
                 XCTAssertTrue(app.secureTextFields["agentKeyField"].exists, "'agentKeyField' is the secure key field")
             }
         })
-        XCTAssertEqual(reachedHeaders, ["developerHeaderAPIKey", "developerHeaderCoachSpend",
-                                        "developerHeaderCoachFeedback", "developerHeaderGoldenSet"],
-                       "the four headers, in order")
+        XCTAssertEqual(reachedHeaders, ["developerHeaderAIProvider", "developerHeaderAPIKey",
+                                        "developerHeaderCoachSpend", "developerHeaderCoachFeedback",
+                                        "developerHeaderGoldenSet"],
+                       "the five headers, in order")
     }
 
     // MARK: - 5. The Apple Health row, Not Connected: it reads "Not Connected" and a tap opens the Health primer

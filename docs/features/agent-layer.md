@@ -263,8 +263,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   writes only the three keys and a read never writes; `InMemoryAIProviderChoiceStore` holds the choice in memory
   from the default. `AIProviderChoiceSource` decides the app's store once per process: only a DEBUG build honours
   the stored choice (a Release build uses the OpenAI default whatever is stored); a UI-test launch holds it in
-  memory from the default; a unit-test host does not read it. Nothing sends on the choice yet: every request still
-  goes to OpenAI with `gpt-5.6-terra`.
+  memory from the default; a unit-test host does not read it. The choice is made on Settings → Developer Tools' AI
+  Provider group (`AIProviderChoiceModel`, `#if DEBUG`; `docs/features/settings-export.md`). Nothing sends on the
+  choice yet: every request still goes to OpenAI with `gpt-5.6-terra`.
 - **The key.** `KeychainKeyProvider` reads a generic-password item (`AgentKeychain`: ONE service,
   `com.satish.FitLog.agent`, and one account per provider — `openai-api-key` for OpenAI, `anthropic-api-key` for
   Anthropic — from the one mapping `AgentKeychain.account(for:)`; `AgentKeychain.account` is OpenAI's) — the single
@@ -287,7 +288,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `docs/security.md` "Coach's network flow".
 - Files: `Agent/LLMProvider.swift`, `Agent/OpenAIResponsesProvider.swift`, `Agent/NoStoreNetworkSession.swift`,
   `Agent/AgentConfiguration.swift`, `Agent/AIProvider.swift`, `Agent/AIProviderChoice.swift`,
-  `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`, `Utilities/NetworkCacheSweeper.swift`.
+  `Agent/AIProviderChoiceModel.swift`, `Agent/KeyProvider.swift`, `Agent/AgentKeyDebugStore.swift`, `Utilities/NetworkCacheSweeper.swift`.
 
 ### The loop
 

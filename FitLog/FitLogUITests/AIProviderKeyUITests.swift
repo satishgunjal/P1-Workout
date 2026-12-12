@@ -74,10 +74,10 @@ final class AIProviderKeyUITests: XCTestCase {
         }
 
         // Save a fake key in the Anthropic block — one plain tap.
-        typeKey(anthropicFake, into: "anthropicKeyField")
+        typeKey(anthropicFake, block: "anthropicKey")
         let save = app.buttons["anthropicKeySave"]
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { save.isEnabled }, "Save is enabled once a key is typed")
-        XCTAssertTrue(scrollUntilHittable(save, in: app), "the Anthropic Save can be tapped")
+        assertCanBeTapped(save, "the Anthropic Save")
         save.tap()
 
         assertStatus("anthropicKeyStatus", reads: storedText, "after the Anthropic save")
@@ -107,7 +107,8 @@ final class AIProviderKeyUITests: XCTestCase {
 
         // Clear the Anthropic block — one plain tap.
         let clear = app.buttons["anthropicKeyClear"]
-        XCTAssertTrue(scrollUntilHittable(clear, in: app), "the Anthropic Clear can be tapped")
+        raiseBlock(labelID: "anthropicKeyLabel")
+        assertCanBeTapped(clear, "the Anthropic Clear")
         clear.tap()
         assertStatus("anthropicKeyStatus", reads: emptyText, "after the Anthropic clear")
         assertStatus("agentKeyStatus", reads: emptyText, "after the Anthropic clear, OpenAI")
@@ -187,10 +188,15 @@ final class AIProviderKeyUITests: XCTestCase {
                       file: file, line: line)
     }
 
-    /// Types `value` into the secure field `id`, once it can be tapped.
-    @MainActor private func typeKey(_ value: String, into id: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Types `value` into the block's secure field (`<prefix>Field`), once it can be tapped — after first raising the
+    /// block near the top of the screen (`raiseBlock`), so that its field, Save and Clear sit above the software
+    /// keyboard the typing brings up.
+    @MainActor private func typeKey(_ value: String, block prefix: String, file: StaticString = #filePath,
+                                    line: UInt = #line) {
+        let id = prefix + "Field"
         let field = app.secureTextFields[id]
         XCTAssertTrue(field.appears(within: UITestWait.element), "the field '\(id)'", file: file, line: line)
+        raiseBlock(labelID: prefix + "Label", file: file, line: line)
         XCTAssertTrue(scrollUntilHittable(field, in: app), "the field '\(id)' can be tapped", file: file, line: line)
         field.tap()
         field.typeText(value)
@@ -199,12 +205,71 @@ final class AIProviderKeyUITests: XCTestCase {
     /// Types `value` into the block's field and taps its Save once, with a plain tap.
     @MainActor private func saveKey(_ value: String, block prefix: String, file: StaticString = #filePath,
                                     line: UInt = #line) {
-        typeKey(value, into: prefix + "Field", file: file, line: line)
+        typeKey(value, block: prefix, file: file, line: line)
         let save = app.buttons[prefix + "Save"]
         XCTAssertTrue(settingsPoll(timeout: UITestWait.element) { save.isEnabled }, "'\(prefix)Save' is enabled",
                       file: file, line: line)
-        XCTAssertTrue(scrollUntilHittable(save, in: app), "'\(prefix)Save' can be tapped", file: file, line: line)
+        assertCanBeTapped(save, "'\(prefix)Save'", file: file, line: line)
         save.tap()
+    }
+
+    /// `button` can be tapped: hittable within a short wait (the keyboard may still be sliding in). Fails the test with
+    /// the screen facts when it is not. The caller then taps once.
+    @MainActor private func assertCanBeTapped(_ button: XCUIElement, _ name: String,
+                                              file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(settingsPoll(timeout: 3) { button.exists && button.isHittable },
+                      "\(name) can be tapped — " + settingsScreenFacts(button, in: app), file: file, line: line)
+    }
+
+    /// Scrolls the Developer Tools list so the key block whose label is `labelID` sits near the top of the screen:
+    /// the label on screen with its top within the upper fifth of the area below the screen's navigation bar. Brought
+    /// on screen with the shared `bringOnSettingsScreen`, then moved up in short drags (`shortDrag`, about a tenth of
+    /// the window — shorter than the band, so it never jumps past it); stops early when the list can scroll no
+    /// further. Fails the test when the label is not on screen at the end.
+    ///
+    /// WHY: the software keyboard covers the lower part of the screen and does not go away in this List — neither a
+    /// tap on the label nor a short drag dismisses it (measured at slice 4's capture, 2026-12-12). With the AI Provider
+    /// group above the API Key group, a block left where the list opens has its Save under the keyboard. Raised near
+    /// the top, the block's field, Save and Clear sit above it.
+    @MainActor private func raiseBlock(labelID: String, file: StaticString = #filePath, line: UInt = #line) {
+        let label = settingsElement(labelID, in: app)
+        guard bringOnSettingsScreen(label, in: app, file: file, line: line) else { return }
+        var lastMinY = CGFloat.nan
+        var stalled = 0
+        for _ in 0..<20 {
+            let window = stableWindowFrame(in: app)
+            let top = settingsScreenTop(in: app, window: window)
+            let highEnough = top + (window.maxY - top) * 0.2
+            guard label.exists else {                      // gone above the top: come back down a little
+                shortDrag(contentUp: false)
+                continue
+            }
+            let minY = label.frame.minY
+            if minY < top - 1 {                            // partly under the navigation bar
+                shortDrag(contentUp: false)
+                continue
+            }
+            if minY <= highEnough { break }
+            if minY == lastMinY {
+                stalled += 1
+                if stalled >= 2 { break }                  // the end of the list: it moves no further
+            } else {
+                stalled = 0
+            }
+            lastMinY = minY
+            shortDrag(contentUp: true)
+        }
+        XCTAssertTrue(isOnSettingsScreen(label, in: app), "'\(labelID)' is on screen near the top — "
+                      + settingsScreenFacts(label, in: app), file: file, line: line)
+    }
+
+    /// A short drag on the list, about a tenth of the window, in the upper half of the screen — above the software
+    /// keyboard, so it never presses a key. `contentUp` moves the list's content up (shows what is further down).
+    @MainActor private func shortDrag(contentUp: Bool) {
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
+        let (from, to) = contentUp ? (lower, upper) : (upper, lower)
+        from.press(forDuration: 0.05, thenDragTo: to)
     }
 
     /// No element on screen shows `value` in its label.

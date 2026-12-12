@@ -292,9 +292,11 @@ final class SettingsScreenshotTests: XCTestCase {
 
     // MARK: - 8. Developer Tools (dark)
 
-    /// Settings → Developer Tools at the top of the screen: the API Key group — its header and both key blocks, OpenAI's
-    /// and Anthropic's fields in frame — with both keys empty. The Coach Spend group below it is checked, and pictured,
-    /// by `AIProviderSpendUITests` (`settings-30`).
+    /// Settings → Developer Tools at the top of the screen: the AI Provider group — its header, the Provider menu
+    /// reading "OpenAI" and the Model menu reading "gpt-5.6-terra", both in frame — and below it the API Key group's
+    /// header in frame, with both key fields there and both keys empty. The AI Provider group's menus are checked, and
+    /// pictured, by `AIProviderGroupUITests` (`settings-32`, `settings-33`); the Coach Spend group by
+    /// `AIProviderSpendUITests` (`settings-30`).
     @MainActor
     func testDeveloperToolsScreenDark() throws {
         continueAfterFailure = false
@@ -303,6 +305,17 @@ final class SettingsScreenshotTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["FitLog"].appears(within: UITestWait.nav), "Today appears")
         openSettingsFromToday(app)
         openSettingsScreen(row: "settingsDeveloperToolsRow", title: "Developer Tools", in: app)
+
+        let aiProvider = settingsElement("developerHeaderAIProvider", in: app)
+        XCTAssertTrue(aiProvider.waitForExistence(timeout: UITestWait.element), "the AI Provider header")
+        XCTAssertEqual(aiProvider.label.lowercased(), "ai provider")
+        XCTAssertEqual(settingsRowValue("aiProviderPicker", among: ["OpenAI", "Anthropic"], in: app), "OpenAI",
+                       "the Provider row reads OpenAI")
+        XCTAssertEqual(settingsRowValue("aiModelPicker", among: ["gpt-5.6-terra", "claude-sonnet-5-5",
+                                                                 "claude-haiku-5-5", "claude-opus-5-5"], in: app),
+                       "gpt-5.6-terra", "the Model row reads gpt-5.6-terra")
+        let providerPicker = settingsElement("aiProviderPicker", in: app)
+        let modelPicker = settingsElement("aiModelPicker", in: app)
 
         let apiKey = settingsElement("developerHeaderAPIKey", in: app)
         XCTAssertTrue(apiKey.waitForExistence(timeout: UITestWait.element), "the API Key header")
@@ -314,9 +327,9 @@ final class SettingsScreenshotTests: XCTestCase {
         XCTAssertTrue(field.exists, "the OpenAI key field")
         let anthropicField = app.secureTextFields["anthropicKeyField"]
         XCTAssertTrue(anthropicField.exists, "the Anthropic key field")
-        XCTAssertTrue(isFullyVisible(apiKey, in: app) && isFullyVisible(field, in: app)
-                      && isFullyVisible(anthropicField, in: app),
-                      "the API Key header and both key fields are in frame at the top of the screen")
+        XCTAssertTrue(isFullyVisible(aiProvider, in: app) && isFullyVisible(providerPicker, in: app)
+                      && isFullyVisible(modelPicker, in: app) && isFullyVisible(apiKey, in: app),
+                      "the AI Provider header, both menus and the API Key header are in frame at the top of the screen")
         shot("settings-10-developer-tools-dark")
     }
 

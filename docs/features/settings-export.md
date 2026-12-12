@@ -489,8 +489,20 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     (above).
 - **The Developer Tools screen** (`Views/SettingsDeveloperToolsView.swift`), debug builds only: the whole file, the
   Developer group and its row are `#if DEBUG`, so none of them exists in a Release build (App Store, TestFlight).
-  Titled "Developer Tools", four groups in order (header identifiers `developerHeaderAPIKey`,
-  `developerHeaderCoachSpend`, `developerHeaderCoachFeedback`, `developerHeaderGoldenSet`), each holding one tool:
+  Titled "Developer Tools", five groups in order (header identifiers `developerHeaderAIProvider`,
+  `developerHeaderAPIKey`, `developerHeaderCoachSpend`, `developerHeaderCoachFeedback`, `developerHeaderGoldenSet`),
+  each holding one tool:
+  - **AI Provider** — the choice of AI provider and model (`Agent/AIProviderChoiceModel.swift`, `#if DEBUG`), three
+    list rows: the **Provider** menu row (`aiProviderPicker`), offering "OpenAI" then "Anthropic"; the **Model** menu
+    row (`aiModelPicker`), offering the chosen provider's model ids as they are — `gpt-5.6-terra` for OpenAI;
+    `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, in that order, for Anthropic; and the footnote
+    (`aiProviderFootnote`), exactly "Debug builds only. Coach uses this provider and model from your next question."
+    One model is remembered per provider: picking a provider stores only the provider and shows that provider's
+    remembered model — its default (`gpt-5.6-terra`, `claude-sonnet-5-5`) on the first pick — so choosing the other
+    provider and back again finds the model chosen before. The choice is kept in UserDefaults in a debug build, and in
+    memory, starting at OpenAI with `gpt-5.6-terra`, for a UI-test launch. Coach's requests do not follow the choice
+    yet: they still go to OpenAI with `gpt-5.6-terra`. The store and its rules: `docs/features/agent-layer.md`
+    "Provider".
   - **API Key** — two key blocks, always (whichever provider is chosen), "OpenAI" then "Anthropic", in ONE list row
     with the footnote once under both. Each block, top to bottom: the small label (the provider's name), the
     presence line with its icon ("API key stored on this device" / "No API key stored"), a `SecureField` with its
@@ -519,7 +531,8 @@ Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/
 `Utilities/ICloudBackupRowModel.swift`,
 `Utilities/SettingsBackupActions.swift`, `Utilities/BarWeightField.swift`,
 `Utilities/BodyWeightField.swift`, `Utilities/UserDefaultsKeys.swift`, `Utilities/AutoBackupSettings.swift`,
-`Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`.
+`Views/AgentMemoryView.swift`, `Agent/AgentMemoryListModel.swift`, `Agent/AgentSpend.swift`, `Agent/FeedbackExport.swift`,
+`Agent/AIProviderChoiceModel.swift`.
 
 ### Error surfacing
 FitLog shows a failure one of two ways — and the iCloud backup a third, in its row.
@@ -1270,9 +1283,19 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The Body Weight screen: the field, Log (disabled until a number is typed), the footnote "No weight logged yet" /
   "Last logged: …" then "Each weigh-in is added to your history."; after Log the footnote updates, the field clears and
   the screen stays open** → `SettingsMainScreenUITests.testBodyWeightScreen_logUpdatesTheFootnote_andTheScreenStaysOpen`.
-- **Developer Tools holds API Key, Coach Spend, Coach Feedback and Golden Set, in that order, each tool under its
-  header, and the main screen holds none of them** →
-  `SettingsMainScreenUITests.testDeveloperTools_holdsTheFourTools_andTheMainScreenHoldsNone`.
+- **Developer Tools holds AI Provider, API Key, Coach Spend, Coach Feedback and Golden Set, in that order, each tool
+  under its header, and the main screen holds none of them** →
+  `SettingsMainScreenUITests.testDeveloperTools_holdsTheFiveTools_andTheMainScreenHoldsNone`.
+- **The AI Provider group comes first, above the API Key header, and the main screen holds none of it; the Provider
+  row reads "OpenAI" and its menu offers exactly "OpenAI" then "Anthropic"; the Model row reads `gpt-5.6-terra`; after
+  picking "Anthropic" the Model row reads `claude-sonnet-5-5` and its menu offers exactly `claude-sonnet-5-5`,
+  `claude-haiku-5-5`, `claude-opus-5-5`, in that order; after `claude-opus-5-5`, then "OpenAI", then "Anthropic" again
+  it reads `claude-opus-5-5`, and still does after leaving Developer Tools and coming back; the footnote reads exactly
+  "Debug builds only. Coach uses this provider and model from your next question.", once** →
+  `AIProviderGroupUITests.testAIProviderGroup_menusFollowTheProvider_andRememberTheModel_dark`
+  (`settings-32-ai-provider-anthropic-dark`, `settings-33-ai-provider-model-menu-dark`); one remembered model per
+  provider, a provider pick writing only the provider, the picks landing in the injected store, and the exact footnote
+  → `AIProviderChoiceModelTests`.
 - **The API Key group holds two key blocks in order — "OpenAI" (label, `agentKeyStatus`, `agentKeyField` with "Paste
   OpenAI API key", Save, Clear), then "Anthropic" (label, `anthropicKeyStatus`, `anthropicKeyField` with "Paste
   Anthropic API key", Save, Clear) — and one footnote under both; with both empty no Save or Clear is enabled; a save
@@ -1498,8 +1521,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testBackupDataCardDark` — the top of the Backup and Restore screen, its Back Up and Restore groups and their
   footnotes, without scrolling, the Automatic Backup switch among the rows (off, not enabled signed out) —
   `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark` — "Restore from a File?"
-  over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark` — the API Key header
-  and both key fields in frame at the top of Developer Tools, both keys empty; `settings-10-developer-tools-dark` —
+  over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark` — at the top of
+  Developer Tools, the AI Provider header, the Provider menu reading "OpenAI" and the Model menu reading
+  `gpt-5.6-terra`, and the API Key header in frame, both key fields there and both keys empty;
+  `settings-10-developer-tools-dark` —
   and the Back Up to
   iCloud row's states through the fake status, each asserting first (`openBackupScreen(fake:)`) the button's exact
   label, the Automatic Backup switch (labelled exactly "Automatic Backup", off, on screen, with no Frequency row), the
@@ -1532,7 +1557,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   and `testBackupAutomaticSignedOutDark` (relaunched signed out, the switch on and dimmed, the Frequency row reading
   "Every 30 days" and dimmed, Back Up to iCloud dimmed, the footnote with the sign-in sentence first and the automatic
   sentence last; `settings-24-backup-automatic-signed-out-dark`), …), `AgentKeyScreenshotTests`, `AIProviderKeyUITests`
-  (`settings-31-agent-key-anthropic-present-dark`), `FeedbackExportScreenshotTests`,
+  (`settings-31-agent-key-anthropic-present-dark`), `AIProviderGroupUITests` (`settings-32-ai-provider-anthropic-dark`,
+  `settings-33-ai-provider-model-menu-dark`), `FeedbackExportScreenshotTests`,
   `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`, `CustomExercisesScreenshotTests`; regenerated with
   `scripts/regen-screenshots.sh`. Any screenshot target is brought fully into view with the shared
   `ScreenshotVisibility.scrollUntilFullyVisible`. The shared Settings helpers (opening Settings, a row's text and

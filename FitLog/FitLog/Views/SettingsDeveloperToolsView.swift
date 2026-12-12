@@ -5,19 +5,33 @@ import UIKit
 
 /// Settings → Developer Tools (docs/features/settings-export.md, "The Settings screen"). The WHOLE file is `#if DEBUG`:
 /// the screen, and the Settings row and group that open it, do not exist in a Release build (App Store, TestFlight).
-/// Four groups — API Key, Coach Spend, Coach Feedback, Golden Set — each holding the developer tool that was a debug
-/// card on the Settings screen. The API Key group holds one key block per provider (OpenAI, then Anthropic); the
-/// OpenAI block keeps the original strings and accessibility identifiers.
+/// Five groups — AI Provider, API Key, Coach Spend, Coach Feedback, Golden Set. The AI Provider group shows and stores
+/// the choice of provider and model (`AIProviderChoiceModel`); nothing sends on it yet. The other four each hold the
+/// developer tool that was a debug card on the Settings screen. The API Key group holds one key block per provider
+/// (OpenAI, then Anthropic); the OpenAI block keeps the original strings and accessibility identifiers.
 struct SettingsDeveloperToolsView: View {
     @Environment(\.modelContext) private var modelContext
 
+    // Debug-only choice of AI provider and model (feature "coach-claude-provider", decision 7).
+    @StateObject private var aiChoice: AIProviderChoiceModel
     // Debug-only agent API-key entry (Build H): one model per provider's key block. Not compiled into release.
     @StateObject private var keyGroup = AgentKeyGroupModel()
     // Debug-only feedback export (Build 10, agent-layer #18). The filter the export applies.
     @State private var feedbackFilter = FeedbackExportFilter()
 
+    /// `choiceStore` is where the AI Provider group keeps the choice: nil means the app's store
+    /// (`AIProviderChoiceSource.live`, resolved by the model on the main actor), else the store a caller injects.
+    init(choiceStore: AIProviderChoiceStore? = nil) {
+        _aiChoice = StateObject(wrappedValue: AIProviderChoiceModel(store: choiceStore))
+    }
+
     var body: some View {
         List {
+            Section {
+                aiProviderContent
+            } header: {
+                Text("AI Provider").accessibilityIdentifier("developerHeaderAIProvider")
+            }
             Section {
                 agentKeyContent
             } header: {
@@ -42,6 +56,31 @@ struct SettingsDeveloperToolsView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Developer Tools")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The AI Provider group (decision 7): the Provider menu, the Model menu and the footnote, each its own list row.
+    /// The Model menu offers the chosen provider's models, and a provider pick shows that provider's remembered model.
+    /// Coach's requests do not follow the choice yet (decision 6).
+    @ViewBuilder
+    private var aiProviderContent: some View {
+        Picker("Provider", selection: Binding(get: { aiChoice.provider },
+                                              set: { aiChoice.pickProvider($0) })) {
+            ForEach(aiChoice.providerOptions, id: \.self) { Text($0.displayName).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("aiProviderPicker")
+
+        Picker("Model", selection: Binding(get: { aiChoice.modelId },
+                                           set: { aiChoice.pickModel($0) })) {
+            ForEach(aiChoice.modelOptions, id: \.self) { Text($0).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("aiModelPicker")
+
+        Text(AIProviderChoiceModel.footnote)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("aiProviderFootnote")
     }
 
     /// Agent API-key entry (Build H): one key block per provider, OpenAI first, then the one footnote under both. Each
