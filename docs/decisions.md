@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — coach-claude-provider, slice 7: the Claude adapter's request side](#2026-12-12--coach-claude-provider-slice-7-the-claude-adapters-request-side)
 - [2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back](#2026-12-12--coach-claude-provider-slice-6-the-loop-hands-a-providers-own-content-back)
 - [2026-12-12 — coach-claude-provider, slice 5: consent per provider](#2026-12-12--coach-claude-provider-slice-5-consent-per-provider)
 - [2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools](#2026-12-12--coach-claude-provider-slice-4-the-ai-provider-group-on-developer-tools)
@@ -420,7 +421,33 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 403 entries -->
+<!-- index: 404 entries -->
+
+---
+
+## 2026-12-12 — coach-claude-provider, slice 7: the Claude adapter's request side
+Slice 7 of 10 of the feature "coach-claude-provider"; built in 57e148a, recorded 2026-12-12. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools"; slices 2 to 6 are in the entries "2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model", "2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one", "2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools", "2026-12-12 — coach-claude-provider, slice 5: consent per provider" and "2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back", directly below. None of those entries is changed (this log is append-only); slice 7 is recorded here.
+WHAT SLICE 7 BUILT: the Claude adapter's request side. The new pure `ClaudeRequestBody` builds the request body as sorted-key JSON. The new `ClaudeMessagesProvider` has `makeURLRequest`; its `send` reads the key first and makes no request yet: its answer side is slice 8, and nothing in the app builds the adapter until slice 9. A11 was amended as the operator approved, with the original kept verbatim in `docs/features/agent-layer.md`. `docs/features/agent-layer.md` ("Provider" and "Messages sent each turn") follows. No screens, no schema change.
+TECHNICAL CHOICES OF SLICE 7:
+- (1) Type names (the feature file named none): `ClaudeRequestBody` and `ClaudeMessagesProvider`.
+- (2) The payload is parsed and re-encoded with sorted keys, not spliced in as text. Block order and every field value are kept; key order inside a block is sorted.
+- (3) The smallest handling for shapes the loop never produces: a payload that is not a JSON array → `tool_use` blocks built from the echoes; arguments that are not an object → `{}`; parameters that do not parse → no `input_schema`.
+- (4) A user message of tool results counts as a user message for the marker rule.
+- (5) `send` in this slice ends at once with an `unknown` failure ("Claude stream decoding is not built yet") and makes no request.
+- (6) `docs/security.md`'s three texts are left to slice 9, as the feature's slice list says.
+PROOF: P13–P18 are proven by 23 plants, all RED, in the new `ClaudeRequestBodyTests` and `ClaudeMessagesProviderTests`. No pictures.
+PROCESS:
+- (1) Check 10 failed once on two MainActor warnings (a static method passed by name to `map`/`flatMap`); a fix round wrote closures.
+- (2) The review then held the gate on a test that overrode `URLProtocol.canInit` (only setUp/tearDown overrides are allowed in test files). A second fix round counted requests through a `URLSessionTaskDelegate` (`urlSession(_:didCreateTask:)`) instead. No operator question was needed.
+- (3) The second review PASSED with nothing blocking. Gate 8 PASSED first time. 57e148a was committed on that passing gate (the commit guard requires a passing one).
+KNOWN GAP:
+- (1) P18's "no request is made" cannot go RED in this slice, because `send` makes no request at all; slice 8 should add a with-key case through the same task counter.
+- (2) Not built, and reported: two user texts in a row, or an assistant text right after an assistant `tool_use` message, are not merged (the loop is not known to produce them); an empty-array payload is sent as is.
+REVIEW: the reviews' remaining findings were all below 8, so the code was left alone; their three follow-ups are (xx), (xy) and (xz) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (xx) on a continuation with no history in the window, `splitLeadingSystemRun` moves the continuation's signal into the top-level `system` field and `messages` is the marker line alone, against agent-layer.md "Messages sent each turn"; nothing is written, lost or leaked (score 4); (xy) `tool(for:)` silently leaves out `input_schema` when a tool's `parametersJSON` does not parse, which the Messages API requires, so one bad schema would fail every Claude request; tool schemas are fixed in the app (score 3); (xz) agent-layer.md's new "On Claude" paragraph says the copy status note and a continuation's signal stay system messages in `messages`, which is not true when the history window comes back empty; a small doc imprecision (score 2).
+ALSO RECORDED:
+- (1) Slice 7 of 10 of the feature "coach-claude-provider" is done; slices 8 to 10 follow.
+- (2) New roadmap follow-ups (xx)–(xz), from this slice's reviews; (ya), from the known gap above: P18's "no request is made" needs a positive control once `send` makes requests (the same `URLSessionTaskDelegate` counter, a key present: exactly one task). Owner: the feature's slice 8.
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
