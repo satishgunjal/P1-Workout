@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back](#2026-12-12--coach-claude-provider-slice-6-the-loop-hands-a-providers-own-content-back)
 - [2026-12-12 — coach-claude-provider, slice 5: consent per provider](#2026-12-12--coach-claude-provider-slice-5-consent-per-provider)
 - [2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools](#2026-12-12--coach-claude-provider-slice-4-the-ai-provider-group-on-developer-tools)
 - [2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one](#2026-12-12--coach-claude-provider-slice-3-the-anthropic-key-slot-beside-the-openai-one)
@@ -419,7 +420,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 402 entries -->
+<!-- index: 403 entries -->
+
+---
+
+## 2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back
+Slice 6 of 10 of the feature "coach-claude-provider"; built in 1368232, recorded 2026-12-12. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools"; slices 2 to 5 are in the entries "2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model", "2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one", "2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools" and "2026-12-12 — coach-claude-provider, slice 5: consent per provider", directly below. None of those entries is changed (this log is append-only); slice 6 is recorded here.
+WHAT SLICE 6 BUILT: the loop hands a provider's own content back. The new event `LLMEvent.assistantPayload(String)` carries the provider's own content of a response, as a JSON array string. `LLMMessage.assistantPayload` is a stored property, nil by default, set only through the function-call echo's init. The loop puts a round's payload, unchanged, on the FIRST function-call echo of that round only; it never attaches it to a later round's echoes and never writes it to `AgentTurn`, `toolCallsJSON` or the history window. A round with no payload sends exactly today's messages. `OpenAIResponsesProvider` was not edited and ignores the payload, so its body is byte for byte the same with or without it (the feature's decision 14). `docs/features/agent-layer.md` ("Provider" and "The loop") follows. No screens, no text shown to the user, no schema change.
+TECHNICAL CHOICES OF SLICE 6:
+- (1) The payload rides as a stored property on `LLMMessage`, not as a fourth associated value of `.functionCall` and not as a new `Kind` case. An associated value would break `OpenAIResponsesProvider`'s three-value pattern, which this feature may not edit. A new case would break the two existing test files that switch exhaustively over `Kind`.
+- (2) The payload is local to one attempt of one round, so a retry starts without one. The event does not count as output, so the retry rule is unchanged.
+- (3) Within a turn, a round's payload stays on that round's echo for the rest of the turn's requests, because Claude needs it.
+- (4) The doc pointer in `Agent/LLMProvider.swift` now names agent-layer.md's "Provider" section (the feature's decision 33).
+PROOF: P11 and P12 are proven by seven plants, all RED, in the new `AIProviderPayloadHandBackTests` and `AIProviderOpenAIBodyUnchangedTests`: the payload dropped; the payload changed; the payload put on every echo; the payload carried into a later round; the payload stored on the turn; an OpenAI body that carries it; an OpenAI body that changes. No pictures.
+PROCESS: the review PASSED with no findings. Gate 7 PASSED first time. 1368232 was committed on that passing gate (the commit guard requires a passing one).
+REVIEW: the review gave no findings, so no follow-up comes from it.
+ALSO RECORDED:
+- (1) Slice 6 of 10 of the feature "coach-claude-provider" is done; slices 7 to 10 follow.
+- (2) New roadmap note (xw), from the feature file's record list for slice 6: `StreamingTapProvider` forwards every event as it is, including the new `assistantPayload`; its own capabilities did not change. Owner: none (a note).
+- (3) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
