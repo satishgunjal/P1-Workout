@@ -1,7 +1,8 @@
 import Foundation
 
 /// The provider that SENDS Coach's request: the one factory the production wiring uses (`CoachComposition`,
-/// `GoldenSetComposition` and the `AgentLoop.live` default). Feature "coach-claude-provider", decisions 23 and 24, P23.
+/// `GoldenSetComposition` and the `AgentLoop.live` default), and the one the Mac golden harness
+/// (`GoldenHarnessTests`) builds its provider with. Feature "coach-claude-provider", decisions 23, 24 and 30, P23.
 ///
 /// Sending follows the choice. The configuration names the provider, and the factory builds that provider's adapter
 /// with a key reader for that provider's own Keychain account only:
@@ -11,15 +12,15 @@ import Foundation
 /// `missingKey` before any request is built, so the turn fails as `.keyProblem` and nothing is sent.
 enum AIProviderSending {
     /// The sending provider for `configuration`, by its provider. Each adapter gets `configuration` as it is, so the
-    /// model and endpoint sent are the configuration's.
-    static func makeProvider(for configuration: AgentConfiguration) -> LLMProvider {
+    /// model and endpoint sent are the configuration's. `keyProvider` nil = the Keychain reader of that provider's own
+    /// account, resolved in the body; the Mac golden harness passes its environment reader instead.
+    static func makeProvider(for configuration: AgentConfiguration, keyProvider: KeyProvider? = nil) -> LLMProvider {
+        let reader: KeyProvider = keyProvider ?? KeychainKeyProvider(provider: configuration.provider)
         switch configuration.provider {
         case .openAI:
-            return OpenAIResponsesProvider(configuration: configuration,
-                                           keyProvider: KeychainKeyProvider(provider: .openAI))
+            return OpenAIResponsesProvider(configuration: configuration, keyProvider: reader)
         case .anthropic:
-            return ClaudeMessagesProvider(configuration: configuration,
-                                          keyProvider: KeychainKeyProvider(provider: .anthropic))
+            return ClaudeMessagesProvider(configuration: configuration, keyProvider: reader)
         }
     }
 

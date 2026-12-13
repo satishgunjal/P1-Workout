@@ -4,12 +4,16 @@ import SwiftData
 @testable import FitLog
 
 /// Build 11c — the golden-run HARNESS. Runs the 18 golden cases (`golden-set.json`) through the REAL
-/// `AgentLoop` / `AgentToolRegistry` / `OpenAIResponsesProvider` against a TEMP COPY of `store-v12.sqlite`,
-/// and writes RAW per-case results (`GoldenRunRecord` JSON). It does NOT compute cost and does NOT grade
-/// answer quality — prices + the comparison table are 11c-report; quality is a human read (Q10).
+/// `AgentLoop` / `AgentToolRegistry` and the REAL adapter of the provider named by `GOLDEN_PROVIDER` —
+/// `OpenAIResponsesProvider` or `ClaudeMessagesProvider`, built by the app's own factory,
+/// `AIProviderSending.makeProvider(for:keyProvider:)`, with an environment key reader (feature
+/// "coach-claude-provider", decision 30) — against a TEMP COPY of `store-v12.sqlite`, and writes RAW per-case
+/// results (`GoldenRunRecord` JSON). It does NOT compute cost and does NOT grade answer quality — prices + the
+/// comparison table are 11c-report; quality is a human read (Q10).
 ///
-/// **LOCKED #5 — no live call in the gate.** The test `throw`s `XCTSkip` when `OPENAI_API_KEY` is absent, so
-/// the gate (no key) runs it SKIPPED and makes ZERO API calls. A real run is the operator's separate step:
+/// **LOCKED #5 — no live call in the gate.** The test `throw`s `XCTSkip` when the chosen provider's key
+/// variable (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) is absent, so the gate (no key) runs it SKIPPED and makes
+/// ZERO API calls. A real run is the operator's separate step:
 ///
 ///   . ../.claude/pinned-simulator.sh   # from FitLog/ — sets FITLOG_SIM_DEST to the pinned udid
 ///   OPENAI_API_KEY=sk-… \
@@ -17,11 +21,13 @@ import SwiftData
 ///     -only-testing:FitLogTests/GoldenHarnessTests test
 ///
 /// (A name such as "iPhone 17" is ambiguous — more than one simulator can share it; the udid in
-/// `.claude/pinned-simulator.sh` selects exactly one.)
+/// `.claude/pinned-simulator.sh` selects exactly one.) For Claude, set `GOLDEN_PROVIDER=anthropic` and
+/// `ANTHROPIC_API_KEY` instead (docs/testing-the-agent.md §6).
 ///
-/// Env knobs (all optional): `GOLDEN_MODEL` (default gpt-5.6-terra), `GOLDEN_EFFORT` (default low),
-/// `GOLDEN_RUNS` (repetitions per case, default 1 — 11c-report computes frequency across repeats),
-/// `GOLDEN_OUT` (output dir, default ~/fitlog-golden-runs equivalent host path).
+/// Env knobs (all optional): `GOLDEN_PROVIDER` (`openai`, the default, or `anthropic`; any other word fails the
+/// run before the key check), `GOLDEN_MODEL` (default: the provider's default model; passed through as typed,
+/// never replaced), `GOLDEN_EFFORT` (default low), `GOLDEN_RUNS` (repetitions per case, default 1 — 11c-report
+/// computes frequency across repeats), `GOLDEN_OUT` (output dir, default ~/fitlog-golden-runs equivalent host path).
 ///
 /// Reuses the shipped seams (the 11c investigation): `GoldenCaseResult`/`GoldenRunRecord`/`GoldenRunStore`,
 /// the memory fingerprint (`StoreAgentMemory.currentMemories()`), and `AgentLoop.perform`. It builds the loop
@@ -32,13 +38,40 @@ import SwiftData
 /// StoreAgentMemory, granted consent, UnlimitedAgentSpendGate.
 final class GoldenHarnessTests: XCTestCase {
 
-    /// A `KeyProvider` reading `OPENAI_API_KEY` from the environment (no Keychain). Test-target only.
+    /// A `KeyProvider` reading the environment variable `variable` (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) —
+    /// no Keychain. Test-target only.
     struct EnvKeyProvider: KeyProvider {
+        let variable: String
+
         func apiKey() throws -> String {
-            guard let k = ProcessInfo.processInfo.environment["OPENAI_API_KEY"], !k.isEmpty else {
+            guard let k = ProcessInfo.processInfo.environment[variable], !k.isEmpty else {
                 throw LLMError.missingKey
             }
             return k
+        }
+    }
+
+    /// A `GOLDEN_PROVIDER` word that names neither provider.
+    struct GoldenProviderError: Error, CustomStringConvertible, LocalizedError {
+        let word: String
+        var description: String { "GOLDEN_PROVIDER '\(word)' is neither openai nor anthropic" }
+        var errorDescription: String? { description }
+    }
+
+    /// PURE: the provider named by `GOLDEN_PROVIDER`. nil, or empty once trimmed → OpenAI; exactly "openai" or
+    /// "anthropic" (the raw values) → that provider; anything else ("claude", "Anthropic") throws.
+    static func goldenProvider(from word: String?) throws -> AIProvider {
+        let trimmed = (word ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return .openAI }
+        guard let provider = AIProvider(rawValue: trimmed) else { throw GoldenProviderError(word: trimmed) }
+        return provider
+    }
+
+    /// PURE: the environment variable holding `provider`'s API key.
+    static func keyVariable(for provider: AIProvider) -> String {
+        switch provider {
+        case .openAI: return "OPENAI_API_KEY"
+        case .anthropic: return "ANTHROPIC_API_KEY"
         }
     }
 
@@ -67,9 +100,14 @@ final class GoldenHarnessTests: XCTestCase {
         let selectedCases = try GoldenSetCatalog.filteredCases(all: GoldenSetCatalog.cases,
                                                                caseID: env["GOLDEN_CASE"])
 
+        // The provider (GOLDEN_PROVIDER, decision 30) — validated BEFORE the key skip too, so a misspelt provider
+        // fails the run even with no key rather than silently running (or skipping) the other one.
+        let provider = try Self.goldenProvider(from: env["GOLDEN_PROVIDER"])
+        let keyVar = Self.keyVariable(for: provider)
+
         // LOCKED #5 — no key ⇒ SKIP, zero API calls. This is the path the gate hits.
-        guard let key = env["OPENAI_API_KEY"], !key.isEmpty else {
-            throw XCTSkip("OPENAI_API_KEY not set — golden harness skipped (LOCKED #5: no live call in the gate).")
+        guard let key = env[keyVar], !key.isEmpty else {
+            throw XCTSkip("\(keyVar) not set — golden harness skipped (LOCKED #5: no live call in the gate).")
         }
 
         let fm = FileManager.default
@@ -80,11 +118,15 @@ final class GoldenHarnessTests: XCTestCase {
         let master = try GoldenFixtureReset.makeMaster()
         defer { try? fm.removeItem(at: master.dir) }
 
-        // Run parameters (overridable so 11c-report can sweep models later).
-        let modelId = env["GOLDEN_MODEL"] ?? "gpt-5.6-terra"
+        // Run parameters (overridable so 11c-report can sweep models later). The model is passed through AS TYPED
+        // (never `AgentConfiguration.standard`, which would replace an id it doesn't list), with the provider's own
+        // endpoint.
+        let modelId = env["GOLDEN_MODEL"] ?? provider.defaultModelId
         let effort = env["GOLDEN_EFFORT"] ?? "low"
         let runs = max(1, Int(env["GOLDEN_RUNS"] ?? "1") ?? 1)
-        let agentConfig = AgentConfiguration(modelId: modelId, reasoningEffort: effort)
+        let agentConfig = AgentConfiguration(provider: provider, modelId: modelId, reasoningEffort: effort,
+                                             endpoint: provider.endpoint)
+        _ = key   // read only to decide the skip; the adapter reads the key itself through `EnvKeyProvider`
 
         let consent = InMemoryAgentConsentStore()
         consent.setDecision(granted: true, scope: .workout, version: AgentConsentScope.workout.currentVersion)
@@ -97,7 +139,8 @@ final class GoldenHarnessTests: XCTestCase {
         // so the block is the constant "No active workout session." line on every case.
         func makeLoop(context: ModelContext) -> AgentLoop {
             AgentLoop(
-                provider: OpenAIResponsesProvider(configuration: agentConfig, keyProvider: EnvKeyProvider()),
+                provider: AIProviderSending.makeProvider(for: agentConfig,
+                                                         keyProvider: EnvKeyProvider(variable: keyVar)),
                 toolExecutor: AgentToolRegistry(context: context,
                                                 displayUnitProvider: FixedDisplayUnitProvider("lbs"),
                                                 barWeightProvider: FixedBarWeightProvider(20.41)),
@@ -219,6 +262,67 @@ final class GoldenHarnessTests: XCTestCase {
         }
         XCTAssertEqual(block, "No active workout session.",
                        "the harness turn carries the constant active-session block at index 1")
+    }
+
+    // MARK: - The provider knob (decision 30) — FREE: no key, no send
+
+    func testGoldenProviderKnob_defaultsToOpenAI_acceptsAnthropic_rejectsAnythingElse() throws {
+        XCTAssertEqual(try Self.goldenProvider(from: nil), .openAI, "unset → OpenAI")
+        XCTAssertEqual(try Self.goldenProvider(from: ""), .openAI, "empty → OpenAI")
+        XCTAssertEqual(try Self.goldenProvider(from: "   "), .openAI, "blank → OpenAI")
+        XCTAssertEqual(try Self.goldenProvider(from: "openai"), .openAI)
+        XCTAssertEqual(try Self.goldenProvider(from: "anthropic"), .anthropic)
+        for word in ["claude", "Anthropic", "OpenAI", "anthropic-api"] {
+            XCTAssertThrowsError(try Self.goldenProvider(from: word), "'\(word)' names neither provider") { error in
+                XCTAssertEqual(String(describing: error),
+                               "GOLDEN_PROVIDER '\(word)' is neither openai nor anthropic")
+            }
+        }
+    }
+
+    func testGoldenProviderKnob_keyVariableAndDefaultModel_followTheProvider() throws {
+        XCTAssertEqual(Self.keyVariable(for: .openAI), "OPENAI_API_KEY")
+        XCTAssertEqual(Self.keyVariable(for: .anthropic), "ANTHROPIC_API_KEY")
+        XCTAssertEqual(Self.keyVariable(for: try Self.goldenProvider(from: nil)), "OPENAI_API_KEY",
+                       "unset GOLDEN_PROVIDER reads OPENAI_API_KEY, as before")
+        XCTAssertEqual(AIProvider.openAI.defaultModelId, "gpt-5.6-terra", "GOLDEN_MODEL unset, OpenAI")
+        XCTAssertEqual(AIProvider.anthropic.defaultModelId, "claude-sonnet-5-5", "GOLDEN_MODEL unset, Anthropic")
+    }
+
+    /// The harness's provider comes from the app's own factory with the environment reader. Constructed only —
+    /// `send` is never called.
+    @MainActor
+    func testHarnessProvider_builtByTheAppsFactory_carriesTheEnvironmentKeyReader() {
+        let config = AgentConfiguration(provider: .anthropic, modelId: "some-future-model", reasoningEffort: "low",
+                                        endpoint: AIProvider.anthropic.endpoint)
+        let made = AIProviderSending.makeProvider(for: config,
+                                                  keyProvider: EnvKeyProvider(variable: "ANTHROPIC_API_KEY"))
+        XCTAssertFalse(made is OpenAIResponsesProvider, "Anthropic never goes through the OpenAI adapter")
+        guard let claude = made as? ClaudeMessagesProvider else {
+            return XCTFail("Anthropic gives the Claude adapter — got \(type(of: made))")
+        }
+        XCTAssertEqual((claude.keyProvider as? EnvKeyProvider)?.variable, "ANTHROPIC_API_KEY",
+                       "the harness's environment reader, not the Keychain")
+        XCTAssertFalse(claude.keyProvider is KeychainKeyProvider)
+        XCTAssertEqual(claude.configuration.modelId, "some-future-model", "the model as typed, never replaced")
+        XCTAssertEqual(claude.configuration.endpoint.absoluteString, "https://api.anthropic.com/v1/messages")
+    }
+
+    @MainActor
+    func testHarnessProvider_openAI_builtByTheAppsFactory_carriesTheEnvironmentKeyReader() {
+        let config = AgentConfiguration(provider: .openAI, modelId: "some-future-model", reasoningEffort: "low",
+                                        endpoint: AIProvider.openAI.endpoint)
+        let made = AIProviderSending.makeProvider(for: config,
+                                                  keyProvider: EnvKeyProvider(variable: "OPENAI_API_KEY"))
+        XCTAssertFalse(made is ClaudeMessagesProvider, "OpenAI never goes through the Claude adapter")
+        guard let openAI = made as? OpenAIResponsesProvider else {
+            return XCTFail("OpenAI gives the OpenAI adapter — got \(type(of: made))")
+        }
+        XCTAssertEqual((openAI.keyProvider as? EnvKeyProvider)?.variable, "OPENAI_API_KEY",
+                       "the harness's environment reader, not the Keychain")
+        XCTAssertFalse(openAI.keyProvider is KeychainKeyProvider)
+        XCTAssertEqual(openAI.configuration.modelId, "some-future-model", "the model as typed, never replaced")
+        XCTAssertEqual(openAI.configuration.endpoint.absoluteString, "https://api.openai.com/v1/responses")
     }
 
     /// Records each request, then streams a one-token answer so the loop completes in one round — no tools, no

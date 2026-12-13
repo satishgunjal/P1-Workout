@@ -8,10 +8,10 @@ import Foundation
 // It does NOT grade answers. Run totals + FLAGS at the end.
 //
 // Prices live in THIS tool (dated + sourced), keyed by model id — a map built for many models, populated for
-// gpt-5.6-terra only today. An unknown model FLAGS ("no price for <id>") rather than costing zero. Rates are
-// SHORT-CONTEXT; a case whose inputTokens exceed the long-context threshold is FLAGGED and NOT silently
-// costed at short rates. Multi-run: pass several JSON paths → per-case side-by-side (only terra exists today;
-// the seam is built, not faked).
+// gpt-5.6-terra and the three Claude models (claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5-5). An unknown
+// model FLAGS ("no price for <id>") rather than costing zero. Rates are SHORT-CONTEXT; a case whose inputTokens
+// exceed the long-context threshold is FLAGGED and NOT silently costed at short rates. Multi-run: pass several
+// JSON paths → per-case side-by-side (e.g. a terra run beside a Claude run).
 
 // MARK: Price table (dated + sourced — do not bake bare literals)
 
@@ -37,6 +37,32 @@ let priceTable: [String: ModelRates] = [
         source: "OpenAI pricing page (developers.openai.com/api/docs/pricing)",
         verified: "2026-08-30",
         note: "SHORT-CONTEXT rates. Long-context meter (2x input, 1.5x output) applies for prompts >272K input tokens."
+    ),
+    // The three Claude models Coach can be pointed at (feature "coach-claude-provider", decision 31). Claude bills
+    // extended-thinking tokens as output, so reasoning is at the output rate.
+    "claude-sonnet-5-5": ModelRates(
+        inputPerM: 2.00,
+        outputPerM: 10.00,
+        reasoningPerM: 10.00,   // thinking tokens are billed at the output rate
+        source: "Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing)",
+        verified: "2026-12-12",
+        note: "List rates; reasoning (thinking) tokens at the output rate."
+    ),
+    "claude-haiku-5-5": ModelRates(
+        inputPerM: 0.10,
+        outputPerM: 0.50,
+        reasoningPerM: 0.50,    // thinking tokens are billed at the output rate
+        source: "Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing)",
+        verified: "2026-12-12",
+        note: "List rates for prompts up to 100,000 tokens; reasoning (thinking) tokens at the output rate."
+    ),
+    "claude-opus-5-5": ModelRates(
+        inputPerM: 4.00,
+        outputPerM: 20.00,
+        reasoningPerM: 20.00,   // thinking tokens are billed at the output rate
+        source: "Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing)",
+        verified: "2026-12-12",
+        note: "List rates; reasoning (thinking) tokens at the output rate."
     ),
     // Add other models here as `id: ModelRates(...)` when a run against them exists.
 ]

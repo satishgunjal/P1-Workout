@@ -52,8 +52,9 @@ struct AgentConfiguration {
 
     // MARK: - Cost (Phase 5.2 Build 4 — component #14)
 
-    /// A single per-million-token price set. The spend meter no longer reads it — each turn is priced at its
-    /// own model's list price (`listPrices(forModelId:)`); only the golden-set run estimate reads this one.
+    /// A single per-million-token price set. Neither the spend meter nor the golden-set run estimate reads it —
+    /// each turn is priced at its own model's list price, and the golden estimate at the chosen model's list price
+    /// (both `listPrices(forModelId:)`); no production path reads this one.
     /// Default: the placeholder set, `AgentTokenPrices()` (1.25 / 10 / 10). **Cost is COMPUTED, never stored**
     /// (locked at Build A), so a price change reprices all history rather than requiring a rewrite.
     var prices: AgentTokenPrices

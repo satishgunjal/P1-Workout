@@ -312,8 +312,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   inert for them. Price per token is not a capability: it stays in `AgentConfiguration`.
 - **Configuration.** `AgentConfiguration` holds the provider (`AIProvider`: `openai` or `anthropic`), the model,
   effort (`low`), `promptVersion` (defaults to `CoachSystemPrompt.version`), endpoint, `store` (false), the window
-  and result bounds, one price set `prices` (the placeholder 1.25 / 10 / 10, read only by the golden-set run
-  estimate), and the price table `listPrices(forModelId:)` (see "Consent and spend"). `AgentConfiguration()` is
+  and result bounds, one price set `prices` (the placeholder 1.25 / 10 / 10, read by no production path — neither
+  the spend meter nor the golden-set run estimate reads it), and the price table `listPrices(forModelId:)` (see
+  "Consent and spend"; the golden-set estimate is at the chosen model's row, "Evaluation"). `AgentConfiguration()` is
   the OpenAI default: OpenAI,
   `gpt-5.6-terra`, `low`, `https://api.openai.com/v1/responses`. Its `extension AIProvider` holds each provider's
   models in menu order with its default — OpenAI: `gpt-5.6-terra` (the default); Anthropic: `claude-sonnet-5-5`
@@ -337,11 +338,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
   gives the configuration for a store (nil = the app's store), read when called: the stored choice in a DEBUG build,
   the OpenAI default in a Release build even for a store passed in (`currentConfiguration()` is
   `configuration(for: nil)`). **Sending follows the choice.** The provider that sends comes from ONE factory,
-  `AIProviderSending.makeProvider(for:)`, by the configuration's provider: OpenAI → `OpenAIResponsesProvider`,
-  Anthropic → `ClaudeMessagesProvider`, each given the configuration as it is and `KeychainKeyProvider(provider:)`
-  for its own provider's account only. `makeProviderForCurrentChoice(choice:)` reads the choice when called (nil =
-  the app's store). Its users are Coach's composition (per turn), the golden-set composition and the
-  `AgentLoop.live` default. A change applies from the next question; stored turns keep their stamps. With no key
+  `AIProviderSending.makeProvider(for:keyProvider:)`, by the configuration's provider: OpenAI →
+  `OpenAIResponsesProvider`, Anthropic → `ClaudeMessagesProvider`, each given the configuration as it is and a key
+  reader — with no reader passed (nil, the default), `KeychainKeyProvider(provider:)` for its own provider's account
+  only. `makeProviderForCurrentChoice(choice:)` reads the choice when called (nil = the app's store). Its users are
+  Coach's composition (per turn), the golden-set composition (per case) and the `AgentLoop.live` default, all with
+  the Keychain reader; the one caller that passes a reader is the Mac golden harness (`GoldenHarnessTests`), which
+  builds the adapter for `GOLDEN_PROVIDER` with its environment reader (`docs/testing-the-agent.md` §6). A change
+  applies from the next question; stored turns keep their stamps. With no key
   for the chosen provider the adapter throws `missingKey` before any request, so the turn fails as `keyProblem`
   and nothing is sent; the other provider's key is never tried.
 - **The key.** `KeychainKeyProvider` reads a generic-password item (`AgentKeychain`: ONE service,
@@ -385,7 +389,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
   write executor when a proposal sink is passed), UserDefaults consent, store-backed history and memory, the
   active-session context and the real spend meter. With no configuration it takes
   `AIProviderChoiceSource.configuration(for: choice)` — the chosen provider, model, effort `low` and endpoint —
-  and, with no provider, builds that provider's adapter through `AIProviderSending.makeProvider(for:)`. The model
+  and, with no provider, builds that provider's adapter through `AIProviderSending.makeProvider(for:keyProvider:)`
+  (the Keychain reader). The model
   and effort sent, and the turn's stamp, are that configuration's. An explicit configuration wins; `choice:` is
   injectable (nil = the app's store) and also feeds the default consent store. Every dependency is injectable;
   the plain initializer's defaults are empty or not-granted.
@@ -904,6 +909,13 @@ The turn records `<category>: <detail>` (plus the retries spent) on `errorMessag
   `GoldenRunner` runs each case through `AgentLoop.perform` (consent and spend gates apply), records the result
   with a fingerprint of the memory in force, then deletes the transient turn, so golden answers never reach the
   thread or the spend meter. Runs persist as JSON files (`GoldenRunStore`). The runner has no provider default.
+  **The in-app golden set follows the choice** (feature "coach-claude-provider", decision 29): the screen's
+  composition (`GoldenSetComposition`, `Views/GoldenSetView.swift`) builds the chosen provider's adapter per case
+  through `AIProviderSending` (with that provider's Keychain reader); each case's loop is `AgentLoop.live` with the
+  choice's configuration, so each result carries the chosen model id; the screen's "~$…" estimate is
+  `GoldenTokenEstimate.estimatedUSD` for the case count at the chosen model's list price
+  (`GoldenSetComposition.estimateUSD`, through `listPrices(forModelId:)`); and the consent the run needs is the
+  chosen provider's. The screen's words do not change with the choice — only the figure.
   The procedure, cases, off-device harness and comparison report are owned by `docs/testing-the-agent.md`.
 - **Feedback export.** The only path off the device for the turn log (`AgentTurn` is not in backups).
   `FeedbackExport` writes one markdown document of turns (default filter: all, not
@@ -926,6 +938,14 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **The next question uses the choice:** the adapter, the key it reads, the model sent and the turn's stamp all
   follow the chosen provider and model; with no key for the chosen provider the turn fails as `.keyProblem` and no
   request is made. → `AIProviderSendingTests`.
+- **The in-app golden set follows the choice:** with Anthropic chosen the composition builds the Claude adapter
+  with the `anthropic-api-key` reader, a run records the chosen model on each result, the estimate is at the
+  chosen model's list price (never the placeholder), and without the chosen provider's consent the run stops with
+  "consent not granted" and nothing is sent. → `AIProviderGoldenSetTests`; `AIProviderGoldenSetUITests` (the
+  screen's figure, before and after picking Anthropic).
+  The runner the screen gets from `GoldenSetComposition.makeRunner` builds that adapter and key reader →
+  `AIProviderGoldenSetTests.testAnthropicSonnetChosen_screensRunner_buildsTheClaudeAdapter_withTheAnthropicKeyReader`,
+  `testOpenAIChosen_screensRunner_buildsTheOpenAIProvider_withTheOpenAIKeyReader`.
 - **Consent before spend; at the cap nothing runs.** → `AgentSpendTests.testConsentIsCheckedBeforeTheCap`,
   `testAtTheCap_theLoopMakesZEROProviderCalls_andWritesNoTurn`.
 - **Cost is computed, never stored** (A46). → `AgentSpendTests.testChangingThePrices_repricesTheSameStoredTurns`.

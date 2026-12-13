@@ -3,9 +3,11 @@ import SwiftUI
 import SwiftData
 
 /// The golden-set screen (agent-layer #19, Build 11) — `#if DEBUG`, an operator tool, compiled out of
-/// release. Runs the set against the current provider and shows each NEW answer beside its stored
+/// release. Runs the set against the current provider — the provider and model chosen on Developer Tools
+/// (feature "coach-claude-provider", decision 29) — and shows each NEW answer beside its stored
 /// KNOWN-GOOD for MANUAL side-by-side reading (Q10 — no automated scoring). Reached from a `#if DEBUG`
-/// Settings row.
+/// Settings row. The cost estimate is at the chosen model's list price (`GoldenSetComposition.estimateUSD`);
+/// the screen's words are unchanged, only the figure follows the choice.
 ///
 /// **No live call is ever automatic.** Answers appear only after an explicit Run tap; the run is
 /// interruptible, and a partial run reads as partial. The screen renders fine with no run at all (it shows
@@ -17,8 +19,8 @@ struct GoldenSetView: View {
 
     private let set = GoldenSetCatalog.shared
     private let store = GoldenRunStore()
-    private let estimateUSD = GoldenTokenEstimate.estimatedUSD(
-        cases: GoldenSetCatalog.cases.count, prices: AgentConfiguration().prices)
+    /// The run's estimate at the chosen model's list price, read each time the body is drawn (decision 29).
+    private var estimateUSD: Double { GoldenSetComposition.estimateUSD() }
 
     init(context: ModelContext) {
         _runner = State(initialValue: GoldenSetComposition.makeRunner(context: context))
@@ -105,6 +107,14 @@ struct GoldenSetView: View {
 /// Composition root for the runner — the ONLY place a real provider is wired for golden runs, and it is
 /// `#if DEBUG`. Under `-uitestGoldenSet` the runner is inert (a scripted provider that is never tapped in
 /// the screenshot flow, which only renders a seeded past run); production wires the real provider + key.
+///
+/// Everything here follows the provider and model choice (decision 29, P24). `choice` nil = the app's store
+/// (`AIProviderChoiceSource.live`), read when each function is called:
+/// - `makeProvider` builds the chosen provider's adapter with the key reader for that provider's own Keychain
+///   account (through `AIProviderSending`), and the runner calls it once per case;
+/// - `estimateUSD` prices the run at the chosen model's list price (`AgentConfiguration.listPrices(forModelId:)`),
+///   never the placeholder `AgentConfiguration().prices`.
+/// A run's turns go through `AgentLoop.live`, which stamps the chosen model and checks the chosen provider's consent.
 enum GoldenSetComposition {
     @MainActor
     static func makeRunner(context: ModelContext, choice: AIProviderChoiceStore? = nil) -> GoldenRunner {
@@ -116,8 +126,24 @@ enum GoldenSetComposition {
         }
         #endif
         return GoldenRunner(context: context, makeProvider: {
-            AIProviderSending.makeProviderForCurrentChoice(choice: choice)
+            GoldenSetComposition.makeProvider(choice: choice)
         })
+    }
+
+    /// The sending provider for the choice in `choice`, read now: the chosen provider's adapter with that provider's
+    /// own Keychain reader.
+    @MainActor
+    static func makeProvider(choice: AIProviderChoiceStore? = nil) -> LLMProvider {
+        AIProviderSending.makeProviderForCurrentChoice(choice: choice)
+    }
+
+    /// The estimated cost of one run of every golden case, in USD, at the list price of the model chosen in
+    /// `choice`, read now.
+    @MainActor
+    static func estimateUSD(choice: AIProviderChoiceStore? = nil) -> Double {
+        let modelId = AIProviderChoiceSource.configuration(for: choice).modelId
+        return GoldenTokenEstimate.estimatedUSD(cases: GoldenSetCatalog.cases.count,
+                                                prices: AgentConfiguration.listPrices(forModelId: modelId))
     }
 }
 #endif

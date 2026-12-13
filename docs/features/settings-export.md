@@ -523,7 +523,8 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     log has versions), and **Export feedback…**, which writes a temporary markdown file and shares it with a plain
     `UIActivityViewController` (no share-completion clean-up — see "Temporary files").
   - **Golden Set** — "Run the golden set" with "N known-good questions · measures a prompt/model change", opening the
-    golden-set screen.
+    golden-set screen. The screen runs on the provider and model chosen in the AI Provider group and shows its "~$…"
+    estimate at that model's list price (its words stay the same; only the figure follows the choice).
 
 Files: `Views/SettingsView.swift`, `Views/SettingsBodyWeightView.swift`, `Views/SettingsCoachView.swift`,
 `Views/SettingsBackupView.swift`, `Views/SettingsBackupAlerts.swift`, `Views/SettingsICloudBackUpRow.swift`,
@@ -1297,6 +1298,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (`settings-32-ai-provider-anthropic-dark`, `settings-33-ai-provider-model-menu-dark`); one remembered model per
   provider, a provider pick writing only the provider, the picks landing in the injected store, and the exact footnote
   → `AIProviderChoiceModelTests`.
+- **The Golden Set screen's estimate follows the chosen model: with the default choice it reads "~$1.62" and "an
+  estimated $1.62 total" (gpt-5.6-terra's list price); after picking "Anthropic" it reads "~$1.44" and "an estimated
+  $1.44 total" (claude-sonnet-5-5's); the placeholder figure, $1.24, never shows** →
+  `AIProviderGoldenSetUITests.testGoldenSetEstimate_followsTheChosenModel`.
 - **The API Key group holds two key blocks in order — "OpenAI" (label, `agentKeyStatus`, `agentKeyField` with "Paste
   OpenAI API key", Save, Clear), then "Anthropic" (label, `anthropicKeyStatus`, `anthropicKeyField` with "Paste
   Anthropic API key", Save, Clear) — and one footnote under both; with both empty no Save or Clear is enabled; a save

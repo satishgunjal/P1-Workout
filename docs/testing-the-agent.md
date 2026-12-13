@@ -171,9 +171,11 @@ real regression, so the cases are pinned to the operator's actual history and th
 The comparison makes real, paid API calls, so it runs on the **Mac** (not in the gate — LOCKED #5), with the
 key in the environment (never a file, never committed):
 
-1. `export OPENAI_API_KEY="sk-…"` (the `agent-benchmark` precedent — key from env only, never printed).
-2. Run the harness **once per model** (the current model, then the candidate), each over the full golden set
-   against the real tools + the data fixture (section 4).
+1. Put the key of the provider being run in the environment — `OPENAI_API_KEY` for OpenAI (the default), or
+   `ANTHROPIC_API_KEY` with `GOLDEN_PROVIDER=anthropic` for Claude (the `agent-benchmark` precedent — key from env
+   only, never printed). How it reaches the simulator: "Running the harness (invocation)" below.
+2. Run the harness **once per model** (the current model, then the candidate — e.g. `gpt-5.6-terra`, then
+   `claude-sonnet-5-5`), each over the full golden set against the real tools + the data fixture (section 4).
 3. **Record, per case:** the answer; the tools called, in order, with count; tokens split
    **input / output / reasoning** (reasoning is billed and invisible — never fold it into output); cost at
    **that model's** prices; duration; and any failure or degradation.
@@ -182,10 +184,16 @@ key in the environment (never a file, never committed):
    to match across the two runs (the golden run record's provenance banner states all four — item 4,
    Build 11) — otherwise the comparison moves more than one variable.
 
-**Prerequisite (recorded, not resolved here):** `AgentConfiguration` holds ONE set of token prices; a COST
-comparison needs prices per model. This REOPENS the Build 6 decision that kept price out of the provider
-capability declaration (it does not overturn it — price is as much an account fact as a provider fact). See
+**Prices per model — resolved.** A COST comparison needs prices per model. The app now has them:
+`AgentConfiguration.listPrices(forModelId:)` is a per-model list-price table (the four models Coach can use;
+any other id gets the placeholder row), read by the spend meter and by the in-app Golden Set screen's estimate.
+The provider capability declaration still carries no price (the Build 6 decision stands — price is as much an
+account fact as a provider fact), and 11c-report keeps its own dated, sourced table (below). See
 `docs/decisions.md` 2026-08-27 (the model-swap comparison requirement) and 2026-08-22 (Build 6).
+
+**The in-app Golden Set screen** (Settings → Developer Tools, DEBUG) runs on the provider and model chosen in the
+AI Provider group: each case goes through that provider's adapter, each result carries the chosen model id, the
+"~$…" estimate is at that model's list price, and the run needs that provider's consent.
 
 ### The harness — AS BUILT (Build 11c)
 
@@ -201,10 +209,22 @@ read (Q10).
   process env / a build setting, which the sim child never sees, so the test SKIPS). **No key ⇒ `throw
   XCTSkip`** — so the gate (no key) runs it SKIPPED with ZERO API calls (LOCKED #5 held structurally; proven
   both at build time and on the 2026-08-30 live run).
-- **Run knobs (env):** `GOLDEN_MODEL` (default `gpt-5.6-terra`), `GOLDEN_EFFORT` (default `low`) — passed via
-  `AgentConfiguration`, so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default **1** —
-  11c-report computes frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's
-  `~/fitlog-golden-runs` host path, OUTSIDE the repo); `GOLDEN_CASE` (see below).
+- **The provider — `GOLDEN_PROVIDER`.** `openai` (the default, also when unset or blank) or `anthropic`, exactly
+  (the stored raw values); any other word (`claude`, `Anthropic`) FAILS the run — `GOLDEN_PROVIDER '<word>' is
+  neither openai nor anthropic` — before the key check, so a misspelling never runs or skips the other provider.
+  **The key follows the provider:** `OPENAI_API_KEY` for `openai`, `ANTHROPIC_API_KEY` for `anthropic`; the other
+  provider's key is never read. The key checked is the chosen provider's; with none, the test throws `XCTSkip`
+  ("`<KEY VARIABLE>` not set — golden harness skipped …"), so the gate still makes zero API calls. The provider
+  is built by the app's own factory, `AIProviderSending.makeProvider(for:keyProvider:)` — `OpenAIResponsesProvider` or `ClaudeMessagesProvider`, the
+  adapters Coach uses — with the harness's environment key reader (`EnvKeyProvider`) in place of the Keychain. Order
+  in the test: the `GOLDEN_CASE` filter, then the provider, then the key check.
+- **Run knobs (env):** `GOLDEN_MODEL` (default: the provider's default model — `gpt-5.6-terra` or
+  `claude-sonnet-5-5`; passed through AS TYPED, never replaced by a listed id, so a model the app does not list yet
+  can be tried), `GOLDEN_EFFORT` (default `low`) — passed via `AgentConfiguration` with the provider's own endpoint,
+  so 11c-report can sweep models; `GOLDEN_RUNS` (repetitions per case, default **1** — 11c-report computes
+  frequency across repeats); `GOLDEN_OUT` (output dir, default the operator's `~/fitlog-golden-runs` host path,
+  OUTSIDE the repo); `GOLDEN_CASE` (see below). The free checks of the knob (`GoldenHarnessTests`'
+  `testGoldenProviderKnob_…` and `testHarnessProvider_…`) run in the gate with no key and no send.
 - **`GOLDEN_CASE` — run ONE named case in isolation.** Set it to a case id (e.g. `ambiguity-ask-day`) and the
   harness runs ONLY that case; unset/empty runs the full set (the default, unchanged). Combine with
   `GOLDEN_RUNS=N` for a **per-case frequency read** — the clean way to measure an intermittent
@@ -249,7 +269,8 @@ Per-case fixture-reset infra: shared GoldenFixtureReset helper copies a checkpoi
 
 Getting the key into the run is the one non-obvious part; recorded so no future session re-derives it.
 
-- **The harness reads `OPENAI_API_KEY` from the SIMULATOR test process env, not the Mac shell.** A plain
+- **The harness reads its key (`OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` with `GOLDEN_PROVIDER=anthropic`) and
+  every knob from the SIMULATOR test process env, not the Mac shell.** A plain
   `OPENAI_API_KEY=… xcodebuild` sets it only on xcodebuild's own process (or, as a trailing `NAME=value`
   argument, a BUILD SETTING) — the simulator child never inherits it, so the test SKIPS despite the key being
   on the command line.
@@ -273,7 +294,11 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   xcrun simctl boot "$UDID"
 
   # 2. Inject the key + run knobs into the device's launchd env (the test host inherits these).
+  #    OpenAI (the default):
   xcrun simctl spawn "$UDID" launchctl setenv OPENAI_API_KEY   "$OPENAI_API_KEY"
+  #    …or Claude instead:
+  xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_PROVIDER  anthropic
+  xcrun simctl spawn "$UDID" launchctl setenv ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
   xcrun simctl spawn "$UDID" launchctl setenv SIMULATOR_HOST_HOME "$HOME"   # else output lands in the sim container
   xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_CASE      ambiguity-ask-day   # optional: one case
   xcrun simctl spawn "$UDID" launchctl setenv GOLDEN_RUNS      20                  # optional: N repeats
@@ -281,8 +306,11 @@ Getting the key into the run is the one non-obvious part; recorded so no future 
   # 3. Run the harness against that device BY ID (name-based destination can pick a different, un-injected sim).
   cd <repo>/FitLog && xcodebuild -only-testing:FitLogTests/GoldenHarnessTests test -scheme FitLog -destination "id=$UDID" -parallel-testing-enabled NO
 
-  # 4. Hygiene: clear the key from the sim env when done.
+  # 4. Hygiene: clear BOTH keys and the provider from the sim env when done (a GOLDEN_PROVIDER left set makes the
+  #    next run Claude's).
   xcrun simctl spawn "$UDID" launchctl unsetenv OPENAI_API_KEY
+  xcrun simctl spawn "$UDID" launchctl unsetenv ANTHROPIC_API_KEY
+  xcrun simctl spawn "$UDID" launchctl unsetenv GOLDEN_PROVIDER
   ```
 
   (Set `GOLDEN_OUT` / `GOLDEN_MODEL` / `GOLDEN_EFFORT` via the same `launchctl setenv` line if overriding.)
@@ -319,20 +347,28 @@ cost**. It reads JSON only — **no model call, no key, no network, no gate spen
   order) the tools called (names + count), tokens, **cost**, duration, status, and the answer placed BESIDE
   `knownGood`; then run totals (status counts, token totals, total cost, total + median duration) and a FLAGS
   list. Markdown to stdout (redirect to keep it).
-- **Prices live IN the report** (`priceTable` in `main.swift`), NOT in `AgentConfiguration` — the app's
-  single-price Build 6 decision is untouched (reopened for this report's per-model table, not overturned). The
-  table is a map `modelId → rates`, built for many models, populated for **`gpt-5.6-terra`** today:
-  input **$2.00** / output **$12.00** / reasoning **$12.00** per 1M tokens (reasoning bills under the output
-  meter); **source:** OpenAI pricing page (developers.openai.com/api/docs/pricing); **verified: 2026-08-30**.
-  Each rate carries value + source + verified-date so a stale price is traceable, not silent.
+- **Prices live IN the report** (`priceTable` in `main.swift`), each row dated and sourced — a table of its own,
+  separate from the app's `AgentConfiguration.listPrices(forModelId:)` (the two carry the same figures for the
+  four models today). The table is a map `modelId → rates`, per 1M tokens:
+
+  | Model | Input | Output | Reasoning | Source | Verified |
+  | --- | --- | --- | --- | --- | --- |
+  | `gpt-5.6-terra` | $2.00 | $12.00 | $12.00 (the output meter) | OpenAI pricing page (developers.openai.com/api/docs/pricing) | 2026-08-30 |
+  | `claude-sonnet-5-5` | $2.00 | $10.00 | $10.00 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-12 |
+  | `claude-haiku-5-5` | $0.10 | $0.50 | $0.50 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-12 |
+  | `claude-opus-5-5` | $4.00 | $20.00 | $20.00 (the output rate) | Anthropic pricing page (platform.claude.com/docs/en/about-claude/pricing) | 2026-12-12 |
+
+  **Haiku's rate is for prompts up to 100,000 tokens** (the row's note says so). Each rate carries value + source +
+  verified-date so a stale price is traceable, not silent.
 - **Short-vs-long context.** Rates are SHORT-CONTEXT. A case whose `inputTokens` exceed **272,000** is FLAGGED
   and left UNCOSTED (the long-context meter — 2x input, 1.5x output — applies; the report does not silently
-  apply short rates). An **unknown model id** is FLAGGED ("no price for <id>") and left uncosted, never costed
-  zero. Both flags are proven by planted inputs; neither is inert.
+  apply short rates). The 272,000 boundary is terra's and is applied to every row: a Haiku case between 100,000
+  and 272,000 input tokens is costed at the listed rate, not flagged. An **unknown model id** is FLAGGED ("no
+  price for <id>") and left uncosted, never costed zero. Both flags are proven by planted inputs; neither is inert.
 - **Quality stays a human read (Q10).** The report places the answer beside `knownGood` for comparison; it does
   NOT grade.
-- **Multi-run** (the model-swap comparison seam): pass several run JSONs → per-case side-by-side. Only terra
-  exists today; the seam is built, not faked.
+- **Multi-run** (the model-swap comparison seam): pass several run JSONs → per-case side-by-side — e.g. a terra
+  run beside a Claude run; all four models are priced.
 - **Run it:**
   ```
   cd tools/agent-report
