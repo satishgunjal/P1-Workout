@@ -306,8 +306,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   `pause_turn`, `max_tokens` and any other or missing reason → usage, then `completed`: never a tool call or a
   payload, so a tool call cut off by `max_tokens` is never emitted. **An `error` event** → the failure
   `ClaudeFailureClassifier.classify(streamEventPayload:)` gives. After `message_stop` or a failure every later line
-  gives nothing. **True today:** nothing in the app builds the adapter: `AIProviderSending` still gives
-  `ProviderNotWiredYet` with Anthropic chosen.
+  gives nothing.
 - **Capabilities.** `LLMProviderCapabilities` declares `supportsStreaming` and `maxContextTokens`; the default is
   streaming with no declared window. Both adapters declare streaming and no window, so the budget clamp (below) is
   inert for them. Price per token is not a capability: it stays in `AgentConfiguration`.
@@ -332,21 +331,26 @@ All code paths are under `FitLog/FitLog/` unless stated.
   from the default. `AIProviderChoiceSource` decides the app's store once per process: only a DEBUG build honours
   the stored choice (a Release build uses the OpenAI default whatever is stored); a UI-test launch holds it in
   memory from the default; a unit-test host does not read it. The choice is made on Settings → Developer Tools' AI
-  Provider group (`AIProviderChoiceModel`, `#if DEBUG`; `docs/features/settings-export.md`). The choice already
-  picks which consent record is read and written ("Consent and spend") and the consent prompt's sentence
-  (`docs/features/coach.md`), but sending does not follow it yet. The provider that sends comes from ONE factory,
-  `AIProviderSending.makeProvider(chosen:)` (`makeProviderForCurrentChoice()` reads the app's choice when called),
-  used by Coach's composition (per turn), the golden-set composition and the `AgentLoop.live` default. With OpenAI
-  chosen it gives `OpenAIResponsesProvider`, and every request goes to OpenAI with `gpt-5.6-terra`. With Anthropic
-  chosen (a debug build) it gives `ProviderNotWiredYet`, which holds no session and no key, makes no request, and
-  fails as `.keyProblem` (detail "provider not wired: anthropic"): Coach's turn fails as "not set up" and sends
-  nothing, so no data leaves under Anthropic's consent.
+  Provider group (`AIProviderChoiceModel`, `#if DEBUG`; `docs/features/settings-export.md`). The choice picks
+  which consent record is read and written ("Consent and spend"), the consent prompt's sentence
+  (`docs/features/coach.md`), and the provider and model that send. `AIProviderChoiceSource.configuration(for:)`
+  gives the configuration for a store (nil = the app's store), read when called: the stored choice in a DEBUG build,
+  the OpenAI default in a Release build even for a store passed in (`currentConfiguration()` is
+  `configuration(for: nil)`). **Sending follows the choice.** The provider that sends comes from ONE factory,
+  `AIProviderSending.makeProvider(for:)`, by the configuration's provider: OpenAI → `OpenAIResponsesProvider`,
+  Anthropic → `ClaudeMessagesProvider`, each given the configuration as it is and `KeychainKeyProvider(provider:)`
+  for its own provider's account only. `makeProviderForCurrentChoice(choice:)` reads the choice when called (nil =
+  the app's store). Its users are Coach's composition (per turn), the golden-set composition and the
+  `AgentLoop.live` default. A change applies from the next question; stored turns keep their stamps. With no key
+  for the chosen provider the adapter throws `missingKey` before any request, so the turn fails as `keyProblem`
+  and nothing is sent; the other provider's key is never tried.
 - **The key.** `KeychainKeyProvider` reads a generic-password item (`AgentKeychain`: ONE service,
   `com.satish.FitLog.agent`, and one account per provider — `openai-api-key` for OpenAI, `anthropic-api-key` for
   Anthropic — from the one mapping `AgentKeychain.account(for:)`; `AgentKeychain.account` is OpenAI's) — the single
   identifier source for both the reader and the writer; a miss throws `missingKey`. The reader
   (`KeychainKeyProvider(provider:)`) and the DEBUG writer (`KeychainAgentKeyStore(provider:)`) each take the provider;
-  their no-argument inits are OpenAI's, and only OpenAI's key is read to send anything. The only writer is the
+  their no-argument inits are OpenAI's. Each adapter reads only its own provider's key: the factory gives OpenAI's
+  adapter the `openai-api-key` reader and Claude's the `anthropic-api-key` reader. The only writer is the
   `#if DEBUG` Settings entry (`AgentKeyDebugStore.swift`, this-device-only accessibility): two key blocks
   (`AgentKeyBlock.all`, OpenAI then Anthropic), each with its own model over its own provider's store
   (`AgentKeyGroupModel`), so saving or clearing one never changes the other. `-uitestClearAgentKey` clears both
@@ -377,10 +381,14 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - **Tool schemas are defined once** — the read schemas in `AgentToolRegistry.schemas`, the write schemas in
   `WriteToolExecutor`'s descriptors — and the loop takes them from its executor (`ToolExecutor.schemas`; the
   composite merges both). Nothing else lists them.
-- **A production loop is built only through `AgentLoop.live(...)`**, which wires, when given no provider, the
-  sending provider for the chosen provider (`AIProviderSending`; OpenAI's with the Keychain key), the read registry (plus the write executor when a proposal sink is passed), UserDefaults consent,
-  store-backed history and memory, the active-session context and the real spend meter. Every dependency is
-  injectable; the plain initializer's defaults are empty or not-granted.
+- **A production loop is built only through `AgentLoop.live(...)`**, which wires the read registry (plus the
+  write executor when a proposal sink is passed), UserDefaults consent, store-backed history and memory, the
+  active-session context and the real spend meter. With no configuration it takes
+  `AIProviderChoiceSource.configuration(for: choice)` — the chosen provider, model, effort `low` and endpoint —
+  and, with no provider, builds that provider's adapter through `AIProviderSending.makeProvider(for:)`. The model
+  and effort sent, and the turn's stamp, are that configuration's. An explicit configuration wins; `choice:` is
+  injectable (nil = the app's store) and also feeds the default consent store. Every dependency is injectable;
+  the plain initializer's defaults are empty or not-granted.
 - **One round.** Send → consume the stream → if the model called tools, echo its `function_call` items, then run
   each tool and append the matching outputs → send again. Threading is stateless (items are echoed; no
   `previous_response_id`). A throwing tool returns `{"error": …}` to the model rather than crashing. Text from a
@@ -915,9 +923,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Consent is kept per provider; the gate checks the chosen provider's record.** One record per provider, a grant
   or decline for one never changes the other, a grant stored before counts for OpenAI only. →
   `AIProviderConsentStoreTests`; `AIProviderConsentGateTests` (another provider's grant does not open the gate).
-- **Nothing is sent under a consent for a provider that does not send:** the sending factory gives the OpenAI
-  provider only when OpenAI is chosen; with Anthropic chosen and granted, a turn fails as `.keyProblem` and nothing
-  is sent. → `AIProviderSendingTests`.
+- **The next question uses the choice:** the adapter, the key it reads, the model sent and the turn's stamp all
+  follow the chosen provider and model; with no key for the chosen provider the turn fails as `.keyProblem` and no
+  request is made. → `AIProviderSendingTests`.
 - **Consent before spend; at the cap nothing runs.** → `AgentSpendTests.testConsentIsCheckedBeforeTheCap`,
   `testAtTheCap_theLoopMakesZEROProviderCalls_andWritesNoTurn`.
 - **Cost is computed, never stored** (A46). → `AgentSpendTests.testChangingThePrices_repricesTheSameStoredTurns`.

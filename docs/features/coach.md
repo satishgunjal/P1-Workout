@@ -196,8 +196,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
   screen says "Coach needs to send your workout data to answer. You can allow it any time."
 - Consent is asked once per provider: it is kept per provider (agent-layer "Consent and spend"), so a grant for
   OpenAI does not count for Anthropic, and switching back to a provider already allowed does not ask again.
-- With Anthropic chosen, Allow records Anthropic's consent; until Claude is wired, Coach then shows "Coach isn't set
-  up — the AI key is missing or not working." and sends nothing (agent-layer "Provider", `AIProviderSending`).
+- With Anthropic chosen, Allow records Anthropic's consent and the question goes to Claude, with the chosen model
+  (agent-layer "Provider", `AIProviderSending`). With no Anthropic key stored, Coach shows "Coach isn't set up — the
+  AI key is missing or not working." and sends nothing; the OpenAI key is never used instead.
 - The gate itself is agent-layer A10.
 - Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/AgentConsent.swift`.
 
@@ -481,8 +482,8 @@ separately, and reuses an exercise's only variation in the current workout. The 
 
 ### UI-test plumbing
 
-- `CoachComposition` wires production (the sending provider for the chosen provider, read per turn through
-  `AIProviderSending`, with its Keychain key; UserDefaults consent). Under a
+- `CoachComposition` wires production (the sending provider for the chosen provider and model, read per turn through
+  `AIProviderSending`, with that provider's own Keychain key; UserDefaults consent). Under a
   `-uitestCoach…` launch argument, in DEBUG simulator builds only, `CoachUITestState` picks a starting phase, its
   text and a scripted provider; on a device or in Release it is compiled out. It is inert without its argument.
 - Every `-uitest…` launch empties the store first (`UITestSeed`), so tests are order-independent.
@@ -518,8 +519,8 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AIProviderConsentStoreTests` (the two sentences, exactly; one record per provider), `AIProviderConsentGateTests`
   (switching back to an allowed provider does not ask again); UI
   `AIProviderConsentUITests.testConsentPrompt_sentenceFollowsTheChosenProvider_dark` (`coach-17`).
-- **With Anthropic chosen and allowed, nothing is sent until Claude is wired; the turn fails as "not set up".** →
-  `AIProviderSendingTests`.
+- **The next question goes to the chosen provider with the chosen model; with no key for it, the turn fails as
+  "not set up" and nothing is sent.** → `AIProviderSendingTests`.
 - **A cap block restores the question only into a blank field; nothing joins the thread.** →
   `CoachTurnTests.testCapBlocked_*`; UI `testCapReached_stopsTheTurnAndSaysWhy`.
 - **A rating on every settled answer, toggle-to-clear, none in flight, write before UI.** → `CoachRatingTests`; UI

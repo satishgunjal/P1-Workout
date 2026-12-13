@@ -500,9 +500,9 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     One model is remembered per provider: picking a provider stores only the provider and shows that provider's
     remembered model — its default (`gpt-5.6-terra`, `claude-sonnet-5-5`) on the first pick — so choosing the other
     provider and back again finds the model chosen before. The choice is kept in UserDefaults in a debug build, and in
-    memory, starting at OpenAI with `gpt-5.6-terra`, for a UI-test launch. Coach's requests do not follow the choice
-    yet: with OpenAI chosen they go to OpenAI with `gpt-5.6-terra`; with Anthropic chosen Coach sends nothing and
-    shows "Coach isn't set up — the AI key is missing or not working." The store and its rules:
+    memory, starting at OpenAI with `gpt-5.6-terra`, for a UI-test launch. Coach's next question goes to the chosen
+    provider with the chosen model; with no key stored for that provider, Coach sends nothing and shows "Coach isn't
+    set up — the AI key is missing or not working." The store and its rules:
     `docs/features/agent-layer.md` "Provider".
   - **API Key** — two key blocks, always (whichever provider is chosen), "OpenAI" then "Anthropic", in ONE list row
     with the footnote once under both. Each block, top to bottom: the small label (the provider's name), the

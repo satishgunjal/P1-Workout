@@ -141,8 +141,9 @@ final class AgentLoop {
     }
 
     /// The REAL composition (Build E; extended Phase 5.2 Build 2b): a live `AgentLoop` over the shipped
-    /// pieces — the OpenAI Responses-API provider (streaming), the Keychain key provider, the
-    /// `AgentToolRegistry` over `context`, the UserDefaults consent store, and — the part that matters —
+    /// pieces — the chosen provider's adapter (streaming) with that provider's own Keychain key reader, built by
+    /// `AIProviderSending`, the `AgentToolRegistry` over `context`, the UserDefaults consent store, and — the part
+    /// that matters —
     /// **`StoreConversationHistory`, so the Phase 5.2 conversation window is actually wired.**
     ///
     /// **THIS IS THE ONLY SUPPORTED WAY TO BUILD A PRODUCTION LOOP. Do not construct `AgentLoop`
@@ -154,15 +155,18 @@ final class AgentLoop {
     /// through the one place that remembers to attach history.
     ///
     /// Tools are omitted, so the loop sources its schemas from the registry (one source of truth).
-    /// `configuration` is nil-defaulted and resolved in the body to avoid the main-actor
-    /// default-argument warning.
+    /// `configuration` nil = the choice's configuration (`AIProviderChoiceSource.configuration(for: choice)`:
+    /// provider, model, effort, endpoint), read now; an explicit configuration wins. The model and effort sent and
+    /// stamped are that configuration's, and with no `provider` its adapter is built for it. `choice` nil = the
+    /// app's store. Every default is nil and resolved in the body to avoid the main-actor default-argument warning.
     static func live(context: ModelContext,
                      configuration: AgentConfiguration? = nil,
                      provider: LLMProvider? = nil,
                      consent: AgentConsentStore? = nil,
                      spendGate: AgentSpendGate? = nil,
-                     writeSink: WriteProposalSink? = nil) -> AgentLoop {
-        let config = configuration ?? AgentConfiguration()
+                     writeSink: WriteProposalSink? = nil,
+                     choice: AIProviderChoiceStore? = nil) -> AgentLoop {
+        let config = configuration ?? AIProviderChoiceSource.configuration(for: choice)
         // Read-only unless a confirm SINK is supplied (write-tools Slice 1). With a sink, the single
         // toolExecutor becomes the composite of the untouched read registry + the write executor.
         let toolExecutor: ToolExecutor
@@ -173,11 +177,11 @@ final class AgentLoop {
             toolExecutor = AgentToolRegistry(context: context)
         }
         return AgentLoop(
-            provider: provider ?? AIProviderSending.makeProviderForCurrentChoice(configuration: config),
+            provider: provider ?? AIProviderSending.makeProvider(for: config),
             toolExecutor: toolExecutor,
             context: context,
             configuration: config,
-            consent: consent ?? UserDefaultsAgentConsentStore(),
+            consent: consent ?? UserDefaultsAgentConsentStore(choice: choice),
             history: StoreConversationHistory(context: context),
             memory: StoreAgentMemory(context: context),
             // Component #11 (Slice 3a): the live path carries the ambient active-session block every turn.

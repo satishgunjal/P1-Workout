@@ -3,7 +3,9 @@ import SwiftData
 
 /// Composition root for the Coach surface's model (Phase 5.2 Build 2b), mirroring
 /// the retired note-analysis card's composition root. In production it wires the sending provider for the chosen
-/// provider, read per turn (`AIProviderSending`: the real OpenAI provider + Keychain key) + the UserDefaults consent store. Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
+/// provider and model, read per turn (`AIProviderSending`: OpenAI's or Claude's adapter, each with its own provider's
+/// Keychain key) + the UserDefaults consent store. `choice` nil = the app's store (`AIProviderChoiceSource.live`).
+/// Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
 /// a chosen consent state instead, so screenshots and the gate never hit the live API (LOCKED #5). The
 /// scripted path is INERT unless its argument is present, and exists only in DEBUG simulator builds.
 ///
@@ -13,7 +15,7 @@ import SwiftData
 enum CoachComposition {
 
     @MainActor
-    static func makeModel(context: ModelContext) -> CoachModel {
+    static func makeModel(context: ModelContext, choice: AIProviderChoiceStore? = nil) -> CoachModel {
         // The scripted path exists only in DEBUG SIMULATOR builds (data safety, 2026-10-04): on a physical device
         // or in Release, `CoachUITestState` is compiled out and Coach always gets the production wiring below.
         #if DEBUG && targetEnvironment(simulator)
@@ -51,7 +53,7 @@ enum CoachComposition {
         return CoachModel(
             context: context,
             consent: UserDefaultsAgentConsentStore(),
-            makeProvider: { AIProviderSending.makeProviderForCurrentChoice() })
+            makeProvider: { AIProviderSending.makeProviderForCurrentChoice(choice: choice) })
     }
 }
 

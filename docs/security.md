@@ -8,13 +8,14 @@ pointer and roadmap.md carries any deferred hardening items.
 
 - **Model:** single-user, single-device — with TWO user-initiated off-device flows: iCloud backup (when the user
   taps Back Up to iCloud, or on the automatic schedule the user turned on — off by default), and Coach's requests
-  to OpenAI's API (both below). FitLog runs no server of its own.
+  to its AI provider's API — OpenAI's by default, or Anthropic's when the operator chooses it in a debug build
+  (both below). FitLog runs no server of its own.
 - **In scope:** device-backup extraction, lock-screen data-at-rest, path/filename
   injection from a corrupted store OR an imported backup, unintended off-device
   audio, the iCloud backup off-device data flow, and Coach's network flow (below).
 - **Out of scope:** inter-app leakage (iOS sandbox); network MITM against a FitLog server (there is none — iCloud
-  is Apple-managed and handles its own transport security; Coach talks to OpenAI's API over HTTPS with the
-  system's default certificate checks).
+  is Apple-managed and handles its own transport security; Coach talks to its AI provider's API, OpenAI's or
+  Anthropic's, over HTTPS with the system's default certificate checks).
 - **UI-test launch arguments are simulator-only (2026-10-04).** Every `-uitest…` argument — the UI-test seeding
   (`UITestSeed`: it empties the store on every `-uitest…` launch, and some seeds delete on their own), the Coach
   test states, and the `-uitestNoLock` Face ID force-off — has effect only under
@@ -54,6 +55,27 @@ blocking launch. It does not call the shared cache's `removeAllCachedResponses()
 shared cache any more, and opening it could recreate the files. **Guard:** the gate's `verify-fitlog` step 4f fails
 on any use of the system's shared URL session in `FitLog/FitLog/` or `tools/*/Sources/`. The Mac benchmark tool
 (`tools/agent-benchmark/`) uses the same no-store session. Device-verified 2026-10-14: on the operator's phone, the four cache files present before the fix were gone after the first launch, and none returned after a Coach turn (see docs/device-signoff.md).
+
+**Coach through Claude — a second AI provider, chosen in debug builds only (approved 2026-12-12).** The paragraph
+above describes the default provider, OpenAI. In a DEBUG build the operator can choose Anthropic on Settings →
+Developer Tools; a Release build ignores the stored choice and uses the default. With Anthropic chosen, and only
+after the user's consent for Anthropic — consent is kept per provider, and a grant for OpenAI never counts for
+Anthropic — Coach sends each turn to Anthropic's Messages API (`AgentConfiguration`'s Claude endpoint,
+`https://api.anthropic.com/v1/messages`) over HTTPS: the conversation, the tool results — the user's training
+data — and the Anthropic API key in the `x-api-key` header. Each adapter reads only its own Keychain item (service
+`com.satish.FitLog.agent`; account `openai-api-key` or `anthropic-api-key`), so one provider's key is never sent
+to the other; both items are this-device-only, written only by the DEBUG Settings entry, and never displayed,
+logged or put in an error. The Claude adapter uses the same `NoStoreNetworkSession` and sets the same cache policy
+on every request, and `verify-fitlog` step 4f scans it like every other file. **Retention:** the Claude API has no
+per-request "do not store" setting (OpenAI's `store: false` has no equivalent there). Read on 2026-12-12:
+Anthropic's API documentation says prompts and outputs are not retained by default, except for its "Covered
+Models", which require 30-day retention; Anthropic's privacy pages say API inputs and outputs are deleted within
+30 days. The two pages do not say the same thing. The three Claude models FitLog offers (`claude-sonnet-5-5`,
+`claude-haiku-5-5`, `claude-opus-5-5`) are not Covered Models. Prompt caching is on for the stable start of the
+Claude request (the tool list and the system prompt with the user's memory facts): Anthropic keeps that part for
+about five minutes to bill a repeat at a lower price. **Review:** this change was built without a dedicated
+security review (the operator's decision, 2026-12-12); one review of the merged change, in the manual loop, is a
+roadmap follow-up to be done before any release work.
 
 **Restore-replace input vector (Build B2, 2026-08-04).** Restore-replace is a NEW import vector: it
 reads a user-chosen local 4.0 backup CONTAINER and rebuilds the store from it. The container's audio

@@ -9,9 +9,6 @@ import Foundation
 ///   than 200 has its body read (bounded) and classified by `ClaudeFailureClassifier` (`mapStatus`); a 200 is decoded
 ///   line by line by the pure `ClaudeStreamDecoder`, whose failure ends the stream; a network error goes through
 ///   `OpenAIResponsesProvider.mapURLError`, shared by both adapters.
-///
-/// Nothing in the app builds this adapter yet (`AIProviderSending` still gives `ProviderNotWiredYet` with Anthropic
-/// chosen).
 struct ClaudeMessagesProvider: LLMProvider {
     let configuration: AgentConfiguration
     let keyProvider: KeyProvider

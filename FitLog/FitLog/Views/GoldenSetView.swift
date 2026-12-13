@@ -107,7 +107,7 @@ struct GoldenSetView: View {
 /// the screenshot flow, which only renders a seeded past run); production wires the real provider + key.
 enum GoldenSetComposition {
     @MainActor
-    static func makeRunner(context: ModelContext) -> GoldenRunner {
+    static func makeRunner(context: ModelContext, choice: AIProviderChoiceStore? = nil) -> GoldenRunner {
         // Every `-uitest…` argument has effect only in DEBUG SIMULATOR builds (2026-10-04); this file is already
         // DEBUG-only, so on a physical device the golden runner always gets the real provider.
         #if DEBUG && targetEnvironment(simulator)
@@ -116,7 +116,7 @@ enum GoldenSetComposition {
         }
         #endif
         return GoldenRunner(context: context, makeProvider: {
-            AIProviderSending.makeProviderForCurrentChoice()
+            AIProviderSending.makeProviderForCurrentChoice(choice: choice)
         })
     }
 }

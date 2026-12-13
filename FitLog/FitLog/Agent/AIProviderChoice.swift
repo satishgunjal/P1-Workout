@@ -153,9 +153,15 @@ enum AIProviderChoiceSource {
         }
     }()
 
-    /// The configuration for the current choice: honoured in a DEBUG build, the OpenAI default otherwise.
+    /// The configuration for the choice in `store` (nil = the app's store, `live`), read when this is called:
+    /// honoured in a DEBUG build, the OpenAI default otherwise — even for a store passed in.
+    static func configuration(for store: AIProviderChoiceStore?) -> AgentConfiguration {
+        AIProviderResolver.configuration(stored: (store ?? live).stored(), honourStoredChoice: isDebugBuild)
+    }
+
+    /// The configuration for the app's current choice: `configuration(for: nil)`.
     static func currentConfiguration() -> AgentConfiguration {
-        AIProviderResolver.configuration(stored: live.stored(), honourStoredChoice: isDebugBuild)
+        configuration(for: nil)
     }
 
     #if DEBUG

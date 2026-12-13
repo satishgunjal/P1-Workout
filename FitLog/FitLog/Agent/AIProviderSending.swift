@@ -1,41 +1,31 @@
 import Foundation
 
-/// The provider that SENDS Coach's request, by the chosen provider — the one factory the production wiring uses
-/// (`CoachComposition`, `GoldenSetComposition` and the `AgentLoop.live` default). Feature "coach-claude-provider", P25.
+/// The provider that SENDS Coach's request: the one factory the production wiring uses (`CoachComposition`,
+/// `GoldenSetComposition` and the `AgentLoop.live` default). Feature "coach-claude-provider", decisions 23 and 24, P23.
 ///
-/// **The bridge until sending follows the choice (decision 6).** Consent and the prompt's sentence already follow the
-/// chosen provider, but only OpenAI's adapter exists. So that no workout data leaves under a consent given for a
-/// provider that does not send:
-/// - OpenAI chosen → `OpenAIResponsesProvider` with the Keychain key, exactly the provider used before this factory;
-/// - Anthropic chosen → `ProviderNotWiredYet`, which makes no network request, reads no key, and fails as
-///   `.keyProblem` — Coach shows "Coach isn't set up — the AI key is missing or not working." and nothing is sent.
-/// The slice that wires the Claude adapter replaces the Anthropic branch.
+/// Sending follows the choice. The configuration names the provider, and the factory builds that provider's adapter
+/// with a key reader for that provider's own Keychain account only:
+/// - OpenAI → `OpenAIResponsesProvider` with `KeychainKeyProvider(provider: .openAI)`;
+/// - Anthropic → `ClaudeMessagesProvider` with `KeychainKeyProvider(provider: .anthropic)`.
+/// The other provider's key is never read. With no key for the chosen provider the adapter's `send` throws
+/// `missingKey` before any request is built, so the turn fails as `.keyProblem` and nothing is sent.
 enum AIProviderSending {
-    /// The sending provider for `chosen`. `configuration` nil = the shipped defaults, resolved in the body (a default
-    /// argument building it would warn under the main-actor default isolation).
-    static func makeProvider(chosen: AIProvider, configuration: AgentConfiguration? = nil) -> LLMProvider {
-        switch chosen {
+    /// The sending provider for `configuration`, by its provider. Each adapter gets `configuration` as it is, so the
+    /// model and endpoint sent are the configuration's.
+    static func makeProvider(for configuration: AgentConfiguration) -> LLMProvider {
+        switch configuration.provider {
         case .openAI:
-            return OpenAIResponsesProvider(configuration: configuration ?? AgentConfiguration(),
-                                           keyProvider: KeychainKeyProvider())
+            return OpenAIResponsesProvider(configuration: configuration,
+                                           keyProvider: KeychainKeyProvider(provider: .openAI))
         case .anthropic:
-            return ProviderNotWiredYet(provider: .anthropic)
+            return ClaudeMessagesProvider(configuration: configuration,
+                                          keyProvider: KeychainKeyProvider(provider: .anthropic))
         }
     }
 
-    /// The sending provider for the app's choice (`AIProviderChoiceSource.live`), read when this is called — so a
+    /// The sending provider for the choice in `choice` (nil = the app's store), read when this is called — so a
     /// caller that calls it per turn follows a choice changed in between.
-    static func makeProviderForCurrentChoice(configuration: AgentConfiguration? = nil) -> LLMProvider {
-        makeProvider(chosen: AIProviderChoiceSource.live.provider, configuration: configuration)
-    }
-}
-
-/// A provider whose adapter is not wired yet. It holds no session and no key: `send` throws a `.keyProblem` failure
-/// before anything is built, so no request is made. The detail is a fixed line with no data in it.
-struct ProviderNotWiredYet: LLMProvider {
-    let provider: AIProvider
-
-    func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
-        throw LLMError.failure(AgentFailure(.keyProblem, detail: "provider not wired: \(provider.rawValue)"))
+    static func makeProviderForCurrentChoice(choice: AIProviderChoiceStore? = nil) -> LLMProvider {
+        makeProvider(for: AIProviderChoiceSource.configuration(for: choice))
     }
 }
