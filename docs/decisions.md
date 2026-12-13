@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-13 — coach-claude-provider, slice 9: the next question uses the choice](#2026-12-13--coach-claude-provider-slice-9-the-next-question-uses-the-choice)
 - [2026-12-12 — coach-claude-provider, slice 8: the Claude adapter's answer side](#2026-12-12--coach-claude-provider-slice-8-the-claude-adapters-answer-side)
 - [2026-12-12 — coach-claude-provider, slice 7: the Claude adapter's request side](#2026-12-12--coach-claude-provider-slice-7-the-claude-adapters-request-side)
 - [2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back](#2026-12-12--coach-claude-provider-slice-6-the-loop-hands-a-providers-own-content-back)
@@ -422,7 +423,30 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 405 entries -->
+<!-- index: 406 entries -->
+
+---
+
+## 2026-12-13 — coach-claude-provider, slice 9: the next question uses the choice
+Slice 9 of 10 of the feature "coach-claude-provider"; built in fe515b8, recorded 2026-12-13. The feature's WHY, its DECISION (1)–(7), its rejected alternatives and its slice 1 are in this log's entry "2026-12-12 — Coach can answer through Claude: a second adapter behind the same protocol, chosen in Developer Tools"; slices 2 to 8 are in the entries "2026-12-12 — coach-claude-provider, slice 2: Coach spend is priced by each turn's own model", "2026-12-12 — coach-claude-provider, slice 3: the Anthropic key slot beside the OpenAI one", "2026-12-12 — coach-claude-provider, slice 4: the AI Provider group on Developer Tools", "2026-12-12 — coach-claude-provider, slice 5: consent per provider", "2026-12-12 — coach-claude-provider, slice 6: the loop hands a provider's own content back", "2026-12-12 — coach-claude-provider, slice 7: the Claude adapter's request side" and "2026-12-12 — coach-claude-provider, slice 8: the Claude adapter's answer side", directly below. None of those entries is changed (this log is append-only); slice 9 is recorded here.
+WHAT SLICE 9 BUILT: the next question uses the choice. `AIProviderSending.makeProvider(for:)` builds the chosen provider's adapter with a key reader for that provider's own Keychain account only (OpenAI → `OpenAIResponsesProvider` with `openai-api-key`; Anthropic → `ClaudeMessagesProvider` with `anthropic-api-key`). Slice 5's stopgap `ProviderNotWiredYet` is deleted. `AgentLoop.live` with no configuration takes the choice's configuration (`AIProviderChoiceSource.configuration(for:)`: provider, model, effort low, endpoint), sends and stamps the chosen model, and builds that adapter when given no provider. `CoachComposition` and the golden-set composition resolve the choice per call. With Anthropic chosen and no Anthropic key, the turn fails as `keyProblem` ("Coach isn't set up — the AI key is missing or not working.") and nothing is sent. OpenAI and `gpt-5.6-terra` stay the default. `docs/security.md` changed as the operator approved (the Model line, the Out of scope line, the new "Coach through Claude" paragraph); `docs/features/agent-layer.md`, `coach.md` and `settings-export.md` follow. No screens, no schema change.
+TECHNICAL CHOICES OF SLICE 9:
+- (1) `AgentLoop.live`, `CoachComposition.makeModel` and `GoldenSetComposition.makeRunner` gain an optional `choice:` (nil = the app's choice), so tests pass the choice they want (the feature's decision 5) and never change the process-wide store.
+- (2) The factory keeps its file and its name, `AIProviderSending`.
+- (3) Slice 5's P25 tests in `AIProviderSendingTests` were replaced by P23's: two tests renamed, the stopgap assertions replaced, and every assertion that still holds kept.
+- (4) With `choice` injected into a composition, only its provider closure follows it, because `CoachModel` and `GoldenRunner` (not touched in this slice) call `live` with no choice. Production passes none, so production is consistent.
+- (5) From this slice the in-app golden run already follows the choice (`GoldenRunner` calls `live` with no configuration); slice 10 adds its estimate and the harness.
+PROOF: P23 is proven by five plants, all RED, in `AIProviderSendingTests`. No pictures.
+PROCESS:
+- (1) The review PASSED with nothing blocking. Gate 10 PASSED first time.
+- (2) The five plants, all RED: a Claude model sent through the OpenAI adapter, at the factory and at `live`'s default provider; each adapter reading the other provider's key (two plants); and `live` ignoring the choice.
+PROOF GAP, still open from roadmap follow-up (xv): the `AgentLoop.live` default is now reached by a test (`testLive_noProviderGiven_buildsTheChosenProvidersAdapter`); the two compositions' provider closures (`CoachComposition.makeModel`, `GoldenSetComposition.makeRunner`) are not, because a `Mirror` cast of a MainActor closure is too fragile for the gate.
+REVIEW: the reviews' remaining findings were all below 8, so the code was left alone; their two follow-ups are (yf) and (yg) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (yf) the new `choice:` parameter on `makeModel` and `makeRunner` reaches only the provider factory, while the loop's configuration and the consent store still read the app's store, so a caller that passed another store would get one provider's adapter with the other's model id and consent; no production caller passes one, so it is a latent trap, not a live leak (score 6); (yg) nothing calls `CoachComposition.makeModel` or `GoldenSetComposition.makeRunner` in a test, so a composition that bypassed `AIProviderSending` would stay green (score 4).
+ALSO RECORDED:
+- (1) Slice 9 of 10 of the feature "coach-claude-provider" is done; slice 10 follows.
+- (2) Roadmap follow-ups (xt) and (xu), slice 5's review follow-ups about sending not following the choice, are closed: with Anthropic chosen and a working Anthropic key, Coach now answers through the Claude adapter, and a turn tried under Anthropic is stamped with the chosen Anthropic model. Follow-up (xv) stays open for the two compositions' closures (above).
+- (3) New roadmap follow-ups (yf) and (yg), from this slice's reviews; (yh) and (yi), from the feature file's record list for slice 9: one security review of this feature's merged change, in the manual loop, before any release work such as the key proxy (p) or the server controls (ar) (the operator's decision, 2026-12-12); and Anthropic's two pages on retention, which do not say the same thing, to settle with Anthropic's terms before any release that sends other users' data (for the operator); (yj): `GoldenRunner.swift`'s header comment still says the only real provider wired is `OpenAIResponsesProvider`, false from this slice (owner: a later change that may touch `GoldenRunner.swift`).
+- (4) No phone check this slice: the phone items come with the feature's last slice, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
