@@ -8,7 +8,7 @@ and validation, the turn log, memory storage and evaluation.
 **Owns:** the provider adapter and its failure classification; the agent loop and its bounds; the consent and
 spend gates; the messages sent each turn, including the active-session block, date anchor and copy status note;
 the system prompt and every scope rule in it (the one home for the model's instructions); conversation-history
-storage and the context window; the read tools and the exercise matcher; the write tools, the command layer,
+storage and the context window; the read tools, the Health tools and the exercise matcher; the write tools, the command layer,
 write safety and validation; the continuation and copy MACHINERY (ledger, signals, copy-target validation, status
 note); the turn log, retention and delete-all; memory storage and injection; evaluation (golden set, feedback
 export).
@@ -90,6 +90,13 @@ entry's decisions.md pointer is its heading's date and title.
   continuation: only a confirmed write, or a Continue copy / Skip this set tap, starts one, and the confirm path
   is bounded by `maxConsecutiveContinuations` (2). WHY: every write stays behind the user's tap, and the saved
   conversation holds only what the user said.”
+- **A49 — Health data reaches the AI provider only with the user's Health consent — a scope of its own, kept per
+  provider, never auto-granted.** Without a granted, current-version Health consent no tool that returns a Health
+  figure is in the request, and a call to one returns none. An answer of a turn that read Health never offers a
+  memory. Turning the Health consent off also sets the conversation cutoff. WHY: Health data is more sensitive
+  than training data; memory is in FitLog's backup and iCloud, where Health data must not go; and an earlier
+  answer can hold a Health figure. (new lock 2026-12-14, operator-approved) · decisions.md: 2026-12-14 — Coach
+  reads readiness and Apple Health behind its own consent
 
 ### Conversation context
 
@@ -383,11 +390,18 @@ All code paths are under `FitLog/FitLog/` unless stated.
   cap; then the private core `executeTurn(input:)`. The core is `private`, so no in-module code — test or
   production — reaches the provider without the gate.
 - **Tool schemas are defined once** — the read schemas in `AgentToolRegistry.schemas`, the write schemas in
-  `WriteToolExecutor`'s descriptors — and the loop takes them from its executor (`ToolExecutor.schemas`; the
-  composite merges both). Nothing else lists them.
+  `WriteToolExecutor`'s descriptors, the Health schemas in `AgentHealthSchemas` — and the loop takes them from its
+  executor (`ToolExecutor.schemas`; the composite merges them). Nothing else lists them.
 - **A production loop is built only through `AgentLoop.live(...)`**, which wires the read registry (plus the
-  write executor when a proposal sink is passed), UserDefaults consent, store-backed history and memory, the
-  active-session context and the real spend meter. With no configuration it takes
+  write executor when a proposal sink is passed, and the Health family when a Health seam is passed), UserDefaults
+  consent, store-backed history and memory, the active-session context and the real spend meter.
+- **The Health seam.** `live(…, health:)` takes an optional `AgentHealthSeam`. With one, the composite's tool list
+  is the read schemas, then the write schemas (when a sink is passed), then the Health schemas chosen by the Health
+  consent of the provider chosen when the loop is built — `request_health_access` alone without it,
+  `get_readiness` and `get_readiness_history` with it ("Health tools" below). The Health family is built over the
+  same consent store as the loop's gate. Without a seam the tool list is the read schemas, plus the write schemas
+  with a sink, and no Health tool. Coach does not pass a seam yet; the golden-set runner and the Mac harness pass
+  none. The turn gate in `run(input:)` checks the `workout` scope only. With no configuration it takes
   `AIProviderChoiceSource.configuration(for: choice)` — the chosen provider, model, effort `low` and endpoint —
   and, with no provider, builds that provider's adapter through `AIProviderSending.makeProvider(for:keyProvider:)`
   (the Keychain reader). The model
@@ -418,7 +432,9 @@ All code paths are under `FitLog/FitLog/` unless stated.
 
 ### Consent and spend
 
-- **Consent.** One scope today, `workout`, at version 1. A decision persists as `AgentConsentRecord {scope,
+- **Consent.** Two scopes, each at version 1: `workout` (the training log) and `health` (A49 — readiness and the
+  Apple Health figures behind it; its summary: "your readiness and Apple Health figures — sleep, HRV, heart rate,
+  respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps"). A decision persists as `AgentConsentRecord {scope,
   granted, decidedAt, version}` in UserDefaults (a device preference: not schema, not backup), ONE RECORD PER
   PROVIDER: OpenAI's under `fitlog.agent.consent.<scope>`, Anthropic's under `fitlog.agent.consent.<scope>.anthropic`.
   `UserDefaultsAgentConsentStore` reads and writes the record of the provider chosen at that moment, through an
@@ -426,8 +442,19 @@ All code paths are under `FitLog/FitLog/` unless stated.
   provider never changes the other's record, and a grant stored before there were two providers counts for OpenAI
   only. The gate passes only when a record exists, is granted, and its version is at least the scope's current
   version. No record, a decline, or an older version → not granted; nothing grants by default. The gate (A10) is
-  unchanged, so it checks the chosen provider's record. `InMemoryAgentConsentStore` holds one record, for any
-  provider (tests and the scripted UI-test launch). A new scope (health, 5.4) is a new enum case.
+  unchanged, so it checks the chosen provider's record. The Health consent is a record of its own under the same
+  key function — OpenAI's `fitlog.agent.consent.health`, Anthropic's `fitlog.agent.consent.health.anthropic` — so
+  a workout grant never satisfies the Health check and a Health grant never satisfies the workout gate. The loop's
+  turn gate checks `workout`; the Health tools check `health` themselves ("Health tools"). Nothing in the app grants
+  the Health consent yet: the card in Coach and the Settings switch that ask for it come later in this feature, so
+  today no Health tool returns a figure. `InMemoryAgentConsentStore` holds one record per scope, for any provider
+  (tests and UI-test launches).
+- **The one consent source.** `AgentHealthConsentSource.live` is the app's consent store, for every scope: the
+  UserDefaults store; in a UI-test launch (DEBUG simulator builds only) one in-memory store, not granted at the
+  start and held for the length of the launch. The unit-test host keeps the UserDefaults store. Coach's composition
+  (`CoachComposition.makeModel`) takes its store from it on both paths — production, and the scripted UI-test path,
+  which grants `workout` on it when its script is granted. `AgentLoop.live` with no store given builds its own
+  UserDefaults store for its `choice`.
 - **Spend.** `AgentSpendMeter` reads this calendar month's `AgentTurn` rows (every status), prices each turn at
   its own stored model's list price, and sums those costs; the last-turn figure is priced by that turn's own
   model. The price table is `AgentConfiguration.listPrices(forModelId:)`, in USD per million input / output /
@@ -444,7 +471,7 @@ All code paths are under `FitLog/FitLog/` unless stated.
   the first sending of the cached prefix at 125%. So over a turn with tool rounds the estimate reads high, and on a
   single-round turn after a pause it reads low, by a quarter of the cached prefix's input price. An exact figure
   needs a stored cached-token count per turn — a schema change, a follow-up.
-- Files: `Agent/AgentConsent.swift`, `Agent/AgentSpend.swift`.
+- Files: `Agent/AgentConsent.swift`, `Agent/AgentHealthConsentSource.swift`, `Agent/AgentSpend.swift`.
 
 ### Messages sent each turn
 
@@ -559,6 +586,44 @@ weight fields are unit-suffixed. Notes are fenced `⟦USER_NOTE⟧ … ⟦END_US
 over-fetching (`get_session_detail` is labelled expensive; the trend tool cheap).
 Files: `Agent/AgentToolRegistry.swift`, `Agent/AgentDomain.swift`, `Agent/AgentPastWorkoutSetRefs.swift`,
 `Agent/DisplayUnitProvider.swift`.
+
+### Health tools
+
+Three tools over the user's readiness and Apple Health (A49), in their own family, `AgentHealthToolExecutor`, behind
+the loop's `ToolExecutor` seam — not in `AgentToolRegistry`. The composite carries them only when `AgentLoop.live` is
+given a Health seam ("The loop"). Results use the read tools' envelope, built by the family's own helper
+(`AgentHealthResult`): JSON with sorted keys, `status` `data`, `empty` or `unavailable` with a `message`; an
+unknown name returns `error`.
+
+- **The readiness source.** The tools read today's readiness through `AgentHealthReadinessSource` — exactly what the
+  Readiness detail screen reads (`accessState`, `signals`, `deviations`, `strain`, `trends`, `lastRefreshed`,
+  `isRefreshing`) and its `refresh()`. `HealthKitManager` conforms, with no change to its queries, read set, refresh
+  rule or access state; tests inject a fake.
+- **The Health seam.** `AgentHealthSeam`, one per turn like the write tools' proposal sink, holds the readiness
+  source (`HealthKitManager.shared` by default) and the turn's record of asks for the Health consent,
+  `accessAsks` (0 or 1). Recording an ask grants nothing.
+- **Schemas by consent.** Decided once, when the family is built, from the Health consent of the provider chosen
+  then: not granted → exactly `request_health_access`; granted → exactly `get_readiness`, then
+  `get_readiness_history`. Never all three, and never a figure tool without the consent.
+- **The gate at the call.** `get_readiness` and `get_readiness_history` check the Health consent again when they
+  run, whatever the schemas carried. Without it they read nothing — not the readiness source, not the store — and
+  return `unavailable` with "Coach can't read your Health data yet. FitLog is asking for your permission now."
+- `request_health_access` — no parameters. By the source's access state: `unavailable` → "Apple Health isn't
+  available on this device."; `notConnected` → "Apple Health isn't connected in FitLog. Connect it from the
+  Readiness card on Today."; `accessOff` → `HealthCopy.accessOffGuidance`; none of these records an ask. `loading` or
+  `connected` → records one ask on the seam if the turn has none yet (a second call records nothing more) and returns
+  `unavailable` with the gate's sentence. Its description tells the model to call it once, answer what it can from
+  the training log, pass the message on in one sentence and never guess a Health figure.
+- `get_readiness` — no parameters; its description promises today's readiness as the Readiness screen shows it. Its
+  result is not built yet: with the consent it returns `unavailable` — "Apple Health isn't available on this
+  device." when Health is unavailable, `HealthCopy.accessOffGuidance` when access is off, and otherwise "Apple
+  Health isn't connected in FitLog. Connect it from the Readiness card on Today." — and no figure.
+- `get_readiness_history(days)` — `days` an integer from 1 to 90; its description promises the stored daily
+  readiness records, newest first. Its read is not built yet: with the consent it returns `empty` with "FitLog has
+  no readiness record for those days." without reading anything.
+
+Files: `Agent/AgentHealthToolExecutor.swift`, `Agent/AgentHealthSchemas.swift`, `Agent/AgentHealthSeam.swift`,
+`Agent/WriteToolExecutorComposite.swift`.
 
 ### Exercise matching
 

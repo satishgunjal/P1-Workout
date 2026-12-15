@@ -4,9 +4,12 @@ import SwiftData
 /// Composition root for the Coach surface's model (Phase 5.2 Build 2b), mirroring
 /// the retired note-analysis card's composition root. In production it wires the sending provider for the chosen
 /// provider and model, read per turn (`AIProviderSending`: OpenAI's or Claude's adapter, each with its own provider's
-/// Keychain key) + the UserDefaults consent store. `choice` nil = the app's store (`AIProviderChoiceSource.live`).
+/// Keychain key) + the app's consent store. `choice` nil = the app's store (`AIProviderChoiceSource.live`).
+/// Both paths take the consent store from its one source, `AgentHealthConsentSource.live`: the UserDefaults store,
+/// or in a UI-test launch one in-memory store held for the launch.
 /// Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
-/// a chosen consent state instead, so screenshots and the gate never hit the live API (LOCKED #5). The
+/// a chosen consent state instead (a script that is granted grants `workout` on that store), so screenshots and the
+/// gate never hit the live API (LOCKED #5). The
 /// scripted path is INERT unless its argument is present, and exists only in DEBUG simulator builds.
 ///
 /// Note what this does NOT do: it does not build an `AgentLoop`. The loop is created per-turn inside
@@ -20,7 +23,7 @@ enum CoachComposition {
         // or in Release, `CoachUITestState` is compiled out and Coach always gets the production wiring below.
         #if DEBUG && targetEnvironment(simulator)
         if let script = CoachUITestState.fromLaunchArguments() {
-            let consent = InMemoryAgentConsentStore()
+            let consent = AgentHealthConsentSource.live
             if script.granted { consent.setDecision(granted: true, scope: .workout) }
             var pendingWrites = script.pendingWrites
             if script.copySourceFromStore {
@@ -52,7 +55,7 @@ enum CoachComposition {
         #endif
         return CoachModel(
             context: context,
-            consent: UserDefaultsAgentConsentStore(),
+            consent: AgentHealthConsentSource.live,
             makeProvider: { AIProviderSending.makeProviderForCurrentChoice(choice: choice) })
     }
 }

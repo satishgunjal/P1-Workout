@@ -5,10 +5,11 @@ import Foundation
 /// enforcement in the loop — NOT the consent SCREEN (later build).
 ///
 /// Design notes:
-/// - **Named scopes.** Consent is per NAMED scope, not one global flag. Exactly one scope ships now —
-///   `workout`. The `health` scope (Apple Health data, a different sensitivity class with its own App
-///   Store rules) arrives in 5.4 and slots in as a new enum case + a `currentVersion`/`dataSummary`
-///   line, needing NO retrofit of the store, the protocol, or the loop.
+/// - **Named scopes.** Consent is per NAMED scope, not one global flag. Two scopes exist: `workout` and
+///   `health` (Apple Health data — readiness and the figures behind it — a different sensitivity class with
+///   its own App Store rules; agent-layer A49). Each is its own record, kept per provider by the same key
+///   function, so a workout grant never satisfies the Health gate and the reverse. The loop's turn gate
+///   checks `workout` alone; the Health tools check `health` themselves (`AgentHealthToolExecutor`).
 /// - **Versioned.** Each decision records the consent VERSION it was made against. If what we send for
 ///   a scope changes materially later, we bump that scope's `currentVersion`; an OLD stored consent no
 ///   longer satisfies the gate (the user is re-asked) — old consent never silently covers new data.
@@ -23,13 +24,16 @@ import Foundation
 enum AgentConsentScope: String, CaseIterable {
     /// Sending workout data — sets, notes, dates — to the cloud provider.
     case workout
-    // case health   // 5.4 — Apple Health data. Adds a case here + the two lines below; no other change.
+    /// Sending Apple Health data — today's readiness and the stored daily readiness records — to the cloud
+    /// provider (agent-layer A49). Never granted by anything but the user's own choice.
+    case health
 
     /// The CURRENT consent version for this scope. Bump when what we send for the scope changes
     /// materially, so older stored consent stops satisfying the gate.
     var currentVersion: Int {
         switch self {
         case .workout: return 1
+        case .health: return 1
         }
     }
 
@@ -37,6 +41,8 @@ enum AgentConsentScope: String, CaseIterable {
     var dataSummary: String {
         switch self {
         case .workout: return "your workouts — the sets, notes, and dates you have logged"
+        case .health:
+            return "your readiness and Apple Health figures — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps"
         }
     }
 }

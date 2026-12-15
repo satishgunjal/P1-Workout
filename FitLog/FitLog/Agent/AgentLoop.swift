@@ -154,7 +154,12 @@ final class AgentLoop {
     /// HERE (rather than by bypassing this factory) precisely so a scripted UI-test wiring still goes
     /// through the one place that remembers to attach history.
     ///
-    /// Tools are omitted, so the loop sources its schemas from the registry (one source of truth).
+    /// Tools are omitted, so the loop sources its schemas from its tool executor (one source of truth): the read
+    /// registry alone; with a `writeSink`, the read registry then the write executor; with a `health` seam, the Health
+    /// family last (`AgentHealthToolExecutor`), whose schemas follow the Health consent of the provider chosen when
+    /// the loop is built — `request_health_access` alone without it, `get_readiness` and `get_readiness_history` with
+    /// it (agent-layer A49). The Health family is built over the SAME consent store as the loop's gate. No `health`
+    /// seam = no Health tool. The turn gate in `run(input:)` still checks the workout scope alone.
     /// `configuration` nil = the choice's configuration (`AIProviderChoiceSource.configuration(for: choice)`:
     /// provider, model, effort, endpoint), read now; an explicit configuration wins. The model and effort sent and
     /// stamped are that configuration's, and with no `provider` its adapter is built for it. `choice` nil = the
@@ -165,23 +170,31 @@ final class AgentLoop {
                      consent: AgentConsentStore? = nil,
                      spendGate: AgentSpendGate? = nil,
                      writeSink: WriteProposalSink? = nil,
+                     health: AgentHealthSeam? = nil,
                      choice: AIProviderChoiceStore? = nil) -> AgentLoop {
         let config = configuration ?? AIProviderChoiceSource.configuration(for: choice)
-        // Read-only unless a confirm SINK is supplied (write-tools Slice 1). With a sink, the single
-        // toolExecutor becomes the composite of the untouched read registry + the write executor.
+        let consentStore = consent ?? UserDefaultsAgentConsentStore(choice: choice)
+        // Read-only unless a confirm SINK or a Health seam is supplied. With a sink, the single toolExecutor becomes
+        // the composite of the untouched read registry + the write executor (write-tools Slice 1); with a Health seam,
+        // the Health family joins it last, over `consentStore`.
+        let read = AgentToolRegistry(context: context)
+        let healthTools = health.map { AgentHealthToolExecutor(consent: consentStore, seam: $0, context: context) }
         let toolExecutor: ToolExecutor
-        if let sink = writeSink {
-            toolExecutor = CompositeToolExecutor(read: AgentToolRegistry(context: context),
-                                                 write: WriteToolExecutor(context: context, sink: sink))
-        } else {
-            toolExecutor = AgentToolRegistry(context: context)
+        switch (writeSink, healthTools) {
+        case let (sink?, family):
+            toolExecutor = CompositeToolExecutor(read: read, write: WriteToolExecutor(context: context, sink: sink),
+                                                 health: family)
+        case let (nil, family?):
+            toolExecutor = CompositeToolExecutor(read: read, health: family)
+        case (nil, nil):
+            toolExecutor = read
         }
         return AgentLoop(
             provider: provider ?? AIProviderSending.makeProvider(for: config),
             toolExecutor: toolExecutor,
             context: context,
             configuration: config,
-            consent: consent ?? UserDefaultsAgentConsentStore(choice: choice),
+            consent: consentStore,
             history: StoreConversationHistory(context: context),
             memory: StoreAgentMemory(context: context),
             // Component #11 (Slice 3a): the live path carries the ambient active-session block every turn.
