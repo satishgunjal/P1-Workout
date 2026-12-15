@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-14 — Coach reads readiness and Apple Health behind its own consent](#2026-12-14--coach-reads-readiness-and-apple-health-behind-its-own-consent)
 - [2026-12-13 — coach-claude-provider, slice 10: the golden set on Claude](#2026-12-13--coach-claude-provider-slice-10-the-golden-set-on-claude)
 - [2026-12-13 — coach-claude-provider, slice 9: the next question uses the choice](#2026-12-13--coach-claude-provider-slice-9-the-next-question-uses-the-choice)
 - [2026-12-12 — coach-claude-provider, slice 8: the Claude adapter's answer side](#2026-12-12--coach-claude-provider-slice-8-the-claude-adapters-answer-side)
@@ -424,7 +425,50 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 407 entries -->
+<!-- index: 408 entries -->
+
+---
+
+## 2026-12-14 — Coach reads readiness and Apple Health behind its own consent
+WHY: Phase 5.4's slice 5 — Coach's Health tools, behind a separate Health permission — is the feature "coach-health-readiness" (6 slices). Health data is more sensitive than training data and has its own App Store rules, so it reaches the AI provider only behind a consent of its own. This entry records the feature's decisions and its slice 1, built in 09aa267.
+DECISION:
+- (1) Health data reaches the AI provider only with a Health consent of its own: a new scope `health` at version 1, kept per provider by the same key function as the workout consent (OpenAI's `fitlog.agent.consent.health`, Anthropic's `fitlog.agent.consent.health.anthropic`). A workout grant never satisfies the Health check, and a Health grant never satisfies the workout gate; an older-version grant does not count; nothing grants it by default. WHY: Health data is more sensitive than training data and has its own App Store rules.
+- (2) The Health tools are a family of their own (`AgentHealthToolExecutor`), the optional third member of the loop's composite, not part of `AgentToolRegistry`; `AgentLoop.live` adds them only when given a Health seam. The golden-set runner and the Mac harness pass no seam, so their tool lists stay as they were. WHY: the read registry and the evaluation tool lists stay untouched.
+- (3) The schemas a request carries are chosen by the Health consent of the chosen provider when the loop is built: without it exactly `request_health_access`; with it exactly `get_readiness` then `get_readiness_history`; never all three. The figure tools check the consent again when called and, without it, read nothing and answer "Coach can't read your Health data yet. FitLog is asking for your permission now." WHY: a figure must not leave even if a stale tool list reaches the model.
+- (4) `request_health_access` records at most one ask per turn, and none when Apple Health is unavailable, not connected or switched off (it returns the matching guidance sentence instead). Recording an ask grants nothing.
+- (5) One consent source, `AgentHealthConsentSource.live`, for every scope: UserDefaults in the app; in a UI-test launch (DEBUG simulator builds only) one in-memory store held for the launch, not granted at the start. The loop's turn gate still checks the workout scope only.
+- (6) A49 in `docs/features/agent-layer.md` is a new lock (operator-approved 2026-12-14). No schema change; the Health consent is a device preference, not in the backup.
+BUILT SO FAR — SLICE 1 (09aa267): the Health consent and the Health tool family withheld without it. `AgentConsent.swift` gains the `health` scope at version 1 with its summary, one record per provider. The new `AgentHealthConsentSource.swift` is the one consent source, used by both of `CoachComposition`'s paths. The new family `AgentHealthToolExecutor` (with `AgentHealthSchemas`, `AgentHealthSeam` and the readiness source `AgentHealthReadinessSource`) joins the loop's composite (`CompositeToolExecutor`, in `WriteToolExecutorComposite.swift`) as its optional third member, wired only when `AgentLoop.live` is given a Health seam. `get_readiness` and `get_readiness_history` answer `unavailable`/`empty` until slice 2, and nothing in the app grants the Health consent yet, so no Health figure can leave. A49 added; `docs/features/agent-layer.md` ("Consent and spend", "Health tools" and "The loop") follows. No screens, no schema change.
+PROOF: P1–P4 are proven by 11 RED plants in the new `AgentHealthConsentTests`, `AgentHealthGateTests` and `AgentHealthToolsLoopTests`.
+REVIEW: the reviews' remaining findings were all below 8, so the code was left alone; their three follow-ups are (zd), (ze) and (zf) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (zd) with the Health consent granted, `get_readiness` tells a user whose Apple Health is connected (or loading) to connect it; production never reaches this today, because nothing grants the consent and Coach passes no Health seam (score 4); (ze) `request_health_access`'s description and result promise a permission card that does not exist yet, and nothing reads `accessAsks`; unreachable today, because Coach passes no seam (score 3); (zf) `docs/features/coach.md` "UI-test plumbing" does not say that every `-uitest…` launch now uses one in-memory consent store held for the launch (`AgentHealthConsentSource.live`); `agent-layer.md` has the rule (score 2).
+ALSO RECORDED:
+- (1) Slice 1 of 6 of the feature "coach-health-readiness" is done; slices 2 to 6 follow.
+- (2) New roadmap follow-ups (zd), (ze) and (zf), from this slice's reviews.
+- (3) No phone check this slice: nothing the user can see or do changed, so nothing is added to `docs/device-signoff.md`.
+THE FEATURE'S WHY: `PRIORITIES.md` item 4, the last unbuilt of the operator's five priorities. The requirement, in the operator's words: Coach reads everything FitLog shows and works out about Health and answers any question about it, history included.
+ARCHITECTURE (the operator's choice, 2026-12-14, from that day's analysis and web research):
+- (1) The tools are written in Swift inside the app. A Skill, an MCP server and provider-side code execution were all set aside, because each runs away from the phone.
+- (2) Three sources: Coach's memory, the stored records, and Apple Health read on demand.
+- (3) Every figure is computed in Swift.
+ORDER: this feature first; then history from Apple Health with the training join; then the AI readiness note.
+THE OPERATOR'S DECISIONS (2026-12-14): q1 to q11, and both wordings — section 3's wording and section 4's locked wording — approved as shown to him. Six slices in place of the ten first drafted, cut on his question about the cost of a slice.
+WHAT REPLACES THE 2026-10-25 ENTRY'S POINT 6: the Health tools are simply left out of the request when the Health consent is missing, on both providers; they are not offered through OpenAI's `allowed_tools`, which no code used and Claude has no equivalent of. What stays from point 6: a separate tool family, each tool carrying its own rules in its description, and compact Swift summaries, never raw samples.
+FOUND IN THE ANALYSIS (2026-12-14, before slice 1):
+- (1) There was no Health tool.
+- (2) There was no `health` scope beyond a comment.
+- (3) There was no way to take a consent back.
+- (4) Every turn sent every tool.
+- (5) The Readiness screen's strings can be reused as tool results.
+- (6) The stored records can be read through the record coding.
+- (7) A clear leaves the screen stale.
+ALTERNATIVES REJECTED:
+- (1) Asking for the Health consent only in Settings.
+- (2) Refreshing from Apple Health before every answer: slower (the operator's q4).
+- (3) A "nothing changed" line written by the model: a paid call for no news.
+- (4) Hiding only the answers that used Health: an answer can repeat a figure without reading Health.
+- (5) Not saving Health answers.
+- (6) Golden cases written by hand.
+SECURITY REVIEW: the feature is built without a dedicated security review (the operator's decision, 2026-12-14). It joins roadmap (yh), the security review to be done before any release work: the `health` consent, the tools withheld without it, the gate at the call, the memory rule, the switch-off's cutoff and the re-read's follow-up.
 
 ---
 
