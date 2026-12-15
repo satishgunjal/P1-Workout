@@ -1,10 +1,10 @@
 import SwiftUI
 import SwiftData
 
-/// Settings → Coach (docs/features/settings-export.md, "The Settings screen"): four groups in order — Usage, Memory,
-/// Conversation, Data — holding Coach's controls. Settings hosts Coach's controls, not an agent surface
-/// (`docs/features/coach.md` C6). The clear-conversation confirmation and the delete-all alert are attached to their
-/// buttons.
+/// Settings → Coach (docs/features/settings-export.md, "The Settings screen"): five groups in order — Permissions,
+/// Usage, Memory, Conversation, Data — holding Coach's controls. Settings hosts Coach's controls, not an agent surface
+/// (`docs/features/coach.md` C6). The Permissions group is its own view (`SettingsCoachPermissionsGroup`). The
+/// clear-conversation confirmation and the delete-all alert are attached to their buttons.
 struct SettingsCoachView: View {
     /// Operator-set monthly Coach ceiling, USD (#14). `@AppStorage` so the Stepper writes the SAME key
     /// `UserDefaultsAgentSpendCapStore` reads — one key, no second source of truth.
@@ -25,6 +25,7 @@ struct SettingsCoachView: View {
 
     var body: some View {
         List {
+            SettingsCoachPermissionsGroup()
             usageGroup
             memoryGroup
             conversationGroup

@@ -1,16 +1,20 @@
 import XCTest
 
-/// Settings → Coach (docs/features/settings-export.md, "The Settings screen"): four groups in order — Usage, Memory,
-/// Conversation, Data — each with its controls and footnote, and Delete All Coach Data's alert with exactly Cancel and
-/// Delete. Not a screenshot test. It never taps Delete, "Clear" or the stepper: each writes the simulator's real
-/// UserDefaults.
+/// Settings → Coach (docs/features/settings-export.md, "The Settings screen"): five groups in order — Permissions,
+/// Usage, Memory, Conversation, Data — each with its controls and footnote (Permissions: the Workout Data and Health
+/// Data switches, both off on a clean launch, and the OpenAI footnote), and Delete All Coach Data's alert with exactly
+/// Cancel and Delete. Not a screenshot test. It never taps a switch, Delete, "Clear" or the stepper: each writes
+/// consent or the simulator's real UserDefaults (the switches' alerts are `SettingsCoachPermissionsUITests`').
 final class SettingsCoachScreenUITests: XCTestCase {
 
     /// Each header's words, compared lowercased.
     private let headerWords = [
+        "coachHeaderPermissions": "permissions",
         "coachHeaderUsage": "usage", "coachHeaderMemory": "memory",
         "coachHeaderConversation": "conversation", "coachHeaderData": "data"
     ]
+    private let permissionsFootnote = "What Coach may send to the OpenAI API to answer your questions. Turning Health "
+        + "Data off also clears your Coach conversation."
     private let usageFootnote = "An estimate from this app's own usage, not a bill. The limit stops Coach on this "
         + "device only — reinstalling resets it. Set $0 to pause Coach."
     private let memoryFootnote = "Coach uses these facts on every question."
@@ -29,7 +33,7 @@ final class SettingsCoachScreenUITests: XCTestCase {
     }
 
     @MainActor
-    func testCoachScreen_fourGroupsInOrder_theirControls_andTheDeleteAlert() throws {
+    func testCoachScreen_fiveGroupsInOrder_theirControls_andTheDeleteAlert() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-uitestClean"]
         app.launch()
@@ -38,7 +42,9 @@ final class SettingsCoachScreenUITests: XCTestCase {
 
         // One walk, top to bottom: each header, then its rows — so each control sits under its own header and above
         // the next one.
-        let order = ["coachHeaderUsage", "coachUsageHeadline", "coachUsageDetail",
+        let order = ["coachHeaderPermissions", "coachWorkoutDataToggle", "coachHealthDataToggle",
+                     "coachPermissionsFootnote",
+                     "coachHeaderUsage", "coachUsageHeadline", "coachUsageDetail",
                      "coachHeaderMemory", "coachMemoryRow",
                      "coachHeaderConversation", "clearConversationButton",
                      "coachHeaderData", "deleteAllCoachDataButton"]
@@ -49,6 +55,14 @@ final class SettingsCoachScreenUITests: XCTestCase {
                 reachedHeaders.append(id)
             }
             switch id {
+            case "coachWorkoutDataToggle", "coachHealthDataToggle":
+                let label = id == "coachWorkoutDataToggle" ? "Workout Data" : "Health Data"
+                let toggle = settingsSwitch(id, in: app)
+                XCTAssertTrue(toggle.exists, "the '\(id)' switch")
+                XCTAssertEqual(toggle.label, label, "the '\(id)' switch's label")
+                XCTAssertEqual(readSettingsSwitch(id, in: app), false, "'\(label)' reads off on a clean launch")
+            case "coachPermissionsFootnote":
+                XCTAssertEqual(element.label, permissionsFootnote, "the Permissions footnote (OpenAI), exactly")
             case "coachUsageHeadline":
                 // The limit is whatever an earlier test left in UserDefaults, so no fixed figure.
                 XCTAssertNotNil(element.label.range(
@@ -87,8 +101,8 @@ final class SettingsCoachScreenUITests: XCTestCase {
                 break
             }
         })
-        XCTAssertEqual(reachedHeaders, ["coachHeaderUsage", "coachHeaderMemory", "coachHeaderConversation",
-                                        "coachHeaderData"], "the four headers, in order")
+        XCTAssertEqual(reachedHeaders, ["coachHeaderPermissions", "coachHeaderUsage", "coachHeaderMemory",
+                                        "coachHeaderConversation", "coachHeaderData"], "the five headers, in order")
 
         let dataNote = exactText(dataFootnote, in: app)
         bringOnSettingsScreen(dataNote, in: app)

@@ -291,10 +291,21 @@ All code paths are under `FitLog/FitLog/` unless stated.
 ### Clear Conversation
 
 - Settings → Coach → Clear Conversation asks for confirmation, then records a cutoff (`agentConversationCutoff`); Coach
-  and the prompt window both hide turns at or before it; nothing is deleted, and there is no un-clear (C13).
-- `loadThread` runs once per cached `CoachModel`, so a clear taken while Coach is cached leaves the on-screen
-  thread stale until relaunch (known issue); the prompt window reads the cutoff every turn and is never stale.
-- Files: `Views/SettingsCoachView.swift`, `Agent/ConversationCutoff.swift`, `Agent/CoachModel.swift`.
+  and the prompt window both hide turns at or before it; nothing is deleted, and there is no un-clear (C13). The
+  Health Data switch's Turn Off on the same screen sets the same cutoff (settings-export.md "The Coach screen";
+  agent-layer A49).
+- **The screen follows the cutoff.** `CoachModel` outlives the cover (L17), so `loadThread` records the cutoff it read
+  (`loadedCutoff`), and each time the Coach cover appears `CoachView` calls `CoachModel.screenAppeared()`. When the
+  stored cutoff differs from the one the thread was loaded under, the thread is reloaded through `loadThread` (the one
+  visibility rule): turns at or before the cutoff leave the screen, and with them their in-memory cards and lines (the
+  Health data card, the re-read line, write cards, memory offers). When no turn is running and the consent prompt is
+  not showing, the screen also returns to rest — phase idle, the answer buffer and reason lines cleared — so an empty
+  thread shows the empty state. A running turn is left to finish, not cancelled; its question and streaming answer
+  stay. When the stored cutoff is the one the thread was loaded under, nothing changes — the thread, its cards and its
+  lines stay as they are. This holds alike for Clear Conversation, the Health switch's Turn Off and the model's own
+  cutoffs (Not now over a grant, the A49 check before a turn). The prompt window reads the cutoff every turn.
+- Files: `Views/SettingsCoachView.swift`, `Agent/ConversationCutoff.swift`, `Agent/CoachModel.swift`,
+  `Agent/CoachModelCutoffReload.swift`, `Views/CoachView.swift`.
 
 ### Rating an answer
 
@@ -631,6 +642,12 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   (`testTypedSend_afterAThumbsUpHealthAnswerWasTrimmed_andHealthNotGranted_setsTheCutoffBeforeTheRequest`,
   `testTypedSend_afterAThumbsUpAnswerThatReadNoHealthWasTrimmed_setsNoCutoff`,
   `testUserDefaultsCutoffStore_keepsTheHealthAnswerMarker`).
+- **The screen follows the cutoff: when Coach appears under a different stored cutoff than its thread was loaded
+  under, the thread is reloaded — turns at or before the cutoff are gone with their cards and lines, and an empty
+  thread shows the empty state; under the same cutoff nothing is reloaded and the cards stay.** →
+  `CoachHealthCutoffReloadTests` (through `CoachModel.screenAppeared()`, with an injected cutoff store). That
+  `CoachView` calls it each time the cover appears → NO GUARD (no UI test taps "Clear" or Turn Off: the cutoff lives
+  in the simulator's UserDefaults). A running turn left to finish across a reload → NO GUARD.
 - **Raw provider text never on screen; each category shows its line** (C17). →
   `AgentFailureClassifierTests.testNoCopyLine_containsRawProviderMarkers`, `testEveryCategory_showsItsApprovedCopy`;
   `CoachTurnTests` (the raw-message regression).
@@ -696,7 +713,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 ## Known issues
 
 - The Coach tab TITLE is not accent-tinted (the icon is; SwiftUI offers no per-item title colour). → roadmap: (az)
-- A clear taken while Coach is cached leaves the on-screen thread stale until relaunch. → roadmap: (as)
 - The error line is not kept when Coach is reopened. → roadmap: (m)
 - Cards and confirmed lines vanish on relaunch, so a reopened conversation shows no record of what was approved.
   → roadmap: (ba)

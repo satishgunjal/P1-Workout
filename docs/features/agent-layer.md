@@ -21,7 +21,8 @@ export).
 - The golden-set procedure, its cases and the `knownGood` rule → `docs/testing-the-agent.md`.
 - Unique names → `docs/features/routines.md` (RT13) and `docs/features/exercise-catalog.md` ("Unique custom-exercise
   names"). "Agent write paths refuse, never fill" → `docs/features/exercise-catalog.md` (EC5).
-- The Settings → Coach screen's groups (Usage, Memory, Conversation, Data) and the debug-only Coach Feedback group on
+- The Settings → Coach screen's groups (Permissions, Usage, Memory, Conversation, Data) and the debug-only Coach
+  Feedback group on
   Settings → Developer Tools → `docs/features/settings-export.md`.
 - Schema facts for `AgentTurn` (v11) and `AgentMemory` (v12) → `docs/data-model.md`.
 - Metric rules (volume, e1RM, PRs) → `docs/metrics.md`. Analytics metric #5 (the manual note pairing) →
@@ -461,10 +462,15 @@ All code paths are under `FitLog/FitLog/` unless stated.
   unchanged, so it checks the chosen provider's record. The Health consent is a record of its own under the same
   key function — OpenAI's `fitlog.agent.consent.health`, Anthropic's `fitlog.agent.consent.health.anthropic` — so
   a workout grant never satisfies the Health check and a Health grant never satisfies the workout gate. The loop's
-  turn gate checks `workout`; the Health tools check `health` themselves ("Health tools"). The one place in the app
-  that records a Health decision is the Health data card in Coach (coach.md "The Health data card"): Allow grants and
-  Not now declines, each through the model's consent store for the provider chosen at the tap. The Settings switch
-  for it comes later in this feature. When the chosen provider's Health consent is not granted (for example after the
+  turn gate checks `workout`; the Health tools check `health` themselves ("Health tools"). Two places record a
+  Health decision, each through the one consent source for the provider chosen at the tap: the Health data card in
+  Coach (coach.md "The Health data card") — Allow grants, Not now declines — and the Permissions group on Settings →
+  Coach (settings-export.md "The Coach screen"), whose two switches show the chosen provider's workout and Health
+  records and give and take back either consent: turning one on asks first (an alert with the scope's sentence, Cancel
+  / Allow; only Allow grants, that scope alone); Workout Data off declines the workout consent at once; Health Data off
+  asks "Turn Off Health Data?", and its Turn Off declines the Health consent AND sets the conversation cutoff to now
+  (A49), deleting nothing. The workout consent prompt in Coach (A10) still asks before the first turn. When the chosen
+  provider's Health consent is not granted (for example after the
   provider is switched in Developer Tools) and the visible conversation holds an answer that read Health (its stored
   tool calls name `get_readiness` or `get_readiness_history`), the next Coach turn — typed or continuation — first
   sets the conversation cutoff, before its loop is built, so no earlier Health answer is sent to that provider;
@@ -563,7 +569,9 @@ signals), `Agent/ClaudeRequestBody.swift`.
   the prompt window both use it, so they cannot disagree. Failed turns carry no answer and drop out; the partial
   text of degraded and cancelled turns stays.
 - The cutoff is a timestamp under `agentConversationCutoff` in UserDefaults; clearing hides turns and deletes
-  nothing. Delete-all removes the key. Beside it the same store keeps the Health-answer marker
+  nothing. Clear Conversation and the Health Data switch's Turn Off (Settings → Coach) set it, as do Coach's own A49
+  cuts; Coach's screen reloads its thread when it appears under a different cutoff (coach.md "Clear Conversation").
+  Delete-all removes the key. Beside it the same store keeps the Health-answer marker
   (`agentConversationHealthAnswerMarker`, "Consent and spend"); it changes no turn's visibility. In a UI-test launch
   the scripted path keeps the marker in memory for the launch, like the launch's consent; the cutoff stays in
   UserDefaults.
@@ -1130,6 +1138,11 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Consent is kept per provider; the gate checks the chosen provider's record.** One record per provider, a grant
   or decline for one never changes the other, a grant stored before counts for OpenAI only. →
   `AIProviderConsentStoreTests`; `AIProviderConsentGateTests` (another provider's grant does not open the gate).
+- **The Permissions switches on Settings → Coach give and take back consent per provider: only an alert's Allow
+  grants, that scope alone; Workout Data off declines workout and leaves Health; Turn Off declines Health and sets
+  the conversation cutoff (A49), leaving workout; Cancel changes nothing; after Turn Off the next loop offers
+  `request_health_access`, not `get_readiness`; the switches read the chosen provider's records.** →
+  `CoachHealthPermissionsTests`; on screen `SettingsCoachPermissionsUITests` (settings-export.md).
 - **The next question uses the choice:** the adapter, the key it reads, the model sent and the turn's stamp all
   follow the chosen provider and model; with no key for the chosen provider the turn fails as `.keyProblem` and no
   request is made. → `AIProviderSendingTests`.
@@ -1381,8 +1394,6 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - The one-active-session guard lives in the tool, not the executor. → roadmap: (aq)
 - The server-side controls beyond the key proxy — per-device quota, a global ceiling, a kill switch, prefix-cache
   ordering — and quota identity (former Q11). → roadmap: (p) for the proxy; (ar) for the rest
-- A clear taken while Coach is cached leaves the on-screen thread stale until relaunch (the prompt window is
-  correct). Owned by coach.md (its Known issues). → roadmap: (as)
 - `response.incomplete` is counted as completed. → roadmap: (l)
 - A failed turn's partial text stays in history and is re-sent. → roadmap: (n)
 - An API-key server proxy is required before release. → roadmap: (p)

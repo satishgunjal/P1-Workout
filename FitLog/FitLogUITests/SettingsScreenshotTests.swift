@@ -174,10 +174,12 @@ final class SettingsScreenshotTests: XCTestCase {
 
     /// The allowance in its RESTING state: under the cap, with a few seeded turns to price. Spend is
     /// seeded through the TURN ROWS — there is no stored cost to inject, since every figure in this group
-    /// is computed from token counts at read time. Settings → Coach: the Usage group at the top of the screen,
-    /// with its footnote and the Memory group's header and row below it.
+    /// is computed from token counts at read time. Settings → Coach at the top of the screen: the Permissions group
+    /// (its header and both switches) first, then the Usage header and headline below it — the picture is taken there.
+    /// The rest of the Usage group, its footnote and the Memory group's header and row are checked after the picture,
+    /// each brought on screen first (the Permissions group can push them below the fold).
     ///
-    /// Uses `ScreenshotVisibility`'s containment helper rather than an `isHittable` reveal:
+    /// Uses the Settings containment helpers rather than an `isHittable` reveal:
     /// hittability is true for a view clipped at the edge of a scroll view, which is how two
     /// committed fixtures came to show something other than what they were named for.
     @MainActor
@@ -192,38 +194,53 @@ final class SettingsScreenshotTests: XCTestCase {
 
         let headline = app.staticTexts["coachUsageHeadline"]
         XCTAssertTrue(headline.waitForExistence(timeout: 5), "the Usage group is present")
-        scrollUntilFullyVisible(headline, in: app)
 
         // PLAIN LANGUAGE, not raw tokens (#14): the release surface talks money and questions.
         XCTAssertTrue(headline.label.contains("used this month"), "got: \(headline.label)")
         XCTAssertFalse(headline.label.lowercased().contains("token"),
                        "raw token counts belong to Developer Tools, not this group")
-        XCTAssertTrue(app.staticTexts["coachUsageDetail"].label.contains(" · "),
-                      "the middle-dot separator, per the LOCKED convention")
-        XCTAssertTrue(app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Monthly limit")).firstMatch.exists,
-            "the cap is operator-adjustable from here, not a build constant")
         XCTAssertFalse(app.staticTexts["coachUsageAtCap"].exists, "resting state: not at the cap")
 
-        // The Usage group, its footnote, and the Memory group's header and row below it.
+        // The picture's frame: the Permissions header and both switches, then the Usage header and the headline.
+        let permissionsHeader = settingsElement("coachHeaderPermissions", in: app)
+        XCTAssertTrue(permissionsHeader.exists, "the Permissions header")
+        XCTAssertEqual(permissionsHeader.label.lowercased(), "permissions")
         let usageHeader = settingsElement("coachHeaderUsage", in: app)
         XCTAssertTrue(usageHeader.exists, "the Usage header")
         XCTAssertEqual(usageHeader.label.lowercased(), "usage")
-        let memoryHeader = settingsElement("coachHeaderMemory", in: app)
-        XCTAssertTrue(memoryHeader.exists, "the Memory header")
-        XCTAssertEqual(memoryHeader.label.lowercased(), "memory")
-        XCTAssertTrue(exactText("An estimate from this app's own usage, not a bill. The limit stops Coach on this "
-            + "device only — reinstalling resets it. Set $0 to pause Coach.").exists, "the Usage footnote, exactly")
-        let memoryRow = settingsElement("coachMemoryRow", in: app)
-        let memoryText = settingsRowText("coachMemoryRow", in: app)
-        XCTAssertTrue(memoryText.contains("What Coach Remembers"), "the Memory row — got '\(memoryText)'")
-        for (name, element) in [("the Usage header", usageHeader), ("the headline", headline),
-                                ("the detail line", app.staticTexts["coachUsageDetail"]),
-                                ("the Memory row", memoryRow)] {
-            XCTAssertTrue(isOnSettingsScreen(element, in: app), "\(name) is on screen")
+        for (name, element) in [("the Permissions header", permissionsHeader),
+                                ("the Workout Data switch", settingsSwitch("coachWorkoutDataToggle", in: app)),
+                                ("the Health Data switch", settingsSwitch("coachHealthDataToggle", in: app)),
+                                ("the Usage header", usageHeader), ("the headline", headline)] {
+            XCTAssertTrue(isOnSettingsScreen(element, in: app), "\(name) is on screen — "
+                          + settingsScreenFacts(element, in: app))
         }
 
         shot("settings-07-coach-usage-dark")
+
+        // After the picture: the rest of the Usage group, its footnote, and the Memory group's header and row, each
+        // brought on screen before it is checked.
+        let detail = app.staticTexts["coachUsageDetail"]
+        bringOnSettingsScreen(detail, in: app)
+        XCTAssertTrue(detail.label.contains(" · "), "the middle-dot separator, per the LOCKED convention")
+        let limit = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Monthly limit")).firstMatch
+        bringOnSettingsScreen(limit, in: app)
+        XCTAssertTrue(limit.exists, "the cap is operator-adjustable from here, not a build constant")
+        XCTAssertFalse(app.staticTexts["coachUsageAtCap"].exists, "resting state: not at the cap")
+        let usageFootnote = exactText("An estimate from this app's own usage, not a bill. The limit stops Coach on "
+            + "this device only — reinstalling resets it. Set $0 to pause Coach.")
+        bringOnSettingsScreen(usageFootnote, in: app)
+        XCTAssertTrue(usageFootnote.exists, "the Usage footnote, exactly")
+        let memoryHeader = settingsElement("coachHeaderMemory", in: app)
+        bringOnSettingsScreen(memoryHeader, in: app)
+        XCTAssertTrue(memoryHeader.exists, "the Memory header")
+        XCTAssertEqual(memoryHeader.label.lowercased(), "memory")
+        let memoryRow = settingsElement("coachMemoryRow", in: app)
+        bringOnSettingsScreen(memoryRow, in: app)
+        let memoryText = settingsRowText("coachMemoryRow", in: app)
+        XCTAssertTrue(memoryText.contains("What Coach Remembers"), "the Memory row — got '\(memoryText)'")
+        XCTAssertTrue(isOnSettingsScreen(memoryRow, in: app), "the Memory row is on screen")
 
         closeSettings()
     }

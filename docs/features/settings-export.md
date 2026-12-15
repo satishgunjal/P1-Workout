@@ -8,7 +8,7 @@ temporary-file clean-up.
 
 **Owns:** the Settings screen — the main screen's groups, rows, values, footnotes and version line, their order, the
 General settings (units, appearance, bar weight), the Body Weight screen's layout, the Developer Tools screen (debug
-builds only), the Coach screen's groups (Usage, Memory, Conversation, Data), and the Backup and Restore screen's
+builds only), the Coach screen's groups (Permissions, Usage, Memory, Conversation, Data), and the Backup and Restore screen's
 groups (Back Up, Restore, Add Workouts); the
 error-surfacing convention (blocking alerts vs the passive toast: `ErrorReporter`,
 `ErrorToastHost`, `ToastWindowManager`); the backup — the 4.0 container and `BackupPayload`, what it carries and what it
@@ -452,9 +452,34 @@ version line carries an accessibility identifier (`settingsHeaderGeneral` … `s
     unchanged and reports nothing. After a restore the screen refreshes the safety copy's date, then shows "Restore
     Complete"; after an import, "Import Successful". The main screen's answer to the report is the Bar Weight reload
     (above).
-- **The Coach screen** (`Views/SettingsCoachView.swift`), titled "Coach": an inset-grouped list of four groups in order,
-  each header carrying an accessibility identifier (`coachHeaderUsage`, `coachHeaderMemory`, `coachHeaderConversation`,
-  `coachHeaderData`) and each with a small grey footnote:
+- **The Coach screen** (`Views/SettingsCoachView.swift`), titled "Coach": an inset-grouped list of five groups in order,
+  each header carrying an accessibility identifier (`coachHeaderPermissions`, `coachHeaderUsage`, `coachHeaderMemory`,
+  `coachHeaderConversation`, `coachHeaderData`) and each with a small grey footnote:
+  - **Permissions** (its own view, `Views/SettingsCoachPermissionsGroup.swift`, and model,
+    `Views/SettingsCoachPermissionsModel.swift`): two switches, **Workout Data** (`coachWorkoutDataToggle`) and
+    **Health Data** (`coachHealthDataToggle`). Each shows whether that scope's consent is granted for the provider
+    chosen at the moment it is read — the workout consent and the Health consent (`docs/features/agent-layer.md`
+    "Consent and spend", A49), read through the one consent source (`AgentHealthConsentSource.live`; in a UI-test launch
+    its in-memory store) — so after the provider is changed on Developer Tools the switches show that provider's
+    records; they are read again each time the group comes on screen. Footnote (`coachPermissionsFootnote`), by the
+    chosen provider: "What Coach may send to the OpenAI API to answer your questions. Turning Health Data off also
+    clears your Coach conversation." / "What Coach may send to Anthropic's Claude API to answer your questions. Turning
+    Health Data off also clears your Coach conversation." Turning a switch on never grants by itself; the switch stays
+    as it was until its alert is answered:
+    - **Workout Data on** → an alert, "Send workout data to AI?", with the workout consent prompt's sentence for the
+      chosen provider (`AgentConsentPrompt.sentence(for:)`) and Cancel / Allow. Allow records a granted workout consent
+      for the chosen provider; Cancel records nothing.
+    - **Health Data on** → an alert, "Send Health data to AI?", with the Health data card's sentence for the chosen
+      provider (`AgentConsentPrompt.healthSentence(for:)`) and Cancel / Allow. Allow records a granted Health consent for
+      the chosen provider (nothing for workout); Cancel records nothing.
+    - **Workout Data off** → a declined workout consent for the chosen provider at once, with no alert; the Health
+      record is not touched.
+    - **Health Data off** → an alert, "Turn Off Health Data?", with "Coach stops reading your Health data. Your Coach
+      conversation is cleared too, because earlier answers may hold Health figures — nothing is deleted, and this can't
+      be undone here." and Cancel / a red Turn Off. Turn Off records a declined Health consent for the chosen provider
+      AND sets the conversation cutoff to now — the same cutoff Clear Conversation sets (`UserDefaultsConversationCutoff`;
+      agent-layer A49). Cancel changes nothing. Nothing is deleted: the turns, the memory facts, the workout consent,
+      the spend limit and the other provider's records stay.
   - **Usage:** one row with a headline ("About $0.26 of $10 used this month", identifier `coachUsageHeadline`), a
     progress bar (red at the limit, the accent colour otherwise) and a detail line ("3 questions · $9.74 left",
     `coachUsageDetail`), every figure computed from `AgentTurn`'s input, output and reasoning tokens, each turn at its
@@ -1248,7 +1273,7 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   Restore?" — its message, exactly Cancel and Undo, no button "Restore", and no alert titled "Restore from Last
   Backup?": `SettingsConfirmAlertUITests.testUndoLastRestoreAlert_cancelRunsNothing_undoRunsTheUndo`; "Delete all
   Coach data?": `CoachDataScreenshotTests.testDeleteAllCard_andConfirm` (Cancel deletes no turn) and
-  `SettingsCoachScreenUITests.testCoachScreen_fourGroupsInOrder_theirControls_andTheDeleteAlert`. "Restore from iCloud
+  `SettingsCoachScreenUITests.testCoachScreen_fiveGroupsInOrder_theirControls_andTheDeleteAlert`. "Restore from iCloud
   Backup?" → NO GUARD (its row needs a signed-in iCloud account, which the simulator doesn't have). The action button's
   red style → NO GUARD (a UI test cannot read a button's role).
 - **The main screen lists its groups and rows in order — General (Units, Appearance, Bar Weight), Workouts (Routines,
@@ -1314,13 +1339,33 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `settings-05-agent-key-present-dark`, `settings-06-agent-key-cleared-dark`). **`-uitestClearAgentKey` clears both
   keys, and two saved keys survive a relaunch without it** →
   `AIProviderKeyUITests.testClearAgentKeyArgument_clearsBothKeys`.
-- **The Coach screen lists Usage, Memory, Conversation and Data, in that order, each header's words, with the headline,
-  the detail line, the "Monthly limit" stepper between the detail line and the Memory header, the Usage footnote,
-  "What Coach Remembers" reading "None" on an empty store, the footnote "Coach uses these facts on every question.",
-  Clear Conversation, the Conversation footnote, Delete All Coach Data and the Data footnote; Delete All Coach Data's
-  alert has exactly Cancel and Delete, and Cancel leaves the Coach screen showing** →
-  `SettingsCoachScreenUITests.testCoachScreen_fourGroupsInOrder_theirControls_andTheDeleteAlert` (it never taps Delete,
-  "Clear" or the stepper).
+- **The Coach screen lists Permissions, Usage, Memory, Conversation and Data, in that order, each header's words, with
+  the Workout Data and Health Data switches (labelled, both off on a clean launch) and the OpenAI Permissions footnote,
+  the headline, the detail line, the "Monthly limit" stepper between the detail line and the Memory header, the Usage
+  footnote, "What Coach Remembers" reading "None" on an empty store, the footnote "Coach uses these facts on every
+  question.", Clear Conversation, the Conversation footnote, Delete All Coach Data and the Data footnote; Delete All
+  Coach Data's alert has exactly Cancel and Delete, and Cancel leaves the Coach screen showing** →
+  `SettingsCoachScreenUITests.testCoachScreen_fiveGroupsInOrder_theirControls_andTheDeleteAlert` (it never taps a
+  switch, Delete, "Clear" or the stepper).
+- **The Permissions group on screen: the first header, above Usage; both switches off; the OpenAI footnote exactly;
+  Health Data on shows "Send Health data to AI?" with the OpenAI Health sentence and exactly Cancel and Allow — Cancel
+  leaves it off, Allow turns it on; Workout Data on shows "Send workout data to AI?" with the OpenAI workout sentence
+  and the same two buttons, and Allow turns it on; Workout Data off goes off with no alert; Health Data off shows "Turn
+  Off Health Data?" with its message and exactly Cancel and Turn Off, and Cancel leaves it on; with Anthropic picked on
+  Developer Tools the footnote and the Health alert's sentence name Anthropic** →
+  `SettingsCoachPermissionsUITests` (`testPermissionsGroup_switchesAndAlerts_dark` — pictures
+  `settings-34-coach-permissions-dark`, `settings-35-coach-health-allow-alert-dark`,
+  `settings-36-coach-health-off-alert-dark`; `testPermissionsGroup_withAnthropicChosen_namesAnthropic`). It never taps
+  Turn Off or "Clear" (the cutoff lives in the simulator's UserDefaults). The red style of Turn Off → NO GUARD (a UI
+  test cannot read a button's role).
+- **What the switches store: Allow on the Health alert grants Health and nothing for workout; Allow on the workout
+  alert grants workout; Workout Data off declines workout, with no alert, and leaves the Health record as it was; Turn
+  Off declines Health AND sets the conversation cutoff to now, leaving the workout record; Cancel on any of the three
+  alerts changes neither the consent records nor the cutoff; after Turn Off the next turn's loop offers
+  `request_health_access` and not `get_readiness`; on the UserDefaults store the switches read the chosen provider's
+  records (Health on with OpenAI, Health and Workout off with Anthropic, on again back on OpenAI); the footnote and the
+  alerts' words follow the chosen provider** → `CoachHealthPermissionsTests` (through `SettingsCoachPermissionsModel`,
+  with an injected cutoff store, clock and provider choice).
 - **The main screen's Coach row is redrawn after a limit change or a delete-all on the Coach screen** → NO GUARD.
 - **The Backup and Restore screen lists Back Up, Restore and Add Workouts, in that order, each header's words, with the
   rows Back Up to iCloud, the Automatic Backup switch, Export a Backup File, the Include voice recordings switch,
@@ -1526,7 +1571,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   overview tests assert, before their shots, that the Apple Health row is on screen and reads "Not Connected" —
   `testBackupDataCardDark` — the top of the Backup and Restore screen, its Back Up and Restore groups and their
   footnotes, without scrolling, the Automatic Backup switch among the rows (off, not enabled signed out) —
-  `testCoachUsageCardDark`, `testRestoreFromFileConfirmDark` — "Restore from a File?"
+  `testCoachUsageCardDark` — the top of the Coach screen: the Permissions header and both switches, then the Usage
+  header and headline in frame (`settings-07-coach-usage-dark`), the rest of the Usage group and the Memory group
+  checked after the picture — `testRestoreFromFileConfirmDark` — "Restore from a File?"
   over the Backup and Restore screen — `testBodyWeightScreenDark`, `testDeveloperToolsScreenDark` — at the top of
   Developer Tools, the AI Provider header, the Provider menu reading "OpenAI" and the Model menu reading
   `gpt-5.6-terra`, and the API Key header in frame, both key fields there and both keys empty;
@@ -1564,7 +1611,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   "Every 30 days" and dimmed, Back Up to iCloud dimmed, the footnote with the sign-in sentence first and the automatic
   sentence last; `settings-24-backup-automatic-signed-out-dark`), …), `AgentKeyScreenshotTests`, `AIProviderKeyUITests`
   (`settings-31-agent-key-anthropic-present-dark`), `AIProviderGroupUITests` (`settings-32-ai-provider-anthropic-dark`,
-  `settings-33-ai-provider-model-menu-dark`), `FeedbackExportScreenshotTests`,
+  `settings-33-ai-provider-model-menu-dark`), `SettingsCoachPermissionsUITests` (`settings-34-coach-permissions-dark`,
+  `settings-35-coach-health-allow-alert-dark`, `settings-36-coach-health-off-alert-dark`),
+  `FeedbackExportScreenshotTests`,
   `CoachDataScreenshotTests`, `AgentMemoryScreenshotTests`, `CustomExercisesScreenshotTests`; regenerated with
   `scripts/regen-screenshots.sh`. Any screenshot target is brought fully into view with the shared
   `ScreenshotVisibility.scrollUntilFullyVisible`. The shared Settings helpers (opening Settings, a row's text and

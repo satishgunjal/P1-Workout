@@ -113,6 +113,8 @@ final class CoachModel {
     private let configuration: AgentConfiguration?
     private let makeProvider: () -> LLMProvider
     private let cutoffStore: ConversationCutoffStore
+    /// The cutoff `loadThread` last read the thread under (decision 36; `CoachModelCutoffReload.swift`).
+    private(set) var loadedCutoff: Date?
     /// The spend gate handed to `AgentLoop.live`. nil = the production meter (`live` builds the real
     /// `AgentSpendMeter`), so shipping behaviour is unchanged; a test injects a gate to drive the cap-blocked
     /// settle path without touching real UserDefaults.
@@ -535,10 +537,8 @@ final class CoachModel {
          consent: AgentConsentStore,
          configuration: AgentConfiguration? = nil,
          makeProvider: @escaping () -> LLMProvider,
-         // The clear-conversation cutoff (L14). nil = the production UserDefaults store so
-         // `CoachComposition` is unchanged; tests inject a fixed cutoff to prove the thread hides the
-         // same turns the history provider does. Resolved in the body (not as a default argument) to
-         // avoid the main-actor default-argument warning — the `AgentLoop` init convention.
+         // The clear-conversation cutoff (L14); nil = the production UserDefaults store, resolved in the body (the
+         // main-actor default-argument warning, the `AgentLoop` convention). Tests inject one.
          cutoffStore: ConversationCutoffStore? = nil,
          // nil = the production spend meter (resolved inside `AgentLoop.live`). Tests only.
          spendGate: AgentSpendGate? = nil,
@@ -597,13 +597,11 @@ final class CoachModel {
         }
     }
 
-    /// Load the permanent thread from the turn log — the SAME source and the SAME inclusion rule the
-    /// history provider uses, now including the clear-conversation cutoff (L14): answered turns created
-    /// strictly after the cutoff. Both readers build their predicate from `ConversationVisibility`, so
-    /// what the user sees and what the model receives agree on which turns exist. Ordered oldest-first
-    /// for rendering.
-    private func loadThread() {
-        let cutoff = ConversationVisibility.lowerBound(cutoffStore.cutoff())
+    /// Load the thread from the turn log through the history provider's own rule (`ConversationVisibility`: answered
+    /// turns strictly after the cutoff, L14), oldest first, recording the cutoff read (`loadedCutoff`).
+    func loadThread() {
+        loadedCutoff = cutoffStore.cutoff()
+        let cutoff = ConversationVisibility.lowerBound(loadedCutoff)
         let descriptor = FetchDescriptor<AgentTurn>(
             predicate: ConversationVisibility.visibleTurns(after: cutoff),
             sortBy: [SortDescriptor(\.createdAt, order: .forward)])
@@ -1433,6 +1431,7 @@ final class CoachModel {
     var isHealthConsentGranted: Bool { consent.isGranted(.health) }   // the chosen provider's Health consent, now
     var conversationCutoffStore: ConversationCutoffStore { cutoffStore }   // A49: the cutoff and the Health marker
     var conversationContext: ModelContext { context }   // the model's store: the A49 history check, the re-read
+    func returnToRestingState() { phase = .idle; answer = ""; reason = nil; reasonFollowUp = nil }   // cutoff reload
 
     /// Changes one exchange in the thread; an exchange not in it is left alone.
     func updateExchange(_ exchangeID: UUID, _ change: (inout Exchange) -> Void) {

@@ -93,6 +93,8 @@ struct CoachView: View {
                 }
             }
         }
+        // Each time the cover appears: a cutoff set since the thread was loaded reloads it (decision 36).
+        .onAppear { model.screenAppeared() }
     }
 
     // MARK: - Empty state
