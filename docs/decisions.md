@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-15 — coach-health-readiness, slice 5: the Permissions switches and the screen that follows the cutoff](#2026-12-15--coach-health-readiness-slice-5-the-permissions-switches-and-the-screen-that-follows-the-cutoff)
 - [2026-12-15 — coach-health-readiness, slice 4: the re-read after a Health answer](#2026-12-15--coach-health-readiness-slice-4-the-re-read-after-a-health-answer)
 - [2026-12-15 — coach-health-readiness, slice 3: the Health data card](#2026-12-15--coach-health-readiness-slice-3-the-health-data-card)
 - [2026-12-15 — coach-health-readiness, slice 2: what the two Health tools return](#2026-12-15--coach-health-readiness-slice-2-what-the-two-health-tools-return)
@@ -428,7 +429,25 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 411 entries -->
+<!-- index: 412 entries -->
+
+---
+
+## 2026-12-15 — coach-health-readiness, slice 5: the Permissions switches and the screen that follows the cutoff
+WHY: slice 5 of 6 of the feature "coach-health-readiness" (its decisions and slice 1 are the 2026-12-14 entry below; slices 2, 3 and 4 are the three 2026-12-15 entries directly below). Settings → Coach gained a first group, "Permissions", with the switches Workout Data and Health Data (the chosen provider's consent records), their alerts ("Send workout data to AI?", "Send Health data to AI?" — Cancel / Allow; "Turn Off Health Data?" — Cancel / Turn Off) and a footnote by provider. Turn Off records a declined Health consent and sets the conversation cutoff to now. Coach's screen now follows the cutoff: each time the Coach cover appears, a thread loaded under another cutoff than the stored one is reloaded, so Clear Conversation and Turn Off take effect with no relaunch. Built in 263d5e1.
+DECISION:
+- (1) The switches read the chosen provider's records at the moment of reading; nothing is cached. WHY: after a provider change on Developer Tools the screen shows that provider's state. In a UI-test launch the one consent source is the launch's in-memory store, so no UI test writes the real records.
+- (2) Turning a switch on only raises its alert: Allow grants that scope alone, Cancel records nothing. Workout Data off declines at once, with no alert, and leaves the Health record. Health Data off asks first. WHY: Turn Off also sets the conversation cutoff (A49), so it is the one switch that changes more than its own record. Nothing is deleted.
+- (3) The screen follows the cutoff through an appear hook on the model (`CoachModel.screenAppeared`, `CoachModelCutoffReload.swift`). WHY: the model outlives the cover (L17), so the cover's own lifetime cannot reload it. It reloads only when the stored cutoff differs from the one the thread was read under (`loadedCutoff`), so an unchanged cutoff never drops in-memory cards and lines. On a reload with no turn running and no consent prompt it returns to rest (idle), so an emptied thread shows the empty state; a running turn is left to finish.
+- (4) No UI test taps Turn Off or Clear. WHY: the cutoff is in UserDefaults across UI-test launches, so a UI test that set it would leave later launches with a cleared conversation. Those effects are proven by unit tests with injected stores.
+- (5) `CoachModel.swift`'s ceiling in `scripts/file-size-ceilings.txt` lowered 1577 → 1576 (the file shrank by one line).
+BUILT — SLICE 5 (263d5e1): the new `SettingsCoachPermissionsGroup.swift`, `SettingsCoachPermissionsModel.swift` and `CoachModelCutoffReload.swift`; `CoachModel` (`loadedCutoff`, `loadThread` no longer private, `returnToRestingState`), `CoachView` (`.onAppear` calls `screenAppeared`) and `SettingsCoachView` follow. New tests `CoachHealthCutoffReloadTests`, `CoachHealthPermissionsTests` and `SettingsCoachPermissionsUITests`; `SettingsCoachScreenUITests` and `SettingsScreenshotTests` follow. New pictures settings-34, settings-35 and settings-36; coach-data-01, coach-data-02, coach-memory-01, coach-memory-05 and settings-07 taken again. `docs/features/agent-layer.md`, `docs/features/coach.md` and `docs/features/settings-export.md` follow. No schema change.
+REVIEW: no finding scored 8 or more. The reviews' findings were all below 8, so the code was left alone; their three follow-ups are (f720)–(f722) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f720) a cutoff Coach sets itself (the A49 check before a turn, Not now over a grant) does not update `loadedCutoff`, so the next appear reloads the thread and a turn after that cutoff loses its in-memory cards and lines (score 6); (f721) Allow and Turn Off on the Permissions alerts check `pendingAlert` again instead of the value `presenting:` hands them, so if SwiftUI closed the alert first they would record nothing (score 4); (f722) small doc problems in `agent-layer.md`, `settings-export.md` and coach.md C6's list of Settings → Coach groups (score 1).
+ALSO RECORDED:
+- (1) Slice 5 of 6 of the feature "coach-health-readiness" is done; slice 6 follows.
+- (2) Roadmap follow-up (as), "a clear taken while Coach is cached leaves the on-screen thread stale until relaunch", is closed: Coach's screen follows the cutoff.
+- (3) New roadmap follow-ups (f720)–(f722), from this slice's reviews; (f723), from the build (score 2 — how often 1, how bad 2, below 8 so left alone): a turn already running when the cutoff is set (Turn Off or Clear while an answer streams) still joins the on-screen thread when it settles, and stays there until the next cutoff change, even if it was created before the cutoff; the prompt window already hides it.
+- (4) No phone check added to `docs/device-signoff.md`: the feature's phone items are written at the last slice.
 
 ---
 
