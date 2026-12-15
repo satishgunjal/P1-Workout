@@ -452,6 +452,8 @@ PROOF: a scratch clone of FitLog at 025975d in the session scratchpad (outside F
 - (7) marker, `scratch-café.txt` changed (staged list: `"scratch-caf\303\251.txt"`) — old: exit 1, "changed since the gate"; new: exit 1, "is staged but is neither in the index nor in HEAD, so it is not a removal the guard can clear".
 ALSO RECORDED:
 - (1) The repo search for texts saying a removal always blocks found the old check-d comment (replaced) and roadmap (mx) (the follow-up this closes; closing it is a roadmap edit for the commit step).
+- (2) The Reader's /code-review before the gate: no regression, highest score 2, nothing fixed; its points are roadmap (f728). Gate: PASS, 2,103 unit (0 failed, 1 skipped) and 190 UI (0 failed); tested tree d21fa4e423ce.
+- (3) Roadmap (mx) closed.
 
 ---
 
