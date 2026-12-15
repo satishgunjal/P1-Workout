@@ -24,10 +24,20 @@ protocol ConversationCutoffStore {
     /// Reset to "never cleared" (Build 9d, for delete-all). A no-op by default so test doubles need not
     /// implement it — only the production store must actually clear the key.
     func clearCutoff()
+    /// The Health-answer marker (agent-layer A49, feature "coach-health-readiness"): the `createdAt` of the newest
+    /// answered Coach turn that read Health (called `get_readiness` or `get_readiness_history`), or nil when none was
+    /// ever marked. Coach's A49 check reads it because the retention trim (LOCKED #4's short trace) resets a positive
+    /// turn's `toolCallsJSON` to "[]", after which the turn's own record no longer says it read Health. A time only —
+    /// never a Health figure. nil by default, so test doubles need not implement it.
+    func healthAnswerMarker() -> Date?
+    /// Record `date` as the Health-answer marker. A no-op by default.
+    func setHealthAnswerMarker(_ date: Date)
 }
 
 extension ConversationCutoffStore {
     func clearCutoff() {}
+    func healthAnswerMarker() -> Date? { nil }
+    func setHealthAnswerMarker(_ date: Date) {}
 }
 
 /// Production store: one timestamp under a UserDefaults key. A DEVICE PREFERENCE — like the consent
@@ -54,6 +64,19 @@ struct UserDefaultsConversationCutoff: ConversationCutoffStore {
     /// missing-key-means-nil contract intact.
     func clearCutoff() {
         defaults.removeObject(forKey: UserDefaultsKeys.agentConversationCutoff)
+    }
+
+    /// The Health-answer marker's key — a timestamp stored as a Double (`timeIntervalSinceReferenceDate`), ABSENT =
+    /// never marked. A device preference beside the cutoff, like it: not user data, not in the schema, not in backups.
+    static let healthAnswerMarkerKey = "agentConversationHealthAnswerMarker"
+
+    func healthAnswerMarker() -> Date? {
+        guard defaults.object(forKey: Self.healthAnswerMarkerKey) != nil else { return nil }
+        return Date(timeIntervalSinceReferenceDate: defaults.double(forKey: Self.healthAnswerMarkerKey))
+    }
+
+    func setHealthAnswerMarker(_ date: Date) {
+        defaults.set(date.timeIntervalSinceReferenceDate, forKey: Self.healthAnswerMarkerKey)
     }
 }
 

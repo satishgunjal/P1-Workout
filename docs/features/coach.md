@@ -202,12 +202,64 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - The gate itself is agent-layer A10.
 - Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`, `Agent/AgentConsent.swift`.
 
+### The Health data card
+
+- **When it shows.** Every Coach turn carries a Health seam (agent-layer "The loop"). When a turn's
+  `request_health_access` call records an ask — Apple Health connected or still loading, the Health consent not
+  granted (agent-layer "Health tools", A49) — the turn settles with a card under its answer, beside the other cards.
+  A turn that asked for nothing has no card. A turn that recorded an ask but produced no text and no write card
+  still joins the thread (the settle rule, "The thread"), so its card shows under the question.
+- **Its words.** One card in the confirmation card's style: the title "Send Health data to AI?"
+  (`coachHealthCardTitle`); one sentence naming where the data goes, for the provider chosen when the card is drawn
+  (`AgentConsentPrompt.healthSentence(for:)`, `coachHealthCardSentence`) — with OpenAI, "To answer, Coach sends your
+  readiness and the Apple Health figures behind it — sleep, HRV, heart rate, respiratory rate, wrist temperature,
+  blood oxygen, active energy, exercise time and steps — to the OpenAI API. Nothing is sent until you allow it.";
+  with Anthropic, the same sentence ending "— to Anthropic's Claude API. Nothing is sent until you allow it."; then
+  **Not now** (`coachHealthNotNow`, bordered) and **Allow** (`coachHealthAllow`, prominent). The card's container
+  carries no identifier.
+- **Allow** records the Health consent first (the chosen provider's record, through the model's consent store),
+  then the card is replaced by "Health data allowed" (`coachHealthAllowedLine`, in the confirmed line's style), so a
+  second tap does nothing. Then, only when that exchange is the latest in the thread, has answer text, no turn is
+  running and no write card is pending in it, ONE continuation runs (agent-layer "Continuations and copy
+  machinery", "The Allow start"): Coach answers the question again, now with the Health tools, as a new answer with
+  no question bubble. An exchange with no answer text (its turn failed or was stopped after the ask, or the model
+  wrote nothing) is not in the conversation history, so a continuation would not carry its question: Allow there
+  starts none. Otherwise Allow only records the consent and shows the line; nothing is sent. Allow also answers every OTHER card
+  still pending in the thread — each now shows "Health data allowed", because the consent it asks for is given —
+  but only the tapped card's exchange can start the continuation.
+- **Not now** records a declined Health consent and replaces the card with "Coach can't read your Health data. You
+  can allow it any time." (`coachHealthDeclinedLine`, a footnote in the secondary colour). No continuation, no
+  provider call, no turn, nothing added to the thread. The next question's turn offers `request_health_access`
+  again, so the card can come back. When the chosen provider's Health consent was granted at the tap (reachable by
+  switching provider in a debug build), Not now turns it off, so it also sets the conversation cutoff to now
+  (agent-layer A49; the same cutoff as Clear Conversation): earlier answers that may hold Health figures are no
+  longer sent. Nothing is deleted. A Not now over a consent that was not granted sets no cutoff.
+- **The history after a provider switch.** When the chosen provider's Health consent is not granted (for example after
+  the provider is switched in Developer Tools) and the visible conversation holds an answer that read Health, the
+  next turn first sets the conversation cutoff, so no earlier Health answer is sent to that provider; nothing is
+  deleted (`CoachModel.cutConversationIfHealthAnswersLackConsent`, agent-layer A49). An answer still counts after the
+  retention pass trims a thumbs-up turn's stored tool calls (agent-layer A44): when an answered turn that read Health
+  settles, Coach keeps its time as a marker beside the conversation cutoff (agent-layer "Consent and spend"), and
+  the check cuts whenever that marker is still in the visible conversation. The marker is a time only, never a
+  Health figure; a turn that read no Health figure, trimmed or not, sets none.
+- **In memory only.** The card's state (`Exchange.healthCard`: pending, allowed, declined) is set only on the live
+  settle and the taps; it is never stored and `loadThread` never rebuilds it, so after a relaunch the card and its
+  lines are gone. The consent decision itself is kept (agent-layer "Consent and spend").
+- **UI test.** `-uitestCoachHealthAsk` (with `-uitestReadinessFixture`, which makes Apple Health connected in memory):
+  idle, workout consent granted, Health not; the scripted provider plays three rounds, one queue for the launch — a
+  `request_health_access` call, a text answer, and the answer of the continuation Allow starts. Pictures:
+  `coach-18-health-card-dark` (the card), `coach-19-health-allowed-dark` (the allowed line and the new answer),
+  `coach-20-health-declined-dark` (the declined line).
+- Files: `Agent/CoachModelHealth.swift`, `Agent/CoachModel.swift`, `Views/CoachHealthCard.swift`,
+  `Views/CoachView.swift`, `Agent/AgentConsent.swift`.
+
 ### The thread
 
 - `CoachModel.thread` is the one conversation, oldest first, loaded from `AgentTurn` through agent-layer's
   visibility predicate — the same one the prompt window uses, so the screen and the model see the same turns.
-- **The settle rule:** a settled turn joins the thread when it produced text or a card (exactly one exchange
-  either way). A continuation turn has no user text, so it shows as an answer with no question bubble.
+- **The settle rule:** a settled turn joins the thread when it produced text, a write card, or an ask for the
+  Health consent ("The Health data card") — exactly one exchange either way. A continuation turn has no user text,
+  so it shows as an answer with no question bubble.
 - `answer` is only the in-flight buffer and `pendingUserText` the question above it; on settle both clear.
 - The screen shows every exchange, while the model receives only the last 10: the window is a cost bound, not a
   reason to hide the user's own conversation. Turns pruned by retention (agent-layer A44) leave the thread.
@@ -244,6 +296,8 @@ All code paths are under `FitLog/FitLog/` unless stated.
 - The card is detected only on settle, from the COMPLETE answer: one proposal per answer, and a malformed or
   truncated marker produces no card. While streaming, the marker is stripped from the displayed text.
 - The offer is transient: it exists only on the live settle, so reopening Coach never brings it back.
+- No card on an answer whose turn read Health — called `get_readiness` or `get_readiness_history` (agent-layer A49,
+  "Memory"): the marker is still hidden, but nothing is offered, so no Health figure can reach Coach Memory.
 - Files: `Views/CoachView.swift`, `Agent/CoachModel.swift`.
 
 ### The spend cap in Coach
@@ -486,13 +540,18 @@ separately, and reuses an exercise's only variation in the current workout. The 
   `AIProviderSending`, with that provider's own Keychain key; UserDefaults consent). Under a
   `-uitestCoach…` launch argument, in DEBUG simulator builds only, `CoachUITestState` picks a starting phase, its
   text and a scripted provider; on a device or in Release it is compiled out. It is inert without its argument.
+  A state that is granted grants `workout` on the launch's in-memory consent store; one whose `healthGranted` is set
+  grants `health` too (none is today).
+- `ScriptedAgentProvider` answers with text only, except a `rounds` script (DEBUG simulator builds only): rounds
+  taken in order from one queue shared by every turn of the launch, each one named tool call (which the loop really
+  runs) or a text answer; once the queue is empty, a short fixed answer.
 - Every `-uitest…` launch empties the store first (`UITestSeed`), so tests are order-independent.
   (`-uitestClearAgentTurns` is now redundant.)
 - An injected UI-test state must be seeded as a thread entry: a bare `answer` renders a blank body.
 - An injected exchange has no `AgentTurn`, so screenshot ratings are seeded on turn rows
   (`-uitestSeedCoachRatings`).
 - UI tests address tabs by label, never by index.
-- Files: `Agent/CoachComposition.swift`, `Agent/CoachModel.swift` (`CoachUITestState`), `Utilities/UITestSeed.swift`,
+- Files: `Agent/CoachComposition.swift`, `Agent/CoachUITestState.swift`, `Utilities/UITestSeed.swift`,
   `FitLogUITests/CoachScreenshotTests.swift`; screenshots in `screenshots/coach/` and `screenshots/coach-*`.
 
 ## Rules for changing it
@@ -511,8 +570,16 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Plain while running, markdown on settle.** → NO GUARD. Tables → `MarkdownRenderingTests`; UI `testWideTableWraps`.
 - **Scrollback exceeds the window, oldest first.** → `CoachTurnTests.testThreadShowsMoreThanTheModelReceives`,
   `testThreadRendersOldestFirst`. Scroll anchoring → NO GUARD.
-- **The settle rule (text or a card joins the thread).** → `AgentCopyContinuationTests` (the settle render gap);
-  `AgentMultiCardCarryTests`.
+- **The settle rule (text, a write card or a Health ask joins the thread).** → `AgentCopyContinuationTests` (the
+  settle render gap); `AgentMultiCardCarryTests`; `CoachHealthCardTests.testAskOnlyTurnWithNoText_stillJoinsTheThread`.
+- **The Health data card: only on a turn that asked; the sentence names the chosen provider; Allow records first,
+  shows "Health data allowed" and starts at most one continuation, only from the latest exchange, with answer text
+  and no turn running, and answers every other pending card; Not now records a decline, shows its line and sends
+  nothing, and sets the conversation cutoff only when it turned a granted consent off; the next turn offers the ask
+  again.** → `CoachHealthCardTests` (`testAllow_resolvesEveryOtherPendingHealthCard`,
+  `testAllow_onAnAskTurnWithNoAnswerText_recordsAndShowsTheLine_startsNoContinuation`), `CoachHealthDeclineTests`; UI `CoachHealthCardUITests` (`coach-18`, `coach-19`,
+  `coach-20`; the Anthropic sentence; no card on a turn with no tool call). The sentences, exactly → the UI tests
+  only. The card gone after a relaunch → NO GUARD.
 - **The consent prompt; a decline makes no call.** → `CoachTurnTests.testConsent*`; UI `testConsentPrompt`,
   `testConsentDeclined`.
 - **The prompt's sentence names the chosen provider; consent is asked once per provider.** →
@@ -527,6 +594,13 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testInFlightAnswerHasNoRatingControl`, `testEveryExchangeCarriesTheControl_notOnlyTheLast`.
 - **The memory card: Remember, No thanks, a failed write; the offer never returns on reopen** (C16). →
   `CoachProposalTests`, `testProposal_doesNotSurviveReopen_whenUnactioned`. The "Saved to Coach Memory" line → NO UI GUARD.
+  No card from a turn that read Health, the marker still hidden (A49) → `CoachHealthMemoryTests`.
+- **No earlier Health answer goes to a provider without the Health consent: the cutoff is set before the turn's first
+  request, and only then — a thumbs-up Health answer whose stored tool calls the retention pass trimmed still
+  counts; a trimmed answer that read no Health figure does not** (A49). → `CoachHealthProviderSwitchTests`
+  (`testTypedSend_afterAThumbsUpHealthAnswerWasTrimmed_andHealthNotGranted_setsTheCutoffBeforeTheRequest`,
+  `testTypedSend_afterAThumbsUpAnswerThatReadNoHealthWasTrimmed_setsNoCutoff`,
+  `testUserDefaultsCutoffStore_keepsTheHealthAnswerMarker`).
 - **Raw provider text never on screen; each category shows its line** (C17). →
   `AgentFailureClassifierTests.testNoCopyLine_containsRawProviderMarkers`, `testEveryCategory_showsItsApprovedCopy`;
   `CoachTurnTests` (the raw-message regression).

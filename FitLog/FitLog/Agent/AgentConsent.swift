@@ -140,6 +140,17 @@ nonisolated enum AgentConsentPrompt {
             return "To answer, Coach sends your logged sets, notes, and dates to Anthropic's Claude API. Nothing is sent until you allow it."
         }
     }
+
+    /// The Health data card's sentence, by provider (feature "coach-health-readiness", decision 19): what the Health
+    /// consent sends, and where.
+    static func healthSentence(for provider: AIProvider) -> String {
+        switch provider {
+        case .openAI:
+            return "To answer, Coach sends your readiness and the Apple Health figures behind it — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps — to the OpenAI API. Nothing is sent until you allow it."
+        case .anthropic:
+            return "To answer, Coach sends your readiness and the Apple Health figures behind it — sleep, HRV, heart rate, respiratory rate, wrist temperature, blood oxygen, active energy, exercise time and steps — to Anthropic's Claude API. Nothing is sent until you allow it."
+        }
+    }
 }
 
 /// In-memory store for tests (and the not-yet-decided default). NOT granted until `setDecision` runs.

@@ -274,6 +274,13 @@ struct CoachView: View {
                 case .rejected(let reason): rejectNote(reason)
                 }
             }
+            // The Health data card (feature "coach-health-readiness"): only on an exchange whose live turn asked for the
+            // Health consent. In memory only — it never returns on reopen. `Views/CoachHealthCard.swift`.
+            if let healthCard = exchange.healthCard {
+                CoachHealthCard(state: healthCard,
+                                onNotNow: { model.declineHealthTapped(exchange.id) },
+                                onAllow: { model.allowHealthTapped(exchange.id) })
+            }
         }
     }
 

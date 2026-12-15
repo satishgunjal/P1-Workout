@@ -75,9 +75,12 @@ entry's decisions.md pointer is its heading's date and title.
   the device only on the user's explicit decision. (newly locked 2026-10-05; already true and test-guarded) ·
   decisions.md: 2026-08-17 — Phase 5.1 Build F: consent gate (store + check + loop enforcement); 2026-08-17 —
   Consent bypass closed: wrapped-entry approach REVERTED
-- **A11 — A continuation only proposes.** It never acts on its own, never fabricates a user turn, and never
-  fires another continuation: only a confirmed write, or a Continue copy / Skip this set tap, starts one, and the
-  confirm path is bounded by `maxConsecutiveContinuations` (2). One exception, inside the Claude adapter only: the
+- **A11 — A continuation only proposes or informs.** It never changes data on its own, never fabricates a user
+  turn, and never fires another continuation: only a confirmed write, a Continue copy / Skip this set tap, an
+  Allow tap on the Health data card, or — the one start without a tap — a re-read of Apple Health that changed
+  today's readiness after an answer used it, starts one, and the confirm path is bounded by
+  `maxConsecutiveContinuations` (2). The re-read starts at most one continuation per answer, only while the Health
+  consent is granted and the user has sent nothing since. One exception, inside the Claude adapter only: the
   Claude API takes an instruction only directly after a user message, and a conversation only when it starts with
   one, so where a continuation leaves no user message there the adapter sends one fixed marker line in the user
   role — "(FitLog: no new message from the user. The app's note follows.)" — which says that the user typed
@@ -85,7 +88,18 @@ entry's decisions.md pointer is its heading's date and title.
   request to OpenAI is unchanged. WHY: every write stays behind the user's tap, and the saved conversation holds
   only what the user said. (newly locked 2026-10-05; already true and test-guarded) · decisions.md: 2026-09-21 —
   Coach multi-step continuation (sub-phase 5.3c); 2026-12-12 — Coach can answer through Claude: a second adapter
-  behind the same protocol, chosen in Developer Tools (Amended 2026-12-12, operator-approved; original kept below.)
+  behind the same protocol, chosen in Developer Tools; 2026-12-14 — Coach reads readiness and Apple Health behind
+  its own consent (Amended 2026-12-12 and 2026-12-14, operator-approved; the previous wording and the original
+  kept below.)
+  Previous wording (as amended 2026-12-12), verbatim: “A continuation only proposes. It never acts on its own,
+  never fabricates a user turn, and never fires another continuation: only a confirmed write, or a Continue copy /
+  Skip this set tap, starts one, and the confirm path is bounded by `maxConsecutiveContinuations` (2). One
+  exception, inside the Claude adapter only: the Claude API takes an instruction only directly after a user
+  message, and a conversation only when it starts with one, so where a continuation leaves no user message there
+  the adapter sends one fixed marker line in the user role — "(FitLog: no new message from the user. The app's
+  note follows.)" — which says that the user typed nothing. The marker is never saved and never shown, the
+  instruction itself stays a system message, and the request to OpenAI is unchanged. WHY: every write stays behind
+  the user's tap, and the saved conversation holds only what the user said.”
   Original, verbatim: “It never acts on its own, never fabricates a user turn, and never fires another
   continuation: only a confirmed write, or a Continue copy / Skip this set tap, starts one, and the confirm path
   is bounded by `maxConsecutiveContinuations` (2). WHY: every write stays behind the user's tap, and the saved
@@ -400,8 +414,10 @@ All code paths are under `FitLog/FitLog/` unless stated.
   consent of the provider chosen when the loop is built — `request_health_access` alone without it,
   `get_readiness` and `get_readiness_history` with it ("Health tools" below). The Health family is built over the
   same consent store as the loop's gate. Without a seam the tool list is the read schemas, plus the write schemas
-  with a sink, and no Health tool. Coach does not pass a seam yet; the golden-set runner and the Mac harness pass
-  none. The turn gate in `run(input:)` checks the `workout` scope only. With no configuration it takes
+  with a sink, and no Health tool. Coach passes a seam for every turn, typed and continuation alike —
+  `CoachModel.beginRun` builds one per turn over its readiness source (`HealthKitManager.shared` unless injected)
+  and keeps it beside the proposal sink, so settle reads whether the turn recorded an ask (coach.md "The Health data
+  card"); the golden-set runner and the Mac harness pass none. The turn gate in `run(input:)` checks the `workout` scope only. With no configuration it takes
   `AIProviderChoiceSource.configuration(for: choice)` — the chosen provider, model, effort `low` and endpoint —
   and, with no provider, builds that provider's adapter through `AIProviderSending.makeProvider(for:keyProvider:)`
   (the Keychain reader). The model
@@ -445,9 +461,25 @@ All code paths are under `FitLog/FitLog/` unless stated.
   unchanged, so it checks the chosen provider's record. The Health consent is a record of its own under the same
   key function — OpenAI's `fitlog.agent.consent.health`, Anthropic's `fitlog.agent.consent.health.anthropic` — so
   a workout grant never satisfies the Health check and a Health grant never satisfies the workout gate. The loop's
-  turn gate checks `workout`; the Health tools check `health` themselves ("Health tools"). Nothing in the app grants
-  the Health consent yet: the card in Coach and the Settings switch that ask for it come later in this feature, so
-  today no Health tool returns a figure. `InMemoryAgentConsentStore` holds one record per scope, for any provider
+  turn gate checks `workout`; the Health tools check `health` themselves ("Health tools"). The one place in the app
+  that records a Health decision is the Health data card in Coach (coach.md "The Health data card"): Allow grants and
+  Not now declines, each through the model's consent store for the provider chosen at the tap. The Settings switch
+  for it comes later in this feature. When the chosen provider's Health consent is not granted (for example after the
+  provider is switched in Developer Tools) and the visible conversation holds an answer that read Health (its stored
+  tool calls name `get_readiness` or `get_readiness_history`), the next Coach turn — typed or continuation — first
+  sets the conversation cutoff, before its loop is built, so no earlier Health answer is sent to that provider;
+  nothing is deleted (`CoachModel.cutConversationIfHealthAnswersLackConsent`). The check has two signs, either
+  enough: a visible turn whose stored tool calls still name a Health tool, or the Health-answer marker. The marker
+  exists because the retention pass (A44, the short trace) resets a thumbs-up turn's `toolCallsJSON` to "[]", after
+  which the turn no longer shows that it read Health: when an answered Coach turn that read Health settles,
+  `CoachModel.markHealthAnswer` stores its `createdAt` (the newest wins) through the model's cutoff store
+  (`ConversationCutoffStore.healthAnswerMarker()` / `setHealthAnswerMarker(_:)`; in production UserDefaults under
+  `agentConversationHealthAnswerMarker`, a device preference beside the cutoff — not schema, not backup; a no-op by
+  default for other stores), and the check cuts when the marker is after the visible lower bound
+  (`ConversationVisibility.lowerBound(cutoff)`), as the visibility rule compares `createdAt`. The marker is a time,
+  never a Health figure; a turn that read no Health figure, trimmed or not, leaves it unchanged, so a user who never
+  had a Health answer is never cut. Delete-all clears the cutoff but leaves the marker: with the Health consent not
+  granted, the next turn then sets a cutoff that hides nothing, because every turn is gone. `InMemoryAgentConsentStore` holds one record per scope, for any provider
   (tests and UI-test launches).
 - **The one consent source.** `AgentHealthConsentSource.live` is the app's consent store, for every scope: the
   UserDefaults store; in a UI-test launch (DEBUG simulator builds only) one in-memory store, not granted at the
@@ -530,7 +562,8 @@ signals), `Agent/ClaudeRequestBody.swift`.
   the prompt window both use it, so they cannot disagree. Failed turns carry no answer and drop out; the partial
   text of degraded and cancelled turns stays.
 - The cutoff is a timestamp under `agentConversationCutoff` in UserDefaults; clearing hides turns and deletes
-  nothing. Delete-all removes the key.
+  nothing. Delete-all removes the key. Beside it the same store keeps the Health-answer marker
+  (`agentConversationHealthAnswerMarker`, "Consent and spend"); it changes no turn's visibility.
 - **Backstop.** `ConversationWindow.fit` drops whole exchanges oldest-first until the window fits 24,000
   characters (characters, not tokens — there is no offline tokenizer); a user message starts each drop unit, and
   the newest unit is always kept.
@@ -871,6 +904,18 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   continuation goes through `performContinuation`, so it has the same consent, spend and turn accounting as a
   user turn; it persists an empty `userText`. Its signal names the confirmed action (verb + summary) and, with no
   copy active, asks for exactly one next step or a stop.
+- **The Allow start.** An Allow tap on the Health data card (coach.md "The Health data card";
+  `CoachModel.allowHealthTapped`, `Agent/CoachModelHealth.swift`) acts only while that card is pending. It first
+  records the Health consent (the chosen provider's record, current version), then marks the card allowed, and only
+  then — when that exchange is the latest in the thread, has answer text, no turn is running and no write card is
+  pending in it (the one pending-card rule, `hasPendingCardInLatestExchange`) — resets `continuationDepth` to 0,
+  counts one, and starts ONE continuation through `beginRun(.continuation(…))` → `performContinuation`. Its loop is
+  built after the grant, so its request offers `get_readiness` and `get_readiness_history`. An exchange with no
+  answer text is not in the conversation history (the visibility rule needs an answer), so a continuation's request
+  would not carry the question its signal points to; there Allow starts none. Otherwise Allow only records the
+  consent and shows the allowed line: no continuation, no provider call. Its signal, `CoachModel.healthAllowedSignal`, exactly:
+  "CONTINUATION — there is no new user message. The user just tapped Allow on the Health data card, so you may now
+  read their readiness and Apple Health figures with the Health tools. Answer the user's last question now."
 - **The ledger.** On confirming `start_session` with a source, `buildCopyLedger` reads the source's sets
   (`WorkoutRepository.orderedSets(forSessionID:)`) into `CopyTarget`s: exercise, `variationKey` (tidied by the same
   validator), set kind, reps, RIR, kg load. A target is unresolvable when its exercise is gone, its load is stack
@@ -940,8 +985,9 @@ Files: `Agent/WriteCommand.swift`, `Agent/WriteCommandExecutor.swift`, `Agent/Wr
   the next set (or the un-copyable set, or the finish step), and the rules for this message. It is never stored.
 - **Derived state.** `isCopyPausedState` = copy active, no run, no pending card in the latest exchange. Continue
   copy shows when the next step is copyable; Skip this set when it is not.
-- File: `Agent/CoachModel.swift`; `Agent/AgentPastWorkoutCopyTurn.swift` (the drop of finished-workout cards). Copy
-  design labels D1–D10 map here (see History).
+- File: `Agent/CoachModel.swift`; `Agent/CoachModelHealth.swift` (the Allow start);
+  `Agent/AgentPastWorkoutCopyTurn.swift` (the drop of finished-workout cards). Copy design labels D1–D10 map here
+  (see History).
 
 ### Failures
 
@@ -1004,8 +1050,15 @@ The turn records `<category>: <detail>` (plus the retries spent) on `errorMessag
 - The marker. `AgentMemoryProposal.strip` removes every `⟦REMEMBER: …⟧` (and a trailing half-arrived one) from
   displayed text; `firstFact` takes only the last complete marker with nothing but whitespace after it. The card
   and its buttons are owned by coach.md.
+- **No memory from a turn that read Health (A49).** At settle Coach takes the offered fact through
+  `CoachModel.proposedMemory(in:toolCallsJSON:)`: when the turn's stored tool calls (`AgentTurn.toolCallsJSON`, read
+  by `FeedbackExport.toolCallNames`) name `get_readiness` or `get_readiness_history` (`readHealth(toolCallsJSON:)`),
+  the exchange's `proposedMemory` is nil whatever the answer holds, so no Remember card shows and nothing can reach
+  `AgentMemory`; the marker is still stripped from the shown text, in flight and settled. A turn that called only
+  `request_health_access` (which reads nothing) or no Health tool offers its fact as before. The Settings memory list
+  is unchanged.
 - Files: `Models/AgentMemory.swift`, `Agent/AgentMemoryProvider.swift`, `Agent/AgentMemoryProposal.swift`,
-  `Agent/AgentMemoryListModel.swift`.
+  `Agent/AgentMemoryListModel.swift`, `Agent/CoachModelHealth.swift` (the Health rule).
 
 ### Evaluation
 
@@ -1081,6 +1134,24 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `testContinuation_persistsEmptyUserText_andHistoryReSendsAssistantOnly`,
   `testContinuationRequest_endsWithSystemSignal_neverAUserMessage`,
   `testOneConfirmFiresAtMostOneContinuation_andCannotChain`.
+- **An Allow tap on the Health data card records the consent first, then starts at most one continuation — only
+  from the latest exchange, with answer text, no turn running and no write card pending — whose signal is the
+  approved text and whose request offers the figure tools** (A11). → `CoachHealthCardTests`
+  (`testAllow_recordsTheGrant_showsTheLine_runsOneContinuationWithTheApprovedSignal`,
+  `testAllow_recordsTheConsentBeforeTheContinuationStarts`, `testAllow_aSecondTapStartsNothing`,
+  `testAllow_whileATurnRuns_*`, `testAllow_withALaterExchange_*`,
+  `testAllow_onAnAskTurnWithNoAnswerText_recordsAndShowsTheLine_startsNoContinuation`,
+  `testHealthAllowedSignal_isTheApprovedText`). A write card pending in the latest exchange → NO GUARD. The re-read
+  start → not built yet (slice 4).
+- **The A49 history check catches a Health answer after the retention trim; a trimmed answer that read no Health
+  figure sets no cutoff.** → `CoachHealthProviderSwitchTests`
+  (`testTypedSend_afterAThumbsUpHealthAnswerWasTrimmed_andHealthNotGranted_setsTheCutoffBeforeTheRequest`,
+  `testTypedSend_afterAThumbsUpAnswerThatReadNoHealthWasTrimmed_setsNoCutoff`,
+  `testUserDefaultsCutoffStore_keepsTheHealthAnswerMarker`).
+- **Coach passes a Health seam for every turn, typed and continuation.** → `CoachHealthCardTests`
+  (`testAskedTurn_settlesWithAPendingHealthCard_aTurnWithNoToolHasNone` — the typed turn's request carries
+  `request_health_access`; `testAllow_recordsTheGrant_showsTheLine_runsOneContinuationWithTheApprovedSignal` — the
+  continuation's carries the figure tools).
 - **On Claude, the marker line only where no user message would precede the note or start the list; the signal
   stays a system message; OpenAI never gets the marker** (A11). → `ClaudeRequestBodyTests`
   (`testContinuation_*_markerThenTheSignalAsSystem`, `testUserTurn_withTheCopyStatusNote_isUserThenSystem_andNoMarker`,

@@ -8,9 +8,10 @@ import SwiftData
 /// Both paths take the consent store from its one source, `AgentHealthConsentSource.live`: the UserDefaults store,
 /// or in a UI-test launch one in-memory store held for the launch.
 /// Under a `-uitestCoach…` launch argument it wires a SCRIPTED provider and
-/// a chosen consent state instead (a script that is granted grants `workout` on that store), so screenshots and the
-/// gate never hit the live API (LOCKED #5). The
-/// scripted path is INERT unless its argument is present, and exists only in DEBUG simulator builds.
+/// a chosen consent state instead (a script that is granted grants `workout` on that store, and one whose
+/// `healthGranted` is set grants `health` too), so screenshots and the gate never hit the live API (LOCKED #5). The
+/// scripted path is INERT unless its argument is present, and exists only in DEBUG simulator builds. The states
+/// are `CoachUITestState` (`Agent/CoachUITestState.swift`).
 ///
 /// Note what this does NOT do: it does not build an `AgentLoop`. The loop is created per-turn inside
 /// `CoachModel` via `AgentLoop.live(...)`, the single composition point that attaches
@@ -22,9 +23,10 @@ enum CoachComposition {
         // The scripted path exists only in DEBUG SIMULATOR builds (data safety, 2026-10-04): on a physical device
         // or in Release, `CoachUITestState` is compiled out and Coach always gets the production wiring below.
         #if DEBUG && targetEnvironment(simulator)
-        if let script = CoachUITestState.fromLaunchArguments() {
+        if let script = CoachUITestState.fromLaunchArguments() ?? CoachUITestState.healthStateFromLaunchArguments() {
             let consent = AgentHealthConsentSource.live
             if script.granted { consent.setDecision(granted: true, scope: .workout) }
+            if script.healthGranted { consent.setDecision(granted: true, scope: .health) }
             var pendingWrites = script.pendingWrites
             if script.copySourceFromStore {
                 // Slice 2 capture seam: a copy-start card for the newest FINISHED session, with the summary the
@@ -60,8 +62,10 @@ enum CoachComposition {
     }
 }
 
-/// A deterministic `LLMProvider` for UI-test screenshots. It answers with TEXT only (it ignores the
-/// offered tools), so the loop completes in one round — no tool execution, no network.
+/// A deterministic `LLMProvider` for UI-test screenshots — no network. Every script but `rounds` answers with TEXT
+/// only (it ignores the offered tools), so the loop completes in one round with no tool execution. `rounds` (DEBUG
+/// simulator builds only) plays a script of rounds in order across the whole launch: a round is one named tool call,
+/// which the loop really executes, or a text answer.
 struct ScriptedAgentProvider: LLMProvider {
     enum Script {
         case text(String)       // stream the text, then complete → completed
@@ -69,6 +73,9 @@ struct ScriptedAgentProvider: LLMProvider {
         case degraded(String)   // stream partial, then report over-budget usage → degraded
         case fail               // an out-of-credit stream error event, through the REAL decoder → failed
         case silent             // no text, no tool call — completes with NOTHING (Slice 2: a paused copy)
+        #if DEBUG && targetEnvironment(simulator)
+        case rounds(RoundQueue) // each request takes the next round of ONE queue shared by every turn of the launch
+        #endif
     }
 
     /// ⚠️ FIXTURE ONLY. An in-stream error event in the NESTED shape a device received on 2026-10-04 (out of
@@ -82,6 +89,11 @@ struct ScriptedAgentProvider: LLMProvider {
 
     func send(_ request: LLMRequest) async throws -> AsyncThrowingStream<LLMEvent, Error> {
         let script = self.script
+        #if DEBUG && targetEnvironment(simulator)
+        if case .rounds(let queue) = script {
+            return Self.stream(for: queue.next() ?? .text(Self.roundsExhaustedAnswerDoNotCopy))
+        }
+        #endif
         return AsyncThrowingStream<LLMEvent, Error> { continuation in
             let task = Task {
                 switch script {
@@ -119,6 +131,10 @@ struct ScriptedAgentProvider: LLMProvider {
                     continuation.yield(.usage(inputTokens: 120_000, outputTokens: 0, reasoningTokens: 0))
                     continuation.yield(.completed)
                     continuation.finish()
+                #if DEBUG && targetEnvironment(simulator)
+                case .rounds:
+                    continuation.finish()   // never reached: `send` answers a `rounds` script above
+                #endif
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -130,3 +146,54 @@ struct ScriptedAgentProvider: LLMProvider {
         s.split(separator: " ", omittingEmptySubsequences: false).map { String($0) + " " }
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension ScriptedAgentProvider {
+    /// One round of a `rounds` script.
+    enum Round {
+        /// One named tool call, then usage and `.completed`: the loop executes the tool and sends again.
+        case toolCall(id: String, name: String, argumentsJSON: String)
+        /// A text answer, streamed as `.text` streams, then usage and `.completed`.
+        case text(String)
+    }
+
+    /// The rounds of a `rounds` script, consumed in order. A REFERENCE type inside the value-type provider, because
+    /// `CoachComposition` hands Coach the same provider value for every turn: every turn's requests — a typed turn's
+    /// rounds and a later continuation's — take from this one queue for the whole launch.
+    final class RoundQueue {
+        private var rounds: [Round]
+
+        init(_ rounds: [Round]) { self.rounds = rounds }
+
+        /// The next round, or nil once every round was taken.
+        func next() -> Round? {
+            rounds.isEmpty ? nil : rounds.removeFirst()
+        }
+    }
+
+    /// ⚠️ FIXTURE ONLY. The short fixed answer to a request that finds the `rounds` queue empty. No figure, no unit.
+    static let roundsExhaustedAnswerDoNotCopy = "That's all from the training log for now."
+
+    /// The events of one round.
+    private static func stream(for round: Round) -> AsyncThrowingStream<LLMEvent, Error> {
+        AsyncThrowingStream<LLMEvent, Error> { continuation in
+            let task = Task {
+                switch round {
+                case .toolCall(let id, let name, let argumentsJSON):
+                    continuation.yield(.toolCall(id: id, name: name, argumentsJSON: argumentsJSON))
+                    continuation.yield(.usage(inputTokens: 1200, outputTokens: 20, reasoningTokens: 40))
+                case .text(let s):
+                    for chunk in Self.chunks(s) {
+                        continuation.yield(.textDelta(chunk))
+                        try? await Task.sleep(nanoseconds: 40_000_000)
+                    }
+                    continuation.yield(.usage(inputTokens: 1200, outputTokens: 300, reasoningTokens: 80))
+                }
+                continuation.yield(.completed)
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+#endif
