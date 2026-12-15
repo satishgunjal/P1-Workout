@@ -96,6 +96,29 @@ EOF
   exit 2
 }
 
+# path_in <where> <path> — does <where> hold an entry named exactly <path>? <where> is "index" (the
+# index git is about to commit) or a tree-ish (HEAD, the tested tree). Returns 0 = holds it,
+# 1 = does not, 2 = git could not answer (a failed git call, an unreadable tree, no temp file).
+# Git's output is NUL-separated (-z, so no name is quoted) and each name is compared with <path> as
+# a plain string; GIT_LITERAL_PATHSPECS keeps git from reading <path> as a pattern. Used by check d.
+path_in() {
+  local where="$1" want="$2" out rec rc found=1
+  out="$(mktemp "${TMPDIR:-/tmp}/fitlog-guard.XXXXXX" 2>/dev/null)" || return 2
+  if [ "$where" = "index" ]; then
+    GIT_LITERAL_PATHSPECS=1 git ls-files -z --stage -- "$want" >"$out" 2>/dev/null
+  else
+    GIT_LITERAL_PATHSPECS=1 git ls-tree -z --full-tree "$where" -- "$want" >"$out" 2>/dev/null
+  fi
+  rc=$?
+  if [ "$rc" -ne 0 ]; then rm -f "$out"; return 2; fi
+  # Each record is "<fields><TAB><name>"; the name is everything after the first TAB.
+  while IFS= read -r -d '' rec; do
+    [ "${rec#*	}" = "$want" ] && found=0
+  done <"$out"
+  rm -f "$out"
+  return "$found"
+}
+
 commit_guard() {
   local staged
   staged="$(cat)"
@@ -144,16 +167,37 @@ EOF
   cur_head="$(git rev-parse HEAD 2>/dev/null || echo "")"
   [ "$head_sha" = "$cur_head" ] || commit_block "HEAD moved since the gate (was ${head_sha:0:12}, now ${cur_head:0:12}) — re-run /gate."
 
-  # d. every staged path's blob matches the tested tree (a path deleted from the index has no
-  #    staged blob, so a deletion always blocks here — unchanged since 2026-07-30)
+  # d. every staged path matches the tested tree.
+  #    A path that IS in the index: its staged blob must equal the tested tree's blob (unchanged
+  #    since 2026-07-30).
+  #    A path that is NOT in the index (a staged removal, 2026-12-15): it passes only when HEAD
+  #    holds the path (so it is a real removal) AND the tested tree does not (so the gate tested
+  #    the tree without it). The tested tree still holding it → blocked: removed after the gate.
+  #    HEAD not holding it → blocked: the staged list gives a name with special characters in
+  #    quotes, and such a name must never count as removed. If git cannot answer, or the tested
+  #    tree cannot be read → blocked. Names are compared literally, never as a pattern.
+  #    WHY: until 2026-12-15 a removal had no staged blob and so ALWAYS blocked, even when the gate
+  #    had tested the tree without the file; a gated slice that removed a file needed an extra
+  #    GATE_OVERRIDE commit for the removal alone (roadmap (mx), docs/decisions.md 2026-12-15).
   if [ -n "$staged" ]; then
     while IFS= read -r path; do
       [ -z "$path" ] && continue
-      staged_blob="$(git rev-parse ":$path" 2>/dev/null || echo "")"
-      tested_blob="$(git rev-parse "$tested_tree:$path" 2>/dev/null || echo "")"
-      if [ -z "$staged_blob" ] || [ "$staged_blob" != "$tested_blob" ]; then
-        commit_block "file '$path' changed since the gate (or was added after it) — re-run /gate, then commit."
+      path_in "index" "$path"; in_index=$?
+      [ "$in_index" -le 1 ] || commit_block "git could not say whether '$path' is in the index — re-run /gate, then commit."
+      if [ "$in_index" -eq 0 ]; then
+        staged_blob="$(git rev-parse ":$path" 2>/dev/null || echo "")"
+        tested_blob="$(git rev-parse "$tested_tree:$path" 2>/dev/null || echo "")"
+        if [ -z "$staged_blob" ] || [ "$staged_blob" != "$tested_blob" ]; then
+          commit_block "file '$path' changed since the gate (or was added after it) — re-run /gate, then commit."
+        fi
+        continue
       fi
+      path_in "HEAD" "$path"; in_head=$?
+      [ "$in_head" -le 1 ] || commit_block "git could not say whether '$path' is in HEAD — re-run /gate, then commit."
+      [ "$in_head" -eq 0 ] || commit_block "'$path' is staged but is neither in the index nor in HEAD, so it is not a removal the guard can clear (a name with special characters is listed in quotes)."
+      path_in "$tested_tree" "$path"; in_tested=$?
+      [ "$in_tested" -le 1 ] || commit_block "the tested tree cannot be read, so the removal of '$path' cannot be checked — re-run /gate, then commit."
+      [ "$in_tested" -eq 1 ] || commit_block "file '$path' was removed after the gate (the tested tree still holds it) — re-run /gate, then commit."
     done <<EOF
 $staged
 EOF

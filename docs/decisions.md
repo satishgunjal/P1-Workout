@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-15 — The commit guard clears a staged removal the gate tested](#2026-12-15--the-commit-guard-clears-a-staged-removal-the-gate-tested)
 - [2026-12-15 — coach-health-readiness, slice 6: the health paragraph and the Health starter](#2026-12-15--coach-health-readiness-slice-6-the-health-paragraph-and-the-health-starter)
 - [2026-12-15 — coach-health-readiness, slice 5: the Permissions switches and the screen that follows the cutoff](#2026-12-15--coach-health-readiness-slice-5-the-permissions-switches-and-the-screen-that-follows-the-cutoff)
 - [2026-12-15 — coach-health-readiness, slice 4: the re-read after a Health answer](#2026-12-15--coach-health-readiness-slice-4-the-re-read-after-a-health-answer)
@@ -430,7 +431,27 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 413 entries -->
+<!-- index: 414 entries -->
+
+---
+
+## 2026-12-15 — The commit guard clears a staged removal the gate tested
+WHY: the commit guard's check d (`.claude/hooks/guard-core.sh`) compared each staged path's blob with the tested tree. A path staged as removed has no staged blob, so a removal ALWAYS blocked — also when the last green gate had tested a tree without that file. A gated slice that removed or renamed a file (a rename git does not pair counts as a removal plus an addition) therefore needed an extra GATE_OVERRIDE commit for the removal alone (roadmap (mx), 2026-11-08, readiness-12's rename). Tooling only; no app code, schema or test changes.
+DECISION:
+- (1) Check d now splits on whether the staged path is in the index. A path that IS in the index is checked exactly as before (its staged blob must equal the tested tree's blob).
+- (2) A path that is NOT in the index may go on only when BOTH hold: HEAD holds the path (so it is a real removal) AND the tested tree does not (so the gate tested the tree without it). The tested tree still holding it blocks, with "was removed after the gate (the tested tree still holds it)". HEAD not holding it blocks: the staged list gives a name with special characters in quotes, and such a name must never count as removed.
+- (3) Git is asked through `git ls-files -z --stage` (the index) and `git ls-tree -z --full-tree` (HEAD, the tested tree), with `GIT_LITERAL_PATHSPECS=1`; each NUL-separated name is compared with the staged path as a plain string, never as a pattern. A failed git call, an unreadable tested tree or no temp file means git could not answer, and blocks.
+- (4) Unchanged: the override, the docs-only exemption, checks a–c, the schema guard, the marker, `gate-pass.sh` and the order in `.githooks/pre-commit`.
+PROOF: a scratch clone of FitLog at 025975d in the session scratchpad (outside FitLog and any synced folder), `core.hooksPath .githooks` set there, every marker made by `gate-pass.sh "PASS"` itself, no GATE_OVERRIDE and no `--no-verify`. The tracked file with an accented name for case 7 was committed in the clone before `core.hooksPath` was set. Each case ran on the old script and the new one (`git commit` exit code; the guard's reason):
+- (1) `git rm scripts/check-file-sizes.sh`, marker, commit — old: exit 1, "changed since the gate (or was added after it)"; new: exit 0, committed.
+- (2) marker, `git rm scripts/check-file-sizes.sh`, commit — old: exit 1, "changed since the gate"; new: exit 1, "was removed after the gate (the tested tree still holds it)".
+- (3) `git mv scripts/count-tests.sh scripts/renamed-tool.sh` and its whole body replaced (staged list: both names), marker, commit — old: exit 1, "file 'scripts/count-tests.sh' changed since the gate"; new: exit 0, committed.
+- (4) marker, a line appended to `scripts/check-file-sizes.sh`, commit — old and new: exit 1, "changed since the gate (or was added after it)".
+- (5) as case 1, then the marker's testedTree replaced by `0123456789abcdef0123456789abcdef01234567` (absent by `git cat-file -e`) — old: exit 1, "changed since the gate"; new: exit 1, "the tested tree cannot be read, so the removal … cannot be checked".
+- (6) `git rm FitLog/FitLog/Models/AgentMemory.swift`, marker, no schema token — old and new: exit 1, the schema guard's "Schema-touching file (FitLog/FitLog/Models/AgentMemory.swift)" message.
+- (7) marker, `scratch-café.txt` changed (staged list: `"scratch-caf\303\251.txt"`) — old: exit 1, "changed since the gate"; new: exit 1, "is staged but is neither in the index nor in HEAD, so it is not a removal the guard can clear".
+ALSO RECORDED:
+- (1) The repo search for texts saying a removal always blocks found the old check-d comment (replaced) and roadmap (mx) (the follow-up this closes; closing it is a roadmap edit for the commit step).
 
 ---
 
