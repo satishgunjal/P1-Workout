@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-15 — coach-health-readiness, slice 2: what the two Health tools return](#2026-12-15--coach-health-readiness-slice-2-what-the-two-health-tools-return)
 - [2026-12-14 — Coach reads readiness and Apple Health behind its own consent](#2026-12-14--coach-reads-readiness-and-apple-health-behind-its-own-consent)
 - [2026-12-13 — coach-claude-provider, slice 10: the golden set on Claude](#2026-12-13--coach-claude-provider-slice-10-the-golden-set-on-claude)
 - [2026-12-13 — coach-claude-provider, slice 9: the next question uses the choice](#2026-12-13--coach-claude-provider-slice-9-the-next-question-uses-the-choice)
@@ -425,7 +426,26 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 408 entries -->
+<!-- index: 409 entries -->
+
+---
+
+## 2026-12-15 — coach-health-readiness, slice 2: what the two Health tools return
+WHY: slice 2 of 6 of the feature "coach-health-readiness" (its decisions and slice 1 are the 2026-12-14 entry below). Coach's two Health figure tools now return real results: `get_readiness` gives today's readiness as the Readiness detail screen shows it — the same strings from `ReadinessVerdictCopy`, `ReadinessFormat` and `ReadinessSignal.displayName`, the nine signals in the screen's order with their periods — and `get_readiness_history` reads the stored daily readiness records for a range of days, newest first, with verdict counts, writing nothing. Built in 377d516.
+DECISION:
+- (1) `get_readiness` uses the values already in memory when they were read today; a reading from before today, or no reading, first awaits one refresh of Apple Health. WHY: yesterday's values are never served as today's, and a fresh reading never waits.
+- (2) A source not connected, with access off, unavailable, or still loading after the awaited refresh answers `unavailable` with that state's sentence and no figure. WHY: Coach says what the Readiness card would say in that state, and never a figure it cannot stand behind.
+- (3) The tool result carries no spread, distance or score — only what the detail screen shows. A missing reading is "no reading last night" with no usual, never 0 or empty; Wrist Temperature carries no usual. WHY: Coach tells the user what the screen tells them (HK1: a verdict and no numeric score), and a missing reading must never read as a real zero.
+- (4) `get_readiness_history`: `days` missing → 7, clamped to 1…90; learning days and undecodable records ("no readable record") count in no verdict; a rule-version-3 record's resting heart rate is marked "daily", others "asleep"; a range with no record answers `empty` with "FitLog has no readiness record for those days."; the tool never writes to the store. WHY: the counts hold only days that had a verdict; a version-3 record's resting heart rate is Apple's daily figure, not the night-time one, so the model must not compare the two as one; the history is read-only.
+- (5) HK3 in `docs/features/healthkit.md` amended as the feature file's section 4 gives it (operator-approved): Health figures may reach Coach as tool results under the Health consent (agent-layer A49), and an answer that states them is saved with the conversation on the iPhone; Coach's Health tools store nothing.
+- (6) The review finding R2-3:F3 — A49's memory exclusion for turns that read Health, and the conversation cutoff when the Health consent is turned off, are not built yet — went to the gate on the operator's accept (the engine's question q1). WHY: today no code grants the Health consent, so no Health figure can leave. Whichever slice adds the Health consent card or the Settings switch must ship the memory exclusion and the cutoff with it or before it.
+BUILT — SLICE 2 (377d516): the new `AgentHealthReadiness.swift` (`get_readiness`) and `AgentHealthHistory.swift` (`get_readiness_history`); `AgentHealthSchemas`, `AgentHealthSeam` and `AgentHealthToolExecutor` follow. `docs/features/agent-layer.md` ("Health tools"), `docs/features/healthkit.md` (HK3) and `docs/security.md` follow. Nothing in the app grants the Health consent yet, so no Health figure can leave. No screens, no schema change.
+PROOF: P5–P8 are proven by 17 RED plants in the new `AgentHealthReadinessTests`, `AgentHealthReadingTests` and `AgentHealthHistoryTests`.
+REVIEW: R2-3:F3 went to the gate on the operator's accept (DECISION (6)). The reviews' remaining findings were all below 8, so the code was left alone; their sixteen follow-ups are (zg)–(zv) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (zg) and (zo) a reading made after midnight but before the night's sleep counts as today's and is used from memory without a refresh (scores 6 and 4); (zh) a history record's weekday and the range filter use the stored `day` in the current time zone, not the dayKey (score 6); (zi) `get_readiness` refreshes before it checks the access state, so HealthKit is queried while Apple Health is not connected or unavailable (score 2); (zj) and (zn) the Health consent is checked once, before an await that can take seconds, so a consent turned off during it does not stop the figures (score 6 each); (zk) and (zp) the wait for a refresh already running has no upper bound (scores 3 and 2); (zl), (zr) and (zt) `docs/security.md` describes the Health consent card, the Settings switch, the memory exclusion and the cutoff as built (scores 3, 2 and 3); (zm) `agent-layer.md` says every history record keeps `restingHeartRate`, but an unreadable record has none (score 2); (zq) the history range has no upper bound, so records dated after today are counted (score 2); (zs) `get_readiness`'s description promises a re-read of Apple Health after the call that does not exist yet (score 3); (zu) Coach's refresh can make Today record the old inputs, so today's record can be missing until Today refreshes again (score 4); (zv) after a time-zone change, Coach's history and the detail screen's "Last 7 days" strip can pick different days, and the range has no upper bound (score 4).
+ALSO RECORDED:
+- (1) Slice 2 of 6 of the feature "coach-health-readiness" is done; slices 3 to 6 follow.
+- (2) New roadmap follow-ups (zg)–(zv), from this slice's reviews; the operator's label note of 2026-12-15 (after (zz) the series goes on with a number — (f703), (f704), …) added under "Open follow-ups".
+- (3) No phone check this slice: nothing in it is visible on screen and the Health grant does not exist yet, so nothing is added to `docs/device-signoff.md`.
 
 ---
 
