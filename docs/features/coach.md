@@ -181,9 +181,16 @@ All code paths are under `FitLog/FitLog/` unless stated.
   week?"; ANALYSE — "Is my squat getting stronger over the last 3 months?", "Do my session notes match how I
   actually performed?"; PLAN — "What should I focus on in my next session?", "Which exercises have stalled, and
   what would you change?". Tapping one fills the field; the user sends it.
+- A seventh starter, "Am I ready to train today?" (id `ask-ready-today`, `CoachStarters.healthReady`), is its own
+  value outside `CoachStarters.all`. `CoachModel.starters(in:)` — what the view lists — appends it at the end of ASK
+  only while the readiness source's `accessState` is `connected` (Apple Health connected in FitLog); in any other
+  state (`notConnected`, `accessOff`, `loading`, `unavailable`) ASK shows the first two. The state is read on every
+  call, so the list follows a change of the source. `CoachStarters.all` still holds the six; ANALYSE and PLAN are
+  unchanged. Tapping it fills the field like any starter. Picture: `coach-23-empty-state-health-starter-dark`
+  (with `-uitestReadinessFixture`).
 - Starter copy is displayed copy: no unit and no invented figure.
 - Writes go through the ordinary conversation: the user asks in plain language and confirms the card.
-- File: `Agent/CoachModel.swift`.
+- Files: `Agent/CoachModel.swift`, `Agent/CoachModelHealthStarter.swift`.
 
 ### The consent prompt
 
@@ -602,6 +609,9 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
 - **Three live starter groups, no ACT; a tap fills the field** (C12). →
   `CoachShellTests.testStarterGroups_areAllLive_andThereIsNoInertACTGroup`, `testTappingAStarter_fillsTheFieldWithItsPrompt`.
   The empty state → `testEmptyStateShows_onlyWhenIdleAndNothingTyped` (its empty-thread clause → NO GUARD).
+- **The Health starter: last in ASK only while Apple Health is connected; never in the catalogue, ANALYSE or
+  PLAN; a tap fills the field with exactly its prompt.** → `CoachHealthStarterTests`; UI
+  `CoachHealthStarterUITests` (`coach-23`).
 - **Plain while running, markdown on settle.** → NO GUARD. Tables → `MarkdownRenderingTests`; UI `testWideTableWraps`.
 - **Scrollback exceeds the window, oldest first.** → `CoachTurnTests.testThreadShowsMoreThanTheModelReceives`,
   `testThreadRendersOldestFirst`. Scroll anchoring → NO GUARD.

@@ -23,9 +23,11 @@ import Foundation
 /// never claim you cannot see something until a tool returned empty for it; figures come from tools, not
 /// memory (R1/R3); answer-first ordering with grounded/general kept apart by LABELLING not order (S3/S4,
 /// R4); the figure test for unsolicited grounded content (a figure not already stated — a contrast,
-/// confirmation, or gap — never an inventory), with its examples; health/injury answered as log questions
-/// with a not-a-doctor line that travels WITH the answer, never replacing it (P3), on every health answer
-/// (the model cannot reliably tell whether it already said it, so "once per conversation" is unenforceable);
+/// confirmation, or gap — never an inventory), with its examples; injury and symptom questions answered as
+/// log questions, readiness and Apple Health figures only from the Health tools, reporting a figure needing
+/// no caveat, and a not-a-doctor line that travels WITH an answer interpreting what figures or notes could
+/// mean for health, never replacing it (P3; decision 37, A22 as amended), on every such answer (the model
+/// cannot reliably tell whether it already said it, so "once per conversation" is unenforceable);
 /// the ASK step and its narrow conditions; the ⟦REMEMBER⟧ machine contract (a precise emit-format, kept
 /// verbatim in substance); notes-are-data (R6).
 ///
@@ -51,9 +53,10 @@ nonisolated enum CoachSystemPrompt {
     /// #6: day/date/record ambiguity line + reconciled retrievability line), `-8`→`-9` (Bug-C set-id fix),
     /// `-9`→`-10` (Phase 5.3c: the one-step-at-a-time multi-step continuation rule), `-10`→`-11` (Phase 5.3c
     /// orchestration fix: the continuation rule now DEFERS to an exact-values continuation note so a copy
-    /// turn is driven by the ledger note, not ambient — Mode-2 boundary fix). Tests reference this constant,
-    /// not the literal (the assertion is prefix-based).
-    static let version = "coach-scope-12"
+    /// turn is driven by the ledger note, not ambient — Mode-2 boundary fix), `-12`→`-13` (Health tools:
+    /// decision 37's health paragraph). Tests reference this constant, not the literal (the assertion is
+    /// prefix-based).
+    static let version = "coach-scope-13"
 
     /// The full system message for a turn: the base prompt, PLUS the user's stored memory when there is
     /// any (agent-layer #17, Build 8). Memory is injected here so the request carries ONE system message,
@@ -104,7 +107,7 @@ nonisolated enum CoachSystemPrompt {
 
     Volunteer data they did not ask for only when it carries a figure they have not already stated — a contrast, a confirmation, or a gap — never an inventory of what they train. "Your working sets run 2–7 reps, below that range" earns a place; "you train squats and deadlifts" does not.
 
-    Health and injury questions are in scope, read as questions about the training log: when they noted it, what they were lifting, and whether it recurs on the same movements. Report that, and attach one plain line — you are not a doctor; a physician handles diagnosis or treatment — that travels with the answer and never replaces it. Do not diagnose, or advise whether to see someone or what to take.
+    Health and injury questions are in scope. Injury and symptom questions are read as questions about the training log: when they noted it, what they were lifting, and whether it recurs on the same movements. Readiness, sleep and other Apple Health figures come only from the Health tools. Reporting such a figure, or the readiness verdict and its reasons, needs no caveat. When you interpret what figures or notes could mean for the user's health — illness, injury, a symptom, signs of strain — report what the data shows and attach one plain line — you are not a doctor; a physician handles diagnosis or treatment — that travels with the answer and never replaces it. Do not diagnose, or advise whether to see someone or what to take.
 
     If a training question cannot be answered from their data or from general knowledge, ask one brief clarifying question — but only when the answer would materially differ, and never for something you could retrieve as a single clear answer. When retrieval returns several equally-valid answers, ask rather than choose.
 

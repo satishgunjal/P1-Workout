@@ -133,7 +133,7 @@ final class CoachModel {
     private var pendingSink: WriteProposalSink?
     /// The readiness source every turn's Health seam reads (feature "coach-health-readiness", decision 6). nil =
     /// `HealthKitManager.shared`, resolved by `AgentHealthSeam`'s own init; tests inject a fake.
-    private let healthReadiness: AgentHealthReadinessSource?
+    let healthReadiness: AgentHealthReadinessSource?
     /// The Health seam of the in-flight turn, kept beside `pendingSink` so `settle` can read its ask for the Health
     /// consent (`accessAsks > 0`) and whether a re-read is due (`recheckBaseline`); cleared on settle.
     private var pendingHealthSeam: AgentHealthSeam?

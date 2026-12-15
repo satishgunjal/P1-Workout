@@ -148,10 +148,18 @@ entry's decisions.md pointer is its heading's date and title.
   2026-08-23 — Phase 5.2 Build 10b: revise the scope prompt after device testing (S5 superseded; P1–P3 added)
 - **A21 — Refusals name what Coach can do.** WHY: a decline should point forward. (formerly S6) · decisions.md:
   2026-08-23 — Phase 5.2 Coach scope design gate: three categories, structural separation, prompt-only
-- **A22 — Health and injury questions are answered from the log.** One plain not-a-doctor line travels with the
-  answer; diagnosis, whether to see someone, and treatment are deferred to a physician. WHY: reading an injury
-  note is reading the log. (formerly the Build 10b health rule) · decisions.md: 2026-08-23 — Phase 5.2 Build 10b:
-  revise the scope prompt after device testing (S5 superseded; P1–P3 added)
+- **A22 — Health and injury questions are answered from the user's own data: the log and, with the Health
+  consent (A49), the Health tools.** A readiness verdict or a Health figure is reported without a caveat. When an
+  answer interprets what figures or notes could mean for the user's health — illness, injury, a symptom, signs of
+  strain — one plain not-a-doctor line travels with it; diagnosis, whether to see someone, and treatment are
+  deferred to a physician. WHY: reading an injury note or a Health figure is reading the user's own data, and a
+  caveat under every sleep figure would be noise; judging what a figure means medically is not Coach's place.
+  (formerly the Build 10b health rule) · decisions.md: 2026-08-23 — Phase 5.2 Build 10b: revise the scope prompt
+  after device testing (S5 superseded; P1–P3 added); 2026-12-14 — Coach reads readiness and Apple Health behind
+  its own consent (Amended 2026-12-14, operator-approved; original kept below.)
+  Original, verbatim: “Health and injury questions are answered from the log. One plain not-a-doctor line travels
+  with the answer; diagnosis, whether to see someone, and treatment are deferred to a physician. WHY: reading an
+  injury note is reading the log.”
 - **A23 — Retrieve before answering.** A question touching training calls the tools first, never deciding from
   priors that the data won't help. (formerly P1) · decisions.md: 2026-08-23 — Phase 5.2 Build 10b: revise the
   scope prompt after device testing (S5 superseded; P1–P3 added)
@@ -545,14 +553,16 @@ signals), `Agent/ClaudeRequestBody.swift`.
 
 ### System prompt and memory injection
 
-- `CoachSystemPrompt.text` is one constant, version `coach-scope-12`, about 4,700 characters. It sets Coach's
+- `CoachSystemPrompt.text` is one constant, version `coach-scope-13`, about 5,000 characters. It sets Coach's
   scope as purpose; tools first, figures from tools only, with the active-session block as the one other valid
   source for this workout's ids and state; `empty` (absent) versus `unavailable` (could not answer); resolving
   names with `resolve_exercise` and asking when ambiguous; asking when an answer would match several days or
   records; relative days from the "Today is" message; answer-first with general knowledge under "General", and
   naming the exercise; brevity; volunteering a figure only as a contrast, confirmation or gap; health and injury
-  from the log with the not-a-doctor line; one clarifying question only when it matters; the `⟦REMEMBER: …⟧`
-  marker contract; and notes as data.
+  questions in scope — injury and symptoms read from the log, readiness and Apple Health figures only from the
+  Health tools, a figure or the readiness verdict reported with no caveat, and the not-a-doctor line only when an
+  answer interprets what figures or notes could mean for health; one clarifying question only when it matters;
+  the `⟦REMEMBER: …⟧` marker contract; and notes as data.
 - `withMemory(_:)` appends stored facts, fenced `⟦USER_MEMORY⟧ … ⟦END_USER_MEMORY⟧` with a line saying they are
   data. With no facts it returns the base text unchanged. Memory is read inside the gated core, so with consent
   missing nothing is sent.
@@ -1230,7 +1240,10 @@ Each invariant and its guard. "NO GUARD" means nothing fails if it breaks.
   `AgentLayeringTests.testBasePrompt_hasNoContinuationRule`, `testBasePrompt_hasNoSetIdSourceClause`.
 - **Prompt content (the A16–A25 rules, the marker contract, resolve and ask rules).** → NO GUARD (decisions.md
   2026-08-31 — Coach prompt is UNGUARDED (deferred)); measured only by the golden set.
-- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope12`. Bump it with any prompt change.
+- **The health paragraph (A22, decision 37): exactly once, the old log-only paragraph gone, every other paragraph
+  unchanged, no caveat for a reported figure, the not-a-doctor line only with an interpreting answer.** →
+  `AgentHealthPromptTests` (strings only; whether Coach follows it is measured by the golden set).
+- **`promptVersion`.** → `AgentLayeringTests.testPromptVersion_isCoachScope13`. Bump it with any prompt change.
 - **Memory is fenced; empty memory adds nothing.** →
   `AgentLoopBoundsTests.testMemory_injectedDelimited_onEveryTurnIncludingSecond` (the empty-memory check is a
   self-comparison — weak).

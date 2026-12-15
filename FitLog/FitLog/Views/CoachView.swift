@@ -130,7 +130,7 @@ struct CoachView: View {
                     .foregroundStyle(.tertiary)
             }
 
-            ForEach(CoachStarters.starters(in: group)) { starter in
+            ForEach(model.starters(in: group)) { starter in
                 starterChip(starter)
             }
         }
