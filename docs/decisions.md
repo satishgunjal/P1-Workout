@@ -16,6 +16,7 @@ being reordered, merged, deleted, or rewritten; generated metadata is not an ent
 appends an entry regenerates this index in the SAME commit** — date-descending, GitHub-anchored. Do not
 hand-edit individual lines.
 
+- [2026-12-15 — coach-health-readiness, slice 6: the health paragraph and the Health starter](#2026-12-15--coach-health-readiness-slice-6-the-health-paragraph-and-the-health-starter)
 - [2026-12-15 — coach-health-readiness, slice 5: the Permissions switches and the screen that follows the cutoff](#2026-12-15--coach-health-readiness-slice-5-the-permissions-switches-and-the-screen-that-follows-the-cutoff)
 - [2026-12-15 — coach-health-readiness, slice 4: the re-read after a Health answer](#2026-12-15--coach-health-readiness-slice-4-the-re-read-after-a-health-answer)
 - [2026-12-15 — coach-health-readiness, slice 3: the Health data card](#2026-12-15--coach-health-readiness-slice-3-the-health-data-card)
@@ -429,7 +430,22 @@ hand-edit individual lines.
 - [2026-07-23 — Reconcile agent pointers to docs/ homes](#2026-07-23--reconcile-agent-pointers-to-docs-homes)
 - [2026-07-23 — Adopt authoritative docs/ system; CLAUDE.md becomes lean index + rules](#2026-07-23--adopt-authoritative-docs-system-claudemd-becomes-lean-index--rules)
 
-<!-- index: 412 entries -->
+<!-- index: 413 entries -->
+
+---
+
+## 2026-12-15 — coach-health-readiness, slice 6: the health paragraph and the Health starter
+WHY: slice 6 of 6, the last, of the feature "coach-health-readiness" (its decisions and slice 1 are the 2026-12-14 entry below; slices 2 to 5 are the four 2026-12-15 entries directly below; none of those entries is changed — this log is append-only, so what slice 6 settled is recorded here). Coach's base prompt takes decision 37's health paragraph: readiness and Apple Health figures come only from the Health tools; reporting a figure, or the readiness verdict and its reasons, needs no caveat; the not-a-doctor line is attached only when an answer interprets what figures or notes could mean for health. Coach's empty screen shows a third ASK starter, "Am I ready to train today?", only while Apple Health is connected in FitLog. Built in dd261f6.
+DECISION:
+- (1) The prompt moved to version `coach-scope-13` with decision 37's paragraph; A22 in `docs/features/agent-layer.md` amended. The not-a-doctor line now travels only with an answer that interprets, no longer with every health answer. Enforcement is still the prompt alone: it is measured on the phone (the feature's phone checks in `docs/device-signoff.md`) and later by golden cases (roadmap (f726)).
+- (2) The Health starter is its own value (`CoachStarters.healthReady`, id `ask-ready-today`), appended to the end of ASK by the model (`CoachModel.starters(in:)`, in the new `CoachModelHealthStarter.swift`) only while the readiness source's `accessState` is `connected`; in every other state ASK shows the catalogue's two. `CoachStarters.all` keeps six. The state is read on every call, never cached.
+BUILT — SLICE 6 (dd261f6): `CoachSystemPrompt` (the health paragraph and the version) and the new `CoachModelHealthStarter.swift`; `CoachModel` (`healthReadiness` no longer private) and `CoachView` follow. New tests `AgentHealthPromptTests`, `CoachHealthStarterTests` and `CoachHealthStarterUITests`; `AgentLayeringTests.testPromptVersion_isCoachScope12` renamed `testPromptVersion_isCoachScope13`. New picture coach-23-empty-state-health-starter-dark. `docs/features/agent-layer.md` (A22, "System prompt and memory injection") and `docs/features/coach.md` ("The empty state and starters") follow. No schema change.
+REVIEW: the reviews' findings below 8 left the code alone; their two follow-ups are (f724) and (f725) in `docs/roadmap.md`, recorded there word for word as the reviews gave them; in short: (f724) `agent-layer.md`'s new guard entry says the health paragraph's behaviour is measured by the golden set, but the golden set has no readiness or Health-figure case, so nothing measures the no-caveat half of decision 37 (score 4); (f725) `CoachSystemPrompt.swift`'s version-history comment skips `-11`→`-12` (score 1).
+ALSO RECORDED:
+- (1) Slice 6 of 6 of the feature "coach-health-readiness" is done; the feature is built — its six slices are 09aa267, 377d516, 1c3f7b5, b53faf6, 263d5e1 and dd261f6.
+- (2) New roadmap follow-ups (f724) and (f725), from this slice's reviews; (f726), golden cases for Health — after the phone test, real, rated Health answers promoted into the golden set by the procedure of `docs/testing-the-agent.md`, never hand-written — and (f727), a fixed readiness source and readiness records for the Mac golden harness, so Health cases can be replayed on the Mac — both the feature file's record edits.
+- (3) Roadmap: a new note under the operator's sequence (next: the second feature — history read from Apple Health on demand, comparing two periods, Health on training days — then the AI readiness note); the FEATURE candidate for Coach's Health tools and the AI readiness analysis, and the Phase 5.4 line that names it, noted: Coach's Health tools and the separate Health permission are built for what is already on the phone; history from Apple Health and the AI analysis remain.
+- (4) The feature's eleven phone checks (its section 12) added to `docs/device-signoff.md` under Phase 5.4, "coach-health-readiness"; slice 3's two checks stay there.
 
 ---
 
